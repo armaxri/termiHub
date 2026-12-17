@@ -1,5 +1,4 @@
-import { useCallback, useState, useEffect, useRef, useMemo, useId } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useCallback, useState, useEffect, useRef, useMemo } from "react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import {
   Folder,
@@ -16,7 +15,6 @@ import {
   KeyRound,
   UserCog,
   Link2,
-  MoreHorizontal,
   FolderOpen,
   MonitorOff,
   CodeXml,
@@ -52,12 +50,8 @@ import {
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
   MenuItem,
   MenuSeparator,
-  ROW_FOCUS_CLASS,
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
@@ -82,12 +76,10 @@ import {
 } from "@/utils/fileBrowserNav";
 import { resolveFeatureEnabled } from "@/utils/featureFlags";
 import { fileManagerActionLabel, getPlatform, isMac } from "@/utils/platform";
-import { baseNameSelectionEnd } from "@/utils/fileNameSelection";
 import { frontendLog } from "@/utils/frontendLog";
 import { getBasename, joinPath, normalizeDirPath, toDisplayPath } from "@/utils/paths";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { readConfigString } from "@/utils/connectionConfigFields";
-import { useRovingListNav } from "@/hooks/useRovingListNav";
 import { localKeyShortcut } from "@/services/localKeys";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
 import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
@@ -117,14 +109,21 @@ import { SortHeader, SortedByHint } from "./FileSortHeader";
 import { fileListShortcut } from "./fileListShortcut";
 import { useFileListView, type FileListColumns } from "@/hooks/useFileListView";
 import { buildFileBrowserActions } from "./fileBrowserHeaderActions";
-import { useFileRowDnd } from "./fileBrowserDnd";
+import {
+  FileListEmpty,
+  FileListRow,
+  FileRenameSlot,
+  useFileList,
+  type FileListKeyContext,
+} from "@/components/FileList";
+import { useRunAfterMenuClose } from "@/components/ui/RowMenu";
+import { SelectionCountLine } from "./SelectionCountLine";
 import { UndecodableNameMenuNote } from "./UndecodableNameMenuNote";
 import {
   currentFolderTextPathUnavailable,
   entryAddress,
   isUndecodableEntry,
   refuseUndecodable,
-  suggestValidName,
   undecodableBlocks,
   undecodableNameExplanation,
 } from "@/utils/undecodableName";
@@ -154,7 +153,6 @@ import {
   useAgentChangesBlocked,
 } from "./AgentReconnectingMenuNote";
 import { parentDir } from "@/utils/paths";
-import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
@@ -166,21 +164,6 @@ import {
 } from "./FileBrowserMoreEntries";
 import { CutName } from "@/components/ui/TruncatedText";
 import { FileRowSymlinkTarget } from "./FileRowSymlinkTarget";
-/**
- * Fixed row height in px, matching `.file-browser__row` in FileBrowser.css. Rows
- * are a single line: the filename (ellipsized when it does not fit, full name in
- * its tooltip) followed by the Modified / Size columns, which hide together with
- * their headers at narrow widths (#5623); permissions are a hover-reveal overlay.
- * The list is virtualized
- * (@tanstack/react-virtual) so only the visible window of rows is mounted; a
- * uniform height keeps the windowing math exact and cheap — this constant MUST
- * stay in sync with `.file-browser__row`'s CSS height (28px).
- */
-const ROW_HEIGHT = 28;
-
-/** Extra rows rendered above/below the viewport so fast scrolls stay smooth. */
-const ROW_OVERSCAN = 8;
-
 interface FileRowProps {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -195,14 +178,19 @@ interface FileRowProps {
   onPaste: () => void;
   hasClipboard: boolean;
   isSelected: boolean;
-  onRowClick: (entry: FileEntry, e: React.MouseEvent) => void;
+  /** A click on the row (selection). */
+  onClick: (e: React.MouseEvent) => void;
+  /** A right-click on the row: selects it unless it already is. */
+  onContextMenu: () => void;
   selectedCount: number;
   onMultiContextAction: (action: string) => void;
   onShareVia?: (path: string, protocol: "http" | "ftp" | "tftp") => void;
-  /** Roving-tabindex value: 0 for the active row, -1 for the rest. */
-  tabIndex: number;
-  /** Ref callback so the parent can move focus to this row's button. */
+  /** Whether the row holds the list's roving cursor (tab stop). */
+  current: boolean;
+  /** Ref callback so the list can move focus to this row's option. */
   rowRef: (el: HTMLButtonElement | null) => void;
+  /** Offset of the row's virtual slot in the list, in px. */
+  top: number;
   /**
    * What dragging this row carries: the whole selection when the row is part of
    * a multi-selection, otherwise just the row.
@@ -253,6 +241,9 @@ export function FileMenuItems({
   // addresses the entry by text is disabled and the first line says why
   // (#7735); the rest act on it by its raw bytes (#7824, #7842).
   const blocked = (action: string) => undecodableBlocks(entry, action);
+  // The rename field opens once the menu has closed, so the menu's focus
+  // return never ends it (#7908).
+  const runAfterMenuClose = useRunAfterMenuClose();
   // "Share via …" switches to the Services sidebar, which is always available
   // since Services graduated from the experimental switch (#5858).
   return (
@@ -398,7 +389,7 @@ export function FileMenuItems({
       <MenuSeparator />
       <MenuItem
         disabled={changesBlocked || blocked("rename")}
-        onSelect={() => onContextAction(entry, "rename")}
+        onSelect={() => runAfterMenuClose(() => onContextAction(entry, "rename"))}
         shortcut={localKeyShortcut("fileList", "rename")}
         data-testid={`${testIdPrefix}-rename`}
       >
@@ -558,103 +549,6 @@ function FileEntryIcon({ entry }: { entry: FileEntry }) {
   );
 }
 
-/**
- * Inline rename editor shown over a file row. Mirrors the New File / New Folder
- * inline-input idiom: an uncontrolled input that commits on Enter and cancels on
- * Escape (the base name is pre-selected so the extension is preserved).
- *
- * It is rendered *outside* the file listbox, absolutely positioned over the
- * row's slot (#4637): a listbox may only own options, and an option's children
- * are presentational, so a text box inside either is invalid ARIA. While the
- * rename runs, the row's option is simply not rendered and this labelled text
- * box takes its place visually.
- *
- * A name that is not valid UTF-8 (#7868) starts on a suggested valid name
- * (each U+FFFD run as `_`, selected) with a line that says so. Its shown
- * name is not its real name, so submitting it keeps the editor open and says
- * why instead of closing without a word.
- */
-function RenameRow({
-  entry,
-  top,
-  onSubmit,
-  onCancel,
-}: {
-  entry: FileEntry;
-  /** Offset of the row's virtual slot within the scrolling list, in px. */
-  top: number;
-  onSubmit: (entry: FileEntry, newName: string) => void;
-  onCancel: () => void;
-}) {
-  const undecodable = isUndecodableEntry(entry);
-  const suggestion = undecodable ? suggestValidName(entry.name) : null;
-  const [shownNameRefused, setShownNameRefused] = useState(false);
-  const hintId = useId();
-  return (
-    <div
-      className="file-browser__row-wrapper file-browser__row-wrapper--renaming"
-      style={{ transform: `translateY(${top}px)` }}
-    >
-      <div className="file-browser__row file-browser__row--renaming">
-        <FileEntryIcon entry={entry} />
-        <Input
-          size="sm"
-          defaultValue={suggestion ? suggestion.name : entry.name}
-          autoFocus
-          spellCheck={false}
-          data-testid="file-row-rename-input"
-          aria-label={`Rename ${entry.name}`}
-          aria-describedby={suggestion ? hintId : undefined}
-          error={shownNameRefused}
-          onChange={() => setShownNameRefused(false)}
-          onFocus={(e) => {
-            // Pre-select the base name, preserving the extension; for a
-            // suggested name, the characters that replaced U+FFFD.
-            if (suggestion) {
-              e.currentTarget.setSelectionRange(suggestion.selectionStart, suggestion.selectionEnd);
-            } else {
-              e.currentTarget.setSelectionRange(0, baseNameSelectionEnd(entry.name));
-            }
-          }}
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            // The editor sits inside the list's keyboard scope; keep its keys
-            // (typing, Enter, Escape, arrows) from also driving the listbox's
-            // roving navigation, type-ahead and activation.
-            e.stopPropagation();
-            if (isImeComposing(e)) return;
-            if (e.key === "Enter") {
-              e.preventDefault();
-              if (undecodable && e.currentTarget.value.trim() === entry.name) {
-                setShownNameRefused(true);
-                return;
-              }
-              onSubmit(entry, e.currentTarget.value);
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              onCancel();
-            }
-          }}
-        />
-      </div>
-      {suggestion && (
-        <div
-          id={hintId}
-          className={`file-browser__rename-hint${shownNameRefused ? " file-browser__rename-hint--error" : ""}`}
-          data-testid="file-row-rename-hint"
-          aria-live="polite"
-        >
-          {t(
-            shownNameRefused
-              ? "files.undecodableName.rename.unchanged"
-              : "files.undecodableName.rename.hint"
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function FileRow({
   entry,
   vscodeAvailable,
@@ -666,22 +560,20 @@ function FileRow({
   onPaste,
   hasClipboard,
   isSelected,
-  onRowClick,
+  onClick,
+  onContextMenu,
   selectedCount,
   onMultiContextAction,
   onShareVia,
-  tabIndex,
+  current,
   rowRef,
+  top,
   dragEntries,
   columns,
 }: FileRowProps) {
-  // Every row is a drag source for drag-to-move; directory rows are also drop
-  // targets. A row being renamed is not rendered as a FileRow at all
-  // (see RenameRow), so drag-and-drop is never live during a rename.
   // A name that is not valid UTF-8 cannot be addressed, so it never drags
   // (#7735); the move it would start would be refused anyway.
   const undecodable = isUndecodableEntry(entry);
-  const dnd = useFileRowDnd(entry, dragEntries, undecodable);
   const menuItemProps = {
     entry,
     vscodeAvailable,
@@ -694,172 +586,119 @@ function FileRow({
     hasClipboard,
     onShareVia,
   };
-
   const showMultiSelect = isSelected && selectedCount > 1;
-
-  /**
-   * Keyboard path to the row's actions (#4559): Shift+F10 or the ContextMenu
-   * key opens the same (selection-aware) context menu a right-click opens.
-   * WKWebView on macOS has no Menu key and does not turn Shift+F10 into a
-   * `contextmenu` event, so the row synthesizes one itself, anchored at the
-   * row's bottom-left. `preventDefault` stops engines that *do* translate the
-   * key from firing a second, native `contextmenu`.
-   */
-  const openRowMenuFromKeyboard = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (!isContextMenuShortcut(e)) return;
-    e.preventDefault();
-    openContextMenuFromKeyboard(e.currentTarget);
-  };
 
   // Files show a real byte size; directories show none. `formatBytes` returns an
   // empty string when the size is missing/invalid, so a file whose backend never
   // populated `size` gets a blank cell instead of the old "NaN GB" (#2798).
   const sizeLabel = entry.isDirectory ? "" : formatBytes(entry.size);
   return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger asChild>
-        <div
-          ref={dnd.setNodeRef}
-          className={`file-browser__row-wrapper${isSelected ? " file-browser__row-wrapper--selected" : ""}${
-            dnd.isDragging ? " file-browser__row-wrapper--dragging" : ""
-          }${dnd.highlight ? ` file-browser__row-wrapper--drop-${dnd.highlight}` : ""}`}
-          data-drop-highlight={dnd.highlight ?? undefined}
-          {...dnd.listeners}
-        >
-          <button
-            ref={rowRef}
-            className={`${ROW_FOCUS_CLASS} file-browser__row`}
-            // Each row is an option of the multi-selectable file listbox
-            // (#4349, #4559); the actions button beside it is hidden from
-            // assistive tech and the Tab order, so the listbox only owns options.
-            role="option"
-            aria-selected={isSelected}
-            aria-label={fileRowAccessibleName(entry)}
-            // The row's keys, from the shared table in services/localKeys.ts (#6597).
-            aria-keyshortcuts={
-              isMac()
-                ? "Enter F2 Backspace Delete Meta+Backspace Meta+C Meta+X Meta+V Shift+F10"
-                : "Enter F2 Backspace Delete Control+C Control+X Control+V Shift+F10"
-            }
-            tabIndex={tabIndex}
-            onKeyDown={openRowMenuFromKeyboard}
-            data-testid={`file-row-${entry.name}`}
-            // Mirrored from the wrapper so the row's own testid exposes the drop
-            // state (the bridge's dragTo `observe` reads it mid-drag, #4007).
-            data-drop-highlight={dnd.highlight ?? undefined}
-            onClick={(e) => onRowClick(entry, e)}
-            onDoubleClick={() => {
-              // Directories and symlinks are followed; other files open for edit.
-              if (refuseUndecodable([entry], "open")) return;
-              if (entry.isDirectory || entry.isSymlink) {
-                onNavigate(entry);
-              } else {
-                onContextAction(entry, "edit");
-              }
-            }}
-          >
-            <FileEntryIcon entry={entry} />
-            <span className="file-browser__body">
-              <span className="file-browser__name-line">
-                <span
-                  className={[
-                    "file-browser__name",
-                    entry.isSymlink && entry.symlinkTarget && "file-browser__name--link",
-                    // Hidden (dot) entries are shown by default but dimmed (#7145).
-                    isHiddenEntry(entry) && "file-browser__name--hidden",
-                    undecodable && "file-browser__name--undecodable",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                >
-                  <CutName
-                    text={entry.name}
-                    tooltip={
-                      undecodable
-                        ? `${entry.name} — ${undecodableNameExplanation(entry)}`
-                        : entry.isSymlink
-                          ? entry.symlinkTarget
-                            ? `${entry.name} — symbolic link → ${entry.symlinkTarget}`
-                            : `${entry.name} — symbolic link`
-                          : entry.name
-                    }
-                  />
-                </span>
-                {undecodable && (
-                  <FileWarning
-                    size={ICON_SIZE.sm}
-                    className="file-browser__undecodable-icon"
-                    aria-hidden="true"
-                    data-testid={`file-row-undecodable-${entry.name}`}
-                  />
-                )}
-                {entry.isSymlink && entry.symlinkTarget && (
-                  <FileRowSymlinkTarget name={entry.name} target={entry.symlinkTarget} />
-                )}
-              </span>
-            </span>
-            {/* Data columns, aligned under the Modified / Size headers (#5623). A
-                cell stays (blank) when its entry has no value, so columns line up. */}
-            {columns.modified && (
-              <span
-                className="file-browser__cell file-browser__modified"
-                title={entry.modified ? formatAbsoluteTime(entry.modified) || undefined : undefined}
-              >
-                {entry.modified ? formatCompactAge(entry.modified) : ""}
-              </span>
-            )}
-            {columns.size && (
-              <span className="file-browser__cell file-browser__size">{sizeLabel}</span>
-            )}
-          </button>
-          {/* Hover-reveal permissions overlay: a sibling of the row button (not
-              nested in it) so it can be absolutely positioned over the name's
-              tail, left of the data columns, without reserving space. */}
-          {entry.permissions && (
-            <span className="file-browser__meta">
-              <span className="file-browser__permissions">{entry.permissions}</span>
-            </span>
-          )}
-          <div className="file-browser__row-menu">
-            <DropdownMenuRoot>
-              <Tooltip content="Actions" side="top">
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="file-browser__menu-reveal"
-                    icon={<MoreHorizontal size={ICON_SIZE.sm} />}
-                    aria-label="File actions"
-                    // Mouse-only affordance (#4559): the keyboard path to a row's
-                    // actions is Shift+F10 / the ContextMenu key on the row itself.
-                    // Keeping this button out of the Tab order and the a11y tree
-                    // keeps it from being an invalid child of the listbox.
-                    aria-hidden="true"
-                    tabIndex={-1}
-                    data-testid={`file-row-menu-${entry.name}`}
-                  />
-                </DropdownMenuTrigger>
-              </Tooltip>
-              <DropdownMenuContent align="end">
-                <FileMenuItems {...menuItemProps} testIdPrefix="file-menu" />
-              </DropdownMenuContent>
-            </DropdownMenuRoot>
-          </div>
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        {showMultiSelect ? (
+    <FileListRow
+      entry={entry}
+      top={top}
+      selected={isSelected}
+      current={current}
+      rowRef={rowRef}
+      testId={`file-row-${entry.name}`}
+      ariaLabel={fileRowAccessibleName(entry)}
+      ariaKeyShortcuts={
+        isMac()
+          ? "Space Enter F2 Backspace Delete Meta+Backspace Meta+C Meta+X Meta+V Shift+F10"
+          : "Space Enter F2 Backspace Delete Control+C Control+X Control+V Shift+F10"
+      }
+      className="file-browser__row-wrapper"
+      optionClassName="file-browser__row"
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+      onDoubleClick={() => {
+        // Directories and symlinks are followed; other files open for edit.
+        if (refuseUndecodable([entry], "open")) return;
+        if (entry.isDirectory || entry.isSymlink) {
+          onNavigate(entry);
+        } else {
+          onContextAction(entry, "edit");
+        }
+      }}
+      dragEntries={dragEntries}
+      dragDisabled={undecodable}
+      menuItems={(menu) =>
+        menu === "context" && showMultiSelect ? (
           <MultiSelectMenuItems
             count={selectedCount}
             onAction={onMultiContextAction}
             onPaste={onPaste}
             hasClipboard={hasClipboard}
           />
-        ) : (
+        ) : menu === "context" ? (
           <FileMenuItems {...menuItemProps} testIdPrefix="context-file" />
-        )}
-      </ContextMenuContent>
-    </ContextMenuRoot>
+        ) : (
+          <FileMenuItems {...menuItemProps} testIdPrefix="file-menu" />
+        )
+      }
+      menuLabel="File actions"
+      menuTestId={`file-row-menu-${entry.name}`}
+      trailing={
+        // Hover-reveal permissions overlay: a sibling of the option (not nested
+        // in it) so it can sit over the name's tail, left of the data columns.
+        entry.permissions && (
+          <span className="file-browser__meta">
+            <span className="file-browser__permissions">{entry.permissions}</span>
+          </span>
+        )
+      }
+    >
+      <FileEntryIcon entry={entry} />
+      <span className="file-browser__body">
+        <span className="file-browser__name-line">
+          <span
+            className={[
+              "file-browser__name",
+              entry.isSymlink && entry.symlinkTarget && "file-browser__name--link",
+              // Hidden (dot) entries are shown by default but dimmed (#7145).
+              isHiddenEntry(entry) && "file-browser__name--hidden",
+              undecodable && "file-browser__name--undecodable",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            <CutName
+              text={entry.name}
+              tooltip={
+                undecodable
+                  ? `${entry.name} — ${undecodableNameExplanation(entry)}`
+                  : entry.isSymlink
+                    ? entry.symlinkTarget
+                      ? `${entry.name} — symbolic link → ${entry.symlinkTarget}`
+                      : `${entry.name} — symbolic link`
+                    : entry.name
+              }
+            />
+          </span>
+          {undecodable && (
+            <FileWarning
+              size={ICON_SIZE.sm}
+              className="file-browser__undecodable-icon"
+              aria-hidden="true"
+              data-testid={`file-row-undecodable-${entry.name}`}
+            />
+          )}
+          {entry.isSymlink && entry.symlinkTarget && (
+            <FileRowSymlinkTarget name={entry.name} target={entry.symlinkTarget} />
+          )}
+        </span>
+      </span>
+      {/* Data columns, aligned under the Modified / Size headers (#5623). A
+          cell stays (blank) when its entry has no value, so columns line up. */}
+      {columns.modified && (
+        <span
+          className="file-browser__cell file-browser__modified"
+          title={entry.modified ? formatAbsoluteTime(entry.modified) || undefined : undefined}
+        >
+          {entry.modified ? formatCompactAge(entry.modified) : ""}
+        </span>
+      )}
+      {columns.size && <span className="file-browser__cell file-browser__size">{sizeLabel}</span>}
+    </FileListRow>
   );
 }
 
@@ -1321,9 +1160,6 @@ export function FileBrowser() {
   const setSidebarView = useAppStore((s) => s.setSidebarView);
   const [newDirName, setNewDirName] = useState<string | null>(null);
   const [newFileName, setNewFileName] = useState<string | null>(null);
-  const [renamingPath, setRenamingPath] = useState<string | null>(null);
-  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
-  const [lastClickedPath, setLastClickedPath] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{
     title: string;
     message: string;
@@ -1360,46 +1196,20 @@ export function FileBrowser() {
   const sessionMore = useSessionListingMore(currentPath);
   const listingMore = mode === "session" ? sessionMore : null;
 
-  // Scroll container for the row list; the virtualizer measures and scrolls it.
-  const listRef = useRef<HTMLDivElement>(null);
-
-  // Only the visible window of rows (+overscan) is mounted, so a directory with
-  // thousands of entries no longer renders thousands of DOM nodes. Uniform row
-  // height (ROW_HEIGHT) keeps the layout math exact; the scroll + scrollbar stay
-  // on `.file-browser__list`, so the global scrollbar styling is reused as-is.
-  const rowVirtualizer = useVirtualizer({
-    count: displayEntries.length,
-    getScrollElement: () => listRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: ROW_OVERSCAN,
-    // Key rows by path so selection/focus survive scroll-driven remounts.
-    // Keyed by the address: two names can share a lossy path (#7824).
-    getItemKey: (index) => {
-      const entry = displayEntries[index];
-      return entry ? entryAddress(entry) : index;
-    },
-    // Reset the `isScrolling` flag from the native `scrollend` event where the
-    // platform supports it, rather than arming a 150ms debounce on every scroll.
-    // Where `scrollend` is unavailable react-virtual falls back to the debounce,
-    // whose timer its own cleanup cancels on unmount (virtual-core >= 3.17.8,
-    // #3056) — so no global `onscrollend` shim is needed for teardown safety.
-    useScrollendEvent: true,
-    // `useFlushSync` stays at react-virtual's default (true) on purpose (#3897):
-    // flushing scroll updates synchronously keeps rows painted during fast scrolls.
-    // Batching them (`false`) would silence a jsdom-only flushSync warning but risks
-    // blank/flickering rows that no automated check here can rule out. The warning
-    // is filtered in the FileBrowser tests instead (app/src/test/consoleGuard.ts).
+  // The one file list (#7911), shared with the Transfer panes: virtualized
+  // rows, roving keyboard focus, the tree selection, type-ahead and inline
+  // rename. Its callbacks run on events, after the handlers below exist.
+  const list = useFileList({
+    entries: displayEntries,
+    keyOf: entryAddress,
+    onActivate: (entry) => activateEntry(entry),
+    onNavigateUp: () => handleNavigateUp(),
+    onRename: (entry, name) => handleRenameSubmit(entry, name),
+    onKey: (e, context) => handleEditKey(e, context),
   });
-
-  // Roving-tabindex keyboard navigation over the displayed rows. The hook owns
-  // the active focus index, the type-ahead buffer, and the per-row ref wiring;
-  // selection/navigation semantics are supplied below via makeKeyDownHandler.
-  // The scroll callback lets the hook mount an off-screen focus target (via the
-  // virtualizer) before focusing it — essential once rows are windowed.
-  const { activeIndex, setActiveIndex, getRowRef, reset, focusRow, makeKeyDownHandler } =
-    useRovingListNav<FileEntry, HTMLButtonElement>(displayEntries, (e) => e.name, {
-      onScrollToIndex: (index) => rowVirtualizer.scrollToIndex(index),
-    });
+  const { listRef, virtualizer: rowVirtualizer, reset } = list;
+  const { selectedIds: selectedPaths, clearSelection } = list.selection;
+  const startRename = list.rename.start;
 
   // Listen for VS Code edit-complete events (remote file re-upload)
   useEffect(() => {
@@ -1421,18 +1231,12 @@ export function FileBrowser() {
     };
   }, [refresh]);
 
-  const clearSelection = useCallback(() => {
-    setSelectedPaths(new Set());
-    setLastClickedPath(null);
-  }, []);
-
   // Full reset when the listing changes underfoot (navigation): drop the
   // selection, return roving focus to the top, and clear any active filter.
   const resetNavState = useCallback(() => {
-    clearSelection();
     reset();
     setFilterQuery("");
-  }, [clearSelection, reset]);
+  }, [reset]);
 
   const handleNavigatePath = useCallback(
     (path: string) => {
@@ -1626,12 +1430,6 @@ export function FileBrowser() {
       : { mode }
   );
 
-  // Entries a drag of a selected row carries (the whole multi-selection).
-  const selectedEntries = useMemo(
-    () => displayEntries.filter((e) => selectedPaths.has(entryAddress(e))),
-    [displayEntries, selectedPaths]
-  );
-
   const handleContextAction = useCallback(
     (entry: FileEntry, action: string) => {
       if (isBlockedFileAction(action) && refuseAgentChangeWhileReconnecting(changesBlocked)) return;
@@ -1711,8 +1509,8 @@ export function FileBrowser() {
             });
           break;
         case "rename": {
-          // Inline rename: the row renders an editable input (see FileRow).
-          setRenamingPath(entryAddress(entry));
+          // Inline rename: the row's slot shows the shared rename field.
+          startRename(entryAddress(entry));
           break;
         }
         case "permissions": {
@@ -1757,29 +1555,15 @@ export function FileBrowser() {
       host,
       clipboardPath,
       changesBlocked,
+      startRename,
     ]
   );
 
-  // Ending a rename (commit or cancel) hands focus back to the renamed row, so
-  // keyboard users land where they started instead of on <body> (#4637). The
-  // row remounts once `renamingPath` clears; the roving hook defers the focus
-  // until it is in the DOM.
-  const endRename = useCallback(
-    (path: string) => {
-      setRenamingPath(null);
-      const index = displayEntries.findIndex((fe) => entryAddress(fe) === path);
-      if (index >= 0) focusRow(index);
-    },
-    [displayEntries, focusRow]
-  );
-
+  // A rename the inline field confirmed; the list puts focus back on the row.
   const handleRenameSubmit = useCallback(
-    (entry: FileEntry, rawName: string) => {
-      endRename(entryAddress(entry));
-      const newName = rawName.trim();
-      if (!newName || newName === entry.name) return;
+    (entry: FileEntry, newName: string) =>
       // Same exists-check and "Rename and Replace?" prompt as a move (#5157).
-      void requestWrite({
+      requestWrite({
         verb: "Rename",
         destDir: parentDir(entry.path),
         name: newName,
@@ -1787,28 +1571,9 @@ export function FileBrowser() {
         run: (name, overwrite) =>
           renameEntry(entry.path, name, { overwrite, source: entryAddress(entry) }),
         onError: (err) => showFileOpFailure("rename", entry.name, err),
-      });
-    },
-    [renameEntry, endRename, requestWrite, showFileOpFailure]
+      }),
+    [renameEntry, requestWrite, showFileOpFailure]
   );
-
-  const handleRenameCancel = useCallback(() => {
-    if (renamingPath !== null) endRename(renamingPath);
-  }, [renamingPath, endRename]);
-
-  // Where the inline rename editor goes: over the renamed row's virtual slot,
-  // while that slot is in the rendered window (#4637). Not memoized: the
-  // virtualizer instance is stable while its window moves with every scroll.
-  let renamingSlot: { entry: FileEntry; top: number } | null = null;
-  if (renamingPath !== null) {
-    for (const virtualRow of rowVirtualizer.getVirtualItems()) {
-      const entry = displayEntries[virtualRow.index];
-      if (entry && entryAddress(entry) === renamingPath) {
-        renamingSlot = { entry, top: virtualRow.start };
-        break;
-      }
-    }
-  }
 
   const handleApplyPermissions = useCallback(
     async (entry: FileEntry, newMode: number) => {
@@ -1898,83 +1663,13 @@ export function FileBrowser() {
   // File-manager action label, worded per the host OS (Finder / File Explorer / …).
   const fileManagerLabel = fileManagerActionLabel();
 
-  const handleRowClick = useCallback(
-    (entry: FileEntry, e: React.MouseEvent) => {
-      const index = displayEntries.findIndex((fe) => entryAddress(fe) === entryAddress(entry));
-      if (index >= 0) setActiveIndex(index);
-      if (e.ctrlKey || e.metaKey) {
-        // Toggle this entry's selection
-        setSelectedPaths((prev) => {
-          const next = new Set(prev);
-          if (next.has(entryAddress(entry))) {
-            next.delete(entryAddress(entry));
-          } else {
-            next.add(entryAddress(entry));
-          }
-          return next;
-        });
-        setLastClickedPath(entryAddress(entry));
-      } else if (e.shiftKey && lastClickedPath) {
-        // Range-select from lastClickedPath to this entry using the display order
-        const paths = displayEntries.map((fe) => entryAddress(fe));
-        const anchorIdx = paths.indexOf(lastClickedPath);
-        const targetIdx = paths.indexOf(entryAddress(entry));
-        if (anchorIdx >= 0 && targetIdx >= 0) {
-          const [start, end] =
-            anchorIdx < targetIdx ? [anchorIdx, targetIdx] : [targetIdx, anchorIdx];
-          setSelectedPaths(new Set(paths.slice(start, end + 1)));
-        }
-      } else {
-        // Plain click: select only this entry
-        setSelectedPaths(new Set([entryAddress(entry)]));
-        setLastClickedPath(entryAddress(entry));
-      }
+  // Enter on a row: folders and symlinks are followed; other files open for edit.
+  const activateEntry = useCallback(
+    (entry: FileEntry) => {
+      if (entry.isDirectory || entry.isSymlink) handleNavigate(entry);
+      else handleContextAction(entry, "edit");
     },
-    [displayEntries, lastClickedPath, setActiveIndex]
-  );
-
-  // Wire the roving-nav keydown handler to this browser's selection and
-  // navigation semantics. The hook owns focus movement and type-ahead; these
-  // callbacks apply selection changes (range/single/all/clear) and route
-  // Enter/F2/Backspace to the corresponding file-browser actions.
-  const handleNavKeyDown = useMemo(
-    () =>
-      makeKeyDownHandler({
-        onActivate: (entry) => {
-          if (entry.isDirectory || entry.isSymlink) handleNavigate(entry);
-          else handleContextAction(entry, "edit");
-        },
-        onNavigateUp: handleNavigateUp,
-        onRename: (entry) => handleContextAction(entry, "rename"),
-        onSelectAll: () => {
-          setSelectedPaths(new Set(displayEntries.map((fe) => entryAddress(fe))));
-          if (displayEntries.length > 0) {
-            setLastClickedPath(entryAddress(displayEntries[displayEntries.length - 1]));
-          }
-        },
-        onClearSelection: clearSelection,
-        getAnchorIndex: () =>
-          lastClickedPath
-            ? displayEntries.findIndex((fe) => entryAddress(fe) === lastClickedPath)
-            : -1,
-        onSelectRange: (start, end) =>
-          setSelectedPaths(
-            new Set(displayEntries.slice(start, end + 1).map((fe) => entryAddress(fe)))
-          ),
-        onSelectSingle: (entry) => {
-          setSelectedPaths(new Set([entryAddress(entry)]));
-          setLastClickedPath(entryAddress(entry));
-        },
-      }),
-    [
-      makeKeyDownHandler,
-      displayEntries,
-      lastClickedPath,
-      clearSelection,
-      handleNavigate,
-      handleNavigateUp,
-      handleContextAction,
-    ]
+    [handleNavigate, handleContextAction]
   );
 
   // Resolve the currently-selected entries only when a multi-action fires,
@@ -2030,8 +1725,7 @@ export function FileBrowser() {
                   });
                 }
               });
-              setSelectedPaths(new Set());
-              setLastClickedPath(null);
+              clearSelection();
             },
           });
           break;
@@ -2047,42 +1741,32 @@ export function FileBrowser() {
       downloadFile,
       host,
       changesBlocked,
+      clearSelection,
     ]
   );
 
   // Delete and Ctrl/Cmd+C, X, V on the list run the same actions as the row
-  // menus (#6642): copy / cut / delete act on the selection (one row → the
-  // single-row action and its confirmation; several → the multi-select one),
-  // paste goes into the current folder. Every other key is roving navigation.
-  // Keys typed into a text field inside the list (the inline rename) stay its own.
-  const handleListKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const typing = !!target?.closest?.("input, textarea, [contenteditable='true']");
-      const edit = typing || isImeComposing(e) ? null : fileListEditKey(e);
-      if (edit === null) {
-        handleNavKeyDown(e);
-        return;
-      }
+  // menus (#6642): copy / cut / delete act on the selection, or the cursor's
+  // row without one (one row → the single-row action and its confirmation;
+  // several → the multi-select one), paste goes into the current folder. Every
+  // other key is the shared list's.
+  const handleEditKey = useCallback(
+    (e: React.KeyboardEvent, { targets }: FileListKeyContext): boolean => {
+      const edit = fileListEditKey(e);
+      if (edit === null) return false;
       if (edit === "paste") {
-        if (!fileClipboard) return;
+        if (!fileClipboard) return false;
         e.preventDefault();
         handlePaste();
-        return;
+        return true;
       }
-      if (selectedEntries.length === 0) return;
+      if (targets.length === 0) return false;
       e.preventDefault();
-      if (selectedEntries.length === 1) handleContextAction(selectedEntries[0], edit);
+      if (targets.length === 1) handleContextAction(targets[0], edit);
       else handleMultiAction(edit);
+      return true;
     },
-    [
-      handleNavKeyDown,
-      fileClipboard,
-      handlePaste,
-      selectedEntries,
-      handleContextAction,
-      handleMultiAction,
-    ]
+    [fileClipboard, handlePaste, handleContextAction, handleMultiAction]
   );
 
   const handleCreateDir = useCallback(() => {
@@ -2411,18 +2095,9 @@ export function FileBrowser() {
                   // Not a control: the listbox inside is. This catches its rows' keys
                   // and a click on empty space (Escape clears the selection too).
                   role="presentation"
-                  onKeyDown={handleListKeyDown}
-                  onClick={(e) => {
-                    // Clicking empty space (the list itself or the virtual spacer,
-                    // never a row) clears the selection.
-                    const target = e.target as HTMLElement;
-                    if (
-                      target === e.currentTarget ||
-                      target.classList.contains("file-browser__list-inner")
-                    ) {
-                      clearSelection();
-                    }
-                  }}
+                  onKeyDown={list.onKeyDown}
+                  // Clicking empty space (never a row) clears the selection.
+                  onClick={list.onEmptyClick}
                 >
                   {displayEntries.length === 0 ? (
                     filterQuery && listingMore ? (
@@ -2440,13 +2115,11 @@ export function FileBrowser() {
                         data-testid="file-browser-filter-partial-empty"
                       />
                     ) : (
-                      <EmptyState
-                        title={filterQuery ? "No files match the filter" : "This folder is empty"}
-                      />
+                      <FileListEmpty filtered={!!filterQuery} />
                     )
                   ) : (
                     <div
-                      className="file-browser__list-inner"
+                      className="file-list__inner file-browser__list-inner"
                       // A named, multi-selectable listbox of file rows (#4349,
                       // #4559); each row button is an option with aria-selected.
                       role="listbox"
@@ -2457,51 +2130,50 @@ export function FileBrowser() {
                       {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                         const index = virtualRow.index;
                         const entry = displayEntries[index];
-                        // The row being renamed is drawn by RenameRow, outside the
-                        // listbox (#4637); its slot stays reserved by the spacer.
-                        if (!entry || entryAddress(entry) === renamingPath) return null;
+                        // The row being renamed is drawn by FileRenameSlot, outside
+                        // the listbox (#4637); its slot stays reserved by the spacer.
+                        if (!entry || entryAddress(entry) === list.rename.renamingId) return null;
                         return (
-                          <div
+                          <FileRow
                             key={virtualRow.key}
-                            className="file-browser__virtual-row"
-                            role="presentation"
-                            style={{ transform: `translateY(${virtualRow.start}px)` }}
-                          >
-                            <FileRow
-                              entry={entry}
-                              vscodeAvailable={vscodeAvailable}
-                              canChangePermissions={supportsPermissions && !!entry.permissions}
-                              canChangeOwner={supportsOwner && !!entry.permissions}
-                              canCreateSymlink={supportsSymlink}
-                              onNavigate={handleNavigate}
-                              onContextAction={handleContextAction}
-                              onPaste={handlePaste}
-                              hasClipboard={fileClipboard !== null}
-                              isSelected={selectedPaths.has(entryAddress(entry))}
-                              onRowClick={handleRowClick}
-                              selectedCount={selectedPaths.size}
-                              onMultiContextAction={handleMultiAction}
-                              onShareVia={mode === "local" ? handleShareVia : undefined}
-                              tabIndex={index === activeIndex ? 0 : -1}
-                              rowRef={getRowRef(index)}
-                              columns={columns}
-                              dragEntries={
-                                selectedPaths.has(entryAddress(entry)) && selectedEntries.length > 1
-                                  ? selectedEntries
-                                  : [entry]
-                              }
-                            />
-                          </div>
+                            entry={entry}
+                            vscodeAvailable={vscodeAvailable}
+                            canChangePermissions={supportsPermissions && !!entry.permissions}
+                            canChangeOwner={supportsOwner && !!entry.permissions}
+                            canCreateSymlink={supportsSymlink}
+                            onNavigate={handleNavigate}
+                            onContextAction={handleContextAction}
+                            onPaste={handlePaste}
+                            hasClipboard={fileClipboard !== null}
+                            isSelected={selectedPaths.has(entryAddress(entry))}
+                            onClick={(e) => list.onRowClick(index, e)}
+                            onContextMenu={() => list.onRowContextMenu(index)}
+                            selectedCount={selectedPaths.size}
+                            onMultiContextAction={handleMultiAction}
+                            onShareVia={mode === "local" ? handleShareVia : undefined}
+                            current={index === list.activeIndex}
+                            rowRef={list.getRowRef(index)}
+                            top={virtualRow.start}
+                            columns={columns}
+                            dragEntries={list.dragEntriesOf(entry)}
+                          />
                         );
                       })}
                     </div>
                   )}
-                  {renamingSlot && (
-                    <RenameRow
-                      entry={renamingSlot.entry}
-                      top={renamingSlot.top}
-                      onSubmit={handleRenameSubmit}
-                      onCancel={handleRenameCancel}
+                  {list.renamingSlot && (
+                    <FileRenameSlot
+                      entry={list.renamingSlot.entry}
+                      top={list.renamingSlot.top}
+                      field={
+                        list.rename.fieldFor(
+                          entryAddress(list.renamingSlot.entry),
+                          list.renamingSlot.entry.name
+                        )!
+                      }
+                      icon={<FileEntryIcon entry={list.renamingSlot.entry} />}
+                      testId="file-row-rename-input"
+                      hintTestId="file-row-rename-hint"
                     />
                   )}
                 </div>
@@ -2540,12 +2212,13 @@ export function FileBrowser() {
           }}
         />
       )}
-      {selectedPaths.size > 0 && (
-        <div className="file-browser__statusbar">
-          <span className="file-browser__selected-count" data-testid="file-browser-selected-count">
-            {selectedPaths.size} selected
-          </span>
-        </div>
+      {selectedPaths.size > 1 && (
+        <SelectionCountLine
+          count={selectedPaths.size}
+          onClear={clearSelection}
+          noun="items"
+          testIdPrefix="file-browser-selected"
+        />
       )}
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}

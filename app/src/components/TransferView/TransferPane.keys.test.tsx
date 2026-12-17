@@ -20,7 +20,7 @@ import type { PaneListing } from "./usePaneListing";
 setupVirtualListSizing({
   listClass: "transfer-pane__list",
   innerClass: "transfer-pane__list-inner",
-  height: 260,
+  height: 280,
 });
 
 function entry(name: string, isDirectory = false): FileEntry {
@@ -73,7 +73,7 @@ let now = 1_000_000;
 let remotePlaceholder = false;
 
 function Pane({ side }: { side: "local" | "remote" }) {
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [listing] = useState(() => makeListing(ENTRIES));
   const isRemote = side === "remote";
   return (
@@ -81,8 +81,7 @@ function Pane({ side }: { side: "local" | "remote" }) {
       side={side}
       title={isRemote ? "Remote" : "Local"}
       listing={listing}
-      selected={selected}
-      onSelectedChange={setSelected}
+      onSelectionChange={setSelected}
       onCopy={vi.fn()}
       canCopy
       bookmarkScope={null}
@@ -118,12 +117,13 @@ async function render() {
 
 const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 
+/** The cursor row (the roving tab stop) of a pane's list. */
+const cursorRow = (side: "local" | "remote") =>
+  q(`transfer-pane-${side}-list`)!.querySelector<HTMLElement>('[role="option"][tabindex="0"]');
+
 /** The name on the cursor row of a pane's list. */
 function cursorName(side: "local" | "remote"): string | undefined {
-  const list = q(`transfer-pane-${side}-list`)!;
-  const id = list.getAttribute("aria-activedescendant");
-  const row = id ? document.getElementById(id) : null;
-  return row?.dataset.testid?.replace(`transfer-pane-${side}-row-`, "");
+  return cursorRow(side)?.dataset.testid?.replace(`transfer-pane-${side}-row-`, "");
 }
 
 const selectedNames = (side: "local" | "remote") =>
@@ -166,7 +166,7 @@ afterEach(() => {
 describe("TransferPane type-ahead (#7175)", () => {
   it("jumps to the row whose name starts with the typed letters", async () => {
     await render();
-    q("transfer-pane-local-list")!.focus();
+    cursorRow("local")!.focus();
     expect(cursorName("local")).toBe("docs");
     await typeKeys("bi");
     expect(cursorName("local")).toBe("bin");
@@ -175,7 +175,7 @@ describe("TransferPane type-ahead (#7175)", () => {
 
   it("steps through matches on a repeated letter and starts over after a pause", async () => {
     await render();
-    q("transfer-pane-local-list")!.focus();
+    cursorRow("local")!.focus();
     await typeKeys("b");
     expect(cursorName("local")).toBe("b.txt");
     now += 1000;
@@ -188,7 +188,7 @@ describe("TransferPane type-ahead (#7175)", () => {
 
   it("lets Space join a name being typed but toggle the row otherwise", async () => {
     await render();
-    q("transfer-pane-local-list")!.focus();
+    cursorRow("local")!.focus();
     await typeKeys("my f");
     expect(cursorName("local")).toBe("my file");
     expect(selectedNames("local")).toEqual(["my file"]);
@@ -199,7 +199,7 @@ describe("TransferPane type-ahead (#7175)", () => {
 
   it("leaves Ctrl/Cmd and Alt letters to their own keys", async () => {
     await render();
-    q("transfer-pane-local-list")!.focus();
+    cursorRow("local")!.focus();
     await press("b", { altKey: true });
     await press("b", { metaKey: true });
     expect(cursorName("local")).toBe("docs");
@@ -209,22 +209,24 @@ describe("TransferPane type-ahead (#7175)", () => {
 describe("TransferPane pane switch (#7175)", () => {
   it("moves between the two lists with ← / → and keeps each cursor", async () => {
     await render();
-    q("transfer-pane-local-list")!.focus();
+    cursorRow("local")!.focus();
     await typeKeys("bi");
     await press("ArrowRight");
-    expect(document.activeElement).toBe(q("transfer-pane-remote-list"));
-    expect(q("transfer-pane-remote-list")!.getAttribute("aria-label")).toBe("Remote: /home");
+    expect(document.activeElement).toBe(cursorRow("remote"));
+    expect(
+      q("transfer-pane-remote-list")!.querySelector('[role="listbox"]')!.getAttribute("aria-label")
+    ).toBe("Remote: /home");
     await press("End");
     expect(cursorName("remote")).toBe("my-notes");
     await press("ArrowLeft");
-    expect(document.activeElement).toBe(q("transfer-pane-local-list"));
+    expect(document.activeElement).toBe(cursorRow("local"));
     expect(cursorName("local")).toBe("bin");
     expect(cursorName("remote")).toBe("my-notes");
   });
 
   it("ignores the arrow pointing at its own pane and every modified arrow", async () => {
     await render();
-    const local = q("transfer-pane-local-list")!;
+    const local = cursorRow("local")!;
     local.focus();
     await press("ArrowLeft");
     for (const mod of ["altKey", "metaKey", "ctrlKey", "shiftKey"] as const) {
@@ -236,14 +238,14 @@ describe("TransferPane pane switch (#7175)", () => {
   it("lands on the remote pane's picker while it has no list", async () => {
     remotePlaceholder = true;
     await render();
-    q("transfer-pane-local-list")!.focus();
+    cursorRow("local")!.focus();
     await press("ArrowRight");
     expect(document.activeElement).toBe(q("remote-picker"));
   });
 
   it("declares the arrows in aria-keyshortcuts", async () => {
     await render();
-    const keys = q("transfer-pane-local-list")!.getAttribute("aria-keyshortcuts")!.split(" ");
+    const keys = cursorRow("local")!.getAttribute("aria-keyshortcuts")!.split(" ");
     expect(keys).toEqual(expect.arrayContaining(["ArrowLeft", "ArrowRight"]));
   });
 });

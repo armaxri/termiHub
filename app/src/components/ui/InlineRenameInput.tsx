@@ -39,6 +39,32 @@ export interface InlineRenameInputProps {
   emptyName?: string;
   /** Test hook for the field. */
   testId?: string;
+  /**
+   * What the field starts with when it is not the current name (a file whose
+   * name is not valid UTF-8 starts on a suggested valid name, #7868). Leaving
+   * the field on it without typing saves nothing.
+   */
+  initialValue?: string;
+  /**
+   * The part of the starting text selected on focus, `[start, end)`; the whole
+   * text when left out. A file name selects its base name, so typing keeps the
+   * extension.
+   */
+  selectRange?: readonly [number, number];
+  /**
+   * A line under the field that says something about the name (why a file
+   * name starts on a suggestion, #7868). It describes the field, and a
+   * rejected name's message takes its place.
+   */
+  hint?: React.ReactNode;
+  /** Test hook for the hint line. */
+  hintTestId?: string;
+  /**
+   * Refuse saving the unchanged name with this message instead of leaving
+   * quietly: the shown name of a file whose name is not valid UTF-8 is not its
+   * real name (#7868).
+   */
+  unchangedError?: string;
 }
 
 /**
@@ -55,8 +81,14 @@ export function InlineRenameInput({
   validate,
   emptyName,
   testId = "inline-rename-input",
+  initialValue,
+  selectRange,
+  hint,
+  hintTestId,
+  unchangedError,
 }: InlineRenameInputProps) {
-  const [name, setName] = useState(initialName);
+  const startValue = initialValue ?? initialName;
+  const [name, setName] = useState(startValue);
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
   // Set once the field has saved or cancelled, so the blur that follows as it
@@ -77,6 +109,10 @@ export function InlineRenameInput({
 
   const submit = () => {
     const trimmed = typed();
+    if (trimmed === initialName && unchangedError) {
+      setError(unchangedError);
+      return;
+    }
     const problem = trimmed === initialName ? null : problemWith(trimmed);
     if (problem) {
       setError(problem);
@@ -88,7 +124,7 @@ export function InlineRenameInput({
   const handleBlur = () => {
     if (doneRef.current) return;
     const trimmed = typed();
-    if (!trimmed || trimmed === initialName) {
+    if (!trimmed || trimmed === initialName || trimmed === startValue) {
       finish(null, "blur");
       return;
     }
@@ -123,7 +159,10 @@ export function InlineRenameInput({
           }}
           onKeyDown={handleKeyDown}
           onBlur={handleBlur}
-          onFocus={(e) => e.currentTarget.select()}
+          onFocus={(e) => {
+            if (selectRange) e.currentTarget.setSelectionRange(selectRange[0], selectRange[1]);
+            else e.currentTarget.select();
+          }}
           // Clicks in the field are not clicks on the row.
           onClick={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
@@ -131,7 +170,8 @@ export function InlineRenameInput({
           // Says what clearing the field restores.
           placeholder={emptyName}
           error={error !== null}
-          aria-describedby={error ? errorId : undefined}
+          aria-describedby={error !== null || hint ? errorId : undefined}
+          spellCheck={false}
           autoFocus
           data-testid={testId}
         />
@@ -164,16 +204,17 @@ export function InlineRenameInput({
           />
         </Tooltip>
       </span>
-      {error && (
+      {error !== null || hint ? (
         <span
           id={errorId}
-          role="alert"
-          className="ui-inline-rename__error"
-          data-testid="inline-rename-error"
+          role={error !== null ? "alert" : undefined}
+          aria-live={error === null ? "polite" : undefined}
+          className={error !== null ? "ui-inline-rename__error" : "ui-inline-rename__hint"}
+          data-testid={hint ? hintTestId : "inline-rename-error"}
         >
-          {error}
+          {error ?? hint}
         </span>
-      )}
+      ) : null}
     </span>
   );
 }

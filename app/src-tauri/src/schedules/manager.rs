@@ -44,6 +44,7 @@ pub use super::wire::{
 };
 use crate::connection::recovery::RecoveryWarning;
 use crate::utils::errors::TerminalError;
+use crate::utils::reorder::reorder_by_ids;
 
 /// How late a due run may be and still count as on time. Anything later was
 /// missed (the app was closed, the machine slept, or the loop was starved).
@@ -357,6 +358,19 @@ impl ScheduleManager {
         self.persist(&next)?;
         inner.store = next;
         Ok(true)
+    }
+
+    /// Put the schedules in the order of `ids`, the order the user gave them
+    /// in the sidebar (#7906), and persist it; see `reorder_by_ids`.
+    pub fn reorder(&self, ids: &[String]) -> Result<(), TerminalError> {
+        let mut inner = self.lock()?;
+        let mut next = inner.store.clone();
+        if !reorder_by_ids(&mut next.schedules, ids, |s| s.id.as_str()) {
+            return Ok(());
+        }
+        self.persist(&next)?;
+        inner.store = next;
+        Ok(())
     }
 
     /// Delete a schedule. An in-flight run is left to finish; its report is

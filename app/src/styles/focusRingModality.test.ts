@@ -141,10 +141,9 @@ describe("every :focus-visible box-shadow ring comes from a focus-ring token (#7
   });
 
   it("keeps the inset rings on the inset token", () => {
-    for (const selector of [
-      ".file-browser__crumb:focus-visible",
-      ".transfer-pane__list:focus-visible",
-    ]) {
+    // The Transfer panes' list no longer takes focus: its rows do, with the
+    // one row ring (#7911).
+    for (const selector of [".file-browser__crumb:focus-visible"]) {
       const rule = focusVisibleShadows.find((r) => r.selector === selector);
       expect(rule?.shadow).toBe("var(--shadow-focus-inset)");
     }

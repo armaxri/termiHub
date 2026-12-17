@@ -279,12 +279,11 @@ describe("FileBrowser — Delete and Ctrl/Cmd+C, X, V (#6642)", () => {
     expect(backend.callsTo("local_delete")).toEqual([]);
   });
 
-  it("does nothing without a selection", async () => {
+  it("acts on the cursor's row without a selection, like the Transfer panes (#7911)", async () => {
     await renderLocal();
-    expect(await press(row("a.txt"), "Delete")).toBe(false);
-    await press(row("a.txt"), "c", { ctrlKey: true });
-    expect(currentFileBrowsersView().clipboard).toBeNull();
-    expect(document.body.textContent).not.toContain("Delete file");
+    // Nothing selected: the cursor sits on the first row.
+    expect(await press(row("a.txt"), "Delete")).toBe(true);
+    expect(document.body.textContent).toContain("Delete “a.txt”");
   });
 
   it("leaves the keys to the inline rename input", async () => {

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
-  pointerWithin,
   useSensor,
   useSensors,
   type Announcements,
@@ -17,7 +16,14 @@ import { Copy, MoveRight } from "lucide-react";
 import type { FileEntry } from "@/types/connection";
 import { describeEntries, type FileTransferOperation } from "@/utils/fileDragMove";
 import { isOutsideViewport } from "@/utils/fileDragOut";
-import { asFileDragData, asFileDropData } from "./fileBrowserDnd";
+import {
+  FileDragSourceProvider,
+  asFileDragData,
+  asFileDropData,
+  fileListCollisionDetection,
+  type FileDropJudge,
+} from "@/components/FileList";
+import { planFileDrop } from "@/utils/fileDragMove";
 import {
   CancelSignalRecorder,
   LOST_DRAG_CHECK_MS,
@@ -66,6 +72,15 @@ export interface DragOutControl {
 function cancelActivePointerDrag(): void {
   window.dispatchEvent(new Event("visibilitychange"));
 }
+
+/**
+ * Where a file drag may land: the move guards (into itself or below it,
+ * read-only) decide whether a folder shows the drop as valid or refused.
+ */
+const moveJudge: FileDropJudge = (drag, drop) =>
+  planFileDrop(drag.entries, drop.destDir, "move", drop.destEntry).kind === "ok"
+    ? "valid"
+    : "invalid";
 
 /** Whether a pointer/keyboard event carries the copy modifier (Alt / Option). */
 function hasCopyModifier(event: Event | null | undefined): boolean {
@@ -294,7 +309,7 @@ export function FileBrowserDndProvider({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={pointerWithin}
+      collisionDetection={fileListCollisionDetection}
       onDragPending={handleDragPending}
       onDragAbort={handleDragAbort}
       onDragStart={handleDragStart}
@@ -310,7 +325,7 @@ export function FileBrowserDndProvider({
       }}
       accessibility={{ announcements: announcements(() => copyRef.current) }}
     >
-      {children}
+      <FileDragSourceProvider judge={moveJudge}>{children}</FileDragSourceProvider>
       <DragOverlay dropAnimation={null}>
         {dragging && (
           <div className="file-browser__drag-chip" data-testid="file-browser-drag-chip">

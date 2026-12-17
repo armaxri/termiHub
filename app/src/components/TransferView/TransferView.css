@@ -289,69 +289,9 @@
   }
 }
 
-.transfer-pane__list:focus-visible {
-  box-shadow: var(--shadow-focus-inset);
-}
-
-/* A row's virtual slot (#6643), placed at its offset in the spacer. */
-.transfer-pane__virtual-row {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-}
-
-.transfer-pane__row {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  height: 26px;
-  padding: 0 var(--spacing-sm);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  cursor: default;
-  user-select: none;
-}
-
-.transfer-pane__row:hover {
-  /* #5249: secondary text here sits on --bg-hover / --bg-active. */
-  --text-secondary: var(--text-secondary-on-selection);
-  background-color: var(--bg-hover);
-}
-
-/* #5591: the shared selected-row surfaces; the -secondary pair because the
-   panes paint --bg-secondary (base2 in Solarized Light, where the sidebar
-   selection colour would vanish). */
-.transfer-pane__row--selected {
-  /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected
-     (or a theme's opaque --selected-row-secondary-bg). */
-  --text-secondary: var(--text-secondary-on-selection);
-  --text-muted: var(--text-muted-on-selection);
-  background-color: var(--selected-row-secondary-bg);
-  box-shadow: var(--selected-row-shadow);
-}
-
-.transfer-pane__row--selected:hover {
-  background-color: var(--selected-row-secondary-hover-bg);
-}
-
-/* The focused list's current row takes the shared row focus ring
-   (`ui-row-list` / `ui-row--current`, ui/row.css, #7905). */
-
-.transfer-pane__row--dragging {
-  opacity: 0.5;
-}
-
-/* A folder row a drag from the other pane hovers: the drop lands in it
-   (#6643), highlighted like the sidebar's folder drop targets. */
-.transfer-pane__row--drop-target,
-.transfer-pane__row--drop-target:hover {
-  /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected. */
-  --text-secondary: var(--text-secondary-on-selection);
-  --text-muted: var(--text-muted-on-selection);
-  background-color: var(--bg-selected);
-  box-shadow: inset 0 0 0 1px var(--accent-color);
-}
+/* The rows are the one file list's (#7911): FileList/FileList.css draws their
+   geometry and drag states, ui/row.css their hover, selection (the
+   --bg-secondary pair, #5591) and focus ring. */
 
 .transfer-pane__icon {
   flex-shrink: 0;

@@ -1,0 +1,106 @@
+/*
+ * The one file list (#7911): the File browser and the Transfer panes. Hover,
+ * selection and the focus ring come from the shared row look (ui/row.css,
+ * #7905); this sheet draws the list's geometry and its drag states. Tokens only.
+ */
+
+/* Virtualized list: an inner spacer sized to the full list height reserves
+   the scroll range; the visible window of rows is positioned inside it. */
+.file-list__inner {
+  position: relative;
+  width: 100%;
+}
+
+/* A row's virtual slot, placed at its offset in the spacer. */
+.file-list__slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.file-list__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+/* One row height for every file list. It MUST equal FILE_ROW_HEIGHT in
+   fileListKeys.ts: the virtualizer sizes the scroll range from it. */
+.file-list__option {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--spacing-xs);
+  height: 28px;
+  min-width: 0;
+  padding: 0 var(--spacing-sm);
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+.file-list__row-menu {
+  position: relative;
+  flex-shrink: 0;
+  padding-right: var(--spacing-xs);
+}
+
+/* The "…" button shows while the pointer is on the row. */
+.file-list__menu-reveal {
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.file-list__row:hover .file-list__menu-reveal {
+  opacity: 1;
+}
+
+/* Drag and drop: the dragged rows dim; a folder row under the pointer shows
+   whether the drop would land (accent) or be refused — into itself,
+   read-only (error). */
+.file-list__row--dragging {
+  opacity: 0.5;
+}
+
+.file-list__row--drop-valid,
+.file-list__row--drop-valid:hover {
+  /* #5398: secondary/muted text here sits on the accent-tinted --bg-selected. */
+  --text-secondary: var(--text-secondary-on-selection);
+  --text-muted: var(--text-muted-on-selection);
+  background-color: var(--bg-selected);
+  box-shadow: inset 0 0 0 1px var(--accent-color);
+}
+
+.file-list__row--drop-invalid,
+.file-list__row--drop-invalid:hover {
+  background-color: var(--color-error-bg);
+  box-shadow: inset 0 0 0 1px var(--color-error);
+  cursor: not-allowed;
+}
+
+/* The rename field over its row's slot (#4637), outside the listbox. */
+.file-list__rename {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+  width: 100%;
+  min-height: 28px;
+  padding: var(--spacing-xxs) var(--spacing-sm);
+  background-color: var(--bg-active);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .file-list__menu-reveal {
+    transition: none;
+  }
+}

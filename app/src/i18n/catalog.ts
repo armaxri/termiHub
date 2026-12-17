@@ -2348,6 +2348,9 @@ const en = {
   "files.paged.matches.one": "1 match in the first {count} entries. More are available.",
   "files.paged.matches": "{matches} matches in the first {count} entries. More are available.",
   "files.paged.partialOrder": "Sort and filter cover only the loaded entries.",
+  // The one file list's empty states (#7911): the File browser and the Transfer panes.
+  "files.list.empty": "This folder is empty",
+  "files.list.noMatch": "No files match the filter",
   "files.paged.noMatch.title": "No match in the first {count} entries",
   "files.paged.noMatch.description": "The rest of this folder isn't loaded yet.",
   "files.paged.loadMore": "Load more",
@@ -2390,6 +2393,8 @@ const en = {
   "delete.nouns.fileServer": "file servers",
   "delete.noun.monitor": "monitor",
   "delete.nouns.monitor": "monitors",
+  "delete.noun.theme": "theme",
+  "delete.nouns.theme": "themes",
   // Removing a history entry needs no confirmation (#5859); it offers Undo.
   "delete.done.historyEntry": "Removed “{name}” from history",
   "delete.failed.historyEntry": "Couldn't remove “{name}” from history",
@@ -2403,6 +2408,8 @@ const en = {
   "rowMenu.deleteFolder": "Delete folder…",
   "rowMenu.removeFromHistory": "Remove from history",
   "rowMenu.showInHistory": "Show in History",
+  "rowMenu.moveUp": "Move up",
+  "rowMenu.moveDown": "Move down",
   "rowMenu.more": "More actions for {name}",
   "rowMenu.moreTooltip": "More actions",
   "rowMenu.renameLabel": "Rename {name}",

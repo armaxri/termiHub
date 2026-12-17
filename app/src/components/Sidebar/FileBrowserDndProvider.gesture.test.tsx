@@ -20,7 +20,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { FileEntry } from "@/types/connection";
 import { dispatchCommand, type BridgeDeps } from "@/testbridge/dispatcher";
 import { FileBrowserDndProvider } from "./FileBrowserDndProvider";
-import { useFileRowDnd } from "./fileBrowserDnd";
+import { useFileRowDnd } from "@/components/FileList";
 import { LOST_DRAG_CHECK_MS } from "./fileDragDiagnostics";
 
 const durable = vi.fn<(target: string, message: string) => void>();
@@ -59,7 +59,7 @@ let fileRowTop: () => number = () => ROW_TOP["file.txt"];
 const ROW_HEIGHT = 28;
 
 function Row({ entry }: { entry: FileEntry }) {
-  const dnd = useFileRowDnd(entry, [entry], false);
+  const dnd = useFileRowDnd(entry, [entry]);
   return (
     <div ref={dnd.setNodeRef} data-row={entry.name} {...dnd.listeners}>
       <button data-testid={`file-row-${entry.name}`}>{entry.name}</button>

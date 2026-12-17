@@ -20,6 +20,8 @@
 //! writability probe, the transfer queue) stay in `src-tauri`; they are layered
 //! *on top of* these shared primitives rather than forking them.
 
+use std::time::Duration;
+
 use futures_util::stream::{self, StreamExt};
 use russh_sftp::client::error::Error as RusshSftpError;
 use russh_sftp::client::RawSftpSession as RawSftp;
@@ -79,6 +81,43 @@ pub async fn open_sftp_subsystem(session: &SshSession) -> Result<RusshSftp, Open
     RusshSftp::new(channel.into_stream())
         .await
         .map_err(OpenSftpError::Init)
+}
+
+/// The longest a caller that streams a file over SFTP lets it go without
+/// progress before its own stall guard gives up.
+///
+/// The transfer queue gives up after 60 s without a byte (its `STALL_TIMEOUT`)
+/// and the agent deploy after 30 s per chunk. Each must stay at or below this.
+pub const STREAM_STALL_BOUND: Duration = Duration::from_secs(60);
+
+/// How long one request of a streamed file may wait for its reply (#7995).
+///
+/// russh-sftp pipelines up to `max_concurrent_reads` reads, or
+/// `max_concurrent_writes` writes, per file, and fails a request whose reply
+/// takes longer than the session's request timeout (10 s by default). The
+/// last request of a full window waits for every reply queued before it, so
+/// on a slow link it timed out while data was still arriving: a 4 MiB read
+/// window needs more than 400 KiB/s to beat 10 s. A caller whose stall guard
+/// sees a reply at least every [`STREAM_STALL_BOUND`] gets the last one of a
+/// window within the window's depth times that, so this is that product:
+/// progress, not the latency of one request, decides that a stream stalled.
+pub fn stream_request_timeout() -> Duration {
+    let config = russh_sftp::client::Config::default();
+    let depth = config
+        .max_concurrent_reads
+        .max(config.max_concurrent_writes);
+    STREAM_STALL_BOUND.saturating_mul(u32::try_from(depth).unwrap_or(u32::MAX))
+}
+
+/// Let the streams of `sftp` wait [`stream_request_timeout`] for each reply.
+///
+/// The timeout is the session's, and a request takes the value it has when it
+/// is sent. Call this once a file is open, and only on a session whose every
+/// step is bounded by the caller's own stall guard: a lone request sent on it
+/// afterwards waits as long, while a session left alone keeps the short
+/// default that ends a request a dead server never answers.
+pub fn allow_slow_streams(sftp: &RusshSftp) {
+    sftp.set_timeout(stream_request_timeout().as_secs());
 }
 
 /// Open an SFTP channel on `session` for paged folder listings (#7736).

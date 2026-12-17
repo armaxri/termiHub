@@ -1,0 +1,10 @@
+{
+  "reason": "^only the Linux lanes' Docker SFTP server holds a name that is not valid UTF-8$",
+  "nodeid": "test_sftp_undecodable_name_live\\.py",
+  "lanes": ["bulk-macos", "bulk-windows"],
+  "why": "The raw-byte names are seeded on the Docker ssh-password fixture, which runs on the Linux lanes; the macOS and Windows lanes use the native sshd, and APFS refuses a name that is not valid UTF-8 while Windows names are UTF-16 (#7947). Budget: the suite's 4 tests",
+  "max_skips": {
+    "bulk-macos": 4,
+    "bulk-windows": 4
+  }
+}

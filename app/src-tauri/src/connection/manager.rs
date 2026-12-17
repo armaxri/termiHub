@@ -31,6 +31,7 @@ use crate::credential::crypto::{decrypt_with_password, encrypt_with_password};
 use crate::credential::named;
 use crate::credential::{CredentialKey, CredentialStore, CredentialType};
 use crate::utils::fs::write_atomic_keeping_mode;
+use crate::utils::reorder::reorder_by_ids;
 use termihub_core::connection::LegacyTypeIdResolver;
 
 /// Route credentials to the active store, then strip every secret field so
@@ -702,21 +703,7 @@ impl ConnectionManager {
         let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
         self.sync_from_disk(&mut store);
 
-        // Build the reordered list: place agents in the order given by agent_ids,
-        // then append any agents not mentioned (shouldn't happen, but be safe).
-        let mut reordered: Vec<SavedRemoteAgent> = Vec::with_capacity(store.agents.len());
-        for id in agent_ids {
-            if let Some(agent) = store.agents.iter().find(|a| a.id == *id) {
-                reordered.push(agent.clone());
-            }
-        }
-        for agent in &store.agents {
-            if !agent_ids.contains(&agent.id) {
-                reordered.push(agent.clone());
-            }
-        }
-
-        store.agents = reordered;
+        reorder_by_ids(&mut store.agents, agent_ids, |a| a.id.as_str());
         self.storage
             .save_flat(&store)
             .context("Failed to persist agent reorder")
@@ -734,19 +721,7 @@ impl ConnectionManager {
         let mut store = self.store.lock().unwrap_or_else(|e| e.into_inner());
         self.sync_from_disk(&mut store);
 
-        let mut reordered: Vec<SavedConnection> = Vec::with_capacity(store.connections.len());
-        for id in connection_ids {
-            if let Some(conn) = store.connections.iter().find(|c| c.id == *id) {
-                reordered.push(conn.clone());
-            }
-        }
-        for conn in &store.connections {
-            if !connection_ids.contains(&conn.id) {
-                reordered.push(conn.clone());
-            }
-        }
-
-        store.connections = reordered;
+        reorder_by_ids(&mut store.connections, connection_ids, |c| c.id.as_str());
         self.storage
             .save_flat(&store)
             .context("Failed to persist connection reorder")

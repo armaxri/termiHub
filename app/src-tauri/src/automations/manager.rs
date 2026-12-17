@@ -14,6 +14,7 @@ use super::trust::{ConfirmedCommand, SaveOrigin, Standing, TrustBook};
 use crate::connection::id_changes::ConnectionIdRemap;
 use crate::connection::recovery::RecoveryWarning;
 use crate::utils::errors::TerminalError;
+use crate::utils::reorder::reorder_by_ids;
 
 /// The confirmed commands of one automation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,6 +218,20 @@ impl AutomationManager {
             .saved(&automation, before.as_ref(), origin, &store);
         *store = next;
         Ok(automation)
+    }
+
+    /// Put the automations in the order of `ids`, the order the user gave
+    /// them in the sidebar (#7906), and persist it. Unnamed automations keep
+    /// their order after the named ones; see `reorder_by_ids`.
+    pub fn reorder(&self, ids: &[String]) -> Result<(), TerminalError> {
+        let mut store = self.lock()?;
+        let mut next = store.clone();
+        if !reorder_by_ids(&mut next.automations, ids, |a| a.id.as_str()) {
+            return Ok(());
+        }
+        self.persist(&next)?;
+        *store = next;
+        Ok(())
     }
 
     /// Delete an automation by id.

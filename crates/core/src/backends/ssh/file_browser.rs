@@ -402,9 +402,17 @@ impl SftpTransferChannel {
     /// caller reads it in chunks without touching russh directly.
     pub async fn open_read(&self, path: &str) -> Result<File, FileError> {
         match self.sftp.open(wire(path)?).await {
-            Ok(file) => Ok(file),
+            Ok(file) => Ok(self.streaming(file)),
             Err(e) => Err(open_failed(&self.sftp, path, "open remote file failed", e).await),
         }
+    }
+
+    /// `file`, once this channel lets its pipelined requests wait as long as a
+    /// slow link needs (#7995). Each caller streams under its own stall guard,
+    /// which ends a stream that stops moving.
+    fn streaming(&self, file: File) -> File {
+        sftp::allow_slow_streams(&self.sftp);
+        file
     }
 
     /// Create (truncating) a remote file for streaming writes (the upload
@@ -414,7 +422,7 @@ impl SftpTransferChannel {
     /// the caller writes it in chunks without touching russh directly.
     pub async fn create_write(&self, path: &str) -> Result<File, FileError> {
         match self.sftp.create(wire(path)?).await {
-            Ok(file) => Ok(file),
+            Ok(file) => Ok(self.streaming(file)),
             Err(e) => Err(open_failed(&self.sftp, path, "create remote file failed", e).await),
         }
     }
@@ -479,7 +487,7 @@ impl SftpTransferChannel {
     pub async fn open_write_at(&self, path: &str, offset: u64) -> Result<File, FileError> {
         let flags = OpenFlags::CREATE | OpenFlags::WRITE;
         let mut file = match self.sftp.open_with_flags(wire(path)?, flags).await {
-            Ok(file) => file,
+            Ok(file) => self.streaming(file),
             Err(e) => {
                 let what = "open remote file for append failed";
                 return Err(open_failed(&self.sftp, path, what, e).await);
@@ -1265,6 +1273,10 @@ mod delete_tests;
 #[cfg(test)]
 #[path = "sftp_raw_name_tests.rs"]
 mod raw_name_tests;
+
+#[cfg(test)]
+#[path = "sftp_slow_link_tests.rs"]
+mod slow_link_tests;
 
 #[cfg(test)]
 mod tests {

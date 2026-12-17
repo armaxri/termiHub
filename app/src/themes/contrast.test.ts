@@ -415,7 +415,7 @@ describe("text on accent-tinted --bg-selected rows (WCAG 2.2 AA, #5398)", () => 
 
 /**
  * Text on hovered selected rows (#5406). `.connection-tree__item--selected:hover`
- * and `.transfer-pane__row--selected:hover` paint `--bg-selected-hover` and keep
+ * and the Transfer panes' selected rows on hover paint `--bg-selected-hover` and keep
  * the #5398 redirect to the `*-on-selection` tokens. The old 28% tint measured
  * Dark 4.00:1 and Light 3.95:1 over the sidebar; no tint stronger than 18%
  * reaches AA there, so hover lightens the tint instead. Graded on the blend read
@@ -765,16 +765,12 @@ describe("selected rows on every surface (#5591)", () => {
       pair: "",
     },
     {
-      list: "file browser",
-      file: "components/Sidebar/FileBrowser.css",
-      selector: ".file-browser__row-wrapper--selected",
-      base: "sidebarBg",
-      pair: "",
-    },
-    {
-      list: "transfer pane",
-      file: "components/TransferView/TransferView.css",
-      selector: ".transfer-pane__row--selected",
+      // The Transfer panes' rows: the one file list on --bg-secondary (#7911).
+      list: "shared row on --bg-secondary",
+      file: "components/ui/row.css",
+      selector: ".ui-row.ui-row--on-secondary.ui-row--selected",
+      // The bar comes from the selected rule it refines.
+      shadowSelector: ".ui-row.ui-row--selected",
       base: "bgSecondary",
       pair: "-secondary",
     },
@@ -812,7 +808,9 @@ describe("selected rows on every surface (#5591)", () => {
       expect(rest).toMatch(
         new RegExp(`background(-color)?:\\s*var\\(--selected-row${surface.pair}-bg\\)`)
       );
-      expect(rest).toMatch(/box-shadow:\s*var\(--selected-row-shadow\)/);
+      const shadowRule =
+        "shadowSelector" in surface ? cssRule(surface.file, surface.shadowSelector) : rest;
+      expect(shadowRule).toMatch(/box-shadow:\s*var\(--selected-row-shadow\)/);
       expect(hover).toMatch(
         new RegExp(`background(-color)?:\\s*var\\(--selected-row${surface.pair}-hover-bg\\)`)
       );
@@ -882,8 +880,11 @@ describe("selected rows on every surface (#5591)", () => {
 
   it("the file browser's metadata overlay fades into the selected row colours", () => {
     const file = "components/Sidebar/FileBrowser.css";
-    const rest = cssRule(file, ".file-browser__row-wrapper--selected .file-browser__meta");
-    const hover = cssRule(file, ".file-browser__row-wrapper--selected:hover .file-browser__meta");
+    const rest = cssRule(file, ".file-browser__row-wrapper.ui-row--selected .file-browser__meta");
+    const hover = cssRule(
+      file,
+      ".file-browser__row-wrapper.ui-row--selected:hover .file-browser__meta"
+    );
     expect(rest).toMatch(/var\(--selected-row-bg\)/);
     expect(hover).toMatch(/var\(--selected-row-hover-bg\)/);
     // An opaque sidebar layer under the (possibly translucent) tint.

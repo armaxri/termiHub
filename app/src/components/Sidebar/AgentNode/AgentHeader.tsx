@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import type { useSortable } from "@dnd-kit/sortable";
+import type { ReorderRow } from "@/hooks/useListReorder";
 import { ChevronDown, ChevronRight, Server } from "lucide-react";
 import {
   StatusDot,
@@ -27,9 +27,11 @@ import type { AgentUpdateState } from "@/utils/agentVersion";
 /** Props of {@link AgentHeader}. */
 export interface AgentHeaderProps {
   agent: RemoteAgentDefinition;
-  /** The agent row's sortable drag handle (dnd-kit). */
-  dragAttributes: ReturnType<typeof useSortable>["attributes"];
-  dragListeners: ReturnType<typeof useSortable>["listeners"];
+  /** The agent row's drag handle, from the shared reorder row (#7906). */
+  dragAttributes: ReorderRow["attributes"];
+  dragListeners: ReorderRow["listeners"];
+  /** The shared reorder look of the header (dragging / drop line), #7906. */
+  reorderClassName?: string;
   /** Row-action and reorder keys on the header (#5181, #4641). */
   onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
   /** The header's hover help: the name, then address and version (#5770). */
@@ -51,6 +53,7 @@ export function AgentHeader({
   agent,
   dragAttributes: attributes,
   dragListeners: listeners,
+  reorderClassName,
   onKeyDown: handleHeaderKeyDown,
   headerTooltipLines,
   agentNameHighlight,
@@ -70,7 +73,7 @@ export function AgentHeader({
       <ContextMenuTrigger asChild>
         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- dnd-kit's spread attributes make this a focusable role="button" drag handle; the handler serves it and its toggle */}
         <div
-          className="connection-list__group-header connection-list__group-header--agent"
+          className={`connection-list__group-header connection-list__group-header--agent${reorderClassName ? ` ${reorderClassName}` : ""}`}
           data-testid={`agent-header-${agent.id}`}
           // The tooltip's details for keyboard and screen-reader users; the
           // name is the header's own text (#6466).

@@ -754,3 +754,28 @@ fn broadcast_group_targets_and_unrelated_ids_are_left_alone() {
         }
     );
 }
+
+#[test]
+fn reorder_persists_the_users_order_across_a_restart() {
+    let dir = TempDir::new().unwrap();
+    let m = ScheduleManager::new_test(dir.path());
+    for id in ["s1", "s2", "s3"] {
+        m.save(input(id, every(5)), t(10, 0), &Utc).unwrap();
+    }
+    m.reorder(&["s3".to_string(), "s1".to_string()]).unwrap();
+
+    let ids = |m: &ScheduleManager| -> Vec<String> {
+        m.state(t(10, 0), &Utc)
+            .unwrap()
+            .schedules
+            .into_iter()
+            .map(|v| v.schedule.id)
+            .collect()
+    };
+    assert_eq!(ids(&m), ["s3", "s1", "s2"]);
+    // A fresh manager on the same file: the order was stored.
+    assert_eq!(
+        ids(&ScheduleManager::new_test(dir.path())),
+        ["s3", "s1", "s2"]
+    );
+}

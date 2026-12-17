@@ -21,7 +21,7 @@ import type { PaneListing } from "./usePaneListing";
 setupVirtualListSizing({
   listClass: "transfer-pane__list",
   innerClass: "transfer-pane__list-inner",
-  height: 260, // ten 26px rows
+  height: 280, // ten 28px rows
 });
 
 function entry(name: string, extra: Partial<FileEntry> = {}): FileEntry {
@@ -73,7 +73,7 @@ let pane: { side: "local" | "remote"; title: string } = { side: "local", title: 
 
 /** The pane with its own selection state, as the view holds it. */
 function Harness() {
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [, setSelected] = useState<ReadonlySet<string>>(new Set());
   return (
     <TooltipProvider>
       <DndContext>
@@ -81,8 +81,7 @@ function Harness() {
           side={pane.side}
           title={pane.title}
           listing={listing}
-          selected={selected}
-          onSelectedChange={setSelected}
+          onSelectionChange={setSelected}
           onCopy={vi.fn()}
           canCopy
           bookmarkScope={null}
@@ -150,7 +149,6 @@ describe("TransferPane list (#6643)", () => {
     expect(mounted.length).toBeGreaterThan(5);
     expect(mounted.length).toBeLessThan(40);
     // End moves the cursor to the last row and mounts it.
-    q("transfer-pane-local-list")!.focus();
     await key("End");
     expect(q("transfer-pane-local-row-file-2999")?.getAttribute("aria-selected")).toBe("true");
   });
@@ -171,7 +169,6 @@ describe("TransferPane list (#6643)", () => {
 
   it("filters by name and drops filtered rows from the selection", async () => {
     await render(SMALL);
-    q("transfer-pane-local-list")!.focus();
     await key("a", { ctrlKey: true, code: "KeyA" });
     expect(document.querySelectorAll("[aria-selected=true]")).toHaveLength(3);
     await type(q("transfer-pane-local-filter"), "iso");
@@ -217,17 +214,22 @@ describe("TransferPane list (#6643)", () => {
     expect(q("transfer-pane-local-sort-modified")).not.toBeNull();
   });
 
-  it("renames the cursor's entry with F2", async () => {
+  it("renames the cursor's entry inline with F2 (#7911)", async () => {
     await render(SMALL);
-    q("transfer-pane-local-list")!.focus();
     await key("ArrowDown"); // a.txt
     await key("F2");
-    const input = q("transfer-pane-local-name-dialog-input");
-    expect((input as HTMLInputElement).value).toBe("a.txt");
+    const input = q("transfer-pane-local-rename-input") as HTMLInputElement;
+    expect(input.value).toBe("a.txt");
+    expect(q("transfer-pane-local-name-dialog")).toBeNull();
+    const enter = () =>
+      act(async () => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
     await type(input, "docs");
+    await enter();
     expect(document.body.textContent).toContain("“docs” already exists here.");
     await type(input, "b.txt");
-    await click(q("transfer-pane-local-name-dialog-confirm"));
+    await enter();
     expect(listing.ops.rename).toHaveBeenCalledWith("/home/a.txt", "/home/b.txt");
     expect(listing.refresh).toHaveBeenCalled();
   });
@@ -250,7 +252,6 @@ describe("TransferPane list (#6643)", () => {
 
   it("deletes the selection after confirming", async () => {
     await render(SMALL);
-    q("transfer-pane-local-list")!.focus();
     await key("ArrowDown");
     await key("ArrowDown", { shiftKey: true });
     await key("Delete");

@@ -191,3 +191,24 @@ fn the_user_turns_an_imported_automation_on() {
         .unwrap();
     assert!(copied.triggers_enabled, "a copy keeps what it was given");
 }
+
+#[test]
+fn reorder_persists_the_users_order_and_new_ones_append() {
+    let dir = TempDir::new().unwrap();
+    let mgr = manager(&dir);
+    for (id, name) in [("a", "A"), ("b", "B"), ("c", "C")] {
+        mgr.save(automation(id, name)).unwrap();
+    }
+    mgr.reorder(&["c".to_string(), "a".to_string(), "b".to_string()])
+        .unwrap();
+    mgr.save(automation("d", "D")).unwrap();
+
+    // Survives a restart (a fresh manager on the same file).
+    let ids: Vec<String> = manager(&dir)
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|a| a.id)
+        .collect();
+    assert_eq!(ids, ["c", "a", "b", "d"]);
+}

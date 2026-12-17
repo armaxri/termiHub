@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Folder } from "lucide-react";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rowClassName } from "@/components/ui/rowState";
+import { reorderRowClassName } from "@/hooks/useListReorder";
 import { TruncatedText } from "@/components/ui/TruncatedText";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { connectionCountLabel } from "@/utils/connectionTreeTools";
@@ -17,7 +18,7 @@ import type { MatchRange } from "@/utils/textHighlight";
  * BEM classes, the same `paddingLeft: depth * 16 + 8` indentation, the same
  * `role="treeitem"` / `aria-*` / roving-`tabIndex` wiring, and the same
  * className-modifier scheme (`--dragging` / `--selected` / `--persistent` /
- * `--reorder-over` / `--drop-over`). These components own that shell so the two
+ * `--drop-over`, and the shared `ui-row--dragging` / `ui-row--reorder-over`). These components own that shell so the two
  * trees stop hand-rolling — and drifting — the same DOM.
  *
  * They are deliberately behaviour-free: drag-and-drop wiring, selection state,
@@ -195,7 +196,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     let className = `${rowClassName()} connection-tree__folder`;
     if (dropOver) className += " connection-tree__folder--drop-over";
     if (dropRefused) className += " connection-tree__folder--drop-refused";
-    if (dragging) className += " connection-tree__folder--dragging";
+    if (dragging) className += ` ${reorderRowClassName({ dragging })}`;
     // Same merge as TreeItemRow: dnd-kit's handlers compose with Radix's.
     const mergedProps = mergeButtonProps(
       dragAttributes as unknown as Record<string, unknown> | undefined,
@@ -347,12 +348,13 @@ function treeItemClassName({
   // Hover, selection and focus come from the shared row states (#7905); the
   // `--selected` modifier stays as a hook for the row's own layout rules.
   let className = `${rowClassName({ selected })} connection-tree__item`;
-  if (dragging) className += " connection-tree__item--dragging";
   if (selected) className += " connection-tree__item--selected";
   if (persistent) className += " connection-tree__item--persistent";
-  if (reorderOver) className += " connection-tree__item--reorder-over";
   if (unavailable) className += " connection-tree__item--unavailable";
   if (described) className += " connection-tree__item--described";
+  // The reorder look is the one every reorderable list shows (#7906).
+  const reorder = reorderRowClassName({ dragging, reorderOver });
+  if (reorder) className += ` ${reorder}`;
   return className;
 }
 
@@ -376,13 +378,13 @@ export interface TreeItemRowProps extends Omit<
   ariaSelected?: boolean;
   /** Row content (icon, label, badges, status dot, actions). */
   children: React.ReactNode;
-  /** Modifier flag → `--dragging`. */
+  /** Modifier flag → the shared `ui-row--dragging`. */
   dragging?: boolean;
   /** Modifier flag → `--selected`. */
   selected?: boolean;
   /** Modifier flag → `--persistent`. */
   persistent?: boolean;
-  /** Modifier flag → `--reorder-over`. */
+  /** Modifier flag → the shared `ui-row--reorder-over` (#7906). */
   reorderOver?: boolean;
   /**
    * Modifier flag → `--unavailable`: the item cannot be used right now (e.g. its

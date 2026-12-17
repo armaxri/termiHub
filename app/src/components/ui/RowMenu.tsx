@@ -100,6 +100,14 @@ export interface RowMenuButtonProps {
   contentTestId?: string;
   /** The button's size: the size of the row's other buttons. */
   size?: "xs" | "sm";
+  /** Extra class for the button (a hover-reveal). */
+  className?: string;
+  /**
+   * Keep the button out of the Tab order and the accessibility tree: for a
+   * row inside a listbox, which may only own options (#4559). Its keyboard
+   * path is Shift+F10 / the Menu key on the row.
+   */
+  pointerOnly?: boolean;
 }
 
 /**
@@ -113,6 +121,8 @@ export function RowMenuButton({
   testId,
   contentTestId,
   size = "sm",
+  className,
+  pointerOnly = false,
 }: RowMenuButtonProps) {
   const afterClose = React.useContext(AfterCloseContext);
   return (
@@ -124,6 +134,9 @@ export function RowMenuButton({
             size={size}
             iconOnly
             aria-label={label}
+            className={className}
+            aria-hidden={pointerOnly || undefined}
+            tabIndex={pointerOnly ? -1 : undefined}
             data-testid={testId}
             data-row-menu-button=""
             icon={<MoreHorizontal size={ICON_SIZE.xs} />}
@@ -166,6 +179,10 @@ export interface RowMenuProps {
   dropdownTestId?: string;
   /** The "…" button's size: the size of the row's other buttons. */
   buttonSize?: "xs" | "sm";
+  /** Extra class for the "…" button (a hover-reveal). */
+  buttonClassName?: string;
+  /** Keep the "…" button out of the Tab order and the a11y tree (a listbox row). */
+  buttonPointerOnly?: boolean;
   /** Leave the row without a right-click menu (it is being renamed). */
   disabled?: boolean;
   /**
@@ -196,6 +213,8 @@ export function RowMenu({
   contextLabel,
   dropdownTestId,
   buttonSize,
+  buttonClassName,
+  buttonPointerOnly,
   disabled = false,
   children,
 }: RowMenuProps) {
@@ -207,6 +226,8 @@ export function RowMenu({
       testId={buttonTestId}
       contentTestId={dropdownTestId}
       size={buttonSize}
+      className={buttonClassName}
+      pointerOnly={buttonPointerOnly}
     />
   );
   return (

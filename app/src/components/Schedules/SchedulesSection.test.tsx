@@ -574,11 +574,15 @@ describe("SchedulesSection", () => {
     it("opens the same menu by right-click, … and Shift+F10, in the shared words", async () => {
       await render([view()]);
       const entries = expectOneRowMenu(query("schedule-item-s1")!);
-      expect(entries.map((e) => e.replace(/(Enter|F2|Delete)$/, ""))).toEqual([
+      expect(
+        entries.map((e) => e.replace(/(Enter|F2|Delete|Ctrl\+Shift\+[↑↓]|⌘⇧[↑↓])$/, ""))
+      ).toEqual([
         "Show in History",
         "---",
         "Edit…",
         "Rename",
+        "Move up",
+        "Move down",
         "---",
         "Delete…",
       ]);

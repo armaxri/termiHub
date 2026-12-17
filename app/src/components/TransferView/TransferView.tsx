@@ -31,7 +31,13 @@ import { transferRemoteOptions } from "@/utils/transferViewRemotes";
 import { TransferConnectActions, useTransferConnectChoices } from "./TransferConnectActions";
 import { copyDisabledReason, TransferCopyButton, type CopyBlocker } from "./TransferCopyButton";
 import { TransferPane } from "./TransferPane";
-import { paneCollisionDetection, type PaneDragData, type PaneDropData } from "./paneDnd";
+import {
+  FileDragSourceProvider,
+  asFileDragData,
+  asFileDropData,
+  fileListCollisionDetection,
+} from "@/components/FileList";
+import { otherPaneOnly, paneSideOf } from "./paneDrop";
 import { usePaneListing } from "./usePaneListing";
 import { useRestoredTransferRemote } from "./useRestoredTransferRemote";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -139,8 +145,8 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
 
   const local = usePaneListing("local", null, meta.localPath);
   const remoteListing = usePaneListing("remote", sessionId, meta.remotePath);
-  const [localSelected, setLocalSelected] = useState<Set<string>>(new Set());
-  const [remoteSelected, setRemoteSelected] = useState<Set<string>>(new Set());
+  const [localSelected, setLocalSelected] = useState<ReadonlySet<string>>(new Set());
+  const [remoteSelected, setRemoteSelected] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState<PendingCopy | null>(null);
   const [running, setRunning] = useState(0);
 
@@ -214,10 +220,11 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
   const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
-      const drag = event.active.data.current as PaneDragData | undefined;
-      const drop = event.over?.data.current as PaneDropData | undefined;
-      if (!drag || !drop || drag.side === drop.side) return;
-      void requestCopy(drag.side, drag.entries, drop.destDir);
+      const drag = asFileDragData(event.active.data.current);
+      const drop = asFileDropData(event.over?.data.current);
+      const from = paneSideOf(drag?.origin);
+      if (!drag || !drop || !from || drag.origin === drop.origin) return;
+      void requestCopy(from, drag.entries, drop.destDir || undefined);
     },
     [requestCopy]
   );
@@ -256,85 +263,88 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
     >
       <DndContext
         sensors={sensors}
-        collisionDetection={paneCollisionDetection}
+        collisionDetection={fileListCollisionDetection}
         onDragEnd={handleDragEnd}
       >
-        <div className="transfer-view__panes">
-          <TransferPane
-            side="local"
-            title="Local"
-            listing={local}
-            selected={localSelected}
-            onSelectedChange={setLocalSelected}
-            onCopy={(entries) => void requestCopy("local", entries)}
-            canCopy={connected}
-            bookmarkScope={LOCAL_BOOKMARK_SCOPE}
-          />
-          <div className="transfer-view__actions" role="group" aria-label="Copy between panes">
-            <TransferCopyButton
-              from="local"
-              disabledReason={copyDisabledReason("local", blocker, localToRemote.length)}
-              onCopy={() => void requestCopy("local", localToRemote)}
+        <FileDragSourceProvider judge={otherPaneOnly}>
+          <div className="transfer-view__panes">
+            <TransferPane
+              side="local"
+              title="Local"
+              listing={local}
+              onSelectionChange={setLocalSelected}
+              onCopy={(entries) => void requestCopy("local", entries)}
+              canCopy={connected}
+              bookmarkScope={LOCAL_BOOKMARK_SCOPE}
             />
-            <TransferCopyButton
-              from="remote"
-              disabledReason={copyDisabledReason("remote", blocker, remoteToLocal.length)}
-              onCopy={() => void requestCopy("remote", remoteToLocal)}
+            <div className="transfer-view__actions" role="group" aria-label="Copy between panes">
+              <TransferCopyButton
+                from="local"
+                disabledReason={copyDisabledReason("local", blocker, localToRemote.length)}
+                onCopy={() => void requestCopy("local", localToRemote)}
+              />
+              <TransferCopyButton
+                from="remote"
+                disabledReason={copyDisabledReason("remote", blocker, remoteToLocal.length)}
+                onCopy={() => void requestCopy("remote", remoteToLocal)}
+              />
+            </div>
+            <TransferPane
+              side="remote"
+              title={remote?.title ?? "Remote"}
+              listing={remoteListing}
+              onSelectionChange={setRemoteSelected}
+              onCopy={(entries) => void requestCopy("remote", entries)}
+              canCopy={connected}
+              headerControls={remotePicker}
+              bookmarkScope={remoteBookmarkScope}
+              placeholder={
+                connected ? undefined : waitingFor ? (
+                  <span data-testid="transfer-view-waiting-remote">
+                    {`Waiting for ${waitingConnection?.name ?? "its connection"} to connect.`}
+                  </span>
+                ) : (
+                  <span data-testid="transfer-view-no-remote">
+                    {options.length > 0
+                      ? "Choose a remote connection to browse."
+                      : connectChoices.length > 0
+                        ? "Connect a saved connection to browse it here."
+                        : "Open an SSH, SFTP, FTP, Docker or agent connection to browse it here."}
+                  </span>
+                )
+              }
+              placeholderAction={
+                !connected && waitingConnection ? (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => void connect(waitingConnection)}
+                    data-testid="transfer-view-connect-remote"
+                  >
+                    Connect
+                  </Button>
+                ) : !connected &&
+                  !waitingFor &&
+                  options.length === 0 &&
+                  connectChoices.length > 0 ? (
+                  <TransferConnectActions choices={connectChoices} onConnect={connectAndPair} />
+                ) : !connected && !waitingFor && options.length === 0 ? (
+                  // Nothing open and nothing saved to browse: start one (#7547).
+                  // Secondary: the sidebar's empty state holds the window's primary.
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<Plus size={ICON_SIZE.sm} />}
+                    onClick={() => openConnectionEditorTab("new")}
+                    data-testid="transfer-view-new-connection"
+                  >
+                    New connection…
+                  </Button>
+                ) : undefined
+              }
             />
           </div>
-          <TransferPane
-            side="remote"
-            title={remote?.title ?? "Remote"}
-            listing={remoteListing}
-            selected={remoteSelected}
-            onSelectedChange={setRemoteSelected}
-            onCopy={(entries) => void requestCopy("remote", entries)}
-            canCopy={connected}
-            headerControls={remotePicker}
-            bookmarkScope={remoteBookmarkScope}
-            placeholder={
-              connected ? undefined : waitingFor ? (
-                <span data-testid="transfer-view-waiting-remote">
-                  {`Waiting for ${waitingConnection?.name ?? "its connection"} to connect.`}
-                </span>
-              ) : (
-                <span data-testid="transfer-view-no-remote">
-                  {options.length > 0
-                    ? "Choose a remote connection to browse."
-                    : connectChoices.length > 0
-                      ? "Connect a saved connection to browse it here."
-                      : "Open an SSH, SFTP, FTP, Docker or agent connection to browse it here."}
-                </span>
-              )
-            }
-            placeholderAction={
-              !connected && waitingConnection ? (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => void connect(waitingConnection)}
-                  data-testid="transfer-view-connect-remote"
-                >
-                  Connect
-                </Button>
-              ) : !connected && !waitingFor && options.length === 0 && connectChoices.length > 0 ? (
-                <TransferConnectActions choices={connectChoices} onConnect={connectAndPair} />
-              ) : !connected && !waitingFor && options.length === 0 ? (
-                // Nothing open and nothing saved to browse: start one (#7547).
-                // Secondary: the sidebar's empty state holds the window's primary.
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<Plus size={ICON_SIZE.sm} />}
-                  onClick={() => openConnectionEditorTab("new")}
-                  data-testid="transfer-view-new-connection"
-                >
-                  New connection…
-                </Button>
-              ) : undefined
-            }
-          />
-        </div>
+        </FileDragSourceProvider>
       </DndContext>
       {transfers.length > 0 && (
         // A toast keep-clear zone like the Transfers panel (#6277): the stack

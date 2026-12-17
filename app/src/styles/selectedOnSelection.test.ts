@@ -27,13 +27,10 @@ const SELECTED_REDIRECTS: [string, string][] = [
     "components/Sidebar/ConnectionList.css",
     ".connection-tree__item-row:has(> .connection-tree__item--selected)\n  > .connection-tree__persistent-actions",
   ],
-  ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper--selected"],
-  ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper--drop-valid"],
-  ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper--drop-valid:hover"],
+  // The one file list's folder drop target (#7911).
+  ["components/FileList/FileList.css", ".file-list__row--drop-valid"],
+  ["components/FileList/FileList.css", ".file-list__row--drop-valid:hover"],
   ["components/TransferView/TransferView.css", ".transfer-pane--drop-target"],
-  ["components/TransferView/TransferView.css", ".transfer-pane__row--drop-target"],
-  ["components/TransferView/TransferView.css", ".transfer-pane__row--drop-target:hover"],
-  ["components/TransferView/TransferView.css", ".transfer-pane__row--selected"],
 ];
 
 /**

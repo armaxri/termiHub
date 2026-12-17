@@ -140,8 +140,6 @@ body::after {
    still wins (the !important ring above) and draws in the same colour. */
 @media (forced-colors: active) {
   .ui-row--selected,
-  .file-browser__row-wrapper--selected,
-  .transfer-pane__row--selected,
   .settings-nav__item--active,
   .settings-nav__more-item--active {
     outline: 2px solid Highlight;

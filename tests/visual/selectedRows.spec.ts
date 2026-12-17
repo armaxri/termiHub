@@ -158,7 +158,7 @@ for (const t of THEMES) {
     const button = page.locator("[data-testid='file-row-notes.md']");
     await button.waitFor();
     await button.click();
-    const row = page.locator(".file-browser__row-wrapper--selected");
+    const row = page.locator(".file-browser__row-wrapper.ui-row--selected");
     await expect(row).toHaveCount(1);
     // Move the pointer away so the row shows its resting selected state.
     await page.mouse.move(800, 600);
@@ -185,7 +185,7 @@ for (const t of THEMES) {
     await cell.waitFor();
     await page.mouse.move(0, 0);
     await settle(page);
-    const row = cell.locator(".transfer-pane__row--selected");
+    const row = cell.locator(".transfer-pane__row.ui-row--selected");
     await expect(row).toHaveCount(1);
 
     expectSelected(

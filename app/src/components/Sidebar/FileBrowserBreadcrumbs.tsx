@@ -13,7 +13,7 @@ import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { collapseCrumbs, splitPathSegments, type PathCrumb } from "@/utils/fileBrowserNav";
 import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "@/utils/middleTruncation";
-import { useFileDropTarget } from "./fileBrowserDnd";
+import { useFileDropTarget } from "@/components/FileList";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props for {@link CollapsingBreadcrumbs}. */
@@ -146,7 +146,11 @@ function Crumb({
   text,
 }: CrumbProps) {
   const dropId = dropTargets ? `crumb:${path}` : `${testIdPrefix}-crumb:${path}`;
-  const { setNodeRef, highlight } = useFileDropTarget(dropId, path, undefined, !dropTargets);
+  const { setNodeRef, highlight } = useFileDropTarget(
+    dropId,
+    { type: "file-dest", destDir: path },
+    !dropTargets
+  );
   const editsPath = isLeaf && !!onEdit;
   return (
     // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet; a hidden describedby node would split the crumb, and the text is a fixed hint
