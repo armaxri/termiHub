@@ -80,6 +80,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("agent-reconnecting-menu-note"))).toHaveText(REASON);
         await expectDisabled(page, [
           "context-agent-def-edit",
+          "context-agent-def-rename",
           "context-agent-def-duplicate",
           "context-agent-def-move-folder",
           "context-agent-def-delete",
