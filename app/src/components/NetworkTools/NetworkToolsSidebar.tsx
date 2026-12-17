@@ -61,6 +61,7 @@ import { useFlatRovingNav, type FlatRovingItemProps } from "@/hooks/useFlatRovin
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useListMoves, useReorderRow } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
+import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { localKeyShortcut } from "@/services/localKeys";
 import { UrlCut } from "@/components/ui/UrlCut";
 import { isMonitorStale } from "./monitorStaleness";
@@ -163,6 +164,8 @@ interface MonitorRowProps {
   onMove?: (delta: -1 | 1) => void;
   /** Whether it can move that way among the shown rows. */
   canMove?: (delta: -1 | 1) => boolean;
+  /** It was just saved from the monitor page: the shared just-saved mark (#8029). */
+  justSaved?: boolean;
 }
 
 /** Tone and accessible name of a monitor's status dot. */
@@ -226,6 +229,7 @@ const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorR
     rename,
     onMove,
     canMove,
+    justSaved = false,
   },
   ref
 ) {
@@ -335,6 +339,7 @@ const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorR
           {...rovingProps}
           reorder={reorder}
           rename={rename}
+          justSaved={justSaved}
           testId={`monitor-row-${config.id}`}
           nameTestId={`monitor-url-${config.id}`}
           // A URL as its name keeps its domain and last segment (#6439).
@@ -511,6 +516,10 @@ const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorR
 export function NetworkToolsSidebar() {
   // A deleted monitor is gone from the list at once; Undo brings it back (#6831).
   const httpMonitors = useShownMonitors(useAppStore((s) => s.httpMonitors));
+  // The monitor just saved on the monitor page shows the shared mark (#8029).
+  const justSaved = useJustSavedRowOf("monitors", (id) =>
+    httpMonitors.some((m) => m.config.id === id)
+  );
   // The names the list shows side by side: each is cut against them (#6461).
   const monitorNames = useSiblingNames(httpMonitors.map(monitorRowName));
   const setHttpMonitors = useAppStore((s) => s.setHttpMonitors);
@@ -822,6 +831,7 @@ export function NetworkToolsSidebar() {
                     rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
                     onRename={monitorRename.start}
                     monitor={m}
+                    justSaved={m.config.id === justSaved?.id}
                     host={hostChoice(m.config.host)}
                     agentConnected={agentConnected(m)}
                     onNextStep={handleNextStep}

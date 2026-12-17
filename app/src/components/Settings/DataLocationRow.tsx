@@ -49,16 +49,10 @@ export function DataLocationRow() {
   return (
     <SettingsField
       label="Where termiHub keeps your data"
-      hint="Your settings, connections and the files listed above are kept in this folder."
+      hint="Your settings, connections and the files listed below are kept in this folder."
       hintTestId="stored-data-location-hint"
-      layout="stack"
-    >
-      <div className="data-location" data-testid="stored-data-location">
-        <code className="data-location__path" data-testid="stored-data-location-path">
-          {dir ??
-            (lookupFailure ? `Couldn't find the data folder: ${lookupFailure}` : "Looking up…")}
-        </code>
-        <div className="settings-form__action-row" role="group">
+      actions={
+        <>
           <Button
             variant="secondary"
             size="sm"
@@ -84,7 +78,14 @@ export function DataLocationRow() {
             message={status?.message ?? null}
             testId="stored-data-location-status"
           />
-        </div>
+        </>
+      }
+    >
+      <div className="data-location" data-testid="stored-data-location">
+        <code className="data-location__path" data-testid="stored-data-location-path">
+          {dir ??
+            (lookupFailure ? `Couldn't find the data folder: ${lookupFailure}` : "Looking up…")}
+        </code>
         {files.length > 0 && <ConfigFileList files={files} testId="stored-data-location-files" />}
       </div>
     </SettingsField>

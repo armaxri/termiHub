@@ -51,6 +51,10 @@ const STATES = {
   "sidebar--selected-room":
     "A selected automation with a 20-character name and a long trigger: read both whole (#6723).",
   "sidebar--just-saved": "An automation was just saved: which row changed?",
+  "sidebar--folder-more":
+    "A focused folder of automations: see that it has more actions behind its … (#8022).",
+  "sidebar--folder-menu":
+    "A folder of automations: find what it can do from its … and choose it (#8022).",
   "sidebar--narrow": "The narrowest sidebar: tell the automations apart, see which failed.",
   "sidebar--running": "Something runs in another tab: see where and which step, get there.",
   "sidebar--two-runs": "Two automations run in three terminals: tell them apart, stop one.",
@@ -978,7 +982,7 @@ for (const viewport of WINDOWS) {
         await shot(page, "sidebar--search-empty", SIDEBAR);
       });
 
-      test("sidebar, just saved (#5687, #6700)", async ({ page }) => {
+      test("sidebar, just saved (#5687, #6700, #7954)", async ({ page }) => {
         await boot(page, theme);
         await edit(page, "keys");
         await page.locator(id("automation-editor-description")).fill("Pull, build, restart");
@@ -988,12 +992,17 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-name-full")).click();
         const row = page.locator(id("automation-item-keys"));
         await expect(row).toHaveAttribute("data-just-saved", "true");
-        const fill = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
-        expect(fill).not.toBe("rgba(0, 0, 0, 0)");
-        const selected = await page
-          .locator(id("automation-item-full"))
-          .evaluate((el) => getComputedStyle(el).backgroundColor);
-        expect(fill).not.toBe(selected);
+        // The one shared mark (#7954): a wash over the row, and no leading bar,
+        // so it never looks like the selected row beside it.
+        const look = await row.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return { wash: style.backgroundImage, bar: style.boxShadow };
+        });
+        expect(look.wash).toContain("gradient");
+        expect(look.bar).toBe("none");
+        const selected = page.locator(id("automation-item-full"));
+        await expect(selected).not.toHaveAttribute("data-just-saved", "true");
+        expect(await selected.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
         await shot(page, "sidebar--just-saved", SIDEBAR);
       });
 
@@ -1002,6 +1011,39 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-name-full")).click();
         await expect(page.locator(id("automation-edit-full"))).toBeVisible();
         await shot(page, "sidebar--selected", SIDEBAR);
+      });
+
+      test("sidebar, a folder's … menu (#8022)", async ({ page }) => {
+        await boot(page, theme, {
+          automationData: {
+            automations: LIBRARY.map((a) =>
+              (a as { id?: string }).id === "keys" ? { ...a, folderId: "af-deploy" } : a
+            ),
+            runs: RUNS,
+            schedules: SCHEDULES,
+            folders: [{ id: "af-deploy", name: "Deploy", parentId: null, isExpanded: false }],
+          },
+        });
+        const row = page.locator(id("folder-toggle-af-deploy"));
+        const more = page.locator(id("folder-more-af-deploy"));
+        // At rest the tree's "…" is hidden; focus on the row reveals it, as on
+        // a connection folder (the shared row reveal).
+        await expect(more).toHaveCSS("opacity", "0");
+        await row.focus();
+        await expect(more).toHaveCSS("opacity", "1");
+        // It stays out of the Tab order: Shift+F10 is the row's keyboard path.
+        await expect(more).toHaveAttribute("tabindex", "-1");
+        const name = (await row.boundingBox())!;
+        const button = (await more.boundingBox())!;
+        expect
+          .soft(button.x + button.width, "… at the row's end")
+          .toBeLessThanOrEqual(name.x + name.width + 1);
+        await shot(page, "sidebar--folder-more", SIDEBAR);
+        await more.click();
+        const menu = page.locator("[role=menu]");
+        await expect(menu.locator(id("context-folder-rename"))).toBeVisible();
+        await expect(menu.locator(id("context-folder-delete"))).toBeVisible();
+        await shot(page, "sidebar--folder-menu", SIDEBAR);
       });
 
       test("sidebar, selected: the name and the trigger keep their room (#6723)", async ({

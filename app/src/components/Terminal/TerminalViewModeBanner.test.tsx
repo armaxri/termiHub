@@ -99,7 +99,7 @@ describe("TerminalViewModeBanner", () => {
       const region = container.querySelector("[role='status']");
       expect(region?.textContent).toBe("Agent disconnected. Press Enter to reconnect.");
       expect(region?.textContent).not.toMatch(/resume|new session/);
-      const label = container.querySelector(".terminal-view-mode-banner__label");
+      const label = container.querySelector("[data-testid='terminal-view-mode-label']");
       expect(region?.textContent).toBe(label?.textContent);
       expect(query("terminal-view-mode-reconnect-btn")?.getAttribute("title")).toBe(
         "Reconnect the agent (Enter)"

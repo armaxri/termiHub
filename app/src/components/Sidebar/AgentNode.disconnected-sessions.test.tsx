@@ -158,15 +158,16 @@ describe("AgentNode — disconnected sessions leave Active sessions (#7484)", ()
     expect(before(disconnectedLabel, dead)).toBe(true);
   });
 
-  it("marks the disconnected row with a status dot and the word Session ended", async () => {
+  // #8057: the mark is the tab's disconnected mark, as on the tab.
+  it("marks the disconnected row with the tab's mark and the word Session ended", async () => {
     await render();
 
     const dead = q(`agent-session-${DEAD_ID}`);
-    expect(dead?.querySelector(".status-dot--disconnected")).not.toBeNull();
+    expect(dead?.querySelector(".tab__state-dot--disconnected")).not.toBeNull();
     expect(q(`agent-session-status-${DEAD_ID}`)?.textContent).toBe("Session ended");
     // The live row carries neither.
     const live = q(`agent-session-${LIVE_ID}`);
-    expect(live?.querySelector(".status-dot--disconnected")).toBeNull();
+    expect(live?.querySelector(".tab__state-dot--disconnected")).toBeNull();
     expect(q(`agent-session-status-${LIVE_ID}`)).toBeNull();
   });
 

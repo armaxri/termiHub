@@ -253,6 +253,20 @@
   color: var(--text-primary);
 }
 
+/* A connected agent's "+" (#8042) shows on hover and focus through the
+   shared row-action reveal (ui/row.css). In a narrow row it also gives its
+   room to the agent's name at rest, so the name keeps a readable start and
+   its end beside the markers and the "…". */
+.connection-list__group-new {
+  display: inline-flex;
+}
+
+@container agent-row (max-width: 299px) {
+  .connection-list__group-header--agent:not(:hover, :focus-within) .connection-list__group-new {
+    display: none;
+  }
+}
+
 /* A state word in place of the row action, e.g. "Installing…" (#5906). */
 .connection-list__group-status {
   flex-shrink: 0;
@@ -316,7 +330,7 @@
   align-items: center;
   gap: var(--spacing-xs);
   width: 100%;
-  height: 22px;
+  /* Height and vertical padding: the tree row density (ui/row.css, #7916). */
   padding-right: var(--spacing-sm);
   color: var(--text-primary);
   font-size: var(--font-size-sm);
@@ -338,11 +352,11 @@
 
 /* A connection with a description (#5757): the name, then the user's short
    description muted on a second line; the row grows to fit both. */
-.connection-tree__item--described {
+/* Two classes: it overrides the tree density's fixed height (ui/row.css). */
+.ui-row--tree.connection-tree__item--described {
   height: auto;
-  min-height: 22px;
-  padding-top: var(--spacing-xxs);
-  padding-bottom: var(--spacing-xxs);
+  min-height: var(--row-height-tree);
+  padding-block: var(--row-padding-block-two-line);
 }
 
 .connection-tree__text {
@@ -414,7 +428,7 @@
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
-  height: 22px;
+  height: var(--row-height-tree);
   padding-right: var(--spacing-xs);
 }
 
@@ -595,16 +609,10 @@
 /* Agent node — the connection-state dot now renders via the shared StatusDot
    primitive (app/src/components/ui/StatusDot.tsx); see the `connected`/`connecting`/
    `disconnected` tones there. */
-/* The session an open tab shows (#5960): its tab's status mark after the name
-   (#7498). The mark brings its own colour (TabBar.css), so this only spaces it. */
-.agent-node__open-marker {
-  margin-left: var(--spacing-xs);
-}
-
-/* A session whose tab is disconnected (#7484): a status dot before its word. */
-.agent-node__session-dot {
+/* A session row's status mark (#7498, #8057): the tab's own mark, before the
+   name as on the tab. It brings its colour (TabBar.css); the row's gap spaces it. */
+.agent-node__session-mark {
   flex-shrink: 0;
-  margin-left: var(--spacing-xs);
 }
 
 .agent-node__hint {
@@ -676,13 +684,15 @@
   padding: var(--spacing-xs) 0;
 }
 
+/* An expanded agent's sub-header (AgentSectionLabel, #8057): indented to the
+   agent's child rows by a token, not an inline pixel value. */
 .agent-node__section-label {
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
-  padding: var(--spacing-xs-sm) 0 var(--spacing-xxs);
+  padding: var(--spacing-xs-sm) 0 var(--spacing-xxs) var(--spacing-xl);
   user-select: none;
 }
 
@@ -891,7 +901,7 @@
    rename field, at the row's indent; a rejected name's line shows under it. */
 .connection-tree__item--editing {
   height: auto;
-  min-height: 22px;
+  min-height: var(--row-height-tree);
   overflow: visible;
   white-space: normal;
   padding-right: var(--spacing-xs);
@@ -968,15 +978,42 @@
   }
 }
 
-/* Narrow, the star steps back while Connect shows (above): Connect and the
-   "…" take the row's end, and a background session's actions end before
-   the "…" alone. */
+/* Narrow, the row keeps one action beside its name (#6721), as above: with
+   Connect shown, the "…" steps back like the star, so Connect keeps the
+   row's end and the name its one-slot reserve. Right-click and Shift+F10
+   still open the same menu. Connect and the "…" both beside it left a cut
+   name at the minimum width only "P…datacenter" (#8026). A background
+   session's actions end before the "…" alone. */
 @container tree-row (max-width: 239px) {
+  .connection-tree__item-row:has(> .connection-tree__connect):is(
+      :hover,
+      :focus-within,
+      .ui-row--selected
+    )
+    .connection-tree__more {
+    display: none;
+  }
+
+  .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__connect):is(
+      :hover,
+      :focus-within,
+      .ui-row--selected
+    )
+    > .connection-tree__connect {
+    right: var(--spacing-sm);
+  }
+
+  .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__connect):is(
+      :hover,
+      :focus-within,
+      .ui-row--selected
+    )
+    > .connection-tree__item,
   .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__connect):has(
       > .connection-tree__favorite-toggle
     ):is(:hover, :focus-within, .ui-row--selected)
     > .connection-tree__item {
-    --row-hover-reserve: calc(2 * var(--tree-row-slot));
+    --row-hover-reserve: var(--tree-row-slot);
   }
 
   .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__favorite-toggle)

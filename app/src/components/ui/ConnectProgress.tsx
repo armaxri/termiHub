@@ -64,7 +64,11 @@ export interface ConnectProgressProps {
   now?: number;
   /** Auto-retry state for the `retrying` phase. */
   attempt?: ConnectAttempt;
-  /** Failure body (message + hint) for the resting phases. */
+  /**
+   * Failure body (message + hint) for the `failed` and `timeout` phases.
+   * Ignored when `aborted`: an abort is the user's choice, not an error, so
+   * the heading says it once and no error box repeats it (#8041).
+   */
   error?: React.ReactNode;
   /** Action buttons (Abort while busy; Retry / Close tab when resting). */
   actions?: React.ReactNode;
@@ -242,7 +246,7 @@ export function ConnectProgress({
   deadlineAt,
   now: fixedNow,
   attempt,
-  error,
+  error: errorProp,
   actions,
   heading: headingOverride,
   timeText,
@@ -254,6 +258,8 @@ export function ConnectProgress({
 }: ConnectProgressProps): React.ReactElement {
   const errorId = useId();
   const busy = phase === "connecting" || phase === "retrying";
+  // An abort is the user's own choice: never shown as an error (#8041).
+  const error = phase === "aborted" ? undefined : errorProp;
   const reducedMotion = usePrefersReducedMotion();
   const now = useNow(busy, fixedNow);
   const elapsedMs = Math.max(0, now - startedAt);

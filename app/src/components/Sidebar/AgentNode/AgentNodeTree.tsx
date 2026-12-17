@@ -5,6 +5,7 @@ import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentSessionInfo, AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 import { AgentListEmptyHint } from "../AgentListEmptyHint";
 import { InlineFolderInput } from "../InlineFolderInput";
+import { SelectionCountLine } from "../SelectionCountLine";
 import { agentReconnectingLine } from "../agentReconnectingLine";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { AgentConnectionItem } from "./AgentConnectionItem";
@@ -15,6 +16,7 @@ import type { AgentSessionActions } from "./useAgentSessionActions";
 import type { AgentTree } from "./useAgentTree";
 import type { AgentSessionGroups as SessionGroups } from "../splitAgentSessions";
 import { AgentSessionGroups } from "./AgentSessionGroups";
+import { AgentSectionLabel } from "./AgentSectionLabel";
 
 /** Props of {@link AgentNodeTree}. */
 export interface AgentNodeTreeProps {
@@ -74,6 +76,10 @@ export function AgentNodeTree({
   const {
     filter,
     treeBuckets,
+    folderCounts,
+    folderRename,
+    folderMoves,
+    clearDefSelection,
     visibleRootFolders,
     visibleRootDefinitions,
     hasFilterMatches,
@@ -137,15 +143,14 @@ export function AgentNodeTree({
 
       {/* Saved connections section label (only when sessions also exist) */}
       {agentSessions.length > 0 && (agentDefinitions.length > 0 || agentFolders.length > 0) && (
-        <div className="agent-node__section-label" style={{ paddingLeft: 24 }}>
-          Saved connections
-        </div>
+        <AgentSectionLabel>Saved connections</AgentSectionLabel>
       )}
 
       {/* Inline folder creation at root */}
       {creatingFolder && (
         <InlineFolderInput
           depth={1}
+          validate={(name) => folderRename.validateNew(null, name)}
           onConfirm={(name) => {
             createAgentFolder(agent.id, name, null);
             setCreatingFolder(false);
@@ -161,6 +166,9 @@ export function AgentNodeTree({
           agentId={agent.id}
           folder={folder}
           buckets={treeBuckets}
+          folderCounts={folderCounts}
+          folderRename={folderRename}
+          folderMoves={folderMoves}
           siblingNames={rootNames}
           depth={1}
           selectedDefIds={selectedDefIds}
@@ -212,6 +220,15 @@ export function AgentNodeTree({
           />
         );
       })}
+
+      {/* "3 selected · Clear" while saved connections are multi-selected (#6838). */}
+      {selectedDefIds.size > 1 && (
+        <SelectionCountLine
+          count={selectedDefIds.size}
+          onClear={clearDefSelection}
+          testIdPrefix={`agent-selection-${agent.id}`}
+        />
+      )}
 
       {/* No-match state while filtering */}
       {filter && !hasFilterMatches && agentSessions.length === 0 && (

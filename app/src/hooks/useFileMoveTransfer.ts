@@ -49,8 +49,11 @@ export interface FileConflictDetails {
   modified: string | null;
 }
 
-/** The single-entry writes guarded by {@link FileMoveTransfer.requestWrite} (#5157). */
-export type FileWriteVerb = "Rename" | "Upload" | "Create";
+/**
+ * The single-entry writes guarded by {@link FileMoveTransfer.requestWrite} (#5157);
+ * "Copy" is the transfer view's copy between its panes (#8039).
+ */
+export type FileWriteVerb = "Rename" | "Upload" | "Create" | "Copy";
 
 /**
  * A rename, upload or New File that would land `name` in `destDir`, routed

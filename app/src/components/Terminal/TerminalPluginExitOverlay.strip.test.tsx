@@ -89,8 +89,8 @@ describe("TerminalPluginExitOverlay — a top strip (#5916)", () => {
   it("is the error strip, not the full-pane overlay with a scrim", async () => {
     const strip = await render();
     expect(strip.dataset.variant).toBe("plugin-exit");
-    expect(strip.classList).toContain("terminal-disconnect-strip");
-    expect(strip.classList).toContain("terminal-disconnect-strip--error");
+    expect(strip.classList).toContain("ui-pane-notice");
+    expect(strip.classList).toContain("ui-pane-notice--error");
     expect(strip.classList).not.toContain("terminal-disconnect-overlay");
     expect(host.querySelector(".terminal-disconnect-overlay")).toBeNull();
   });

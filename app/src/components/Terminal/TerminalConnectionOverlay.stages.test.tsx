@@ -12,6 +12,17 @@ import {
   installSessionLifecycleHarness,
 } from "@/test/sessionLifecycleRegionTestHarness";
 
+/** How often "Connection aborted" is on screen, and in the live announcement. */
+function timesShown(root: Element | null | undefined): number {
+  const copy = root?.cloneNode(true) as Element | undefined;
+  copy?.querySelectorAll("[data-testid=content-overlay-live]").forEach((n) => n.remove());
+  return copy?.textContent?.match(/Connection aborted/g)?.length ?? 0;
+}
+function timesAnnounced(root: Element | null | undefined): number {
+  const live = root?.querySelector("[data-testid=content-overlay-live]");
+  return live?.textContent?.match(/Connection aborted/g)?.length ?? 0;
+}
+
 const TAB_ID = "tab-stages";
 const PANEL_ID = "panel-stages";
 
@@ -138,6 +149,28 @@ describe("TerminalConnectionOverlay — connect stages", () => {
     );
     expect(container.querySelector(".ui-content-overlay__heading")?.textContent).toBe(
       "Connection aborted"
+    );
+    // An abort is the user's choice, not an error: said once, with no red
+    // error box repeating it, and its next steps are Retry and Close tab (#8041).
+    expect(container.querySelector(".ui-connect-progress__error")).toBeNull();
+    // Once on screen and once in the announcement, never repeated.
+    expect(timesShown(container)).toBe(1);
+    expect(timesAnnounced(container)).toBe(1);
+    expect(container.querySelector("[data-testid=terminal-connection-retry-btn]")).not.toBeNull();
+    expect(container.querySelector("[data-testid=terminal-connection-cancel-btn]")).not.toBeNull();
+  });
+
+  it("still shows a real connect failure's error in the error box (#8041)", () => {
+    useAppStore.setState({
+      terminalSpawnErrors: { [TAB_ID]: "boom: the server hung up" },
+      terminalSpawnErrorKinds: {},
+    });
+    render({ sessionType: "telnet" });
+    expect(container.querySelector(".ui-connect-progress")?.getAttribute("data-phase")).toBe(
+      "failed"
+    );
+    expect(container.querySelector(".ui-connect-progress__error")?.textContent).toContain(
+      "boom: the server hung up"
     );
   });
 

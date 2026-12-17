@@ -10,18 +10,18 @@ import {
 } from "@/components/ui";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentVersionBadge } from "@/components/AgentVersionBadge/AgentVersionBadge";
-import { AgentUpdateMarker } from "@/components/AgentUpdateBanner";
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { TwoLineName } from "@/components/ui/TwoLineName";
 import type { MatchRange } from "@/utils/textHighlight";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { ROW_REVEAL_CLASS } from "@/components/ui/rowState";
 import { AGENT_TOGGLE_CLASS, AGENT_TOOLTIP_GAP, distanceToHeaderEnd } from "./agentHeaderHelpers";
 import { MarkedText } from "./MarkedText";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 import { AgentHeaderInlineActions } from "./AgentHeaderInlineActions";
 import { AgentHeaderMenu } from "./AgentHeaderMenu";
-import { AgentUnverifiedBadge } from "./AgentUnverifiedBadge";
+import { AgentStatusMarkers } from "./AgentStatusMarkers";
 import type { AgentUpdateState } from "@/utils/agentVersion";
 
 /** Props of {@link AgentHeader}. */
@@ -73,7 +73,9 @@ export function AgentHeader({
       <ContextMenuTrigger asChild>
         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- dnd-kit's spread attributes make this a focusable role="button" drag handle; the handler serves it and its toggle */}
         <div
-          className={`connection-list__group-header connection-list__group-header--agent${reorderClassName ? ` ${reorderClassName}` : ""}`}
+          // The shared row-action reveal (#7915) shows the "+" on hover and
+          // focus (#8042).
+          className={`connection-list__group-header connection-list__group-header--agent ${ROW_REVEAL_CLASS}${reorderClassName ? ` ${reorderClassName}` : ""}`}
           data-testid={`agent-header-${agent.id}`}
           // The tooltip's details for keyboard and screen-reader users; the
           // name is the header's own text (#6466).
@@ -149,13 +151,15 @@ export function AgentHeader({
                   data-testid={`agent-version-badge-${agent.id}`}
                 />
               )}
-              {/* Installed from a binary no termiHub key verified (#7776). */}
-              {agent.unverifiedInstall && (
-                <AgentUnverifiedBadge data-testid={`agent-unverified-badge-${agent.id}`} />
-              )}
-              {/* A staged self-update: only a marker on the row; the words and
-                  the action are in the strip under it (#5821). */}
-              {isConnected && <AgentUpdateMarker agentId={agent.id} />}
+              {/* Installed from a binary no termiHub key verified (#7776),
+                  and a staged self-update: only a marker on the row; the
+                  words and the action are in the strip under it (#5821).
+                  Both merge into one marker in a narrow row (#8042). */}
+              <AgentStatusMarkers
+                agentId={agent.id}
+                unverified={agent.unverifiedInstall === true}
+                showUpdate={isConnected}
+              />
             </button>
             <AgentHeaderInlineActions agent={agent} view={view} actions={actions} />
           </div>

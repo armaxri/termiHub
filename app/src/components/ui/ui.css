@@ -811,8 +811,8 @@
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
   font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-label);
+  /* Sentence case in every menu ("Terminal", "Pinned"), like the rows (#8044). */
+  letter-spacing: var(--letter-spacing-ui);
   user-select: none;
 }
 
@@ -821,7 +821,6 @@
 .ui-menu__label--note {
   max-width: 260px;
   font-weight: var(--font-weight-normal);
-  text-transform: none;
   letter-spacing: normal;
   white-space: normal;
   line-height: 1.35;
@@ -834,6 +833,23 @@
   justify-content: center;
   flex-shrink: 0;
   width: 14px;
+}
+
+/* The check box of an on/off row (#6698, #8044), drawn only by MenuCheckboxItem:
+   muted and empty while off, accent and ticked while on, so the off state still
+   shows that the row can be ticked. Other rows of a mixed menu take the same
+   empty column (MenuCheckSlot) so the labels line up. */
+.ui-menu__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 14px;
+  color: var(--text-secondary);
+}
+
+.ui-menu__check--on {
+  color: var(--text-accent);
 }
 
 /* Trailing keyboard accelerator (e.g. "Settings  ⌘,"). */
@@ -1015,6 +1031,19 @@
   line-height: 0;
 }
 
+/*
+ * A disabled choice's label (#8061). A checkbox's visible `<label htmlFor>` is
+ * the consumer's element, so it carries `data-disabled` while its control is
+ * disabled and dims here with the same `--text-disabled` token as a disabled
+ * button or menu row: label and box read as unavailable together. Children
+ * that set their own colour (a reason or hint line) keep it, so the reason
+ * stays readable. Guarded by disabledChoiceLabel.guard.test.ts.
+ */
+label[data-disabled] {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
 /* ── RadioGroup (Radix skin) ────────────────────────────────────────── */
 .ui-radio-group {
   display: flex;
@@ -1068,6 +1097,11 @@
   background: var(--bg-tertiary);
   border-color: var(--text-muted);
   cursor: not-allowed;
+}
+
+/* The default radio's own label dims with its disabled control (#8061). */
+.ui-radio[data-disabled] .ui-radio__label {
+  color: var(--text-disabled);
 }
 
 .ui-radio__indicator {
@@ -2465,6 +2499,26 @@
   align-items: center;
   justify-content: flex-end;
   margin-left: auto;
+}
+
+/* A row's action buttons (#8056): one place on every settings page, right of the
+   label and hint. The text column claims a readable width first, so on a narrow
+   panel the buttons move below it (still right-aligned) instead of crushing it. */
+.settings-form__field--actions > .settings-form__field-text {
+  flex: 1 1 var(--settings-row-text-min-width);
+}
+
+.settings-form__field--actions > .settings-form__field-control {
+  max-width: 100%;
+}
+
+.settings-form__field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-sm);
+  max-width: 100%;
 }
 
 .settings-form__field--inline > .ui-field__msg,

@@ -19,6 +19,8 @@ import {
 } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
+import { FolderTreeMenuItems } from "./FolderTreeMenu";
 import { t } from "@/i18n/catalog";
 
 /** Props for {@link AgentMoreMenu}. */
@@ -39,6 +41,10 @@ export interface AgentMoreMenuProps {
   onShutdown: () => void;
   /** Passed to the menu content, so New folder's input keeps focus (#5322). */
   onCloseAutoFocus: (event: Event) => void;
+  /** Whether the agent has saved folders: Collapse/Expand all need one. */
+  hasFolders: boolean;
+  /** Collapse all / Expand all of the agent's folders (#7986). */
+  onSetAllFoldersExpanded: (expanded: boolean) => void;
 }
 
 /**
@@ -47,7 +53,8 @@ export interface AgentMoreMenuProps {
  * own. Disconnect and Shut down agent stay two distinct teardown intents
  * (#1237): both end the open tabs on the agent, and background sessions keep
  * running either way; Shut down agent also stops the agent with its tunnels and
- * services, after a confirm (#7123).
+ * services, after a confirm (#7123). Its button is the shared row-action
+ * size and shows at rest, a pinned row action (#8050).
  */
 export function AgentMoreMenu({
   agentId,
@@ -62,6 +69,8 @@ export function AgentMoreMenu({
   onDisconnect,
   onShutdown,
   onCloseAutoFocus,
+  hasFolders,
+  onSetAllFoldersExpanded,
 }: AgentMoreMenuProps) {
   return (
     <DropdownMenuRoot>
@@ -69,9 +78,10 @@ export function AgentMoreMenu({
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="sm"
+            size={ROW_ACTION_BUTTON_SIZE}
             iconOnly
-            icon={<MoreHorizontal size={ICON_SIZE.md} />}
+            className={rowActionsClassName({ pinned: true })}
+            icon={<MoreHorizontal size={ICON_SIZE.xs} />}
             aria-label={`More actions for ${agentName}`}
             data-testid={`agent-more-${agentId}`}
           />
@@ -86,6 +96,15 @@ export function AgentMoreMenu({
           <FolderPlus size={ICON_SIZE.sm} />
           New folder
         </MenuItem>
+        {/* The folder tree's tools, as in every foldered list (#7907, #7986). The
+            agent keeps its folders in name order (#7496): no Sort by name. */}
+        <FolderTreeMenuItems
+          testIdPrefix={`agent-${agentId}`}
+          hasFolders={hasFolders}
+          onCollapseAll={() => onSetAllFoldersExpanded(false)}
+          onExpandAll={() => onSetAllFoldersExpanded(true)}
+        />
+        <MenuSeparator />
         <MenuItem onSelect={onRefresh} data-testid={`agent-refresh-${agentId}`}>
           <RefreshCw size={ICON_SIZE.sm} />
           Refresh sessions

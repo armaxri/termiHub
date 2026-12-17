@@ -245,3 +245,32 @@ def test_live_replacement_follows_a_reconnected_page(bridge):
         assert replacement is not None
         assert replacement.is_connected
         assert replacement.get_text("t") == "main:t"
+
+
+def test_a_relaunch_never_hands_out_the_killed_apps_window(bridge):
+    # Nightly 50043129537 (#6353): the killed app's win-1 socket closed only
+    # after the relaunched main had connected, so wait_for_window handed out
+    # the dead window and every read failed with "bridge connection closed".
+    # Here the old sockets never close; retiring them is what keeps them out.
+    old_main = FakeApp(bridge.port, label_echo("old-main"), window="main").start()
+    old_second = FakeApp(bridge.port, label_echo("old-win-1"), window="win-1").start()
+    try:
+        bridge.wait_for_app(timeout=5)
+        stale = bridge.window("win-1", timeout=5)
+
+        assert bridge.retire_connections() == 2
+        assert not stale.is_connected
+        with pytest.raises(BridgeError, match="bridge connection closed"):
+            stale.get_text("t")
+        assert bridge.windows() == []
+        assert any("retire window=win-1 conn=#2" in e for e in bridge.connection_events())
+
+        with FakeApp(bridge.port, label_echo("new-main"), window="main"):
+            main = bridge.wait_for_app(timeout=5)
+            assert main.get_text("t") == "new-main:t"
+            with FakeApp(bridge.port, label_echo("new-win-1"), window="win-1"):
+                restored = main.wait_for_window(lambda label: label != "main", timeout=5)
+                assert restored.get_text("t") == "new-win-1:t"
+    finally:
+        old_second.stop()
+        old_main.stop()

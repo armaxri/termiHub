@@ -151,7 +151,7 @@ afterEach(() => {
 
 describe("ConnectionEditor description for agent definitions (#5769)", () => {
   it("hides the field for an agent that cannot store a description", async () => {
-    const saveAgentDef = vi.fn(() => Promise.resolve());
+    const saveAgentDef = vi.fn(() => Promise.resolve("def-new"));
     useAppStore.setState({ saveAgentDef });
     const agent = makeAgent(false);
     seedAgentsRegion({ remoteAgents: [agent], agentDefinitions: { [agent.id]: [] } });
@@ -172,7 +172,7 @@ describe("ConnectionEditor description for agent definitions (#5769)", () => {
   });
 
   it("creates a definition with a one-line description", async () => {
-    const saveAgentDef = vi.fn(() => Promise.resolve());
+    const saveAgentDef = vi.fn(() => Promise.resolve("def-new"));
     useAppStore.setState({ saveAgentDef });
     const agent = makeAgent(true);
     seedAgentsRegion({ remoteAgents: [agent], agentDefinitions: { [agent.id]: [] } });
@@ -197,7 +197,7 @@ describe("ConnectionEditor description for agent definitions (#5769)", () => {
   });
 
   it("loads an existing definition's description clean and clears it on save", async () => {
-    const updateAgentDef = vi.fn(() => Promise.resolve());
+    const updateAgentDef = vi.fn(() => Promise.resolve(true));
     useAppStore.setState({ updateAgentDef });
     const agent = makeAgent(true);
     seedAgentsRegion({

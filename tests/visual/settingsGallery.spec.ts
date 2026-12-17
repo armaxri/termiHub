@@ -192,6 +192,8 @@ const STATES = {
     "Passwords are not saved: restore an older termiHub's export anyway, or move only connections.",
   "data--backup-dialog":
     "Back up: see that the saved passwords go into the file, and how they are locked.",
+  "data--backup-passphrase":
+    "Saving without a passphrase is not possible with credentials: does it look unavailable, and why? (#8061)",
   "data--older-export-pick":
     "Restore the passwords of a file an older termiHub's Export vault made: pick it, type its passphrase.",
   "data--older-export-preview":
@@ -206,6 +208,10 @@ const STATES = {
   "general--other-shell":
     "Make a shell termiHub does not detect the default for New terminal (#7896).",
   "general--other-shell-missing": "Notice that the Other shell path cannot start, and why (#7896).",
+  "general--row-actions":
+    "Report a problem or export diagnostics: each row's buttons sit in the same place (#8056).",
+  "security--row-actions":
+    "Lock the passwords now or change the master password: where are the buttons? (#8056)",
   "safety--defaults": "See that every confirmation and warning is still at its default (#7897).",
   "safety--changed": "Turn one switched-off warning back on without hunting for it (#7897).",
   "x-server--changed":
@@ -455,8 +461,14 @@ for (const viewport of WINDOWS) {
         await page.locator(id("backup-export-btn")).click();
         await page.locator(id("backup-export-sections")).waitFor();
         await shot(page, "data--backup-dialog", "body");
+        // The passphrase step: the blocked "Save without a passphrase" reads as
+        // unavailable, label and box together, with its reason (#8061).
+        await page.locator(id("backup-export-next")).click();
+        await expect(page.locator(id("backup-export-plain"))).toBeDisabled();
+        await expect(page.locator(id("backup-export-plain-detail"))).toBeVisible();
+        await shot(page, "data--backup-passphrase", "body");
         await page.keyboard.press("Escape");
-        await expect(page.locator(id("backup-export-sections"))).toHaveCount(0);
+        await expect(page.locator(id("backup-export-plain"))).toHaveCount(0);
         await page.locator(id("older-password-import-btn")).click();
         await page.locator(id("vault-import-choose-file")).click();
         await expect(page.locator(id("vault-import-file-name"))).toHaveText(
@@ -492,6 +504,16 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("older-password-import-setup-storage"))).toBeVisible();
         await expect(page.locator(id("backup-restore-import-link"))).toBeVisible();
         await shot(page, "data--backup-off");
+      });
+
+      test("row actions sit in one place on every page (#8056)", async ({ page }) => {
+        await boot(page, theme, "general");
+        await page.locator(id("settings-report-problem")).scrollIntoViewIfNeeded();
+        await shot(page, "general--row-actions");
+        await boot(page, theme, "security", BACKUP);
+        await page.locator(id("change-master-password-btn")).scrollIntoViewIfNeeded();
+        await expect(page.locator(id("password-lock-now-btn"))).toBeVisible();
+        await shot(page, "security--row-actions");
       });
 
       test("default markers on selects and switches (#7893)", async ({ page }) => {

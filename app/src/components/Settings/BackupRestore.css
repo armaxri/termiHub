@@ -44,12 +44,15 @@
   flex-direction: column;
   gap: var(--spacing-xs);
   min-width: 0;
+  color: var(--text-primary);
   cursor: pointer;
 }
 
+/* The name inherits the label's colour, so a disabled row's label
+   (label[data-disabled], ui.css) dims it; the detail keeps hint contrast (#8061). */
 .backup-restore__name {
   font-size: var(--font-size-sm);
-  color: var(--text-primary);
+  color: inherit;
 }
 
 .backup-restore__detail {
@@ -128,13 +131,7 @@
 
 /* What an earlier restore left off, under the two buttons (#6056). */
 .backup-restore__still-off {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-sm);
   margin-top: var(--spacing-md);
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
 }
 
 /* The last restore's kept safety copy, still undoable here (#7895). Not an alarm: plain text. */

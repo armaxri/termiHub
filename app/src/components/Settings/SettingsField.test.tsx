@@ -187,17 +187,58 @@ describe("SettingsField", () => {
     ).not.toBeNull();
   });
 
-  it("renders an action Button as an inline row", () => {
+  it("puts a row's actions in the one slot right of the label and hint (#8056)", () => {
     render(
-      <SettingsField label="Clear session history" hint="Remove all recorded sessions.">
+      <SettingsField
+        label="Report a problem"
+        hint="Open the issue form."
+        actions={
+          <>
+            <Button size="sm">Report a problem…</Button>
+            <Button size="sm">Log viewer</Button>
+          </>
+        }
+      />
+    );
+    const field = container.querySelector(".settings-form__field");
+    expect(field?.classList.contains("settings-form__field--inline")).toBe(true);
+    expect(field?.classList.contains("settings-form__field--actions")).toBe(true);
+    const text = field?.querySelector(".settings-form__field-text");
+    expect(text?.querySelector(".settings-form__hint")?.textContent).toBe("Open the issue form.");
+    const group = field?.querySelector(
+      ".settings-form__field-control > .settings-form__field-actions"
+    );
+    expect(group?.getAttribute("role")).toBe("group");
+    expect(group?.getAttribute("aria-label")).toBe("Report a problem");
+    // Each button keeps its own text as its name: the label is not forced onto it.
+    const buttons = Array.from(group?.querySelectorAll("button") ?? []);
+    expect(buttons.map((b) => b.textContent)).toEqual(["Report a problem…", "Log viewer"]);
+    expect(buttons.every((b) => !b.hasAttribute("aria-label"))).toBe(true);
+  });
+
+  it("renders a row's content below the label when it has actions too", () => {
+    render(
+      <SettingsField label="Data folder" actions={<Button size="sm">Copy path</Button>}>
+        <code data-testid="path">/data</code>
+      </SettingsField>
+    );
+    const field = container.querySelector(".settings-form__field");
+    expect(
+      field?.querySelector('.settings-form__field-details [data-testid="path"]')
+    ).not.toBeNull();
+    expect(field?.querySelector(".settings-form__field-actions button")?.textContent).toBe(
+      "Copy path"
+    );
+  });
+
+  it("no longer infers an inline row from a Button child: actions is the one way", () => {
+    render(
+      <SettingsField label="Clear session history">
         <Button size="sm">Clear all history</Button>
       </SettingsField>
     );
     const field = container.querySelector(".settings-form__field");
-    expect(field?.classList.contains("settings-form__field--inline")).toBe(true);
-    expect(field?.querySelector(".settings-form__field-control button")?.textContent).toBe(
-      "Clear all history"
-    );
+    expect(field?.classList.contains("settings-form__field--inline")).toBe(false);
   });
 
   it("stacks inputs: label, then control, then hint", () => {

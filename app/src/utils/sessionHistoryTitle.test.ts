@@ -35,13 +35,14 @@ describe("sessionHistoryTitle", () => {
     expect(sessionHistoryTitle("docker", cfg("docker", { container: "nginx" }))).toBe("nginx");
   });
 
-  it("uses the shell basename for local", () => {
-    expect(sessionHistoryTitle("local", cfg("local", { shell: "/bin/zsh" }))).toBe("zsh");
+  it("names a local shell like its tab and status bar (#8045)", () => {
+    expect(sessionHistoryTitle("local", cfg("local", { shell: "/bin/zsh" }))).toBe("Zsh");
+    expect(sessionHistoryTitle("local", cfg("local", { shell: "bash" }))).toBe("Bash");
     expect(sessionHistoryTitle("local", cfg("local", {}))).toBe("Local shell");
   });
 
   it("shows the distro for a wsl local shell", () => {
-    expect(sessionHistoryTitle("local", cfg("local", { shell: "wsl:Ubuntu" }))).toBe("Ubuntu");
+    expect(sessionHistoryTitle("local", cfg("local", { shell: "wsl:Ubuntu" }))).toBe("WSL: Ubuntu");
   });
 });
 

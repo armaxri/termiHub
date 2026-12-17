@@ -4,14 +4,13 @@ import { currentAgentsView } from "@/store/agentsBridge";
 import { useAppStore } from "@/store/appStore";
 import { hiddenAgentConnections, hiddenAgentFolders } from "@/store/hiddenWhileDeleting";
 import { rescueFocusAfterRemoval, type FocusTarget } from "@/utils/treeRowKeys";
-import { agentFolderDeleteDetails } from "../agentDeleteMessages";
 
 /** An agent connection or folder to delete, and where focus goes after. */
 export interface AgentItemDeleteTarget {
   id: string;
   name: string;
-  /** For a folder: how many connections move to the top level. */
-  connectionCount?: number;
+  /** For a folder: what goes with it (`folderDeleteDetails`), or `null` when empty. */
+  details?: string | null;
 }
 
 /** The delete flow plus the focus target a keyboard-started delete captured. */
@@ -36,10 +35,7 @@ export function useAgentItemDelete(
 
   const deletion = useUndoableDelete<AgentItemDeleteTarget>({
     entity: kind,
-    describe: ({ name, connectionCount }) => ({
-      name,
-      details: [kind === "folder" ? agentFolderDeleteDetails(connectionCount ?? 0) : null],
-    }),
+    describe: ({ name, details }) => ({ name, details: [details ?? null] }),
     removal: {
       hidden,
       id: ({ id }) => id,

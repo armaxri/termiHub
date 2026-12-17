@@ -658,17 +658,18 @@ pub fn reorder_connections<R: Runtime>(
 pub fn reorder_favorites<R: Runtime>(
     keys: Vec<String>,
     app: AppHandle<R>,
+    manager: State<'_, ConnectionManager>,
 ) -> Result<(), TerminalError> {
-    let updated = update_settings_and_fold(&app, |settings| {
-        Ok::<_, std::convert::Infallible>(
-            crate::connection::favorites_order::apply_favorites_order(settings, &keys),
-        )
-    });
-    match updated {
-        Some(Ok(_)) => Ok(()),
-        Some(Err(e)) => Err(config_error(e)),
-        None => Err(config_error("settings are not available")),
-    }
+    commit(&app, &[Fold::Settings], || {
+        manager
+            .update_settings(|settings| {
+                Ok::<_, std::convert::Infallible>(
+                    crate::connection::favorites_order::apply_favorites_order(settings, &keys),
+                )
+            })
+            .map(|_| ())
+            .map_err(config_error)
+    })
 }
 
 /// Gate a connection export that carries credentials with the same

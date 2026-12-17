@@ -15,6 +15,7 @@ import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { AgentNode } from "./AgentNode";
+import { ROW_ACTION_BUTTON_SIZE } from "@/components/ui/rowState";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { openAgentMoreMenu } from "@/test/agentMoreMenu";
@@ -217,6 +218,27 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
     expect(group.classList.contains("connection-list__group-actions--muted")).toBe(true);
     expect(group.classList.contains("connection-list__group-actions--reveal")).toBe(false);
     expect(group.contains(byTestId(`agent-more-${AGENT_ID}`))).toBe(true);
+  });
+
+  it("reveals a connected agent's + like other rows' actions, the … stays at rest (#8042)", () => {
+    renderAgent(makeAgent({ connectionState: "connected" }));
+    const header = byTestId(`agent-header-${AGENT_ID}`)!;
+    expect(header.classList.contains("ui-row-reveal")).toBe(true);
+    const plus = byTestId(`agent-new-connection-${AGENT_ID}`)!.closest(".ui-row-actions");
+    expect(plus).not.toBeNull();
+    expect(plus!.classList.contains("ui-row-actions--pinned")).toBe(false);
+    // The "…" shows at rest: a pinned row action (#8050).
+    const more = byTestId(`agent-more-${AGENT_ID}`)!.closest(".ui-row-actions");
+    expect(more?.classList.contains("ui-row-actions--pinned")).toBe(true);
+  });
+
+  it("gives a connected agent's + and … the shared row-action size (#8050)", () => {
+    renderAgent(makeAgent({ connectionState: "connected" }));
+    for (const testId of [`agent-new-connection-${AGENT_ID}`, `agent-more-${AGENT_ID}`]) {
+      const btn = byTestId(testId)!;
+      expect(btn.classList.contains(`ui-btn--${ROW_ACTION_BUTTON_SIZE}`)).toBe(true);
+      expect(btn.classList.contains("ui-btn--sm")).toBe(false);
+    }
   });
 
   it("shows a never-connected agent as neutral with a Connect action", () => {

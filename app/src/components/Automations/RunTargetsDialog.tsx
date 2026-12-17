@@ -343,7 +343,7 @@ export function RunTargetsDialog({
                 size="sm"
                 label={t.live ? "Live" : connectionStateWord("notConnected")}
               />
-              <label htmlFor={`run-targets-terminal-${t.id}`}>
+              <label htmlFor={`run-targets-terminal-${t.id}`} data-disabled={!t.live || undefined}>
                 {t.title}{" "}
                 <span className="run-targets__confirm-where">
                   {[t.where, t.group].filter(Boolean).join(" · ")}

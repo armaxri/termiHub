@@ -309,14 +309,14 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
         <MenuLabel>Activity bar</MenuLabel>
         <MenuSeparator />
         {REQUIRED_ITEMS.map((item) => (
-          <MenuItem
+          <MenuCheckboxItem
             key={item.view}
+            checked
             disabled
             data-testid={`activity-bar-context-toggle-${item.view}`}
           >
-            <span className="ui-menu__indicator">✓</span>
             {item.label}
-          </MenuItem>
+          </MenuCheckboxItem>
         ))}
         {availableOptionalItems.map((item) => {
           const isVisible = !hiddenActivityBarViews.includes(item.view);
@@ -327,7 +327,6 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
               onCheckedChange={() => toggleActivityBarView(item.view)}
               data-testid={`activity-bar-context-toggle-${item.view}`}
             >
-              <span className="ui-menu__indicator">{isVisible ? "✓" : ""}</span>
               {item.label}
             </MenuCheckboxItem>
           );

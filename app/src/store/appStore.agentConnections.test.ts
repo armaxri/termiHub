@@ -155,6 +155,55 @@ describe("appStore — agent connection management", () => {
     });
   });
 
+  describe("moveAgentFolder (#7986)", () => {
+    it("moves the folder into another folder through the agent", async () => {
+      const prod = makeFolder({ id: "prod", name: "Prod" });
+      const lab = makeFolder({ id: "lab", name: "Lab" });
+      mockUpdateAgentFolder.mockResolvedValueOnce({ ...lab, parentId: "prod" });
+      seedAgentsRegion({ agentFolders: { [AGENT_ID]: [prod, lab] } });
+
+      await useAppStore.getState().moveAgentFolder(AGENT_ID, "lab", "prod");
+
+      expect(mockUpdateAgentFolder).toHaveBeenCalledWith(AGENT_ID, {
+        id: "lab",
+        parent_id: "prod",
+      });
+      const folders = currentAgentsView().agentFolders[AGENT_ID];
+      expect(folders.find((f) => f.id === "lab")?.parentId).toBe("prod");
+    });
+
+    it("refuses a move into the folder's own subfolder without asking the agent", async () => {
+      const prod = makeFolder({ id: "prod", name: "Prod" });
+      const web = makeFolder({ id: "web", name: "Web", parentId: "prod" });
+      seedAgentsRegion({ agentFolders: { [AGENT_ID]: [prod, web] } });
+
+      await useAppStore.getState().moveAgentFolder(AGENT_ID, "prod", "web");
+
+      expect(mockUpdateAgentFolder).not.toHaveBeenCalled();
+      const folders = currentAgentsView().agentFolders[AGENT_ID];
+      expect(folders.find((f) => f.id === "prod")?.parentId).toBeNull();
+    });
+  });
+
+  describe("setAgentFoldersExpanded (#7986)", () => {
+    it("sets the given folders and persists only the ones that change", () => {
+      const a = makeFolder({ id: "a", isExpanded: true });
+      const b = makeFolder({ id: "b", isExpanded: false });
+      const c = makeFolder({ id: "c", isExpanded: true });
+      seedAgentsRegion({ agentFolders: { [AGENT_ID]: [a, b, c] } });
+
+      useAppStore.getState().setAgentFoldersExpanded(AGENT_ID, ["a", "b"], false);
+
+      const folders = currentAgentsView().agentFolders[AGENT_ID];
+      expect(folders.map((f) => f.isExpanded)).toEqual([false, false, true]);
+      expect(mockUpdateAgentFolder).toHaveBeenCalledTimes(1);
+      expect(mockUpdateAgentFolder).toHaveBeenCalledWith(AGENT_ID, {
+        id: "a",
+        is_expanded: false,
+      });
+    });
+  });
+
   describe("deleteAgentFolder", () => {
     it("removes the folder and moves orphaned connections to root", async () => {
       const folder = makeFolder({ id: "folder-del" });

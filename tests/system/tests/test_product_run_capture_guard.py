@@ -30,7 +30,7 @@ from termihub_harness.product_run.capture_guard import (
     screen_problem,
     wrong_screen_message,
 )
-from termihub_harness.product_run.review import group_shots, is_wrong_screen_failure
+from termihub_harness.product_run.review import group_shots, is_wrong_screen_failure, subject_line
 from termihub_harness.product_run.ui import ProductRunUi
 
 SETTLED = {"settled": True, "reasons": [], "fonts": "loaded", "busy": [], "throttledFrames": 0}
@@ -284,3 +284,46 @@ def test_the_keychain_confirmation_is_captured_before_it_is_cancelled():
     assert shot < source.index('self.driver.click("confirm-switch-cancel-btn")')
     assert shot > source.index('self.wait(lambda: self.driver.exists("confirm-switch-dialog")')
 
+
+
+# ── #8059: labelled captures that name a subject, and unchecked captures ──────
+def test_a_labelled_capture_naming_a_subject_out_of_frame_fails(tmp_path, monkeypatch):
+    """The run picker's 'remembered' capture must show the open picker."""
+    driver = FakeDriver({"run-targets-dialog": BELOW_FOLD})
+    suite = _suite(tmp_path, driver, monkeypatch)
+    with suite.step("automation-run-picker.remembered", "Picker", screenshot=False):
+        suite.shot(label="remembered", expect="run-targets-dialog")
+    step = _step(suite, "automation-run-picker.remembered")
+    assert step["status"] == "fail"
+    assert step["reason"].startswith(HARNESS_ERROR)
+    assert "outside the 1280x768 window" in step["reason"]
+
+
+def test_a_main_capture_with_expect_needs_no_step_testid(tmp_path, monkeypatch):
+    driver = FakeDriver({"run-targets-dialog": IN_FRAME})
+    suite = _suite(tmp_path, driver, monkeypatch)
+    with suite.step("automation-run-picker.remembered", "Picker"):
+        suite.shot(expect="run-targets-dialog")
+        del driver.visible["run-targets-dialog"]  # Cancel closes the picker
+    step = _step(suite, "automation-run-picker.remembered")
+    assert step["status"] == "pass", step.get("reason")
+    assert step["screenshots"] == ["shots/automation-run-picker.remembered.png"]
+
+
+def test_a_capture_without_a_subject_is_flagged_unchecked(tmp_path, monkeypatch):
+    driver = FakeDriver({"log-viewer-level-warn": IN_FRAME})
+    suite = _suite(tmp_path, driver, monkeypatch)
+    with suite.step("themes.dark.status-tint", "Tint"):
+        pass
+    with suite.step("themes.light.status-tint", "Tint", expect_testid="log-viewer-level-warn"):
+        pass
+    manifest = json.loads((suite.recorder.run_dir / "shots" / "manifest.json").read_text())
+    by_step = {s["step"]: s for s in manifest["shots"]}
+    assert by_step["themes.dark.status-tint"].get("subject_unchecked") is True
+    assert by_step["themes.light.status-tint"]["expect_testid"] == "log-viewer-level-warn"
+    assert "subject_unchecked" not in by_step["themes.light.status-tint"]
+
+
+def test_the_review_brief_says_whether_the_subject_was_checked():
+    assert "checked in frame" in subject_line({"subject": "run-targets-dialog"})
+    assert "not declared" in subject_line({"subject": None, "subject_unchecked": True})

@@ -5,8 +5,8 @@ import { getComposedLayout } from "@/store/layoutHelpers";
 import type { PluginSessionExit } from "@/store/sessionBridge";
 import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { findLeafByTab } from "@/utils/panelTree";
-import { Button, ContentOverlay } from "@/components/ui";
-import { DisconnectStrip } from "./DisconnectStrip";
+import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
+import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import { nativePluginTrustAnchor } from "@/components/Settings/settingsAnchors";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalDisconnectOverlay.css";
@@ -95,71 +95,64 @@ export function TerminalPluginExitOverlay({
   const subheading = `"${exit.pluginName}" ran in its own sandboxed process, so termiHub and your other sessions are not affected.${restartNote}`;
 
   return (
-    <DisconnectStrip
+    <TerminalPaneNotice
       variant="plugin-exit"
       tone="error"
       onDismiss={handleDismiss}
       dismissLabel="Dismiss and view scrollback"
-    >
-      <ContentOverlay
-        className="terminal-disconnect-overlay__body"
-        data-testid="terminal-plugin-exit"
-        icon={
-          <MonitorX
-            size={ICON_SIZE.md}
-            className="terminal-disconnect-overlay__icon terminal-disconnect-overlay__icon--error"
-          />
-        }
-        heading={heading}
-        subheading={subheading}
-        // A failure the user must act on (#4514): the reason lives in children.
-        announce="assertive"
-        announcement={`${heading}. ${reason}`}
-        describedBy={reasonId}
-        autoFocusPrimaryAction={isActive}
-        actions={
-          <>
-            {autoDisabled ? (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<Settings2 size={ICON_SIZE.sm} />}
-                onClick={handleReenable}
-                data-testid="terminal-plugin-exit-reenable-btn"
-              >
-                Re-enable…
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<RotateCcw size={ICON_SIZE.sm} />}
-                onClick={handleRestart}
-                data-testid="terminal-plugin-exit-restart-btn"
-              >
-                Restart session
-              </Button>
-            )}
+      data-testid="terminal-disconnect-overlay"
+      dismissTestId="terminal-disconnect-dismiss-btn"
+      bodyTestId="terminal-plugin-exit"
+      icon={<MonitorX size={PANE_NOTICE_ICON_SIZE} />}
+      heading={heading}
+      subheading={subheading}
+      // A failure the user must act on (#4514): the reason lives in children.
+      announce="assertive"
+      announcement={`${heading}. ${reason}`}
+      describedBy={reasonId}
+      autoFocusPrimaryAction={isActive}
+      actions={
+        <>
+          {autoDisabled ? (
             <Button
-              variant="secondary"
+              variant="primary"
               size="sm"
-              onClick={handleClose}
-              data-testid="terminal-plugin-exit-close-btn"
+              icon={<Settings2 size={ICON_SIZE.sm} />}
+              onClick={handleReenable}
+              data-testid="terminal-plugin-exit-reenable-btn"
             >
-              Close tab
+              Re-enable…
             </Button>
-          </>
-        }
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<RotateCcw size={ICON_SIZE.sm} />}
+              onClick={handleRestart}
+              data-testid="terminal-plugin-exit-restart-btn"
+            >
+              Restart session
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleClose}
+            data-testid="terminal-plugin-exit-close-btn"
+          >
+            Close tab
+          </Button>
+        </>
+      }
+    >
+      <div
+        className="terminal-disconnect-overlay__error-box"
+        data-testid="terminal-plugin-exit-reason"
       >
-        <div
-          className="terminal-disconnect-overlay__error-box"
-          data-testid="terminal-plugin-exit-reason"
-        >
-          <span id={reasonId} className="terminal-disconnect-overlay__error-text">
-            {reason}
-          </span>
-        </div>
-      </ContentOverlay>
-    </DisconnectStrip>
+        <span id={reasonId} className="terminal-disconnect-overlay__error-text">
+          {reason}
+        </span>
+      </div>
+    </TerminalPaneNotice>
   );
 }

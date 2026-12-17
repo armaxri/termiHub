@@ -45,7 +45,7 @@ export interface ScheduleRowProps {
   /** Choosing another connection would let it run. */
   repairable?: boolean;
   onRepair?: () => void;
-  /** It was just saved: tint the row briefly. */
+  /** It was just saved: the shared just-saved mark (#7954). */
   justSaved?: boolean;
   onToggle: (enabled: boolean) => void;
   onEdit: () => void;
@@ -141,7 +141,7 @@ export const ScheduleRow = forwardRef<HTMLDivElement, ScheduleRowProps>(function
           reorder={reorder}
           rename={rename}
           testId={`schedule-item-${s.id}`}
-          className={justSaved ? "automation-item--just-saved" : undefined}
+          justSaved={justSaved}
           name={s.name}
           nameSiblings={siblingNames}
           nameTestId={`schedule-name-${s.id}`}

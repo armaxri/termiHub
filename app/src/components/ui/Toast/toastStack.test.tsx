@@ -127,24 +127,38 @@ describe("toast stack markup and dedupe (#6693)", () => {
   it("cancelling the same connect twice leaves one toast with one Retry", async () => {
     const retry = vi.fn();
     act(() => {
-      toastConnectCanceled("prod-db", "prompt", { retry }, "conn-1");
+      toastConnectCanceled("prod-db", "prompt", { retry });
     });
     await waitFor(() => document.querySelector('[data-testid="connect-canceled-toast"]') !== null);
     act(() => {
-      toastConnectCanceled("prod-db", "prompt", { retry }, "conn-1");
+      toastConnectCanceled("prod-db", "prompt", { retry });
     });
     await tick(100);
     expect(document.querySelectorAll('[data-testid="connect-canceled-toast"]')).toHaveLength(1);
     expect(document.querySelectorAll('[data-testid="connect-canceled-retry"]')).toHaveLength(1);
   });
 
-  it("keeps one toast per connection when two different connects are cancelled", async () => {
+  it("cancelling two different connects leaves one toast naming the latest (#8058)", async () => {
     act(() => {
-      toastConnectCanceled("prod-db", "prompt", { retry: vi.fn() }, "conn-1");
-      toastConnectCanceled("prod-db", "prompt", { retry: vi.fn() }, "conn-2");
+      toastConnectCanceled("prod-db", "unlock", { retry: vi.fn(), typePasswordInstead: vi.fn() });
     });
-    await waitFor(
-      () => document.querySelectorAll('[data-testid="connect-canceled-toast"]').length === 2
-    );
+    await waitFor(() => document.querySelector('[data-testid="connect-canceled-toast"]') !== null);
+    act(() => {
+      toastConnectCanceled("web-1", "unlock", { retry: vi.fn(), typePasswordInstead: vi.fn() });
+    });
+    await tick(100);
+    const shown = document.querySelectorAll('[data-testid="connect-canceled-toast"]');
+    expect(shown).toHaveLength(1);
+    expect(shown[0].textContent).toContain('Connect to "web-1" canceled.');
+    expect(document.querySelectorAll('[data-testid="connect-canceled-retry"]')).toHaveLength(1);
+  });
+
+  it("a real connect failure still shows beside a cancel toast (#8058)", async () => {
+    act(() => {
+      toastConnectCanceled("prod-db", "prompt", { retry: vi.fn() });
+      toast.error('Could not connect to "web-1"');
+    });
+    await waitFor(() => document.querySelectorAll("[data-sonner-toast]").length === 2);
+    expect(document.querySelectorAll('[data-testid="connect-canceled-toast"]')).toHaveLength(1);
   });
 });

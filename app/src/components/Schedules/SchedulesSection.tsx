@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CalendarClock, Pause, Play, Plus } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { Button, StatusDot, Tooltip, toast, SidebarEmptyState } from "@/components/ui";
-import { AUTOMATION_JUST_SAVED_MS } from "@/components/AutomationSidebar/AutomationRow";
 import {
   showHistoryInSidebar,
   useAutomationSections,
@@ -12,6 +11,7 @@ import { useElementWidth } from "@/hooks/useElementWidth";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
+import { useJustSavedRow } from "@/hooks/useJustSavedRow";
 import { hiddenSchedules } from "@/store/hiddenWhileDeleting";
 import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
@@ -24,6 +24,7 @@ import { ScheduleSwitchOn } from "./ScheduleSwitchOn";
 import { concernText, lastRunAttention } from "./scheduleStatus";
 import { useScheduleLabels } from "./useScheduleLabels";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { ROW_JUST_SAVED_MS } from "@/components/ui/rowState";
 import "./Schedules.css";
 import { clock } from "@/utils/clock";
 
@@ -175,19 +176,17 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
 
   // The schedule just saved: its row is tinted and brought into view, so the
   // user sees at once whether it is on (#6024).
+  // The mark is the shared one (#7954): it plays out once the row shows.
   const saved = useAutomationSections((s) => s.savedSchedule);
-  const [unmarkedSeq, setUnmarkedSeq] = useState(saved?.seq ?? 0);
-  const justSaved = saved && saved.seq > unmarkedSeq ? saved : null;
+  const rowExists = saved !== null && schedules.some((s) => s.id === saved.id);
+  const justSaved = useJustSavedRow(saved, rowExists && open);
   const listRef = useRef<HTMLDivElement>(null);
-  const rowExists = justSaved !== null && schedules.some((s) => s.id === justSaved.id);
   useEffect(() => {
     if (!justSaved || !rowExists || !open) return;
     const rowTestId = `schedule-item-${justSaved.id}`;
     Array.from(listRef.current?.children ?? [])
       .find((row) => row.getAttribute("data-testid") === rowTestId)
       ?.scrollIntoView?.({ block: "nearest" });
-    const timer = clock.setTimeout(() => setUnmarkedSeq(justSaved.seq), AUTOMATION_JUST_SAVED_MS);
-    return () => clock.clearTimeout(timer);
   }, [justSaved, rowExists, open]);
 
   // Opened from Settings or the status bar: the section takes the focus and is
@@ -200,7 +199,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
     if (!revealing || !open) return;
     sectionRef.current?.scrollIntoView?.({ block: "nearest" });
     sectionRef.current?.focus({ preventScroll: true });
-    const timer = clock.setTimeout(() => setShownReveal(revealed), AUTOMATION_JUST_SAVED_MS);
+    const timer = clock.setTimeout(() => setShownReveal(revealed), ROW_JUST_SAVED_MS);
     return () => clock.clearTimeout(timer);
   }, [revealing, open, revealed]);
 

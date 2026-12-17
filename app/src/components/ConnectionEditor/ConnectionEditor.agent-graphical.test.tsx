@@ -207,7 +207,7 @@ describe("ConnectionEditor — VNC/RDP under an agent (#3241)", () => {
   });
 
   it("Save and connect opens a remote-desktop tab routed through the agent", async () => {
-    const updateAgentDef = vi.fn(() => Promise.resolve());
+    const updateAgentDef = vi.fn(() => Promise.resolve(true));
     const addTab = vi.fn();
     useAppStore.setState({ updateAgentDef, addTab });
     // The password lives in this computer's credential store (#3803).
@@ -263,7 +263,7 @@ describe("ConnectionEditor — VNC/RDP under an agent (#3241)", () => {
   });
 
   it("Save and connect prompts when no password is stored, and opens nothing on cancel", async () => {
-    const updateAgentDef = vi.fn(() => Promise.resolve());
+    const updateAgentDef = vi.fn(() => Promise.resolve(true));
     const addTab = vi.fn();
     const requestPassword = vi.fn(() => Promise.resolve(null));
     useAppStore.setState({ updateAgentDef, addTab, requestPassword });

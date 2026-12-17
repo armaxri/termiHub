@@ -93,6 +93,9 @@
      a readable line length; short numeric inputs (port, timeout) stay narrow. */
   --form-max-width: 560px;
   --form-input-narrow-width: 160px;
+  /* A settings row's label and hint keep this width before its action buttons
+     move below them (#8056). */
+  --settings-row-text-min-width: 240px;
   /* A toggle row stays close to its label in a wide form (#6732). */
   --form-toggle-row-max-width: 360px;
   /* Settings page geometry (#5843): the nav column and the content column sit
@@ -330,6 +333,22 @@
   --control-height-sm: 24px;
   --control-height-md: 28px;
   --control-height-lg: 32px;
+
+  /* Row density (#7916): the one height and vertical padding per kind of row,
+     applied by components/ui/row.css through rowClassName({ density }). No
+     list sets a row height or a row's top and bottom padding of its own.
+     tree: the Connections tree (one 22px line). list: SidebarListItem rows
+     (Services, Plugins, Automations, Workspaces, Schedules); the first line is
+     --row-height-list tall, inside the block padding. two-line: a row whose
+     second text line is part of it (a described tree row, an Automations
+     history run), with the tighter padding. The dense file list keeps its own
+     height for now (#7911). */
+  --row-height-tree: 22px;
+  --row-padding-block-tree: 0;
+  --row-padding-block-two-line: var(--spacing-xxs);
+  --row-height-list: var(--control-height-md);
+  --row-padding-block-list: var(--spacing-xs-sm);
+  --row-padding-inline-list: var(--spacing-md);
 
   /* Tab-color picker (react-colorful) saturation/hue area height. The library
      ships a 200px square; we constrain it to fit the compact dialog. */

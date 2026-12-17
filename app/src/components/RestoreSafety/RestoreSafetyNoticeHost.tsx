@@ -1,20 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  deleteRestoreSafetyCopy,
-  dismissRestoreSafetyNotice,
-  getRestoreSafetyNotice,
-  isVaultError,
-  localOpenFolder,
-  restartAfterBackupRestore,
-  undoBackupRestore,
-} from "@/services/api";
+import { dismissRestoreSafetyNotice, getRestoreSafetyNotice, isVaultError } from "@/services/api";
 import type { RestoreSafetyNotice as Notice } from "@/types/backup";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
 import { useAppStore } from "@/store/appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { RestoreSafetyNotice } from "./RestoreSafetyNotice";
+import { undoRestoreAndRestart } from "./UndoRestoreConfirm";
 
 /**
  * Shows, once per start and in the main window, the notice that offers to undo
@@ -48,33 +41,7 @@ export function RestoreSafetyNoticeHost() {
     }
   }, []);
 
-  const handleUndo = useCallback(
-    () =>
-      run(async () => {
-        const result = await undoBackupRestore();
-        if (result.restartRequired) {
-          await restartAfterBackupRestore();
-        } else {
-          await reload();
-        }
-      }),
-    [run, reload]
-  );
-  const handleShowFile = useCallback(
-    () =>
-      run(async () => {
-        if (notice) await localOpenFolder(notice.folder);
-      }),
-    [run, notice]
-  );
-  const handleDelete = useCallback(
-    () =>
-      run(async () => {
-        await deleteRestoreSafetyCopy();
-        setNotice(null);
-      }),
-    [run]
-  );
+  const handleUndo = useCallback(() => run(() => undoRestoreAndRestart(reload)), [run, reload]);
   const handleClose = useCallback(
     () =>
       run(async () => {
@@ -86,13 +53,6 @@ export function RestoreSafetyNoticeHost() {
 
   if (!notice || busy) return null;
   return (
-    <RestoreSafetyNotice
-      notice={notice}
-      error={error}
-      onUndo={handleUndo}
-      onShowFile={handleShowFile}
-      onDelete={handleDelete}
-      onClose={handleClose}
-    />
+    <RestoreSafetyNotice notice={notice} error={error} onUndo={handleUndo} onClose={handleClose} />
   );
 }

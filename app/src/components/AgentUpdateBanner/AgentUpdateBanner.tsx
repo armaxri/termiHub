@@ -131,43 +131,51 @@ export interface AgentUpdateMarkerProps {
   agentId: string;
 }
 
+/** What an agent row's update marker says, see {@link useAgentUpdateMarker}. */
+export interface AgentUpdateMarkerState {
+  /** The marker's words, for its tooltip and screen readers. */
+  label: string;
+  /** A confirmed update waits for the sessions to close (#7126). */
+  waiting: boolean;
+}
+
+/**
+ * What the agent's row marker flags (#5821): a staged update, or a confirmed
+ * one waiting for the sessions to close; `null` when there is nothing to flag.
+ * Shared by {@link AgentUpdateMarker} and the row's merged status marker (#8042).
+ */
+export function useAgentUpdateMarker(agentId: string): AgentUpdateMarkerState | null {
+  const update = useVisibleUpdate(agentId);
+  const waiting = useWaitingUpdate(agentId);
+  // A refused version is not "available": the strip says why (#7882).
+  const refused = useRefusedUpdate(agentId, update);
+  // A confirmed update stays visible on the row until it runs (#7126).
+  if (waiting?.phase === "waiting") {
+    return { label: waitingMarkerLabel(waiting.activeSessions), waiting: true };
+  }
+  if (!update || refused || waiting?.phase === "applying") return null;
+  return { label: `Update to v${update.availableVersion} available`, waiting: false };
+}
+
 /**
  * The compact "update available" marker on the agent's sidebar row (#5821).
  * The row carries only this icon; the words and the action live in the
  * full-width {@link AgentUpdateBanner} strip under the row.
  */
 export function AgentUpdateMarker({ agentId }: AgentUpdateMarkerProps) {
-  const update = useVisibleUpdate(agentId);
-  const waiting = useWaitingUpdate(agentId);
-  // A refused version is not "available": the strip says why (#7882).
-  const refused = useRefusedUpdate(agentId, update);
-  if (waiting?.phase === "waiting") {
-    // A confirmed update stays visible on the row until it runs (#7126).
-    const waitLabel = waitingMarkerLabel(waiting.activeSessions);
-    return (
-      <span
-        className="agent-update-marker agent-update-marker--waiting"
-        role="img"
-        aria-label={waitLabel}
-        title={waitLabel}
-        data-testid={`agent-update-marker-${agentId}`}
-        data-state="waiting"
-      >
-        <Clock size={ICON_SIZE.sm} aria-hidden="true" />
-      </span>
-    );
-  }
-  if (!update || refused || waiting?.phase === "applying") return null;
-  const label = `Update to v${update.availableVersion} available`;
+  const marker = useAgentUpdateMarker(agentId);
+  if (!marker) return null;
+  const Icon = marker.waiting ? Clock : ArrowUpCircle;
   return (
     <span
-      className="agent-update-marker"
+      className={`agent-update-marker${marker.waiting ? " agent-update-marker--waiting" : ""}`}
       role="img"
-      aria-label={label}
-      title={label}
+      aria-label={marker.label}
+      title={marker.label}
       data-testid={`agent-update-marker-${agentId}`}
+      data-state={marker.waiting ? "waiting" : undefined}
     >
-      <ArrowUpCircle size={ICON_SIZE.sm} aria-hidden="true" />
+      <Icon size={ICON_SIZE.sm} aria-hidden="true" />
     </span>
   );
 }

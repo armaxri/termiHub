@@ -48,6 +48,7 @@ export {
   DropdownMenuContent,
   MenuItem,
   MenuCheckboxItem,
+  MenuCheckSlot,
   MenuRadioGroup,
   MenuRadioItem,
   MenuItemIndicator,
@@ -167,16 +168,21 @@ export {
   ROW_CLASS,
   ROW_CURRENT_CLASS,
   ROW_FOCUS_CLASS,
+  ROW_JUST_SAVED_CLASS,
+  ROW_JUST_SAVED_MS,
   ROW_LIST_CLASS,
   ROW_REVEAL_CLASS,
   rowActionsClassName,
+  ROW_ACTION_BUTTON_SIZE,
   rowClassName,
 } from "./rowState";
-export type { RowState } from "./rowState";
+export type { RowDensity, RowState } from "./rowState";
 export type { StatusDotProps, StatusTone, StatusDotSize } from "./StatusDot";
 
 export { ContentOverlay } from "./ContentOverlay";
 export type { ContentOverlayProps } from "./ContentOverlay";
+export { PaneNotice, PANE_NOTICE_ICON_SIZE } from "./PaneNotice";
+export type { PaneNoticeIconTone, PaneNoticeProps, PaneNoticeTone } from "./PaneNotice";
 
 export { InlineStatus } from "./InlineStatus";
 export type { InlineStatusProps } from "./InlineStatus";

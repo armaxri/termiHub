@@ -1,6 +1,7 @@
 import { Hand, ListVideo } from "lucide-react";
 import { Tooltip } from "@/components/ui";
 import { runningAutomationLabel, type RunningAutomationInfo } from "@/utils/automationTabBadge";
+import { runToneClass } from "@/utils/automationRunTone";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props for {@link TabAutomationBadge}. */
@@ -26,7 +27,7 @@ export function TabAutomationBadge({ tabId, info, onStop }: TabAutomationBadgePr
     <Tooltip content={onStop ? `${label}. Click to stop it here.` : label} side="bottom">
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- a pointer shortcut on a labelled image inside role="tab" (no nested control); keyboard users use the tab's context menu (Stop automation) */}
       <span
-        className="tab__automation-badge"
+        className={`tab__automation-badge ${runToneClass(info.waiting ? "waiting" : "running")}`}
         role="img"
         aria-label={label}
         onClick={(e) => {

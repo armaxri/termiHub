@@ -175,7 +175,7 @@ export const CONNECTION_STATE_SURFACES = [
   "components/Sidebar/AgentNode/AgentSessionGroups.tsx",
   "components/Sidebar/AgentNode/AgentSessionRow.tsx",
   "components/Sidebar/ConnectionPathDialog.tsx",
-  "components/Sidebar/FavoritesGroup.tsx",
+  "components/Sidebar/FavoriteRow.tsx",
   // Tabs and the terminal's overlays
   "components/Terminal/Tab.tsx",
   "components/Terminal/TerminalConnectionOverlay.tsx",

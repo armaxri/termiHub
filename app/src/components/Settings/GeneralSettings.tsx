@@ -250,28 +250,29 @@ export function GeneralSettings({ settings, onChange, visibleFields }: GeneralSe
                 help={`The report shows the build info it prefills, lets you export and check a diagnostics zip, and opens the issue form in your browser. termiHub sends nothing itself. The Log viewer shows this session's log. ${MASKED_IDENTIFIERS_NOTE}`}
                 hintTestId="settings-report-problem-hint"
                 helpTestId="settings-report-problem-help"
-              >
-                <div className="settings-panel__section-actions">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={<Bug size={ICON_SIZE.sm} />}
-                    onClick={openReportProblem}
-                    data-testid="settings-report-problem"
-                  >
-                    Report a problem…
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon={<FileText size={ICON_SIZE.sm} />}
-                    onClick={openLogViewerTab}
-                    data-testid="settings-open-log-viewer"
-                  >
-                    Log viewer
-                  </Button>
-                </div>
-              </SettingsField>
+                actions={
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Bug size={ICON_SIZE.sm} />}
+                      onClick={openReportProblem}
+                      data-testid="settings-report-problem"
+                    >
+                      Report a problem…
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<FileText size={ICON_SIZE.sm} />}
+                      onClick={openLogViewerTab}
+                      data-testid="settings-open-log-viewer"
+                    >
+                      Log viewer
+                    </Button>
+                  </>
+                }
+              />
             </>
           )}
 

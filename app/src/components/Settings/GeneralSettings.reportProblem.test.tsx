@@ -4,6 +4,7 @@
  * one Copy is the only copy action left), and past local crash reports stay
  * listed after their notice was shown.
  */
+import { inRowActionsSlot } from "@/test/settingsRowActions";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -84,6 +85,17 @@ describe("GeneralSettings — Diagnostics leads to the report flow (#7020)", () 
 
     await act(async () => byId("settings-report-problem")!.click());
     expect(useReportProblemStore.getState().open).toBe(true);
+  });
+
+  it("puts its row buttons in the shared actions slot (#8056)", async () => {
+    await renderSettings();
+    for (const id of [
+      "settings-report-problem",
+      "settings-open-log-viewer",
+      "settings-export-diagnostics",
+    ]) {
+      expect(inRowActionsSlot(byId(id)), id).toBe(true);
+    }
   });
 
   it("opens the Log viewer tab", async () => {

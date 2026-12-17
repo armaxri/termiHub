@@ -99,6 +99,8 @@ export interface VisualScenario {
   agentErrorsExpanded?: string[];
   /** The connected lab agent was installed unverified: it carries the badge (#7880). */
   unverifiedAgent?: boolean;
+  /** Fields that replace the lab agent's own, e.g. a long id-like name (#8042). */
+  labAgent?: Record<string, unknown>;
   /** Agents whose link dropped and is being reconnected, expanded (#7125). */
   agentReconnecting?: string[];
   /** Live sessions on each agent, by agent id (#7039: the update strip's session list). */
@@ -1310,6 +1312,13 @@ function regionView(region: string, populated: boolean): unknown {
   if (region === "agents") {
     if (!populated) return {};
     if (window.__VISUAL_SCENARIO__?.agentsView) return window.__VISUAL_SCENARIO__.agentsView;
+    const labAgent = window.__VISUAL_SCENARIO__?.labAgent;
+    if (labAgent) {
+      return {
+        ...AGENTS_VIEW,
+        agents: AGENTS_VIEW.agents.map((a) => (a.id === "agent-lab" ? { ...a, ...labAgent } : a)),
+      };
+    }
     if (window.__VISUAL_SCENARIO__?.agentAddresses) {
       return {
         ...AGENTS_VIEW,

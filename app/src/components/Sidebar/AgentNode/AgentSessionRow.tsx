@@ -1,6 +1,5 @@
-import { AppWindow, CircleStop, RefreshCw, Square } from "lucide-react";
+import { AppWindow, RefreshCw, Square } from "lucide-react";
 import {
-  StatusDot,
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
@@ -17,6 +16,7 @@ import {
   connectionVerb,
   processExitedWord,
 } from "@/utils/connectionStateCopy";
+import { TabStatusMark } from "@/components/Terminal/TabStatusMark";
 import { OpenSessionMarker } from "../OpenSessionMarker";
 import { TreeItemRow, TreeLabel } from "../TreeRow";
 import { agentSessionStatusLabel } from "./agentRowPresentation";
@@ -61,11 +61,11 @@ function SessionTypeIcon({ type, size = ICON_SIZE.sm }: { type: string; size?: n
 }
 
 /**
- * One row of an agent's session lists. A `disconnected` row (its tab is
- * disconnected, #7484) shows a status dot and the word instead of the
- * open-tab marker, and its menu offers Reconnect. An `exited` row (its process
- * exited, #7495) shows the tab's stop mark and "Process exited"; Open brings
- * its tab forward, where Restart is.
+ * One row of an agent's session lists. Its status mark sits before the name,
+ * as on the tab (#8057). A `disconnected` row (its tab is disconnected, #7484)
+ * shows the tab's disconnected mark and the word, and its menu offers
+ * Reconnect. An `exited` row (its process exited, #7495) shows the tab's stop
+ * mark and "Process exited"; Open brings its tab forward, where Restart is.
  */
 export function AgentSessionRow({
   session,
@@ -108,32 +108,28 @@ export function AgentSessionRow({
           onFocus={() => onRowFocus(rowIndex)}
         >
           <SessionTypeIcon type={session.type} />
-          <TreeLabel testId={`agent-session-label-${session.sessionId}`} siblings={siblingNames}>
-            {label}
-          </TreeLabel>
-          {/* The session an open tab shows (#5960): the tab's status mark
-              (#7498), so the row keeps its name only. */}
+          {/* One status mark, before the name as on the tab (#8057): the open
+              tab's mark (#5960, #7498), or the ended tab's (#7484, #7495),
+              whose state the word after the name also says. */}
           {isOpen && !ended && (
             <OpenSessionMarker sessionId={session.sessionId} status={tabStatus} />
           )}
-          {disconnected && (
-            <StatusDot
-              tone="disconnected"
-              size="sm"
-              ariaHidden
-              className="agent-node__session-dot"
-              testId={`agent-session-dot-${session.sessionId}`}
+          {ended && (
+            <TabStatusMark
+              status={ended}
+              label={stateWord ?? ""}
+              decorative
+              className="agent-node__session-mark"
+              testId={
+                disconnected
+                  ? `agent-session-dot-${session.sessionId}`
+                  : `agent-session-exited-${session.sessionId}`
+              }
             />
           )}
-          {/* The tab's own "Process exited" mark (#5955, #7495). */}
-          {exited && (
-            <CircleStop
-              size={ICON_SIZE.xs}
-              aria-hidden="true"
-              className="agent-node__session-dot"
-              data-testid={`agent-session-exited-${session.sessionId}`}
-            />
-          )}
+          <TreeLabel testId={`agent-session-label-${session.sessionId}`} siblings={siblingNames}>
+            {label}
+          </TreeLabel>
           {/* Names, not settings (#5770): a running session is routine;
               only an exited or disconnected one gets a word. */}
           {stateWord && (

@@ -409,7 +409,7 @@ describe("ConnectionEditor top-level fields — payload flow", () => {
   it("persists the persistent flag in the agent-definition save payload", async () => {
     const agent = makeAgent({ id: "agent-save" });
     const saveAgentDef = vi.fn((_agentId: string, _def: Record<string, unknown>) =>
-      Promise.resolve()
+      Promise.resolve<string | null>("def-new")
     );
     seedAgentsRegion({ remoteAgents: [agent], agentDefinitions: { [agent.id]: [] } });
     useAppStore.setState({ saveAgentDef });

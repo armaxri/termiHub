@@ -148,7 +148,7 @@ def test_grade_a_dropped_link_keeps_the_network_wording():
 def _plugin(**overrides: Any) -> list[str]:
     args: dict[str, Any] = {
         "variant": "plugin-exit",
-        "classes": ["terminal-disconnect-strip", "terminal-disconnect-strip--error"],
+        "classes": ["ui-pane-notice", "ui-pane-notice--error"],
         "text": "The plugin stopped unexpectedly “Acme” ran in its own sandboxed process. "
         "Plugin process exited: signal SIGSEGV Restart session Close tab",
         "buttons": ["Restart session", "Close tab"],

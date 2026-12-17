@@ -457,10 +457,9 @@ describe("an offline agent", () => {
     expect(q("service-agent-note-edge")?.textContent).toBe("Its services start when it connects.");
     // The row says only what it waits for and until when (#6888).
     expect(q("tunnel-kind-a")?.textContent).toBe("Waiting for agent · until 02:28 Don't start");
-    // Which ones, by kind, are in the line's tooltip.
-    await act(async () => q("service-agent-edge")!.focus());
-    await flushAsync();
-    expect(document.querySelector("[role=tooltip]")?.textContent).toBe(
+    // Which ones, by kind, are in the line's tooltip; a keyboard user hears
+    // them as the row's description (a SidebarListItem row, #7916).
+    expect(q("service-agent-edge")?.getAttribute("aria-description")).toBe(
       "Start when it connects: 1 tunnel and 1 file server"
     );
   });
@@ -475,10 +474,8 @@ describe("an offline agent", () => {
       [tunnel("b", { host: EDGE }), "notReachable", AWAY],
     ]);
     await render();
-    await act(async () => q("service-agent-edge")!.focus());
-    await flushAsync();
-    expect(document.querySelector("[role=tooltip]")?.textContent).toBe(
-      "Start when it connects: 1 tunnel · May still run there: 1 tunnel"
+    expect(q("service-agent-edge")?.getAttribute("aria-description")).toBe(
+      "Start when it connects: 1 tunnel. May still run there: 1 tunnel"
     );
   });
 

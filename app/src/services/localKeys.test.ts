@@ -29,7 +29,7 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/Sidebar/FileBrowser.tsx": ["fileList"],
   // The one file list passes each surface's keys through (#7911).
   "components/FileList/FileListRow.tsx": ["fileList", "transferList"],
-  "components/Sidebar/FavoritesGroup.tsx": ["treeRow"],
+  "components/Sidebar/FavoriteRow.tsx": ["treeRow"],
   "components/ServiceListItem/ServiceListItem.tsx": ["serviceRow"],
   "components/Terminal/Tab.tsx": ["tab"],
   "components/Terminal/StripTab.tsx": ["tab"],

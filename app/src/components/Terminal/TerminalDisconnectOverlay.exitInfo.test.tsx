@@ -137,11 +137,11 @@ describe("TerminalDisconnectOverlay — region-derived exit cause (#2615)", () =
     const avoid = container.querySelectorAll("[data-toast-avoid]");
     expect(avoid).toHaveLength(1);
     expect(avoid[0]).toBe(strip);
-    expect(avoid[0].classList.contains("terminal-disconnect-strip")).toBe(true);
+    expect(avoid[0].classList.contains("ui-pane-notice")).toBe(true);
 
     const here = dirname(fileURLToPath(import.meta.url));
-    const css = readFileSync(join(here, "TerminalDisconnectOverlay.css"), "utf8");
-    const rule = css.match(/\n\.terminal-disconnect-strip \{([^}]*)\}/)?.[1] ?? "";
+    const css = readFileSync(join(here, "../ui/PaneNotice.css"), "utf8");
+    const rule = css.match(/\n\.ui-pane-notice \{([^}]*)\}/)?.[1] ?? "";
     // Pinned to the top edge only: no bottom / inset that would stretch it
     // over the pane.
     expect(rule).toMatch(/top:\s*0/);
@@ -155,6 +155,6 @@ describe("TerminalDisconnectOverlay — region-derived exit cause (#2615)", () =
     const avoid = container.querySelectorAll("[data-toast-avoid]");
     expect(avoid).toHaveLength(1);
     expect((avoid[0] as HTMLElement).dataset.variant).toBe("failed");
-    expect(avoid[0].classList.contains("terminal-disconnect-strip")).toBe(true);
+    expect(avoid[0].classList.contains("ui-pane-notice")).toBe(true);
   });
 });

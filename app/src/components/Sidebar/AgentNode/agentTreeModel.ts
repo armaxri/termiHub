@@ -9,6 +9,18 @@ import { findMatchRange } from "@/utils/connectionSearch";
 import { sortAgentTreeEntries } from "@/utils/agentTreeOrder";
 import type { MatchRange } from "@/utils/textHighlight";
 
+/** The drop type of an agent folder row: what is dropped there goes in. */
+export const AGENT_FOLDER_DROP_TYPE = "agent-folder";
+/** The drag type of an agent folder row (#7986). */
+export const AGENT_FOLDER_DRAG_TYPE = "agent-folder-drag";
+/** The drop type of an agent's own space: what is dropped there goes to its top level. */
+export const AGENT_ROOT_DROP_TYPE = "agent-root";
+
+/** The drag-context id of an agent folder row: folder ids are only unique per agent. */
+export function agentFolderDndId(agentId: string, folderId: string): string {
+  return `agent-folder:${agentId}:${folderId}`;
+}
+
 /**
  * Shared roving-tabindex / filter plumbing threaded through the agent tree so
  * every row participates in keyboard navigation and search filtering (#1379),
@@ -34,8 +46,11 @@ export interface AgentTreeNavProps {
   onTreeKeyDown: (event: React.KeyboardEvent, nodeId: string) => void;
   /** Sync the roving active index when a row gains DOM focus. */
   onRowFocus: (index: number) => void;
-  /** Toggle a folder's expansion (suppressed while a filter is active). */
-  onToggleFolder: (folderId: string) => void;
+  /**
+   * Toggle a folder's expansion (suppressed while a filter is active); with
+   * `subtree` (Alt+click) every folder below it is set the same way.
+   */
+  onToggleFolder: (folderId: string, subtree?: boolean) => void;
 }
 
 /** Roving-nav props needed by a leaf (definition) row. */
@@ -101,4 +116,12 @@ export function agentDefinitionHighlight(
   const description =
     !name && query && definition.description ? findMatchRange(definition.description, query) : null;
   return { name, description };
+}
+
+/**
+ * Whether a drag is an agent's: the agent row, or a saved connection or folder
+ * of it. The connection tree's targets ignore it.
+ */
+export function isAgentDragType(type: string | null): boolean {
+  return type === "agent" || type === "agent-connection" || type === AGENT_FOLDER_DRAG_TYPE;
 }

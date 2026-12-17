@@ -126,10 +126,40 @@ def notice_problems(
     for part in parts:
         if part.lower() not in lower:
             problems.append(f"the notice does not name the part {part!r}: {message!r}")
-    if kind == "restored" and "undo this restore" not in message:
+    if kind == "restored" and "you can undo this" not in lower:
         problems.append(f"the notice does not offer the undo: {message!r}")
+    # #8043: one sentence and Keep / Undo restore; the safety copy is on Settings.
+    if kind == "restored" and "safety copy" in text.lower():
+        problems.append(f"the notice says more than the restore and its undo: {text!r}")
     if kind == "undone" and "was undone" not in message:
         problems.append(f"the notice does not say the restore was undone: {message!r}")
+    return problems
+
+
+#: The one undo-restore confirm, asked by the notice and by Settings (#8049).
+UNDO_DIALOG = "undo-restore-dialog"
+UNDO_CONFIRM = "undo-restore-confirm"
+UNDO_TITLE = "Undo restore?"
+UNDO_BUTTONS = ("Cancel", "Undo and restart")
+
+
+def undo_confirm_problems(text: str, *, parts: Iterable[str]) -> list[str]:
+    """Whether the shared undo-restore confirm reads right, or ``[]``.
+
+    ``text`` is the whole dialog (title, message and buttons).
+    """
+    problems: list[str] = []
+    if UNDO_TITLE not in text:
+        problems.append(f"the confirm is not titled {UNDO_TITLE!r}: {text!r}")
+    lower = text.lower()
+    for part in parts:
+        if part.lower() not in lower:
+            problems.append(f"the confirm does not name the part {part!r}: {text!r}")
+    if "restarts termihub" not in lower:
+        problems.append(f"the confirm does not say termiHub restarts: {text!r}")
+    for label in UNDO_BUTTONS:
+        if label not in text:
+            problems.append(f"the confirm has no {label!r} button: {text!r}")
     return problems
 
 
@@ -339,11 +369,9 @@ class TestProductRunRestoreUndo(
         with self.step(
             "backup.undo.notice",
             "After the restart a notice names the backup and the parts and offers Undo restore",
-            expect="the 'Backup restored' notice: 'Restored connections from "
-            "termihub-backup.json. A safety copy of your previous setup was saved, so you can "
-            "undo this restore.' with a Show safety copy link, Keep safety copy and a primary "
-            "Undo restore, and Delete safety copy… on its own row; the connection made "
-            "after the backup is gone",
+            expect="the 'Backup restored' notice in one sentence: 'Restored connections from "
+            "termihub-backup.json. You can undo this until <date>.' with Keep and a primary "
+            "Undo restore, nothing else; the connection made after the backup is gone",
         ):
             self.require("backup.undo.restore")
             self._unlock_if_asked()
@@ -370,9 +398,9 @@ class TestProductRunRestoreUndo(
         with self.step(
             "backup.undo.confirm",
             "Undo restore asks first, then undoes and restarts",
-            expect="the notice asking 'Undo restore puts your previous connections, credentials "
-            "included, back and restarts termiHub. Save any open work first.' with Cancel and "
-            "'Undo and restart'",
+            expect="the shared 'Undo restore?' dialog (the same one Settings ▸ Backup & restore "
+            "asks): 'Undo restore puts your previous connections, credentials included, back and "
+            "restarts termiHub. Save any open work first.' with Cancel and 'Undo and restart'",
         ):
             self.require("backup.undo.notice")
             # Undo puts credentials back, so the vault must be open for the import.
@@ -380,14 +408,15 @@ class TestProductRunRestoreUndo(
                 self.unlock_credential_store(MASTER_PASSWORD)
             self.driver.click("restore-safety-undo")
             self.wait(
-                lambda: self.driver.exists("restore-safety-undo-confirm"),
+                lambda: self.driver.exists(UNDO_CONFIRM),
                 what="the undo confirmation",
             )
-            confirm = self.driver.get_text("restore-safety-message").strip()
+            confirm = self.driver.get_text(UNDO_DIALOG).strip()
             self.evidence(f"confirm: {confirm!r}")
             self.shot(label="confirm")
-            assert "connections" in confirm and "restarts termiHub" in confirm, confirm
-            self.driver.click("restore-safety-undo-confirm")
+            problems = undo_confirm_problems(confirm, parts=["connections"])
+            assert not problems, "; ".join(problems)
+            self.driver.click(UNDO_CONFIRM)
             self.adopt_app_self_restart(timeout=120.0)
 
         with self.step(
@@ -485,10 +514,7 @@ def test_a_history_file_outside_the_scratch_home_is_named():
     ]
 
 
-RESTORED = (
-    "Restored connections from termihub-backup.json. Your previous setup was saved, "
-    "so you can undo this restore."
-)
+RESTORED = "Restored connections from termihub-backup.json. You can undo this until Jan 16, 2027."
 UNDONE = "The restore of termihub-backup.json was undone. Your previous connections are back."
 
 
@@ -501,6 +527,18 @@ def test_the_restored_and_undone_notices_pass():
         f"Restore undone {UNDONE}", UNDONE,
         kind="undone", source="termihub-backup.json", parts=["connections"],
     ) == []
+
+
+def test_a_notice_that_explains_the_safety_copy_is_named():
+    # The pre-#8043 notice: the safety copy explained, a button explained in prose.
+    old = (
+        "Restored connections from termihub-backup.json. A safety copy of your previous "
+        "setup was saved, so you can undo this restore."
+    )
+    text = f"Backup restored {old} Keep safety copy closes this notice. Show safety copy"
+    assert notice_problems(
+        text, old, kind="restored", source="termihub-backup.json", parts=["connections"]
+    ) == [f"the notice says more than the restore and its undo: {text!r}"]
 
 
 def test_a_wrong_notice_is_named():
@@ -519,6 +557,26 @@ def test_a_wrong_notice_is_named():
     ) == [
         f"the notice is not titled 'Restore undone': {'Backup restored ' + RESTORED!r}",
         f"the notice does not say the restore was undone: {RESTORED!r}",
+    ]
+
+
+CONFIRM = (
+    "Undo restore? Undo restore puts your previous connections, credentials included, back "
+    "and restarts termiHub. Save any open work first. Cancel Undo and restart"
+)
+
+
+def test_the_shared_undo_confirm_passes():
+    assert undo_confirm_problems(CONFIRM, parts=["Connections"]) == []
+
+
+def test_a_wrong_undo_confirm_is_named():
+    # The pre-#8049 inline question: the notice's own buttons, no dialog title.
+    old = "Undo restore puts your previous connections back and restarts termiHub. Cancel"
+    assert undo_confirm_problems(old, parts=["settings"]) == [
+        f"the confirm is not titled 'Undo restore?': {old!r}",
+        f"the confirm does not name the part 'settings': {old!r}",
+        f"the confirm has no 'Undo and restart' button: {old!r}",
     ]
 
 

@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { History } from "lucide-react";
 import { Button, ConfirmDialog } from "@/components/ui";
+import { UndoRestoreConfirm, undoRestoreAndRestart } from "../RestoreSafety/UndoRestoreConfirm";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
   deleteRestoreSafetyCopy,
   getKeptRestoreSafetyCopy,
   isVaultError,
   localOpenFolder,
-  restartAfterBackupRestore,
-  undoBackupRestore,
 } from "@/services/api";
 import type { RestoreSafetyNotice as Kept } from "@/types/backup";
 import { errorMessage } from "@/utils/errorMessage";
 import { formatCalendarDate } from "@/utils/formatters";
 import { frontendLog } from "@/utils/frontendLog";
-import { DELETE_CONFIRM_TEXT, undoConfirmText } from "../RestoreSafety/RestoreSafetyNotice";
+import { DELETE_CONFIRM_TEXT } from "../RestoreSafety/RestoreSafetyNotice";
 
 /** "Safety copy from before restoring old-laptop.json on Dec 7, 2026 · kept until Jan 6, 2027". */
 export function keptSafetyCopyText(kept: Kept): string {
@@ -40,7 +39,8 @@ async function loadKept(): Promise<Kept | null> {
  * The last restore's kept safety copy on Settings ▸ Backup & restore (#7895):
  * after the one-time notice is closed, the restore can still be undone here
  * until the copy expires. Undo runs the same sealed, all-or-nothing undo as
- * the notice, behind the same confirmation; nothing shows without a copy.
+ * the notice, behind the same shared {@link UndoRestoreConfirm} (#8049);
+ * nothing shows without a copy.
  */
 export function KeptSafetyCopy() {
   const [kept, setKept] = useState<Kept | null>(null);
@@ -68,21 +68,10 @@ export function KeptSafetyCopy() {
   }, []);
 
   const handleUndo = useCallback(
-    () =>
-      run(async () => {
-        try {
-          const result = await undoBackupRestore();
-          if (result.restartRequired) {
-            await restartAfterBackupRestore();
-          } else {
-            setKept(await loadKept());
-          }
-        } finally {
-          setConfirmUndo(false);
-        }
-      }),
+    () => run(() => undoRestoreAndRestart(async () => setKept(await loadKept()))),
     [run]
   );
+  const closeUndo = useCallback(() => setConfirmUndo(false), []);
   const handleShowFile = useCallback(
     () =>
       run(async () => {
@@ -142,18 +131,11 @@ export function KeptSafetyCopy() {
           {error}
         </p>
       )}
-      <ConfirmDialog
+      <UndoRestoreConfirm
         open={confirmUndo}
-        title="Undo that restore?"
-        message={undoConfirmText(kept)}
-        confirmLabel="Undo and restart"
-        confirmVariant="primary"
-        confirmErrorToast={false}
-        confirmOnEnter={false}
-        testIdBase="backup-kept-undo"
-        data-testid="backup-kept-undo-dialog"
-        onConfirm={handleUndo}
-        onCancel={() => setConfirmUndo(false)}
+        notice={kept}
+        onUndo={handleUndo}
+        onClose={closeUndo}
       />
       <ConfirmDialog
         open={confirmDelete}

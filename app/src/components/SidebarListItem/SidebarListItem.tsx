@@ -107,6 +107,12 @@ export interface SidebarListItemProps extends React.HTMLAttributes<HTMLDivElemen
    */
   active?: boolean;
   /**
+   * The row was just saved from an editor (#7954): the shared just-saved wash
+   * from `ui/row.css`, the same in every list and never a second selection
+   * look. Sets `data-just-saved`. Drive it with `useJustSavedRow`.
+   */
+  justSaved?: boolean;
+  /**
    * Keep the actions visible in the row's flow instead of revealing them on
    * hover/focus (#5612): for rows whose controls are the point of the list (a
    * schedule's enable switch). The name ellipsizes before them.
@@ -275,6 +281,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       error = false,
       selected = false,
       active = false,
+      justSaved = false,
       actionsVisible = false,
       description,
       descriptionTestId,
@@ -356,7 +363,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
     }, [hasActions, measure]);
 
     const classes = [
-      rowClassName({ selected, active, reveal: hasActions }),
+      rowClassName({ selected, active, justSaved, reveal: hasActions, density: "list" }),
       "sidebar-list-item",
       error ? "sidebar-list-item--error" : "",
       inFlow ? "sidebar-list-item--actions-visible" : "",
@@ -433,6 +440,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
         data-testid={testId}
         aria-description={rowTooltipDescription(tooltipLines)}
         aria-current={active ? "true" : undefined}
+        data-just-saved={justSaved ? "true" : undefined}
         {...withReorderProps(reorder, rest)}
       >
         <div ref={headerRef} className="sidebar-list-item__header">

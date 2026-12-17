@@ -58,6 +58,8 @@ interface WorkspaceListItemProps {
    * second selection style).
    */
   active?: boolean;
+  /** It was just saved from its editor: the shared just-saved mark (#8029). */
+  justSaved?: boolean;
   /** Roving-tabindex ref wiring the row into the sidebar's keyboard navigation. */
   rowRef?: (el: HTMLDivElement | null) => void;
   /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus) for keyboard nav. */
@@ -82,6 +84,7 @@ export function WorkspaceListItem({
   onDelete,
   launchDisabled = false,
   active = false,
+  justSaved = false,
   rowRef,
   rowProps,
   rename,
@@ -139,6 +142,7 @@ export function WorkspaceListItem({
           rename={rename}
           className={active ? "workspace-list-item--active" : undefined}
           active={active}
+          justSaved={justSaved}
           data-active={active ? "true" : undefined}
           testId={`workspace-item-${workspace.id}`}
           nameTestId={`workspace-name-${workspace.id}`}

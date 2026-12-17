@@ -1,7 +1,7 @@
 import type React from "react";
 import { InlineRenameInput, RowMenu, type InlineRenameInputProps } from "@/components/ui";
 import type { RowMenuItems } from "@/components/ui/RowMenu";
-import { rowActionsClassName } from "@/components/ui/rowState";
+import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
 import { tf } from "@/i18n/catalog";
 
 /** Props of {@link TreeRowMenu}. */
@@ -24,10 +24,11 @@ export interface TreeRowMenuProps {
 }
 
 /**
- * The row menu of the connection and agent trees and Favorites (#7966): the
- * shared {@link RowMenu} with the tree's "…" button, which lies over the
- * row's end with its other inline actions and, like them, stays out of the
- * Tab order (a tree only owns tree items): Shift+F10 opens the same menu.
+ * The row menu of the connection and agent trees, Favorites (#7966) and the
+ * Automations folders (#8022): the shared {@link RowMenu} with the tree's
+ * "…" button, which lies over the row's end with its other inline actions
+ * and, like them, stays out of the Tab order (a tree only owns tree items):
+ * Shift+F10 opens the same menu.
  */
 export function TreeRowMenu({
   items,
@@ -42,7 +43,7 @@ export function TreeRowMenu({
       items={items}
       label={tf("rowMenu.more", { name })}
       buttonTestId={buttonTestId}
-      buttonSize="xs"
+      buttonSize={ROW_ACTION_BUTTON_SIZE}
       buttonClassName={`connection-tree__more ${rowActionsClassName()}`}
       buttonPointerOnly
       onCloseAutoFocus={onCloseAutoFocus}

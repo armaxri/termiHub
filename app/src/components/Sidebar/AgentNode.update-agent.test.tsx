@@ -102,6 +102,7 @@ vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 vi.mock("@/components/AgentUpdateBanner", () => ({
   AgentUpdateBanner: () => null,
   AgentUpdateMarker: () => null,
+  useAgentUpdateMarker: () => null,
 }));
 
 const AGENT_ID = "agent-update-test";

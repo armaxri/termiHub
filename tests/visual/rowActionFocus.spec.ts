@@ -13,6 +13,9 @@
  * overlay is opaque (no name text shows through it), that the focus ring is
  * drawn whole, and that the name's start stays readable (4+ characters).
  *
+ * Connection rows (#8026): the name keeps a readable start (4+ characters) and
+ * its whole kept tail before the first action shown beside it, as at rest.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts rowActionFocus --workers=1`.
  * The shots land in `test-results/screens/row-action-focus/`.
  */
@@ -185,6 +188,52 @@ function checkAutomationOverlay(): OverlayCheck {
   return { problems, readable, name: name?.textContent ?? "" };
 }
 
+/** What a focused connection row leaves of its name before its actions (#8026). */
+interface NameRoom {
+  /** Characters of the name's start drawn before the first shown action. */
+  readable: number;
+  /** Whether a middle cut's kept tail ends before the first shown action. */
+  tailClear: boolean;
+  /** The row's name, as rendered. */
+  name: string;
+}
+
+/**
+ * Runs in the browser: for the focused connection row, count the characters
+ * of its name's start drawn before the first action shown beside it, and
+ * check its cut name's kept tail ends before that action.
+ */
+function connectionNameRoom(): NameRoom {
+  const row = document.activeElement?.closest<HTMLElement>(".connection-tree__item-row");
+  const name = row?.querySelector<HTMLElement>(".connection-tree__label");
+  if (!row || !name) return { readable: 0, tailClear: false, name: "" };
+  let limit = name.getBoundingClientRect().right;
+  for (const el of Array.from(row.querySelectorAll<HTMLElement>(":scope > .ui-row-actions"))) {
+    const cs = getComputedStyle(el);
+    const b = el.getBoundingClientRect();
+    if (cs.display === "none" || parseFloat(cs.opacity) === 0 || b.width === 0) continue;
+    limit = Math.min(limit, b.left);
+  }
+  const head = name.querySelector<HTMLElement>(".ui-truncate__head") ?? name;
+  const headRight = head.getBoundingClientRect().left + head.clientWidth;
+  let readable = 0;
+  const walker = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent ?? "";
+    for (let i = 0; i < text.length; i++) {
+      if (!text[i].trim()) continue;
+      const range = document.createRange();
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      const cb = range.getBoundingClientRect();
+      if (cb.width > 0 && cb.right <= Math.min(limit, headRight) + 0.5) readable++;
+    }
+  }
+  const tail = name.querySelector<HTMLElement>(".ui-truncate__tail");
+  const tailClear = !tail || tail.getBoundingClientRect().right <= limit + 0.5;
+  return { readable, tailClear, name: name.textContent ?? "" };
+}
+
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -259,6 +308,13 @@ for (const theme of THEMES) {
           expect
             .soft(overlay.readable, `${view} row ${i} name start readable`)
             .toBeGreaterThanOrEqual(4);
+        }
+        if (view === "connections") {
+          const room = await page.evaluate(connectionNameRoom);
+          expect
+            .soft(room.readable, `${view} row ${i} name start readable (${room.name})`)
+            .toBeGreaterThanOrEqual(4);
+          expect.soft(room.tailClear, `${view} row ${i} name tail clear (${room.name})`).toBe(true);
         }
       }
     });

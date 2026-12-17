@@ -263,6 +263,7 @@ MACHINERY_CATEGORIES = frozenset(
         "process_sampler",
         "product_run",
         "product_run_capture_guard",
+        "product_run_capture_subjects",
         "product_run_ci_summary",
         "product_run_machinery",
         "product_run_phase3_machinery",

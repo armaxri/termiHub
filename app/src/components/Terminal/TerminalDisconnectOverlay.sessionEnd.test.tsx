@@ -93,7 +93,7 @@ describe("session-end strip (#5908, #5910)", () => {
 
   const primary = () =>
     host.querySelector<HTMLButtonElement>("[data-testid='terminal-disconnect-reconnect-btn']");
-  const heading = () => host.querySelector(".ui-content-overlay__heading")?.textContent;
+  const heading = () => host.querySelector(".ui-pane-notice__heading")?.textContent;
 
   it("a local process that exits with a code says so and offers Restart", async () => {
     seedTab(LOCAL);
@@ -106,7 +106,7 @@ describe("session-end strip (#5908, #5910)", () => {
     expect(host.querySelector("[data-testid='terminal-disconnect-icon-link']")).toBeNull();
     expect(primary()?.textContent).toBe("Restart");
     expect(primary()?.dataset.action).toBe("restart");
-    expect(strip.classList).toContain("terminal-disconnect-strip--neutral");
+    expect(strip.classList).toContain("ui-pane-notice--neutral");
   });
 
   it("a local shell that ended normally reads 'Process exited (code 0)' with Restart", async () => {
@@ -147,7 +147,7 @@ describe("session-end strip (#5908, #5910)", () => {
     expect(strip.textContent).toContain("The network connection was lost.");
     expect(host.querySelector("[data-testid='terminal-disconnect-icon-link']")).not.toBeNull();
     expect(primary()?.textContent).toBe("Reconnect");
-    expect(strip.classList).toContain("terminal-disconnect-strip--warning");
+    expect(strip.classList).toContain("ui-pane-notice--warning");
   });
 
   it("publishes its height as the slot's top-notice inset while it shows", async () => {
@@ -164,8 +164,8 @@ describe("session-end strip (#5908, #5910)", () => {
     seedTab(SSH);
     const strip = await renderWith(failed("host unreachable"));
     expect(strip.dataset.variant).toBe("failed");
-    expect(strip.classList).toContain("terminal-disconnect-strip");
-    expect(strip.classList).toContain("terminal-disconnect-strip--error");
+    expect(strip.classList).toContain("ui-pane-notice");
+    expect(strip.classList).toContain("ui-pane-notice--error");
     expect(host.style.getPropertyValue(TOP_NOTICE_INSET_VAR)).toMatch(/^\d+px$/);
   });
 });
@@ -199,7 +199,8 @@ describe("TerminalViewModeBanner — process exits restart (#5910)", () => {
     container.remove();
   });
 
-  const label = () => container.querySelector(".terminal-view-mode-banner__label")?.textContent;
+  const label = () =>
+    container.querySelector("[data-testid='terminal-view-mode-label']")?.textContent;
   const button = () =>
     container.querySelector("[data-testid='terminal-view-mode-reconnect-btn']")?.textContent;
 

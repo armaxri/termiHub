@@ -142,9 +142,11 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(strip).toContainText("Reconnecting.");
         await expect(strip).not.toContainText("ready to connect");
         // #7546: no green check while the agent is not reachable, as its row says.
-        const icon = strip.locator(".terminal-disconnect-overlay__icon");
-        await expect(icon).toHaveAttribute("data-reachability", "connecting");
-        await expect(icon).not.toHaveClass(/__icon--success/);
+        // The tone is on the pane notice's icon slot (#8040), the reachability on the glyph.
+        const slot = strip.locator(".ui-pane-notice__icon");
+        await expect(slot.locator("svg")).toHaveAttribute("data-reachability", "connecting");
+        await expect(slot).not.toHaveClass(/__icon--success/);
+        await expect(slot).toHaveClass(/__icon--warning/);
         await expect(page.locator(id("agent-setup-tab-connect-btn"))).toHaveCount(0);
         await expect(page.locator(id("agent-setup-tab-close-btn"))).toHaveClass(/ui-btn--primary/);
         await restPointer(page);

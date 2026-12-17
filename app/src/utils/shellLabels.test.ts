@@ -3,6 +3,7 @@ import {
   effectiveDefaultShell,
   getShellLabel,
   labelShellOptions,
+  localShellDisplayName,
   SHELL_LABELS,
   shellDisplayName,
 } from "./shellLabels";
@@ -37,6 +38,63 @@ describe("shellLabels", () => {
     expect(shellDisplayName("nushell")).toBe("Nushell");
     expect(shellDisplayName("wsl:Debian")).toBe("WSL: Debian");
     expect(shellDisplayName("xonsh")).toBe("xonsh");
+  });
+});
+
+describe("shellDisplayName: one name per shell on every surface (#8045)", () => {
+  it.each([
+    ["zsh", "Zsh"],
+    ["bash", "Bash"],
+    ["fish", "Fish"],
+    ["pwsh", "PowerShell 7"],
+    ["powershell", "PowerShell"],
+    ["cmd", "Command Prompt"],
+    ["gitbash", "Git Bash"],
+    ["nushell", "Nushell"],
+    ["wsl:Ubuntu-22.04", "WSL: Ubuntu-22.04"],
+  ])("names the shell kind %s as %s", (kind, name) => {
+    expect(shellDisplayName(kind)).toBe(name);
+  });
+
+  it.each([
+    ["/bin/zsh", "Zsh"],
+    ["/bin/bash", "Bash"],
+    ["/opt/homebrew/bin/fish", "Fish"],
+    ["/usr/local/bin/nu", "Nushell"],
+    ["C:\\Program Files\\PowerShell\\7\\pwsh.exe", "PowerShell 7"],
+    ["C:\\Windows\\System32\\cmd.exe", "Command Prompt"],
+    ["C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\PowerShell.exe", "PowerShell"],
+    ["/usr/bin/xonsh", "xonsh"],
+    ["/bin/sh", "sh"],
+  ])("names the shell path %s as %s", (path, name) => {
+    expect(shellDisplayName(path)).toBe(name);
+  });
+
+  it("names a missing shell 'Local shell'", () => {
+    expect(shellDisplayName(undefined)).toBe("Local shell");
+    expect(shellDisplayName(null)).toBe("Local shell");
+    expect(shellDisplayName("  ")).toBe("Local shell");
+    expect(shellDisplayName("/")).toBe("Local shell");
+  });
+});
+
+describe("localShellDisplayName (#8045)", () => {
+  it("names a connection config's shell", () => {
+    expect(localShellDisplayName({ shell: "zsh" })).toBe("Zsh");
+    expect(localShellDisplayName({ shellType: "bash" })).toBe("Bash");
+    expect(localShellDisplayName({ shell: "wsl:Debian" })).toBe("WSL: Debian");
+  });
+
+  it("names a custom shell after its program", () => {
+    expect(
+      localShellDisplayName({ shell: "custom", customShellPath: "/opt/homebrew/bin/fish" })
+    ).toBe("Fish");
+    expect(localShellDisplayName({ shell: "custom" })).toBe("Custom");
+  });
+
+  it("names a config without a shell 'Local shell'", () => {
+    expect(localShellDisplayName({})).toBe("Local shell");
+    expect(localShellDisplayName(undefined)).toBe("Local shell");
   });
 });
 

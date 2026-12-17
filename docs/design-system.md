@@ -100,15 +100,26 @@ color alone.
 | `TreeRow`, `SidebarListItem`, `rowClassName`                          | Sidebar and list rows: `TreeRow` for trees, `SidebarListItem` (`selected`, `active`) for flat lists. Both take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
 | `StatusDot`, `Chip`                                                   | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                     |
 | `ContentOverlay`, `ConnectProgress`                                   | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                      |
+| `PaneNotice`                                                          | The one notice pinned to the top of a pane: session ended, reconnecting, advisories                                                                                                                                                        |
 | `InlineStatus`                                                        | An action's result shown beside the button                                                                                                                                                                                                 |
 | `LiveRegion`, `Announcer`                                             | Screen-reader announcements                                                                                                                                                                                                                |
 | `ErrorBoundary`, `CrashFallback`                                      | Containing a render crash to one region, with Retry                                                                                                                                                                                        |
 | `toast`, `ToastProvider`                                              | Toasts and the notification history, see below                                                                                                                                                                                             |
 
-Every button of a `ContentOverlay` goes in its `actions` row, primary first; the body holds only
-text, hints, details and forms. On a session-end strip (`DisconnectStrip`) that row sits at the right
-edge, every button at its natural width. A control that opens a form in place, such as "Update
-credentials" (`useCredentialReentry`), puts its button in the row and its opened form in the body.
+Every button of a `ContentOverlay` or a `PaneNotice` goes in its `actions` row, primary first; the
+body holds only text, hints, details and forms. A control that opens a form in place, such as
+"Update credentials" (`useCredentialReentry`), puts its button in the row and its opened form in the
+body.
+
+Every notice at the top of a terminal pane is a `PaneNotice` (through `TerminalPaneNotice`, which
+pushes the terminal below it): the session-end strip, the view-mode banner after it is dismissed,
+the reconnect strip and the advisory strips (serial, SSH agent forwarding, starting directory,
+plugin exit, agent setup). It has one layout: a 16px icon, the heading in semibold with its status
+on the same line, one short body line under it, the actions at the right edge at their natural
+width, then the dismiss "x" when the notice can be dismissed. The tone is `neutral` (a calm end, an
+advisory), `warning` (a dropped link, a running reconnect) or `error` (a failure). The action that
+resolves the state is the primary button (Reconnect, Restart, Retry now); the others are
+secondary. A running reconnect has no "x": **Stop reconnecting** ends it.
 
 An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner, optional
 `pendingLabel`), then a success flash (`successFlash`), or an error toast on rejection
@@ -244,26 +255,50 @@ Every sidebar view stacks the same parts in the same order (#7904):
 - Both draw their states from one shared row-state stylesheet (#7905),
   `app/src/components/ui/row.css`, through `rowClassName()`; a list never adds its own rules:
 
-| State    | Look                                                                                  |
-| -------- | ------------------------------------------------------------------------------------- |
-| Hover    | `--bg-hover`, a full-width band, the same text tokens in trees and flat lists         |
-| Selected | `--selected-row-bg` + `--selected-row-shadow`; hovered, `--selected-row-hover-bg`     |
-| Active   | A marker (icon plus label) on top of the other states, never a second selection style |
-| Focus    | The one focus ring (`--focus-border` at `--focus-ring-width`), drawn inside the row   |
+| State      | Look                                                                                   |
+| ---------- | -------------------------------------------------------------------------------------- |
+| Hover      | `--bg-hover`, a full-width band, the same text tokens in trees and flat lists          |
+| Selected   | `--selected-row-bg` + `--selected-row-shadow`; hovered, `--selected-row-hover-bg`      |
+| Active     | A marker (icon plus label) on top of the other states, never a second selection style  |
+| Focus      | The one focus ring (`--focus-border` at `--focus-ring-width`), drawn inside the row    |
+| Just saved | A `--bg-just-saved` wash, no bar, held 2 s then faded over 1 s; over the selection too |
 
 - "Active" means the item is in use, such as the open workspace or a connected session. Selected
   means the keyboard or mouse picked the row. A row can be both.
-- One row height per density. File lists (the File browser and the Transfer panes) are the one
-  dense list, and they use the same row states.
+- One row height per density (#7916). `rowClassName({ density })` gives a row its height and
+  top and bottom padding from the row density tokens, drawn by `ui/row.css`; no list sets its
+  own (`styles/rowDensity.test.ts`):
+
+  | Density | Rows                                                                           | Tokens                                                                                                                                                                                                                            |
+  | ------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `tree`  | Connections tree folders and connections                                       | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-two-line`                                                                                                                    |
+  | `list`  | `SidebarListItem` rows (Services, Plugins, Automations, Workspaces, Schedules) | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`; an Automations history run is one `--row-height-list` line with `--row-padding-block-two-line`, so several runs fit (#6418) |
+
+  File lists (the File browser and the Transfer panes) are the one dense list, with their own
+  height for now (#7911), and they use the same row states.
+
+- A settings row's buttons sit in one place on every Settings page (#8056): `SettingsField`'s
+  `actions` slot, right of the label and hint, moving below them (still right-aligned) when the
+  panel is too narrow. A row's own content (a path, a list) goes in its children, below the label.
+  Never put a `Button` straight into a `SettingsField` or build a button strip by hand;
+  `settingsRowActions.guard.test.ts` enforces it. A settings list's add action sits beside the
+  section title (`settings-panel__section-header`).
 - Inline row actions use one reveal (#7915), drawn by `ui/row.css`: the row takes
   `rowClassName({ reveal: true })`, each action group `rowActionsClassName()`. The actions are
   hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This
   holds for `SidebarListItem` rows, the tree's Connect, star and background-session actions,
-  Services and tunnel rows, and the file lists' "…". A run control, an errored row's recovery
-  actions and a starred row's star stay visible at rest (`rowActionsClassName({ pinned: true })`).
+  Services and tunnel rows, the file lists' "…" and a connected agent's "+" (#8042). A run control, an errored row's recovery
+  actions, a starred row's star and a connected agent's "…" stay visible at rest
+  (`rowActionsClassName({ pinned: true })`). The tree rows' and an agent row's icon actions are one size,
+  `ROW_ACTION_BUTTON_SIZE` (`xs`, `--control-height-sm`), with no size rule of their own (#8050).
   An action group laid over the name paints `--ui-row-surface`, the row's own ground in its
   current state. A tree row's wrapper draws the hover and selected ground under the row button
   and the actions alike, so a list never repaints its action strip itself.
+- "Just saved" marks the row an editor just saved (#7954), so the user sees which one changed.
+  The row takes `rowClassName({ justSaved: true })` (`SidebarListItem` and the tree's
+  `treeItemRowClassName` take a `justSaved` flag), driven by `useJustSavedRow`, which unmarks it
+  after `ROW_JUST_SAVED_MS`. It is a wash only, never a bar, so it never reads as a second
+  selected row; under reduced motion it stays static until the list unmarks it.
 - Status is a `StatusDot`.
 
 ### Row menu and keys
@@ -305,16 +340,33 @@ list's row builds a menu of its own.
 
 The connection tree, the agent trees and Favorites use the same pieces (#7966): `TreeRowMenu`
 (`app/src/components/Sidebar/`) is `RowMenu` with the tree's "…" button, which lies over the row's
-end with Connect and the star and stays out of the Tab order (Shift+F10 opens the same menu). A
-connection or folder row has the "…"; F2 and "Rename" rename a connection in place
+end with Connect and the star and stays out of the Tab order (Shift+F10 opens the same menu). In a
+narrow row (239 px or less) the "…" steps back while Connect shows, as the star does, so the name
+keeps a readable start and its whole tail (#8026). A connection or folder row has the "…"; F2 and "Rename" rename a connection in place
 (`TreeItemRenameRow`, the inline field at the row's indent) and "Edit…" opens its editor. An
-agent's own header row keeps its agent menu, where F2 opens the agent's editor.
+agent's own header row keeps its agent menu, where F2 opens the agent's editor. Its "…" stays
+muted at rest so the agent's menu is there to find (#7548). In a narrow agent row (299 px or less)
+the name keeps a readable start and its tail (#8042): the hidden "+" gives up its room at rest, and
+the unverified badge and the update marker show as one marker, the shield with the update's dot,
+whose tooltip lists both.
 
 A terminal tab follows the same rule (#7928): its tab menu and the menu inside the terminal render
 one item list, `terminalTabMenuItems` (`app/src/components/Terminal/`), with one wording, key hint
 and test id per item. The in-terminal menu adds its selection and split items above the list and
 leaves out what only a tab strip can do. An ended, dropped or failed session offers the
 session-end strip's action ("Reconnect", "Restart" or "Start new shell") first among the tab's items in both menus.
+
+### On/off menu entries
+
+Every on/off entry in every menu is one row (#8044): `MenuCheckboxItem` (`app/src/components/ui/Menu.tsx`).
+It draws its own check box before the icon, empty while off and ticked while on, and carries
+`role="menuitemcheckbox"` and `aria-checked`. Callers pass the label and an optional icon, never a
+tick of their own. A single choice among several (sort order, baud rate, line ending) is a radio row
+with a tick (`MenuRadioItem` + `MenuItemIndicator`). A running action such as recording or
+broadcast is a command whose words say what a click does ("Stop recording"), not a ticked row. In a
+menu that mixes on/off rows and commands, the command rows take the empty check-box column
+(`MenuCheckSlot`) so the labels line up. Menu group labels are in sentence case. A guard test
+(`app/src/components/ui/menuCheckRow.guard.test.ts`) fails when a menu draws its own on/off mark.
 
 ### Delete
 
@@ -375,7 +427,10 @@ confirmation of its own.
   gives ArrowLeft/ArrowRight; `MoveToFolderSubmenu`, `FolderTreeMenu` (Collapse all, Expand all,
   Sort by name), `EmptyFolderHint` and `folderDeleteDetails` (the confirm text) complete it. A
   folder delete goes through `useUndoableDelete`, and its contents move to the parent. A guard
-  test fails when a foldered list builds its own. Agent connection folders move onto it in #7986.
+  test fails when a foldered list builds its own. An agent's folders use it too (#7986); the agent
+  keeps its folders and connections in name order, so they offer no Move up, Move down or Sort by
+  name, a deleted agent folder's contents move to the agent's top level, and Collapse all and
+  Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`).
 - Workspaces, schedules and monitors have no folders.
 - **Services is sorted by state**, not by the user, and its header says so. It has no drag reorder
   and no folders.

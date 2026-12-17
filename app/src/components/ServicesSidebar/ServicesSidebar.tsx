@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { Activity, HardDrive, Plus, Server, Square } from "lucide-react";
-import { MiddleEllipsis, ServiceCounts } from "@/components/ServiceListItem";
+import { ServiceCounts } from "@/components/ServiceListItem";
+import { SidebarListItem } from "@/components/SidebarListItem";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { useSidebarSections } from "@/components/Sidebar/sidebarSections";
@@ -14,12 +15,13 @@ import {
   StatusDot,
   rowClassName,
   toast,
-  Tooltip,
 } from "@/components/ui";
 import type { InlineRenameInputProps, ToolbarMenuEntry } from "@/components/ui";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
+import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
+import { serviceItemKey } from "@/store/savedRows";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
@@ -70,6 +72,13 @@ export function ServicesSidebar() {
   const tunnels = useAppStore((s) => s.tunnels);
   const tunnelStates = useAppStore((s) => s.tunnelStates);
   const servers = useAppStore((s) => s.embeddedServers);
+  // The service just saved from its editor shows the shared mark (#8029).
+  const justSaved = useJustSavedRowOf(
+    "services",
+    (key) =>
+      tunnels.some((item) => serviceItemKey("tunnel", item.id) === key) ||
+      servers.some((item) => serviceItemKey("fileServer", item.id) === key)
+  );
   const serverStates = useAppStore((s) => s.embeddedServerStates);
   const { remoteAgents: agents } = useProjectedAgents();
   const { entries, context } = useServiceEntries(true);
@@ -147,9 +156,9 @@ export function ServicesSidebar() {
   const renaming = useInlineRename({
     rename: async (key, name) => {
       try {
-        const tunnel = tunnels.find((item) => renameKey("tunnel", item.id) === key);
+        const tunnel = tunnels.find((item) => serviceItemKey("tunnel", item.id) === key);
         if (tunnel) return await saveTunnel({ ...tunnel, name });
-        const server = servers.find((item) => renameKey("fileServer", item.id) === key);
+        const server = servers.find((item) => serviceItemKey("fileServer", item.id) === key);
         if (server) await saveEmbeddedServer({ ...server, name });
       } catch (err) {
         toast.failure({ title: t("service.rename.failed"), reason: err });
@@ -159,14 +168,15 @@ export function ServicesSidebar() {
       nav.focusRow(
         rows.findIndex(
           (row) =>
-            row.type === "service" && renameKey(row.entry.model.kind, row.entry.model.id) === key
+            row.type === "service" &&
+            serviceItemKey(row.entry.model.kind, row.entry.model.id) === key
         )
       ),
   });
   const nav = useFlatRovingNav<ServiceRow, HTMLDivElement>(rows, rowLabel, activate, {
     onRename: (row) => {
       if (row.type === "service")
-        renaming.start(renameKey(row.entry.model.kind, row.entry.model.id));
+        renaming.start(serviceItemKey(row.entry.model.kind, row.entry.model.id));
     },
   });
 
@@ -419,8 +429,9 @@ export function ServicesSidebar() {
                     const props = {
                       rowRef: ref,
                       rowProps: { ...item, "aria-level": level, "aria-keyshortcuts": rowKeys },
-                      onRename: () => renaming.start(renameKey(kind, id)),
-                      rename: renaming.fieldFor(renameKey(kind, id), name),
+                      onRename: () => renaming.start(serviceItemKey(kind, id)),
+                      rename: renaming.fieldFor(serviceItemKey(kind, id), name),
+                      justSaved: justSaved?.id === serviceItemKey(kind, id),
                     };
                     return (
                       <div
@@ -460,11 +471,8 @@ interface RowProps {
   /** A service row's inline rename (#7908); headers have none. */
   onRename?: () => void;
   rename?: InlineRenameInputProps;
-}
-
-/** The id an inline rename knows a service by: tunnels and file servers apart. */
-function renameKey(kind: ServiceKind, id: string): string {
-  return `${kind}:${id}`;
+  /** The service was just saved from its editor (#8029). */
+  justSaved?: boolean;
 }
 
 function rowLabel(row: ServiceRow): string {
@@ -654,27 +662,27 @@ function AgentHeader({ row, onConnect, onKeepAll, rowRef, rowProps }: AgentHeade
     if (e.key === "Enter" || e.key === " ") e.stopPropagation();
   };
   return (
-    <Tooltip content={agentTooltip(own, pending).join(" · ")} side="right">
-      <div
-        ref={rowRef}
-        {...rowProps}
-        className={`${rowClassName()} services-sidebar__agent`}
-        data-testid={`service-agent-${row.agentId}`}
-      >
-        <span className="services-sidebar__agent-head">
-          <HardDrive size={ICON_SIZE.xs} aria-hidden="true" />
-          <span className="services-sidebar__agent-name">
-            <MiddleEllipsis text={row.name} />
-          </span>
-          <span
-            className="services-sidebar__group-count"
-            data-testid={`service-agent-count-${row.agentId}`}
-          >
-            <span className="services-sidebar__agent-state">{t("service.agent.offline")}</span>
-            {" · "}
-            {agentCount(own.length)}
-          </span>
+    // The shared row (#7916): a SidebarListItem like every other row of the list.
+    <SidebarListItem
+      ref={rowRef}
+      {...rowProps}
+      className="services-sidebar__agent"
+      testId={`service-agent-${row.agentId}`}
+      status={<HardDrive size={ICON_SIZE.xs} aria-hidden="true" />}
+      name={row.name}
+      tooltip={agentTooltip(own, pending)}
+      nameSuffix={
+        <span
+          className="services-sidebar__group-count"
+          data-testid={`service-agent-count-${row.agentId}`}
+        >
+          <span className="services-sidebar__agent-state">{t("service.agent.offline")}</span>
+          {" · "}
+          {agentCount(own.length)}
         </span>
+      }
+      actions={null}
+      details={
         <span className="services-sidebar__agent-text">
           <span data-testid={`service-agent-note-${row.agentId}`}>{agentNote(own, pending)}</span>{" "}
           <button
@@ -707,8 +715,8 @@ function AgentHeader({ row, onConnect, onKeepAll, rowRef, rowProps }: AgentHeade
             </>
           )}
         </span>
-      </div>
-    </Tooltip>
+      }
+    />
   );
 }
 

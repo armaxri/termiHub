@@ -4,8 +4,10 @@ The UI review of run ``20261123T215628Z`` saw every local tab, and its
 "Closed …" reopen toast, read "Terminal", and an agent's shell tab read
 "Shell: /bin/bash" with its session called "local session". New tabs
 are now named by ``app/src/utils/defaultTabTitle.ts``: a local tab after its shell,
-numbered when the name is taken (``zsh``, ``zsh 2``); an agent's shell tab
-``<agent> · bash``.
+numbered when the name is taken (``Zsh``, ``Zsh 2``); an agent's shell tab
+``<agent> · Bash``. The shell's name is ``shellDisplayName`` in
+``app/src/utils/shellLabels.ts``, the same name the status-bar chip shows
+(#8045).
 
 :func:`local_tab_name_problems` grades the titles of several new local tabs,
 :func:`agent_tab_name_problems` one agent shell tab. A workspace's untitled
@@ -22,22 +24,39 @@ from typing import Optional, Sequence
 AGENT_SEPARATOR = " · "
 #: Titles the old code gave every default tab.
 OLD_NAMES = ("Terminal", "Shell")
-#: Twin of ``SHELL_TAB_NAMES`` (shell kinds whose name is not the shell id).
-SPECIAL_NAMES = {"gitbash": "Git Bash", "nushell": "nu", "custom": "shell"}
+#: Twin of ``SHELL_LABELS`` in ``app/src/utils/shellLabels.ts``.
+SHELL_LABELS = {
+    "bash": "Bash",
+    "zsh": "Zsh",
+    "cmd": "Command Prompt",
+    "powershell": "PowerShell",
+    "pwsh": "PowerShell 7",
+    "gitbash": "Git Bash",
+    "fish": "Fish",
+    "nushell": "Nushell",
+    "custom": "Custom",
+}
+#: Twin of ``PROGRAM_KINDS`` (programs named for another kind's id).
+PROGRAM_KINDS = {"nu": "nushell"}
+#: Twin of the ``statusBar.local.unknownShell`` string.
+UNKNOWN_SHELL = "Local shell"
 
 
 def shell_tab_name(shell: Optional[str]) -> str:
-    """The tab name for ``shell`` (twin of ``shellTabName``)."""
+    """The name the app shows for ``shell`` (twin of ``shellDisplayName``)."""
     raw = (shell or "").strip()
     if not raw:
-        return "shell"
+        return UNKNOWN_SHELL
     if raw.startswith("wsl:"):
         return f"WSL: {raw[4:]}"
+    if raw in SHELL_LABELS:
+        return SHELL_LABELS[raw]
     program = re.split(r"[\\/]", raw)[-1]
     program = re.sub(r"\.exe$", "", program, flags=re.IGNORECASE)
     if not program:
-        return "shell"
-    return SPECIAL_NAMES.get(program.lower(), program)
+        return UNKNOWN_SHELL
+    kind = program.lower()
+    return SHELL_LABELS.get(PROGRAM_KINDS.get(kind, kind), program)
 
 
 def numbered(base: str, count: int) -> list[str]:
@@ -87,7 +106,11 @@ def local_tab_name_problems(titles: Sequence[str], shell: Optional[str]) -> list
 
 def agent_tab_name_problems(title: str, agent: str, shell: Optional[str]) -> list[str]:
     """What is wrong with the title of a new shell tab on agent ``agent``."""
-    want = f"{agent}{AGENT_SEPARATOR}{shell_tab_name(shell)}"
+    want = (
+        f"{agent}{AGENT_SEPARATOR}{shell_tab_name(shell)}"
+        if (shell or "").strip()
+        else agent
+    )
     problems: list[str] = []
     if _old_name(title):
         problems.append(f"the agent tab reads {title!r}, which does not name the agent")
