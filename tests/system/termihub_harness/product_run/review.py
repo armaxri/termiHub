@@ -140,7 +140,23 @@ def _shot_entry(shot: dict[str, Any], step: dict[str, Any], run_dir: Path) -> di
         "theme": shot.get("theme"),
         "window": _window(shot),
         "source": shot.get("source"),
+        "subject": shot.get("expect_testid"),
+        "subject_unchecked": bool(shot.get("subject_unchecked")),
     }
+
+
+def subject_line(shot: dict[str, Any]) -> str:
+    """Whether the capture's subject was checked in frame before it was taken (#8059).
+
+    A capture without a declared subject may show a screen that does not
+    contain what the step is about; the reviewer reports that instead of grading
+    the screen behind it.
+    """
+    if shot.get("subject"):
+        return f"subject `{shot['subject']}` was checked in frame before the capture"
+    if shot.get("subject_unchecked"):
+        return "subject not declared: check the screen shows what the step is about"
+    return "subject: not recorded"
 
 
 def is_wrong_screen_failure(shot: dict[str, Any], step: dict[str, Any]) -> bool:
@@ -220,6 +236,7 @@ def _shot_lines(shots: list[dict[str, Any]], *, absolute: bool) -> list[str]:
         lines.append(f"{n}. `{s['path'] if absolute else s['file']}`{label} - step `{s['step']}`")
         lines.append(f"   - should show: {s['expect'] or s['title'] or '(not stated)'}")
         lines.append(f"   - theme {s['theme'] or '?'}, window {s['window']}, source {s['source']}")
+        lines.append(f"   - {subject_line(s)}")
         grade = f"{s['status']}" + (f" ({s['reason']})" if s.get("reason") else "")
         lines.append(f"   - machine grade: {grade}")
         for ev in s["evidence"][:6]:

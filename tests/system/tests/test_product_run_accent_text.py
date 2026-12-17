@@ -6,6 +6,10 @@ with ``--accent-color``, the button *fill* token, which Solarized Dark darkens
 for white button labels (~2.5-3.3:1 on its own backgrounds). They now read
 ``--text-link`` / ``--text-accent``. This grade reads, per built-in theme, what
 the WebView resolved for those tokens against the surfaces they sit on.
+
+Each capture shows Settings > Accessibility, whose "Appearance settings" row
+action is accent link text (#8059): before, every shot showed Settings >
+Appearance, where no link is on screen.
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ pytestmark = [pytest.mark.product_run, pytest.mark.integration]
 AA_TEXT = 4.5
 #: The text tokens the accent foregrounds moved to.
 TEXT_TOKENS = ("--text-accent", "--text-link")
+#: The accent link the capture must show (``AccessibilityLinkRow``, #8059).
+SUBJECT = "settings-a11y-text-size-link"
 #: The surfaces those foregrounds sit on (#5399 tunes the tokens for these).
 SURFACES = ("--bg-primary", "--bg-secondary", "--sidebar-bg", "--bg-dropdown")
 
@@ -35,9 +41,14 @@ class TestProductRunAccentText(ProductRunUi, ThemeUi, SettingsUi, SidebarUi, Sys
             with self.step(
                 f"themes.{theme}.accent-text",
                 f"{theme}: accent links and labels reach 4.5:1 on every surface (#5727)",
-                expect=f"the app in {theme}; blue links / accent labels read clearly",
+                expect=f"Settings > Accessibility in {theme}; the underlined accent "
+                "'… settings' links read clearly",
+                expect_testid=SUBJECT,
             ):
                 self.set_theme(theme)
+                self.open_settings_category("accessibility")
+                self.wait(lambda: self.driver.exists(SUBJECT), what="the accessibility links")
+                self.driver.scroll_into_view(SUBJECT)
                 failures: list[str] = []
                 for token in TEXT_TOKENS:
                     fg = self.root_color(token)
