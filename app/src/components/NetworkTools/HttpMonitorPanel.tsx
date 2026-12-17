@@ -3,6 +3,7 @@ import { Plus, RefreshCw } from "lucide-react";
 import { Button, Tooltip, toast, EmptyState, InlineStatus } from "@/components/ui";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useAppStore } from "@/store/appStore";
+import { markRowSaved } from "@/store/savedRows";
 import { useListenerGroup } from "@/hooks/useTauriListener";
 import {
   networkHttpMonitorStart,
@@ -238,6 +239,8 @@ export function HttpMonitorPanel() {
   const finishSave = useCallback(
     async (status: SavedStatus) => {
       setSaved(status);
+      // Its row in the sidebar shows the shared just-saved mark (#8029).
+      markRowSaved("monitors", status.monitorId);
       resetDraft();
       setFormOpen(false);
       await loadMonitors();

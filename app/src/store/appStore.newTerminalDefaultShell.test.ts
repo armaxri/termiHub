@@ -53,7 +53,7 @@ describe("New terminal honours Settings ▸ Default shell (#7896)", () => {
     useSettings({ defaultShell: "fish" });
     const id = useAppStore.getState().addLocalShellTab();
     expect(tabOf(id)?.config).toEqual({ type: "local", config: { shell: "fish" } });
-    expect(tabOf(id)?.title).toBe("fish");
+    expect(tabOf(id)?.title).toBe("Fish");
   });
 
   it("launches an Other shell… path as a custom shell, named after its program", () => {

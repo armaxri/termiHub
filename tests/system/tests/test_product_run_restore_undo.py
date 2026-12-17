@@ -126,8 +126,11 @@ def notice_problems(
     for part in parts:
         if part.lower() not in lower:
             problems.append(f"the notice does not name the part {part!r}: {message!r}")
-    if kind == "restored" and "undo this restore" not in message:
+    if kind == "restored" and "you can undo this" not in lower:
         problems.append(f"the notice does not offer the undo: {message!r}")
+    # #8043: one sentence and Keep / Undo restore; the safety copy is on Settings.
+    if kind == "restored" and "safety copy" in text.lower():
+        problems.append(f"the notice says more than the restore and its undo: {text!r}")
     if kind == "undone" and "was undone" not in message:
         problems.append(f"the notice does not say the restore was undone: {message!r}")
     return problems
@@ -339,11 +342,9 @@ class TestProductRunRestoreUndo(
         with self.step(
             "backup.undo.notice",
             "After the restart a notice names the backup and the parts and offers Undo restore",
-            expect="the 'Backup restored' notice: 'Restored connections from "
-            "termihub-backup.json. A safety copy of your previous setup was saved, so you can "
-            "undo this restore.' with a Show safety copy link, Keep safety copy and a primary "
-            "Undo restore, and Delete safety copy… on its own row; the connection made "
-            "after the backup is gone",
+            expect="the 'Backup restored' notice in one sentence: 'Restored connections from "
+            "termihub-backup.json. You can undo this until <date>.' with Keep and a primary "
+            "Undo restore, nothing else; the connection made after the backup is gone",
         ):
             self.require("backup.undo.restore")
             self._unlock_if_asked()
@@ -485,10 +486,7 @@ def test_a_history_file_outside_the_scratch_home_is_named():
     ]
 
 
-RESTORED = (
-    "Restored connections from termihub-backup.json. Your previous setup was saved, "
-    "so you can undo this restore."
-)
+RESTORED = "Restored connections from termihub-backup.json. You can undo this until Jan 16, 2027."
 UNDONE = "The restore of termihub-backup.json was undone. Your previous connections are back."
 
 
@@ -501,6 +499,18 @@ def test_the_restored_and_undone_notices_pass():
         f"Restore undone {UNDONE}", UNDONE,
         kind="undone", source="termihub-backup.json", parts=["connections"],
     ) == []
+
+
+def test_a_notice_that_explains_the_safety_copy_is_named():
+    # The pre-#8043 notice: the safety copy explained, a button explained in prose.
+    old = (
+        "Restored connections from termihub-backup.json. A safety copy of your previous "
+        "setup was saved, so you can undo this restore."
+    )
+    text = f"Backup restored {old} Keep safety copy closes this notice. Show safety copy"
+    assert notice_problems(
+        text, old, kind="restored", source="termihub-backup.json", parts=["connections"]
+    ) == [f"the notice says more than the restore and its undo: {text!r}"]
 
 
 def test_a_wrong_notice_is_named():

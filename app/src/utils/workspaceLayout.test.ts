@@ -1118,7 +1118,7 @@ describe("default titles of untitled workspace tabs (#5899)", () => {
   const conns: SavedConnection[] = [
     {
       id: "conn-zsh",
-      name: "zsh",
+      name: "Zsh",
       folderId: null,
       config: { type: "ssh", config: { host: "a" } },
     },
@@ -1141,7 +1141,7 @@ describe("default titles of untitled workspace tabs (#5899)", () => {
 
   it("numbers two untitled default-shell tabs after the shell, not 'Terminal'", () => {
     const tree = buildPanelTreeFromWorkspace(leaf({}, {}), [], "zsh");
-    expect(titlesOf(tree)).toEqual(["zsh", "zsh 2"]);
+    expect(titlesOf(tree)).toEqual(["Zsh", "Zsh 2"]);
   });
 
   it("names an untitled local inline config after its own shell", () => {
@@ -1154,7 +1154,7 @@ describe("default titles of untitled workspace tabs (#5899)", () => {
       [],
       "pwsh"
     );
-    expect(titlesOf(tree)).toEqual(["fish", "fish 2", "pwsh"]);
+    expect(titlesOf(tree)).toEqual(["Fish", "Fish 2", "PowerShell 7"]);
   });
 
   it("numbers across the panels of a split layout", () => {
@@ -1163,7 +1163,7 @@ describe("default titles of untitled workspace tabs (#5899)", () => {
       [],
       "bash"
     );
-    expect(titlesOf(tree)).toEqual(["bash", "bash 2", "bash 3"]);
+    expect(titlesOf(tree)).toEqual(["Bash", "Bash 2", "Bash 3"]);
   });
 
   it("numbers across every tab group of the workspace", () => {
@@ -1175,16 +1175,16 @@ describe("default titles of untitled workspace tabs (#5899)", () => {
       [],
       "zsh"
     );
-    expect(groups.flatMap((g) => titlesOf(g.rootPanel))).toEqual(["zsh", "zsh 2", "zsh 3"]);
+    expect(groups.flatMap((g) => titlesOf(g.rootPanel))).toEqual(["Zsh", "Zsh 2", "Zsh 3"]);
   });
 
   it("never renames a titled tab and steps around its title", () => {
     const tree = buildPanelTreeFromWorkspace(
-      leaf({}, { title: "zsh" }, { title: "Terminal" }, {}),
+      leaf({}, { title: "Zsh" }, { title: "Terminal" }, {}),
       [],
       "zsh"
     );
-    expect(titlesOf(tree)).toEqual(["zsh 2", "zsh", "Terminal", "zsh 3"]);
+    expect(titlesOf(tree)).toEqual(["Zsh 2", "Zsh", "Terminal", "Zsh 3"]);
   });
 
   it("keeps a saved connection's name and steps around it", () => {
@@ -1193,7 +1193,7 @@ describe("default titles of untitled workspace tabs (#5899)", () => {
       conns,
       "zsh"
     );
-    expect(titlesOf(tree)).toEqual(["Dev Server", "zsh 2", "zsh"]);
+    expect(titlesOf(tree)).toEqual(["Dev Server", "Zsh 2", "Zsh"]);
   });
 
   it("names an untitled agent shell inline config '<agent> · <shell>'", () => {
@@ -1204,7 +1204,7 @@ describe("default titles of untitled workspace tabs (#5899)", () => {
       },
     };
     const tree = buildPanelTreeFromWorkspace(leaf(shellOnPi, shellOnPi), [], "zsh", agentContext);
-    expect(titlesOf(tree)).toEqual(["pi · bash", "pi · bash 2"]);
+    expect(titlesOf(tree)).toEqual(["pi · Bash", "pi · Bash 2"]);
   });
 
   it("keeps 'Terminal' for an untitled inline config that is not a shell", () => {
@@ -1229,7 +1229,7 @@ describe("default titles of untitled workspace tabs (#5899)", () => {
     const tree = buildPanelTreeFromWorkspace(leaf({}, {}), [], "zsh");
     const captured = captureCurrentLayout(tree, []);
     const reopened = buildPanelTreeFromWorkspace(captured, [], "bash");
-    expect(titlesOf(reopened)).toEqual(["zsh", "zsh 2"]);
+    expect(titlesOf(reopened)).toEqual(["Zsh", "Zsh 2"]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ConfirmDialog, RadioGroup } from "@/components/ui";
+import { BreakableToken, ConfirmDialog, RadioGroup } from "@/components/ui";
 import {
   isBatchConflict,
   isWriteConflict,
@@ -54,6 +54,19 @@ function writeMessage(pending: PendingFileWriteConflict): string {
   return `"${pending.name}" already exists in ${pending.destDir}. Replace it${keepBoth}?`;
 }
 
+/**
+ * A dialog body that wraps its long paths at their joints (#8039): a
+ * destination path never pushes the dialog into a sideways scroll.
+ */
+function wrapped(message: string) {
+  return message ? <BreakableToken text={message} /> : "";
+}
+
+/** Whether the request's cancel only leaves this item out ("Skip"). */
+function cancelSkips(write: PendingFileWriteConflict | null): boolean {
+  return write?.verb === "Upload" || write?.verb === "Copy";
+}
+
 type BatchChoice = "skip" | "keepBoth" | "replace" | "perItem";
 
 /**
@@ -92,7 +105,9 @@ function BatchConflictDialog({
         open
         title={`${verb} and replace?`}
         variant="warn"
-        message={`Could not check ${pending.destDir} for existing items. ${verb} all ${pending.total} items anyway? Items with the same name will be replaced.`}
+        message={wrapped(
+          `Could not check ${pending.destDir} for existing items. ${verb} all ${pending.total} items anyway? Items with the same name will be replaced.`
+        )}
         confirmLabel={`${verb} and replace`}
         confirmVariant="danger"
         cancelLabel={`Cancel ${verb.toLowerCase()}`}
@@ -128,11 +143,11 @@ function BatchConflictDialog({
       open={pending !== null}
       title="Some items already exist"
       variant="warn"
-      message={
+      message={wrapped(
         pending
           ? `${conflicts.length} of ${pending.total} items already exist in ${pending.destDir}: ${conflictSummary(conflicts)}.`
           : ""
-      }
+      )}
       confirmLabel={batchConfirmLabel(choice, verb, allConflict)}
       confirmVariant={choice === "replace" ? "danger" : "primary"}
       cancelLabel={`Cancel ${verb.toLowerCase()}`}
@@ -176,7 +191,7 @@ function BatchItemConflictDialog({
       open
       title={`${pending.verb} and replace?`}
       variant="warn"
-      message={`${position}${writeMessage(pending)}`}
+      message={wrapped(`${position}${writeMessage(pending)}`)}
       confirmLabel={`${pending.verb} and replace`}
       confirmVariant="danger"
       cancelLabel={`Cancel ${pending.verb.toLowerCase()}`}
@@ -215,8 +230,10 @@ function BatchItemConflictDialog({
  * Confirms a request that would replace items already in the destination
  * folder — or that targets a folder that could not be listed to check: a
  * drag-to-move / Move to… / Paste, and a rename, upload or New File
- * (#5157). Nothing is overwritten without this confirmation. An upload also
- * offers "Keep both" (write under a free name), and its cancel reads "Skip".
+ * (#5157). Nothing is overwritten without this confirmation. An upload or a
+ * transfer-view copy (#8039) also offers "Keep both" (write under a free
+ * name), and its cancel reads "Skip". It is the one place that asks a file
+ * conflict question (guarded by fileConflictDialogGuard.test.ts).
  * A multi-file upload or drop asks one question for all its existing names,
  * then (on "Choose for each item") one per-file prompt each (#6521).
  */
@@ -256,10 +273,10 @@ export function FileMoveConflictDialog({
       open={pending !== null}
       title={`${verb} and replace?`}
       variant="warn"
-      message={message}
+      message={wrapped(message)}
       confirmLabel={`${verb} and replace`}
       confirmVariant="danger"
-      cancelLabel={write?.verb === "Upload" ? "Skip" : "Cancel"}
+      cancelLabel={cancelSkips(write) ? "Skip" : "Cancel"}
       alternateAction={keepBoth}
       testIdBase="file-move-conflict"
       data-testid="file-move-conflict-dialog"

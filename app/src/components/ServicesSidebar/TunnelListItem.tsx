@@ -47,6 +47,8 @@ interface TunnelListItemProps {
   onRename?: () => void;
   /** The inline rename field while the row is being renamed. */
   rename?: InlineRenameInputProps;
+  /** It was just saved from its editor: the shared just-saved mark (#8029). */
+  justSaved?: boolean;
   /**
    * Render this row as a chained **companion** (#2597) — nested under its parent
    * with a link badge and its own "this computer" host badge.
@@ -89,6 +91,7 @@ export function TunnelListItem({
   rowProps,
   onRename,
   rename,
+  justSaved = false,
   nested = false,
   underAgent = false,
   pairStatus,
@@ -193,6 +196,7 @@ export function TunnelListItem({
       rowProps={rowProps}
       onRename={onRename}
       rename={rename}
+      justSaved={justSaved}
     />
   );
 }

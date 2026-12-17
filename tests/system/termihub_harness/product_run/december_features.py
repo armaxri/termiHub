@@ -174,9 +174,18 @@ def idle_copy_arrow_problems(arrows: Mapping[str, tuple[bool, Optional[str]]]) -
 
 
 def conflict_prompt_problems(
-    message: Optional[str], name: str, *, has_replace: bool, has_cancel: bool
+    message: Optional[str],
+    name: str,
+    *,
+    has_replace: bool,
+    has_cancel: bool,
+    has_keep_both: bool = True,
 ) -> list[str]:
-    """Copying onto an existing name asks first and names what would be replaced."""
+    """Copying onto an existing name asks first and names what would be replaced.
+
+    The question is the file browser's shared one (#8039): it also offers to
+    keep both copies.
+    """
     if message is None:
         return [f"copying {name!r} onto an existing file asked nothing"]
     problems = []
@@ -186,6 +195,8 @@ def conflict_prompt_problems(
         problems.append("the prompt has no Replace button")
     if not has_cancel:
         problems.append("the prompt has no way to cancel")
+    if not has_keep_both:
+        problems.append("the prompt has no Keep both")
     return problems
 
 

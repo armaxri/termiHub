@@ -525,9 +525,9 @@ describe("TerminalView — running actions stay visible as chips (#5756)", () =>
 
     click("terminal-view-record");
     expect(useAppStore.getState().recording?.tabId).toBe("t1");
-    // #5849: a checkbox row — the label stays, the tick and aria-checked flip.
-    expect(row().textContent).toBe("Record automation");
-    expect(row().getAttribute("aria-checked")).toBe("true");
+    // #8044: the row says what a click does now, in the chip's words.
+    expect(row().textContent).toBe("Stop recording");
+    expect(row().getAttribute("data-active")).toBe("true");
 
     act(() => useAppStore.getState().recordInput("t1", "ls\r"));
     click("terminal-view-record");

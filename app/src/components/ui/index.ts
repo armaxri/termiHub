@@ -48,6 +48,7 @@ export {
   DropdownMenuContent,
   MenuItem,
   MenuCheckboxItem,
+  MenuCheckSlot,
   MenuRadioGroup,
   MenuRadioItem,
   MenuItemIndicator,

@@ -34,7 +34,6 @@ import {
   ClipboardCopy,
   Eraser,
   ArrowRightLeft,
-  Check,
   Palette,
   Stethoscope,
   Puzzle,
@@ -103,13 +102,7 @@ import { AgentForwardingStrip } from "@/components/Terminal/AgentForwardingStrip
 import { ImportedConnectionPrompt } from "@/components/Terminal/ImportedConnectionPrompt";
 import { ConnectOnShowGate } from "./ConnectOnShowGate";
 import { RemoteEditorGate } from "./RemoteEditorGate";
-import {
-  Spinner,
-  MenuCheckboxItem,
-  MenuItem,
-  MenuItemIndicator,
-  MenuSeparator,
-} from "@/components/ui";
+import { Spinner, MenuCheckboxItem, MenuItem, MenuSeparator } from "@/components/ui";
 import { PanelDropZone } from "./PanelDropZone";
 import { keepDragChipInWindow } from "./tabDragPreview";
 import { EmptyWindowState } from "./EmptyWindowState";
@@ -602,9 +595,6 @@ export function SplitView() {
                     }
                     data-testid="zoom-context-horizontal-scroll"
                   >
-                    <MenuItemIndicator>
-                      <Check size={ICON_SIZE.sm} />
-                    </MenuItemIndicator>
                     <ArrowRightLeft size={ICON_SIZE.sm} /> Horizontal scrolling
                   </MenuCheckboxItem>
                   <MenuSeparator />

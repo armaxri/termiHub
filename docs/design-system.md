@@ -270,7 +270,7 @@ Every sidebar view stacks the same parts in the same order (#7904):
   `rowClassName({ reveal: true })`, each action group `rowActionsClassName()`. The actions are
   hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This
   holds for `SidebarListItem` rows, the tree's Connect, star and background-session actions,
-  Services and tunnel rows, and the file lists' "…". A run control, an errored row's recovery
+  Services and tunnel rows, the file lists' "…" and a connected agent's "+" (#8042). A run control, an errored row's recovery
   actions and a starred row's star stay visible at rest (`rowActionsClassName({ pinned: true })`).
   An action group laid over the name paints `--ui-row-surface`, the row's own ground in its
   current state. A tree row's wrapper draws the hover and selected ground under the row button
@@ -325,13 +325,29 @@ end with Connect and the star and stays out of the Tab order (Shift+F10 opens th
 narrow row (239 px or less) the "…" steps back while Connect shows, as the star does, so the name
 keeps a readable start and its whole tail (#8026). A connection or folder row has the "…"; F2 and "Rename" rename a connection in place
 (`TreeItemRenameRow`, the inline field at the row's indent) and "Edit…" opens its editor. An
-agent's own header row keeps its agent menu, where F2 opens the agent's editor.
+agent's own header row keeps its agent menu, where F2 opens the agent's editor. Its "…" stays
+muted at rest so the agent's menu is there to find (#7548). In a narrow agent row (299 px or less)
+the name keeps a readable start and its tail (#8042): the hidden "+" gives up its room at rest, and
+the unverified badge and the update marker show as one marker, the shield with the update's dot,
+whose tooltip lists both.
 
 A terminal tab follows the same rule (#7928): its tab menu and the menu inside the terminal render
 one item list, `terminalTabMenuItems` (`app/src/components/Terminal/`), with one wording, key hint
 and test id per item. The in-terminal menu adds its selection and split items above the list and
 leaves out what only a tab strip can do. An ended, dropped or failed session offers the
 session-end strip's action ("Reconnect", "Restart" or "Start new shell") first among the tab's items in both menus.
+
+### On/off menu entries
+
+Every on/off entry in every menu is one row (#8044): `MenuCheckboxItem` (`app/src/components/ui/Menu.tsx`).
+It draws its own check box before the icon, empty while off and ticked while on, and carries
+`role="menuitemcheckbox"` and `aria-checked`. Callers pass the label and an optional icon, never a
+tick of their own. A single choice among several (sort order, baud rate, line ending) is a radio row
+with a tick (`MenuRadioItem` + `MenuItemIndicator`). A running action such as recording or
+broadcast is a command whose words say what a click does ("Stop recording"), not a ticked row. In a
+menu that mixes on/off rows and commands, the command rows take the empty check-box column
+(`MenuCheckSlot`) so the labels line up. Menu group labels are in sentence case. A guard test
+(`app/src/components/ui/menuCheckRow.guard.test.ts`) fails when a menu draws its own on/off mark.
 
 ### Delete
 

@@ -357,7 +357,7 @@ for (const win of CAPTURE_WINDOWS) {
         const tab = await bootTab(
           page,
           theme,
-          "zsh",
+          "Zsh",
           LOCAL,
           {},
           [
@@ -433,7 +433,7 @@ for (const win of CAPTURE_WINDOWS) {
       test("background tabs", async ({ page }) => {
         await boot(page, { populated: true, terminal: true }, theme);
         const dropped = await openTab(page, "Build Box", SSH, { connectionId: BUILD_BOX });
-        const exited = await openTab(page, "zsh", LOCAL);
+        const exited = await openTab(page, "Zsh", LOCAL);
         const failed = await openTab(page, "Staging", SSH);
         const connecting = await openTab(page, "Lab board", SERIAL);
         const lost = await openTab(page, "Agent shell", SSH);

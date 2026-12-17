@@ -152,34 +152,64 @@ describe("TerminalToolbarMore (#5756)", () => {
     );
   });
 
-  it("shows logging and recording as checkbox rows, ticked only while on (#5849)", async () => {
+  it("shows logging as the shared check-box row, ticked only while on (#5849, #8044)", async () => {
     render(props());
     let menu = await openMenu();
     const row = (id: string) => q(id)!;
-    for (const id of ["terminal-view-toggle-logging", "terminal-view-record"]) {
-      expect(row(id).getAttribute("role")).toBe("menuitemcheckbox");
-      expect(row(id).getAttribute("aria-checked")).toBe("false");
-      expect(row(id).querySelector(".lucide-check")).toBeNull();
+    const box = (id: string) => row(id).querySelector(".ui-menu__check");
+    expect(row("terminal-view-toggle-logging").getAttribute("role")).toBe("menuitemcheckbox");
+    expect(row("terminal-view-toggle-logging").getAttribute("aria-checked")).toBe("false");
+    expect(box("terminal-view-toggle-logging")?.getAttribute("data-menu-check")).toBe("unchecked");
+    // Broadcast, record and play are actions, not on/off rows.
+    for (const id of [
+      "terminal-view-broadcast",
+      "terminal-view-record",
+      "terminal-view-run-automation",
+    ]) {
+      expect(row(id).getAttribute("role")).toBe("menuitem");
+      expect(row(id).hasAttribute("aria-checked")).toBe(false);
     }
-    // Broadcast and play are actions with a dialog, not on/off rows.
-    expect(row("terminal-view-broadcast").getAttribute("role")).toBe("menuitem");
-    expect(row("terminal-view-run-automation").getAttribute("role")).toBe("menuitem");
-    // Every row has the tick column, so the labels line up.
-    expect(menu.querySelectorAll(".ui-menu__indicator")).toHaveLength(4);
+    // No bare tick anywhere; every row has the check-box column so labels line up.
+    expect(menu.querySelector(".lucide-check")).toBeNull();
+    expect(menu.querySelectorAll(".ui-menu__check")).toHaveLength(4);
     act(() => root.unmount());
     root = createRoot(container);
 
-    render(props({ loggingActive: true, recordingLabel: "Stop recording" }));
+    render(props({ loggingActive: true }));
     menu = await openMenu();
-    for (const [id, label] of [
-      ["terminal-view-toggle-logging", "Log session output"],
-      ["terminal-view-record", "Record automation"],
-    ]) {
-      expect(row(id).getAttribute("aria-checked")).toBe("true");
-      expect(row(id).querySelector(".lucide-check")).not.toBeNull();
-      expect((row(id).querySelector(".ui-menu__title") ?? row(id)).textContent).toBe(label);
-    }
+    expect(row("terminal-view-toggle-logging").getAttribute("aria-checked")).toBe("true");
+    expect(box("terminal-view-toggle-logging")?.getAttribute("data-menu-check")).toBe("checked");
+    expect(row("terminal-view-toggle-logging").querySelector(".ui-menu__title")?.textContent).toBe(
+      "Log session output"
+    );
     expect(menu).not.toBeNull();
+  });
+
+  it("says Stop recording on the record row while a recording runs (#8044)", async () => {
+    render(props());
+    await openMenu();
+    expect(q("terminal-view-record")!.textContent).toBe("Record automation");
+    expect(q("terminal-view-record")!.querySelector(".lucide-circle-dot")).not.toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+
+    const p = props({ recording: true, recordingLabel: "Stop recording" });
+    render(p);
+    await openMenu();
+    const row = q("terminal-view-record")!;
+    // The chip's words, so the menu says what a click does.
+    expect(row.textContent).toBe("Stop recording");
+    expect(row.getAttribute("data-active")).toBe("true");
+    expect(row.querySelector(".lucide-square")).not.toBeNull();
+    await act(async () => row.click());
+    expect(p.onToggleRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it("says Stop recording while the strip above the terminals owns the recording", async () => {
+    // No chip (recordingLabel null), yet a recording runs.
+    render(props({ recording: true, recordingLabel: null }));
+    await openMenu();
+    expect(q("terminal-view-record")!.textContent).toBe("Stop recording");
   });
 
   it("says on the logging row that a transcript holds everything printed (#7761)", async () => {

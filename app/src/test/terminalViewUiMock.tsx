@@ -67,21 +67,37 @@ function MenuItem({ icon, shortcut, children, onSelect, ...rest }: MockMenuItemP
 }
 
 /**
- * A checkbox menu row as a button: `aria-checked` carries the state, and the
- * tick (`MenuItemIndicator`) renders only while checked, as Radix does.
+ * The shared on/off menu row as a button: `aria-checked` carries the state, and
+ * it draws its own check box (`data-menu-check`) before the icon, as the real
+ * `MenuCheckboxItem` does (#8044).
  */
 function MenuCheckboxItem({ checked, children, icon, ...rest }: MockMenuItemProps) {
+  const on = checked === true;
   return (
-    <CheckedContext.Provider value={checked === true}>
-      <MenuItem role="menuitemcheckbox" aria-checked={checked === true} icon={icon} {...rest}>
-        {children}
-      </MenuItem>
-    </CheckedContext.Provider>
+    <MenuItem
+      role="menuitemcheckbox"
+      aria-checked={on}
+      icon={
+        <>
+          <span className="ui-menu__check" data-menu-check={on ? "checked" : "unchecked"} />
+          {icon}
+        </>
+      }
+      {...rest}
+    >
+      {children}
+    </MenuItem>
   );
+}
+
+/** The empty check-box column of a command row. */
+function MenuCheckSlot() {
+  return <span className="ui-menu__check" />;
 }
 
 const CheckedContext = React.createContext(false);
 
+/** A radio row's tick: renders only while its row is selected, as Radix does. */
 function MenuItemIndicator({ children }: { children?: React.ReactNode }) {
   const checked = React.useContext(CheckedContext);
   return checked ? <span data-menu-tick="true">{children}</span> : null;
@@ -171,6 +187,7 @@ export function terminalViewUiMock() {
     DropdownMenuContent,
     MenuItem,
     MenuCheckboxItem,
+    MenuCheckSlot,
     MenuItemIndicator,
     MenuSeparator: () => <hr />,
     MenuSub: PassThrough,
