@@ -4,7 +4,7 @@ import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import { favoriteToggleLabel } from "@/utils/connectionFavorites";
 import { OpenTabTrail } from "./OpenTabTrail";
-import { PaletteTarget } from "./PaletteTarget";
+import { PALETTE_TRAIL_SEPARATOR, PaletteTrail } from "./PaletteTrail";
 import type { PaletteEntry, PaletteMode } from "./paletteEntry";
 import { automationTargetText, openTabHint, tabPlaceText } from "./paletteRowText";
 
@@ -30,7 +30,7 @@ interface PaletteOptionTrailProps {
   anotherId: string | undefined;
 }
 
-/** A saved connection row's end: an open tab's hint, then its type's name. */
+/** A saved connection row's end: an open tab's hint, its type's name, then Alt+Enter. */
 function ConnectionTrail({
   entry,
   connectionTypes,
@@ -40,11 +40,17 @@ function ConnectionTrail({
   connectionTypes: readonly ConnectionTypeInfo[];
   anotherId: string | undefined;
 }) {
+  const openTab = anotherId ? entry.openTab : null;
   return (
-    <>
-      {anotherId && entry.openTab ? (
-        <>
-          <PaletteTarget text={openTabHint(entry.openTab)} />
+    <PaletteTrail
+      target={openTab ? openTabHint(openTab) : undefined}
+      // The type's own name ("SSH"), sentence case like the rest (#6183).
+      kind={
+        connectionTypes.find((ct) => ct.typeId === entry.connection.config.type)?.displayName ??
+        entry.connection.config.type
+      }
+      accelerator={
+        openTab ? (
           <span
             id={anotherId}
             className="command-palette__accelerator command-palette__another"
@@ -52,49 +58,47 @@ function ConnectionTrail({
           >
             {`${NEW_SESSION_KEY}: new session`}
           </span>
-        </>
-      ) : null}
-      <span className="command-palette__type">
-        {/* The type's own name ("SSH"), sentence case like the rest (#6183). */}
-        {connectionTypes.find((ct) => ct.typeId === entry.connection.config.type)?.displayName ??
-          entry.connection.config.type}
-      </span>
-    </>
+        ) : null
+      }
+    />
   );
 }
 
-/** A palette row's end: its shortcut, target line or kind, by the kind of entry. */
+/**
+ * A palette row's end: its target, kind and shortcut, by the kind of entry.
+ * Every kind goes through {@link PaletteTrail}, so each separates the same way
+ * (#8083).
+ */
 export function PaletteOptionTrail({
   entry,
   context,
   anotherId,
-}: PaletteOptionTrailProps): React.ReactElement | null {
+}: PaletteOptionTrailProps): React.ReactElement {
   switch (entry.kind) {
     case "command":
-      return entry.accelerator ? (
-        <span className="command-palette__accelerator">{entry.accelerator}</span>
-      ) : null;
+      return (
+        <PaletteTrail
+          accelerator={
+            entry.accelerator ? (
+              <span className="command-palette__accelerator">{entry.accelerator}</span>
+            ) : null
+          }
+        />
+      );
     case "automation":
       return (
-        <>
-          <PaletteTarget
-            text={automationTargetText(entry, context.runTarget, context.anyTerminal)}
-          />
-          <span className="command-palette__type">Automation</span>
-        </>
+        <PaletteTrail
+          target={automationTargetText(entry, context.runTarget, context.anyTerminal)}
+          kind="Automation"
+        />
       );
     case "broadcast":
     case "broadcast-pick":
-      return <span className="command-palette__type">Broadcast</span>;
+      return <PaletteTrail kind="Broadcast" />;
     case "workspace":
-      return <span className="command-palette__type">Workspace</span>;
+      return <PaletteTrail kind="Workspace" />;
     case "setting":
-      return (
-        <>
-          <PaletteTarget text={entry.page} />
-          <span className="command-palette__type">Setting</span>
-        </>
-      );
+      return <PaletteTrail target={entry.page} kind="Setting" />;
     case "tab":
       return (
         <OpenTabTrail
@@ -105,11 +109,13 @@ export function PaletteOptionTrail({
       );
     case "agent-favorite":
       return (
-        <PaletteTarget text={`${favoriteToggleLabel(entry.starred)} · On ${entry.agentName}`} />
+        <PaletteTrail
+          target={`${favoriteToggleLabel(entry.starred)}${PALETTE_TRAIL_SEPARATOR}On ${entry.agentName}`}
+        />
       );
     case "connection":
       return context.mode === "favorite" ? (
-        <PaletteTarget text={favoriteToggleLabel(entry.connection.favorite === true)} />
+        <PaletteTrail target={favoriteToggleLabel(entry.connection.favorite === true)} />
       ) : (
         <ConnectionTrail
           entry={entry}
