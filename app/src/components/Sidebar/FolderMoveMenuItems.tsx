@@ -1,7 +1,14 @@
-import { ArrowDown, ArrowUp, Folder, FolderInput } from "lucide-react";
-import { MenuItem, MenuSub, MenuSubContent, MenuSubTrigger, MenuSeparator } from "@/components/ui";
+import { Folder, FolderInput } from "lucide-react";
+import {
+  MenuItem,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuSeparator,
+  MoveMenuItems,
+} from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { moveShortcutHint, type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
+import { type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 import type { ConnectionFolder } from "@/types/connection";
 
 /** Keyboard / menu moves for a folder row (#6839); see `moveFolder` in the store. */
@@ -70,22 +77,12 @@ export function FolderMoveMenuItems({ folder, actions }: FolderMoveMenuItemsProp
           })}
         </MenuSubContent>
       </MenuSub>
-      <MenuItem
-        disabled={!actions.canMoveBy(folder.id, -1)}
-        onSelect={() => actions.moveBy(folder.id, -1)}
-        data-testid="context-folder-move-up"
-      >
-        <ArrowUp size={ICON_SIZE.sm} /> Move up
-        <span className="ui-menu__hint">{moveShortcutHint("Up")}</span>
-      </MenuItem>
-      <MenuItem
-        disabled={!actions.canMoveBy(folder.id, 1)}
-        onSelect={() => actions.moveBy(folder.id, 1)}
-        data-testid="context-folder-move-down"
-      >
-        <ArrowDown size={ICON_SIZE.sm} /> Move down
-        <span className="ui-menu__hint">{moveShortcutHint("Down")}</span>
-      </MenuItem>
+      <MoveMenuItems
+        onMove={(delta) => actions.moveBy(folder.id, delta)}
+        canMoveUp={actions.canMoveBy(folder.id, -1)}
+        canMoveDown={actions.canMoveBy(folder.id, 1)}
+        testIdPrefix="context-folder"
+      />
     </>
   );
 }

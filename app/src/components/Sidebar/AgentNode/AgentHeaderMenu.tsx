@@ -11,12 +11,9 @@ import {
   Plug,
   Power,
   ArrowUpCircle,
-  ArrowUp,
-  ArrowDown,
   ShieldCheck,
 } from "lucide-react";
-import { moveShortcutHint } from "@/utils/connectionKeyboardMove";
-import { ContextMenuContent, MenuItem, MenuSeparator } from "@/components/ui";
+import { ContextMenuContent, MenuItem, MenuSeparator, MoveMenuItems } from "@/components/ui";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { localKeyShortcut } from "@/services/localKeys";
 import { AgentNewSerialSessionItem } from "../AgentNewSerialSessionItem";
@@ -189,24 +186,12 @@ export function AgentHeaderMenu({ agent, view, actions }: AgentHeaderMenuProps) 
       {onMoveBy && (
         <>
           <MenuSeparator />
-          <MenuItem
-            disabled={!canMoveUp}
-            onSelect={() => onMoveBy(agent.id, -1)}
-            data-testid="context-agent-move-up"
-          >
-            <ArrowUp size={ICON_SIZE.sm} />
-            Move up
-            <span className="ui-menu__hint">{moveShortcutHint("Up")}</span>
-          </MenuItem>
-          <MenuItem
-            disabled={!canMoveDown}
-            onSelect={() => onMoveBy(agent.id, 1)}
-            data-testid="context-agent-move-down"
-          >
-            <ArrowDown size={ICON_SIZE.sm} />
-            Move down
-            <span className="ui-menu__hint">{moveShortcutHint("Down")}</span>
-          </MenuItem>
+          <MoveMenuItems
+            onMove={(delta) => onMoveBy(agent.id, delta)}
+            canMoveUp={canMoveUp}
+            canMoveDown={canMoveDown}
+            testIdPrefix="context-agent"
+          />
         </>
       )}
       <MenuSeparator />

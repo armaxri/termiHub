@@ -11,6 +11,7 @@ import {
 } from "@/utils/middleTruncation";
 import { rowTooltipDescription } from "./rowTooltip";
 import type { StatusTone } from "../ui/StatusDot";
+import { withReorderProps, type ReorderRow } from "@/hooks/useListReorder";
 import "./SidebarListItem.css";
 
 /**
@@ -135,6 +136,12 @@ export interface SidebarListItemProps extends React.HTMLAttributes<HTMLDivElemen
    * `useInlineRename().fieldFor`.
    */
   rename?: InlineRenameInputProps;
+  /**
+   * The row's shared reorder wiring (#7906), from `useReorderRow`: the row
+   * drags, takes its siblings' drops and shows the one reorder look. Omit in
+   * a list without a user order.
+   */
+  reorder?: ReorderRow;
 }
 
 /**
@@ -274,10 +281,20 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       tooltip,
       tooltipTestId,
       rename,
+      reorder,
       ...rest
     },
     ref
   ) {
+    const setReorderNode = reorder?.setNodeRef;
+    const rootRef = useCallback(
+      (el: HTMLDivElement | null) => {
+        setReorderNode?.(el);
+        if (typeof ref === "function") ref(el);
+        else if (ref) ref.current = el;
+      },
+      [setReorderNode, ref]
+    );
     const headerRef = useRef<HTMLDivElement | null>(null);
     const nameRef = useRef<HTMLSpanElement | null>(null);
     const [tooltipOffset, setTooltipOffset] = useState(TOOLTIP_GAP);
@@ -347,6 +364,7 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
       hasPrimary && moreOverlaysName ? "sidebar-list-item--more-overlay" : "",
       stacked ? "sidebar-list-item--stacked-actions" : "",
       status != null && status !== false ? "sidebar-list-item--with-status" : "",
+      reorder?.className ?? "",
       className ?? "",
     ]
       .filter(Boolean)
@@ -410,12 +428,12 @@ export const SidebarListItem = React.forwardRef<HTMLDivElement, SidebarListItemP
 
     return (
       <div
-        ref={ref}
+        ref={rootRef}
         className={classes}
         data-testid={testId}
         aria-description={rowTooltipDescription(tooltipLines)}
         aria-current={active ? "true" : undefined}
-        {...rest}
+        {...withReorderProps(reorder, rest)}
       >
         <div ref={headerRef} className="sidebar-list-item__header">
           {status}

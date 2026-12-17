@@ -83,8 +83,9 @@ export {
   DuplicateMenuItem,
   ShowInHistoryMenuItem,
   DeleteMenuItem,
+  MoveMenuItems,
 } from "./RowMenuItems";
-export type { RowMenuItemProps, DeleteMenuItemKind } from "./RowMenuItems";
+export type { RowMenuItemProps, DeleteMenuItemKind, MoveMenuItemsProps } from "./RowMenuItems";
 export { InlineRenameInput } from "./InlineRenameInput";
 export type { InlineRenameInputProps, InlineRenameCancelReason } from "./InlineRenameInput";
 

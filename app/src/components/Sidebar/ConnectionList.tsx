@@ -2,6 +2,7 @@ import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { FOLDER_DRAG_TYPE, TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
+import { dropReorderMove, useReorderRow } from "@/hooks/useListReorder";
 import { FolderMoveMenuItems, type FolderMoveActions } from "./FolderMoveMenuItems";
 import { ConnectionFileMenuItems } from "./ConnectionFileMenuItems";
 import {
@@ -16,15 +17,12 @@ import {
   DragOverlay,
   useDraggable,
   useDroppable,
-  useSensor,
-  useSensors,
   pointerWithin,
   DragEndEvent,
   DragOverEvent,
   DragStartEvent,
 } from "@dnd-kit/core";
-import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { useReorderSensors } from "@/components/ui/ReorderList";
 import {
   FolderPlus,
   Plus,
@@ -40,8 +38,6 @@ import {
   Link,
   Square,
   Puzzle,
-  ArrowUp,
-  ArrowDown,
   FolderInput,
   Folder,
   Palette,
@@ -75,6 +71,7 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
+  MoveMenuItems,
 } from "@/components/ui";
 import { ConnectionIcon, FolderIcon } from "@/utils/connectionIcons";
 import { FolderAppearanceDialog } from "./FolderAppearanceDialog";
@@ -186,7 +183,6 @@ import {
   connectionReorderIndices,
   folderMoveTargets,
   moveShortcutDelta,
-  moveShortcutHint,
   type FolderMoveTarget,
 } from "@/utils/connectionKeyboardMove";
 
@@ -264,12 +260,6 @@ interface TreeBuckets {
 
 const NO_CONNECTIONS: SavedConnection[] = [];
 
-/**
- * The pointer sensor's options, one object for every render (#6585): dnd-kit
- * memoises a sensor on its options' identity, and a new sensor hands every
- * draggable row a new internal context, so each row would re-render.
- */
-const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 8 } };
 const NO_FOLDERS: ConnectionFolder[] = [];
 
 function bucketTree(folders: ConnectionFolder[], connections: SavedConnection[]): TreeBuckets {
@@ -688,42 +678,29 @@ const ConnectionItem = memo(function ConnectionItem({
   onRowFocus,
   moveActions,
 }: ConnectionItemProps) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef: setDragRef,
-    isDragging,
-  } = useDraggable({
+  // The shared reorder row (#7906): draggable, and a drop target so a
+  // connection dragged onto it reorders among its siblings, or moves into its
+  // folder across folders (#2594). The reorder line shows only for a
+  // connection from the same folder.
+  const reorder = useReorderRow({
     id: connection.id,
-    data: { type: "connection", connection },
+    type: "connection",
+    data: { connection },
+    accepts: (active) =>
+      (active.connection as SavedConnection | undefined)?.folderId === connection.folderId,
   });
-  // The connection is also a drop target so a connection dragged onto it reorders
-  // among its siblings (or moves into its folder across folders) — #2594. Sharing
-  // the connection id across the draggable/droppable registries is fine; dnd-kit
-  // keys them separately.
-  const { setNodeRef: setDropRef, isOver } = useDroppable({
-    id: connection.id,
-    data: { type: "connection", connection },
-  });
-  const drag = useTreeDragSource();
-  // A connection is the active drag over this row's drop zone (ignore agent drags,
-  // which have their own targets) — drives the reorder drop-indicator styling.
-  const isConnectionReorderOver =
-    isOver &&
-    !isDragging &&
-    drag.type === "connection" &&
-    drag.connectionFolderId === connection.folderId;
+  const { attributes, listeners, dragging: isDragging } = reorder;
+  const isConnectionReorderOver = reorder.reorderOver;
+  const setReorderNode = reorder.setNodeRef;
   const rowRef = getRowRef(rowIndex);
-  // Merge the draggable + droppable refs with the roving-nav row ref so the
-  // connection button is draggable, a drop target, and a focusable roving-tabindex
-  // row all at once.
+  // Merge the reorder ref with the roving-nav row ref so the connection button
+  // is draggable, a drop target, and a focusable roving-tabindex row at once.
   const setRowNode = useCallback(
     (el: HTMLButtonElement | null) => {
-      setDragRef(el);
-      setDropRef(el);
+      setReorderNode(el);
       rowRef(el);
     },
-    [setDragRef, setDropRef, rowRef]
+    [setReorderNode, rowRef]
   );
 
   // Desktop-local persistent-session wiring (#1881). A saved connection whose
@@ -1306,7 +1283,7 @@ function ConnectionMoveItems({
   );
 }
 
-/** Move up / Move down for a single connection row (#4528). */
+/** Move up / Move down for a single connection row (#4528), the shared items (#7906). */
 function ConnectionReorderItems({
   connection,
   canMoveBy,
@@ -1317,24 +1294,12 @@ function ConnectionReorderItems({
   moveBy: ConnectionMoveActions["moveBy"];
 }) {
   return (
-    <>
-      <MenuItem
-        disabled={!canMoveBy(connection.id, -1)}
-        onSelect={() => moveBy(connection.id, -1)}
-        data-testid="context-connection-move-up"
-      >
-        <ArrowUp size={ICON_SIZE.sm} /> Move up
-        <span className="ui-menu__hint">{moveShortcutHint("Up")}</span>
-      </MenuItem>
-      <MenuItem
-        disabled={!canMoveBy(connection.id, 1)}
-        onSelect={() => moveBy(connection.id, 1)}
-        data-testid="context-connection-move-down"
-      >
-        <ArrowDown size={ICON_SIZE.sm} /> Move down
-        <span className="ui-menu__hint">{moveShortcutHint("Down")}</span>
-      </MenuItem>
-    </>
+    <MoveMenuItems
+      onMove={(delta) => moveBy(connection.id, delta)}
+      canMoveUp={canMoveBy(connection.id, -1)}
+      canMoveDown={canMoveBy(connection.id, 1)}
+      testIdPrefix="context-connection"
+    />
   );
 }
 
@@ -1395,8 +1360,8 @@ export function ConnectionList() {
   const moveAgentDefToFolder = useAppStore((s) => s.moveAgentDefToFolder);
   const bulkMoveAgentDefsToFolder = useAppStore((s) => s.bulkMoveAgentDefsToFolder);
 
-  const pointerSensor = useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS);
-  const sensors = useSensors(pointerSensor);
+  // The drag sensors every reorderable list shares (#7906).
+  const sensors = useReorderSensors();
 
   const rootFolders = useMemo(() => folders.filter((f) => f.parentId === null), [folders]);
   const rootConnections = useMemo(
@@ -2117,13 +2082,8 @@ export function ConnectionList() {
       if (active.data.current?.type === "agent" && over.data.current?.type === "agent") {
         const activeId = active.id as string;
         const overId = over.id as string;
-        if (activeId !== overId) {
-          const oldIndex = remoteAgents.findIndex((a) => a.id === activeId);
-          const newIndex = remoteAgents.findIndex((a) => a.id === overId);
-          if (oldIndex !== -1 && newIndex !== -1) {
-            reorderRemoteAgents(oldIndex, newIndex);
-          }
-        }
+        const move = dropReorderMove(remoteAgents, activeId, overId);
+        if (move) reorderRemoteAgents(move.oldIndex, move.newIndex);
         return;
       }
 
@@ -2501,10 +2461,7 @@ export function ConnectionList() {
                   data-testid="sidebar-group-header-remote-agents"
                 />
                 {!remoteAgentsCollapsed && (
-                  <SortableContext
-                    items={visibleAgents.map((a) => a.id)}
-                    strategy={verticalListSortingStrategy}
-                  >
+                  <>
                     <div
                       id="connection-list-remote-agents-content"
                       className="connection-list__agents-scroll"
@@ -2551,7 +2508,7 @@ export function ConnectionList() {
                         />
                       )}
                     </div>
-                  </SortableContext>
+                  </>
                 )}
               </div>
             </>

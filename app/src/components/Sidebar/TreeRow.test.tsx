@@ -305,7 +305,7 @@ describe("TreeItemRow", () => {
       )
     );
     expect(treeitem().className).toBe(
-      "ui-row ui-row--selected connection-tree__item connection-tree__item--dragging connection-tree__item--selected connection-tree__item--persistent connection-tree__item--reorder-over"
+      "ui-row ui-row--selected connection-tree__item connection-tree__item--selected connection-tree__item--persistent ui-row--dragging ui-row--reorder-over"
     );
   });
 
@@ -319,8 +319,8 @@ describe("TreeItemRow", () => {
     );
     const btn = treeitem();
     expect(btn.classList.contains("connection-tree__item--selected")).toBe(true);
-    expect(btn.classList.contains("connection-tree__item--dragging")).toBe(false);
-    expect(btn.classList.contains("connection-tree__item--reorder-over")).toBe(false);
+    expect(btn.classList.contains("ui-row--dragging")).toBe(false);
+    expect(btn.classList.contains("ui-row--reorder-over")).toBe(false);
   });
 
   it("omits aria-selected and data-testid when not provided (e.g. session rows)", () => {

@@ -1,9 +1,10 @@
-import { Copy, History, Pencil, TextCursorInput, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, History, Pencil, TextCursorInput, Trash2 } from "lucide-react";
 import { ICON_SIZE } from "./iconSize";
 import { MenuItem, MenuSeparator } from "./Menu";
 import { useRunAfterMenuClose } from "./RowMenu";
 import { t } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
+import { reorderShortcutHint } from "@/hooks/useListReorder";
 
 /**
  * The shared items of a row menu (#7908). Every saved-item list builds its
@@ -14,6 +15,7 @@ import { localKeyShortcut } from "@/services/localKeys";
  * - "Rename" renames in place (F2);
  * - "Duplicate" saves a copy;
  * - "Show in History" shows the item's runs;
+ * - "Move up" / "Move down" reorder the row (Ctrl/Cmd+Shift+Up/Down, #7906);
  * - "Delete…" comes last, after a separator, in the danger style (Delete).
  *
  * The key hints come from the one keymap (`services/localKeys.ts`).
@@ -93,6 +95,51 @@ export function ShowInHistoryMenuItem({ onSelect, testId, disabled }: RowMenuIte
     >
       {t("rowMenu.showInHistory")}
     </MenuItem>
+  );
+}
+
+/** Props of {@link MoveMenuItems}. */
+export interface MoveMenuItemsProps {
+  /** Move the row one place up (`-1`) or down (`1`). */
+  onMove: (delta: -1 | 1) => void;
+  /** Whether it can move up / down (first / last rows cannot). */
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  /** Test-id prefix: `<prefix>-move-up` / `<prefix>-move-down`. */
+  testIdPrefix: string;
+}
+
+/**
+ * "Move up" / "Move down": the menu form of the reorder keys (#7906), the same
+ * in every list with a user order.
+ */
+export function MoveMenuItems({
+  onMove,
+  canMoveUp,
+  canMoveDown,
+  testIdPrefix,
+}: MoveMenuItemsProps) {
+  return (
+    <>
+      <MenuItem
+        icon={<ArrowUp size={ICON_SIZE.sm} />}
+        disabled={!canMoveUp}
+        onSelect={() => onMove(-1)}
+        shortcut={reorderShortcutHint("Up")}
+        data-testid={`${testIdPrefix}-move-up`}
+      >
+        {t("rowMenu.moveUp")}
+      </MenuItem>
+      <MenuItem
+        icon={<ArrowDown size={ICON_SIZE.sm} />}
+        disabled={!canMoveDown}
+        onSelect={() => onMove(1)}
+        shortcut={reorderShortcutHint("Down")}
+        data-testid={`${testIdPrefix}-move-down`}
+      >
+        {t("rowMenu.moveDown")}
+      </MenuItem>
+    </>
   );
 }
 
