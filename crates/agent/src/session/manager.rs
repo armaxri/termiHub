@@ -4066,6 +4066,51 @@ mod tests {
             assert_eq!(mgr.active_count().await, 1, "no double count once adopted");
         }
 
+        /// Concurrent listings must not refuse each other's ownership probe
+        /// (#6353). A desktop lists an agent's sessions twice at once on every
+        /// connect (the sidebar refresh and the tab-recovery check). Each list
+        /// probes an unattached daemon with a recovery-intent connect, which
+        /// briefly holds it, so an unserialised second probe was refused as
+        /// "held by a live peer". The session then dropped out of that list,
+        /// and a reconnecting desktop no longer saw its persistent session.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+        async fn concurrent_lists_all_include_an_unattached_session() {
+            let id = unique("concurrent-list");
+            let endpoint = crate::daemon::transport::session_endpoint(&id);
+            let _daemon = spawn_daemon(&endpoint).await;
+
+            let tmp = tempfile::tempdir().unwrap();
+            let (mgr, _rx) = manager_with_session(tmp.path(), &id, &endpoint);
+            let mgr = Arc::new(mgr);
+            assert_eq!(mgr.recover_sessions().await, vec![id.clone()]);
+
+            for round in 0..10 {
+                let lists = futures_util::future::join_all((0..4).map(|_| {
+                    let mgr = mgr.clone();
+                    async move { mgr.list().await }
+                }))
+                .await;
+                for (i, listed) in lists.iter().enumerate() {
+                    assert!(
+                        listed.iter().any(|s| s.id == id),
+                        "round {round}: concurrent list {i} lost the unattached session"
+                    );
+                }
+                let hosts = futures_util::future::join_all((0..4).map(|_| {
+                    let mgr = mgr.clone();
+                    async move { mgr.list_host().await }
+                }))
+                .await;
+                for (i, listed) in hosts.iter().enumerate() {
+                    assert_eq!(
+                        holder_of(listed, &id),
+                        Some(SessionHolder::Nobody),
+                        "round {round}: concurrent list_host {i} misread the holder"
+                    );
+                }
+            }
+        }
+
         /// `list_host` reports a session another desktop holds as `Other`; plain
         /// `list` (the returning-desktop reattach check) does not include it.
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
