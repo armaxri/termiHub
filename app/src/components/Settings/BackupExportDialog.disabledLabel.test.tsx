@@ -32,7 +32,10 @@ vi.mock("@/services/api", async () => {
 import { getOsAuthInfo, listBackupSections } from "@/services/api";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const backupCss = readFileSync(join(here, "BackupRestore.css"), "utf8");
+const backupCss = readFileSync(join(here, "BackupRestore.css"), "utf8").replace(
+  /\/\*[\s\S]*?\*\//g,
+  ""
+);
 
 const SECTIONS: BackupSectionInfo[] = [
   {
