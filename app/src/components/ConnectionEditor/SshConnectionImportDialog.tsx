@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import { FileDown, Server, AlertTriangle, TriangleAlert } from "lucide-react";
+import { FileDown, AlertTriangle, TriangleAlert } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Chip, ConfirmDialog, Modal, EmptyState } from "@/components/ui";
 import type { SshConfigImportConnection } from "@/types/connection";
 import { importSshConfigConnections } from "@/services/api";
@@ -115,7 +116,7 @@ export function SshConnectionImportDialog({
       {state.status === "ready" && state.connections.length === 0 && (
         <EmptyState
           variant="panel"
-          icon={<Server size={ICON_SIZE.lg} aria-hidden />}
+          icon={<MEANING_ICONS.host size={ICON_SIZE.lg} aria-hidden />}
           title="No hosts were found in ~/.ssh/config."
           data-testid="ssh-connection-import-empty"
         />

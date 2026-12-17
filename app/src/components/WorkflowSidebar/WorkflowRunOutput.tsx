@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { Loader2, CheckCircle2, XCircle, Ban, X, Square, Terminal } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, Ban, X, Square } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
 import { Button, Tooltip, EmptyState } from "@/components/ui";
@@ -120,7 +121,7 @@ export function WorkflowRunOutput() {
       </header>
 
       <div className="workflow-run-output__command" data-testid="workflow-run-output-command">
-        <Terminal size={ICON_SIZE.xs} aria-hidden="true" />
+        <MEANING_ICONS.commandLine size={ICON_SIZE.xs} aria-hidden="true" />
         <code title={commandLine}>{commandLine}</code>
       </div>
 

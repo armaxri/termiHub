@@ -1,14 +1,6 @@
 import { useEffect, useState } from "react";
-import {
-  Route,
-  ChevronDown,
-  User,
-  Server,
-  MonitorDot,
-  CheckCircle2,
-  XCircle,
-  Circle,
-} from "lucide-react";
+import { Route, ChevronDown, User, MonitorDot, CheckCircle2, XCircle, Circle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal, Button, Spinner } from "@/components/ui";
 import { SavedConnection } from "@/types/connection";
 import { getJumpHosts } from "@/utils/jumpHost";
@@ -141,7 +133,7 @@ export function ConnectionPathDialog({ open, connection, onClose }: ConnectionPa
   const nodes: PathNode[] = [
     { icon: User, label: "You", detail: "this machine" },
     ...hops.map((hop) => ({
-      icon: Server,
+      icon: MEANING_ICONS.host,
       label: hop.host,
       detail: `${hop.username}@${hop.host}:${hop.port}`,
     })),

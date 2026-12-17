@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { FileDown, Server, AlertTriangle } from "lucide-react";
+import { FileDown, AlertTriangle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal, EmptyState } from "@/components/ui";
 import type { JumpHostConfig, SshConfigImportHost } from "@/types/connection";
 import { importSshConfigHosts } from "@/services/api";
@@ -92,7 +93,7 @@ export function SshConfigImportDialog({
       {state.status === "ready" && state.hosts.length === 0 && (
         <EmptyState
           variant="panel"
-          icon={<Server size={ICON_SIZE.lg} aria-hidden />}
+          icon={<MEANING_ICONS.host size={ICON_SIZE.lg} aria-hidden />}
           title="No hosts with a ProxyJump were found in ~/.ssh/config."
           data-testid="ssh-config-import-empty"
         />

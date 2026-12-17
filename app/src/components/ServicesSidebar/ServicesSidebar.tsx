@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { Activity, HardDrive, Plus, Server, Square } from "lucide-react";
+import { Activity, HardDrive, Plus, Square } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ServiceCounts } from "@/components/ServiceListItem";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
@@ -326,7 +327,7 @@ export function ServicesSidebar() {
         // The first step is a choice of kind, so the kinds stand in for the
         // one primary button (#6579).
         <SidebarEmptyState
-          icon={Server}
+          icon={MEANING_ICONS.service}
           title={t("service.empty.title")}
           purpose={<EmptyText noConnection={noConnection} />}
           choices={<NewButtons groups={groups} />}

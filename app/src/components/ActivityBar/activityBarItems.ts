@@ -9,11 +9,11 @@ import {
   LayoutGrid,
   Network,
   Puzzle,
-  Server,
   Stethoscope,
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { SidebarView } from "@/store/appStore";
 
 /** One view of the activity bar. */
@@ -39,7 +39,7 @@ export const OPTIONAL_ITEMS: ActivityBarItemDef[] = [
   // as "quick action"; the clapperboard read as video (#5848).
   { view: "automations", icon: Zap, iconName: "zap", label: "Automations" },
   // SSH tunnels and file servers (#6028).
-  { view: "services", icon: Server, iconName: "server", label: "Services" },
+  { view: "services", icon: MEANING_ICONS.service, iconName: "radio-tower", label: "Services" },
   { view: "network-tools", icon: Stethoscope, iconName: "stethoscope", label: "Network tools" },
   { view: "plugins", icon: Puzzle, iconName: "puzzle", label: "Plugins" },
 ];
