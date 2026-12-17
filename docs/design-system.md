@@ -334,6 +334,15 @@ confirmation of its own.
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder
   hint, tree keyboard navigation and multi-select with the selection count line. Search shows
   matches with their folder path.
+- **The folder tree is implemented once.** `utils/folderTree.ts` flattens and filters folders and
+  items (`flattenFolderTree`, `filterFolderTree`, `withoutHiddenFolders` while a delete waits for
+  Undo); `TreeFolderRow` draws the folder row; `useFolderRowDnd` makes it a drop target and drags
+  it; `FolderRowMenuItems` is its menu (New subfolder, Rename, Sort by name, Move to folder,
+  Delete folder); `InlineFolderInput` and `useFolderRename` create and rename; `handleFolderTreeKey`
+  gives ArrowLeft/ArrowRight; `MoveToFolderSubmenu`, `FolderTreeMenu` (Collapse all, Expand all,
+  Sort by name), `EmptyFolderHint` and `folderDeleteDetails` (the confirm text) complete it. A
+  folder delete goes through `useUndoableDelete`, and its contents move to the parent. A guard
+  test fails when a foldered list builds its own. Agent connection folders move onto it in #7986.
 - Workspaces, schedules and monitors have no folders.
 - **Services is sorted by state**, not by the user, and its header says so. It has no drag reorder
   and no folders.
