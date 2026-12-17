@@ -70,6 +70,7 @@ export type ConnectionErrorKind =
   | "not-running"
   | "runtime-unavailable"
   | "key-unusable"
+  | "key-missing"
   | "no-common-algorithm"
   | "proxy-failed"
   | "shell-refused"
@@ -106,6 +107,8 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   // An unusable SSH key, no shared SSH algorithm, a refusing proxy and a
   // refused shell (#6589).
   key_unusable: "key-unusable",
+  // A key file that does not exist (#7900).
+  key_missing: "key-missing",
   no_common_algorithm: "no-common-algorithm",
   proxy_failed: "proxy-failed",
   shell_refused: "shell-refused",
@@ -195,6 +198,7 @@ const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   // The key path, russh's algorithm lists, the proxy's reply and the
   // server's channel refusal are technical; the hint says what to do (#6589).
   "key-unusable",
+  "key-missing",
   "no-common-algorithm",
   "proxy-failed",
   "shell-refused",
@@ -207,6 +211,9 @@ const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   // The hint says what a revoked key means and what to do; the backend's
   // sentence stays behind Details (#7818).
   "host-key-revoked",
+  // "Timed out" and its hint say it already; "Connection timed out after
+  // 30s" goes behind Details (#7900).
+  "timeout",
 ]);
 
 /**
@@ -296,6 +303,8 @@ export function connectionErrorHeading(
     // SSH key, algorithm, proxy and shell failures (#6589).
     case "key-unusable":
       return t("connection.heading.keyUnusable");
+    case "key-missing":
+      return t("connection.heading.keyMissing");
     case "no-common-algorithm":
       return t("connection.heading.noCommonAlgorithm");
     case "proxy-failed":
@@ -659,13 +668,26 @@ export function connectionErrorHint(
       return family === "docker"
         ? runtimeUnavailableHint(context.containerRuntime, platform)
         : { text: t("connection.hint.runtimeUnavailable") };
-    // Only SSH (and an SSH tunnel) raises these four, so the copy is
+    // Only SSH (and an SSH tunnel) raises these five, so the copy is
     // family-neutral (#6589).
-    case "key-unusable":
+    case "key-unusable": {
+      // Without a key path the default keys were tried (#7899): there is no
+      // one file to re-encrypt, so no command (#7900).
+      const path = context.keyPath?.trim();
+      if (!path) return { text: t("connection.hint.keyUnusable.defaults") };
       return {
-        text: t("connection.hint.keyUnusable"),
-        command: sshKeyReencryptCommand(context.keyPath),
+        text: tf("connection.hint.keyUnusable", { path }),
+        command: sshKeyReencryptCommand(path),
       };
+    }
+    case "key-missing": {
+      // A file that is not there cannot be re-encrypted: the hint names the
+      // path tried and points at the connection, never at ssh-keygen (#7900).
+      const path = context.keyPath?.trim();
+      return path
+        ? { text: tf("connection.hint.keyMissing", { path }) }
+        : { text: t("connection.hint.keyMissing.defaults") };
+    }
     case "no-common-algorithm":
       return { text: t("connection.hint.noCommonAlgorithm") };
     case "proxy-failed":
@@ -727,6 +749,7 @@ export function editFieldsForFailure(
     case "refused":
       return ["port"];
     case "key-unusable":
+    case "key-missing":
       return family === "rdp" || family === "vnc"
         ? ["sshKeyPath", "keyPath"]
         : ["keyPath", "sshKeyPath"];

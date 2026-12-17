@@ -560,6 +560,18 @@ describe("TerminalConnectionOverlay — failed state", () => {
   const detailsText = () =>
     container.querySelector("[data-testid='terminal-connection-error-details']")?.textContent;
 
+  // #7900: a timed-out connect leads with its hint like every other failure;
+  // the raw "timed out after 30s" text is not a red box above it but behind
+  // Details.
+  it("keeps a timeout's raw text behind Details, not in the error box", async () => {
+    const raw = "Connection timed out after 30s";
+    const text = await renderFailure(raw, "timeout", "ssh");
+    expect(text).toContain("Timed out");
+    expect(text).toContain("reachable");
+    expect(rawErrorBox()).toBeNull();
+    expect(detailsText()).toContain(raw);
+  });
+
   // #6631: a missing serial port names itself and leads with the hint; the
   // OS text stays behind Details.
   it("names a missing serial port and keeps the raw text behind Details", async () => {

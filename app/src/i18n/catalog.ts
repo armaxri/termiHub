@@ -181,7 +181,18 @@ const en = {
   // refused shell (#6589).
   "connection.heading.keyUnusable": "The SSH key file can't be read",
   "connection.hint.keyUnusable":
-    "The key file is missing, unreadable or in a format termiHub can't load. Check the key path in the connection. If the key uses an old encryption, re-encrypt it in the current format:",
+    "termiHub can't load {path}: it is unreadable or in a format termiHub can't load. Check the key path in the connection. If the key uses an old encryption, re-encrypt it in the current format:",
+  // A blank Key path whose default keys exist but none could be offered
+  // (#7899, #7900): Details says why for each.
+  "connection.hint.keyUnusable.defaults":
+    "The Key path is empty, and none of the default keys (~/.ssh/id_rsa, ~/.ssh/id_ecdsa, ~/.ssh/id_ed25519) could be used. Details says why. Pick the key this server knows in the connection; termiHub then asks for its passphrase if it has one.",
+  // A key file that does not exist (#7900): the fix is the key path, never
+  // a re-encryption.
+  "connection.heading.keyMissing": "SSH key file not found",
+  "connection.hint.keyMissing":
+    "termiHub looked for {path}. Pick the key this server knows in the connection.",
+  "connection.hint.keyMissing.defaults":
+    "The Key path is empty, so termiHub looked for ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519. None of them exists. Pick the key this server knows in the connection.",
   "connection.heading.noCommonAlgorithm": "termiHub and the server share no SSH algorithm",
   "connection.hint.noCommonAlgorithm":
     "The server only offers key-exchange, cipher or host-key algorithms termiHub doesn't support. It is likely too old or locked down; ask its administrator to enable a current algorithm, or update its firmware.",

@@ -218,6 +218,8 @@ describe("connectionErrorHint — every kind for every family", () => {
     "runtime-unavailable": FAMILIES,
     // SSH key, algorithm, proxy and shell failures; family-neutral (#6589).
     "key-unusable": FAMILIES,
+    // A missing key file (#7900); family-neutral.
+    "key-missing": FAMILIES,
     "no-common-algorithm": FAMILIES,
     "proxy-failed": FAMILIES,
     "shell-refused": FAMILIES,
@@ -456,6 +458,7 @@ describe("Docker attach and runtime failures (#6588)", () => {
 describe("SSH key, algorithm, proxy and shell failures (#6589)", () => {
   const KINDS = [
     ["key_unusable", "key-unusable", "The SSH key file can't be read"],
+    ["key_missing", "key-missing", "SSH key file not found"],
     [
       "no_common_algorithm",
       "no-common-algorithm",
@@ -479,9 +482,35 @@ describe("SSH key, algorithm, proxy and shell failures (#6589)", () => {
       keyPath: "~/.ssh/id_work",
     });
     expect(hint?.text).toMatch(/key path/i);
+    // The hint text names the file, not only Details (#7900).
+    expect(hint?.text).toContain("~/.ssh/id_work");
     expect(hint?.command).toBe("ssh-keygen -p -f ~/.ssh/id_work");
-    // Without a known key path, a placeholder names what goes there.
-    expect(connectionErrorHint("ssh", "key-unusable")?.command).toBe("ssh-keygen -p -f <key file>");
+  });
+
+  it("gives a blank key path's unusable default keys no re-encrypt command (#7900)", () => {
+    const hint = connectionErrorHint("ssh", "key-unusable");
+    expect(hint?.text).toContain("~/.ssh/id_rsa, ~/.ssh/id_ecdsa, ~/.ssh/id_ed25519");
+    expect(hint?.command).toBeUndefined();
+  });
+
+  it("names the missing key file and suggests no command (#7900)", () => {
+    const hint = connectionErrorHint("ssh", "key-missing", "linux", {
+      keyPath: " ~/.ssh/id_work ",
+    });
+    expect(hint?.text).toBe(
+      "termiHub looked for ~/.ssh/id_work. Pick the key this server knows in the connection."
+    );
+    expect(hint?.command).toBeUndefined();
+  });
+
+  it("names the default keys tried for a blank key path (#7900)", () => {
+    for (const keyPath of [undefined, "", "  "]) {
+      const hint = connectionErrorHint("ssh", "key-missing", "linux", { keyPath });
+      expect(hint?.text).toContain(
+        "termiHub looked for ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519"
+      );
+      expect(hint?.command).toBeUndefined();
+    }
   });
 
   it("quotes a key path a shell would split, keeping ~ expandable", () => {
@@ -569,6 +598,7 @@ describe("remote-desktop certificate, TLS, helper and security failures (#6590)"
 describe("editFieldsForFailure (#6589)", () => {
   it("points each SSH kind at the field that fixes it", () => {
     expect(editFieldsForFailure("key-unusable", "ssh")[0]).toBe("keyPath");
+    expect(editFieldsForFailure("key-missing", "ssh")[0]).toBe("keyPath");
     expect(editFieldsForFailure("proxy-failed", "ssh")[0]).toBe("proxyHost");
     expect(editFieldsForFailure("auth", "ssh")[0]).toBe("username");
     expect(editFieldsForFailure("refused", "ssh")).toEqual(["port"]);
@@ -578,6 +608,7 @@ describe("editFieldsForFailure (#6589)", () => {
 
   it("uses the SSH tunnel's key on a remote desktop", () => {
     expect(editFieldsForFailure("key-unusable", "rdp")[0]).toBe("sshKeyPath");
+    expect(editFieldsForFailure("key-missing", "vnc")[0]).toBe("sshKeyPath");
     expect(editFieldsForFailure("proxy-failed", "vnc")).toContain("sshProxyHost");
   });
 
