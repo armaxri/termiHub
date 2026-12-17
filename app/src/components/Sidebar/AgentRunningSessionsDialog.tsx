@@ -13,7 +13,7 @@ import {
 } from "@/services/api";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ConfirmStopSessionDialog } from "./ConfirmStopSessionDialog";
-import { stopAgentSession, stopAgentSessions } from "./agentSessionStop";
+import { endListedAgentSession, stopAgentSessions } from "./agentSessionStop";
 import "./AgentRunningSessionsDialog.css";
 import { CutName } from "@/components/ui/TruncatedText";
 
@@ -44,7 +44,7 @@ type LoadState =
   | { kind: "loaded"; result: AgentHostSessionsResult };
 
 /** A session's name as the list shows it. */
-function sessionTitle(session: AgentHostSessionInfo): string {
+export function sessionTitle(session: AgentHostSessionInfo): string {
   return session.title || `Session ${session.sessionId.slice(0, 8)}`;
 }
 
@@ -66,7 +66,8 @@ export function stopAllMessage(
   return `${base} ${tail}`;
 }
 
-function holderLabel(holder: AgentHostSessionInfo["holder"]): string {
+/** Who holds a running session, as the list says it (#7127). */
+export function holderLabel(holder: AgentHostSessionInfo["holder"]): string {
   switch (holder) {
     case "self":
       return t("runningSessions.holder.self");
@@ -143,13 +144,10 @@ export function AgentRunningSessionsDialog({
         : prev
     );
 
-  // End one listed session. One another desktop holds is taken over first, so
-  // the agent lets this desktop end it (#3395: reached only from the confirmed
-  // "Stop session" / "Stop all" dialogs, which say it ends there too).
-  const endSession = async (session: AgentHostSessionInfo): Promise<void> => {
-    if (session.holder === "other") await takeOverAgentSession(agentId, session.sessionId);
-    await stopAgentSession(agentId, session);
-  };
+  // End one listed session (#3395: reached only from the confirmed "Stop
+  // session" / "Stop all" dialogs, which say it ends there too).
+  const endSession = (session: AgentHostSessionInfo): Promise<void> =>
+    endListedAgentSession(agentId, session);
 
   const stopOne = async (session: AgentHostSessionInfo): Promise<void> => {
     frontendLog("running_sessions", `stop ${agentId}/${session.sessionId}`);

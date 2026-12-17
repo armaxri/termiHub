@@ -2093,6 +2093,25 @@ const en = {
   "agent.update.refused.setup": "Set up agent…",
   "agent.update.refused.dismiss": "Dismiss",
   "agent.update.refused.region": "Refused update for {agent}",
+  // An update waiting on sessions that may never close (#7883): end them and
+  // update now, after a confirm that names every session that ends.
+  "agent.update.stopNow": "Stop sessions and update now…",
+  "agent.update.stopNow.title.one": "Stop 1 session and update “{agent}”?",
+  "agent.update.stopNow.title.other": "Stop {count} sessions and update “{agent}”?",
+  "agent.update.stopNow.lead.one": "This session ends, then the agent restarts into v{version}:",
+  "agent.update.stopNow.lead.other": "These sessions end, then the agent restarts into v{version}:",
+  "agent.update.stopNow.item": "{name} · {holder}",
+  "agent.update.stopNow.confirm": "Stop sessions and update",
+  "agent.update.stopNow.listFailed": "Couldn't list the sessions on {agent}",
+  "agent.update.stopNow.unsupported":
+    "This agent is too old to list its sessions. Stop them from their tabs, then update.",
+  // What a waiting update waits for (#7883): "Waits for 2 sessions (1
+  // unattached, 1 in another termiHub)." The count opens Running sessions….
+  "agent.update.waitsFor.count.one": "1 session",
+  "agent.update.waitsFor.count.other": "{count} sessions",
+  "agent.update.waitsFor.self": "{count} open here",
+  "agent.update.waitsFor.none": "{count} unattached",
+  "agent.update.waitsFor.other": "{count} in another termiHub",
   // A root service from the removed "Install as service" option that the
   // update could not remove (#7774).
   // The title names the risk: info is the strongest non-error toast tone (#7821).

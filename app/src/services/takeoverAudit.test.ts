@@ -9,8 +9,9 @@ import { fileURLToPath } from "url";
  * The frontend may reach the backend's takeover attach only through the two
  * explicit, user-initiated actions — the evicted tab's **Reclaim** button and
  * the **confirmed** "Take over" in Running Sessions — plus the **confirmed**
- * Stop of a session another desktop holds there (#7124), which takes it over
- * only to end it. Every implicit path
+ * stops of a session another desktop holds (Running Sessions' Stop and Stop
+ * all, #7124, and the update strip's "Stop sessions and update now", #7883),
+ * which take it over only to end it. Every implicit path
  * (re-open, restore, reconnect) uses a plain attach.
  */
 
@@ -49,47 +50,82 @@ describe("takeover attach is only reachable from explicit user actions (#3395)",
     expect(filesMatching(/takeover\s*:\s*true/)).toEqual([]);
   });
 
-  it("calls the Take over API only from the confirmed Running Sessions action", () => {
+  it("calls the Take over API only from confirmed actions", () => {
     expect(filesMatching(/takeOverAgentSession\s*\(/)).toEqual([
       "components/Sidebar/AgentRunningSessionsDialog.tsx",
+      "components/Sidebar/agentSessionStop.ts",
       "services/api.ts",
     ]);
-    const dialog = readFileSync(
-      join(SRC_DIR, "components/Sidebar/AgentRunningSessionsDialog.tsx"),
-      "utf8"
-    );
-    // The handler body from `const <name>` up to the next `const ` declaration.
-    const handler = (name: string): string => {
-      const start = dialog.indexOf(`const ${name} `);
+    const read = (path: string): string => readFileSync(join(SRC_DIR, path), "utf8");
+    // The body of `const <name>` (or `export async function <name>`) in `source`,
+    // up to the next declaration at the same indent.
+    const handler = (source: string, name: string, next = "\n  const "): string => {
+      const start = source.indexOf(`const ${name} `);
       expect(start).toBeGreaterThan(0);
-      const end = dialog.indexOf("\n  const ", start + 1);
-      return dialog.slice(start, end);
+      const end = source.indexOf(next, start + 1);
+      return source.slice(start, end === -1 ? undefined : end);
+    };
+    const fn = (source: string, name: string): string => {
+      const start = source.indexOf(`export async function ${name}(`);
+      expect(start).toBeGreaterThan(0);
+      const end = source.indexOf("\n}\n", start);
+      expect(end).toBeGreaterThan(start);
+      return source.slice(start, end + 2);
     };
     const count = (text: string, pattern: RegExp): number => (text.match(pattern) ?? []).length;
     const calls = /takeOverAgentSession\(/g;
+    const ends = /\bendListedAgentSession\b/g;
 
-    // Exactly two calls: the confirmed "Take over", and the stop of a session
-    // another desktop holds (#7124) — its takeover lets this desktop end it.
-    expect(count(dialog, calls)).toBe(2);
-    expect(count(handler("handleConfirmTakeOver"), calls)).toBe(1);
-    expect(count(handler("endSession"), calls)).toBe(1);
-    expect(handler("endSession")).toMatch(
-      /if \(session\.holder === "other"\) await takeOverAgentSession\(/
-    );
+    // Running sessions…: one call, the confirmed "Take over".
+    const dialog = read("components/Sidebar/AgentRunningSessionsDialog.tsx");
+    expect(count(dialog, calls)).toBe(1);
+    expect(count(handler(dialog, "handleConfirmTakeOver"), calls)).toBe(1);
 
-    // That stop runs only from the confirmed stop dialogs ("Stopping it ends
-    // it there too" / "… ends there too"): `endSession` is used only by
-    // `stopOne` and `handleConfirmStopAll`; `stopOne` only by the confirm
-    // handler (and its own retry); both handlers only as an `onConfirm`.
+    // The shared stop (#7124, #7883): one call, only for a session another
+    // desktop holds — its takeover lets this desktop end it. No other function
+    // in the module takes over.
+    const stop = read("components/Sidebar/agentSessionStop.ts");
+    expect(count(stop, calls)).toBe(1);
+    const endListed = fn(stop, "endListedAgentSession");
+    expect(count(endListed, calls)).toBe(1);
+    expect(endListed).toMatch(/if \(session\.holder === "other"\) await takeOverAgentSession\(/);
+
+    // `endListedAgentSession` is reached only from confirmed stops.
+    expect(filesMatching(/\bendListedAgentSession\s*\(/)).toEqual([
+      "components/AgentUpdateBanner/useStopSessionsAndUpdate.tsx",
+      "components/Sidebar/AgentRunningSessionsDialog.tsx",
+      "components/Sidebar/agentSessionStop.ts",
+    ]);
+    // Only its own definition in the module.
+    expect(count(stop, /\bendListedAgentSession\(/g)).toBe(1);
+
+    // Running sessions…: the confirmed stop dialogs ("Stopping it ends it there
+    // too" / "… ends there too"). `endListedAgentSession` is imported and used
+    // only by `endSession`; `endSession` only by `stopOne` and
+    // `handleConfirmStopAll`; `stopOne` only by the confirm handler (and its
+    // own retry); both handlers only as an `onConfirm`.
+    expect(count(dialog, ends)).toBe(2);
+    expect(count(handler(dialog, "endSession"), ends)).toBe(1);
     expect(count(dialog, /\bendSession\b/g)).toBe(3);
-    expect(count(handler("stopOne"), /\bendSession\(/g)).toBe(1);
-    expect(count(handler("handleConfirmStopAll"), /\bendSession\b/g)).toBe(1);
+    expect(count(handler(dialog, "stopOne"), /\bendSession\(/g)).toBe(1);
+    expect(count(handler(dialog, "handleConfirmStopAll"), /\bendSession\b/g)).toBe(1);
     expect(count(dialog, /\bstopOne\(/g)).toBe(2);
-    expect(count(handler("handleConfirmStop"), /\bstopOne\(/g)).toBe(1);
+    expect(count(handler(dialog, "handleConfirmStop"), /\bstopOne\(/g)).toBe(1);
     expect(count(dialog, /\bhandleConfirmStop\b(?!All)/g)).toBe(3);
     expect(count(dialog, /onConfirm=\{handleConfirmStop\}/g)).toBe(2);
     expect(count(dialog, /\bhandleConfirmStopAll\b/g)).toBe(2);
     expect(dialog).toContain("onConfirm={handleConfirmStopAll}");
+
+    // The update strip (#7883): only the "Stop sessions and update now"
+    // confirm's handler, used only as that dialog's `onConfirm`.
+    const banner = read("components/AgentUpdateBanner/useStopSessionsAndUpdate.tsx");
+    expect(count(banner, ends)).toBe(2);
+    expect(count(handler(banner, "confirm"), ends)).toBe(1);
+    // Every code reference to `confirm` (comments, strings and test ids aside):
+    // its declaration and that `onConfirm`.
+    const bannerCode = banner.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    expect(count(bannerCode, /(?<![\w.$"'`-])confirm(?![\w.$"'`-])/g)).toBe(2);
+    expect(count(banner, /onConfirm=\{confirm\}/g)).toBe(1);
   });
 
   it("calls Reclaim only from the store action behind the evicted overlay's button", () => {

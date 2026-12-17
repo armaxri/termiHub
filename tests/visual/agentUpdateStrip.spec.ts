@@ -6,7 +6,11 @@
  * sidebar at 800x600 the primary stays in view, collapsed and expanded.
  * The agent's row beside its update marker keeps a readable name in that
  * sidebar (#7884): a head of at least four characters and a drawn "…", never
- * `Rfirewall`. 800x600 and 1280x800, dark and light. Screenshots and `index.json` land in
+ * `Rfirewall`.
+ * #7883: an update waiting on sessions that may never close has a way forward:
+ * "Stop sessions and update now…" asks first, naming every session that ends
+ * and who holds it, and the waiting strip says what it waits for.
+ * 800x600 and 1280x800, dark and light. Screenshots and `index.json` land in
  * screens/agent-update-strip/ for review.
  */
 
@@ -53,6 +57,18 @@ const SESSIONS = [
   attached: false,
 }));
 
+/** Every session on the agent's host, by who holds it (#7883). */
+const HOST_SESSIONS = SESSIONS.map((s, i) => ({
+  sessionId: s.sessionId,
+  title: s.title,
+  type: "shell",
+  status: "running",
+  createdAt: "2026-12-17T08:00:00Z",
+  lastActivity: "2026-12-17T08:00:00Z",
+  holder: (["self", "none", "other"] as const)[i],
+  definitionId: null,
+}));
+
 const STATES = {
   waiting:
     "Three sessions are open on the agent: does a click update now or later, and is the " +
@@ -60,6 +76,10 @@ const STATES = {
   "waiting-expanded":
     "The same strip with its session list opened: which sessions does it wait for?",
   idle: "No session is open: the button restarts the agent and updates now.",
+  "stop-now-confirm": "The user wants the update now: which sessions end, and who else loses one?",
+  "waiting-for":
+    "The update waits: for how many sessions, which of them this termiHub does not show, " +
+    "and how to end them now?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -72,16 +92,22 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function boot(page: Page, theme: string, withSessions: boolean): Promise<void> {
+async function boot(
+  page: Page,
+  theme: string,
+  withSessions: boolean,
+  answers: Record<string, unknown> = {}
+): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(
-    ({ agent, sessions }) => {
+    ({ agent, sessions, answers }) => {
       window.__VISUAL_SCENARIO__ = {
         populated: true,
+        answers,
         ...(sessions.length ? { agentSessions: { [agent]: sessions } } : {}),
       };
     },
-    { agent: AGENT, sessions: withSessions ? SESSIONS : [] }
+    { agent: AGENT, sessions: withSessions ? SESSIONS : [], answers }
   );
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
@@ -225,6 +251,46 @@ for (const viewport of WINDOWS) {
         // Opening the list never pushes the primary out of view: it sits above.
         expect(await fullyInView(apply(page)), "the primary is in view").toBe(true);
         await shot(page, "waiting-expanded");
+      });
+
+      const stopNow = (page: Page) => page.locator(id(`agent-update-banner-stop-now-${AGENT}`));
+      const hostSessions = {
+        list_agent_host_sessions: { supported: true, sessions: HOST_SESSIONS },
+      };
+
+      test("stop-now-confirm", async ({ page }) => {
+        await boot(page, theme, true, hostSessions);
+        await expect(stopNow(page)).toHaveText("Stop sessions and update now…");
+        // Under the session list: at 800x600 the pane scrolls to it; the primary stays above.
+        await stopNow(page).scrollIntoViewIfNeeded();
+        expect(await fullyInView(stopNow(page)), "the link scrolls into view").toBe(true);
+        expect(await fullyInView(apply(page)), "the primary stays in view").toBe(true);
+        await stopNow(page).click();
+        const dialog = page.locator(id(`agent-update-stop-now-confirm-${AGENT}`));
+        await expect(dialog).toContainText(`Stop 3 sessions and update`);
+        await expect(
+          page.locator(`${id(`agent-update-stop-now-confirm-${AGENT}-list`)} li`)
+        ).toHaveCount(3);
+        await expect(dialog).toContainText("used by another termiHub");
+        await shot(page, "stop-now-confirm");
+      });
+
+      test("waiting-for", async ({ page }) => {
+        await boot(page, theme, true, {
+          ...hostSessions,
+          request_agent_deferred_update: { applied: false, activeSessions: 3 },
+        });
+        await apply(page).click();
+        await page.locator(id(`agent-update-confirm-${AGENT}-confirm`)).click();
+        await expect(page.locator(id(`agent-update-banner-${AGENT}`))).toHaveAttribute(
+          "data-state",
+          "waiting"
+        );
+        await expect(page.locator(id(`agent-update-banner-waits-for-${AGENT}`))).toHaveText(
+          "Waits for 3 sessions (1 open here, 1 unattached, 1 in another termiHub)."
+        );
+        expect(await fullyInView(stopNow(page)), "the link is in view").toBe(true);
+        await shot(page, "waiting-for");
       });
 
       test("idle", async ({ page }) => {

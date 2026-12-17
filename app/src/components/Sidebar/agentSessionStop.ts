@@ -7,11 +7,12 @@
  * the attached tabs follow. Any other session — ad hoc, or an orphan nobody
  * holds — is closed on the agent directly; the agent adopts an unattached
  * session first so it can end it. A session another desktop holds is left
- * alone by the agent, so it must be taken over first. That takeover is not done
- * here: only the confirmed stop in "Running sessions…" does it (#3395 — taking
- * over is always an explicit, confirmed user action), then calls this.
+ * alone by the agent, so it must be taken over first. `stopAgentSession` never
+ * does that; only {@link endListedAgentSession} does, and only confirmed stops
+ * call it (#3395 — taking over is always an explicit, confirmed user action;
+ * `services/takeoverAudit.test.ts` holds this).
  */
-import { closeAgentSession } from "@/services/api";
+import { closeAgentSession, takeOverAgentSession } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import type { PersistentSessionEntry } from "@/types/connection";
 
@@ -50,6 +51,20 @@ export async function stopAgentSession(
     }
   }
   await closeAgentSession(agentId, session.sessionId);
+}
+
+/**
+ * End a session listed by "Running sessions…" (#7124). One another termiHub
+ * holds is taken over first, so the agent lets this termiHub end it. Call this
+ * only from a confirm that says it ends there too (#3395): "Stop session",
+ * "Stop all" and the update strip's "Stop sessions and update now" (#7883).
+ */
+export async function endListedAgentSession(
+  agentId: string,
+  session: StoppableAgentSession
+): Promise<void> {
+  if (session.holder === "other") await takeOverAgentSession(agentId, session.sessionId);
+  await stopAgentSession(agentId, session);
 }
 
 /**
