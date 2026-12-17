@@ -83,6 +83,8 @@ describe("agentFailureReason (#6160)", () => {
   it("offers Edit connection for a key or proxy failure, not for the server's side", () => {
     expect(reason("[thub-code:key_unusable] x").text).toBe("The SSH key file can't be read.");
     expect(steps("[thub-code:key_unusable] x")).toEqual(["edit", "details"]);
+    expect(reason("[thub-code:key_missing] x").text).toBe("SSH key file not found.");
+    expect(steps("[thub-code:key_missing] x")).toEqual(["edit", "details"]);
     expect(steps("[thub-code:proxy_failed] x")).toEqual(["edit", "details"]);
     expect(steps("[thub-code:no_common_algorithm] x")).toEqual(["details"]);
     expect(steps("[thub-code:shell_refused] x")).toEqual(["details"]);

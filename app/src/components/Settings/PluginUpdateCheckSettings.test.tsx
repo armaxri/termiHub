@@ -98,4 +98,19 @@ describe("PluginUpdateCheckSettings", () => {
       expect.objectContaining({ pluginUpdateCheckEnabled: false })
     );
   });
+
+  it("shows Default while the check follows its default (#7897)", () => {
+    render();
+    expect(query("settings-plugin-update-check-enabled-default")?.textContent).toBe("Default");
+    expect(query("settings-plugin-update-check-enabled-reset")).toBeNull();
+  });
+
+  it("offers Reset once turned on, and Reset unsets it (#7897)", () => {
+    mockSettings = { ...baseSettings, pluginUpdateCheckEnabled: true };
+    render();
+    expect(query("settings-plugin-update-check-enabled-default")).toBeNull();
+    act(() => query("settings-plugin-update-check-enabled-reset")!.click());
+    const saved = updateSettings.mock.calls[updateSettings.mock.calls.length - 1][0];
+    expect(saved.pluginUpdateCheckEnabled).toBeUndefined();
+  });
 });

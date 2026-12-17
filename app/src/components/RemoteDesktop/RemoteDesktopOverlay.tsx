@@ -228,9 +228,10 @@ export function RemoteDesktopOverlay({
     // network failure's OS detail (#5183), the server's own words go behind
     // "Details". So do the TLS library's words, the RDP helper's path and
     // build instructions, and the server's security offer, which their hint
-    // explains (#6590).
+    // explains (#6590). A timeout's raw text too: its heading and hint say it
+    // (#7900).
     const detailsOnly =
-      phase === "failed" &&
+      (phase === "failed" || phase === "timeout") &&
       error !== "" &&
       (isHintLedErrorKind(kind, hint) || (kind === "auth" && hint !== null));
     // A rejected certificate is the user's own decision: the heading and hint

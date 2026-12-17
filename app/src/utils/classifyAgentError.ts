@@ -100,6 +100,7 @@ const KIND_TO_CATEGORY: Partial<Record<ConnectionErrorKind, AgentErrorCategory>>
   "host-key-rejected": "host-key-rejected",
   "host-key-revoked": "host-key-revoked",
   "key-unusable": "connect-failure",
+  "key-missing": "connect-failure",
   "no-common-algorithm": "connect-failure",
   "proxy-failed": "connect-failure",
   "shell-refused": "connect-failure",

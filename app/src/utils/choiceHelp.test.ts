@@ -42,6 +42,25 @@ describe("choiceHelp", () => {
     expect(schemaChoiceTopic("jumpHostSource")).toBeUndefined();
     expect(schemaChoiceTopic("authMethod")).toBeUndefined();
   });
+
+  it("explains the SSH sign-in method by its options (#7899)", () => {
+    const ssh = ["key", "password", "agent", "keyboard-interactive"];
+    expect(schemaChoiceTopic("authMethod", ssh)).toBe("sshAuthMethod");
+    expect(schemaChoiceTopic("authMethod", ["password", "key", "agent"])).toBe("sshAuthMethod");
+    // Telnet's Login choice shares the key but not the meaning.
+    expect(schemaChoiceTopic("authMethod", ["none", "password"])).toBeUndefined();
+    expect(schemaChoiceTopic("parity", ["none", "odd"])).toBe("parity");
+  });
+
+  it("tells SSH key from SSH agent (#7899)", () => {
+    expect(choiceHelp("sshAuthMethod", "key")!.summary).toBe(
+      "A private key file on this computer; the usual choice"
+    );
+    expect(choiceHelp("sshAuthMethod", "agent")!.summary).toBe(
+      "Keys already loaded in your running ssh-agent (ssh-add)"
+    );
+    expect(choiceHelp("sshAuthMethod", "keyboard-interactive")!.summary).toContain("one-time code");
+  });
 });
 
 describe("agent binary source trust (#7879)", () => {

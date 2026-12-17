@@ -177,17 +177,17 @@ pub fn validate_ssh_key(path: &str) -> SshKeyValidation {
 /// - Anything else without an encryption header (an unencrypted legacy PEM or
 ///   PKCS#8 key, or a non-key file) is reported as not encrypted.
 ///
-/// An empty path resolves to the SSH default (`~/.ssh/id_rsa`), mirroring the
-/// connect path. Returns `Err` when the file cannot be read so callers can
-/// treat that as "uncertain" and prompt anyway — an encrypted key must never
-/// fail to connect silently.
+/// An empty path is not encrypted: a blank Key path signs in with the default
+/// identity files, and termiHub never asks for the passphrase of a key the
+/// user did not choose (#7899); an encrypted default key is skipped instead.
+/// Returns `Err` when the file cannot be read so callers can treat that as
+/// "uncertain" and prompt anyway — an encrypted key must never fail to
+/// connect silently.
 pub fn is_ssh_key_encrypted(path: &str) -> Result<bool, String> {
-    let key_path = if path.trim().is_empty() {
-        "~/.ssh/id_rsa"
-    } else {
-        path
-    };
-    let expanded = expand_config_value(key_path);
+    if path.trim().is_empty() {
+        return Ok(false);
+    }
+    let expanded = expand_config_value(path);
     let contents =
         fs::read_to_string(&expanded).map_err(|e| format!("Cannot read key file: {e}"))?;
 
@@ -487,5 +487,13 @@ mod tests {
     #[test]
     fn encryption_missing_file_returns_err() {
         assert!(is_ssh_key_encrypted("/nonexistent/path/to/key").is_err());
+    }
+
+    #[test]
+    fn blank_path_is_not_encrypted_so_nothing_is_asked() {
+        // A blank Key path tries the default keys and never prompts for a key
+        // the user did not choose (#7899), whatever is in the real ~/.ssh.
+        assert_eq!(is_ssh_key_encrypted(""), Ok(false));
+        assert_eq!(is_ssh_key_encrypted("   "), Ok(false));
     }
 }

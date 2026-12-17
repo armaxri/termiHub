@@ -9,6 +9,7 @@ pub mod auth;
 pub mod channel_send;
 pub mod cmd_hook;
 pub mod connector;
+mod default_identities;
 pub mod drained_channel;
 pub mod exec;
 mod file_browser;
@@ -471,14 +472,15 @@ impl ConnectionType for Ssh {
                         SettingsField {
                             key: "keyPath".to_string(),
                             label: "Key path".to_string(),
-                            description: None,
+                            // What a blank path does, said in the field (#7899).
+                            description: Some(default_identities::blank_key_path_hint()),
                             help_text: None,
                             field_type: FieldType::FilePath {
                                 kind: FilePathKind::File,
                             },
                             required: false,
                             default: None,
-                            placeholder: Some("~/.ssh/id_rsa".to_string()),
+                            placeholder: Some("Blank: the default keys in ~/.ssh".to_string()),
                             supports_env_expansion: true,
                             supports_tilde_expansion: true,
                             visible_when: Some(Condition {
@@ -2108,6 +2110,28 @@ mod tests {
                 kind: FilePathKind::File
             }
         ));
+    }
+
+    /// The Key path says what a blank path does (#7899).
+    #[test]
+    fn schema_key_path_says_what_blank_does() {
+        let schema = Ssh::new().settings_schema();
+        let key_path = schema.groups[1]
+            .fields
+            .iter()
+            .find(|f| f.key == "keyPath")
+            .unwrap();
+        assert_eq!(
+            key_path.description.as_deref(),
+            Some(
+                "Leave blank to try ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519 \
+                 in turn, as ssh does."
+            )
+        );
+        assert_eq!(
+            key_path.placeholder.as_deref(),
+            Some("Blank: the default keys in ~/.ssh")
+        );
     }
 
     #[test]

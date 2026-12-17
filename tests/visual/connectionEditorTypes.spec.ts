@@ -233,6 +233,57 @@ async function openNewSshEditor(page: Page): Promise<void> {
   await expect(editor.locator(id("field-username"))).toHaveValue("");
 }
 
+/**
+ * The keys of a type's required fields, in form order (#7912).
+ */
+function requiredKeys(type: string): string[] {
+  const info = TYPES.find((t) => t.typeId === type) as
+    | { schema: { groups: { fields: { key: string; required?: boolean }[] }[] } }
+    | undefined;
+  return (info?.schema.groups.flatMap((g) => g.fields) ?? [])
+    .filter((f) => f.required)
+    .map((f) => f.key);
+}
+
+/**
+ * #7912: the editor opened at its top shows the type's first field (the
+ * first required one when the type has any) inside the editor's scroll area,
+ * not below the fold under the optional Description and Favorite.
+ */
+async function expectFirstFieldInView(page: Page, type: string): Promise<void> {
+  const editor = page.locator(EDITOR);
+  const keys = requiredKeys(type);
+  const field = keys.length
+    ? editor.locator(keys.map((k) => id(`dynamic-field-${k}`)).join(", ")).first()
+    : editor.locator('[data-testid^="dynamic-field-"]').first();
+  await field.waitFor();
+  const shown = await field.evaluate((el) => {
+    let scroller = el.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
+      scroller = scroller.parentElement;
+    }
+    for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = 0;
+    const box = el.getBoundingClientRect();
+    const view = scroller?.getBoundingClientRect() ?? {
+      top: 0,
+      bottom: window.innerHeight,
+    };
+    const input = el.querySelector("input, button, select, textarea") ?? el;
+    const control = input.getBoundingClientRect();
+    return {
+      key: el.getAttribute("data-testid"),
+      top: Math.round(box.top),
+      controlBottom: Math.round(control.bottom),
+      viewTop: Math.round(view.top),
+      viewBottom: Math.round(view.bottom),
+    };
+  });
+  expect(
+    shown.top >= shown.viewTop && shown.controlBottom <= shown.viewBottom,
+    `${type}: ${shown.key} in the editor's first view (${JSON.stringify(shown)})`
+  ).toBe(true);
+}
+
 /** Point the open Telnet editor at `host` and run its Test. */
 async function runTest(page: Page, host: string): Promise<void> {
   await openEditor(page, TEST_ROW.id);
@@ -249,6 +300,7 @@ for (const win of CAPTURE_WINDOWS) {
         await boot(page, SCENARIO, theme);
         for (const state of Object.keys(ROWS) as TypeState[]) {
           await openEditor(page, ROWS[state].id);
+          await expectFirstFieldInView(page, ROWS[state].config.type);
           await page
             .locator(`${EDITOR} ${id(`dynamic-field-${SCROLL_TO[state]}`)}`)
             .evaluate((el) => {
@@ -324,6 +376,14 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(
           page.locator(`${EDITOR} ${id("connection-editor-still-needed")}`)
         ).toBeVisible();
+        // #7912: Host shows without scrolling, and the footer's "host" leads to it.
+        await expectFirstFieldInView(page, "ssh");
+        const hostLink = page.locator(`${EDITOR} ${id("connection-editor-still-needed-host")}`);
+        await hostLink.click();
+        await expect(page.locator(`${EDITOR} ${id("field-host")}`)).toBeFocused();
+        await page.locator(`${EDITOR} ${id("connection-editor-still-needed-username")}`).click();
+        await expect(page.locator(`${EDITOR} ${id("field-username")}`)).toBeFocused();
+        await expect(page.locator(`${EDITOR} ${id("field-username")}`)).toBeInViewport();
         // From the top, so the Type label shows above its select.
         await page.locator(`${EDITOR} ${id("connection-editor-type-select")}`).evaluate((el) => {
           (document.activeElement as HTMLElement | null)?.blur();

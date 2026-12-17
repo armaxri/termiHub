@@ -839,7 +839,10 @@ function SelectField({
   const [moreOpen, setMoreOpen] = useState(false);
   // A bare-word choice says what it means (#6036): each option in the list,
   // and the chosen one under the select, with its three lines as help.
-  const topic = schemaChoiceTopic(field.key);
+  const topic = schemaChoiceTopic(
+    field.key,
+    fieldType.options.map((o) => o.value)
+  );
   const chosenValue = typeof value === "string" ? value : "";
   // A saved value this computer no longer offers — an unregistered WSL
   // distribution, an uninstalled shell (#6991) — stays visible as

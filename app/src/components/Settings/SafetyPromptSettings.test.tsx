@@ -194,3 +194,39 @@ describe("SafetyPromptSettings", () => {
     expect(query("settings-warn-large-ping-sweep")).toBeNull();
   });
 });
+
+describe("SafetyPromptSettings — default markers (#7897)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it.each([
+    ["settings-confirm-close-attached-tab", "confirmCloseAttachedTab"],
+    ["settings-warn-multi-line-paste", "warnMultiLinePaste"],
+    ["settings-confirm-undoable-delete", "confirmUndoableDelete"],
+    ["settings-warn-large-port-scan", "warnLargePortScan"],
+    ["settings-warn-large-ping-sweep", "warnLargePingSweep"],
+  ] as const)("%s shows Default, then Reset that unsets it", (id, key) => {
+    renderWith(defaultSettings);
+    expect(query(`${id}-default`)?.textContent).toBe("Default");
+    expect(query(`${id}-reset`)).toBeNull();
+
+    const prev = { ...defaultSettings, [key]: false };
+    const onChange = renderWith(prev);
+    expect(query(`${id}-default`)).toBeNull();
+    act(() => query(`${id}-reset`)!.click());
+    expect(applied(onChange, prev)[key]).toBeUndefined();
+  });
+
+  it("treats a stored value equal to the default as Default", () => {
+    renderWith({ ...defaultSettings, warnMultiLinePaste: true });
+    expect(query("settings-warn-multi-line-paste-default")).not.toBeNull();
+  });
+});

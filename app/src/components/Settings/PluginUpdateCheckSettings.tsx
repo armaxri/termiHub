@@ -3,6 +3,7 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
+import { switchDefault } from "./settingDefault";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 /**
@@ -40,6 +41,9 @@ export function PluginUpdateCheckSettings() {
         <SettingsField
           label="Check for plugin updates automatically"
           hint="Checks update URLs and the plugin index once a day while termiHub runs. Off by default."
+          defaultState={switchDefault(settings.pluginUpdateCheckEnabled, false, () => {
+            void updateSettingsWith((s) => ({ ...s, pluginUpdateCheckEnabled: undefined }));
+          })}
         >
           <Toggle
             checked={enabled}

@@ -222,7 +222,9 @@ export interface VisualScenario {
    * `docker-down` (`runtime_unavailable`, #6588) and `podman-down` (the
    * same, for a Podman connection, #6993), the
    * serial port `/dev/tty.missing` (`not_found`, #6631), and
-   * the SSH hosts `badkey.example` (`key_unusable`) and `oldswitch.example`
+   * the SSH hosts `badkey.example` (`key_missing`, #7900), `nokey.example`
+   * (`key_missing` for a blank key path), `oldkey.example` (`key_unusable`)
+   * and `oldswitch.example`
    * (`no_common_algorithm`, #6589).
    */
   connectOverlay?: boolean;
@@ -1985,11 +1987,27 @@ export function handleCommand(cmd: string, args: Args): unknown {
           });
         }
         if (host === "badkey.example") {
-          // A key file that cannot be read: the typed `key_unusable` (#6589).
+          // A key file that does not exist: the typed `key_missing` (#7900).
+          return Promise.reject({
+            code: "key_missing",
+            message: "SSH key file not found: ~/.ssh/id_work",
+          });
+        }
+        if (host === "nokey.example") {
+          // A blank key path and no default key file (#7899, #7900).
+          return Promise.reject({
+            code: "key_missing",
+            message:
+              "No SSH key found: the Key path is empty, and none of ~/.ssh/id_rsa, ~/.ssh/id_ecdsa and ~/.ssh/id_ed25519 exists. Choose your private key in Key path.",
+          });
+        }
+        if (host === "oldkey.example") {
+          // A key in a format termiHub cannot load: the typed `key_unusable`
+          // (#6589).
           return Promise.reject({
             code: "key_unusable",
             message:
-              "Failed to load key: cannot read ~/.ssh/id_work: No such file or directory (os error 2)",
+              "Failed to load key ~/.ssh/id_old: the key is encrypted with DES-EDE3-CBC, which is not supported.",
           });
         }
         if (host === "oldswitch.example") {
