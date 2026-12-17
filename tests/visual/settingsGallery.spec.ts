@@ -215,6 +215,9 @@ const STATES = {
   "search--advanced": "Search by the old group name 'advanced': find what used to be folded there.",
   "search--ssh-default": "Search 'default user': find the SSH default where it lives now.",
   "search--host-key": "Search 'host key': find the remembered host keys on Trusted hosts (#6677).",
+  "search--changed": "Search 'changed': see every setting changed from its default (#7920).",
+  "search--changed-none":
+    "Search 'changed' with nothing changed: learn all are at default (#7920).",
 } as const;
 type State = keyof typeof STATES;
 
@@ -559,6 +562,30 @@ for (const viewport of WINDOWS) {
           "Trusted hosts"
         );
         await shot(page, "search--host-key");
+      });
+
+      test("search, changed settings (#7920)", async ({ page }) => {
+        await boot(page, theme, "general", {
+          settingsOverrides: { cursorBlink: false, fontSize: 16, theme: "light" },
+        });
+        const search = page.locator(`${PANEL} [aria-label="Search settings"]`);
+        await search.fill("changed");
+        await expect(page.locator(id("settings-font-size-reset"))).toHaveText("Reset to default");
+        await expect(page.locator(id("settings-cursor-blink-reset"))).toBeVisible();
+        await expect(page.locator(`${PANEL} .settings-default-marker__tag`)).toHaveCount(0);
+        await shot(page, "search--changed");
+      });
+
+      test("search, nothing changed (#7920)", async ({ page }) => {
+        // The harness turns experimental features on; back to the default.
+        await boot(page, theme, "general", {
+          settingsOverrides: { experimentalFeaturesEnabled: false },
+        });
+        await page.locator(`${PANEL} [aria-label="Search settings"]`).fill("changed");
+        await expect(page.locator(id("settings-no-results"))).toContainText(
+          "Every setting is at its default."
+        );
+        await shot(page, "search--changed-none");
       });
     });
   }
