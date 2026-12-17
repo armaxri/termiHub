@@ -1,8 +1,10 @@
 import React from "react";
 import { AlertCircle, ArrowUp } from "lucide-react";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { ConfirmDialog, toast } from "@/components/ui";
 import { formatRelativeTime } from "@/utils/formatters";
 import { frontendLog } from "@/utils/frontendLog";
+import { errorMessage } from "@/utils/errorMessage";
 import {
   updateAgent,
   updateAgentForce,
@@ -57,6 +59,29 @@ export interface UpdateAgentDialogProps {
   otherHosts: ConnectedHost[];
   /** Called with the deploy result after a successful update. */
   onUpdated?: (result: AgentDeployResult) => void;
+  /**
+   * Open the Set up agent dialog for this agent: the leftover root service
+   * note offers it as its action, since setup removes the service (#7821).
+   */
+  onSetupAgent?: () => void;
+}
+
+/**
+ * Copy the manual root command of the leftover service note (#7821). A
+ * failure raises its own error toast.
+ */
+async function copyLegacyCommand(command: string): Promise<void> {
+  try {
+    // Tauri clipboard plugin: navigator.clipboard rejects on macOS/WKWebView
+    // when the window is not focused (#4327).
+    await writeText(command);
+  } catch (err) {
+    frontendLog("agent_update", `Failed to copy the legacy service command: ${errorMessage(err)}`);
+    toast.failure({ title: t("agent.update.legacyService.copyFailed"), reason: err });
+    return;
+  }
+  // toast-policy: no-in-place-surface — the command is on the clipboard
+  toast.success(t("agent.update.legacyService.copied"));
 }
 
 /**
@@ -81,6 +106,7 @@ export function UpdateAgentDialog({
   availableVersion,
   otherHosts,
   onUpdated,
+  onSetupAgent,
 }: UpdateAgentDialogProps): React.ReactElement {
   const hasOtherHosts = otherHosts.length > 0;
   // Only the coordinated strategy sends other hosts a notice (#1616); the
@@ -111,10 +137,14 @@ export function UpdateAgentDialog({
 
   // An update could not remove the root service an earlier setup installed
   // (#7774): say so once the dialog closes, whatever the update's outcome.
-  // The same id replaces the note of an earlier attempt.
+  // The same id replaces the note of an earlier attempt. It offers the way out
+  // in place (#7821): Set up agent, which removes the service, and a copy of
+  // the manual root command. The title names the risk; info is the toast's
+  // strongest tone short of an error.
   const reportLegacyService = (result: AgentDeployResult): void => {
     const command = "legacyServiceCommand" in result ? result.legacyServiceCommand : undefined;
     if (!command) return;
+    const testId = `update-agent-legacy-service-${agentId}`;
     afterClose(() =>
       // toast-policy: no-in-place-surface — the service is on the remote machine
       toast.info(tf("agent.update.legacyService.title", { agent: agentName }), {
@@ -122,7 +152,17 @@ export function UpdateAgentDialog({
         description: t("agent.update.legacyService.next"),
         details: [tf("agent.update.legacyService.manual", { command })],
         duration: Infinity,
-        testId: `update-agent-legacy-service-${agentId}`,
+        testId,
+        action: onSetupAgent && {
+          label: t("agent.update.legacyService.setup"),
+          onClick: onSetupAgent,
+          testId: `${testId}-setup`,
+        },
+        cancel: {
+          label: t("agent.update.legacyService.copy"),
+          onClick: () => void copyLegacyCommand(command),
+          testId: `${testId}-copy`,
+        },
       })
     );
   };

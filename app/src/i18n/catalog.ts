@@ -2030,10 +2030,16 @@ const en = {
   "agent.update.byOther": "{agent} is being updated by another termiHub…",
   // A root service from the removed "Install as service" option that the
   // update could not remove (#7774).
-  "agent.update.legacyService.title": "A root service from an earlier setup is still on {agent}",
+  // The title names the risk: info is the strongest non-error toast tone (#7821).
+  "agent.update.legacyService.title":
+    "A root service from an earlier setup is still running on {agent}",
   "agent.update.legacyService.next":
-    "Run Set up agent again to remove it. It asks for your sudo password.",
+    "It runs the agent as root. Set up agent removes it and asks for your sudo password.",
   "agent.update.legacyService.manual": "Or remove it as root: {command}",
+  "agent.update.legacyService.setup": "Set up agent…",
+  "agent.update.legacyService.copy": "Copy command",
+  "agent.update.legacyService.copied": "Root command copied to clipboard",
+  "agent.update.legacyService.copyFailed": "Couldn't copy the root command",
   "runningSessions.stopAll.confirm": "Stop all",
   // Deleting an agent leaves what it runs on its host (#7124).
   "agent.delete.title": "Delete agent “{agent}”?",
