@@ -29,6 +29,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 use termihub_core::backends::ssh::{SftpAdvancedOps, SftpFileBrowser};
+use termihub_core::files::listing::{list_page, ListPage, PageRequest};
 use termihub_core::files::paste_guard;
 use termihub_core::files::shared_fs::Sharing;
 use termihub_core::files::{FileAttributeOps, FileBrowser, FileEntry};
@@ -111,6 +112,28 @@ impl<'a, M: SessionMap> FileOps<'a, M> {
         let is_sftp = is_sftp_browser(browser);
         browser
             .list_dir(path)
+            .await
+            .map_err(|e| map_file_error(is_sftp, e))
+    }
+
+    /// One page of a directory listing via the session's file browser
+    /// (#7747): `cursor` is the previous page's `next_cursor` (none for the
+    /// first page) and `limit` caps the page's entries. A backend that reads a
+    /// folder a page at a time answers the page itself; any other is paged
+    /// from its whole listing. Each page keeps to the listing bounds, so a
+    /// folder over 50,000 entries lists in full across pages.
+    pub(super) async fn list_dir_page(
+        &self,
+        session_id: &str,
+        path: &str,
+        cursor: Option<&str>,
+        limit: Option<u32>,
+    ) -> Result<ListPage, TerminalError> {
+        let handle = self.resolve(session_id).await?;
+        let browser = handle.browser()?;
+        let is_sftp = is_sftp_browser(browser);
+        let page = PageRequest::parse(cursor, limit).map_err(|e| map_file_error(is_sftp, e))?;
+        list_page(browser, path, page)
             .await
             .map_err(|e| map_file_error(is_sftp, e))
     }

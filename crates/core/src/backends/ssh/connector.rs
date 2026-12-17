@@ -35,6 +35,7 @@ use super::remote_cwd;
 use super::remote_shell::{self, RemoteShell, SetupGate};
 use super::resize_nudge::SshResizeNudge;
 use super::shell_exit::{self, ShellExit, ShellExitSlot};
+use super::x11_xauth_file;
 use crate::output::setup_echo::SetupEchoFilter;
 use crate::session::cwd_follow::CwdFollower;
 
@@ -799,6 +800,27 @@ impl SshConnector for RusshSshConnector {
             remote_shell = super::shell_field::chosen_shell_flavor(command, remote_shell);
         }
 
+        // A Windows shell has no `xauth`: the opted-in fallback's fake cookie
+        // goes into a file of the session's own over SFTP, and only its path
+        // is typed (#7763).
+        let x11_xauthority = match (x11_display, x11_cookie.as_deref()) {
+            (Some(display), Some(cookie))
+                if types_into_shell && x11_xauth_file::uses_xauthority_file(remote_shell) =>
+            {
+                match x11_xauth_file::install(&session, display, cookie).await {
+                    Ok(installed) => Some(installed),
+                    Err(e) => {
+                        tracing::warn!(
+                            "X11 fallback: could not install the cookie file on the Windows \
+                             host, X clients there will be refused: {e}"
+                        );
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
+
         // Type the setup lines into the shell, in its own syntax and line
         // ending (#4147): the env-var fallback — covering names the server's
         // `AcceptEnv` rejected above — then the X11 `DISPLAY` / `xauth` lines,
@@ -827,6 +849,11 @@ impl SshConnector for RusshSshConnector {
             for line in
                 remote_shell::x11_setup_lines(remote_shell, display_num, x11_cookie.as_deref())
             {
+                setup.push(("x11", line));
+            }
+            if let Some(line) = x11_xauthority.as_ref().and_then(|installed| {
+                remote_shell::xauthority_setup_line(remote_shell, &installed.windows_path)
+            }) {
                 setup.push(("x11", line));
             }
         }
@@ -1186,6 +1213,12 @@ impl SshConnector for RusshSshConnector {
             let _ = data_tx.try_send(Vec::new());
             alive_task.store(false, Ordering::SeqCst);
             // Dropping `data_tx` here ends the reader thread's wait too.
+            drop(data_tx);
+            // The fallback's cookie file on a Windows host (#7763), while the
+            // connection may still be up; best-effort.
+            if let Some(installed) = x11_xauthority {
+                x11_xauth_file::remove(&session, &installed.sftp_path).await;
+            }
         });
 
         // UnboundedSender::send never blocks, so the closures are safe on any

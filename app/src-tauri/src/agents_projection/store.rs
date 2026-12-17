@@ -85,6 +85,10 @@ pub struct AgentEntry {
     /// empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub favorite_connection_details: BTreeMap<String, FavoriteConnectionDetails>,
+    /// The installed agent is not verified by a termiHub key (#7776): the row
+    /// shows an "Unverified agent" badge. Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unverified_install: bool,
     /// The agent's `RemoteAgentConfig` (opaque here).
     pub config: Value,
     /// The agent's `AgentSettings` (opaque here).
@@ -112,6 +116,7 @@ impl AgentEntry {
             description: None,
             favorite_connections: Vec::new(),
             favorite_connection_details: Default::default(),
+            unverified_install: false,
             config,
             agent_settings,
             is_expanded: false,
@@ -143,6 +148,8 @@ pub struct SavedAgentSeed {
     pub favorite_connections: Vec<String>,
     /// The starred definitions' last known look (#7237); empty when none.
     pub favorite_connection_details: BTreeMap<String, FavoriteConnectionDetails>,
+    /// The installed agent is not verified by a termiHub key (#7776).
+    pub unverified_install: bool,
     /// The agent's `RemoteAgentConfig`, serialised opaquely (matches the shape
     /// the frontend stores, so the render cut was a parity swap).
     pub config: Value,
@@ -460,6 +467,7 @@ impl AgentsStore {
                     entry.description = seed.description;
                     entry.favorite_connections = seed.favorite_connections;
                     entry.favorite_connection_details = seed.favorite_connection_details;
+                    entry.unverified_install = seed.unverified_install;
                     entry.config = seed.config;
                     entry.agent_settings = seed.agent_settings;
                     next.push(entry);
@@ -471,6 +479,7 @@ impl AgentsStore {
                     entry.description = seed.description;
                     entry.favorite_connections = seed.favorite_connections;
                     entry.favorite_connection_details = seed.favorite_connection_details;
+                    entry.unverified_install = seed.unverified_install;
                     next.push(entry);
                 }
             }

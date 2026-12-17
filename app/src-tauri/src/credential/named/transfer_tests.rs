@@ -82,6 +82,7 @@ impl Machine {
     fn save_agent(&self, name: &str, credential_ref: &str) {
         self.connections
             .save_agent(SavedRemoteAgent {
+                unverified_install: false,
                 favorite_connections: Vec::new(),
                 favorite_connection_details: Default::default(),
                 description: None,

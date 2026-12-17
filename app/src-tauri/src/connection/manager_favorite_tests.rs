@@ -31,6 +31,7 @@ fn local(name: &str, favorite: bool) -> SavedConnection {
 
 fn agent(id: &str, favorites: &[&str]) -> SavedRemoteAgent {
     SavedRemoteAgent {
+        unverified_install: false,
         id: id.to_string(),
         name: format!("Agent {id}"),
         description: None,

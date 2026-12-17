@@ -72,6 +72,7 @@ import type {
 import type { SpawnRequestPayload } from "@/services/events";
 import { base64ToBytes, bytesToBase64 } from "@/services/events";
 import { whenSessionInputOpen } from "@/services/sessionInputGate";
+import { parseBackendError } from "@/utils/backendErrorCode";
 import type { AgentConnectResult } from "@/types/generated/AgentConnectResult";
 import type { AgentConnectionsData } from "@/types/generated/AgentConnectionsData";
 import type { AgentCoordinatedUpdateResult } from "@/types/generated/AgentCoordinatedUpdateResult";
@@ -111,6 +112,7 @@ import type { LocalCopyStarted } from "@/types/generated/LocalCopyStarted";
 import type { LocalSessionInfo } from "@/types/generated/LocalSessionInfo";
 import type { RdpTrustedHost } from "@/types/generated/RdpTrustedHost";
 import type { RemoteArchInfo } from "@/types/generated/RemoteArchInfo";
+import type { LocalAgentBinaryCheck } from "@/types/generated/LocalAgentBinaryCheck";
 import type { SavedRemoteAgent } from "@/types/generated/SavedRemoteAgent";
 import type { SessionLogStatus } from "@/types/generated/SessionLogStatus";
 import type { ShellSpawn } from "@/types/generated/ShellSpawn";
@@ -160,6 +162,7 @@ import {
   HostKeySelection,
   HostKeyImportResult,
   FileEntry,
+  FileListPage,
   Writability,
   AppSettings,
   ShellIntegrationStatus,
@@ -200,6 +203,7 @@ export type {
   FolderPasteOperation,
   ImportError,
   InterruptedFolderPaste,
+  LocalAgentBinaryCheck,
   LocalSessionInfo,
   RdpTrustedHost,
   RemoteArchInfo,
@@ -2518,9 +2522,71 @@ export async function unwatchLocalDir(watchId: string): Promise<void> {
 // These work with any connection type that has file browser capability
 // (including remote agent sessions) by using the terminal session ID directly.
 
-/** List directory contents via a session's file browser capability. */
+/** Whether `err` refuses a folder with more entries than one listing carries. */
+function isListingTooLarge(err: unknown): boolean {
+  return parseBackendError(err).code === "too_large";
+}
+
+/**
+ * One page of a folder listing via a session's file browser capability
+ * (#7747). `cursor` is the previous page's `nextCursor`; omit it for the
+ * first page.
+ */
+export async function sessionListFilesPage(
+  sessionId: string,
+  path: string,
+  cursor: string | null = null
+): Promise<FileListPage> {
+  return await invoke<FileListPage>("session_list_files_page", { sessionId, path, cursor });
+}
+
+/**
+ * Every entry of a folder, following each page's cursor to the last
+ * (#7747). Refuses a cursor that does not move on, so a peer that repeats a
+ * page cannot loop the walk forever.
+ */
+export async function sessionListAllPages(sessionId: string, path: string): Promise<FileEntry[]> {
+  let entries: FileEntry[] = [];
+  let cursor: string | null = null;
+  const seen = new Set<string>();
+  for (;;) {
+    const page: FileListPage = await sessionListFilesPage(sessionId, path, cursor);
+    // concat, not push(...): a spread of 50,000 arguments can overflow the stack.
+    entries = entries.concat(page.entries);
+    cursor = page.nextCursor;
+    if (cursor === null) return entries;
+    if (seen.has(cursor)) throw new Error(`The listing of ${path} repeated a page.`);
+    seen.add(cursor);
+  }
+}
+
+/**
+ * List a folder's contents via a session's file browser capability: every
+ * entry, for a copy or a lookup that must see the whole folder. A folder over
+ * the 50,000 entries one listing carries is listed page by page (#7747).
+ */
 export async function sessionListFiles(sessionId: string, path: string): Promise<FileEntry[]> {
-  return await invoke<FileEntry[]>("session_list_files", { sessionId, path });
+  try {
+    return await invoke<FileEntry[]>("session_list_files", { sessionId, path });
+  } catch (err) {
+    if (!isListingTooLarge(err)) throw err;
+    return await sessionListAllPages(sessionId, path);
+  }
+}
+
+/**
+ * The first page of a folder for the file browser to show (#7747): the
+ * whole folder when one listing carries it, otherwise its first page with the
+ * cursor of the next, so the browser can offer to load more.
+ */
+export async function sessionListFirstPage(sessionId: string, path: string): Promise<FileListPage> {
+  try {
+    const entries = await invoke<FileEntry[]>("session_list_files", { sessionId, path });
+    return { entries, nextCursor: null };
+  } catch (err) {
+    if (!isListingTooLarge(err)) throw err;
+    return await sessionListFilesPage(sessionId, path);
+  }
 }
 
 /**
@@ -3152,6 +3218,15 @@ export async function deleteAgentFolder(agentId: string, folderId: string): Prom
  */
 export async function detectAgentArch(config: RemoteAgentConfig): Promise<RemoteArchInfo> {
   return await invoke<RemoteArchInfo>("detect_agent_arch", { config });
+}
+
+/**
+ * Check a local agent file before setup (#7776): `verified` when a `.sig`
+ * sidecar next to it verifies with a termiHub key, `unverified` without one,
+ * `rejected` (with a reason) when it is unreadable or its signature fails.
+ */
+export async function checkLocalAgentBinary(path: string): Promise<LocalAgentBinaryCheck> {
+  return await invoke<LocalAgentBinaryCheck>("check_local_agent_binary", { path });
 }
 
 /** Upload and install the remote agent binary on a host. */

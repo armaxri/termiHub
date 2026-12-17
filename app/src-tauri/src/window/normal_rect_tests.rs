@@ -187,3 +187,61 @@ fn an_empty_rect_is_never_the_earlier_rect() {
     rects.observe("main", geometry(0, 0, 0, 0), NORMAL, t);
     assert_eq!(rects.last_normal("main", later(t, 10_000)), None);
 }
+
+// ── Restore order (#7801) ────────────────────────────────────────────────────
+use RestoreStep::{Maximize, Place, Unmaximize};
+
+#[test]
+fn a_zoomed_macos_window_is_placed_without_unmaximizing_first() {
+    // The nightly's macOS runner: the 1280x800 window is constrained to the
+    // 1024x679 work area, so it reads as zoomed at launch. The queued un-zoom
+    // ran after the placement and zoomed the window back to the work area.
+    assert_eq!(restore_steps(true, false, true), vec![Place]);
+}
+
+#[test]
+fn a_zoomed_macos_window_saved_maximized_is_placed_then_maximized() {
+    assert_eq!(restore_steps(true, true, true), vec![Place, Maximize]);
+}
+
+#[test]
+fn a_maximized_window_elsewhere_is_unmaximized_before_it_is_placed() {
+    assert_eq!(restore_steps(true, false, false), vec![Unmaximize, Place]);
+    assert_eq!(
+        restore_steps(true, true, false),
+        vec![Unmaximize, Place, Maximize]
+    );
+}
+
+#[test]
+fn a_normal_window_is_only_placed_and_maximized_when_saved_so() {
+    for zoom_is_a_frame in [true, false] {
+        assert_eq!(restore_steps(false, false, zoom_is_a_frame), vec![Place]);
+        assert_eq!(
+            restore_steps(false, true, zoom_is_a_frame),
+            vec![Place, Maximize]
+        );
+    }
+}
+
+#[test]
+fn no_unmaximize_ever_follows_the_placement() {
+    for is_maximized in [true, false] {
+        for restore_maximized in [true, false] {
+            for zoom_is_a_frame in [true, false] {
+                let steps = restore_steps(is_maximized, restore_maximized, zoom_is_a_frame);
+                let place = steps.iter().position(|s| *s == Place);
+                let unmaximize = steps.iter().position(|s| *s == Unmaximize);
+                assert!(place.is_some(), "{steps:?} never places the window");
+                if let (Some(p), Some(u)) = (place, unmaximize) {
+                    assert!(u < p, "{steps:?} un-maximizes after placing");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn only_macos_treats_the_zoom_as_a_frame() {
+    assert_eq!(ZOOM_IS_A_FRAME, cfg!(target_os = "macos"));
+}

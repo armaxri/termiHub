@@ -1,0 +1,16 @@
+/* The "more entries" notice under a folder larger than one listing (#7747). */
+.file-browser-more {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-top: 1px solid var(--border-secondary);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.file-browser-more__text {
+  flex: 1;
+  min-width: 0;
+}

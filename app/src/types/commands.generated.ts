@@ -7,6 +7,7 @@ import type {
   FieldSecrets,
   StoredFieldSecretKeys,
 } from "@/services/api";
+import type { FileListPage } from "@/types/connection";
 import type { SwitchCredentialStoreResult } from "@/types/credential";
 import type { ActiveWorkspaceInfo } from "@/types/generated/ActiveWorkspaceInfo";
 import type { AgentAddressesResult } from "@/types/generated/AgentAddressesResult";
@@ -95,6 +96,7 @@ import type { InventoryHost } from "@/types/generated/InventoryHost";
 import type { KillSignal } from "@/types/generated/KillSignal";
 import type { LastSession } from "@/types/generated/LastSession";
 import type { LineEnding } from "@/types/generated/LineEnding";
+import type { LocalAgentBinaryCheck } from "@/types/generated/LocalAgentBinaryCheck";
 import type { LocalCopyStarted } from "@/types/generated/LocalCopyStarted";
 import type { LocalCrashReport } from "@/types/generated/LocalCrashReport";
 import type { LocalDrive } from "@/types/generated/LocalDrive";
@@ -251,6 +253,7 @@ export interface Commands {
   check_docker_available: { args: undefined; result: boolean };
   check_embedded_servers: { args: undefined; result: unknown };
   check_for_updates: { args: { force: boolean }; result: UpdateInfo };
+  check_local_agent_binary: { args: { path: string }; result: LocalAgentBinaryCheck };
   check_local_process: {
     args: { program: string; args: Array<string>; automationChain: Array<string> };
     result: LocalProcessCheck;
@@ -1027,6 +1030,10 @@ export interface Commands {
   session_has_exec_capability: { args: { sessionId: string }; result: boolean };
   session_input_hidden: { args: { sessionId: string }; result: null | boolean };
   session_list_files: { args: { sessionId: string; path: string }; result: Array<FileEntry> };
+  session_list_files_page: {
+    args: { sessionId: string; path: string; cursor: null | string };
+    result: FileListPage;
+  };
   session_logging_start: {
     args: { sessionId: string; path: undefined | string; timestamps: undefined | boolean };
     result: string;

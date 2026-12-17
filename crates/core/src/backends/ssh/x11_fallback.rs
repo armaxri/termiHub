@@ -12,7 +12,9 @@
 //! - **On:** [`X11Forwarder::start`] requests the listener. Every forwarded
 //!   connection must present the session's random fake cookie, which is
 //!   swapped for the real one locally; only the fake cookie is typed into the
-//!   shell. The terminal notice says the fallback is in use.
+//!   shell (a Windows shell, which has no `xauth`, gets it in a file over
+//!   SFTP instead, see `x11_xauth_file`, #7763). The terminal notice says the
+//!   fallback is in use.
 
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
