@@ -533,11 +533,29 @@ const en = {
   // new key in termiHub does not stop the prompt. Say so, and how to fix it.
   "sshHostKey.knownHosts.acceptForHost": "Remember in termiHub",
   "sshHostKey.knownHosts.hint":
-    "Verify the new fingerprint matches the one your server administrator reports. “Remember in termiHub” keeps the new key in termiHub only; termiHub does not change known_hosts.",
+    "Verify the new fingerprint matches the one your server administrator reports. “Remember in termiHub” keeps the new key in termiHub only; it does not change known_hosts.",
   // Pinned above the buttons, in view without scrolling (#7860).
   "sshHostKey.knownHosts.consequence":
-    "Your ~/.ssh/known_hosts still has the old key, so termiHub will ask again until you remove it. Run:",
+    "Your ~/.ssh/known_hosts still has the old key, so termiHub will ask again until you remove it. Remove it here, or run:",
   "sshHostKey.knownHosts.copyNoun": "ssh-keygen command",
+  // termiHub may remove the stale entry after a confirm that names the host,
+  // the old and new fingerprint and the file (maintainer decision on #7819).
+  "sshHostKey.knownHosts.removeButton": "Remove old key…",
+  "sshHostKey.knownHosts.remove.title": "Remove the old key from known_hosts?",
+  "sshHostKey.knownHosts.remove.message":
+    "termiHub removes the entry for {host} from {file}, then trusts the new key. Other entries stay as they are.",
+  "sshHostKey.knownHosts.remove.host": "Host",
+  "sshHostKey.knownHosts.remove.oldKey": "Old key to remove ({type})",
+  "sshHostKey.knownHosts.remove.newKey": "New key to trust ({type})",
+  "sshHostKey.knownHosts.remove.file": "File",
+  "sshHostKey.knownHosts.remove.backup": "The file as it is now is saved as {file}.old first.",
+  "sshHostKey.knownHosts.remove.confirm": "Remove and trust new key",
+  "sshHostKey.knownHosts.remove.nothing":
+    "{file} has no entry termiHub can remove for this host. The old key may be in the system-wide known_hosts file.",
+  "sshHostKey.knownHosts.remove.wildcard":
+    "Line {lines} covers this host with a wildcard pattern, which termiHub never changes. Edit it yourself if it holds the old key.",
+  "sshHostKey.knownHosts.remove.manual":
+    "Nothing was changed. You can run the ssh-keygen command yourself.",
   // ── SSH host-key prompt: known_hosts trusts a CA for the host (#7769) ──
   // An @cert-authority line covers the host; termiHub does not verify host
   // certificates, so the plain key is checked and the user compares it.
