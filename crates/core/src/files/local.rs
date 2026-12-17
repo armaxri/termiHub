@@ -17,7 +17,10 @@ pub fn list_dir_sync(path: &str) -> Result<Vec<FileEntry>, std::io::Error> {
     let mut result = Vec::new();
     for entry in entries {
         let entry = entry?;
-        let name = entry.file_name().to_string_lossy().to_string();
+        let os_name = entry.file_name();
+        // A name that is not valid UTF-8 is listed lossily and flagged (#7735).
+        let undecodable_name = os_name.to_str().is_none();
+        let name = os_name.to_string_lossy().to_string();
 
         if name == "." || name == ".." {
             continue;
@@ -76,6 +79,7 @@ pub fn list_dir_sync(path: &str) -> Result<Vec<FileEntry>, std::io::Error> {
             is_symlink,
             symlink_target,
             hidden,
+            undecodable_name,
         });
     }
 
@@ -290,6 +294,8 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
         is_symlink,
         symlink_target,
         hidden,
+        // `path` is a `&str`, so the name it stats always decodes (#7735).
+        undecodable_name: false,
     })
 }
 

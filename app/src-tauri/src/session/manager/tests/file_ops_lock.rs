@@ -38,6 +38,7 @@ fn entry(path: &str) -> FileEntry {
         is_symlink: false,
         symlink_target: None,
         hidden: false,
+        undecodable_name: false,
     }
 }
 

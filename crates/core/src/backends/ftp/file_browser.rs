@@ -408,6 +408,7 @@ impl FileBrowser for FtpFileBrowser {
                 is_symlink: false,
                 symlink_target: None,
                 hidden: false,
+                undecodable_name: false,
             });
         }
 

@@ -488,6 +488,7 @@ fn parse_find_output(output: &str, parent_path: &str) -> Result<Vec<FileEntry>, 
             is_symlink,
             symlink_target,
             hidden: false,
+            undecodable_name: false,
         });
     }
 
@@ -528,6 +529,7 @@ fn parse_stat_output(output: &str, path: &str) -> Result<FileEntry, FileError> {
         is_symlink: file_type.contains("symbolic link"),
         symlink_target: None,
         hidden: false,
+        undecodable_name: false,
     })
 }
 
