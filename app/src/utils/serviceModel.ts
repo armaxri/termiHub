@@ -87,6 +87,11 @@ export interface ServiceNextStep {
   label: string;
   /** `usePort`: which one. */
   port?: number;
+  /**
+   * It clears the reason, and Retry alone fails again until it is done: drawn
+   * as the button, in Retry's place, on every surface (#7874).
+   */
+  fix?: boolean;
 }
 
 /** How a service counts in a list; `quiet` ones are off, starting or stopping. */
@@ -365,21 +370,25 @@ function nextStepsFor(
   via?: string
 ): ServiceNextStep[] {
   if (state === "needsConnection") {
-    return [{ id: "chooseConnection", label: t("service.next.chooseConnection") }];
+    return [{ id: "chooseConnection", label: t("service.next.chooseConnection"), fix: true }];
   }
   if (state === "reconnecting") return [{ id: "retryNow", label: t("service.next.retryNow") }];
-  if (where.removed) return [{ id: "chooseMachine", label: t("service.next.chooseMachine") }];
+  if (where.removed) {
+    return [{ id: "chooseMachine", label: t("service.next.chooseMachine"), fix: true }];
+  }
   switch (cause) {
     case "portInUse": {
       const edit: ServiceNextStep = { id: "edit", label: t("service.next.edit") };
       const next = port === undefined ? undefined : nextFreePort(port, context);
+      // The other port clears it; without one to offer, choosing one does.
       return next === undefined
-        ? [edit]
+        ? [{ ...edit, fix: true }]
         : [
             {
               id: "usePort",
               label: tf("service.next.usePort", { port: String(next) }),
               port: next,
+              fix: true,
             },
             edit,
           ];
@@ -392,29 +401,31 @@ function nextStepsFor(
       if (state === "stopping") {
         steps.push({ id: "keepRunning", label: t("service.next.keepRunning") });
       }
-      if (helps) steps.push({ id: "connectAgent", label: t("service.next.connectAgent") });
+      // A stop that waits has Keep running as its button.
+      const fix = state !== "stopping";
+      if (helps) steps.push({ id: "connectAgent", label: t("service.next.connectAgent"), fix });
       return steps;
     }
     case "agentSilent":
       return [{ id: "checkAgain", label: t("service.next.checkAgain") }];
     case "storeLocked":
-      return [{ id: "unlock", label: t("service.next.unlock") }];
+      return [{ id: "unlock", label: t("service.next.unlock"), fix: true }];
     case "connection":
     case "signInRefused":
-      return [{ id: "editConnection", label: t("service.next.editConnection") }];
+      return [{ id: "editConnection", label: t("service.next.editConnection"), fix: true }];
     // What failed on the way, each with its own remedy (#6028, slice 10).
     case "serverSilent":
       return via ? [{ id: "openTerminal", label: tf("service.next.openTerminal", { via }) }] : [];
     case "hostKeyUntrusted":
-      return [{ id: "reviewKey", label: t("service.next.reviewKey") }];
+      return [{ id: "reviewKey", label: t("service.next.reviewKey"), fix: true }];
     // Revoked in known_hosts (#7818): reviewing the key cannot help; only a
     // wrong host or port is the connection's to fix.
     case "hostKeyRevoked":
-      return [{ id: "editConnection", label: t("service.next.editConnection") }];
+      return [{ id: "editConnection", label: t("service.next.editConnection"), fix: true }];
     case "remotePortRefused":
-      return [{ id: "edit", label: t("service.next.edit") }];
+      return [{ id: "edit", label: t("service.next.edit"), fix: true }];
     case "folderMissing":
-      return [{ id: "chooseFolder", label: t("service.next.chooseFolder") }];
+      return [{ id: "chooseFolder", label: t("service.next.chooseFolder"), fix: true }];
     default:
       return [];
   }
@@ -491,6 +502,14 @@ function whereOf(host: HostChoice, { agents, agentsKnown = true }: ServiceContex
 /** How the row names the machine of a service that does not run here. */
 function machineOf(where: ServiceWhere, host: HostChoice): string | undefined {
   return host.kind === "thisComputer" ? undefined : (where.name ?? where.label);
+}
+
+/**
+ * The step that clears the reason of `model`, if one does (#7874): the button,
+ * in Retry's place, on its row, in its Activity and in Open connections.
+ */
+export function serviceFix(model: ServiceModel): ServiceNextStep | undefined {
+  return model.nextSteps.find((step) => step.fix);
 }
 
 /** The offline agent that keeps `model` from working, if that is what does. */

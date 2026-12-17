@@ -280,7 +280,9 @@ describe("state, reason and next step", () => {
   it("a deleted SSH connection says so and offers another", () => {
     const model = tunnelModel(tunnel(), tunnelIn("missingConnection"), CONTEXT);
     expect(model.reason).toBe("Its SSH connection was deleted.");
-    expect(model.nextSteps).toEqual([{ id: "chooseConnection", label: "Choose connection" }]);
+    expect(model.nextSteps).toEqual([
+      { id: "chooseConnection", label: "Choose connection", fix: true },
+    ]);
     expect(tunnelModel(tunnel(), tunnelIn("error"), CONTEXT).nextSteps).toEqual([]);
   });
 
@@ -330,7 +332,7 @@ describe("state, reason and next step", () => {
         { ...serverIn("error"), cause: "portInUse" },
         { ...CONTEXT, usedPorts }
       ).nextSteps;
-    expect(at(8080)[0]).toEqual({ id: "usePort", label: "Use 8083", port: 8083 });
+    expect(at(8080)[0]).toEqual({ id: "usePort", label: "Use 8083", port: 8083, fix: true });
     // There is none after the last.
     expect(at(65535).map((step) => step.id)).toEqual(["edit"]);
   });
