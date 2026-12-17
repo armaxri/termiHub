@@ -1,6 +1,18 @@
 import { useCallback, useMemo } from "react";
-import { useDndMonitor } from "@dnd-kit/core";
+import { useDndMonitor, type DragEndEvent } from "@dnd-kit/core";
 import { folderMoveTargets } from "@/utils/connectionKeyboardMove";
+import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
+import { useFolderRename, type FolderRenameActions } from "@/hooks/useFolderRename";
+import type { FolderMoveActions } from "../FolderMoveMenuItems";
+import { extendSelectionDelta, isToggleSelectKey } from "../connectionSelection";
+import {
+  folderDropRefusal,
+  folderMoveTargetsFor,
+  folderSubtreeIds,
+  resolveFolderDrop,
+} from "@/utils/folderMove";
+import { itemCountsByFolder } from "@/utils/folderTree";
+import { refuseAgentChangeWhileReconnecting } from "@/utils/agentReconnectingGate";
 import { useAppStore } from "@/store/appStore";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
@@ -12,6 +24,9 @@ import { type OpenableAgentSession } from "@/utils/sessionBoundDefinition";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import {
+  AGENT_FOLDER_DRAG_TYPE,
+  AGENT_FOLDER_DROP_TYPE,
+  AGENT_ROOT_DROP_TYPE,
   bucketAgentTree,
   NO_AGENT_DEFINITIONS,
   NO_AGENT_FOLDERS,
@@ -34,6 +49,8 @@ export interface AgentTreeOptions {
   agentDefinitions: AgentDefinitionInfo[];
   handleAttachSession: (session: OpenableAgentSession) => void;
   definitionActions: AgentDefinitionActions;
+  /** The agent is reconnecting and refuses changes (#7346). */
+  changesBlocked?: boolean;
 }
 
 /**
@@ -51,6 +68,7 @@ export function useAgentTree({
   agentDefinitions,
   handleAttachSession,
   definitionActions,
+  changesBlocked = false,
 }: AgentTreeOptions) {
   const {
     handleOpenDefinition,
@@ -71,6 +89,15 @@ export function useAgentTree({
   const rootDefinitions = treeBuckets.definitionsByFolder.get(null) ?? NO_AGENT_DEFINITIONS;
 
   const toggleAgentFolder = useAppStore((s) => s.toggleAgentFolder);
+  const setAgentFoldersExpanded = useAppStore((s) => s.setAgentFoldersExpanded);
+  const updateAgentFolder = useAppStore((s) => s.updateAgentFolder);
+  const moveAgentFolder = useAppStore((s) => s.moveAgentFolder);
+  // How many saved connections each folder holds, subfolders included: a
+  // closed folder shows it, as in every foldered list (#7907).
+  const folderCounts = useMemo(
+    () => itemCountsByFolder(agentFolders, agentDefinitions),
+    [agentFolders, agentDefinitions]
+  );
 
   // Live search filter over this agent's saved definitions (auto-expands
   // matching folders). `null` when the query is empty. Sessions are live, not
@@ -100,6 +127,9 @@ export function useAgentTree({
     handleItemClick: handleDefClick,
     handleAreaClick: handleTreeAreaClick,
     clearSelection: clearDefSelection,
+    toggleItem: toggleDefSelected,
+    extendTo: extendDefSelection,
+    selectAll: selectAllDefs,
   } = useTreeSelection(flatVisibleDefIds);
 
   // What a drag of a definition row carries: the whole selection when the row
@@ -140,12 +170,72 @@ export function useAgentTree({
 
   // While a search filter is active, folders are force-expanded by the render
   // logic; suppress toggles so clearing the filter restores the prior state.
+  // Alt+click sets the folder's whole subtree the same way (#6842).
   const handleToggleFolder = useCallback(
-    (folderId: string) => {
+    (folderId: string, subtree = false) => {
       if (filter) return;
-      toggleAgentFolder(agent.id, folderId);
+      if (!subtree) {
+        toggleAgentFolder(agent.id, folderId);
+        return;
+      }
+      const folder = agentFolders.find((f) => f.id === folderId);
+      if (!folder) return;
+      setAgentFoldersExpanded(
+        agent.id,
+        [...folderSubtreeIds(agentFolders, folderId)],
+        !folder.isExpanded
+      );
     },
-    [filter, toggleAgentFolder, agent.id]
+    [filter, toggleAgentFolder, setAgentFoldersExpanded, agentFolders, agent.id]
+  );
+  // Collapse all / Expand all of the agent's "…" menu (#7986).
+  const setAllFoldersExpanded = useCallback(
+    (expanded: boolean) =>
+      setAgentFoldersExpanded(
+        agent.id,
+        agentFolders.map((f) => f.id),
+        expanded
+      ),
+    [setAgentFoldersExpanded, agent.id, agentFolders]
+  );
+
+  // The one folder rename (#5233, #7907): the menu's Rename and F2. Refused,
+  // saying why, while the agent reconnects (#7346).
+  const folderRenameBase = useFolderRename({
+    folders: agentFolders,
+    updateFolder: (folder: AgentFolderInfo) =>
+      void updateAgentFolder(agent.id, { id: folder.id, name: folder.name }),
+    getNodeIndex,
+    focusRow,
+  });
+  const folderRename = useMemo<FolderRenameActions<AgentFolderInfo>>(
+    () => ({
+      ...folderRenameBase,
+      start: (folderId: string) => {
+        if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
+        folderRenameBase.start(folderId);
+      },
+    }),
+    [folderRenameBase, changesBlocked]
+  );
+
+  // The folder moves (#6839, #7907): Move to folder ▸ and the drag. The agent
+  // keeps its folders in name order (#7496), so there is no Move up / down.
+  const folderMoves = useMemo<FolderMoveActions>(
+    () => ({
+      targetsFor: (folderId) => folderMoveTargetsFor(agentFolders, folderId),
+      canMoveBy: () => false,
+      moveBy: () => {},
+      moveTo: (folderId, parentId) => {
+        if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
+        void moveAgentFolder(agent.id, folderId, parentId);
+      },
+      subtreeIds: (folderId) => folderSubtreeIds(agentFolders, folderId),
+      dropRefusal: (folderId, overId) =>
+        folderDropRefusal(agentFolders, folderId, { id: overId, type: "folder" }),
+      nameOrdered: true,
+    }),
+    [agentFolders, moveAgentFolder, agent.id, changesBlocked]
   );
 
   // Keyboard / menu alternative to dragging a saved connection onto another
@@ -176,6 +266,26 @@ export function useAgentTree({
     ]
   );
 
+  // A folder of this agent dropped on another of its folders nests there, on
+  // the agent's own space it goes to the top level (#7986), as in every
+  // foldered list. Saved connections dropped on a folder: see ConnectionList.
+  const dropFolder = useStableCallback((event: DragEndEvent) => {
+    const { active, over } = event;
+    const data = active.data.current;
+    if (!over || data?.type !== AGENT_FOLDER_DRAG_TYPE || data.agentId !== agent.id) return;
+    const overData = over.data.current;
+    if (overData?.agentId !== agent.id) return;
+    const folderId = String(data.folderId);
+    const target =
+      overData.type === AGENT_ROOT_DROP_TYPE
+        ? { id: "root" }
+        : overData.type === AGENT_FOLDER_DROP_TYPE
+          ? { id: String(overData.folderId), type: "folder" }
+          : null;
+    const placement = target ? resolveFolderDrop(agentFolders, folderId, target) : null;
+    if (placement) folderMoves.moveTo(folderId, placement.parentId);
+  });
+
   useDndMonitor({
     onDragEnd(event) {
       if (
@@ -184,6 +294,7 @@ export function useAgentTree({
       ) {
         clearDefSelection();
       }
+      dropFolder(event);
     },
   });
 
@@ -220,13 +331,13 @@ export function useAgentTree({
         onActivate: activateNode,
         onNavigateUp: () => {},
         onRename: () => {},
-        onSelectAll: () => {},
+        onSelectAll: selectAllDefs,
         onClearSelection: clearDefSelection,
         getAnchorIndex: () => -1,
         onSelectRange: () => {},
         onSelectSingle: () => {},
       }),
-    [makeKeyDownHandler, activateNode, clearDefSelection]
+    [makeKeyDownHandler, activateNode, clearDefSelection, selectAllDefs]
   );
 
   // Per-row keydown: tree-specific keys (expand/collapse, move to parent/child,
@@ -237,28 +348,37 @@ export function useAgentTree({
       const index = getNodeIndex(nodeId);
       const node = visibleNodes[index];
       if (!node) return;
+      // Keyboard multi-select (#6838, APG tree), as in the connection tree:
+      // Shift+Up/Down extends the selection to the next row, Ctrl/Cmd+Space
+      // toggles the focused saved connection.
+      const extendDelta = extendSelectionDelta(event);
+      if (extendDelta !== null) {
+        event.preventDefault();
+        const nextIndex = index + extendDelta;
+        const next = visibleNodes[nextIndex];
+        if (!next) return;
+        focusRow(nextIndex);
+        if (next.kind === "definition") {
+          extendDefSelection(next.id, node.kind === "definition" ? node.id : null);
+        }
+        return;
+      }
+      if (isToggleSelectKey(event)) {
+        event.preventDefault();
+        if (node.kind === "definition") toggleDefSelected(node.id);
+        return;
+      }
+      // The folder keys every foldered tree shares (#7907).
+      if (
+        handleFolderTreeKey(event, {
+          nodes: visibleNodes,
+          index,
+          toggleFolder: handleToggleFolder,
+          focusRow,
+        })
+      )
+        return;
       switch (event.key) {
-        case "ArrowRight": {
-          if (node.kind !== "folder") return;
-          event.preventDefault();
-          if (!node.isExpanded && node.hasChildren) {
-            handleToggleFolder(node.id);
-          } else if (node.isExpanded) {
-            const child = visibleNodes[index + 1];
-            if (child && child.depth > node.depth) focusRow(index + 1);
-          }
-          return;
-        }
-        case "ArrowLeft": {
-          event.preventDefault();
-          if (node.kind === "folder" && node.isExpanded) {
-            handleToggleFolder(node.id);
-          } else if (node.parentId) {
-            const parentIndex = getNodeIndex(node.parentId);
-            if (parentIndex >= 0) focusRow(parentIndex);
-          }
-          return;
-        }
         case " ": {
           event.preventDefault();
           activateNode(node);
@@ -268,7 +388,16 @@ export function useAgentTree({
           rovingKeyDown(event);
       }
     },
-    [visibleNodes, getNodeIndex, focusRow, activateNode, rovingKeyDown, handleToggleFolder]
+    [
+      visibleNodes,
+      getNodeIndex,
+      focusRow,
+      activateNode,
+      rovingKeyDown,
+      handleToggleFolder,
+      extendDefSelection,
+      toggleDefSelected,
+    ]
   );
 
   // Sync the roving active index when a row gains DOM focus (Tab, click).
@@ -318,6 +447,11 @@ export function useAgentTree({
   return {
     filter,
     treeBuckets,
+    folderCounts,
+    folderRename,
+    folderMoves,
+    setAllFoldersExpanded,
+    clearDefSelection,
     visibleRootFolders,
     visibleRootDefinitions,
     hasFilterMatches,

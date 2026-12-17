@@ -192,6 +192,7 @@ export function AgentNode({
     agentDefinitions,
     handleAttachSession,
     definitionActions,
+    changesBlocked: isReconnecting,
   });
 
   // Ctrl/Cmd+Shift+ArrowUp/Down on the focused agent header reorders the agent
@@ -270,6 +271,7 @@ export function AgentNode({
           canReplaceUnverified: agent.unverifiedInstall === true,
           canMoveUp,
           canMoveDown,
+          hasFolders: agentFolders.length > 0,
         }}
         actions={{
           toggleRemoteAgent,
@@ -289,6 +291,7 @@ export function AgentNode({
           onMoveBy,
           openConnectionEditorTab,
           setConfirmingDelete,
+          setAllFoldersExpanded: tree.setAllFoldersExpanded,
         }}
       />
 

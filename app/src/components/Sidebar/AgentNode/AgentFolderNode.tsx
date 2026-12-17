@@ -1,9 +1,6 @@
-import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { useDroppable } from "@dnd-kit/core";
-import { Plus, FolderPlus } from "lucide-react";
+import { memo, useState, useMemo } from "react";
 import type { NetworkTool } from "@/types/terminal";
 import { type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
-import { DeleteMenuItem, MenuItem, RenameMenuItem } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 import { AgentReconnectingMenuNote, useAgentChangesBlocked } from "../AgentReconnectingMenuNote";
@@ -15,17 +12,23 @@ import {
   treeRowKeyShortcuts,
 } from "@/utils/treeRowKeys";
 import { useAgentItemDelete } from "./useAgentItemDelete";
-import { InlineFolderInput, type InlineFolderCancelReason } from "../InlineFolderInput";
+import { InlineFolderInput } from "../InlineFolderInput";
 import { useOpenAfterMenuClose } from "../useOpenAfterMenuClose";
-import { folderRenameError } from "@/utils/folderRename";
 import { TreeFolderRow, treeItemRowClassName, treeRowPaddingLeft } from "../TreeRow";
 import { TreeRowMenu } from "../TreeRowMenu";
 import { EmptyFolderHint } from "../EmptyFolderHint";
+import { FolderRowMenuItems } from "../FolderRowMenuItems";
+import type { FolderMoveActions } from "../FolderMoveMenuItems";
+import { folderDeleteDetails } from "../folderDeleteMessage";
 import { findMatchRange } from "@/utils/connectionSearch";
-import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
+import { useFolderRowDnd } from "@/hooks/useFolderRowDnd";
+import type { FolderRenameActions } from "@/hooks/useFolderRename";
 import { useTreeDragSource } from "../treeDragSource";
 import {
+  AGENT_FOLDER_DRAG_TYPE,
+  AGENT_FOLDER_DROP_TYPE,
+  agentFolderDndId,
   NO_AGENT_DEFINITIONS,
   NO_AGENT_FOLDERS,
   type AgentTreeBuckets,
@@ -37,6 +40,12 @@ export interface AgentFolderNodeProps extends AgentTreeNavProps {
   agentId: string;
   folder: AgentFolderInfo;
   buckets: AgentTreeBuckets;
+  /** Saved connections in each folder, subfolders included: a closed folder shows it. */
+  folderCounts: ReadonlyMap<string, number>;
+  /** The one folder rename (#7907): the menu's Rename and F2. */
+  folderRename: FolderRenameActions<AgentFolderInfo>;
+  /** The one folder moves (#7907): Move to folder ▸ and the drag. */
+  folderMoves: FolderMoveActions;
   /** The names shown at this folder's level, for its label's cut (#6461). */
   siblingNames?: readonly string[];
   depth: number;
@@ -56,13 +65,18 @@ export interface AgentFolderNodeProps extends AgentTreeNavProps {
 }
 
 /**
- * An agent folder and its subtree. Memoised (#6623) with its children looked
+ * An agent folder and its subtree, on the one folder tree (#7907, #7986): the
+ * shared folder row, its drag wiring, menu, inline rename and empty hint, as
+ * in Connections and Automations. Memoised (#6623) with its children looked
  * up in the agent's buckets, so a change elsewhere in the tree skips it.
  */
 export const AgentFolderNode = memo(function AgentFolderNode({
   agentId,
   folder,
   buckets,
+  folderCounts,
+  folderRename,
+  folderMoves,
   siblingNames,
   depth,
   selectedDefIds,
@@ -88,20 +102,12 @@ export const AgentFolderNode = memo(function AgentFolderNode({
   onToggleFolder,
 }: AgentFolderNodeProps) {
   const createAgentFolder = useAppStore((s) => s.createAgentFolder);
-  const updateAgentFolder = useAppStore((s) => s.updateAgentFolder);
-  // Inline rename (#5233): started by the menu's Rename item or F2 on the row.
-  const [renaming, setRenaming] = useState(false);
-  // Mirrors `renaming` synchronously, so a blur racing a commit is ignored.
-  const renamingRef = useRef(false);
-  // Whether the row takes focus back once the rename input is gone.
-  const refocusRowRef = useRef(false);
-  const rowElRef = useRef<HTMLButtonElement | null>(null);
   // The one delete flow (#7909): confirm, then Undo. A keyboard-started
   // delete moves focus to a neighbor once the row is gone (#5181).
   const deletion = useAgentItemDelete(agentId, "folder");
 
   const [creatingSubfolder, setCreatingSubfolder] = useState(false);
-  // The New Subfolder input opens only once the menu has closed: opened
+  // The New subfolder input opens only once the menu has closed: opened
   // earlier, the menu's focus return blurs (and so cancels) it (#5322).
   const subfolderMenu = useOpenAfterMenuClose(() => setCreatingSubfolder(true));
 
@@ -116,11 +122,17 @@ export const AgentFolderNode = memo(function AgentFolderNode({
 
   const childFolders = buckets.foldersByParent.get(folder.id) ?? NO_AGENT_FOLDERS;
   const childDefinitions = buckets.definitionsByFolder.get(folder.id) ?? NO_AGENT_DEFINITIONS;
+  // The agent moves a deleted folder's connections and subfolders to its top
+  // level, so the shared details say "the top level".
   const requestDelete = () =>
     deletion.request({
       id: folder.id,
       name: folder.name,
-      connectionCount: childDefinitions.length,
+      details: folderDeleteDetails(
+        [{ ...folder, parentId: null }, ...childFolders],
+        childDefinitions,
+        folder.id
+      ),
     });
   const visibleChildFolders = useMemo(
     () => (filter ? childFolders.filter((f) => filter.visibleFolderIds.has(f.id)) : childFolders),
@@ -139,114 +151,79 @@ export const AgentFolderNode = memo(function AgentFolderNode({
     visibleChildDefinitions.map((d) => d.name)
   );
 
-  const { setNodeRef: setDropRef, isOver } = useDroppable({
-    id: `agent-folder:${agentId}:${folder.id}`,
-    data: { type: "agent-folder", agentId, folderId: folder.id },
-  });
   const rowIndex = getNodeIndex(folder.id);
   const rowRef = getRowRef(rowIndex);
-  // Merge the droppable ref with the roving-nav row ref so the folder button is
-  // both a drop target and a focusable roving-tabindex row.
-  const setRowNode = useCallback(
-    (el: HTMLButtonElement | null) => {
-      setDropRef(el);
-      rowRef(el);
-      rowElRef.current = el;
+  // The one folder row drag wiring (#7907): drop target, drag handle and
+  // roving row. Folder ids are only unique per agent, so the ids are scoped.
+  const subtreeIds = folderMoves.subtreeIds;
+  const { setRowNode, isOver, isDragging, dragAttributes, dragListeners } = useFolderRowDnd({
+    folderId: folder.id,
+    dndId: agentFolderDndId(agentId, folder.id),
+    dropType: AGENT_FOLDER_DROP_TYPE,
+    dragType: AGENT_FOLDER_DRAG_TYPE,
+    dropData: { agentId, folderId: folder.id },
+    dragData: {
+      agentId,
+      folderId: folder.id,
+      folder,
+      blockedFolderIds: () => subtreeIds(folder.id),
     },
-    [setDropRef, rowRef]
-  );
+    rowRef,
+  });
   // Plain drag values, not dnd-kit's per-pointer-move context (#6585).
   const drag = useTreeDragSource();
+  const sameAgent = drag.agentId === agentId;
+  // A refused folder target says why (#6895): itself, a subfolder, or a
+  // same-named sibling.
+  const folderDragRefused =
+    isOver &&
+    sameAgent &&
+    drag.type === AGENT_FOLDER_DRAG_TYPE &&
+    (!!drag.blockedFolderIds?.has(folder.id) ||
+      (!!drag.folderId && folderMoves.dropRefusal(drag.folderId, folder.id) !== null));
+  const takesDrop =
+    isOver &&
+    sameAgent &&
+    (drag.type === "agent-connection" || drag.type === AGENT_FOLDER_DRAG_TYPE) &&
+    !folderDragRefused;
 
   // The agent is reconnecting (#7346): it refuses changes to its folders and
   // saved connections, so the folder's change actions are disabled and say why.
   const changesBlocked = useAgentChangesBlocked();
-  const startRename = useCallback(() => {
-    if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
-    renamingRef.current = true;
-    setRenaming(true);
-  }, [changesBlocked]);
-  const endRename = useCallback((refocusRow: boolean) => {
-    if (!renamingRef.current) return false;
-    renamingRef.current = false;
-    refocusRowRef.current = refocusRow;
-    setRenaming(false);
-    return true;
-  }, []);
-  const validateRename = useCallback(
-    (name: string) =>
-      folderRenameError(
-        name,
-        (buckets.foldersByParent.get(folder.parentId ?? null) ?? NO_AGENT_FOLDERS)
-          .filter((f) => f.id !== folder.id)
-          .map((f) => f.name)
-      ),
-    [buckets, folder.parentId, folder.id]
-  );
-  const commitRename = useCallback(
-    (name: string) => {
-      if (!endRename(true)) return;
-      if (name !== folder.name) void updateAgentFolder(agentId, { id: folder.id, name });
-    },
-    [endRename, updateAgentFolder, agentId, folder.id, folder.name]
-  );
-  // Put focus back on the row once it is rendered again (agent folder ids are
-  // stable, so the same row comes back).
-  useEffect(() => {
-    if (renaming || !refocusRowRef.current) return;
-    refocusRowRef.current = false;
-    rowElRef.current?.focus();
-  }, [renaming]);
-
-  const isAgentConnectionOver =
-    isOver && drag.type === "agent-connection" && drag.agentId === agentId;
 
   return (
     <div>
-      {renaming ? (
+      {folderRename.renamingId === folder.id ? (
         <InlineFolderInput
           depth={depth}
           initialName={folder.name}
           ariaLabel={`Rename folder ${folder.name}`}
-          validate={validateRename}
-          onConfirm={commitRename}
-          onCancel={(reason: InlineFolderCancelReason) => endRename(reason !== "blur")}
+          validate={(name) => folderRename.validate(folder, name)}
+          onConfirm={(name) => folderRename.commit(folder, name)}
+          onCancel={(reason) => folderRename.cancel(folder, reason)}
         />
       ) : (
         <TreeRowMenu
           items={
             <>
               <AgentReconnectingMenuNote blocked={changesBlocked} />
-              <MenuItem
+              <FolderRowMenuItems
+                folder={folder}
+                testIdPrefix="context-agent-folder"
                 disabled={changesBlocked}
-                onSelect={() => onNewConnection(folder.id)}
-                data-testid="context-agent-folder-new-connection"
-              >
-                <Plus size={ICON_SIZE.sm} />
-                New connection
-              </MenuItem>
-              <MenuItem
-                disabled={changesBlocked}
-                data-testid="context-agent-folder-new-subfolder"
-                onSelect={() => {
+                newItem={{
+                  label: "New connection",
+                  onSelect: () => onNewConnection(folder.id),
+                  testId: "context-agent-folder-new-connection",
+                }}
+                onNewSubfolder={() => {
                   subfolderMenu.request();
                   // The input renders inside the children, so open the folder.
                   if (!expanded) onToggleFolder(folder.id);
                 }}
-              >
-                <FolderPlus size={ICON_SIZE.sm} />
-                New subfolder
-              </MenuItem>
-              <RenameMenuItem
-                disabled={changesBlocked}
-                onSelect={startRename}
-                testId="context-agent-folder-rename"
-              />
-              <DeleteMenuItem
-                kind="folder"
-                disabled={changesBlocked}
-                onSelect={requestDelete}
-                testId="context-agent-folder-delete"
+                onRename={() => folderRename.start(folder.id)}
+                move={folderMoves}
+                onDelete={requestDelete}
               />
             </>
           }
@@ -266,13 +243,18 @@ export const AgentFolderNode = memo(function AgentFolderNode({
                 indentPx={treeRowPaddingLeft(depth)}
                 ariaLevel={depth}
                 tabIndex={rowIndex === activeIndex ? 0 : -1}
-                dropOver={isAgentConnectionOver}
-                onClick={() => onToggleFolder(folder.id)}
+                dropOver={takesDrop}
+                dropRefused={folderDragRefused}
+                dragging={isDragging}
+                dragAttributes={dragAttributes}
+                dragListeners={dragListeners}
+                count={expanded ? undefined : (folderCounts.get(folder.id) ?? 0)}
+                onClick={(e) => onToggleFolder(folder.id, e.altKey)}
                 onKeyDown={(e) => {
                   // Row-action keys (#5181): Shift+F10 menu, F2 rename (#5233),
                   // Delete confirm.
                   const handled = handleTreeRowActionKey(e, {
-                    onRename: startRename,
+                    onRename: () => folderRename.start(folder.id),
                     onDelete: (row) => {
                       if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
                       deletion.focusAfter.current = captureNeighborFocus(
@@ -300,6 +282,7 @@ export const AgentFolderNode = memo(function AgentFolderNode({
           {creatingSubfolder && (
             <InlineFolderInput
               depth={depth + 1}
+              validate={(name) => folderRename.validateNew(folder.id, name)}
               onConfirm={(name) => {
                 createAgentFolder(agentId, name, folder.id);
                 setCreatingSubfolder(false);
@@ -313,6 +296,9 @@ export const AgentFolderNode = memo(function AgentFolderNode({
               agentId={agentId}
               folder={f}
               buckets={buckets}
+              folderCounts={folderCounts}
+              folderRename={folderRename}
+              folderMoves={folderMoves}
               siblingNames={childNames}
               depth={depth + 1}
               selectedDefIds={selectedDefIds}
