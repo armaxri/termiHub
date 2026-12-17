@@ -5,7 +5,8 @@
 .sidebar-list-item {
   display: flex;
   flex-direction: column;
-  padding: var(--spacing-xs-sm) var(--spacing-md);
+  /* Height and vertical padding: the list row density (ui/row.css, #7916). */
+  padding-inline: var(--row-padding-inline-list);
   cursor: pointer;
   user-select: none;
 }
@@ -20,8 +21,9 @@
   align-items: center;
   gap: var(--spacing-xs-sm);
   min-width: 0;
-  /* The row keeps the height its in-flow buttons used to give it. */
-  min-height: var(--control-height-md);
+  /* The first line is the list density's line (#7916), the height its in-flow
+     buttons used to give it. */
+  min-height: var(--row-height-list);
   /* The hover overlay's width, measured by SidebarListItem.tsx into an inline
      style on the header (#6853); 0 until measured. */
   --sidebar-list-item-overlay-width: 0px;
@@ -132,7 +134,7 @@
   .sidebar-list-item__name {
   flex-basis: 0;
   flex-grow: 1;
-  line-height: var(--control-height-md);
+  line-height: var(--row-height-list);
 }
 
 .sidebar-list-item--stacked-actions:is(:hover, :focus-within, .ui-row--selected)

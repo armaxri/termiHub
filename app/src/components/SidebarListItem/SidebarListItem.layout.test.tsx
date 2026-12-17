@@ -256,7 +256,7 @@ describe("SidebarListItem — actions move to a second line on narrow rows (#497
     );
     // The name stays on the first line at its resting height.
     expect(name).toMatch(/flex-basis:\s*0/);
-    expect(name).toMatch(/line-height:\s*var\(--control-height-md\)/);
+    expect(name).toMatch(/line-height:\s*var\(--row-height-list\)/);
     const actions = rule(sel("actions"));
     expect(actions).toMatch(/position:\s*static/);
     expect(actions).toMatch(/flex:\s*1 0 100%/);
