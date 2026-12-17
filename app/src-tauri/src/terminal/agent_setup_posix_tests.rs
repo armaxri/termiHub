@@ -25,6 +25,27 @@ fn the_legacy_service_removal_fits_inside_single_quotes() {
 }
 
 #[test]
+fn the_legacy_service_probe_fits_inside_single_quotes() {
+    let command = legacy_service_probe_command();
+    assert!(command.starts_with("sh -c '") && command.ends_with("fi\n'"));
+    assert_eq!(command.matches('\'').count(), 2, "{command}");
+}
+
+#[test]
+fn the_legacy_service_probe_output_is_read_strictly() {
+    assert_eq!(
+        parse_legacy_service_probe("legacy-service-present\n"),
+        Some(true)
+    );
+    assert_eq!(
+        parse_legacy_service_probe("motd\nlegacy-service-absent"),
+        Some(false)
+    );
+    assert_eq!(parse_legacy_service_probe(""), None);
+    assert_eq!(parse_legacy_service_probe("sh: not found"), None);
+}
+
+#[test]
 fn the_installed_agent_is_only_ever_replaced_by_a_rename() {
     for line in SETUP_SCRIPT_TEMPLATE.lines().map(str::trim) {
         if line.starts_with('#') {
@@ -1031,6 +1052,41 @@ mod executed {
             OTHER_UNIT
         );
         assert!(systemctl_log(&host).is_empty(), "{out}");
+    }
+
+    /// Run the read-only probe of a finished setup (#7858), with no sudo at all.
+    fn run_probe(host: &Host) -> Option<bool> {
+        let command =
+            legacy_service_probe_command().replace(LEGACY_UNIT_DIR_LINE, &host.unit_dir_line());
+        let out = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&command)
+            .env_clear()
+            .env("PATH", host.path("bin"))
+            .env("HOME", host.path("home"))
+            .env("LC_ALL", "C")
+            .current_dir(host.path("home"))
+            .output()
+            .unwrap();
+        parse_legacy_service_probe(&String::from_utf8_lossy(&out.stdout))
+    }
+
+    #[test]
+    fn the_probe_finds_only_the_root_unit_and_changes_nothing() {
+        let host = Host::new("/bin/sh");
+        let unit = legacy_unit_text(&host.target());
+        fake_systemd(&host, Some(&unit));
+        assert_eq!(run_probe(&host), Some(true));
+        assert_eq!(std::fs::read_to_string(unit_path(&host)).unwrap(), unit);
+        assert!(systemctl_log(&host).is_empty());
+
+        let host = Host::new("/bin/sh");
+        fake_systemd(&host, None);
+        assert_eq!(run_probe(&host), Some(false));
+
+        let host = Host::new("/bin/sh");
+        fake_systemd(&host, Some(OTHER_UNIT));
+        assert_eq!(run_probe(&host), Some(false));
     }
 
     #[test]

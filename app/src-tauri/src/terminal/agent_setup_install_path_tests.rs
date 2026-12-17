@@ -241,3 +241,46 @@ fn saving_the_agent_from_the_editor_keeps_the_mark() {
     manager.save_agent(agent).unwrap();
     assert!(stored_unverified(&app));
 }
+
+// ── Leftover root service strip (#7858) ─────────────────────────────────
+
+fn stored_legacy_service(app: &App<MockRuntime>) -> Option<String> {
+    app.state::<ConnectionManager>()
+        .load_unified_view()
+        .unwrap()
+        .agents
+        .into_iter()
+        .find(|a| a.id == "a1")
+        .and_then(|a| a.legacy_service_command)
+}
+
+#[test]
+fn a_leftover_root_service_is_stored_and_reaches_the_region_until_it_is_gone() {
+    let (_dir, app, agents) = app_with_agent();
+    let record = crate::commands::connection::record_agent_legacy_service;
+    record(app.handle(), "a1", Some("rm it".to_string()));
+    assert_eq!(stored_legacy_service(&app).as_deref(), Some("rm it"));
+    let region = agents.get("a1").expect("in the region");
+    assert_eq!(region.legacy_service_command.as_deref(), Some("rm it"));
+
+    record(app.handle(), "a1", None);
+    assert_eq!(stored_legacy_service(&app), None);
+    assert_eq!(agents.get("a1").unwrap().legacy_service_command, None);
+}
+
+#[test]
+fn saving_the_agent_from_the_editor_keeps_the_leftover_service() {
+    let (_dir, app, _agents) = app_with_agent();
+    crate::commands::connection::record_agent_legacy_service(
+        app.handle(),
+        "a1",
+        Some("rm it".to_string()),
+    );
+    let manager = app.state::<ConnectionManager>();
+    let mut agent = manager.load_unified_view().unwrap().agents.remove(0);
+    // The frontend never owns it: a save that drops it keeps it.
+    agent.legacy_service_command = None;
+    agent.name = "Renamed".to_string();
+    manager.save_agent(agent).unwrap();
+    assert_eq!(stored_legacy_service(&app).as_deref(), Some("rm it"));
+}

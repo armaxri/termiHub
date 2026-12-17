@@ -33,7 +33,8 @@ use crate::terminal::agent_setup_windows::{
 use crate::terminal::backend::RemoteAgentConfig;
 use crate::utils::errors::TerminalError;
 use crate::utils::remote_exec::{
-    detect_remote_info, remove_via_sftp, upload_bytes_via_sftp, upload_bytes_via_sftp_with_progress,
+    detect_remote_info, remove_via_sftp, run_remote_command, upload_bytes_via_sftp,
+    upload_bytes_via_sftp_with_progress,
 };
 use crate::utils::ssh_auth::connect_and_authenticate;
 use termihub_core::backends::ssh::handler::SshSession;
@@ -702,8 +703,34 @@ fn run_setup_background(
         session_is_open(session_manager, session_id, rt_handle)
     });
     let (step, message) = finish_posix_setup(app_handle, agent_id, remote_path, binary.trust, end);
+    if step == "done" {
+        record_legacy_service_after_setup(app_handle, agent_id, &sftp_session);
+    }
     info!("Agent setup: POSIX shell end {end:?}: {step}");
     emit_progress(app_handle, agent_id, step, &message);
+}
+
+/// After a POSIX setup installed the agent, check whether its removal of the
+/// root service an earlier setup installed worked (#7858), and record what it
+/// found for the agent row, which keeps a warning strip while the service is
+/// there. A check that cannot run keeps what the row shows.
+fn record_legacy_service_after_setup<R: Runtime>(
+    app_handle: &AppHandle<R>,
+    agent_id: &str,
+    session: &SshSession,
+) {
+    let probe = crate::terminal::agent_setup_posix::legacy_service_probe_command();
+    let found = run_remote_command(session, &probe)
+        .map(|out| crate::terminal::agent_setup_posix::parse_legacy_service_probe(&out));
+    match found {
+        Ok(Some(present)) => crate::commands::connection::record_agent_legacy_service(
+            app_handle,
+            agent_id,
+            present.then(|| crate::terminal::agent_deploy::LEGACY_SERVICE_ROOT_COMMAND.to_string()),
+        ),
+        Ok(None) => warn!("Agent setup: the legacy service check printed no answer"),
+        Err(e) => warn!("Agent setup: could not check for the legacy service: {e}"),
+    }
 }
 
 /// The step a POSIX setup reports once its script was started in the tab: not

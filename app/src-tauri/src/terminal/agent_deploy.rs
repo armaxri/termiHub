@@ -301,6 +301,29 @@ impl AgentDeployResult {
             _ => None,
         }
     }
+
+    /// What this deploy found of the root service an earlier setup left
+    /// (#7858), for the agent row: `Some(Some(command))` when it is still
+    /// there, `Some(None)` when the deploy's cleanup ran and left none, and
+    /// `None` for a result that never ran the cleanup (a blocked or a
+    /// coordinated update), which says nothing about it.
+    pub fn legacy_service_check(&self) -> Option<Option<&str>> {
+        match self {
+            AgentDeployResult::Deployed {
+                legacy_service_command,
+                ..
+            }
+            | AgentDeployResult::RolledBack {
+                legacy_service_command,
+                ..
+            }
+            | AgentDeployResult::VersionMismatch {
+                legacy_service_command,
+                ..
+            } => Some(legacy_service_command.as_deref()),
+            _ => None,
+        }
+    }
 }
 
 /// A binary staged for a coordinated update (#1616) — uploaded to the remote
@@ -1044,7 +1067,7 @@ pub(crate) fn legacy_service_left_behind(output: &str) -> Option<String> {
 
 /// The root command that removes the legacy `termihub-agent` unit, as the
 /// cleanup script prints it.
-const LEGACY_SERVICE_ROOT_COMMAND: &str = "systemctl disable --now termihub-agent; \
+pub(crate) const LEGACY_SERVICE_ROOT_COMMAND: &str = "systemctl disable --now termihub-agent; \
      rm /etc/systemd/system/termihub-agent.service; systemctl daemon-reload";
 
 /// The note added to "Install command failed" when the restore of the backup
@@ -1650,6 +1673,31 @@ mod tests {
         assert!(!json.contains("installedPath"));
         let parsed: AgentDeployResult = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed, result);
+    }
+
+    #[test]
+    fn legacy_service_check_only_for_a_deploy_that_ran_the_cleanup() {
+        let deployed = |command: Option<&str>| AgentDeployResult::Deployed {
+            success: true,
+            installed_version: None,
+            installed_path: None,
+            legacy_service_command: command.map(str::to_string),
+        };
+        assert_eq!(
+            deployed(Some("cmd")).legacy_service_check(),
+            Some(Some("cmd"))
+        );
+        assert_eq!(deployed(None).legacy_service_check(), Some(None));
+        let blocked = AgentDeployResult::OtherHostsConnected { hosts: Vec::new() };
+        assert_eq!(blocked.legacy_service_check(), None);
+        let coordinated = AgentDeployResult::Coordinated {
+            applied: true,
+            active_sessions: 0,
+            notified_clients: 0,
+            all_acked: true,
+            remaining_clients: Vec::new(),
+        };
+        assert_eq!(coordinated.legacy_service_check(), None);
     }
 
     #[test]

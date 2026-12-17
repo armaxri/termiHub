@@ -351,6 +351,15 @@ pub struct SavedRemoteAgent {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub unverified_install: bool,
+    /// The root `termihub-agent` service an earlier setup's "Install as
+    /// service" option wrote is still on the host (#7858): the root command
+    /// that removes it. Set when an update could not remove it, cleared once
+    /// a setup or update finds it gone. The agent row keeps a warning strip
+    /// while it is set. Owned by the backend like
+    /// [`Self::unverified_install`]. Absent when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub legacy_service_command: Option<String>,
     /// Unknown fields of this agent entry in `connections.json`, kept verbatim
     /// so a same-version load → save does not erase them (#3947).
     ///
@@ -1013,6 +1022,7 @@ mod tests {
     fn saved_remote_agent_serde_round_trip() {
         let agent = SavedRemoteAgent {
             unverified_install: false,
+            legacy_service_command: None,
             favorite_connections: Vec::new(),
             favorite_connection_details: Default::default(),
             description: None,

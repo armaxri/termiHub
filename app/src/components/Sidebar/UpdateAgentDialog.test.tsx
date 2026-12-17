@@ -8,7 +8,6 @@ import * as api from "@/services/api";
 import { toast } from "@/components/ui/Toast";
 import { recordToastCalls } from "@/test/inlineStatusProbe";
 import { useAppStore } from "@/store/appStore";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
@@ -469,9 +468,9 @@ describe("UpdateAgentDialog", () => {
       ]);
       const opts = vi.mocked(toast.info).mock.calls[0][1];
       expect(opts?.description).toBe(
-        "It runs the agent as root. Set up agent removes it and asks for your sudo password."
+        "It runs the agent as root. The agent's row keeps this warning until the service is gone."
       );
-      expect(opts?.details).toEqual([`Or remove it as root: ${LEGACY_COMMAND}`]);
+      expect(opts?.details).toBeUndefined();
       expect(opts?.duration).toBe(Infinity);
       expect(opts?.testId).toBe("update-agent-legacy-service-agent-1");
       // The update itself still succeeded.
@@ -506,27 +505,10 @@ describe("UpdateAgentDialog", () => {
       expect(opts.action).toBeUndefined();
     });
 
-    it("copies the manual root command from the legacy service note (#7821)", async () => {
-      const opts = await legacyNoteOptions();
-      expect(opts.cancel?.label).toBe("Copy command");
-      expect(opts.cancel?.testId).toBe("update-agent-legacy-service-agent-1-copy");
-      await act(async () => {
-        opts.cancel?.onClick();
-      });
-      expect(vi.mocked(writeText)).toHaveBeenCalledWith(LEGACY_COMMAND);
-      expect(toast.success).toHaveBeenCalledWith("Root command copied to clipboard");
-    });
-
-    it("says when the root command could not be copied (#7821)", async () => {
-      const opts = await legacyNoteOptions();
-      vi.mocked(writeText).mockRejectedValueOnce(new Error("clipboard unavailable"));
-      await act(async () => {
-        opts.cancel?.onClick();
-      });
-      expect(toast.error).toHaveBeenCalledWith(
-        expect.stringMatching(/^Couldn't copy the root command — .*clipboard unavailable/)
-      );
-      expect(toast.success).not.toHaveBeenCalledWith("Root command copied to clipboard");
+    it("leaves Copy command to the agent row, not the toast's closing slot (#7858)", async () => {
+      // The cancel slot closes the toast: copying must not close the only warning.
+      const opts = await legacyNoteOptions({ onSetupAgent: vi.fn() });
+      expect(opts.cancel).toBeUndefined();
     });
 
     it("says nothing about a legacy service the update removed (#7774)", async () => {

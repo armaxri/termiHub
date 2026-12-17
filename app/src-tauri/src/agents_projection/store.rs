@@ -89,6 +89,10 @@ pub struct AgentEntry {
     /// shows an "Unverified agent" badge. Absent when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unverified_install: bool,
+    /// The root command that removes a leftover root `termihub-agent` service
+    /// on the host (#7858): the row shows a warning strip. Absent when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legacy_service_command: Option<String>,
     /// The agent's `RemoteAgentConfig` (opaque here).
     pub config: Value,
     /// The agent's `AgentSettings` (opaque here).
@@ -117,6 +121,7 @@ impl AgentEntry {
             favorite_connections: Vec::new(),
             favorite_connection_details: Default::default(),
             unverified_install: false,
+            legacy_service_command: None,
             config,
             agent_settings,
             is_expanded: false,
@@ -150,6 +155,8 @@ pub struct SavedAgentSeed {
     pub favorite_connection_details: BTreeMap<String, FavoriteConnectionDetails>,
     /// The installed agent is not verified by a termiHub key (#7776).
     pub unverified_install: bool,
+    /// The leftover root service's removal command (#7858); `None` when none.
+    pub legacy_service_command: Option<String>,
     /// The agent's `RemoteAgentConfig`, serialised opaquely (matches the shape
     /// the frontend stores, so the render cut was a parity swap).
     pub config: Value,
@@ -468,6 +475,7 @@ impl AgentsStore {
                     entry.favorite_connections = seed.favorite_connections;
                     entry.favorite_connection_details = seed.favorite_connection_details;
                     entry.unverified_install = seed.unverified_install;
+                    entry.legacy_service_command = seed.legacy_service_command;
                     entry.config = seed.config;
                     entry.agent_settings = seed.agent_settings;
                     next.push(entry);
@@ -480,6 +488,7 @@ impl AgentsStore {
                     entry.favorite_connections = seed.favorite_connections;
                     entry.favorite_connection_details = seed.favorite_connection_details;
                     entry.unverified_install = seed.unverified_install;
+                    entry.legacy_service_command = seed.legacy_service_command;
                     next.push(entry);
                 }
             }

@@ -211,9 +211,11 @@ their sessions reconnect on their own when the agent is back. A termiHub whose a
 by someone else says "… is being updated by another termiHub…".
 
 Earlier versions could install the agent as a root service. An update removes that service when
-the host allows `sudo` without a password. Otherwise termiHub says the service is still running
-as root. Its **Set up agent…** button opens agent setup, which removes the service and asks for
-your `sudo` password. **Copy command** copies the command that removes it, to run as root.
+the host allows `sudo` without a password. Otherwise a warning strip under the agent's row says
+the service is still running as root. **Set up agent…** opens agent setup, which removes the
+service and asks for your `sudo` password. **Copy command** copies the command that removes it,
+to run as root; **Or remove it as root** shows that command. The strip stays, also after a
+restart of termiHub, until a setup or a later update finds the service gone.
 
 When an update is ready while sessions run on the agent, a strip under the agent's row offers
 **Update when sessions close** (the update then waits for the last session to close; **Cancel**

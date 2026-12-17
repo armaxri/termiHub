@@ -159,6 +159,7 @@ impl Harness {
             .replace(Vec::new(), vec![connection(SENTINEL, None)]);
         self.agents.reflect_saved_agents(vec![SavedAgentSeed {
             unverified_install: false,
+            legacy_service_command: None,
             favorite_connections: Vec::new(),
             favorite_connection_details: Default::default(),
             description: None,
