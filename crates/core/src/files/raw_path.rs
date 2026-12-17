@@ -143,10 +143,13 @@ pub fn map_raw_bytes(path: &str, edit: impl FnOnce(&[u8]) -> Vec<u8>) -> Option<
 }
 
 /// `path` for a message: a raw address as its lossy decode, so an error
-/// names the file the way the listing shows it.
+/// names the file the way the listing shows it. Decoded from the bytes, not
+/// through the local OS: a Windows desktop names a file on a Unix end too.
 pub fn display_path(path: &str) -> Cow<'_, str> {
-    match decode_raw_address(path) {
-        Some(Ok(p)) => Cow::Owned(p.to_string_lossy().into_owned()),
+    match raw_bytes(path) {
+        Some(bytes) if !bytes.is_empty() && !bytes.contains(&0) => {
+            Cow::Owned(String::from_utf8_lossy(&bytes).into_owned())
+        }
         _ => Cow::Borrowed(path),
     }
 }
@@ -194,6 +197,17 @@ mod tests {
         assert_eq!(fs_path("/a/b.txt").unwrap(), PathBuf::from("/a/b.txt"));
         assert_eq!(display_path("/a/b.txt"), "/a/b.txt");
         assert_eq!(raw_path_of(Path::new("/a/caf\u{E9}.txt")), None);
+    }
+
+    /// On every OS: a Windows desktop names a file on a Unix end the way the
+    /// listing shows it, not by its raw address.
+    #[test]
+    fn a_raw_address_displays_as_its_lossy_bytes_on_any_os() {
+        let address = raw_address(&encode_bytes(b"/in/caf\xE9.txt"));
+        assert_eq!(display_path(&address), "/in/caf\u{FFFD}.txt");
+        let nul = raw_address(&encode_bytes(b"/tmp/a\0b"));
+        assert_eq!(display_path(&nul), nul);
+        assert_eq!(display_path(&raw_address("")), raw_address(""));
     }
 
     #[cfg(unix)]

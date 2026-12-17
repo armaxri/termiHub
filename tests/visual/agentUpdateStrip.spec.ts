@@ -262,7 +262,10 @@ for (const viewport of WINDOWS) {
         await boot(page, theme, true, hostSessions);
         await expect(stopNow(page)).toHaveText("Stop sessions and update now…");
         // Under the session list: at 800x600 the pane scrolls to it; the primary stays above.
-        await stopNow(page).scrollIntoViewIfNeeded();
+        // Scrolled the least that shows it, as a user scrolling down or tabbing to it does.
+        // Playwright's scrollIntoViewIfNeeded centres it instead, which since the one
+        // sidebar header (#7904) left the shorter agents pane 2px short of the primary.
+        await stopNow(page).evaluate((el) => el.scrollIntoView({ block: "nearest" }));
         expect(await fullyInView(stopNow(page)), "the link scrolls into view").toBe(true);
         expect(await fullyInView(apply(page)), "the primary stays in view").toBe(true);
         await stopNow(page).click();

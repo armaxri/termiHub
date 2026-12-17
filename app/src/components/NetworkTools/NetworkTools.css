@@ -556,8 +556,9 @@
 /* Monitor rows run to the sidebar's trailing edge (#6503): the section's
    padding and the row's own used to inset a URL twice, cutting it with room
    to spare. The leading padding keeps the dot in line with the actions above,
-   and the hover band spans the sidebar like the other sidebars' rows. */
-.network-sidebar__section > .sidebar-list-item {
+   and the hover band spans the sidebar like the other sidebars' rows. The
+   rows sit in the monitors tree (#7908), the section's child. */
+.network-sidebar__monitors > .sidebar-list-item {
   margin-inline: calc(-1 * var(--spacing-md));
   padding-left: calc(2 * var(--spacing-md));
 }
