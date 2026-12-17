@@ -72,6 +72,35 @@ const BACKUP: VisualScenario = {
   },
 };
 
+/**
+ * Saved connections, one on the lab agent, that set their own font size,
+ * cursor and line ending (#7894). The fixture's Build Box sets a font size too.
+ */
+const CONNECTION_OVERRIDES: VisualScenario = {
+  extraConnections: [
+    {
+      id: "ovr-prod",
+      name: "Prod DB",
+      folderId: null,
+      config: { type: "local", config: { shell: "bash" } },
+      terminalOptions: { fontSize: 18, cursorStyle: "underline" },
+    },
+  ],
+  agentDefinitions: {
+    "agent-lab": [
+      {
+        id: "ovr-bench",
+        name: "Bench board",
+        sessionType: "shell",
+        config: { shell: "bash" },
+        persistent: false,
+        folderId: null,
+        terminalOptions: { fontSize: 20, lineEnding: "crlf" },
+      },
+    ],
+  },
+};
+
 /** A remembered key with its type and the date it was trusted (#6968). */
 const KEY = (fingerprint: string, keyType: string | null, addedAt: string | null) => ({
   fingerprint,
@@ -177,6 +206,10 @@ const STATES = {
   "general--other-shell":
     "Make a shell termiHub does not detect the default for New terminal (#7896).",
   "general--other-shell-missing": "Notice that the Other shell path cannot start, and why (#7896).",
+  "appearance--connection-overrides":
+    "Change the font size, and see which connections keep their own and open one (#7894).",
+  "terminal--connection-overrides":
+    "Change the cursor or line ending, and see that some connections keep their own (#7894).",
   "accessibility--page":
     "Stop the cursor blinking, or find where the text size and theme are set (#6559).",
   "editor--page": "Change how the built-in editor shows and saves files.",
@@ -509,6 +542,25 @@ for (const viewport of WINDOWS) {
           "The shell program /opt/local/bin/tcsh was not found. New terminal cannot open it."
         );
         await shot(page, "general--other-shell-missing");
+      });
+
+      test("connections that keep their own value (#7894)", async ({ page }) => {
+        await boot(page, theme, "appearance", CONNECTION_OVERRIDES);
+        await expect(page.locator(id("connection-override-fontSize"))).toContainText(
+          "3 connections use their own font size and keep it."
+        );
+        await page.locator(id("connection-override-toggle-fontSize")).click();
+        await expect(page.locator(`${id("connection-override-list-fontSize")} button`)).toHaveCount(
+          3
+        );
+        await page.locator(id("connection-override-fontSize")).scrollIntoViewIfNeeded();
+        await shot(page, "appearance--connection-overrides");
+        await open(page, "terminal");
+        await expect(page.locator(id("connection-override-lineEnding"))).toContainText(
+          "2 connections use their own line ending and keep it."
+        );
+        await page.locator(id("connection-override-cursorStyle")).scrollIntoViewIfNeeded();
+        await shot(page, "terminal--connection-overrides");
       });
 
       test("accessibility, editor and keyboard", async ({ page }) => {

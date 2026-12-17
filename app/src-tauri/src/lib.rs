@@ -1151,6 +1151,7 @@ pub fn run() -> anyhow::Result<()> {
             commands::backup::list_restored_off,
             commands::backup::dismiss_restored_off,
             commands::backup::get_restore_safety_notice,
+            commands::backup::get_kept_restore_safety_copy,
             commands::backup::dismiss_restore_safety_notice,
             commands::backup::undo_backup_restore,
             commands::backup::delete_restore_safety_copy,

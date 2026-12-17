@@ -3,6 +3,7 @@ import { History } from "lucide-react";
 import { Button, ConfirmDialog } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { RestoreSafetyNotice as Notice } from "@/types/backup";
+import { formatCalendarDate } from "@/utils/formatters";
 import "./RestoreSafetyNotice.css";
 
 export interface RestoreSafetyNoticeProps {
@@ -29,8 +30,18 @@ export function noticeText(notice: Notice): string {
   if (notice.kind === "undone") {
     return `The restore of ${record.source} was undone. Your previous ${parts} are back.`;
   }
-  return `Restored ${parts} from ${record.source}. A ${SAFETY_COPY} was saved, so you can undo this restore. Undo is only offered here.`;
+  return `Restored ${parts} from ${record.source}. A ${SAFETY_COPY} was saved, so you can undo this restore. ${undoLaterText(notice)}`;
 }
+
+/** Where the kept safety copy can still undo the restore, and until when (#7895). */
+export function undoLaterText(notice: Notice): string {
+  const until = formatCalendarDate(notice.expiresAt);
+  const place = `You can also undo it later under ${BACKUP_SETTINGS_PATH}`;
+  return until ? `${place} until ${until}.` : `${place}.`;
+}
+
+/** The settings page that keeps offering the undo (#7895). */
+export const BACKUP_SETTINGS_PATH = "Settings ▸ Backup & restore";
 
 /** The one name for the file a restore saves first (#6887). */
 export const SAFETY_COPY = "safety copy of your previous setup";

@@ -40,6 +40,7 @@ import { SettingsField } from "./SettingsField";
 import { BUILTIN_THEME_OPTIONS } from "./themeOptions";
 import { selectDefault } from "./settingDefault";
 import { WorkspaceOverrideNotice } from "./WorkspaceOverrideNotice";
+import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
 import {
   applyEffectiveTheme,
   resolveEffectiveSettings,
@@ -343,7 +344,10 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
         />
       )}
       {show("fontFamily") && (
-        <WorkspaceOverrideNotice settingKey="fontFamily" label="Font family" />
+        <>
+          <WorkspaceOverrideNotice settingKey="fontFamily" label="Font family" />
+          <ConnectionOverrideNotice optionKey="fontFamily" />
+        </>
       )}
       {show("fontFamily") && (
         <SettingsField
@@ -387,7 +391,12 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           />
         </SettingsField>
       )}
-      {show("fontSize") && <WorkspaceOverrideNotice settingKey="fontSize" label="Font size" />}
+      {show("fontSize") && (
+        <>
+          <WorkspaceOverrideNotice settingKey="fontSize" label="Font size" />
+          <ConnectionOverrideNotice optionKey="fontSize" />
+        </>
+      )}
       {show("fontSize") && (
         <SettingsField
           label="Font size"

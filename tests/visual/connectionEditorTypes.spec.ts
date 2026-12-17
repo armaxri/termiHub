@@ -6,6 +6,10 @@
  * reached, refused and canceled. Each at the default and the minimum window,
  * in dark and light, audited for layout.
  *
+ * #7901: a new SSH connection, the first connection most people make: the
+ * editor right after SSH is picked (every field still blank, the "Still
+ * needed" line in the footer) and its Authentication method list opened.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts connectionEditorTypes --workers=1`.
  * The shots land in `test-results/screens/editor-types/`, named
  * `<state>--<window>--<theme>.png`, with `index.json` beside them.
@@ -125,8 +129,9 @@ const SCROLL_TO: Record<TypeState, string> = {
 };
 type TestState = "test-reached" | "test-refused" | "test-canceled";
 type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
+type SshState = "ssh-new" | "ssh-auth-open";
 
-const STATES: Record<TypeState | TestState | WslState, string> = {
+const STATES: Record<TypeState | TestState | WslState | SshState, string> = {
   serial: "Edit a serial connection: port, speed and framing.",
   telnet: "Edit a Telnet connection that signs in with a password.",
   "docker-new": "Edit a Docker connection that starts a new container from an image.",
@@ -143,6 +148,8 @@ const STATES: Record<TypeState | TestState | WslState, string> = {
     "Create a WSL connection on a computer with no distribution installed: what to do?",
   "wsl-distribution-missing":
     "Edit a WSL connection whose distribution was removed: is the saved one still visible?",
+  "ssh-new": "Make my first SSH connection: what do I fill in?",
+  "ssh-auth-open": "Which sign-in method does my server want?",
 };
 
 const CAPTURES = new CaptureSet("editor-types", STATES);
@@ -210,6 +217,20 @@ async function openEditor(page: Page, connectionId: string): Promise<void> {
   await store(page, "openConnectionEditorTab", connectionId);
   await page.locator(`${EDITOR} form, ${EDITOR} [role=tabpanel]`).first().waitFor();
   await expect(page.locator(`${EDITOR} ${id("connection-editor-test")}`)).toBeVisible();
+}
+
+/**
+ * Open the editor of a new connection and pick SSH. A new connection starts as
+ * a local shell, so the Type select is switched the way a user does it.
+ */
+async function openNewSshEditor(page: Page): Promise<void> {
+  await store(page, "openConnectionEditorTab", "new");
+  const editor = page.locator(EDITOR);
+  await editor.locator(id("connection-editor-type-select")).click();
+  await page.getByRole("option", { name: /^SSH/ }).click();
+  await editor.locator(id("field-host")).waitFor();
+  await expect(editor.locator(id("field-host"))).toHaveValue("");
+  await expect(editor.locator(id("field-username"))).toHaveValue("");
 }
 
 /** Point the open Telnet editor at `host` and run its Test. */
@@ -294,6 +315,40 @@ for (const win of CAPTURE_WINDOWS) {
           .evaluate((el) => el.scrollIntoView({ block: "start" }));
         await restPointer(page);
         await CAPTURES.shoot(page, "wsl-distribution-missing", win, theme, EDITOR);
+      });
+
+      // #7901: a new SSH connection, every field blank, nothing typed yet.
+      test("SSH: a new connection", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openNewSshEditor(page);
+        await expect(
+          page.locator(`${EDITOR} ${id("connection-editor-still-needed")}`)
+        ).toBeVisible();
+        // From the top, so the Type label shows above its select.
+        await page.locator(`${EDITOR} ${id("connection-editor-type-select")}`).evaluate((el) => {
+          (document.activeElement as HTMLElement | null)?.blur();
+          for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = 0;
+        });
+        await restPointer(page);
+        await CAPTURES.shoot(page, "ssh-new", win, theme, EDITOR);
+      });
+
+      // #7901: the sign-in methods a new SSH connection offers, list open.
+      test("SSH: the authentication method list", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openNewSshEditor(page);
+        const method = page.locator(`${EDITOR} ${id("field-authMethod")}`);
+        await page
+          .locator(`${EDITOR} ${id("dynamic-field-authMethod")}`)
+          .evaluate((el) => el.scrollIntoView({ block: "start" }));
+        await method.click();
+        const list = page.locator(".ui-select__content");
+        await list.waitFor();
+        for (const option of ["SSH key", "Password", "SSH agent", /Keyboard/]) {
+          await expect(list.getByRole("option", { name: option })).toBeVisible();
+        }
+        await restPointer(page);
+        await CAPTURES.shoot(page, "ssh-auth-open", win, theme, EDITOR);
       });
 
       // Each on a fresh page, so no result of an earlier test shows (#6648).

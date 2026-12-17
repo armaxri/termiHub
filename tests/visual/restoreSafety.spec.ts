@@ -42,6 +42,8 @@ const STATES = {
   undone: "After undoing: is my previous setup back?",
   "preview-replace": "Before restoring with Replace: is my current setup safe?",
   "preview-no-copy": "The safety copy is turned off: the restore cannot be undone.",
+  kept: "Days later, the notice is closed: can I still undo that restore, and until when?",
+  "kept-undo-confirm": "Undo that restore was chosen on Backup & restore: what happens now?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -58,6 +60,7 @@ const restoreNotice = (kind: "restored" | "undone") => ({
   record: RECORD,
   folder: "/Users/me/Library/Application Support/termiHub/restore-safety",
   path: `/Users/me/Library/Application Support/termiHub/restore-safety/${RECORD.fileName}`,
+  expiresAt: "2027-01-06T12:00:00Z",
 });
 const SETTINGS_SECTION = {
   id: "settings",
@@ -156,6 +159,27 @@ for (const viewport of WINDOWS) {
         await page.locator(id("restore-safety-undo")).click();
         await expect(page.locator(id("restore-safety-message"))).toContainText("restarts termiHub");
         await shot(page, "undo-confirm", NOTICE);
+      });
+
+      test("kept safety copy on Backup & restore, then undo", async ({ page }) => {
+        await boot(page, theme, {
+          answers: { get_kept_restore_safety_copy: restoreNotice("restored") },
+        });
+        await page.evaluate(() => {
+          void window.__visual.store.getState().openSettingsTab({ category: "backup" as never });
+        });
+        const row = page.locator(id("backup-kept-safety-copy"));
+        await row.waitFor();
+        await expect(row).toContainText("termihub-backup-old-laptop-2026-11-30.json");
+        await expect(row).toContainText("kept until Jan 6, 2027");
+        await shot(page, "kept", id("backup-kept-safety-copy"));
+        await page.locator(id("backup-kept-safety-copy-undo")).click();
+        const dialog = page.locator(id("backup-kept-undo-dialog"));
+        await expect(dialog).toContainText("restarts termiHub");
+        await shot(page, "kept-undo-confirm", id("backup-kept-undo-dialog"));
+        await page.locator(id("backup-kept-undo-cancel")).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(row).toBeVisible();
       });
 
       test("undone", async ({ page }) => {
