@@ -88,6 +88,7 @@ import { getBasename, joinPath, normalizeDirPath, toDisplayPath } from "@/utils/
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { readConfigString } from "@/utils/connectionConfigFields";
 import { useRovingListNav } from "@/hooks/useRovingListNav";
+import { localKeyShortcut } from "@/services/localKeys";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
 import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
 import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
@@ -398,6 +399,7 @@ export function FileMenuItems({
       <MenuItem
         disabled={changesBlocked || blocked("rename")}
         onSelect={() => onContextAction(entry, "rename")}
+        shortcut={localKeyShortcut("fileList", "rename")}
         data-testid={`${testIdPrefix}-rename`}
       >
         <Pencil size={ICON_SIZE.sm} /> Rename
