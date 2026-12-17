@@ -101,7 +101,7 @@ function confirmBody(
         )}
       </ul>
       {others > 0 && (
-        <p>
+        <p className="agent-update-stop-now__others">
           {tf(
             others === 1
               ? "runningSessions.stopAll.others.one"

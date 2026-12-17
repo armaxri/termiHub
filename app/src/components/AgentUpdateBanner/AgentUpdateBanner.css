@@ -142,3 +142,8 @@
 .agent-update-banner__icon--refused {
   color: var(--color-warning);
 }
+
+/* Who else loses a session, under the Stop sessions and update list (7883). */
+.ui-confirm__body .agent-update-stop-now__others {
+  margin-top: var(--spacing-sm);
+}
