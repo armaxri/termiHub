@@ -46,9 +46,7 @@ import {
   resolveEffectiveSettings,
   useActiveWorkspace,
 } from "@/services/workspaceSettings";
-import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
-import { useUndoableDeleteOptOut } from "@/hooks/useUndoableDeleteOptOut";
-import { showUndoToast } from "@/utils/undoableDelete";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { restoreTheme } from "./restoreTheme";
 import "./AppearanceSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -78,11 +76,8 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
   /** The theme currently open in the editor (new or a copy of an existing one). */
   const [editing, setEditing] = useState<ThemeDefinition | null>(null);
 
-  /** The custom theme awaiting delete confirmation (#5158). */
-  const [pendingDelete, setPendingDelete] = useState<ThemeDefinition | null>(null);
   const [fontSizeError, setFontSizeError] = useState<string | undefined>();
   const [lineHeightError, setLineHeightError] = useState<string | undefined>();
-  const themeOptOut = useUndoableDeleteOptOut();
 
   /** The family the terminal really draws with, for the font warnings (#6525). */
   const fontResolution = useFontResolution(settings.fontFamily);
@@ -136,34 +131,34 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
     setEditing(null);
   };
 
-  /** Delete `deleted`, then offer a 10 s Undo that restores it (#5158). */
-  const deleteTheme = (deleted: ThemeDefinition, optOut: boolean) => {
+  /**
+   * Delete `deleted` and return the Undo that restores it (#5158). The shared
+   * delete flow asks and shows the Undo toast (#7940); "Don't ask again" is
+   * saved in the same change, so the Settings draft cannot overwrite it.
+   */
+  const removeTheme = (deleted: ThemeDefinition, optedOut: boolean) => {
     const index = customThemes.findIndex((t) => t.id === deleted.id);
     const nextThemes = customThemes.filter((t) => t.id !== deleted.id);
-    // Fall back to Dark when the theme being deleted is the active one.
+    // Switch away from the deleted theme: fall back to Dark when it is active.
     const previousTheme = settings.theme;
     const nextTheme = isCustomThemeSetting(previousTheme) ? "dark" : previousTheme;
     onChange({
       ...settings,
       customThemes: nextThemes,
       theme: nextTheme,
-      ...(optOut ? { confirmUndoableDelete: false } : {}),
+      ...(optedOut ? { confirmUndoableDelete: false } : {}),
     });
-    showUndoToast(`Theme "${deleted.name}" deleted`, {
-      testId: "theme-delete-undo-toast",
-      onUndo: () => {
-        restoreTheme(deleted, index, previousTheme, nextTheme);
-      },
-    });
+    return () => restoreTheme(deleted, index, previousTheme, nextTheme);
   };
 
+  const themeDelete = useUndoableDelete<ThemeDefinition>({
+    entity: "theme",
+    describe: (theme) => ({ name: theme.name }),
+    removal: { removeNow: removeTheme, toastTestId: "theme-delete-undo-toast" },
+  });
+
   const handleDeleteTheme = () => {
-    if (!selectedCustom) return;
-    if (themeOptOut.shouldConfirm) {
-      setPendingDelete(selectedCustom);
-      return;
-    }
-    deleteTheme(selectedCustom, false);
+    if (selectedCustom) themeDelete.request(selectedCustom);
   };
 
   const handleExportTheme = async () => {
@@ -321,20 +316,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           </div>
         </>
       )}
-      <ConfirmDeleteDialog
-        open={pendingDelete !== null}
-        message={pendingDelete ? `Delete theme “${pendingDelete.name}”?` : ""}
-        dontAskAgain={themeOptOut.dontAskAgain}
-        onConfirm={() => {
-          const target = pendingDelete;
-          setPendingDelete(null);
-          if (target) deleteTheme(target, themeOptOut.take());
-        }}
-        onCancel={() => {
-          themeOptOut.reset();
-          setPendingDelete(null);
-        }}
-      />
+      {themeDelete.dialog}
       {editing && (
         <ThemeEditor
           open={editing !== null}

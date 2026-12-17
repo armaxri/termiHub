@@ -206,4 +206,33 @@ describe("useUndoableDelete (#7909)", () => {
     expect(removeWithUndo).toHaveBeenCalledWith(ITEMS[0]);
     expect(toast.info).not.toHaveBeenCalled();
   });
+
+  it("an immediate removal gets the shared Undo toast, and Undo runs its restore (#7940)", () => {
+    const restore = vi.fn();
+    const removeNow = vi.fn(() => restore);
+    spec = { removal: { removeNow, toastTestId: "item-undo" } };
+    render();
+    click("delete-a");
+    click("confirm-delete-confirm");
+    expect(removeNow).toHaveBeenCalledWith(ITEMS[0], false);
+    expect(vi.mocked(toast.info)).toHaveBeenCalledWith(
+      "Deleted automation “Alpha”",
+      expect.objectContaining({ testId: "item-undo" })
+    );
+    undo();
+    expect(restore).toHaveBeenCalledTimes(1);
+  });
+
+  it("an immediate removal saves Don't ask again itself, not through the store (#7940)", () => {
+    const updateSettingsWith = vi.fn(() => Promise.resolve());
+    useAppStore.setState({ updateSettingsWith } as never);
+    const removeNow = vi.fn(() => vi.fn());
+    spec = { removal: { removeNow } };
+    render();
+    click("delete-a");
+    click("confirm-delete-dont-ask-again");
+    click("confirm-delete-confirm");
+    expect(removeNow).toHaveBeenCalledWith(ITEMS[0], true);
+    expect(updateSettingsWith).not.toHaveBeenCalled();
+  });
 });

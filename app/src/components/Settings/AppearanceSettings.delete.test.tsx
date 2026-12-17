@@ -1,6 +1,7 @@
 /**
  * Custom-theme delete: confirm first (with the "don't ask again" opt-out), then
- * a 10 s Undo toast that restores the theme (#5158).
+ * a 10 s Undo toast that restores the theme (#5158) — through the shared
+ * delete flow and its wording, like every list of saved items (#7940).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -85,10 +86,12 @@ describe("AppearanceSettings — custom theme delete (#5158)", () => {
     stopSettingsSubscription();
   });
 
-  it("asks for confirmation before deleting", () => {
+  it("asks for confirmation before deleting, with the shared wording", () => {
     const onChange = render();
     click("appearance-theme-delete");
-    expect(dialog()?.textContent).toContain("Ocean");
+    expect(dialog()?.textContent).toContain("Delete theme “Ocean”?");
+    expect(dialog()?.textContent).toContain("You can undo it right after.");
+    expect(document.querySelector('[data-testid="confirm-delete-dont-ask-again"]')).not.toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -110,7 +113,8 @@ describe("AppearanceSettings — custom theme delete (#5158)", () => {
     );
     expect(onChange.mock.calls[0][0]).not.toHaveProperty("confirmUndoableDelete");
     const [message, opts] = toastInfo.mock.calls[0];
-    expect(message).toContain("Ocean");
+    expect(message).toBe("Deleted theme “Ocean”");
+    expect(opts?.testId).toBe("theme-delete-undo-toast");
     expect(opts?.duration).toBe(UNDO_WINDOW_MS);
     expect(opts?.action?.label).toBe("Undo");
 
@@ -119,6 +123,16 @@ describe("AppearanceSettings — custom theme delete (#5158)", () => {
     // A second press does nothing.
     opts!.action!.onClick();
     expect(mockRestoreTheme).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches away from the active theme and Undo selects it again", () => {
+    const onChange = render();
+    click("appearance-theme-delete");
+    click("confirm-delete-confirm");
+    expect(onChange.mock.calls[0][0].theme).toBe("dark");
+    toastInfo.mock.calls[0][1]!.action!.onClick();
+    // Restores at its old position, re-selecting it when Dark is still chosen.
+    expect(mockRestoreTheme).toHaveBeenCalledWith(ocean, 1, "custom:t1", "dark");
   });
 
   it("saves the opt-out together with the delete when the box is ticked", () => {

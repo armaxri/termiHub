@@ -2390,6 +2390,8 @@ const en = {
   "delete.nouns.fileServer": "file servers",
   "delete.noun.monitor": "monitor",
   "delete.nouns.monitor": "monitors",
+  "delete.noun.theme": "theme",
+  "delete.nouns.theme": "themes",
   // Removing a history entry needs no confirmation (#5859); it offers Undo.
   "delete.done.historyEntry": "Removed “{name}” from history",
   "delete.failed.historyEntry": "Couldn't remove “{name}” from history",

@@ -14,7 +14,7 @@ import {
 } from "@/utils/deleteWording";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
-import { deleteWithUndo, type HiddenSet } from "@/utils/undoableDelete";
+import { deleteWithUndo, showUndoToast, type HiddenSet } from "@/utils/undoableDelete";
 
 /** What the confirmation says about one delete. */
 export interface DeleteDescription {
@@ -54,6 +54,18 @@ export type UndoableRemoval<T> =
        * a failure itself.
        */
       removeWithUndo: (target: T) => void | Promise<void>;
+    }
+  | {
+      /**
+       * Removes the item at once and returns how to put it back; the hook
+       * shows the Undo toast. For an item saved through the Settings draft (a
+       * custom theme, #7940): `optedOut` is true when the user ticked "Don't
+       * ask again", and the removal saves `confirmUndoableDelete: false` in the
+       * same change, because the draft would overwrite a separate write.
+       */
+      removeNow: (target: T, optedOut: boolean) => () => void;
+      /** `data-testid` of the Undo toast. */
+      toastTestId?: string;
     };
 
 /** Options of {@link useUndoableDelete}. */
@@ -99,10 +111,16 @@ export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelet
   const specRef = useRef(spec);
   specRef.current = spec;
 
-  const run = useCallback((target: T, description: DeleteDescription) => {
+  const run = useCallback((target: T, description: DeleteDescription, optedOut: boolean) => {
     const { entity, removal, onDeleted } = specRef.current;
     const name = description.name;
-    if ("hidden" in removal) {
+    if ("removeNow" in removal) {
+      const restore = removal.removeNow(target, optedOut);
+      showUndoToast(deletedMessage(entity, name), {
+        testId: removal.toastTestId,
+        onUndo: restore,
+      });
+    } else if ("hidden" in removal) {
       deleteWithUndo({
         hidden: removal.hidden,
         id: removal.id(target),
@@ -128,7 +146,7 @@ export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelet
       const description = specRef.current.describe(target);
       const asks = specRef.current.confirm !== false;
       if (!asks || (!description.alwaysAsk && !shouldConfirm)) {
-        run(target, description);
+        run(target, description, false);
         return;
       }
       setPending({ target, description });
@@ -140,8 +158,10 @@ export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelet
   const onConfirm = useCallback(() => {
     if (!pending) return;
     setPending(null);
-    if (!pending.description.alwaysAsk && takeOptOut()) persistUndoableDeleteOptOut();
-    run(pending.target, pending.description);
+    const optedOut = !pending.description.alwaysAsk && takeOptOut();
+    // A removal that saves through the Settings draft persists it itself.
+    if (optedOut && !("removeNow" in specRef.current.removal)) persistUndoableDeleteOptOut();
+    run(pending.target, pending.description, optedOut);
   }, [pending, takeOptOut, run]);
 
   const resetOptOut = optOut.reset;
