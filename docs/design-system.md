@@ -234,8 +234,8 @@ Every sidebar view stacks the same parts in the same order (#7904):
    chevron, an optional hint and count, responsive actions, collapse wired with `aria-controls`, and
    the collapse state kept in one store for the app session (`sidebarSections.ts`). A Services
    group's header is a row of its tree, so the arrow keys reach it with the services. The
-   Automations list, History and Schedules still keep theirs in `automationSections.ts`, which
-   also opens one of History and Schedules at a time.
+   Automations list, History and Schedules keep theirs there too; `automationSections.ts` only
+   adds their rules on top (one of History and Schedules open at a time).
 
 ### Rows
 
