@@ -8,6 +8,9 @@
  * the editor would refuse.
  */
 
+import type { SavedConnection } from "@/types/connection";
+import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
+
 /** Whose peers a name must not repeat. */
 export type ConnectionRenameScope = "connection" | "agentDefinition";
 
@@ -35,4 +38,38 @@ export function connectionRenameError(
     if (peer.trim().toLowerCase() === key) return TAKEN_MESSAGE[scope];
   }
   return null;
+}
+
+/**
+ * {@link connectionRenameError} for saved connection `id` among `connections`:
+ * its peers are the other connections in its folder.
+ */
+export function savedConnectionRenameError(
+  connections: readonly Pick<SavedConnection, "id" | "name" | "folderId">[],
+  id: string,
+  name: string
+): string | null {
+  const folderId = connections.find((c) => c.id === id)?.folderId ?? null;
+  const peers = connections.filter((c) => c.id !== id && c.folderId === folderId);
+  return connectionRenameError(
+    name,
+    peers.map((c) => c.name),
+    "connection"
+  );
+}
+
+/**
+ * {@link connectionRenameError} for an agent's saved connection `id` among
+ * the agent's `definitions`: its peers are all the agent's other ones.
+ */
+export function agentDefinitionRenameError(
+  definitions: readonly Pick<AgentDefinitionInfo, "id" | "name">[],
+  id: string,
+  name: string
+): string | null {
+  return connectionRenameError(
+    name,
+    definitions.filter((d) => d.id !== id).map((d) => d.name),
+    "agentDefinition"
+  );
 }

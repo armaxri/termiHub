@@ -131,7 +131,7 @@ import {
 } from "./ConnectionRowMenuItems";
 import { TreeItemRenameRow, TreeRowMenu } from "./TreeRowMenu";
 import { useInlineRename, type InlineRename } from "@/hooks/useInlineRename";
-import { connectionRenameError } from "@/utils/connectionRename";
+import { savedConnectionRenameError } from "@/utils/connectionRename";
 import type { InlineRenameInputProps } from "@/components/ui";
 import { InlineFolderInput } from "./InlineFolderInput";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
@@ -1569,15 +1569,7 @@ export function ConnectionList() {
       const persistedId = await updateConnection({ ...connection, name });
       if (persistedId && persistedId !== id) setRenamedFocus({ from: id, to: persistedId });
     },
-    validate: (id, name) => {
-      const folderId = allConnections.find((c) => c.id === id)?.folderId ?? null;
-      const peers = allConnections.filter((c) => c.id !== id && c.folderId === folderId);
-      return connectionRenameError(
-        name,
-        peers.map((c) => c.name),
-        "connection"
-      );
-    },
+    validate: (id, name) => savedConnectionRenameError(allConnections, id, name),
     focusRow: (id) => {
       const index = getNodeIndex(id);
       if (index >= 0) focusRow(index);

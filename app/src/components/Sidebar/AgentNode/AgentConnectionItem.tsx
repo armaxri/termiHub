@@ -20,7 +20,7 @@ import {
 } from "@/components/ui";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { currentAgentsView } from "@/store/agentsBridge";
-import { connectionRenameError } from "@/utils/connectionRename";
+import { agentDefinitionRenameError } from "@/utils/connectionRename";
 import { TreeItemRenameRow, TreeRowMenu } from "../TreeRowMenu";
 import { useAppStore } from "@/store/appStore";
 import { AgentDefinitionInfo } from "@/services/api";
@@ -186,13 +186,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
   const renaming = useInlineRename({
     rename: (id, name) => useAppStore.getState().updateAgentDef(agentId, { id, name }),
     validate: (id, name) =>
-      connectionRenameError(
-        name,
-        (currentAgentsView().agentDefinitions[agentId] ?? [])
-          .filter((d) => d.id !== id)
-          .map((d) => d.name),
-        "agentDefinition"
-      ),
+      agentDefinitionRenameError(currentAgentsView().agentDefinitions[agentId] ?? [], id, name),
     focusRow: () => rowElRef.current?.focus(),
   });
   const startRename = () => {

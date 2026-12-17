@@ -1,15 +1,18 @@
 import { useCallback, useRef, useState } from "react";
-import { Pencil, Play, Star } from "lucide-react";
+import { Play, Star } from "lucide-react";
 import {
   Button,
-  ContextMenuContent,
-  ContextMenuRoot,
-  ContextMenuTrigger,
+  EditMenuItem,
   MenuItem,
   MenuSeparator,
+  RenameMenuItem,
   Tooltip,
   toast,
 } from "@/components/ui";
+import { useInlineRename } from "@/hooks/useInlineRename";
+import { currentConnectionsView } from "@/store/connectionsBridge";
+import { agentDefinitionRenameError, savedConnectionRenameError } from "@/utils/connectionRename";
+import { TreeItemRenameRow, TreeRowMenu } from "./TreeRowMenu";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useAppStore } from "@/store/appStore";
@@ -130,6 +133,37 @@ function unstar(entry: FavoriteEntry): void {
   else toggleAgentDefinitionFavorite(entry.agent.id, entry.definitionId);
 }
 
+/**
+ * Whether the entry can be renamed in place (#7966): an agent's starred
+ * connection only once the agent has reported it.
+ */
+function canRename(entry: FavoriteEntry): boolean {
+  return entry.kind === "saved" || entry.definition !== null;
+}
+
+/** Save the entry's new name, as F2 in the tree it comes from does. */
+function renameEntry(entry: FavoriteEntry, name: string): Promise<unknown> {
+  const store = useAppStore.getState();
+  if (entry.kind === "saved") return store.updateConnection({ ...entry.connection, name });
+  return store.updateAgentDef(entry.agent.id, { id: entry.definitionId, name });
+}
+
+/** Why `name` cannot be the entry's new name, as its tree would say, or `null`. */
+function entryRenameError(entry: FavoriteEntry, name: string): string | null {
+  if (entry.kind === "saved") {
+    return savedConnectionRenameError(
+      currentConnectionsView().connections,
+      entry.connection.id,
+      name
+    );
+  }
+  return agentDefinitionRenameError(
+    currentAgentsView().agentDefinitions[entry.agent.id] ?? [],
+    entry.definitionId,
+    name
+  );
+}
+
 /** Id of the Favorites tree, named by its header's `aria-controls`. */
 const FAVORITES_TREE_ID = "connection-list-favorites-tree";
 
@@ -137,8 +171,9 @@ const FAVORITES_TREE_ID = "connection-list-favorites-tree";
  * The pinned Favorites group at the top of the connection sidebar (#7230): the
  * starred saved connections and the starred connections saved on remote
  * agents, collapsible, and shown only while something is starred. Arrow keys,
- * Home and End move between rows; Enter connects, F2 edits, Delete removes the
- * row from the favorites, and Shift+F10 opens its menu.
+ * Home and End move between rows; Enter connects, F2 renames in place (#7966),
+ * Delete removes the row from the favorites, and Shift+F10 opens its menu,
+ * the same one as right-click and the row's "…".
  */
 export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupProps) {
   const section = useSidebarSection("connections.favorites");
@@ -167,11 +202,27 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
     setActiveIndex(index);
     rows.current[index]?.focus();
   };
+  // Inline rename (#7966): the shared field and hook, saving through the
+  // entry's own tree's action and name check.
+  const renaming = useInlineRename({
+    rename: (key, name) => {
+      const entry = entries.find((e) => e.key === key);
+      return entry ? renameEntry(entry, name) : undefined;
+    },
+    validate: (key, name) => {
+      const entry = entries.find((e) => e.key === key);
+      return entry ? entryRenameError(entry, name) : null;
+    },
+    focusRow: (key) => {
+      const index = entries.findIndex((e) => e.key === key);
+      if (index >= 0) focusRow(index);
+    },
+  });
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     const entry = entries[index];
     if (
       handleTreeRowActionKey(e, {
-        onRename: () => edit(entry),
+        onRename: canRename(entry) ? () => renaming.start(entry.key) : undefined,
         onDelete: () => {
           unstar(entry);
           // Keep focus in the group: on the row that takes this one's place.
@@ -237,9 +288,59 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
             // agent's state after its name (#7237).
             const stateWord =
               entry.kind === "agent" ? agentFavoriteStateWord(entry.agent.connectionState) : null;
+            const icon = (
+              <ConnectionIcon
+                config={config}
+                customIcon={look.icon}
+                iconColor={look.iconColor}
+                iconEmoji={look.iconEmoji}
+                size={ICON_SIZE.md}
+              />
+            );
+            const rename = renaming.fieldFor(entry.key, name);
+            if (rename) {
+              return (
+                <TreeItemRenameRow
+                  key={entry.key}
+                  indentPx={treeRowPaddingLeft(0)}
+                  icon={icon}
+                  rename={rename}
+                  testId={`favorite-rename-${entry.key}`}
+                />
+              );
+            }
             return (
-              <ContextMenuRoot key={entry.key}>
-                <ContextMenuTrigger asChild>
+              <TreeRowMenu
+                key={entry.key}
+                items={
+                  <>
+                    <MenuItem
+                      onSelect={() => open(entry)}
+                      shortcut={localKeyShortcut("treeRow", "activate")}
+                      data-testid="context-favorite-connect"
+                    >
+                      <Play size={ICON_SIZE.sm} /> Connect
+                    </MenuItem>
+                    <EditMenuItem onSelect={() => edit(entry)} testId="context-favorite-edit" />
+                    <RenameMenuItem
+                      disabled={!canRename(entry)}
+                      onSelect={() => renaming.start(entry.key)}
+                      testId="context-favorite-rename"
+                    />
+                    <MenuSeparator />
+                    <MenuItem
+                      onSelect={() => unstar(entry)}
+                      shortcut={localKeyShortcut("treeRow", "delete")}
+                      data-testid="context-favorite-remove"
+                    >
+                      <Star size={ICON_SIZE.sm} /> {REMOVE_FROM_FAVORITES}
+                    </MenuItem>
+                  </>
+                }
+                name={name}
+                buttonTestId={`favorite-more-${entry.key}`}
+              >
+                {(more) => (
                   <div className={treeItemRowClassName()} role="none">
                     <TreeItemRow
                       buttonRef={(el) => {
@@ -260,13 +361,7 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
                       onFocus={() => setActiveIndex(index)}
                       aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
                     >
-                      <ConnectionIcon
-                        config={config}
-                        customIcon={look.icon}
-                        iconColor={look.iconColor}
-                        iconEmoji={look.iconEmoji}
-                        size={ICON_SIZE.md}
-                      />
+                      {icon}
                       {entry.kind === "agent" ? (
                         <span className="connection-tree__text">
                           <TreeLabel>{name}</TreeLabel>
@@ -307,33 +402,10 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
                       onToggle={() => unstar(entry)}
                       testId={`favorite-unstar-${entry.key}`}
                     />
+                    {more}
                   </div>
-                </ContextMenuTrigger>
-                <ContextMenuContent>
-                  <MenuItem
-                    onSelect={() => open(entry)}
-                    shortcut={localKeyShortcut("treeRow", "activate")}
-                    data-testid="context-favorite-connect"
-                  >
-                    <Play size={ICON_SIZE.sm} /> Connect
-                  </MenuItem>
-                  <MenuItem
-                    onSelect={() => edit(entry)}
-                    shortcut={localKeyShortcut("treeRow", "rename")}
-                    data-testid="context-favorite-edit"
-                  >
-                    <Pencil size={ICON_SIZE.sm} /> Edit
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem
-                    onSelect={() => unstar(entry)}
-                    shortcut={localKeyShortcut("treeRow", "delete")}
-                    data-testid="context-favorite-remove"
-                  >
-                    <Star size={ICON_SIZE.sm} /> {REMOVE_FROM_FAVORITES}
-                  </MenuItem>
-                </ContextMenuContent>
-              </ContextMenuRoot>
+                )}
+              </TreeRowMenu>
             );
           })}
         </div>
