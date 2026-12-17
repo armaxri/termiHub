@@ -369,7 +369,7 @@ class TestAutomationExportFolders(AutomationSidebarUi, SidebarUi, SystemTest):
 
         self._import(exported)
         ship = self._entry(f"Ship {tag}")
-        assert "into the folder “Deploy / Prod”" in ship, ship
+        assert "into the folder “Deploy / Prod”" in ship, ship  # unbound: seeded folder names
         self._close_import()
 
         self._expect_store(tag)
