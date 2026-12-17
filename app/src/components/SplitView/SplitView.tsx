@@ -75,6 +75,7 @@ import { TabBar } from "@/components/Terminal/TabBar";
 import { canMoveTabToWindow } from "@/components/Terminal/tabMenuCapabilities";
 import { ColorPickerDialog } from "@/components/Terminal/ColorPickerDialog";
 import { RenameDialog } from "@/components/Terminal/RenameDialog";
+import { useTabInlineRename } from "@/components/Terminal/useTabInlineRename";
 import { TerminalSearchBar } from "@/components/Terminal/TerminalSearchBar";
 import { LatestOutputPill } from "@/components/Terminal/LatestOutputPill";
 import { TerminalTextSizeIndicator } from "@/components/Terminal/TerminalTextSizeIndicator";
@@ -301,7 +302,7 @@ export function SplitView() {
   const setTabHorizontalScrollingZoom = useAppStore((s) => s.setTabHorizontalScrolling);
   const tabColorsZoom = useAppStore((s) => s.tabColors);
   const setTabColorZoom = useAppStore((s) => s.setTabColor);
-  const renameTabZoom = useAppStore((s) => s.renameTab);
+  const renameTabZoom = useAppStore((s) => s.renameTabByUser);
 
   const { clearTerminal, saveTerminalToFile, copyTerminalToClipboard } = useTerminalRegistry();
 
@@ -764,6 +765,7 @@ export function SplitView() {
               if (!open) setZoomRenameOpen(false);
             }}
             currentTitle={zoomedTab?.title ?? ""}
+            emptyTitle={zoomedTab?.autoTitle ?? zoomedTab?.title ?? ""}
             onRename={(newTitle) => {
               renameTabZoom(zoomedTabId, newTitle);
               setZoomRenameOpen(false);
@@ -943,7 +945,9 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
     activeDragTab !== null && activeDragTab.panelId === panel.id && panel.tabs.length <= 1;
 
   const zoomedTabId = useAppStore((s) => s.zoomedTabId);
-  const renameTab = useAppStore((s) => s.renameTab);
+  // The panel's inline tab rename (#7929): the strip shows the field, and the
+  // terminal's own menu starts it there too.
+  const tabRenaming = useTabInlineRename();
   // Serial line levels: an agent-hosted serial tab gets its serial menu rows
   // once its agent reported them (#6761); the shown tab asks for them.
   const serialLineStates = useSerialLineStore((s) => s.states);
@@ -981,14 +985,11 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
   });
 
   const [colorPickerTabId, setColorPickerTabId] = useState<string | null>(null);
-  const [renameTabId, setRenameTabId] = useState<string | null>(null);
 
   // OS file drop is scoped per pane: a path dropped onto this panel is inserted
   // into the session of the tab shown here, so each open connection is its own
   // drop target rather than the whole terminal area being a single zone.
   const { terminalAreaRef, isFileDragOver, panelSessionId } = usePaneFileDrop(panel);
-
-  const renameTabData = renameTabId ? panel.tabs.find((t) => t.id === renameTabId) : null;
 
   // A pane of a split is a named group, "Pane 2 of 3", so moving between panes
   // says where focus landed; a lone pane stays silent (#6594).
@@ -1020,7 +1021,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
       aria-current={paneName && isActivePane ? "true" : undefined}
       onClick={() => setActivePanel(panel.id)}
     >
-      <TabBar panelId={panel.id} tabs={panel.tabs} />
+      <TabBar panelId={panel.id} tabs={panel.tabs} renaming={tabRenaming} />
       <div className="split-view__terminal-area" ref={terminalAreaRef}>
         {isFileDragOver && panelSessionId && (
           <div
@@ -1192,7 +1193,7 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                 onToggleHorizontalScrolling={() =>
                   setTabHorizontalScrolling(tab.id, !(tabHorizontalScrolling[tab.id] ?? false))
                 }
-                onRename={() => setRenameTabId(tab.id)}
+                onRename={() => tabRenaming.start(tab.id)}
                 onSetColor={() => setColorPickerTabId(tab.id)}
                 panelId={panel.id}
               >
@@ -1217,16 +1218,6 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
         currentColor={colorPickerTabId ? tabColors[colorPickerTabId] : undefined}
         onColorChange={(color) => {
           if (colorPickerTabId) setTabColor(colorPickerTabId, color);
-        }}
-      />
-      <RenameDialog
-        open={renameTabId !== null}
-        onOpenChange={(open) => {
-          if (!open) setRenameTabId(null);
-        }}
-        currentTitle={renameTabData?.title ?? ""}
-        onRename={(newTitle) => {
-          if (renameTabId) renameTab(renameTabId, newTitle);
         }}
       />
     </div>

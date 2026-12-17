@@ -511,6 +511,12 @@ export interface TerminalTab {
    * the right / Close all leave it open. Saved with the session and workspaces.
    */
   pinned?: boolean;
+  /**
+   * The tab's automatic title while the user has renamed it (#7929): clearing
+   * the name in the inline rename restores it. Unset while the title is the
+   * automatic one.
+   */
+  autoTitle?: string;
 }
 
 /**

@@ -119,9 +119,11 @@ class RestartRestoreUi(HarnessMixin):
         self.driver.context_menu(f"tab-{tab_id}")
         self.wait(lambda: self.driver.exists("tab-context-rename"), what="the tab rename item")
         self.driver.click("tab-context-rename")
-        self.wait(lambda: self.driver.exists("rename-dialog-input"), what="the rename dialog")
-        self.driver.type("rename-dialog-input", title)
-        self.driver.click("rename-dialog-apply")
+        # The title turns into the inline rename field (#7929).
+        field = f"tab-rename-input-{tab_id}"
+        self.wait(lambda: self.driver.exists(field), what="the inline rename field")
+        self.driver.type(field, title)
+        self.driver.press_key("Enter", field)
         self.wait(
             lambda: any(
                 t.get("id") == tab_id and t.get("title") == title

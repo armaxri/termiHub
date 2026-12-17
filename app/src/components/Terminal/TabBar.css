@@ -255,6 +255,18 @@
   user-select: none;
 }
 
+/* A tab being renamed (#7929): the shared inline field, small enough that its
+   focus ring fits inside the strip, which clips what overflows the tab. */
+.tab--renaming {
+  cursor: default;
+}
+
+.tab--renaming .ui-inline-rename__input {
+  height: var(--control-height-sm);
+  cursor: text;
+  user-select: text;
+}
+
 /* One rule for inactive tabs (#6410): the secondary text colour, hovered or
    not, so no inactive tab looks brighter or dimmer than the next (an
    inactive tab is not disabled: a colour token, never opacity). Hover

@@ -8,15 +8,20 @@ import { useAppStore } from "@/store/appStore";
 import { useActiveTabGroupId, useLayoutTabGroups } from "@/store/layoutSelectors";
 import { TabGroup } from "@/types/terminal";
 import { closeTabGroupGuarded } from "@/utils/tabGroupCloseGuard";
-import { RenameDialog } from "./RenameDialog";
+import { useInlineRename } from "@/hooks/useInlineRename";
 import { ColorPickerDialog } from "./ColorPickerDialog";
 import {
   Tooltip,
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
+  InlineRenameInput,
+  MenuAfterCloseContext,
   MenuItem,
   MenuSeparator,
+  RenameMenuItem,
+  useMenuAfterClose,
+  type InlineRenameInputProps,
 } from "@/components/ui";
 import { withActionAccelerator } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -58,7 +63,13 @@ export function TabGroupChips() {
   const reorderTabGroups = useAppStore((s) => s.reorderTabGroups);
   const draggingTabId = useAppStore((s) => s.draggingTabId);
 
-  const [renameGroupId, setRenameGroupId] = useState<string | null>(null);
+  // F2, double-click and "Rename" rename a chip in place (#7929), with the
+  // one inline-rename hook of every named item.
+  const renaming = useInlineRename({
+    rename: (id, name) => renameTabGroup(id, name),
+    focusRow: (id) =>
+      document.querySelector<HTMLElement>(`[data-testid="tab-group-chip-${id}"]`)?.focus(),
+  });
   const [colorGroupId, setColorGroupId] = useState<string | null>(null);
   const newTabGroupText = "New tab group";
   const newTabGroupLabel = withActionAccelerator(newTabGroupText, "new-tab-group");
@@ -100,8 +111,6 @@ export function TabGroupChips() {
     closeTabGroupGuarded(groupId);
   }, []);
 
-  const renameGroup = tabGroups.find((g) => g.id === renameGroupId);
-
   return (
     <div className="tab-group-chips" data-testid="tab-group-chips" ref={setStrip}>
       {showChips && (
@@ -122,7 +131,9 @@ export function TabGroupChips() {
                   isDropTarget={!!draggingTabId && group.id !== activeTabGroupId}
                   onClick={() => setActiveTabGroup(group.id)}
                   onClose={(e) => handleClose(group.id, e)}
-                  onRename={() => setRenameGroupId(group.id)}
+                  onRename={() => renaming.start(group.id)}
+                  // Clearing the name restores the automatic "Group N".
+                  rename={renaming.fieldFor(group.id, group.name, `Group ${index + 1}`)}
                   onSetColor={() => setColorGroupId(group.id)}
                   onMoveLeft={index > 0 ? () => reorderTabGroups(index, index - 1) : undefined}
                   onMoveRight={
@@ -166,17 +177,6 @@ export function TabGroupChips() {
         currentColor={tabGroups.find((g) => g.id === colorGroupId)?.color}
         onColorChange={(color) => {
           if (colorGroupId) setTabGroupColor(colorGroupId, color);
-        }}
-      />
-      <RenameDialog
-        open={renameGroupId !== null}
-        onOpenChange={(open) => {
-          if (!open) setRenameGroupId(null);
-        }}
-        currentTitle={renameGroup?.name ?? ""}
-        onRename={(name) => {
-          if (renameGroupId) renameTabGroup(renameGroupId, name);
-          setRenameGroupId(null);
         }}
       />
     </div>
@@ -289,6 +289,8 @@ interface TabGroupChipProps {
   onClick: () => void;
   onClose: (e: React.SyntheticEvent) => void;
   onRename: () => void;
+  /** The inline rename field while the chip is being renamed (#7929). */
+  rename?: InlineRenameInputProps;
   /** Open the colour picker for the group's accent dot. */
   onSetColor: () => void;
   /**
@@ -309,18 +311,30 @@ function TabGroupChip({
   onClick,
   onClose,
   onRename,
+  rename,
   onSetColor,
   onMoveLeft,
   onMoveRight,
 }: TabGroupChipProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: group.id,
+    disabled: rename !== undefined,
   });
+  // "Rename" opens the field once the menu has closed (#7929).
+  const afterClose = useMenuAfterClose();
 
   // Keyboard close: the X is a pointer-only glyph (a button nested
   // in the chip button is invalid), so Delete/Backspace on the focused chip
   // closes the group through the same guarded path.
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+    // F2 renames the group in place (#7929).
+    if (plain && e.key === "F2") {
+      e.preventDefault();
+      e.stopPropagation();
+      onRename();
+      return;
+    }
     if (
       canClose &&
       (e.key === "Delete" || e.key === "Backspace") &&
@@ -340,6 +354,7 @@ function TabGroupChip({
   // few head characters, never further (#6452): the tail is never clipped.
   const nameRef = useRef<HTMLSpanElement | null>(null);
   const siblingKey = siblingNames.join("\n");
+  const renaming = rename !== undefined;
   useLayoutEffect(() => {
     const name = nameRef.current;
     if (!name) return;
@@ -358,7 +373,8 @@ function TabGroupChip({
     return () => {
       live = false;
     };
-  }, [group.name, siblingKey]);
+    // A chip back from renaming is a new button: measure it again.
+  }, [group.name, siblingKey, renaming]);
 
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -366,78 +382,97 @@ function TabGroupChip({
     opacity: isDragging ? 0.5 : undefined,
   };
 
-  return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger asChild>
-        <button
-          ref={setNodeRef}
-          style={style}
-          {...attributes}
-          {...listeners}
-          className={`tab-group-chip${isActive ? " tab-group-chip--active" : ""}${isDropTarget ? " tab-group-chip--drop-target" : ""}`}
-          onClick={onClick}
-          onDoubleClick={onRename}
-          onKeyDown={handleKeyDown}
-          aria-keyshortcuts={canClose ? "Delete" : undefined}
-          data-testid={`tab-group-chip-${group.id}`}
-          data-tab-group-id={group.id}
-          data-tab-group-name={group.name}
-        >
-          {group.color && (
-            <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />
-          )}
-          <span className="tab-group-chip__name" ref={nameRef}>
-            {/* Above the chip: beside it, it would lie on the next chips. */}
-            <CutName text={group.name} siblings={siblingNames} tooltip side="top" />
-          </span>
-          {/* Pointer-only close glyph, hidden from assistive tech:
-              keyboard users press Delete on the chip or use "Close group". */}
-          {canClose && (
-            <span
-              className="tab-group-chip__close"
-              onClick={onClose}
-              data-testid="tab-group-chip-close"
-              aria-hidden
-            >
-              <X size={ICON_SIZE.xs} />
-            </span>
-          )}
-        </button>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <MenuItem onSelect={onRename} data-testid="tab-group-ctx-rename">
-          Rename
-        </MenuItem>
-        <MenuItem onSelect={onSetColor} data-testid="tab-group-ctx-color">
-          <Palette size={ICON_SIZE.sm} /> Set color…
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          disabled={!onMoveLeft}
-          onSelect={() => onMoveLeft?.()}
-          data-testid="tab-group-ctx-move-left"
-        >
-          <ArrowLeft size={ICON_SIZE.sm} /> Move left
-        </MenuItem>
-        <MenuItem
-          disabled={!onMoveRight}
-          onSelect={() => onMoveRight?.()}
-          data-testid="tab-group-ctx-move-right"
-        >
-          <ArrowRight size={ICON_SIZE.sm} /> Move right
-        </MenuItem>
-        {canClose && (
-          <>
-            <MenuSeparator />
-            <MenuItem
-              onSelect={(e) => onClose(e as unknown as React.SyntheticEvent)}
-              data-testid="tab-group-ctx-close"
-            >
-              Close group
-            </MenuItem>
-          </>
+  // Being renamed, the chip is the field: an input cannot sit in a button.
+  if (rename) {
+    return (
+      <span
+        ref={setNodeRef}
+        style={style}
+        className={`tab-group-chip tab-group-chip--renaming${isActive ? " tab-group-chip--active" : ""}`}
+        data-testid={`tab-group-chip-${group.id}`}
+        data-tab-group-id={group.id}
+        data-tab-group-name={group.name}
+      >
+        {group.color && (
+          <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />
         )}
-      </ContextMenuContent>
-    </ContextMenuRoot>
+        <InlineRenameInput {...rename} testId={`tab-group-rename-input-${group.id}`} />
+      </span>
+    );
+  }
+
+  return (
+    <MenuAfterCloseContext.Provider value={afterClose}>
+      <ContextMenuRoot>
+        <ContextMenuTrigger asChild>
+          <button
+            ref={setNodeRef}
+            style={style}
+            {...attributes}
+            {...listeners}
+            className={`tab-group-chip${isActive ? " tab-group-chip--active" : ""}${isDropTarget ? " tab-group-chip--drop-target" : ""}`}
+            onClick={onClick}
+            onDoubleClick={onRename}
+            onKeyDown={handleKeyDown}
+            aria-keyshortcuts={canClose ? "F2 Delete" : "F2"}
+            data-testid={`tab-group-chip-${group.id}`}
+            data-tab-group-id={group.id}
+            data-tab-group-name={group.name}
+          >
+            {group.color && (
+              <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />
+            )}
+            <span className="tab-group-chip__name" ref={nameRef}>
+              {/* Above the chip: beside it, it would lie on the next chips. */}
+              <CutName text={group.name} siblings={siblingNames} tooltip side="top" />
+            </span>
+            {/* Pointer-only close glyph, hidden from assistive tech:
+              keyboard users press Delete on the chip or use "Close group". */}
+            {canClose && (
+              <span
+                className="tab-group-chip__close"
+                onClick={onClose}
+                data-testid="tab-group-chip-close"
+                aria-hidden
+              >
+                <X size={ICON_SIZE.xs} />
+              </span>
+            )}
+          </button>
+        </ContextMenuTrigger>
+        <ContextMenuContent onCloseAutoFocus={afterClose.onCloseAutoFocus}>
+          <RenameMenuItem onSelect={onRename} testId="tab-group-ctx-rename" />
+          <MenuItem onSelect={onSetColor} data-testid="tab-group-ctx-color">
+            <Palette size={ICON_SIZE.sm} /> Set color…
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem
+            disabled={!onMoveLeft}
+            onSelect={() => onMoveLeft?.()}
+            data-testid="tab-group-ctx-move-left"
+          >
+            <ArrowLeft size={ICON_SIZE.sm} /> Move left
+          </MenuItem>
+          <MenuItem
+            disabled={!onMoveRight}
+            onSelect={() => onMoveRight?.()}
+            data-testid="tab-group-ctx-move-right"
+          >
+            <ArrowRight size={ICON_SIZE.sm} /> Move right
+          </MenuItem>
+          {canClose && (
+            <>
+              <MenuSeparator />
+              <MenuItem
+                onSelect={(e) => onClose(e as unknown as React.SyntheticEvent)}
+                data-testid="tab-group-ctx-close"
+              >
+                Close group
+              </MenuItem>
+            </>
+          )}
+        </ContextMenuContent>
+      </ContextMenuRoot>
+    </MenuAfterCloseContext.Provider>
   );
 }

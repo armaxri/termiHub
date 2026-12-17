@@ -9,6 +9,7 @@ import { sessionTabPanelId } from "@/components/SplitView/paneA11y";
 import { Tab } from "./Tab";
 import { tabMenuCapabilities } from "./tabMenuCapabilities";
 import type { SessionMenuAction } from "./terminalTabMenuItems";
+import type { InlineRenameInputProps } from "@/components/ui";
 import { bulkCloseCounts, isPinned } from "@/utils/pinnedTabs";
 
 /**
@@ -82,6 +83,8 @@ interface StripTabProps {
   statusLabel?: string;
   /** The group's other panels, for "Move to panel ▸" (#6750); shared by the strip. */
   moveTargets: readonly PanelMoveTarget[];
+  /** The inline rename field while this tab is being renamed (#7929). */
+  rename?: InlineRenameInputProps;
 }
 
 /**

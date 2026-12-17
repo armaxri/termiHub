@@ -75,7 +75,7 @@ export type {
   MenuSubContentProps,
 } from "./Menu";
 
-export { RowMenu, RowMenuButton } from "./RowMenu";
+export { RowMenu, RowMenuButton, useMenuAfterClose, MenuAfterCloseContext } from "./RowMenu";
 export type { RowMenuProps, RowMenuButtonProps } from "./RowMenu";
 export {
   EditMenuItem,

@@ -31,6 +31,12 @@ export interface InlineRenameInputProps {
    * rejected.
    */
   validate?: (name: string) => string | null;
+  /**
+   * What an empty name saves: the item's automatic name, which clearing the
+   * field restores (a tab's connection name, #7929). Without it an empty name
+   * is rejected.
+   */
+  emptyName?: string;
   /** Test hook for the field. */
   testId?: string;
 }
@@ -47,6 +53,7 @@ export function InlineRenameInput({
   onConfirm,
   onCancel,
   validate,
+  emptyName,
   testId = "inline-rename-input",
 }: InlineRenameInputProps) {
   const [name, setName] = useState(initialName);
@@ -65,8 +72,11 @@ export function InlineRenameInput({
     else onConfirm(trimmed);
   };
 
+  // The name the field stands for: what was typed, or the automatic name.
+  const typed = () => name.trim() || (emptyName?.trim() ?? "");
+
   const submit = () => {
-    const trimmed = name.trim();
+    const trimmed = typed();
     const problem = trimmed === initialName ? null : problemWith(trimmed);
     if (problem) {
       setError(problem);
@@ -77,7 +87,7 @@ export function InlineRenameInput({
 
   const handleBlur = () => {
     if (doneRef.current) return;
-    const trimmed = name.trim();
+    const trimmed = typed();
     if (!trimmed || trimmed === initialName) {
       finish(null, "blur");
       return;
@@ -118,6 +128,8 @@ export function InlineRenameInput({
           onClick={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
           aria-label={ariaLabel}
+          // Says what clearing the field restores.
+          placeholder={emptyName}
           error={error !== null}
           aria-describedby={error ? errorId : undefined}
           autoFocus

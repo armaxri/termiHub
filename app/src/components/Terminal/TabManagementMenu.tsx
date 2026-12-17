@@ -6,13 +6,19 @@ import {
   ExternalLink,
   LayoutGrid,
   Palette,
-  Pencil,
   Pin,
   PinOff,
   Plus,
   SquareSplitHorizontal,
 } from "lucide-react";
-import { MenuItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger } from "@/components/ui";
+import {
+  MenuItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  RenameMenuItem,
+} from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
@@ -89,11 +95,8 @@ export function TabManagementTop({
 }: Pick<TabManagementActions, "onRename" | "onPin" | "pinned">) {
   return (
     <>
-      {onRename && (
-        <MenuItem onSelect={() => onRename()} data-testid="tab-context-rename">
-          <Pencil size={ICON_SIZE.sm} /> Rename
-        </MenuItem>
-      )}
+      {/* The one Rename item (#7929): F2, and the field opens after the menu closes. */}
+      {onRename && <RenameMenuItem onSelect={() => onRename()} testId="tab-context-rename" />}
       {onPin && (
         <MenuItem
           onSelect={() => onPin()}
