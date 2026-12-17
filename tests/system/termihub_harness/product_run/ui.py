@@ -323,12 +323,21 @@ class ProductRunUi(HarnessMixin):
         if main:
             expect = self._check_expected_in_frame(expect)
         settled = self._settle(step_id, label=label, expect=expect, scope=scope, timeout=settle_timeout)
+        if not main and expect and label != "failure":
+            # A labelled capture that names its subject is held to it too (#8059):
+            # once the screen settled, the subject must be inside the window.
+            check_in_frame(
+                expect, self._frame_probe(expect), step_expect=(self._guard or ("", None, ""))[2]
+            )
         path = self.recorder.shot_path(step_id, label)
         meta: dict[str, Any] = {"label": label, "theme": self._theme_name()}
         meta.update(self._viewport())
         meta["settled"] = settled is not None
         if expect:
             meta["expect_testid"] = expect
+        elif label != "failure":
+            # No subject was checked in frame: the review sees the capture unverified (#8059).
+            meta["subject_unchecked"] = True
         try:
             frame = capture_window(pid)
             save_png(frame, path)
@@ -359,13 +368,18 @@ class ProductRunUi(HarnessMixin):
         if not testid:
             return expect
 
+        check_in_frame(testid, self._frame_probe(testid), step_expect=step_expect)
+        return testid
+
+    def _frame_probe(self, testid: str) -> Callable[[], Optional[str]]:
+        """A :func:`~.capture_guard.screen_problem` probe for ``testid``."""
+
         def probe() -> Optional[str]:
             exists = self.driver.exists(testid)
             rect = self.driver.measure_element(testid)["rect"] if exists else None
             return screen_problem(testid, exists=exists, rect=rect, viewport=self._view_size())
 
-        check_in_frame(testid, probe, step_expect=step_expect)
-        return testid
+        return probe
 
     def _view_size(self) -> Optional[tuple[float, float]]:
         try:

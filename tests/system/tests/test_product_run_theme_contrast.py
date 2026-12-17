@@ -47,6 +47,9 @@ LINK_MIN = 5.0
 LIGHT_HINT_MIN = 5.8
 #: The surfaces links sit on.
 LINK_SURFACES = ("--bg-primary", "--bg-secondary", "--sidebar-bg", "--bg-dropdown")
+#: The underlined link the link-contrast capture must show: a Settings >
+#: Accessibility row action (``AccessibilityLinkRow``, #8059).
+LINK_SUBJECT = "settings-a11y-cursor-style-link"
 SOLARIZED_THEMES = ("solarized-light", "solarized-dark")
 #: Themes whose selected row is an opaque fill with a full outline, not a tint.
 OUTLINED_ROW_THEMES = (*SOLARIZED_THEMES, *HIGH_CONTRAST_THEMES)
@@ -290,9 +293,14 @@ class TestProductRunThemeContrast(
             with self.step(
                 f"themes.{theme}.link-contrast",
                 f"{theme}: links reach 5:1 on every text surface (#5853)",
-                expect=f"the app in {theme}; underlined links read clearly",
+                expect=f"Settings > Accessibility in {theme}; the underlined '… settings' "
+                "links read clearly",
+                expect_testid=LINK_SUBJECT,
             ):
                 self.set_theme(theme)
+                self.open_settings_category("accessibility")
+                self.wait(lambda: self.driver.exists(LINK_SUBJECT), what="the accessibility links")
+                self.driver.scroll_into_view(LINK_SUBJECT)
                 link = self._token("--text-link")
                 surfaces = {s: self._token(s) for s in LINK_SURFACES}
                 for s, bg in surfaces.items():

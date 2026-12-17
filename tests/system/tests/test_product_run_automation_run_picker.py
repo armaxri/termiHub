@@ -195,7 +195,9 @@ class TestProductRunAutomationRunPicker(
                 for tab in self.tabs
             }
             self.evidence(str(labels))
-            self.shot(label="badges")
+            # The step's main capture, while both badges show (#8059); the end
+            # capture would come after every badge has cleared.
+            self.shot(expect=f"tab-automation-badge-{self.tabs[0]}")
             for label in labels.values():
                 # The badge quotes the name typographically (“…”).
                 assert label and label.replace("“", '"').startswith(
@@ -239,7 +241,9 @@ class TestProductRunAutomationRunPicker(
                 if self.driver.get_attribute(f"run-targets-terminal-{tab}", "data-state")
                 == "checked"
             ]
-            self.shot(label="remembered")
+            # The main capture, while the picker is open (#8059); the end capture
+            # would come after Cancel has closed it.
+            self.shot(expect=RUN_TARGETS)
             self.evidence(f"pick {checked}, ticked {ticked}")
             self.driver.click("run-targets-cancel")
             self.wait(lambda: not self.driver.exists(RUN_TARGETS), what="the picker to close")

@@ -58,3 +58,27 @@ describe("a connected agent's + in a narrow row (#8042)", () => {
     expect(narrow?.[2]).toMatch(/display:\s*none/u);
   });
 });
+
+describe("a connected agent's + and … size (#8050)", () => {
+  const sizeProps =
+    /(?:^|[;\s])(?:width|height|min-width|min-height|max-width|max-height|padding(?:-[a-z]+)?|aspect-ratio|font-size)\s*:/u;
+
+  it("set no size of their own: the shared row-action button size draws them", () => {
+    const own = [...css.matchAll(/([^{}]*)\{([^}]*)\}/gu)]
+      .filter(([, selector]) => /connection-list__group-(?:actions|new)/u.test(selector))
+      .filter(([, selector]) => /\.ui-btn|connection-list__group-new/u.test(selector))
+      .filter(([, , body]) => sizeProps.test(body))
+      .map(([, selector]) => selector.trim());
+    expect(own).toEqual([]);
+  });
+
+  it("take the shared row-action size in their components", () => {
+    const dir = dirname(fileURLToPath(import.meta.url));
+    for (const file of ["AgentNode/AgentHeaderInlineActions.tsx", "AgentMoreMenu.tsx"]) {
+      const src = readFileSync(join(dir, file), "utf8");
+      expect(src, file).toContain("size={ROW_ACTION_BUTTON_SIZE}");
+    }
+    const more = readFileSync(join(dir, "AgentMoreMenu.tsx"), "utf8");
+    expect(more).not.toMatch(/size="(?:xs|sm|md)"/u);
+  });
+});
