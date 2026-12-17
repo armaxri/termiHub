@@ -11,6 +11,13 @@ import { useBulkEditRequest } from "@/components/Sidebar/bulkEditRequest";
 import { useExperimentalFeatures, useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { fileCapableConnections } from "@/utils/connectionFileActions";
 import { agentFavoriteCandidates } from "@/utils/connectionFavorites";
+import type { OpenTabPlace } from "@/store/openTabPlaces";
+import type { Automation } from "@/types/generated/Automation";
+import type { SavedConnection } from "@/types/connection";
+import type { WorkspaceSummary } from "@/types/workspace";
+import type { ServiceModel } from "@/utils/serviceModel";
+import type { LocalProcessSwitches } from "@/utils/localProcessGate";
+import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
 import type { PaletteEntry, PaletteMode } from "./paletteEntry";
 import { serviceEntries } from "./paletteServiceEntries";
 import { commandEntries, recordLabelOf } from "./paletteCommandEntries";
@@ -36,12 +43,94 @@ interface PaletteEntries {
   runTarget: string | null;
 }
 
+/** What the palette's entries are made from. */
+interface PaletteSources {
+  connections: readonly SavedConnection[];
+  automations: readonly Automation[];
+  agentCandidates: readonly AgentFavoriteCandidate[];
+  browsableConnections: readonly SavedConnection[];
+  tabPlaces: readonly OpenTabPlace[];
+  activeTabGroupId: string;
+  recordLabel: string;
+  bulkSelection: readonly string[];
+  openBulkEdit: (ids: readonly string[]) => void;
+  serviceModels: ServiceModel[];
+  broadcasting: boolean;
+  getBroadcastTargetTabIds: () => readonly string[];
+  localSwitches: LocalProcessSwitches;
+  workspaces: readonly WorkspaceSummary[];
+  experimental: boolean;
+}
+
+/** The entries of `mode`, from what the app holds now. */
+function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEntry[] {
+  const tabs = tabEntries(src.tabPlaces, src.connections);
+  if (mode === "tabs") return tabs;
+  if (mode === "broadcast") return broadcastPickEntries(src.automations);
+  if (mode === "favorite") return favoritePickEntries(src.connections, src.agentCandidates);
+  if (mode === "browse-files") return browseFilesEntries(src.browsableConnections);
+  const commands = commandEntries({
+    recordLabel: src.recordLabel,
+    canBrowseFiles: src.browsableConnections.length > 0,
+    canToggleFavorite: src.connections.length > 0 || src.agentCandidates.length > 0,
+    bulkSelection: src.bulkSelection,
+    openBulkEdit: src.openBulkEdit,
+  });
+  return [
+    ...commands,
+    ...serviceEntries(src.serviceModels),
+    ...broadcastEntries(
+      src.broadcasting,
+      () => src.getBroadcastTargetTabIds().length,
+      src.automations.length
+    ),
+    ...automationEntries(src.automations, src.localSwitches),
+    ...workspaceEntries(src.workspaces),
+    ...tabs,
+    ...connectionEntries(src.connections, src.tabPlaces, src.activeTabGroupId),
+    ...settingEntries(src.experimental),
+  ];
+}
+
 /** Where an automation would type: the active terminal tab's title. */
 function useRunTarget(): string | null {
   return useAppStore((s) => {
     const tab = getActiveTab(s);
     return tab?.contentType === "terminal" ? tab.title || "Terminal" : null;
   });
+}
+
+/** Connections saved on remote agents, for "Toggle favorite…" (#7237). */
+function useAgentCandidates(experimental: boolean): AgentFavoriteCandidate[] {
+  const { remoteAgents, agentDefinitions } = useProjectedAgents();
+  return useMemo(
+    () => (experimental ? agentFavoriteCandidates(remoteAgents, agentDefinitions) : []),
+    [experimental, remoteAgents, agentDefinitions]
+  );
+}
+
+/** The saved connections "Browse files on…" offers (#7099). */
+function useBrowsableConnections(connections: SavedConnection[]): SavedConnection[] {
+  const connectionTypes = useAppStore((s) => s.connectionTypes);
+  const fileBrowserEnabled = useProjectedSettings().fileBrowserEnabled;
+  return useMemo(
+    () => fileCapableConnections(connections, connectionTypes, fileBrowserEnabled),
+    [connections, connectionTypes, fileBrowserEnabled]
+  );
+}
+
+/** Every open tab and where it is (#7930), and the active tab group. */
+function useTabPlaces(): { tabPlaces: OpenTabPlace[]; activeTabGroupId: string } {
+  // The composed layout is a stable reference while the layout is unchanged.
+  const layout = useAppStore((s) => getComposedLayout(s));
+  const tabPlaces = useMemo(() => openTabPlacesIn(layout), [layout]);
+  return { tabPlaces, activeTabGroupId: layout.activeTabGroupId };
+}
+
+/** The services the palette starts and stops (#6028). */
+function useServiceModels(): ServiceModel[] {
+  const { entries: serviceList } = useServiceEntries(false);
+  return useMemo(() => serviceList.map((entry) => entry.model), [serviceList]);
 }
 
 /**
@@ -53,21 +142,14 @@ function useRunTarget(): string | null {
 export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntries {
   const { connections } = useProjectedConnections();
   const automations = useAppStore((s) => s.automations);
-  const connectionTypes = useAppStore((s) => s.connectionTypes);
   const experimental = useExperimentalFeatures();
-  // Connections saved on remote agents, for "Toggle favorite…" (#7237).
-  const { remoteAgents, agentDefinitions } = useProjectedAgents();
-  const agentCandidates = useMemo(
-    () => (experimental ? agentFavoriteCandidates(remoteAgents, agentDefinitions) : []),
-    [experimental, remoteAgents, agentDefinitions]
-  );
+  const agentCandidates = useAgentCandidates(experimental);
   const localSwitches = useLocalProcessSwitches();
   const recording = useAppStore((s) => s.recording !== null);
   const runTarget = useRunTarget();
   const workspaces = useAppStore((s) => s.workspaces);
   const getBroadcastTargetTabIds = useAppStore((s) => s.getBroadcastTargetTabIds);
-  const { entries: serviceList } = useServiceEntries(false);
-  const serviceModels = useMemo(() => serviceList.map((entry) => entry.model), [serviceList]);
+  const serviceModels = useServiceModels();
   // Subscribed so the broadcast entry appears/disappears as broadcasting toggles.
   const broadcast = useProjectedBroadcast();
   // Context-bound command availability depends on live panel/terminal state;
@@ -75,71 +157,57 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
   // the focused panel, its tabs, or the active panel change.
   const rootPanel = useLayoutRenderTree();
   const activePanelId = useActivePanelId();
-  const fileBrowserEnabled = useProjectedSettings().fileBrowserEnabled;
-  const browsableConnections = useMemo(
-    () => fileCapableConnections(connections, connectionTypes, fileBrowserEnabled),
-    [connections, connectionTypes, fileBrowserEnabled]
-  );
-  // Every open tab and where it is (#7930); the composed layout is a stable
-  // reference while the layout is unchanged.
-  const layout = useAppStore((s) => getComposedLayout(s));
-  const tabPlaces = useMemo(() => openTabPlacesIn(layout), [layout]);
+  const browsableConnections = useBrowsableConnections(connections);
+  const { tabPlaces, activeTabGroupId } = useTabPlaces();
   const bulkSelection = useBulkEditRequest((s) => s.selection);
   const openBulkEdit = useBulkEditRequest((s) => s.open);
 
   // What it does now, not what it can do.
   const recordLabel = recordLabelOf(recording, runTarget);
-  const entries = useMemo<PaletteEntry[]>(() => {
-    const tabs = tabEntries(tabPlaces, connections);
-    if (mode === "tabs") return tabs;
-    if (mode === "broadcast") return broadcastPickEntries(automations);
-    if (mode === "favorite") return favoritePickEntries(connections, agentCandidates);
-    if (mode === "browse-files") return browseFilesEntries(browsableConnections);
-    const commands = commandEntries({
-      recordLabel,
-      canBrowseFiles: browsableConnections.length > 0,
-      canToggleFavorite: connections.length > 0 || agentCandidates.length > 0,
-      bulkSelection,
-      openBulkEdit,
-    });
-    return [
-      ...commands,
-      ...serviceEntries(serviceModels),
-      ...broadcastEntries(
-        broadcast.active,
-        () => getBroadcastTargetTabIds().length,
-        automations.length
-      ),
-      ...automationEntries(automations, localSwitches),
-      ...workspaceEntries(workspaces),
-      ...tabs,
-      ...connectionEntries(connections, tabPlaces, layout.activeTabGroupId),
-      ...settingEntries(experimental),
-    ];
+  const entries = useMemo<PaletteEntry[]>(
+    () =>
+      buildPaletteEntries(mode, {
+        connections,
+        automations,
+        agentCandidates,
+        browsableConnections,
+        tabPlaces,
+        activeTabGroupId,
+        recordLabel,
+        bulkSelection,
+        openBulkEdit,
+        serviceModels,
+        broadcasting: broadcast.active,
+        getBroadcastTargetTabIds,
+        localSwitches,
+        workspaces,
+        experimental,
+      }),
     // buildCommands() reads live panel/terminal state via the store to compute
     // each context command's availability; rootPanel and activePanelId are listed
     // so the entries (and their disabled affordances) recompute when focus moves,
     // even though they are not referenced directly in this closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    mode,
-    open,
-    broadcast,
-    getBroadcastTargetTabIds,
-    connections,
-    agentCandidates,
-    automations,
-    experimental,
-    workspaces,
-    browsableConnections,
-    rootPanel,
-    activePanelId,
-    recordLabel,
-    serviceModels,
-    bulkSelection,
-    openBulkEdit,
-    tabPlaces,
-    layout.activeTabGroupId,
-  ]);
+    [
+      mode,
+      open,
+      broadcast,
+      getBroadcastTargetTabIds,
+      connections,
+      agentCandidates,
+      automations,
+      experimental,
+      workspaces,
+      browsableConnections,
+      rootPanel,
+      activePanelId,
+      recordLabel,
+      serviceModels,
+      bulkSelection,
+      openBulkEdit,
+      tabPlaces,
+      activeTabGroupId,
+    ]
+  );
   return { entries, runTarget };
 }
