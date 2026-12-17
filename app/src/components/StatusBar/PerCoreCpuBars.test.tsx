@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { PerCoreCpuBars } from "./PerCoreCpuBars";
+import { progressToneClass } from "../ui/Progress";
 
 describe("PerCoreCpuBars (#3178)", () => {
   let container: HTMLDivElement;
@@ -44,7 +45,7 @@ describe("PerCoreCpuBars (#3178)", () => {
 
   it("encodes usage as the fill height and clamps out-of-range values", () => {
     render([25, 150, -5]);
-    const fills = container.querySelectorAll<HTMLElement>(".monitoring-menu__core-fill");
+    const fills = container.querySelectorAll<HTMLElement>(".ui-progress__fill");
     expect(fills[0].style.height).toBe("25%");
     // Values above 100 / below 0 are clamped into range.
     expect(fills[1].style.height).toBe("100%");
@@ -53,15 +54,27 @@ describe("PerCoreCpuBars (#3178)", () => {
 
   it("colours each bar by its severity band", () => {
     render([10, 75, 95]);
-    const fills = container.querySelectorAll<HTMLElement>(".monitoring-menu__core-fill");
-    expect(fills[0].className).toContain("monitoring-menu__core-fill--normal");
-    expect(fills[1].className).toContain("monitoring-menu__core-fill--warning");
-    expect(fills[2].className).toContain("monitoring-menu__core-fill--critical");
+    const bars = container.querySelectorAll<HTMLElement>('[role="meter"]');
+    expect(bars[0].className).toContain(progressToneClass("accent"));
+    expect(bars[1].className).toContain(progressToneClass("warning"));
+    expect(bars[2].className).toContain(progressToneClass("critical"));
   });
 
   it("labels each core with its index and rounded percentage", () => {
     render([42.6]);
     const core = container.querySelector('[data-testid="monitoring-core-0"]');
     expect(core!.getAttribute("title")).toBe("Core 0: 43%");
+  });
+
+  // #8079: each core is the shared bar, a vertical meter with a visible track.
+  it("draws each core as the shared vertical meter", () => {
+    render([12.4]);
+    const bar = container.querySelector<HTMLElement>(
+      '[data-testid="monitoring-core-0"] [role="meter"]'
+    )!;
+    expect(bar.classList.contains("ui-progress")).toBe(true);
+    expect(bar.classList.contains("ui-progress--vertical")).toBe(true);
+    expect(bar.getAttribute("aria-label")).toBe("Core 0 usage");
+    expect(bar.getAttribute("aria-valuenow")).toBe("12");
   });
 });

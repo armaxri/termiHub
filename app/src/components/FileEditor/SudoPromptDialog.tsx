@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { ShieldCheck } from "lucide-react";
-import { Modal, Button, Field, Toggle } from "@/components/ui";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
+import { Modal, Button, Toggle, SecretField } from "@/components/ui";
 import "./SudoPromptDialog.css";
 import { isImeComposing } from "@/utils/imeComposition";
 
@@ -144,19 +143,16 @@ export function SudoPromptDialog({
           </dd>
         </div>
       </dl>
-      <Field label="sudo password" htmlFor="sudo-prompt-password">
-        <PasswordInput
-          id="sudo-prompt-password"
-          className="ui-input"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Password for sudo"
-          autoFocus
-          disabled={busy}
-          data-testid="sudo-prompt-input"
-        />
-      </Field>
+      <SecretField
+        label="sudo password"
+        id="sudo-prompt-password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        onKeyDown={handleKeyDown}
+        autoFocus
+        disabled={busy}
+        data-testid="sudo-prompt-input"
+      />
       {attempt > 1 && (
         <p className="sudo-prompt__error" role="alert" data-testid="sudo-prompt-error">
           Incorrect password. Attempt {attempt} of {maxAttempts}.

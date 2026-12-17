@@ -4,8 +4,7 @@ import { exportConnectionsEncrypted, saveExportFile } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Modal, Button, RadioGroup } from "@/components/ui";
+import { Modal, Button, RadioGroup, SecretField } from "@/components/ui";
 import "./ExportDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 
@@ -170,30 +169,26 @@ export function ExportDialog() {
             another machine.
           </p>
           {needsMasterPassword && (
-            <PasswordInput
-              className="ui-input"
+            <SecretField
+              label="Current master password"
               value={masterPassword}
               onChange={(e) => setMasterPassword(e.target.value)}
-              placeholder="Current master password"
-              aria-label="Current master password"
               autoFocus
               data-testid="export-master-password"
             />
           )}
-          <PasswordInput
-            className="ui-input"
+          <SecretField
+            label="Encryption password"
+            hint="At least 8 characters."
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Encryption password (min 8 characters)"
-            aria-label="Encryption password"
             autoFocus={!needsMasterPassword}
             data-testid="export-password"
           />
-          <PasswordInput
-            className="ui-input"
+          <SecretField
+            label="Confirm password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Confirm password"
             data-testid="export-confirm-password"
           />
           {passwordError && (

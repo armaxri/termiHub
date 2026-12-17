@@ -1,11 +1,13 @@
-"""Reorder automations, workspaces and schedules in the real app (#7978).
+"""Reorder sidebar lists in the real app (#7978, #8036).
 
-#7906 gave the three sidebar lists the one reorder of the Connections tree:
-drag a row onto another, Ctrl/Cmd+Shift+Up/Down on the focused row, or the row
-menu's **Move up** / **Move down**. Each move goes through the list's
-``reorder_*`` command, which stores the full id order. Unit, component and Rust
-tests cover the moves, the store and the persistence; this suite drives the
-real app.
+#7906 gave automations, workspaces and schedules the one reorder of the
+Connections tree, and #7977 gave it to the Network monitors list and the
+Favorites group: drag a row onto another, Ctrl/Cmd+Shift+Up/Down on the focused
+row, or the row menu's **Move up** / **Move down**. Each move goes through the
+list's ``reorder_*`` command, which stores the full order (the monitors in
+``http-monitors.json``, the favorites' row keys as ``favoritesOrder`` in
+``settings.json``). Unit, component and Rust tests cover the moves, the store
+and the persistence; this suite drives the real app.
 
 For each list it seeds three items in an order that is *not* alphabetical
 (written while the app is down, so the relaunch loads them), then:
@@ -15,9 +17,13 @@ For each list it seeds three items in an order that is *not* alphabetical
 3. drags one row onto another, with the drop line (``.ui-row--reorder-over``)
    on the target while the pointer is held,
 
-and after each move checks the order three ways: the store, the rendered rows
-(top to bottom) and the file on disk. It then restarts the app and checks that
-the order survived.
+and after each move checks the order three ways: the store (for the favorites,
+the settings region's ``favoritesOrder``), the rendered rows (top to bottom) and
+the file on disk. It then restarts the app and checks that the order survived.
+
+The favorites are three starred saved connections whose tree order differs from
+the seeded ``favoritesOrder``, so a group that ignored the stored order fails
+at the seed check.
 
 The pure helpers (seed documents, order readers, the expected moves) are tested
 app-free at the bottom of the file. Marked ``integration``: the live class
@@ -35,8 +41,17 @@ from typing import Any, Optional
 
 import pytest
 
-from termihub_harness import AutomationSidebarUi, SidebarUi, SystemTest
+from termihub_harness import (
+    SETTINGS_REGION,
+    AutomationSidebarUi,
+    NetworkToolsUi,
+    SettingsUi,
+    SidebarUi,
+    SystemTest,
+)
+from termihub_harness.saved_connections import load_store, write_store
 from termihub_harness.store_versions import current_store_version
+from termihub_harness.ui.favorites import saved_favorite_key
 
 #: ``AutomationStore::CURRENT_VERSION`` forwards its constant, so
 #: ``current_store_version`` cannot read it (``automations/store.rs``).
@@ -99,6 +114,27 @@ SCHEDULES = ListSpec(
     row="schedule-item-",
     more="schedule-more-",
     move="schedule-menu-move-{d}-{id}",
+)
+#: HTTP monitors (#7977): the bridge lists their states, each id in ``config``.
+MONITORS = ListSpec(
+    label="network monitors",
+    file="http-monitors.json",
+    key="monitors",
+    state="httpMonitors",
+    row="monitor-row-",
+    more="monitor-more-",
+    move="monitor-menu-move-{d}-{id}",
+)
+#: The Favorites group (#7977): its "ids" are the rows' keys
+#: (``saved:<connection id>``), stored in settings, read from the settings region.
+FAVORITES = ListSpec(
+    label="favorites",
+    file="settings.json",
+    key="favoritesOrder",
+    state="favoritesOrder",
+    row="favorite-item-",
+    more="favorite-more-",
+    move="favorite-move-{d}-{id}",
 )
 
 #: Seeded names, in the seeded order: not alphabetical, so a list that sorted
@@ -176,12 +212,83 @@ def schedules_doc(
     }
 
 
+def monitors_doc(ids: list[str], version: int) -> dict[str, Any]:
+    """``http-monitors.json`` holding one monitor per id.
+
+    The app lists a stored monitor as stopped on launch, so these never check;
+    their URL is a closed loopback port all the same.
+    """
+    return {
+        "version": str(version),
+        "monitors": [
+            {
+                "id": item_id,
+                "name": f"{name} {item_id[-1]}",
+                "url": f"http://127.0.0.1:9/{item_id}",
+                "intervalMs": 60_000,
+                "method": "GET",
+                "expectedStatus": 200,
+                "timeoutMs": 5_000,
+                "allowPrivateNetwork": True,
+            }
+            for item_id, name in zip(ids, NAMES)
+        ],
+    }
+
+
+def favorite_names(tag: str) -> list[str]:
+    """Three saved-connection names for one journey, in the seeded order."""
+    return [f"{name} {tag}" for name in NAMES]
+
+
+def starred_connections(names: list[str]) -> list[dict[str, Any]]:
+    """Starred root connections named ``names``, in the *reverse* tree order.
+
+    Reversed, so the group's own order (tree order) is not the seeded
+    ``favoritesOrder``: only a group that keeps the stored order shows the seed.
+    """
+    return [
+        {
+            "type": "connection",
+            "name": name,
+            "config": {"type": "local", "config": {}},
+            "favorite": True,
+        }
+        for name in reversed(names)
+    ]
+
+
+def with_starred(
+    doc: Optional[dict[str, Any]], names: list[str], version: int
+) -> dict[str, Any]:
+    """``connections.json`` ``doc`` (or a new one) with the starred ``names`` added."""
+    base = (
+        doc
+        if isinstance(doc, dict)
+        else {"version": str(version), "children": [], "agents": []}
+    )
+    children = base.get("children") if isinstance(base.get("children"), list) else []
+    return {**base, "children": [*children, *starred_connections(names)]}
+
+
+def item_id(item: Any) -> Optional[str]:
+    """The id of a list item: a key string, a record's ``id``, or its ``config.id``."""
+    if isinstance(item, str):
+        return item
+    if not isinstance(item, dict):
+        return None
+    if "id" in item:
+        return item.get("id")
+    config = item.get("config")
+    return config.get("id") if isinstance(config, dict) else None
+
+
 def ids_in(items: Any, wanted: list[str]) -> list[str]:
-    """The ids of ``items`` (store entries or stored records) that are in ``wanted``, in order."""
+    """The ids of ``items`` (store entries, stored records or keys) in ``wanted``, in order."""
     if not isinstance(items, list):
         return []
-    found = [item.get("id") for item in items if isinstance(item, dict)]
-    return [item_id for item_id in found if item_id in wanted]
+    found = [item_id(item) for item in items]
+    return [i for i in found if i in wanted]
 
 
 def stored_order(doc: Any, key: str, wanted: list[str]) -> list[str]:
@@ -220,7 +327,9 @@ def reorder_modifiers(platform: str = sys.platform) -> dict[str, bool]:
 
 # ── Live suite ───────────────────────────────────────────────────────────────
 @pytest.mark.integration
-class TestSidebarListReorder(AutomationSidebarUi, SidebarUi, SystemTest):
+class TestSidebarListReorder(
+    AutomationSidebarUi, NetworkToolsUi, SettingsUi, SidebarUi, SystemTest
+):
     """Keys, row menu and drag reorder each list; the order survives a restart."""
 
     def reset_before_rerun(self) -> None:
@@ -239,7 +348,11 @@ class TestSidebarListReorder(AutomationSidebarUi, SidebarUi, SystemTest):
         ids = seed_ids(tag)
 
         def write() -> None:
-            if spec is AUTOMATIONS:
+            if spec is MONITORS:
+                self._write(
+                    spec.file, monitors_doc(ids, current_store_version(spec.file))
+                )
+            elif spec is AUTOMATIONS:
                 self._write(spec.file, automations_doc(ids))
             elif spec is WORKSPACES:
                 self._write(
@@ -259,9 +372,30 @@ class TestSidebarListReorder(AutomationSidebarUi, SidebarUi, SystemTest):
         self.restart_app(between=write)
         return ids
 
+    def _seed_favorites(self) -> list[str]:
+        """Star three saved connections and store their order; return their keys."""
+        names = favorite_names(uuid.uuid4().hex[:8])
+        # A root connection's id is its name (``compute_connection_id``).
+        keys = [saved_favorite_key(name) for name in names]
+
+        def write() -> None:
+            doc = load_store(self.config_dir)
+            write_store(
+                self.config_dir,
+                with_starred(doc, names, current_store_version("connections.json")),
+            )
+            self.write_settings_file(favoritesOrder=keys)
+
+        self.restart_app(between=write)
+        return keys
+
     # ── showing ──────────────────────────────────────────────────────────────
     def _show(self, spec: ListSpec) -> None:
-        if spec is WORKSPACES:
+        if spec is FAVORITES:
+            self.switch_to_connections_sidebar()
+        elif spec is MONITORS:
+            self.open_network_tools_sidebar()
+        elif spec is WORKSPACES:
             self._ensure_sidebar("workspaces", "activity-bar-workspaces")
         elif spec is SCHEDULES:
             self.open_automation_schedules()
@@ -270,6 +404,9 @@ class TestSidebarListReorder(AutomationSidebarUi, SidebarUi, SystemTest):
 
     # ── reading the order ────────────────────────────────────────────────────
     def _store_order(self, spec: ListSpec, ids: list[str]) -> list[str]:
+        if spec is FAVORITES:
+            region = self.projection_region_cache(SETTINGS_REGION)
+            return ids_in(region.get(spec.state), ids)
         return ids_in(self.driver.get_state(spec.state), ids)
 
     def _rendered_order(self, spec: ListSpec, ids: list[str]) -> list[str]:
@@ -343,7 +480,7 @@ class TestSidebarListReorder(AutomationSidebarUi, SidebarUi, SystemTest):
 
     # ── the journey ──────────────────────────────────────────────────────────
     def _journey(self, spec: ListSpec) -> None:
-        ids = self._seed(spec)
+        ids = self._seed_favorites() if spec is FAVORITES else self._seed(spec)
         first, second, third = ids
         self._show(spec)
         order = list(ids)
@@ -378,6 +515,12 @@ class TestSidebarListReorder(AutomationSidebarUi, SidebarUi, SystemTest):
     def test_schedules_keep_their_order(self):
         self._journey(SCHEDULES)
 
+    def test_network_monitors_keep_their_order(self):
+        self._journey(MONITORS)
+
+    def test_favorites_keep_their_order(self):
+        self._journey(FAVORITES)
+
 
 # ── App-free tests of the helpers ────────────────────────────────────────────
 def test_the_seed_is_not_alphabetical():
@@ -401,7 +544,7 @@ def test_seed_documents_keep_the_given_order():
 
 
 def test_ids_in_keeps_only_the_wanted_ids_in_order():
-    items = [{"id": "c"}, {"id": "other"}, "junk", {"id": "a"}, {"name": "no id"}]
+    items = [{"id": "c"}, {"id": "other"}, 7, {"id": "a"}, {"name": "no id"}]
     assert ids_in(items, ["a", "c"]) == ["c", "a"]
     assert ids_in(None, ["a"]) == []
     assert stored_order({"workspaces": items}, "workspaces", ["a"]) == ["a"]
@@ -451,3 +594,53 @@ def test_move_ids_name_each_list_menu_entry():
     assert WORKSPACES.move_id("w", "down") == "workspace-move-down-w"
     assert SCHEDULES.move_id("s", "up") == "schedule-menu-move-up-s"
     assert SCHEDULES.row_id("s") == "schedule-item-s"
+
+
+def test_monitor_states_and_favorite_keys_are_read_by_id():
+    states = [
+        {"config": {"id": "m2"}},
+        {"config": {"id": "x"}},
+        {"config": "?"},
+        {"id": "m1"},
+    ]
+    assert ids_in(states, ["m1", "m2"]) == ["m2", "m1"]
+    keys = ["saved:b", "agent:a1:d1", "saved:a"]
+    assert ids_in(keys, ["saved:a", "saved:b"]) == ["saved:b", "saved:a"]
+    assert stored_order({"favoritesOrder": keys}, "favoritesOrder", ["saved:a"]) == [
+        "saved:a"
+    ]
+
+
+def test_the_monitor_seed_keeps_the_given_order():
+    ids = seed_ids("m")
+    doc = monitors_doc(ids, 1)
+    assert doc["version"] == "1"
+    assert stored_order(doc, "monitors", ids) == ids
+    assert all(m["url"].startswith("http://127.0.0.1:") for m in doc["monitors"])
+    assert len({m["name"] for m in doc["monitors"]}) == 3
+
+
+def test_the_favorite_seed_stars_the_names_in_reverse_tree_order():
+    names = favorite_names("t")
+    assert names == ["Zulu t", "Alpha t", "Mike t"]
+    doc = with_starred(None, names, 6)
+    assert doc["version"] == "6" and doc["agents"] == []
+    tree = [c["name"] for c in doc["children"]]
+    assert tree == list(reversed(names)), "the tree order must differ from the seed"
+    assert all(c["favorite"] is True for c in doc["children"])
+    # An existing store keeps its children and agents; the starred ones follow.
+    kept = with_starred(
+        {"version": "6", "children": [{"name": "x"}], "agents": [1]}, names, 6
+    )
+    assert kept["children"][0] == {"name": "x"} and kept["agents"] == [1]
+    assert len(kept["children"]) == 4
+
+
+def test_the_new_lists_name_their_rows_and_menu_entries():
+    assert MONITORS.row_id("m") == "monitor-row-m"
+    assert MONITORS.more_id("m") == "monitor-more-m"
+    assert MONITORS.move_id("m", "up") == "monitor-menu-move-up-m"
+    key = saved_favorite_key("Zulu t")
+    assert FAVORITES.row_id(key) == "favorite-item-saved:Zulu t"
+    assert FAVORITES.more_id(key) == "favorite-more-saved:Zulu t"
+    assert FAVORITES.move_id(key, "down") == "favorite-move-down-saved:Zulu t"

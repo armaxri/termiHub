@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { describeLeftOut } from "@/services/automationFileIo";
 import { flushSync } from "react-dom";
-import { Button, CutName, Field, Input, LiveRegion, Modal, ModalClose } from "@/components/ui";
+import {
+  Button,
+  CutName,
+  Field,
+  InlineStatus,
+  Input,
+  LiveRegion,
+  Modal,
+  ModalClose,
+} from "@/components/ui";
+import { stillNeededLine } from "@/components/ui/stillNeeded";
+import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
 import { useConnectionIdChanges } from "@/hooks/useFollowConnectionIdChanges";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
@@ -30,9 +41,8 @@ import {
   draftErrors,
   draftValues,
   firstStepProblem,
-  missingSummary,
-  NAME_FIX_PHRASE,
-  stepFixPhrase,
+  MISSING_KEY,
+  missingFields,
   unsavedNote,
   stepsWithErrors,
   STEP_LIST_ERROR,
@@ -41,7 +51,6 @@ import { EditorSection } from "./EditorSection";
 import { ParametersEditor } from "./ParametersEditor";
 import { insertRecording, recordedNote, withRecordedSecrets } from "./recordedSteps";
 import { RecordStepsButton } from "./RecordStepsButton";
-import { SaveHint } from "./SaveHint";
 import { StepEditorProvider, type StepEditorContextValue } from "./stepEditorContext";
 import { StepList } from "./StepList";
 import { hotkeyConflict } from "./HotkeyField";
@@ -262,9 +271,7 @@ export function AutomationEditorDialog({
     });
     if (revealAndFocus()) return;
     // No field is invalid: the step list is empty. Offer "Add step".
-    rootProps.ref.current
-      ?.querySelector<HTMLElement>('[data-testid="automation-editor-add-step"]')
-      ?.focus();
+    revealAddStep();
   };
 
   /** Open the step the save hint names (and the steps around it), focus its field. */
@@ -285,6 +292,27 @@ export function AutomationEditorDialog({
     const name = document.getElementById("automation-editor-name");
     name?.scrollIntoView?.({ block: "center" });
     name?.focus();
+  };
+
+  /** Focus the add-step button: the list is empty. */
+  const revealAddStep = () =>
+    rootProps.ref.current
+      ?.querySelector<HTMLElement>('[data-testid="automation-editor-add-step"]')
+      ?.focus();
+
+  /** Open When it runs and focus the first trigger field in error. */
+  const revealTriggers = () => {
+    flushSync(() => setWhenOpen(true));
+    revealAndFocus('[data-testid="automation-editor-when"]');
+  };
+
+  /** Where a link of the still-needed line goes (#8080). */
+  const goToMissing = (key: string) => {
+    if (key === MISSING_KEY.name) revealName();
+    else if (key === MISSING_KEY.stepList) revealAddStep();
+    else if (key === MISSING_KEY.step && stepProblem) revealStep(stepProblem.uid);
+    else if (key === MISSING_KEY.triggers) revealTriggers();
+    else revealErrors();
   };
 
   // Save stays reachable while invalid (aria-disabled, not disabled): using it
@@ -326,7 +354,7 @@ export function AutomationEditorDialog({
   );
   // The first step to fix is named in the hint, and linked (#6183, editor-4).
   const stepProblem = firstStepProblem(draft, allErrors);
-  const missing = missingSummary(allErrors, stepProblem);
+  const missing = missingFields(allErrors, stepProblem);
   // A hotkey somebody else answers to is stored and never works.
   const deadHotkey = draft.triggers
     .flatMap(({ trigger }) =>
@@ -343,7 +371,6 @@ export function AutomationEditorDialog({
     .map(({ trigger }) => ({ trigger, reason: triggerBlockedBy(trigger) }))
     .find(({ reason }) => reason !== null);
   const footerNote =
-    missing ??
     blockedBy ??
     (deadTrigger
       ? tf("automation.startBlocked.one", {
@@ -424,38 +451,37 @@ export function AutomationEditorDialog({
         if (!open) onClose();
       }}
       dirty={dirty}
-      dirtyNote={unsavedNote(missing) ?? undefined}
+      dirtyNote={unsavedNote(stillNeededLine(missing)) ?? undefined}
       title={isNew ? "New automation" : "Edit automation"}
       description="Name the automation and list what it does, step by step"
       size="lg"
       data-testid="automation-editor-dialog"
       footer={
         <>
-          {footerNote !== null && (
-            <SaveHint
-              note={footerNote}
-              links={
-                footerNote === missing
-                  ? [
-                      {
-                        phrase: NAME_FIX_PHRASE,
-                        onActivate: revealName,
-                        testId: "automation-editor-footer-name",
-                      },
-                      ...(stepProblem
-                        ? [
-                            {
-                              phrase: stepFixPhrase(stepProblem),
-                              onActivate: () => revealStep(stepProblem.uid),
-                              testId: "automation-editor-footer-fix",
-                            },
-                          ]
-                        : []),
-                    ]
-                  : []
-              }
-            />
-          )}
+          {/* What is still missing, on its own row above the buttons: the same
+              line, wording and links as every other editor (#8080). */}
+          {missing.length > 0 ? (
+            <div className="automation-editor__still-needed">
+              <InlineStatus
+                kind="info"
+                message={
+                  <StillNeededMessage
+                    fields={missing}
+                    onGoToField={goToMissing}
+                    testIdPrefix="automation-editor-still-needed-"
+                  />
+                }
+                testId="automation-editor-still-needed"
+              />
+            </div>
+          ) : footerNote !== null ? (
+            <span
+              className="automation-editor__footer-note"
+              data-testid="automation-editor-footer-note"
+            >
+              {footerNote}
+            </span>
+          ) : null}
           {/* Routed through the Modal so a dirty form asks first. */}
           <ModalClose>
             <Button variant="secondary" data-testid="automation-editor-cancel">

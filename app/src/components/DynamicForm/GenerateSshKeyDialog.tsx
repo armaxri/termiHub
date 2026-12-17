@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Copy, ServerCog } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { Modal, Button, Field, Input, InlineStatus, Textarea } from "@/components/ui";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
+import { Modal, Button, Field, Input, InlineStatus, Textarea, SecretField } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { generateSshKey, sshKeygenDefaults, type GeneratedSshKey } from "@/services/api";
 import { ratePassphrase } from "@/utils/passphraseStrength";
@@ -137,9 +136,8 @@ export function GenerateSshKeyDialog({
           data-testid="generate-ssh-key-path"
         />
       </Field>
-      <Field
+      <SecretField
         label="Passphrase (optional)"
-        htmlFor="generate-ssh-key-passphrase"
         hint={
           passphrase.length > 0 ? (
             <span
@@ -153,29 +151,20 @@ export function GenerateSshKeyDialog({
             "Without a passphrase, anyone who gets the key file can use it."
           )
         }
-      >
-        <PasswordInput
-          id="generate-ssh-key-passphrase"
-          className="ui-input"
-          value={passphrase}
-          onChange={(e) => setPassphrase(e.target.value)}
-          data-testid="generate-ssh-key-passphrase"
-        />
-      </Field>
+        id="generate-ssh-key-passphrase"
+        value={passphrase}
+        onChange={(e) => setPassphrase(e.target.value)}
+        data-testid="generate-ssh-key-passphrase"
+      />
       {passphrase.length > 0 && (
-        <Field
+        <SecretField
           label="Repeat passphrase"
-          htmlFor="generate-ssh-key-confirm"
           error={mismatch ? "The passphrases do not match." : undefined}
-        >
-          <PasswordInput
-            id="generate-ssh-key-confirm"
-            className="ui-input"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            data-testid="generate-ssh-key-confirm"
-          />
-        </Field>
+          id="generate-ssh-key-confirm"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          data-testid="generate-ssh-key-confirm"
+        />
       )}
       <Field
         label="Comment"

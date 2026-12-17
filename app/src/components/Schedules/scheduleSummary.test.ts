@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { ScheduleInput } from "@/types/schedule";
 import {
   needsNewConfirmation,
+  scheduleStillNeeded,
   scheduleSummary,
+  STILL_NEEDED_KEY,
   type ScheduleSummaryInput,
 } from "./scheduleSummary";
+import { stillNeededLine } from "@/components/ui/stillNeeded";
 import { freezeDate } from "@/test/frozenDate";
 
 freezeDate();
@@ -19,7 +22,7 @@ const summary = (over: Partial<ScheduleSummaryInput> = {}) =>
     rule: { kind: "daily", time: "02:00" },
     targets: { label: "Build Box", hosts: ["Build Box"], gone: null },
     cannotRun: false,
-    missing: [],
+    incomplete: false,
     ifClosed: "connect",
     isOn: true,
     switchesOff: false,
@@ -41,14 +44,9 @@ describe("scheduleSummary: what will happen, before saving", () => {
     ]);
   });
 
-  it("says everything that is missing, and nothing about a run", () => {
-    expect(summary({ isOn: false, missing: ["give it a name", "choose a connection"] })).toEqual([
-      "To save: give it a name and choose a connection.",
-    ]);
-    expect(summary({ missing: ["give it a name"], cannotRun: true })).toEqual([
-      "Will not run on a schedule.",
-      "To save: give it a name.",
-    ]);
+  it("says nothing about a run while it cannot be saved: the still-needed line says why", () => {
+    expect(summary({ isOn: false, incomplete: true })).toEqual([]);
+    expect(summary({ incomplete: true, cannotRun: true })).toEqual(["Will not run on a schedule."]);
   });
 
   it("an interval counts from the moment it is switched on", () => {
@@ -110,5 +108,66 @@ describe("needsNewConfirmation mirrors the backend", () => {
     );
     const connects = { ...stored, connectIfNeeded: true };
     expect(needsNewConfirmation(connects, stored)).toBe(false);
+  });
+});
+
+describe("scheduleStillNeeded: the shared still-needed line (#8085)", () => {
+  const none = { errors: {}, pickRefused: false, targetsRefused: false };
+
+  it("needs nothing of a complete schedule", () => {
+    expect(scheduleStillNeeded(none)).toEqual([]);
+  });
+
+  it("names each missing field in form order, keyed by where its link goes", () => {
+    const fields = scheduleStillNeeded({
+      ...none,
+      errors: {
+        description: "Too long",
+        days: "Pick a day",
+        time: "Enter a time",
+        ifClosed: "Choose",
+        connectionIds: "Pick one",
+        automationId: "Pick one",
+        name: "Required",
+      },
+    });
+    expect(fields.map((f) => f.key)).toEqual([
+      "name",
+      "automationId",
+      "connectionIds",
+      "ifClosed",
+      STILL_NEEDED_KEY.when,
+      "days",
+      "description",
+    ]);
+    expect(stillNeededLine(fields)).toBe(
+      "Still needed: a name, an automation, a connection, what happens if a connection is " +
+        "closed, when it runs, a day, a shorter description"
+    );
+  });
+
+  it("names a refused automation and deleted connections beside their fields", () => {
+    const fields = scheduleStillNeeded({
+      errors: { name: "Required", groupId: "Pick one" },
+      pickRefused: true,
+      targetsRefused: true,
+    });
+    expect(fields.map((f) => f.key)).toEqual([
+      "name",
+      STILL_NEEDED_KEY.pick,
+      STILL_NEEDED_KEY.targets,
+      "groupId",
+    ]);
+    expect(stillNeededLine(fields)).toBe(
+      "Still needed: a name, an automation that may run here, a connection that still exists, " +
+        "a broadcast group"
+    );
+  });
+
+  it("names when it runs once, for the minutes or the time", () => {
+    const keys = (errors: object) =>
+      scheduleStillNeeded({ ...none, errors }).map((field) => field.key);
+    expect(keys({ everyMinutes: "Too many" })).toEqual([STILL_NEEDED_KEY.when]);
+    expect(keys({ everyMinutes: "x", time: "y" })).toEqual([STILL_NEEDED_KEY.when]);
   });
 });

@@ -30,6 +30,7 @@ import {
   distinguishingTailLengths,
   runsOfAutomation,
   runsSharingAMinute,
+  runsToldApartByTarget,
 } from "./historyFormat";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -115,6 +116,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
   // Decided over the whole history, not the shown runs, so a run's time reads
   // the same whether the list is filtered or not (#6318).
   const sameMinute = useMemo(() => runsSharingAMinute(automationRuns), [automationRuns]);
+  const twins = useMemo(() => runsToldApartByTarget(automationRuns), [automationRuns]);
   // Each name keeps the part that tells it from the others when cut (#6247).
   const keepEnds = useMemo(
     () => distinguishingTailLengths(runs.map((r) => r.automationName)),
@@ -406,6 +408,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 expanded={expanded.has(entry.run.id)}
                 onToggle={handleToggle}
                 showSeconds={sameMinute.has(entry.run.id)}
+                targetFirst={twins.has(entry.run.id)}
                 nameKeepEnd={keepEnds.get(entry.run.automationName)}
                 onShowRun={
                   entry.run.startedByRunId && knownRunIds.has(entry.run.startedByRunId)

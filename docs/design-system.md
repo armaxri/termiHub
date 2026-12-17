@@ -85,6 +85,7 @@ color alone.
 | `Combobox`                                                            | An editable field with a list of suggestions                                                                                                                                                                                               |
 | `Select` (+ `SelectItem`, `SelectGroup`, …)                           | Picking one value from a fixed list                                                                                                                                                                                                        |
 | `Field`                                                               | Label + control + inline hint or error; `variant="settings"` for the settings layout                                                                                                                                                       |
+| `SecretField`                                                         | Every password and passphrase prompt: a visible label, no placeholder, show/hide and the Caps Lock warning                                                                                                                                 |
 | `Toggle`                                                              | A boolean that applies immediately                                                                                                                                                                                                         |
 | `Checkbox`                                                            | A boolean that applies on confirm                                                                                                                                                                                                          |
 | `RadioGroup`                                                          | One of a few visible choices; a `cards` variant for larger options                                                                                                                                                                         |
@@ -96,7 +97,7 @@ color alone.
 | `ResponsiveToolbar`                                                   | A toolbar that folds its secondary actions into one "…" menu when narrow                                                                                                                                                                   |
 | `TruncatedText`, `CutName`, `TwoLineName`, `UrlCut`, `BreakableToken` | Long names cut in the middle, URLs, and paths that wrap only at `/ \ - _ . : @`                                                                                                                                                            |
 | `EmptyState`, `SidebarEmptyState`                                     | Empty and loading states; the one first-use layout for sidebar areas                                                                                                                                                                       |
-| `Spinner`, `Progress`                                                 | Indeterminate and determinate progress                                                                                                                                                                                                     |
+| `Spinner`, `Progress`                                                 | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                       |
 | `TreeRow`, `SidebarListItem`, `rowClassName`                          | Sidebar and list rows: `TreeRow` for trees, `SidebarListItem` (`selected`, `active`) for flat lists. Both take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
 | `StatusDot`, `Chip`                                                   | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                     |
 | `ContentOverlay`, `ConnectProgress`                                   | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                      |
@@ -105,6 +106,14 @@ color alone.
 | `LiveRegion`, `Announcer`                                             | Screen-reader announcements                                                                                                                                                                                                                |
 | `ErrorBoundary`, `CrashFallback`                                      | Containing a render crash to one region, with Retry                                                                                                                                                                                        |
 | `toast`, `ToastProvider`                                              | Toasts and the notification history, see below                                                                                                                                                                                             |
+
+Every password and passphrase prompt uses `SecretField`: the unlock dialog, the connect password
+and key passphrase prompts, sudo, backup restore, vault and export imports, and the
+change-password forms. Its label sits above the field and says what to type ("Backup
+passphrase"); there is no placeholder, which would repeat the label and vanish on the first
+keystroke. Explanations go in `hint`, mismatches in `error`. Only the editor fields that show a
+"saved" marker for a stored secret compose `PasswordInput` directly;
+`app/src/components/ui/secretFieldGuard.test.ts` enforces this.
 
 Every button of a `ContentOverlay` or a `PaneNotice` goes in its `actions` row, primary first; the
 body holds only text, hints, details and forms. A control that opens a form in place, such as
@@ -158,6 +167,19 @@ Components never hide or restyle them. The one exception is `Terminal/Terminal.c
 draws its own gutter scrollbar with the same tokens, because in horizontal-scroll mode a bar on the
 widened `.xterm` element would drift. A strip that scrolls sideways under its own controls (the tab
 bar) uses `.scrollbar-hidden` and is scrolled with the wheel, the keyboard and its "N more" list.
+
+## Bars
+
+`Progress` (`ui/Progress.tsx`) draws every bar in the app: transfer and setup progress
+(`kind="progress"`, ARIA `progressbar`, indeterminate when the total is unknown) and readings
+within a range such as the monitoring menu's usage and per-core CPU bars (`kind="meter"`, ARIA
+`meter`, `orientation="vertical"` for the per-core bars). Its track is `--bg-tertiary` with a 1px
+`--border-input` boundary, which reaches 3:1 on every surface a bar sits on in every built-in
+theme, so a low value still reads as part of a whole. The fill colour is a `tone`: `accent`,
+`success`, `warning` or `critical`; a legend swatch takes the same colour with
+`progressToneClass(tone)`. A call site sets only the bar's size with a class, never its colours.
+`themes/barTrackContrast.test.ts` grades the track and fills, and
+`components/ui/oneBar.guard.test.ts` fails when a component draws a bar of its own.
 
 ## Motion
 
@@ -293,10 +315,19 @@ Every sidebar view stacks the same parts in the same order (#7904):
   top and bottom padding from the row density tokens, drawn by `ui/row.css`; no list sets its
   own (`styles/rowDensity.test.ts`):
 
-  | Density | Rows                                                                           | Tokens                                                                                                                                                                                                                            |
-  | ------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `tree`  | Connections tree folders and connections                                       | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-two-line`                                                                                                                    |
-  | `list`  | `SidebarListItem` rows (Services, Plugins, Automations, Workspaces, Schedules) | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`; an Automations history run is one `--row-height-list` line with `--row-padding-block-two-line`, so several runs fit (#6418) |
+  | Density    | Rows                                                                           | Tokens                                                                                                         |
+  | ---------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+  | `tree`     | Connections tree folders and connections                                       | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-two-line` |
+  | `list`     | `SidebarListItem` rows (Services, Plugins, Automations, Workspaces, Schedules) | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`           |
+  | `two-line` | Automations history runs                                                       | `--row-height-list`, `--row-padding-block-two-line`, so several runs fit (#6418)                               |
+
+  A history run is a two-line row (#8076): line 1 is the outcome icon and the automation's name;
+  line 2 is how it started · the terminal · the time · the outcome word, on one line that never
+  wraps. When the parts do not fit, the terminal goes first (whole), then the trigger is cut in its
+  name and goes, then the time; the outcome word stays. A run told apart from a twin only by its
+  terminal (#7246) keeps the terminal, cut in its middle, before the trigger. The whole line is in
+  its tooltip. Its opened details keep each value's pieces whole: a piece moves down whole or is
+  cut with the shared `TruncatedText`, never broken mid-word.
 
   File lists (the File browser and the Transfer panes) are the one dense list, with their own
   height for now (#7911), and they use the same row states.
@@ -307,6 +338,13 @@ Every sidebar view stacks the same parts in the same order (#7904):
   Never put a `Button` straight into a `SettingsField` or build a button strip by hand;
   `settingsRowActions.guard.test.ts` enforces it. A settings list's add action sits beside the
   section title (`settings-panel__section-header`).
+- A Settings page points to another Settings page through one component, `SettingsPageLink`
+  (#8077): a `link` button in the link colour with a trailing chevron that opens the page via
+  `openSettingsTab`. It is the link in a "… is set under X" line (`settings-panel__link-line`),
+  the action of an Accessibility row for a setting that lives elsewhere, and the action of a row
+  whose only job is to go to another page (Passwords and Import & migration ▸ Backup & restore).
+  Never call `openSettingsTab` from a page's own button; `settingsPageLink.guard.test.ts`
+  enforces it.
 - Inline row actions use one reveal (#7915), drawn by `ui/row.css`: the row takes
   `rowClassName({ reveal: true })`, each action group `rowActionsClassName()`. The actions are
   hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This

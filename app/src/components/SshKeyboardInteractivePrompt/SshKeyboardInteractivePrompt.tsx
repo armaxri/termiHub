@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Field, Input, Modal } from "@/components/ui";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
+import { Button, Field, Input, Modal, SecretField } from "@/components/ui";
 import {
   onSshKeyboardInteractivePrompt,
   onSshKeyboardInteractivePromptClosed,
@@ -172,22 +171,20 @@ export function SshKeyboardInteractivePrompt() {
           <div className="kbd-interactive-prompt__fields" data-testid="kbd-interactive-fields">
             {current.prompts.map((p, i) => {
               const label = promptLabel(p.prompt, i);
+              const key = `${current.prompt_id}-${i}`;
               const common = {
                 value: answers[i] ?? "",
                 onChange: (e: React.ChangeEvent<HTMLInputElement>) => setAnswer(i, e.target.value),
                 onKeyDown: handleKeyDown,
                 autoFocus: i === 0,
-                "aria-label": label,
                 "data-testid": `kbd-interactive-input-${i}`,
               };
-              return (
-                <Field key={`${current.prompt_id}-${i}`} label={label}>
-                  {p.echo ? (
-                    <Input {...common} autoComplete="off" />
-                  ) : (
-                    <PasswordInput {...common} className="ui-input" />
-                  )}
+              return p.echo ? (
+                <Field key={key} label={label}>
+                  <Input {...common} aria-label={label} autoComplete="off" />
                 </Field>
+              ) : (
+                <SecretField key={key} label={label} {...common} />
               );
             })}
           </div>

@@ -163,6 +163,13 @@ export interface VisualScenario {
   allowedPrograms?: string[];
   /** The file the open dialog picks, and its text (#5818). */
   openFile?: { path: string; text: string };
+  /** The header `read_backup_header` answers for the picked file (#8081). */
+  backupHeader?: {
+    createdAt: string;
+    appVersion: string;
+    encrypted: boolean;
+    needsPassphrase: boolean;
+  };
   /** Answer the automation and schedule lists with these (#5818). */
   automationData?: {
     automations?: unknown[];
@@ -2199,6 +2206,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
     case "plugin:dialog|open":
       if (scenario.pluginJsInstall) return PLUGIN_JS_PACKAGE;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_PACKAGE : (scenario.openFile?.path ?? null);
+    case "read_backup_header":
+      return scenario.backupHeader ?? null;
     case "plugin:fs|read_text_file":
       return Array.from(new TextEncoder().encode(scenario.openFile?.text ?? ""));
     case "preview_plugin":

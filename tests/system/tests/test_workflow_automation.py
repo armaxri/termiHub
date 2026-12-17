@@ -67,11 +67,11 @@ class TestWorkflowEditor(WorkflowUi, SettingsUi, SidebarUi, SystemTest):
         assert self.editor_open()
         assert self.step_count() == 0
         # A workflow with no name and no steps cannot be saved. Save is not greyed
-        # out: the footer names what is missing, and Save points at it.
+        # out: the still-needed line names what is missing, and Save points at it.
         assert self.driver.exists("automation-editor-no-steps")
         assert self.save_disabled()
-        assert self.driver.get_text("automation-editor-footer-note") == (
-            "To save: give it a name and add at least one step."
+        assert self.driver.get_text("automation-editor-still-needed") == (
+            "Still needed: a name, at least one step"
         )
         # Aria-disabled on purpose: the click must still point at what is missing.
         self.driver.click("automation-editor-save", force=True)

@@ -7,8 +7,7 @@ import {
   isBiometricUnlockError,
 } from "@/services/api";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { BreakableToken, Button, ConfirmDialog, Field, Modal, toast } from "@/components/ui";
+import { BreakableToken, Button, ConfirmDialog, Modal, SecretField, toast } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./UnlockDialog.css";
@@ -338,23 +337,18 @@ export function UnlockDialog({
             <span className="unlock-dialog__biometric-or">or enter your master password</span>
           </div>
         )}
-        <Field
+        <SecretField
           label="Master password"
-          htmlFor="unlock-dialog-password"
-          data-testid="unlock-dialog-field"
-        >
-          <PasswordInput
-            id="unlock-dialog-password"
-            className="ui-input"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={handleKeyDown}
-            autoFocus={!biometricAvailable}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? UNLOCK_ERROR_ID : undefined}
-            data-testid="unlock-dialog-input"
-          />
-        </Field>
+          id="unlock-dialog-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          onKeyDown={handleKeyDown}
+          autoFocus={!biometricAvailable}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? UNLOCK_ERROR_ID : undefined}
+          data-testid="unlock-dialog-input"
+          fieldTestId="unlock-dialog-field"
+        />
         {error && (
           <p
             className="unlock-dialog__error"

@@ -4,8 +4,17 @@ import {
   credentialStorageNeedsChoice,
 } from "@/utils/credentialStorageChoice";
 import { credentialStorageChosenText } from "@/utils/credentialStorageCopy";
-import { Button, Checkbox, Field, Input, Modal, NumberInput, Select, toast } from "@/components/ui";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
+import {
+  Button,
+  Checkbox,
+  Field,
+  Input,
+  Modal,
+  NumberInput,
+  Select,
+  toast,
+  SecretField,
+} from "@/components/ui";
 import { IconPickerDialog } from "@/components/ConnectionEditor/IconPickerDialog";
 import { IconByName } from "@/utils/connectionIcons";
 import { storeCredential } from "@/services/api";
@@ -302,16 +311,13 @@ export function SaveAsConnectionDialog({
           </span>
         )}
         {savePassword && credentialStoreActive && (
-          <Field label="Password" htmlFor="save-as-connection-password">
-            <PasswordInput
-              id="save-as-connection-password"
-              className="ui-input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password to store"
-              data-testid="save-as-connection-password"
-            />
-          </Field>
+          <SecretField
+            label="Password"
+            id="save-as-connection-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            data-testid="save-as-connection-password"
+          />
         )}
         {!credentialStoreActive && !needsStorageChoice && (
           <span className="recent-sessions__save-password-hint">

@@ -1,8 +1,7 @@
 import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import { useAppStore } from "@/store/appStore";
-import { Button, Checkbox, Field, Input } from "@/components/ui";
+import { Button, Checkbox, Field, Input, SecretField } from "@/components/ui";
 import { toastReentrySaveFailed } from "@/utils/credentialSaveFailure";
-import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
 import { KeyPathInput } from "@/components/Settings/KeyPathInput";
 import { t, tf } from "@/i18n/catalog";
 import {
@@ -223,20 +222,15 @@ function CredentialReentryForm({
         // The key may be right but not on the server yet (#7075).
         <CopyPublicKeyAction keyPath={keyPath} testIdPrefix="terminal-credential-reentry" />
       )}
-      <Field
+      <SecretField
         label={secretLabel}
-        htmlFor={`${baseId}-secret`}
         hint={isKey ? t("credentialReentry.passphrase.hint") : undefined}
-      >
-        <PasswordInput
-          id={`${baseId}-secret`}
-          className="ui-input"
-          value={secret}
-          onChange={(e) => setSecret(e.target.value)}
-          autoFocus
-          data-testid="terminal-credential-reentry-secret"
-        />
-      </Field>
+        id={`${baseId}-secret`}
+        value={secret}
+        onChange={(e) => setSecret(e.target.value)}
+        autoFocus
+        data-testid="terminal-credential-reentry-secret"
+      />
       {canSave && (
         <label className="credential-reentry__save">
           <Checkbox

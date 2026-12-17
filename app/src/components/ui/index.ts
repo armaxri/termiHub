@@ -29,6 +29,9 @@ export type { TextareaProps } from "./Textarea";
 export { Field } from "./Field";
 export type { FieldProps } from "./Field";
 
+export { SecretField } from "./SecretField";
+export type { SecretFieldProps } from "./SecretField";
+
 export { Select, SelectItem, SelectGroup, SelectSeparator, SelectLabel } from "./Select";
 export type {
   SelectProps,
@@ -143,8 +146,8 @@ export type { CutNameProps, TruncatedTextProps } from "./TruncatedText";
 export { BreakableToken } from "./BreakableToken";
 export type { BreakableTokenProps } from "./BreakableToken";
 
-export { Progress } from "./Progress";
-export type { ProgressProps } from "./Progress";
+export { Progress, progressToneClass } from "./Progress";
+export type { ProgressProps, ProgressTone } from "./Progress";
 
 export { Spinner } from "./Spinner";
 export type { SpinnerProps, SpinnerSize } from "./Spinner";

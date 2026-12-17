@@ -77,10 +77,9 @@
   gap: var(--spacing-xs-sm);
   width: 100%;
   min-width: 0;
-  /* A two-line row (#7916): the list row's line, the two-line padding, so
-     several runs fit at the smallest window (#6418). */
-  min-height: var(--row-height-list);
-  padding-block: var(--row-padding-block-two-line);
+  /* Its height and top and bottom padding are the shared two-line density
+     (rowClassName({ density: "two-line" }), #7916, #8076), so several runs fit
+     at the smallest window (#6418). */
   padding-right: var(--row-padding-inline-list);
   padding-left: calc(
     var(--row-padding-inline-list) + var(--automation-history-depth) *
@@ -124,9 +123,8 @@
   transform: rotate(90deg);
 }
 
-/* Two lines per run (#6247, history-1): the name on the row's full width, so
-   two automations' runs never read the same; under it the outcome in words
-   (#6214) and the time. The terminal is in the details. */
+/* Exactly two lines per run (#6247, #8076): the name on the row's full width,
+   so two automations' runs never read the same; under it one line of parts. */
 .automation-history__main {
   display: flex;
   flex: 1;
@@ -164,14 +162,18 @@
   max-width: 100%;
 }
 
-/* The second line, filtered or not (#6318): outcome · time · how it started.
-   Each part wraps whole, with the separator before it. The parts sit one
-   separator's width to the left and the line clips that strip, so the
-   separator leading any line (the first, or one after a wrap) is never seen:
-   no "·" dangles at a line's end or opens the next one. */
+/* The second line, filtered or not (#6318): how it started · terminal · time
+   · outcome, on one line that never wraps (#8076). When the parts do not all
+   fit, the row leaves out the terminal, whole, then cuts the trigger in its
+   name, then leaves it out, then the time (historyLineFit.ts); the outcome
+   word stays, cut only when it alone is too long. What is left out or cut is
+   in the line's tooltip. Each part carries the separator before it; the parts sit
+   one separator's width to the left and the line clips that strip, so the
+   line never opens with a "·". */
 .automation-history__line {
   --automation-history-sep: 1.25em;
   display: block;
+  height: 1lh;
   overflow: hidden;
   min-width: 0;
   color: var(--text-secondary);
@@ -180,7 +182,7 @@
 
 .automation-history__parts {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   margin-left: calc(-1 * var(--automation-history-sep));
   white-space: nowrap;
@@ -188,10 +190,26 @@
 
 .automation-history__part {
   display: inline-flex;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   align-items: center;
   min-width: 0;
   max-width: 100%;
+}
+
+.automation-history__part[hidden] {
+  display: none;
+}
+
+/* The one part being cut (historyLineFit.ts) takes what room is left: a
+   trigger or a terminal in its name (#6326), the outcome word with its "…". */
+.automation-history__part[data-fit="cut"] {
+  flex-shrink: 1;
+}
+
+.automation-history__part[data-fit="cut"] > .automation-history__outcome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .automation-history__part .automation-history__sep {
@@ -208,8 +226,8 @@
   white-space: nowrap;
 }
 
-/* Cut only when it is longer than a line of its own (#6318), and then only
-   the name in it: "by" / "from" stay (#6326). */
+/* Cut when the line has no room for it (#8076), and then only the name in
+   it: "by" / "from" stay (#6326). */
 .automation-history__tag {
   display: flex;
   flex: 0 1 auto;
@@ -292,13 +310,63 @@
   color: var(--text-secondary);
 }
 
-/* An error, a reason or a terminal names paths and hosts: they wrap at their
-   joints (BreakableToken, #6392); a part wider than the column alone breaks. */
+/* A value never breaks inside a word (#8076): a name stays on its one line
+   and is cut (.automation-history__value); a sentence wraps between words. */
 .automation-history__facts dd {
   min-width: 0;
   margin: 0;
   color: var(--text-primary);
-  overflow-wrap: break-word;
+}
+
+/* A value that names something (who started it, when, its terminal) is a row
+   of pieces (#8076): the name, then "from palette", "took 1s". A piece never
+   breaks: one that does not fit beside the one before goes to the next line
+   whole, and only a piece wider than the column is cut, by the shared
+   TruncatedText with the whole piece in its tooltip (a name keeps its end).
+   Each piece has the " · " before it; the value sits one separator to the left
+   and the cell clips that strip, so no line opens with a "·" (as the row's
+   second line). */
+.automation-history__facts dd:has(> .automation-history__value) {
+  overflow: hidden;
+}
+
+.automation-history__value {
+  --automation-history-sep: 1.25em;
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin-left: calc(-1 * var(--automation-history-sep));
+  white-space: nowrap;
+}
+
+.automation-history__piece {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The first piece's strip, where the others have their separator. */
+.automation-history__piece:first-child::before {
+  content: "";
+  flex-shrink: 0;
+  width: var(--automation-history-sep);
+}
+
+/* The separator before a later piece: " · " in the text, so the value reads
+   whole. */
+.automation-history__value-sep {
+  flex-shrink: 0;
+  width: var(--automation-history-sep);
+  color: var(--text-secondary);
+  text-align: center;
+  white-space: pre;
+}
+
+.automation-history__piece > .automation-history__link {
+  display: inline-flex;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .automation-history__actions {
@@ -314,6 +382,9 @@
 
 .automation-history__error {
   color: var(--color-error);
+  /* An error names paths and hosts: it wraps at their joints
+     (BreakableToken, #6392); only a part wider than the column alone breaks. */
+  overflow-wrap: break-word;
 }
 
 @media (prefers-reduced-motion: reduce) {

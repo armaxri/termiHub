@@ -104,7 +104,7 @@ describe("AutomationEditorDialog — dirty dismiss", () => {
     const message = document.querySelector('[data-testid="unsaved-changes-message"]');
     expect(message?.textContent).toBe(
       "You have unsaved changes. What would you like to do? " +
-        'It cannot be saved yet: fix step 1 (Type keys): unknown escape "\\q".'
+        'It cannot be saved yet. Still needed: step 1 (Type keys): unknown escape "\\q".'
     );
   });
 

@@ -44,7 +44,8 @@ ERROR_INFIX = "-error-"
 #: The automation editor (#5917): its Name error uses ``Field``'s default test id.
 MACRO_EDITOR = "automation-editor-dialog"
 MACRO_SAVE = "automation-editor-save"
-MACRO_FOOTER_NOTE = "automation-editor-footer-note"
+#: What the automation editor still needs: the shared line of every editor (#8080).
+MACRO_STILL_NEEDED = "automation-editor-still-needed"
 MACRO_NAME_ERROR = "field-error"
 MACRO_STEP_ERROR = "automation-editor-keys-error-0-0"
 
@@ -72,17 +73,17 @@ def save_attempt_problems(shown: list[str], expected: Iterable[str]) -> list[str
 
 
 #: The footer of a new keystroke automation before anything is filled in.
-NEW_KEYS_NOTE = "To save: give it a name and fix step 1 (Type keys): enter the keys to type."
+NEW_KEYS_NOTE = "Still needed: a name, step 1 (Type keys): enter the keys to type"
 
 
 def named_save_problems(disabled: str | None, note: str) -> list[str]:
-    """Save of the automation editor works while something is missing, and the footer names it."""
+    """Save of the automation editor works while something is missing, and the line names it."""
     problems = []
     if disabled is not None:
         problems.append("Save is disabled, so it cannot say what is missing")
     # The hint names the step to fix (#6183, editor-4).
     if note != NEW_KEYS_NOTE:
-        problems.append(f"the footer says {note!r}")
+        problems.append(f"the still-needed line says {note!r}")
     return problems
 
 
@@ -230,7 +231,7 @@ class TestProductRunDialogValidationTiming(ProductRunUi, AutomationPhaseUi, Side
             self.open_new_keystrokes()
             pristine = self._shown_errors()
             disabled = self.driver.get_attribute(MACRO_SAVE, "disabled")
-            note = self.driver.get_text(MACRO_FOOTER_NOTE)
+            note = self.driver.get_text(MACRO_STILL_NEEDED)
             self.evidence(f"pristine errors {pristine}; Save disabled={disabled!r}; {note!r}")
             self.shot(label="pristine")
             problems = pristine_problems(pristine)

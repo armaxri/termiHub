@@ -14,7 +14,8 @@ import {
   type OutputPatternError,
 } from "@/services/workflowOutputTriggers";
 import type { ZodFieldErrors } from "@/hooks/useZodEditorForm";
-import { t, type MessageId } from "@/i18n/catalog";
+import { stillNeededLine, type StillNeededField } from "@/components/ui/stillNeeded";
+import { t, tf, type MessageId } from "@/i18n/catalog";
 import {
   visitStepDrafts,
   type AutomationDraft,
@@ -170,13 +171,14 @@ export interface StepProblem {
   message: string;
 }
 
-/** The phrase of the save hint that asks for a name, also the text of its link. */
-export const NAME_FIX_PHRASE = "give it a name";
-
-/** The phrase of the save hint that names a step, also the text of its link. */
-export function stepFixPhrase(problem: StepProblem): string {
-  return `fix step ${problem.number} (${problem.kind})`;
-}
+/** The keys of the still-needed line's links: where each one goes (#8080). */
+export const MISSING_KEY = {
+  name: "name",
+  stepList: "add-step",
+  step: "step",
+  steps: "steps",
+  triggers: "triggers",
+} as const;
 
 /** The first step, in list order, with an error; `null` when no step has one. */
 export function firstStepProblem(
@@ -208,42 +210,48 @@ export function firstStepProblem(
 }
 
 /**
- * What is missing, in a few words for the footer; `null` when nothing
- * is. With `problem` it names the step to fix and what is wrong with it,
- * instead of "complete the steps" (#6183, editor-4).
+ * What is still missing, as the shared still-needed line names it (#8080):
+ * the name, the steps, the triggers, in form order. With `problem` it names
+ * the step to fix and what is wrong with it, instead of "the steps"
+ * (#6183, editor-4). Each key says where its link goes ({@link MISSING_KEY}).
  */
+export function missingFields(
+  errors: ZodFieldErrors,
+  problem: StepProblem | null = null
+): StillNeededField[] {
+  const paths = Object.keys(errors);
+  const fields: StillNeededField[] = [];
+  if (errors.name) fields.push({ key: MISSING_KEY.name, label: t("server.editor.missing.name") });
+  if (errors[STEP_LIST_ERROR])
+    fields.push({ key: MISSING_KEY.stepList, label: t("automation.missing.stepList") });
+  if (problem) {
+    fields.push({
+      key: MISSING_KEY.step,
+      label: tf("automation.missing.step", { number: problem.number, kind: problem.kind }),
+      detail: problem.message,
+    });
+  } else if (paths.some((path) => path.startsWith("steps."))) {
+    fields.push({ key: MISSING_KEY.steps, label: t("automation.missing.steps") });
+  }
+  if (paths.some((path) => path.startsWith("triggers.")))
+    fields.push({ key: MISSING_KEY.triggers, label: t("automation.missing.triggers") });
+  return fields;
+}
+
+/** The still-needed line as plain text; `null` when nothing is missing. */
 export function missingSummary(
   errors: ZodFieldErrors,
   problem: StepProblem | null = null
 ): string | null {
-  const paths = Object.keys(errors);
-  if (paths.length === 0) return null;
-  const parts: string[] = [];
-  if (errors.name) parts.push(NAME_FIX_PHRASE);
-  if (errors[STEP_LIST_ERROR]) parts.push("add at least one step");
-  const steps = paths.some((path) => path.startsWith("steps."));
-  const triggers = paths.some((path) => path.startsWith("triggers."));
-  if (steps && problem) {
-    parts.push(`${stepFixPhrase(problem)}: ${problem.message}`);
-    if (triggers) parts.push("complete the triggers");
-  } else if (steps || triggers) {
-    const where = [...(steps ? ["steps"] : []), ...(triggers ? ["triggers"] : [])];
-    parts.push(`complete the ${where.join(" and the ")}`);
-  }
-  // Joined by hand: a step's message may hold a comma of its own.
-  const list =
-    parts.length === 1
-      ? parts[0]
-      : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-  return `To save: ${list}.`;
+  return stillNeededLine(missingFields(errors, problem));
 }
 
 /**
  * What the unsaved-changes prompt adds when the draft cannot be saved: closing
- * then means losing it, so it names what to fix first (#6249). `null`
- * when nothing is missing.
+ * then means losing it, so it names what to fix first (#6249), in the words of
+ * the still-needed line. `null` when nothing is missing.
  */
 export function unsavedNote(missing: string | null): string | null {
   if (missing === null) return null;
-  return `It cannot be saved yet: ${missing.replace(/^To save: /, "")}`;
+  return tf("automation.unsavedNote", { missing });
 }
