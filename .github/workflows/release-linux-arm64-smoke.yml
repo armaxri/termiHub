@@ -54,6 +54,15 @@ on:
         required: false
         type: string
         default: ""
+      # A rolling dev pre-release (dev-latest, dev-develop-latest) is replaced on
+      # every Dev Build, so release-candidate.yml passes the candidate's sha here
+      # (#7637): the download refuses the tag unless it still targets this commit,
+      # and the smoke never grades a newer commit's packages. Empty = no check.
+      expected_sha:
+        description: "Refuse the tag unless its release targets this commit sha"
+        required: false
+        type: string
+        default: ""
   # Manual re-run against any already-published release, for verification without
   # cutting a new release.
   workflow_dispatch:
@@ -65,7 +74,6 @@ on:
 
 permissions:
   contents: read
-
 
 jobs:
   linux-arm64-install-smoke:
@@ -184,9 +192,24 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
           ARTIFACTS: ${{ steps.tag.outputs.artifacts }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           set -euo pipefail
           mkdir -p "$PWD/dist"
+          # Called with expected_sha (release-candidate.yml): the tag must still
+          # target the candidate commit before and after the download.
+          check_target() {
+            [ -n "${EXPECTED_SHA:-}" ] && [ "$ARTIFACTS" != true ] || return 0
+            target="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --json targetCommitish --jq .targetCommitish)"
+            if [ "$target" != "$EXPECTED_SHA" ]; then
+              echo "::error::$TAG now targets ${target:-<none>}, not the candidate" \
+                "$EXPECTED_SHA (a newer Dev Build replaced it). Re-dispatch the" \
+                "candidate on a commit whose Dev Build is the newest one."
+              exit 1
+            fi
+          }
+          check_target
           # release.yml uploads termiHub-<version>-linux-arm64.deb (the primary
           # arm64 artifact) and the .rpm side-asset (its "Stage .rpm" step).
           if [ "$ARTIFACTS" = true ]; then
@@ -198,6 +221,7 @@ jobs:
               --pattern '*linux-arm64.rpm' \
               --dir "$PWD/dist"
           fi
+          check_target
           ls -la "$PWD/dist"
           DEB="$(find "$PWD/dist" -name '*linux-arm64.deb' | head -n1)"
           RPM="$(find "$PWD/dist" -name '*linux-arm64.rpm' | head -n1)"

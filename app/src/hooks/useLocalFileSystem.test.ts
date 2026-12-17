@@ -1034,7 +1034,12 @@ describe("useLocalFileSystem — action wiring", () => {
         await api.pasteEntry();
       });
       expect(vi.mocked(localMkdir)).toHaveBeenCalledWith("/home/user/proj");
-      expect(vi.mocked(sessionListFiles)).toHaveBeenCalledWith("ssh-1", "/srv/proj");
+      // The folder walk lists page by page (#7807), so the call carries its page callback.
+      expect(vi.mocked(sessionListFiles)).toHaveBeenCalledWith(
+        "ssh-1",
+        "/srv/proj",
+        expect.any(Function)
+      );
       expect(vi.mocked(sessionDownload).mock.calls.map((c) => c[2])).toEqual(["/home/user/proj/x"]);
     });
 

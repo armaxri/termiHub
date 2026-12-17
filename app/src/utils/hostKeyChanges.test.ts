@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hostKeyChanges } from "./hostKeyChanges";
+import { hostKeyChanges, knownHostsHoldsOldKey, knownHostsRemoveCommand } from "./hostKeyChanges";
 
 const base = { changed: true, key_type: "ssh-ed25519" };
 
@@ -46,8 +46,8 @@ describe("hostKeyChanges (#5862)", () => {
   it("says keys of a different type are on record, naming both types (#7768)", () => {
     const previous_keys = [{ key_type: "ssh-rsa", fingerprint: "SHA256:a" }];
     expect(hostKeyChanges({ ...base, previous_keys, other_key_type: true })).toEqual([
-      "Keys of a different type are already known for this host: ssh-rsa.",
-      "The server now presents an ssh-ed25519 key, which is not on record.",
+      "Recorded: ssh-rsa.",
+      "The server now presents ssh-ed25519.",
     ]);
   });
 
@@ -59,14 +59,14 @@ describe("hostKeyChanges (#5862)", () => {
       { key_type: null, fingerprint: "SHA256:d" },
     ];
     expect(hostKeyChanges({ ...base, previous_keys, other_key_type: true })[0]).toBe(
-      "Keys of a different type are already known for this host: ssh-rsa, ecdsa-sha2-nistp256."
+      "Recorded: ssh-rsa, ecdsa-sha2-nistp256."
     );
   });
 
-  it("still says it without a recorded type (#7768)", () => {
+  it("names only the presented type without a recorded type (#7768, #7819)", () => {
+    // The dialog's lead already says keys of a different type are known.
     expect(hostKeyChanges({ ...base, previous_keys: null, other_key_type: true })).toEqual([
-      "Keys of a different type are already known for this host.",
-      "The server now presents an ssh-ed25519 key, which is not on record.",
+      "The server now presents ssh-ed25519.",
     ]);
   });
 
@@ -92,5 +92,58 @@ describe("hostKeyChanges (#5862)", () => {
       "termiHub remembers this key, but ~/.ssh/known_hosts records a different key for this host.",
       "The key type changed from ssh-rsa to ssh-ed25519.",
     ]);
+  });
+});
+
+describe("knownHostsHoldsOldKey (#7819)", () => {
+  const key = (source?: "termihub" | "knownHosts" | "both") => ({
+    key_type: "ssh-rsa",
+    fingerprint: "SHA256:a",
+    source,
+  });
+
+  it("is false on first contact", () => {
+    expect(knownHostsHoldsOldKey({ changed: false, previous_keys: [key("knownHosts")] })).toBe(
+      false
+    );
+  });
+
+  it("is false when only termiHub remembers the old key", () => {
+    expect(knownHostsHoldsOldKey({ changed: true, previous_keys: [key("termihub")] })).toBe(false);
+    expect(knownHostsHoldsOldKey({ changed: true, previous_keys: [key()] })).toBe(false);
+    expect(knownHostsHoldsOldKey({ changed: true, previous_keys: null })).toBe(false);
+  });
+
+  it("is true for a known_hosts or both-sourced key", () => {
+    expect(knownHostsHoldsOldKey({ changed: true, previous_keys: [key("knownHosts")] })).toBe(true);
+    expect(knownHostsHoldsOldKey({ changed: true, previous_keys: [key("both")] })).toBe(true);
+    expect(
+      knownHostsHoldsOldKey({ changed: true, previous_keys: [key("termihub"), key("knownHosts")] })
+    ).toBe(true);
+  });
+
+  it("is true for a host known_hosts records only under other types", () => {
+    expect(
+      knownHostsHoldsOldKey({ changed: true, previous_keys: null, other_key_type: true })
+    ).toBe(true);
+  });
+});
+
+describe("knownHostsRemoveCommand (#7819)", () => {
+  it("names the bare host on port 22", () => {
+    expect(knownHostsRemoveCommand("prod.example", 22)).toBe("ssh-keygen -R prod.example");
+    expect(knownHostsRemoveCommand("10.0.0.5", 22)).toBe("ssh-keygen -R 10.0.0.5");
+  });
+
+  it("uses the quoted [host]:port form on another port", () => {
+    expect(knownHostsRemoveCommand("prod.example", 2222)).toBe(
+      "ssh-keygen -R '[prod.example]:2222'"
+    );
+    expect(knownHostsRemoveCommand("::1", 2222)).toBe("ssh-keygen -R '[::1]:2222'");
+  });
+
+  it("quotes a host a shell would expand", () => {
+    expect(knownHostsRemoveCommand("a b", 22)).toBe("ssh-keygen -R 'a b'");
+    expect(knownHostsRemoveCommand("it's", 22)).toBe("ssh-keygen -R 'it'\\''s'");
   });
 });

@@ -70,6 +70,12 @@ _LONG_LINES = (
     if _WIN
     else "for i in $(seq 1 120); do printf 'x%.0s' $(seq 1 400); echo; done"
 )
+#: Printed once _LONG_LINES has finished. The scrollback horizontal mode keeps
+#: is one row per line, so it exists only once 30+ lines are out: the macOS
+#: runner's bash forks seq per line and took over 0.6 s to get there, while a
+#: wait on the first x-run returned at once and the thumb was graded on a buffer
+#: that had no scrollback yet at 500 columns (#6353).
+_LONG_LINES_DONE = "long-lines-done"
 
 
 def _layout(m: dict[str, Any]) -> dict[str, Any]:
@@ -178,8 +184,8 @@ class TestLayoutGrades(ConnectionsUi, FilesUi, SidebarUi, TerminalUi, TabsUi, Sy
     def test_terminal_and_breadcrumb_scrollbars_follow_global_style(self):
         """MT-UI-51: thumb in its own strip, horizontal bar clears the last row."""
         tab = self._fresh_terminal()
-        self.run_command(_LONG_LINES)
-        self.wait_for_output("x" * 60)
+        self.run_command(ShellCommands.for_host().then_echo_marker(_LONG_LINES, _LONG_LINES_DONE))
+        self.wait_for_output(_LONG_LINES_DONE)
         self._settled(tab)
         before = m = self._with_thumb(tab)
         bar, paint = m["scrollbar"], m["paint"]
@@ -198,7 +204,9 @@ class TestLayoutGrades(ConnectionsUi, FilesUi, SidebarUi, TerminalUi, TabsUi, Sy
                 "the long lines to overflow the viewport horizontally, rows fitted",
             )
             bar, paint = m["scrollbar"], m["paint"]
-            assert bar["thumbVisible"], bar
+            # The buffer state the thumb follows, so a miss says whether there
+            # was scrollback to show (baseY) or the thumb failed to render it.
+            assert bar["thumbVisible"], {k: m.get(k) for k in ("scrollbar", "baseY", "grid")}
             assert bar["thumbLeft"] >= paint["textRight"] - 0.5, f"thumb over text: {bar} {paint}"
             # The reserve is the real bar plus the gap (#5280): the bar the engine
             # lays out (classic: it shrinks the client area), or the CSS default
