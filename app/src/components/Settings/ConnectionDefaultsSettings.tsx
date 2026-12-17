@@ -3,6 +3,7 @@ import { Button, Input, Toggle } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { KeyPathInput } from "./KeyPathInput";
 import { SettingsField } from "./SettingsField";
+import { switchDefault } from "./settingDefault";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import type { SettingsUpdate } from "./GeneralSettings";
 
@@ -81,6 +82,9 @@ export function ConnectionDefaultsSettings({
               help="Pre-enables X11 forwarding for new SSH connections. Off by default: it lets the remote host open windows on your local X server and read what you type into them."
               hintTestId="settings-default-x11-forwarding-hint"
               helpTestId="settings-default-x11-forwarding-help"
+              defaultState={switchDefault(settings.defaultX11Forwarding, false, () =>
+                onChange((prev) => ({ ...prev, defaultX11Forwarding: undefined }))
+              )}
             >
               <Toggle
                 checked={settings.defaultX11Forwarding ?? false}
@@ -118,6 +122,9 @@ export function ConnectionDefaultsSettings({
             help={FILE_BROWSER_HELP}
             hintTestId="settings-file-browser-hint"
             helpTestId="settings-file-browser-help"
+            defaultState={switchDefault(settings.fileBrowserEnabled, true, () =>
+              onChange((prev) => ({ ...prev, fileBrowserEnabled: true }))
+            )}
           >
             <Toggle
               checked={settings.fileBrowserEnabled}

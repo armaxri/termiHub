@@ -5,6 +5,8 @@ import type { FieldHintVariant } from "../ui/Field";
 import { Button } from "../ui/Button";
 import { Toggle } from "../ui/Toggle";
 import { SettingsHelpTip } from "./SettingsHelpTip";
+import { SettingDefaultMarker } from "./SettingDefaultMarker";
+import type { SettingDefaultState } from "./settingDefault";
 import {
   SETTINGS_FIELD_ATTR,
   SettingsNotSavedMark,
@@ -77,6 +79,13 @@ export interface SettingsFieldProps {
    */
   labelAccessory?: ReactNode;
   /**
+   * Default/changed state of the setting (#7893). When set, the label row
+   * shows the shared {@link SettingDefaultMarker}: muted "Default" at the
+   * default, a "Reset to default" button once changed. Its test ids default
+   * to the control's `data-testid` (`<id>-default`, `<id>-reset`).
+   */
+  defaultState?: SettingDefaultState;
+  /**
    * Longer explanation behind a "?" beside the label (#5843). Keep `hint` to
    * one short line and put limits, retention or long lists here instead.
    */
@@ -88,6 +97,12 @@ export interface SettingsFieldProps {
    * scrolls the field into view and focuses its control.
    */
   anchor?: string;
+}
+
+/** The `data-testid` of a field's control, if it declares one. */
+function controlTestId(control: ReactElement): string | undefined {
+  const id = (control.props as Record<string, unknown>)["data-testid"];
+  return typeof id === "string" ? id : undefined;
 }
 
 /**
@@ -107,6 +122,7 @@ export function SettingsField({
   children,
   layout,
   labelAccessory,
+  defaultState,
   help,
   helpTestId,
   anchor,
@@ -117,6 +133,15 @@ export function SettingsField({
   const fieldId = useId();
   const saveStatus = useSaveStatusFor(fieldId);
   const hasHelp = help !== undefined && help !== null && help !== false;
+  const marker = defaultState ? (
+    <SettingDefaultMarker
+      isDefault={defaultState.isDefault}
+      onReset={defaultState.onReset}
+      name={label}
+      defaultText={defaultState.defaultText}
+      data-testid={defaultState.testId ?? controlTestId(children)}
+    />
+  ) : null;
   return (
     <Field
       {...{ [SETTINGS_FIELD_ATTR]: fieldId }}
@@ -124,7 +149,7 @@ export function SettingsField({
         ? { "data-settings-anchor": anchor, "data-settings-anchor-focus": "control" }
         : {})}
       labelAccessory={
-        saveStatus || labelAccessory || hasHelp ? (
+        saveStatus || labelAccessory || marker || hasHelp ? (
           <>
             {hasHelp && (
               <SettingsHelpTip name={label} data-testid={helpTestId}>
@@ -134,6 +159,7 @@ export function SettingsField({
             {saveStatus === "saved" && <SettingsSavedMark />}
             {saveStatus === "failed" && <SettingsNotSavedMark />}
             {labelAccessory}
+            {marker}
           </>
         ) : undefined
       }

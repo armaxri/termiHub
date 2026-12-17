@@ -11,6 +11,7 @@ import { listCrashReports } from "@/services/api";
 import { crashReportTime } from "@/utils/crashReportName";
 import { formatAbsoluteTime } from "@/utils/formatters";
 import { SettingsField } from "./SettingsField";
+import { switchDefault } from "./settingDefault";
 import type { SettingsUpdate } from "./GeneralSettings";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -108,6 +109,9 @@ export function CrashDiagnosticsFields({ settings, onChange }: CrashDiagnosticsF
         help="After termiHub closes unexpectedly, the next start shows a notice offering to view or export the local crash report. Crash reports never leave this computer unless you export them."
         hintTestId="settings-show-crash-report-notice-hint"
         helpTestId="settings-show-crash-report-notice-help"
+        defaultState={switchDefault(settings.showCrashReportNotice, true, () =>
+          onChange((prev) => ({ ...prev, showCrashReportNotice: undefined }))
+        )}
       >
         <Toggle
           checked={settings.showCrashReportNotice ?? true}

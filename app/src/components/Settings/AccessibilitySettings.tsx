@@ -23,6 +23,7 @@ import { AccessibilityLinkRow } from "./AccessibilityLinkRow";
 import { DefaultNumberInput } from "./DefaultNumberInput";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { SettingsField } from "./SettingsField";
+import { switchDefault } from "./settingDefault";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 /** Visible label of each Reduce motion choice. */
@@ -125,6 +126,9 @@ export function AccessibilitySettings({
             help="Adds some rendering overhead, so turn it on only if you use a screen reader."
             hintTestId="settings-screen-reader-mode-hint"
             helpTestId="settings-screen-reader-mode-help"
+            defaultState={switchDefault(settings.screenReaderMode, false, () =>
+              onChange({ ...settings, screenReaderMode: undefined })
+            )}
           >
             <Toggle
               checked={settings.screenReaderMode ?? false}
@@ -173,6 +177,9 @@ export function AccessibilitySettings({
               label="Cursor blink"
               hint="A blinking cursor can distract. The same setting as under Terminal."
               hintTestId="settings-a11y-cursor-blink-hint"
+              defaultState={switchDefault(settings.cursorBlink, true, () =>
+                onChange({ ...settings, cursorBlink: undefined })
+              )}
             >
               <Toggle
                 checked={settings.cursorBlink ?? true}
@@ -267,6 +274,9 @@ export function AccessibilitySettings({
               hintTestId="settings-stronger-terminal-contrast-hint"
               help="Only text that falls below the ratio is adjusted; theme colors that already pass stay as they are."
               helpTestId="settings-stronger-terminal-contrast-help"
+              defaultState={switchDefault(settings.strongerTerminalContrast, false, () =>
+                onChange({ ...settings, strongerTerminalContrast: undefined })
+              )}
             >
               <Toggle
                 checked={highContrastTheme || (settings.strongerTerminalContrast ?? false)}
