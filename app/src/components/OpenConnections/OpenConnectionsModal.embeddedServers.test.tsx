@@ -197,9 +197,9 @@ describe("OpenConnectionsModal — Embedded servers section", () => {
       killAll.click();
     });
 
-    // Bulk teardown confirms first (#1343) — accept the dialog to proceed.
+    // Stop all confirms first when two or more run (#1343, #7875) — accept it.
     const confirm = document.querySelector(
-      '[data-testid="confirm-dialog-confirm"]'
+      '[data-testid="confirm-service-lifecycle-confirm"]'
     ) as HTMLButtonElement;
     expect(confirm).toBeTruthy();
     await act(async () => {

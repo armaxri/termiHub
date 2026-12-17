@@ -1674,6 +1674,26 @@
   cursor: pointer;
 }
 
+/* A ConfirmDialog message that names items: a lead line, then one item per
+   line (e.g. the services Stop all cuts off, #7875). */
+.ui-confirm__body p {
+  margin: 0;
+}
+
+.ui-confirm__list {
+  margin: var(--spacing-sm) 0 0;
+  padding-left: var(--spacing-lg);
+}
+
+.ui-confirm__list-item {
+  overflow-wrap: anywhere;
+}
+
+.ui-confirm__list-more {
+  list-style: none;
+  color: var(--text-secondary);
+}
+
 /* Variant-driven title accent icon (see ConfirmDialogVariant). */
 .ui-confirm__title {
   display: inline-flex;

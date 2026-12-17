@@ -458,8 +458,12 @@ The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
 - **A tunnel whose agent could not reach the SSH server** names the server in plain words, like one
   on this computer, and offers **Edit connection** ("Its agent could not connect to Build Box: no
   route to host"). The agent's own error text never reaches the row.
-- **Stop and Restart ask only when someone is connected** right now, and say how many. So do Stop all
-  and quitting, which names each service that stops and its agent.
+- **Stop and Restart ask only when someone is connected** right now, and say how many. So does
+  quitting, which names each service that stops and its agent.
+- **Stop all asks whenever two or more services run**, connected or not: it has no Undo. Its title
+  says how many stop ("Stop 9 running services?"); the body says how many are in use, then lists
+  them one per line with the agent's name and how many are connected, at most six lines ending in
+  "and N more". The Services menu and Open connections show the same confirm.
 - An **empty list** says what its things are for and what they need.
 
 An **HTTP monitor's row** says its state and description on one line, as a service's does

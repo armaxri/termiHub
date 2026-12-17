@@ -803,9 +803,17 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     await Promise.all(activeTunnels.map((t) => stopTunnel(t.id)));
   };
 
-  const handleStopAllServices = async () => {
-    await Promise.all([handleKillAllTunnels(), handleStopAllEmbeddedServers()]);
-  };
+  // The same Stop all confirm as the Services menu (#7875): the count, who it
+  // cuts off, and asked whenever two or more run.
+  const handleStopAllServices = () =>
+    lifecycle.requestStopAll(
+      [...activeTunnels, ...runningEmbeddedServers].map(
+        ({ id, name }) => serviceModels.get(id) ?? { name }
+      ),
+      async () => {
+        await Promise.all([handleKillAllTunnels(), handleStopAllEmbeddedServers()]);
+      }
+    );
 
   const handleCancelTransfer = async (transferId: string) => {
     try {
@@ -1299,6 +1307,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
             count={activeTunnels.length + runningEmbeddedServers.length}
             onKillAll={handleStopAllServices}
             killAllLabel="Stop all…"
+            killAllAsks
             data-testid="open-connections-services-section"
           >
             {orderTunnelRows(activeTunnels).map(({ tunnel: t, parent }) => {
@@ -1703,6 +1712,8 @@ interface SectionProps {
   onKillAll?: () => void | Promise<void>;
   /** Label for the bulk-action button (defaults to "Stop all…"). */
   killAllLabel?: string;
+  /** `onKillAll` asks itself, so the section adds no confirm of its own (#7875). */
+  killAllAsks?: boolean;
   "data-testid"?: string;
   children: React.ReactNode;
 }
@@ -1712,6 +1723,7 @@ function Section({
   count,
   onKillAll,
   killAllLabel = "Stop all…",
+  killAllAsks = false,
   "data-testid": testId,
   children,
 }: SectionProps) {
@@ -1724,7 +1736,20 @@ function Section({
       <div className="oc-section__header">
         <span className="ui-section-label oc-section__title">{title}</span>
         {count > 0 && <span className="oc-section__count">{count}</span>}
-        {onKillAll && (
+        {onKillAll && killAllAsks && (
+          <Tooltip content={`${action} ${title}`} side="top">
+            <Button
+              variant="danger"
+              size="sm"
+              className="oc-section__kill-all"
+              onClick={() => void onKillAll()}
+              aria-label={`${action} ${title}`}
+            >
+              {killAllLabel}
+            </Button>
+          </Tooltip>
+        )}
+        {onKillAll && !killAllAsks && (
           <ConfirmButton
             className="oc-section__kill-all"
             ariaLabel={`${action} ${title}`}
