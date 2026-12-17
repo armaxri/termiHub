@@ -609,16 +609,10 @@
 /* Agent node — the connection-state dot now renders via the shared StatusDot
    primitive (app/src/components/ui/StatusDot.tsx); see the `connected`/`connecting`/
    `disconnected` tones there. */
-/* The session an open tab shows (#5960): its tab's status mark after the name
-   (#7498). The mark brings its own colour (TabBar.css), so this only spaces it. */
-.agent-node__open-marker {
-  margin-left: var(--spacing-xs);
-}
-
-/* A session whose tab is disconnected (#7484): a status dot before its word. */
-.agent-node__session-dot {
+/* A session row's status mark (#7498, #8057): the tab's own mark, before the
+   name as on the tab. It brings its colour (TabBar.css); the row's gap spaces it. */
+.agent-node__session-mark {
   flex-shrink: 0;
-  margin-left: var(--spacing-xs);
 }
 
 .agent-node__hint {
@@ -690,13 +684,15 @@
   padding: var(--spacing-xs) 0;
 }
 
+/* An expanded agent's sub-header (AgentSectionLabel, #8057): indented to the
+   agent's child rows by a token, not an inline pixel value. */
 .agent-node__section-label {
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
-  padding: var(--spacing-xs-sm) 0 var(--spacing-xxs);
+  padding: var(--spacing-xs-sm) 0 var(--spacing-xxs) var(--spacing-xl);
   user-select: none;
 }
 

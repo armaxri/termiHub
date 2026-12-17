@@ -1,11 +1,10 @@
-import { Unplug, Zap } from "lucide-react";
 import type { AgentSessionInfo } from "@/services/api";
 import type { TabStatus } from "@/utils/tabStatus";
-import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
 import { connectionStateWord } from "@/utils/connectionStateCopy";
 import type { AgentSessionGroups as SessionGroups } from "../splitAgentSessions";
 import { AgentSessionRow, type AgentSessionEnd } from "./AgentSessionRow";
+import { AgentSectionLabel } from "./AgentSectionLabel";
 
 /** Props of {@link AgentSessionGroups}. */
 export interface AgentSessionGroupsProps {
@@ -80,14 +79,11 @@ export function AgentSessionGroups({
       {/* Active sessions section */}
       {groups.live.length > 0 && (
         <>
-          <div
-            className="agent-node__section-label"
-            style={{ paddingLeft: 24 }}
-            data-testid={`agent-sessions-active-label-${agentId}`}
-          >
-            <Zap size={ICON_SIZE.xs} />
+          {/* No icon, like "Saved connections": the lightning is the
+              automations' mark (#8057). */}
+          <AgentSectionLabel testId={`agent-sessions-active-label-${agentId}`}>
             {t("agent.sessions.active")}
-          </div>
+          </AgentSectionLabel>
           {groups.live.map((session) => renderRow(session, null))}
         </>
       )}
@@ -97,14 +93,12 @@ export function AgentSessionGroups({
           offers Reconnect; an exited one says "Process exited". */}
       {(groups.disconnected.length > 0 || groups.exited.length > 0) && (
         <>
-          <div
-            className="agent-node__section-label"
-            style={{ paddingLeft: 24 }}
-            data-testid={`agent-sessions-disconnected-label-${agentId}`}
+          <AgentSectionLabel
+            status="disconnected"
+            testId={`agent-sessions-disconnected-label-${agentId}`}
           >
-            <Unplug size={ICON_SIZE.xs} />
             {connectionStateWord("ended")}
-          </div>
+          </AgentSectionLabel>
           {groups.disconnected.map((session) => renderRow(session, "disconnected"))}
           {groups.exited.map((session) => renderRow(session, "exited"))}
         </>

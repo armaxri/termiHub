@@ -44,6 +44,7 @@ describe("AgentSessionGroups (#8057)", () => {
           live: [session(OPEN_ID), session(CLOSED_ID)],
           disconnected: [session(DEAD_ID)],
           exited: [session(EXITED_ID)],
+          ordered: ids.map(session),
         },
         sessionLabels: new Map(ids.map((id) => [id, id])),
         sessionNames: ids,

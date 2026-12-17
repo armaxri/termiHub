@@ -25,7 +25,7 @@ export function OpenSessionMarker({ sessionId, status }: OpenSessionMarkerProps)
       status={status}
       label={tf("agent.session.inTabState", { state: STATUS_LABELS[status] })}
       testId={`agent-session-open-${sessionId}`}
-      className="agent-node__open-marker"
+      className="agent-node__session-mark"
     />
   );
 }
