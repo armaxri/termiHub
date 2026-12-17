@@ -168,16 +168,16 @@ pub fn repair_loaded(store: &mut AutomationStore) {
 /// Rename the later of two same-named sibling folders to `Name (1)`, `Name (2)`….
 fn dedupe_sibling_names(folders: &mut [AutomationFolder]) {
     let mut seen: HashSet<(Option<String>, String)> = HashSet::new();
-    for i in 0..folders.len() {
-        let parent = folders[i].parent_id.clone();
-        let base = folders[i].name.clone();
+    for folder in folders.iter_mut() {
+        let parent = folder.parent_id.clone();
+        let base = folder.name.clone();
         let mut name = base.clone();
         let mut n = 1;
         while seen.contains(&(parent.clone(), name.clone())) {
             name = format!("{base} ({n})");
             n += 1;
         }
-        folders[i].name = name.clone();
+        folder.name = name.clone();
         seen.insert((parent, name));
     }
 }
