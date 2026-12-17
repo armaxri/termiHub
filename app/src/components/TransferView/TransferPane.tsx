@@ -196,12 +196,15 @@ export function TransferPane({
     setFilterQuery("");
   }, [path, reset]);
 
-  // A gallery's still starts on a given selection.
+  // A gallery's still starts on a given selection. Only the first listing
+  // takes it: once seeded, later listings keep their own selection.
+  const seededRef = useRef(false);
+  const hasEntries = listing.entries.length > 0;
   useEffect(() => {
+    if (seededRef.current || !hasEntries) return;
+    seededRef.current = true;
     if (initialSelected && initialSelected.length > 0) selectMany(initialSelected);
-    // Only the first listing takes it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listing.entries.length > 0]);
+  }, [hasEntries, initialSelected, selectMany]);
 
   // The view's copy buttons act on the selection.
   useEffect(() => {
