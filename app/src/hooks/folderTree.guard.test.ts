@@ -29,6 +29,8 @@ const FOLDERED_LISTS: { name: string; files: string[] }[] = [
     files: [
       "components/AutomationSidebar/AutomationSidebar.tsx",
       "components/AutomationSidebar/AutomationFolderRow.tsx",
+      "components/AutomationSidebar/AutomationFolderNode.tsx",
+      "components/AutomationSidebar/useAutomationFolderDelete.ts",
       "components/AutomationSidebar/useAutomationTree.ts",
     ],
   },

@@ -38,13 +38,11 @@ import { reorderShortcutDelta } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
 import { useFolderRename } from "@/hooks/useFolderRename";
-import { hiddenAutomationFolders } from "@/store/hiddenWhileDeleting";
-import { EmptyFolderHint } from "@/components/Sidebar/EmptyFolderHint";
 import { FolderTreeMenu } from "@/components/Sidebar/FolderTreeMenu";
 import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
-import { folderDeleteDetails } from "@/components/Sidebar/folderDeleteMessage";
 import { itemCountsByFolder } from "@/utils/folderTree";
-import { AutomationFolderRow } from "./AutomationFolderRow";
+import { AutomationFolderNode } from "./AutomationFolderNode";
+import { useAutomationFolderDelete } from "./useAutomationFolderDelete";
 import { AutomationTreeRoot } from "./AutomationTreeRoot";
 import {
   AUTOMATION_FOLDER_DRAG_TYPE,
@@ -213,24 +211,11 @@ export function AutomationSidebar() {
   // Folders (#7907): created, renamed and deleted as connection folders are.
   const addFolder = useAppStore((s) => s.addAutomationFolder);
   const updateFolder = useAppStore((s) => s.updateAutomationFolder);
-  const deleteFolder = useAppStore((s) => s.deleteAutomationFolder);
   const sortFolderByName = useAppStore((s) => s.sortAutomationFolderByName);
   const moveAutomationsToFolder = useAppStore((s) => s.moveAutomationsToFolder);
   /** Where the new-folder input shows: `null` = the top level; `undefined` = nowhere. */
   const [creatingIn, setCreatingIn] = useState<string | null | undefined>(undefined);
-  const folderDelete = useUndoableDelete<{ id: string }>({
-    entity: "folder",
-    describe: ({ id }) => ({
-      name: folders.find((f) => f.id === id)?.name ?? "",
-      details: [folderDeleteDetails(folders, tree.automations, id, "automation")],
-    }),
-    removal: {
-      hidden: hiddenAutomationFolders,
-      id: ({ id }) => id,
-      commit: ({ id }) => deleteFolder(id),
-      toastTestId: "folder-delete-undo-toast",
-    },
-  });
+  const folderDelete = useAutomationFolderDelete(folders, tree.automations);
   const requestFolderDelete = folderDelete.request;
 
   // "Run on…" (#5818, slice 5): the run picker for one automation.
@@ -428,40 +413,23 @@ export function AutomationSidebar() {
   const renderNode = (node: AutomationTreeNode, index: number) => {
     const rowProps = { ...nav.getItemProps(index), "aria-level": node.depth + 1 };
     if (node.kind === "folder" && node.folder) {
-      const folder = node.folder;
-      const empty = node.isExpanded && !node.hasChildren && !tree.filter;
       return (
-        <div key={folder.id} role="none" className="automation-sidebar__folder">
-          <AutomationFolderRow
-            folder={folder}
-            depth={node.depth}
-            expanded={node.isExpanded}
-            count={counts.get(folder.id) ?? 0}
-            siblingNames={automationNames}
-            filter={tree.filter}
-            rowProps={rowProps}
-            rename={folderRename}
-            moves={tree.folderMoves}
-            onToggle={toggleFolder}
-            onNewSubfolder={setCreatingIn}
-            onSortByName={sortFolderByName}
-            onDelete={(id) => requestFolderDelete({ id })}
-          />
-          {creatingIn === folder.id && node.isExpanded && (
-            <InlineFolderInput
-              depth={node.depth + 1}
-              validate={(name) => folderRename.validateNew(folder.id, name)}
-              onConfirm={(name) => {
-                setCreatingIn(undefined);
-                void addFolder(name, folder.id);
-              }}
-              onCancel={() => setCreatingIn(undefined)}
-            />
-          )}
-          {empty && creatingIn !== folder.id && (
-            <EmptyFolderHint depth={node.depth + 1} folderId={folder.id} things="automations" />
-          )}
-        </div>
+        <AutomationFolderNode
+          key={node.id}
+          node={node}
+          count={counts.get(node.id) ?? 0}
+          siblingNames={automationNames}
+          filter={tree.filter}
+          rowProps={rowProps}
+          rename={folderRename}
+          moves={tree.folderMoves}
+          creatingIn={creatingIn}
+          setCreatingIn={setCreatingIn}
+          onCreate={(name, parentId) => void addFolder(name, parentId)}
+          onToggle={toggleFolder}
+          onSortByName={sortFolderByName}
+          onDelete={(id) => requestFolderDelete({ id })}
+        />
       );
     }
     const automation = node.item as Automation;
