@@ -6,7 +6,7 @@ import { AutomationImportDialog } from "@/components/Automations/AutomationImpor
 import { useAutomationFiles, type AskExisting } from "@/components/Automations/useAutomationFiles";
 import type { AutomationImport, ExistingChoice, ImportConflict } from "@/services/automationFileIo";
 import { useAppStore } from "@/store/appStore";
-import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { SettingsField } from "./SettingsField";
 import { IMPORT_AUTOMATIONS_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -44,32 +44,33 @@ export function AutomationFileSettings() {
       data-testid="import-migration-automations"
       data-settings-anchor={IMPORT_AUTOMATIONS_ANCHOR}
     >
-      <SettingsSectionHeading level={4}>Import / export automations</SettingsSectionHeading>
-      <p className="settings-panel__description">
-        Move automations between termiHub installs as a JSON file. Macro and workflow files of older
-        versions can be imported too.
-      </p>
-      <div className="credential-vault__actions">
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<ImportIcon size={ICON_SIZE.sm} />}
-          onClick={() => files.importFile(setImported, ask)}
-          data-testid="import-migration-automations-import-btn"
-        >
-          Import automations…
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<ExportIcon size={ICON_SIZE.sm} />}
-          onClick={files.exportAll}
-          disabled={empty}
-          data-testid="import-migration-automations-export-btn"
-        >
-          Export all automations…
-        </Button>
-      </div>
+      <SettingsField
+        label="Import / export automations"
+        hint="Move automations between termiHub installs as a JSON file. Macro and workflow files of older versions can be imported too."
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<ImportIcon size={ICON_SIZE.sm} />}
+              onClick={() => files.importFile(setImported, ask)}
+              data-testid="import-migration-automations-import-btn"
+            >
+              Import automations…
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<ExportIcon size={ICON_SIZE.sm} />}
+              onClick={files.exportAll}
+              disabled={empty}
+              data-testid="import-migration-automations-export-btn"
+            >
+              Export all automations…
+            </Button>
+          </>
+        }
+      />
       <AutomationImportChoiceDialog
         conflicts={asking?.conflicts ?? null}
         onImport={(choices) => asking?.answer(choices)}
