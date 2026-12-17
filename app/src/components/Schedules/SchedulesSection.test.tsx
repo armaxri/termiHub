@@ -4,7 +4,10 @@ import { createRoot, Root } from "react-dom/client";
 import { readFileSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
-import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
+import {
+  automationSectionOpen,
+  useAutomationSections,
+} from "@/components/AutomationSidebar/automationSections";
 import { chooseFrom } from "@/test/automationEditorHarness";
 import { flushAsync } from "@/test/flushAsync";
 import { expectOneRowMenu, keyDown, pressOnRow, renameField, typeIn } from "@/test/rowMenuContract";
@@ -104,7 +107,7 @@ describe("SchedulesSection", () => {
     next.setDate(next.getDate() + 1);
     next.setHours(2, 0, 0, 0);
     preview.mockReset().mockResolvedValue(next.toISOString());
-    useAutomationSections.setState({ historyOpen: false, historyAutomationId: null });
+    useAutomationSections.setState({ historyAutomationId: null });
     seedConnectionsRegion({
       connections: [
         { id: "c1", name: "web-1", config: {} as never, folderId: null },
@@ -410,10 +413,8 @@ describe("SchedulesSection", () => {
     it("opens the History on the automation's runs", async () => {
       await render([on()]);
       await chooseFrom("schedule-more-s1", "schedule-menu-history-s1");
-      expect(useAutomationSections.getState()).toMatchObject({
-        historyOpen: true,
-        historyAutomationId: "wf-1",
-      });
+      expect(automationSectionOpen("history")).toBe(true);
+      expect(useAutomationSections.getState().historyAutomationId).toBe("wf-1");
     });
 
     it("marks the schedule that was just saved, and only for a moment", async () => {

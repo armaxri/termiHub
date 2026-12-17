@@ -3,7 +3,10 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
-import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
+import {
+  automationSectionOpen,
+  useAutomationSections,
+} from "@/components/AutomationSidebar/automationSections";
 import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import type { ScheduleView } from "@/types/schedule";
 import { ScheduleStatus } from "./ScheduleStatus";
@@ -76,6 +79,6 @@ describe("ScheduleStatus", () => {
       sidebarView: "automations",
       sidebarCollapsed: false,
     });
-    expect(useAutomationSections.getState().schedulesOpen).toBe(true);
+    expect(automationSectionOpen("schedules")).toBe(true);
   });
 });
