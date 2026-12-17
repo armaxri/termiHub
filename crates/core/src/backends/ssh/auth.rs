@@ -207,7 +207,7 @@ where
     // The handshake finished (either way) while this task was still waiting:
     // nothing to dismiss.
     abandon_on_drop.disarm();
-    let refusal = *outcome.lock().unwrap_or_else(|e| e.into_inner());
+    let refusal = outcome.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let mut session = handshake.map_err(|e| host_key_error(config, refusal, e))?;
 
     connect_progress::report(ConnectStage::Authenticate, Some(auth_status(config)));
@@ -241,14 +241,11 @@ fn host_key_error(
         ),
         // Revoked in known_hosts (#7754): refused outright, and no retry or
         // interactive connect would change that. Typed apart from a rejected
-        // key, so the UI does not offer to review it (#7818).
-        Some(HostKeyRefusal::Revoked) => SessionError::classified(
-            ConnectFailureKind::HostKeyRevoked,
-            format!(
-                "The host key of {at} is marked as revoked in known_hosts, so the \
-                 connection was refused"
-            ),
-        ),
+        // key, so the UI does not offer to review it (#7818). The message
+        // names the refused key, so the failure screen can show it (#7859).
+        Some(HostKeyRefusal::Revoked(key)) => {
+            SessionError::classified(ConnectFailureKind::HostKeyRevoked, key.revoked_message(&at))
+        }
         Some(HostKeyRefusal::PromptTimedOut) => SessionError::classified(
             ConnectFailureKind::Timeout,
             format!(
