@@ -423,7 +423,7 @@ describe("SchedulesSection", () => {
         await render([on(), on({ id: "s2" })]);
         const marked = () =>
           ["s1", "s2"].filter((id) =>
-            query(`schedule-item-${id}`)!.classList.contains("automation-item--just-saved")
+            query(`schedule-item-${id}`)!.classList.contains("ui-row--just-saved")
           );
         expect(marked()).toEqual([]);
         act(() => useAutomationSections.getState().markScheduleSaved("s2"));

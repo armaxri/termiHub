@@ -244,17 +244,28 @@ Every sidebar view stacks the same parts in the same order (#7904):
 - Both draw their states from one shared row-state stylesheet (#7905),
   `app/src/components/ui/row.css`, through `rowClassName()`; a list never adds its own rules:
 
-| State    | Look                                                                                  |
-| -------- | ------------------------------------------------------------------------------------- |
-| Hover    | `--bg-hover`, a full-width band, the same text tokens in trees and flat lists         |
-| Selected | `--selected-row-bg` + `--selected-row-shadow`; hovered, `--selected-row-hover-bg`     |
-| Active   | A marker (icon plus label) on top of the other states, never a second selection style |
-| Focus    | The one focus ring (`--focus-border` at `--focus-ring-width`), drawn inside the row   |
+| State      | Look                                                                                   |
+| ---------- | -------------------------------------------------------------------------------------- |
+| Hover      | `--bg-hover`, a full-width band, the same text tokens in trees and flat lists          |
+| Selected   | `--selected-row-bg` + `--selected-row-shadow`; hovered, `--selected-row-hover-bg`      |
+| Active     | A marker (icon plus label) on top of the other states, never a second selection style  |
+| Focus      | The one focus ring (`--focus-border` at `--focus-ring-width`), drawn inside the row    |
+| Just saved | A `--bg-just-saved` wash, no bar, held 2 s then faded over 1 s; over the selection too |
 
 - "Active" means the item is in use, such as the open workspace or a connected session. Selected
   means the keyboard or mouse picked the row. A row can be both.
-- One row height per density. File lists (the File browser and the Transfer panes) are the one
-  dense list, and they use the same row states.
+- One row height per density (#7916). `rowClassName({ density })` gives a row its height and
+  top and bottom padding from the row density tokens, drawn by `ui/row.css`; no list sets its
+  own (`styles/rowDensity.test.ts`):
+
+  | Density | Rows                                                                           | Tokens                                                                                                                                                                                                                            |
+  | ------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `tree`  | Connections tree folders and connections                                       | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-two-line`                                                                                                                    |
+  | `list`  | `SidebarListItem` rows (Services, Plugins, Automations, Workspaces, Schedules) | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`; an Automations history run is one `--row-height-list` line with `--row-padding-block-two-line`, so several runs fit (#6418) |
+
+  File lists (the File browser and the Transfer panes) are the one dense list, with their own
+  height for now (#7911), and they use the same row states.
+
 - Inline row actions use one reveal (#7915), drawn by `ui/row.css`: the row takes
   `rowClassName({ reveal: true })`, each action group `rowActionsClassName()`. The actions are
   hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This
@@ -264,6 +275,11 @@ Every sidebar view stacks the same parts in the same order (#7904):
   An action group laid over the name paints `--ui-row-surface`, the row's own ground in its
   current state. A tree row's wrapper draws the hover and selected ground under the row button
   and the actions alike, so a list never repaints its action strip itself.
+- "Just saved" marks the row an editor just saved (#7954), so the user sees which one changed.
+  The row takes `rowClassName({ justSaved: true })` (`SidebarListItem` and the tree's
+  `treeItemRowClassName` take a `justSaved` flag), driven by `useJustSavedRow`, which unmarks it
+  after `ROW_JUST_SAVED_MS`. It is a wash only, never a bar, so it never reads as a second
+  selected row; under reduced motion it stays static until the list unmarks it.
 - Status is a `StatusDot`.
 
 ### Row menu and keys
@@ -305,8 +321,9 @@ list's row builds a menu of its own.
 
 The connection tree, the agent trees and Favorites use the same pieces (#7966): `TreeRowMenu`
 (`app/src/components/Sidebar/`) is `RowMenu` with the tree's "…" button, which lies over the row's
-end with Connect and the star and stays out of the Tab order (Shift+F10 opens the same menu). A
-connection or folder row has the "…"; F2 and "Rename" rename a connection in place
+end with Connect and the star and stays out of the Tab order (Shift+F10 opens the same menu). In a
+narrow row (239 px or less) the "…" steps back while Connect shows, as the star does, so the name
+keeps a readable start and its whole tail (#8026). A connection or folder row has the "…"; F2 and "Rename" rename a connection in place
 (`TreeItemRenameRow`, the inline field at the row's indent) and "Edit…" opens its editor. An
 agent's own header row keeps its agent menu, where F2 opens the agent's editor.
 
@@ -375,7 +392,10 @@ confirmation of its own.
   gives ArrowLeft/ArrowRight; `MoveToFolderSubmenu`, `FolderTreeMenu` (Collapse all, Expand all,
   Sort by name), `EmptyFolderHint` and `folderDeleteDetails` (the confirm text) complete it. A
   folder delete goes through `useUndoableDelete`, and its contents move to the parent. A guard
-  test fails when a foldered list builds its own. Agent connection folders move onto it in #7986.
+  test fails when a foldered list builds its own. An agent's folders use it too (#7986); the agent
+  keeps its folders and connections in name order, so they offer no Move up, Move down or Sort by
+  name, a deleted agent folder's contents move to the agent's top level, and Collapse all and
+  Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`).
 - Workspaces, schedules and monitors have no folders.
 - **Services is sorted by state**, not by the user, and its header says so. It has no drag reorder
   and no folders.

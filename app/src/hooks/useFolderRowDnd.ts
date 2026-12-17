@@ -3,14 +3,22 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 
 /** Options of {@link useFolderRowDnd}. */
 export interface FolderRowDndOptions {
-  /** The folder's id: the drop target's id. */
+  /** The folder's id: the drop target's id (unless `dndId` is given). */
   folderId: string;
+  /**
+   * The id the row has in the drag context, where it must be unique; the
+   * folder's id by default. A list whose folder ids may repeat in one context
+   * (an agent's, next to the connections and other agents) scopes it.
+   */
+  dndId?: string;
   /** The drop target's `data.type`, which the list's drag-end reads. */
   dropType: string;
   /** The dragged folder's `data.type`. */
   dragType: string;
   /** More drag data (the folder, the subtree it cannot go into). */
   dragData?: Record<string, unknown>;
+  /** More drop data (an agent folder's agent and folder id). */
+  dropData?: Record<string, unknown>;
   /** The roving-nav ref of the row. */
   rowRef: (el: HTMLButtonElement | null) => void;
 }
@@ -23,18 +31,23 @@ export interface FolderRowDndOptions {
  */
 export function useFolderRowDnd({
   folderId,
+  dndId = folderId,
   dropType,
   dragType,
   dragData,
+  dropData,
   rowRef,
 }: FolderRowDndOptions) {
-  const { setNodeRef, isOver, active } = useDroppable({ id: folderId, data: { type: dropType } });
+  const { setNodeRef, isOver, active } = useDroppable({
+    id: dndId,
+    data: { type: dropType, ...dropData },
+  });
   const {
     attributes: dragAttributes,
     listeners: dragListeners,
     setNodeRef: setDragRef,
     isDragging,
-  } = useDraggable({ id: `folder-drag:${folderId}`, data: { type: dragType, ...dragData } });
+  } = useDraggable({ id: `folder-drag:${dndId}`, data: { type: dragType, ...dragData } });
   const setRowNode = useCallback(
     (el: HTMLButtonElement | null) => {
       setNodeRef(el);

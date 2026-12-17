@@ -1,8 +1,12 @@
-import { ContextMenuContent, ContextMenuRoot, ContextMenuTrigger } from "@/components/ui";
 import { FolderRowMenuItems } from "@/components/Sidebar/FolderRowMenuItems";
 import type { FolderMoveActions } from "@/components/Sidebar/FolderMoveMenuItems";
 import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
-import { TreeFolderRow, treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
+import {
+  TreeFolderRow,
+  treeItemRowClassName,
+  treeRowPaddingLeft,
+} from "@/components/Sidebar/TreeRow";
+import { TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { useOpenAfterMenuClose } from "@/components/Sidebar/useOpenAfterMenuClose";
 import type { FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import type { FolderRenameActions } from "@/hooks/useFolderRename";
@@ -46,7 +50,8 @@ export interface AutomationFolderRowProps {
 
 /**
  * A folder of the Automations list (#7907): the connection tree's folder row,
- * menu, inline rename and drag wiring, from the one folder tree. Dropped on,
+ * menu (`TreeRowMenu`, with its "…", #8022), inline rename and drag wiring,
+ * from the one folder tree. Dropped on,
  * it takes automations and folders; dragged, it nests in another folder.
  */
 export function AutomationFolderRow({
@@ -97,35 +102,10 @@ export function AutomationFolderRow({
     );
   }
   return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger asChild>
-        <TreeFolderRow
-          {...rovingProps}
-          buttonRef={setRowNode}
-          label={folder.name}
-          labelSiblings={siblingNames}
-          labelHighlight={
-            filter?.matchedFolderIds.has(folder.id)
-              ? findMatchRange(folder.name, filter.query)
-              : null
-          }
-          expanded={expanded}
-          indentPx={treeRowPaddingLeft(depth)}
-          ariaLevel={depth + 1}
-          tabIndex={tabIndex}
-          dropOver={takes}
-          dropRefused={isOver && refused}
-          dragging={isDragging}
-          dragAttributes={dragAttributes}
-          dragListeners={dragListeners}
-          testId={`folder-toggle-${folder.id}`}
-          count={expanded ? undefined : count}
-          countLabel={automationCountLabel}
-          onClick={(e) => onToggle(folder.id, e.altKey)}
-          aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
-        />
-      </ContextMenuTrigger>
-      <ContextMenuContent onCloseAutoFocus={subfolderMenu.onCloseAutoFocus}>
+    // The tree's one row menu (#8022): right-click, its "…" and Shift+F10
+    // open the same items, as on a connection or an agent folder row.
+    <TreeRowMenu
+      items={
         <FolderRowMenuItems
           folder={folder}
           onNewSubfolder={() => {
@@ -138,7 +118,41 @@ export function AutomationFolderRow({
           move={moves}
           onDelete={() => onDelete(folder.id)}
         />
-      </ContextMenuContent>
-    </ContextMenuRoot>
+      }
+      name={folder.name}
+      buttonTestId={`folder-more-${folder.id}`}
+      onCloseAutoFocus={subfolderMenu.onCloseAutoFocus}
+    >
+      {(more) => (
+        <div className={treeItemRowClassName()} role="none">
+          <TreeFolderRow
+            {...rovingProps}
+            buttonRef={setRowNode}
+            label={folder.name}
+            labelSiblings={siblingNames}
+            labelHighlight={
+              filter?.matchedFolderIds.has(folder.id)
+                ? findMatchRange(folder.name, filter.query)
+                : null
+            }
+            expanded={expanded}
+            indentPx={treeRowPaddingLeft(depth)}
+            ariaLevel={depth + 1}
+            tabIndex={tabIndex}
+            dropOver={takes}
+            dropRefused={isOver && refused}
+            dragging={isDragging}
+            dragAttributes={dragAttributes}
+            dragListeners={dragListeners}
+            testId={`folder-toggle-${folder.id}`}
+            count={expanded ? undefined : count}
+            countLabel={automationCountLabel}
+            onClick={(e) => onToggle(folder.id, e.altKey)}
+            aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
+          />
+          {more}
+        </div>
+      )}
+    </TreeRowMenu>
   );
 }

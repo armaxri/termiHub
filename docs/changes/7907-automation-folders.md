@@ -8,4 +8,4 @@
   automations to the folder above. Folders are saved and survive a restart. Existing
   automations stay at the top level (#7907).
 
-<!-- system-test-gap: #7989 covered by component, store and Rust persistence tests and a visual spec; a real-app folder test is filed -->
+<!-- system-test: tests/system/tests/test_automation_folders.py -->

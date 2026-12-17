@@ -90,6 +90,8 @@ test("Abort, Retry and the timeout each end in a final state with a fresh, filli
   // Abort ends the attempt: its connect is cancelled and the overlay settles.
   await page.locator(`${OVERLAY} [data-testid=terminal-connection-abort-btn]`).click();
   await expect(heading(page)).toHaveText("Connection aborted");
+  // #8041: an abort is the user's choice — no error box repeats it.
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   expect(await cancelled(page)).toContain(`${tabId}:0`);
 
   // Retry after Abort: a fresh ring (near empty), filling again.

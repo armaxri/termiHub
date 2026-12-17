@@ -2,6 +2,7 @@ import { type ReactNode } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { DROP_LIST_OVER_CLASS } from "@/hooks/useListReorder";
 import { useTreeDragSource } from "../treeDragSource";
+import { AGENT_FOLDER_DRAG_TYPE, AGENT_ROOT_DROP_TYPE } from "./agentTreeModel";
 
 export interface AgentRootDropZoneProps {
   agentId: string;
@@ -22,12 +23,15 @@ export function AgentRootDropZone({
 }: AgentRootDropZoneProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: `agent-root:${agentId}`,
-    data: { type: "agent-root", agentId },
+    data: { type: AGENT_ROOT_DROP_TYPE, agentId },
   });
   // Plain drag values, not dnd-kit's per-pointer-move context (#6585).
   const drag = useTreeDragSource();
+  // A saved connection or a folder of this agent goes to its top level (#7986).
   const isAgentConnectionOver =
-    isOver && drag.type === "agent-connection" && drag.agentId === agentId;
+    isOver &&
+    (drag.type === "agent-connection" || drag.type === AGENT_FOLDER_DRAG_TYPE) &&
+    drag.agentId === agentId;
 
   return (
     // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys; a click on empty space clears the selection, as Escape on a row does

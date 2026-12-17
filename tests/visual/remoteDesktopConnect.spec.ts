@@ -179,6 +179,21 @@ test("a helper that never gets there fails as timed out, with what to check", as
   await shoot(page, "timed-out", "remote-desktop-overlay-error");
 });
 
+// #8041: an abort is the user's choice, not an error — said once by the
+// heading, no red error box, and Retry / Close tab as the next steps.
+test("an aborted connect says so once, neutrally, with Retry and Close tab", async ({ page }) => {
+  await openRdpTab(page);
+  await state(page, { state: "connecting" });
+  await page.locator("[data-testid=remote-desktop-cancel-connect]").click();
+  const aborted = page.locator("[data-testid=remote-desktop-overlay-error]");
+  await expect(aborted.locator(".ui-connect-progress")).toHaveAttribute("data-phase", "aborted");
+  await expect(aborted.locator(".ui-content-overlay__heading")).toHaveText("Connection aborted");
+  await expect(aborted.locator(".ui-connect-progress__error")).toHaveCount(0);
+  await expect(page.locator("[data-testid=remote-desktop-retry]")).toBeVisible();
+  await expect(page.locator("[data-testid=remote-desktop-close-tab]")).toBeVisible();
+  await shoot(page, "aborted", "remote-desktop-overlay-error");
+});
+
 // #6590: a certificate the user rejected reads like a rejected SSH host key —
 // the decision, what to do next, and Review certificate instead of Retry.
 test("a rejected certificate says so once and offers to review it", async ({ page }) => {

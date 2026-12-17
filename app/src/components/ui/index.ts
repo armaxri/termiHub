@@ -167,12 +167,14 @@ export {
   ROW_CLASS,
   ROW_CURRENT_CLASS,
   ROW_FOCUS_CLASS,
+  ROW_JUST_SAVED_CLASS,
+  ROW_JUST_SAVED_MS,
   ROW_LIST_CLASS,
   ROW_REVEAL_CLASS,
   rowActionsClassName,
   rowClassName,
 } from "./rowState";
-export type { RowState } from "./rowState";
+export type { RowDensity, RowState } from "./rowState";
 export type { StatusDotProps, StatusTone, StatusDotSize } from "./StatusDot";
 
 export { ContentOverlay } from "./ContentOverlay";

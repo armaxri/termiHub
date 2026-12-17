@@ -34,6 +34,15 @@ const FOLDERED_LISTS: { name: string; files: string[] }[] = [
       "components/AutomationSidebar/useAutomationTree.ts",
     ],
   },
+  {
+    name: "Agent connections",
+    files: [
+      "components/Sidebar/AgentNode/AgentFolderNode.tsx",
+      "components/Sidebar/AgentNode/AgentNodeTree.tsx",
+      "components/Sidebar/AgentNode/useAgentTree.ts",
+      "components/Sidebar/AgentMoreMenu.tsx",
+    ],
+  },
 ];
 
 /** The shared pieces every foldered list uses. */
@@ -48,12 +57,6 @@ const SHARED_PIECES = [
   "FolderTreeMenu",
   "folderDeleteDetails",
 ];
-
-/**
- * Agent connection folders still have their own folder row (#7986); they use
- * the shared "Move to folder ▸" and empty-folder hint already.
- */
-const PENDING_AGENT_FILES = ["components/Sidebar/AgentNode/AgentFolderNode.tsx"];
 
 /** Words only the shared folder pieces say. */
 const SHARED_WORDS: { text: RegExp; owner: string }[] = [
@@ -94,6 +97,16 @@ describe("one folder tree (#7907)", () => {
     }
   });
 
+  it("an agent folder's rename, keys and drag are the shared ones, not its own (#7986)", () => {
+    const folderNode = read("components/Sidebar/AgentNode/AgentFolderNode.tsx");
+    // No hand-rolled rename state machine, no droppable of its own.
+    expect(folderNode).not.toMatch(/useState\(false\);\s*\/\/ Mirrors/);
+    expect(folderNode).not.toContain("renamingRef");
+    expect(folderNode).not.toContain("useDroppable");
+    const tree = read("components/Sidebar/AgentNode/useAgentTree.ts");
+    expect(tree).not.toMatch(/case "ArrowRight"|case "ArrowLeft"/);
+  });
+
   it("the connection tree's rows and search are the shared tree's", () => {
     expect(read("utils/computeVisibleTreeNodes.ts")).toContain("flattenFolderTree");
     expect(read("utils/connectionSearch.ts")).toContain("filterFolderTree");
@@ -104,7 +117,6 @@ describe("one folder tree (#7907)", () => {
     for (const dir of SIDEBAR_DIRS) {
       for (const file of sourceFiles(dir)) {
         const path = relative(".", file).split(sep).join("/");
-        if (PENDING_AGENT_FILES.includes(path)) continue;
         const text = read(file);
         for (const { text: pattern, owner } of SHARED_WORDS) {
           if (path !== owner && pattern.test(text)) offenders.push(`${path}: ${pattern}`);

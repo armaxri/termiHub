@@ -49,7 +49,7 @@ import {
 } from "@/utils/connectionFileActions";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { SavedConnection, ConnectionFolder } from "@/types/connection";
-import { type AgentDefinitionInfo } from "@/services/api";
+import { type AgentDefinitionInfo, type AgentFolderInfo } from "@/services/api";
 import { newId } from "@/services/transport/ids";
 import {
   toast,
@@ -123,6 +123,7 @@ import {
 } from "@/utils/treeRowKeys";
 import { folderDeleteDetails } from "./folderDeleteMessage";
 import { AgentNode } from "./AgentNode";
+import { AGENT_FOLDER_DRAG_TYPE, isAgentDragType } from "./AgentNode/agentTreeModel";
 import { subscribeRemoteAgentReveal } from "./remoteAgentReveal";
 import { ConnectionPathDialog } from "./ConnectionPathDialog";
 import {
@@ -344,8 +345,7 @@ const TreeNode = memo(function TreeNode({
     drag.type === FOLDER_DRAG_TYPE &&
     (!!drag.blockedFolderIds?.has(folder.id) ||
       (!!drag.folderId && moveActions.folders.dropRefusal(drag.folderId, folder.id) !== null));
-  const isConnectionOver =
-    isOver && drag.type !== "agent" && drag.type !== "agent-connection" && !folderDragRefused;
+  const isConnectionOver = isOver && !isAgentDragType(drag.type) && !folderDragRefused;
 
   return (
     <div className="connection-tree__node" role="none">
@@ -1037,6 +1037,8 @@ export function ConnectionList() {
   const [filterQuery, setFilterQuery] = useState("");
   const [draggingConnection, setDraggingConnection] = useState<SavedConnection | null>(null);
   const [draggingFolder, setDraggingFolder] = useState<ConnectionFolder | null>(null);
+  // An agent folder being dragged (#7986): its overlay shows its name.
+  const [draggingAgentFolder, setDraggingAgentFolder] = useState<AgentFolderInfo | null>(null);
   // Why the dragged folder cannot drop where it is (#6895), shown in its overlay.
   const [folderDropReason, setFolderDropReason] = useState<string | null>(null);
   const [draggingAgentName, setDraggingAgentName] = useState<string | null>(null);
@@ -1708,6 +1710,9 @@ export function ConnectionList() {
       setDraggingFolder(
         data?.type === FOLDER_DRAG_TYPE ? ((data.folder as ConnectionFolder) ?? null) : null
       );
+      setDraggingAgentFolder(
+        data?.type === AGENT_FOLDER_DRAG_TYPE ? ((data.folder as AgentFolderInfo) ?? null) : null
+      );
       if (data?.type === FOLDER_DRAG_TYPE) {
         setDraggingConnection(null);
         setDraggingAgentName(null);
@@ -1771,6 +1776,7 @@ export function ConnectionList() {
       dropFocus.onDragEnd(event);
       setDraggingConnection(null);
       setDraggingFolder(null);
+      setDraggingAgentFolder(null);
       setFolderDropReason(null);
       setDraggingAgentName(null);
       setDraggingAgentDef(null);
@@ -2077,6 +2083,7 @@ export function ConnectionList() {
         onDragCancel={() => {
           dropFocus.onDragCancel();
           setDraggingFolder(null);
+          setDraggingAgentFolder(null);
           setFolderDropReason(null);
         }}
       >
@@ -2283,6 +2290,11 @@ export function ConnectionList() {
                   </span>
                 )}
               </div>
+            ) : draggingAgentFolder ? (
+              <div className="ui-drag-preview" data-testid="agent-tree-folder-drag-overlay">
+                <FolderIcon />
+                <span>{draggingAgentFolder.name}</span>
+              </div>
             ) : draggingSelectionCount > 1 ? (
               <div className="ui-drag-preview">
                 <span>{draggingSelectionCount} connections</span>
@@ -2434,7 +2446,7 @@ function RootDropZone({
   // As for New Subfolder: open the input only once the menu has closed (#5323).
   const newFolderMenu = useOpenAfterMenuClose(onNewFolder);
   const drag = useTreeDragSource();
-  const isConnectionOver = isOver && drag.type !== "agent" && drag.type !== "agent-connection";
+  const isConnectionOver = isOver && !isAgentDragType(drag.type);
 
   return (
     <ContextMenuRoot>

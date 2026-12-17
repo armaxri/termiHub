@@ -49,8 +49,17 @@ export function rowActionsClassName({ pinned = false }: { pinned?: boolean } = {
   return pinned ? `${ROW_ACTIONS_CLASS} ${ROW_ACTIONS_PINNED_CLASS}` : ROW_ACTIONS_CLASS;
 }
 
+/**
+ * A row's density (#7916): its height and vertical padding, from the row
+ * density tokens in `variables.css`, applied by `row.css`. `tree` is the
+ * Connections tree's 22px line; `list` is a `SidebarListItem` row.
+ */
+export type RowDensity = "tree" | "list";
+
 /** The states a row shows; see {@link rowClassName}. */
 export interface RowState {
+  /** The row's density ({@link RowDensity}); omit for a row that sizes itself. */
+  density?: RowDensity;
   /** The row is selected: the theme's selection set (tint, bar, outline). */
   selected?: boolean;
   /**
@@ -69,7 +78,23 @@ export interface RowState {
    * groups carry {@link rowActionsClassName}.
    */
   reveal?: boolean;
+  /**
+   * The row was just saved from an editor (#7954): a short wash that fades
+   * over {@link ROW_JUST_SAVED_MS}, with no leading bar, so it never reads as
+   * a second selected row. On the selected row it lies over the selection.
+   * Mark it through {@link useJustSavedRow}.
+   */
+  justSaved?: boolean;
 }
+
+/** The just-saved modifier (#7954); `row.css` draws it, no list draws its own. */
+export const ROW_JUST_SAVED_CLASS = "ui-row--just-saved";
+
+/**
+ * How long a row stays marked after it is saved from an editor (#5687,
+ * #7954). The `.ui-row--just-saved` fade in `row.css` runs as long.
+ */
+export const ROW_JUST_SAVED_MS = 3000;
 
 /** The class list for a row in the given state: `ui-row` plus its modifiers. */
 export function rowClassName({
@@ -77,11 +102,15 @@ export function rowClassName({
   active = false,
   onSecondary = false,
   reveal = false,
+  justSaved = false,
+  density,
 }: RowState = {}): string {
   let className = ROW_CLASS;
+  if (density) className += ` ${ROW_CLASS}--${density}`;
   if (reveal) className += ` ${ROW_REVEAL_CLASS}`;
   if (onSecondary) className += ` ${ROW_CLASS}--on-secondary`;
   if (selected) className += ` ${ROW_CLASS}--selected`;
   if (active) className += ` ${ROW_CLASS}--active`;
+  if (justSaved) className += ` ${ROW_JUST_SAVED_CLASS}`;
   return className;
 }

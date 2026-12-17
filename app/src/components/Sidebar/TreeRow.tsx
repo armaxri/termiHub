@@ -37,10 +37,14 @@ import type { MatchRange } from "@/utils/textHighlight";
 /**
  * Class list of the wrapper around a tree item row and the inline actions
  * beside its button (#7270, #7915): the row that reveals the actions and draws
- * the row's hover and selected states under the button and the actions alike.
+ * the row's hover and selected states under the button and the actions alike,
+ * and the just-saved wash (#7954).
  */
-export function treeItemRowClassName({ selected = false }: { selected?: boolean } = {}): string {
-  return `connection-tree__item-row ${rowClassName({ selected, reveal: true })}`;
+export function treeItemRowClassName({
+  selected = false,
+  justSaved = false,
+}: { selected?: boolean; justSaved?: boolean } = {}): string {
+  return `connection-tree__item-row ${rowClassName({ selected, justSaved, reveal: true })}`;
 }
 
 /** Left padding (px) for a tree row at `depth`, matching the shared indent. */
@@ -207,7 +211,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
     const composedRef = useComposedButtonRef(ref, buttonRef);
     const Chevron = expanded ? ChevronDown : ChevronRight;
     // Hover and focus come from the shared row states (#7905).
-    let className = `${rowClassName()} connection-tree__folder`;
+    let className = `${rowClassName({ density: "tree" })} connection-tree__folder`;
     const drop = dropTargetClassName({ over: dropOver, refused: dropRefused });
     if (drop) className += ` ${drop}`;
     if (dragging) className += ` ${reorderRowClassName({ dragging })}`;
@@ -361,7 +365,7 @@ function treeItemClassName({
 }): string {
   // Hover, selection and focus come from the shared row states (#7905); the
   // `--selected` modifier stays as a hook for the row's own layout rules.
-  let className = `${rowClassName({ selected })} connection-tree__item`;
+  let className = `${rowClassName({ selected, density: "tree" })} connection-tree__item`;
   if (selected) className += " connection-tree__item--selected";
   if (persistent) className += " connection-tree__item--persistent";
   if (unavailable) className += " connection-tree__item--unavailable";

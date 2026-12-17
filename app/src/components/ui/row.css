@@ -6,6 +6,22 @@
  * lists". Tokens only.
  */
 
+/* Density (#7916): the row's height and its top and bottom padding, from the
+   row density tokens (variables.css), given by rowClassName({ density }). One
+   class, so it beats the global reset; a list's own layout (a tree row's
+   indent, a described tree row growing, a list row's inline padding) is its
+   own rule. No list sets a height or vertical padding of its own
+   (styles/rowDensity.test.ts). */
+.ui-row--tree {
+  height: var(--row-height-tree);
+  padding-block: var(--row-padding-block-tree);
+}
+
+.ui-row--list {
+  min-height: calc(var(--row-height-list) + 2 * var(--row-padding-block-list));
+  padding-block: var(--row-padding-block-list);
+}
+
 /* --ui-row-surface: the row's ground in each state, for an action group laid
    over the name (#4709, #7915). A translucent selection tint is layered on the
    row's ground, so the overlay stays opaque. */
@@ -155,6 +171,36 @@
   > .ui-row:is(:hover, .ui-row--selected):not(.ui-row--reorder-over, .ui-row--drop-over) {
   background-color: transparent;
   box-shadow: none;
+}
+
+/* Just saved (#7954): the row just saved from an editor, so the user sees
+   which one changed. One look in every list, given by
+   rowClassName({ justSaved: true }): a faint accent wash and nothing else, no
+   leading bar, so it never reads as a second selected row. It is a layer over
+   the row's ground, so on the selected row the selection shows through it. It
+   holds 2 s, then fades over 1 s (ROW_JUST_SAVED_MS in all); under reduced
+   motion it stays static until the list unmarks the row at the same time. */
+@property --ui-row-just-saved-wash {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+.ui-row.ui-row--just-saved {
+  --ui-row-just-saved-wash: var(--bg-just-saved);
+  background-image: linear-gradient(var(--ui-row-just-saved-wash), var(--ui-row-just-saved-wash));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-row.ui-row--just-saved {
+    animation: ui-row-just-saved 1s ease-out 2s forwards;
+  }
+}
+
+@keyframes ui-row-just-saved {
+  to {
+    --ui-row-just-saved-wash: transparent;
+  }
 }
 
 /* "Active" (the open workspace) is a marker the row shows in words and an

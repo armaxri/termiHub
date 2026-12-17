@@ -8,7 +8,8 @@
  * ContextMenuRoot or DropdownMenuRoot again fails here.
  *
  * The connection tree, the agent trees and Favorites (#7966) take the same
- * menu through `TreeRowMenu`, and F2 on their rows renames in place.
+ * menu through `TreeRowMenu`, and F2 on their rows renames in place. So do
+ * the Automations list's folder rows (#8022).
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -81,6 +82,8 @@ const TREE_ROW_FILES = [
   "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
   "components/Sidebar/AgentNode/AgentFolderNode.tsx",
   "components/Sidebar/FavoritesGroup.tsx",
+  // The Automations list's folders (#8022).
+  "components/AutomationSidebar/AutomationFolderRow.tsx",
 ];
 
 /** Where the trees' menu items live: each says Rename and Delete… with the shared items. */
@@ -88,7 +91,6 @@ const TREE_ITEM_FILES = [
   "components/Sidebar/ConnectionRowMenuItems.tsx",
   "components/Sidebar/FolderRowMenuItems.tsx",
   "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
-  "components/Sidebar/AgentNode/AgentFolderNode.tsx",
 ];
 
 /** The trees' F2 handlers: each `onRename:` in these files. */

@@ -17,6 +17,17 @@ import { getAllLeaves } from "@/utils/panelTree";
 import { layoutState } from "@/test/layoutState";
 import { checkA11y } from "@/test/axe";
 
+/** How often "Connection aborted" is on screen, and in the live announcement. */
+function timesShown(root: Element | null | undefined): number {
+  const copy = root?.cloneNode(true) as Element | undefined;
+  copy?.querySelectorAll("[data-testid=content-overlay-live]").forEach((n) => n.remove());
+  return copy?.textContent?.match(/Connection aborted/g)?.length ?? 0;
+}
+function timesAnnounced(root: Element | null | undefined): number {
+  const live = root?.querySelector("[data-testid=content-overlay-live]");
+  return live?.textContent?.match(/Connection aborted/g)?.length ?? 0;
+}
+
 vi.mock("@/services/api", () => ({
   createTerminal: vi.fn(() => Promise.resolve("ftp-session-1")),
   closeTerminal: vi.fn(() => Promise.resolve()),
@@ -273,6 +284,11 @@ describe("FileBrowserTab", () => {
       expect(mockedCancelConnecting).toHaveBeenCalledWith(connectId);
       expect(phaseOf()).toBe("aborted");
       expect(q("file-browser-tab-error")?.textContent).toContain("Connection aborted");
+      // Said once, neutrally: no red error box repeating it (#8041).
+      expect(q("file-browser-tab-error")?.querySelector(".ui-connect-progress__error")).toBeNull();
+      // Once on screen and once in the announcement, never repeated.
+      expect(timesShown(q("file-browser-tab-error"))).toBe(1);
+      expect(timesAnnounced(q("file-browser-tab-error"))).toBe(1);
       expect(q("file-browser-tab-retry")).not.toBeNull();
       expect(q("file-browser-tab-close")).not.toBeNull();
       // An aborted connect is not a broken connection: no Edit connection.

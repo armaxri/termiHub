@@ -64,13 +64,3 @@ export function remoteAgentDeleteMessage(
   parts.push(t("agent.delete.undo"));
   return parts.join(" ");
 }
-
-/**
- * What goes with a folder deleted on a remote agent (#5158): the agent moves
- * the folder's connections to its top level.
- */
-export function agentFolderDeleteDetails(connectionCount: number): string | null {
-  if (connectionCount === 0) return null;
-  const noun = connectionCount === 1 ? "connection" : "connections";
-  return `Its ${connectionCount} ${noun} will move to the agent's top level.`;
-}

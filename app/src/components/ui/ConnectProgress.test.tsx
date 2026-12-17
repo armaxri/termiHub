@@ -4,6 +4,17 @@ import { createRoot, Root } from "react-dom/client";
 import { ConnectProgress, type ConnectStage } from "./ConnectProgress";
 import { mockReducedMotion, type ReducedMotionMock } from "@/test/reducedMotion";
 
+/** How often "Connection aborted" is on screen, and in the live announcement. */
+function timesShown(root: Element | null | undefined): number {
+  const copy = root?.cloneNode(true) as Element | undefined;
+  copy?.querySelectorAll("[data-testid=content-overlay-live]").forEach((n) => n.remove());
+  return copy?.textContent?.match(/Connection aborted/g)?.length ?? 0;
+}
+function timesAnnounced(root: Element | null | undefined): number {
+  const live = root?.querySelector("[data-testid=content-overlay-live]");
+  return live?.textContent?.match(/Connection aborted/g)?.length ?? 0;
+}
+
 let container: HTMLDivElement;
 let root: Root;
 let motion: ReducedMotionMock;
@@ -158,7 +169,6 @@ describe("ConnectProgress", () => {
   it.each([
     ["failed", "Connection failed"],
     ["timeout", "Timed out"],
-    ["aborted", "Connection aborted"],
   ] as const)("renders the %s resting state with its error body", (phase, heading) => {
     render(base({ phase, error: <span data-testid="err">boom</span> }));
     expect(q(".ui-content-overlay__heading")?.textContent).toBe(heading);
@@ -166,6 +176,24 @@ describe("ConnectProgress", () => {
     expect(q(".ui-connect-progress__ring")).toBeNull();
     expect(q(".ui-connect-progress")?.dataset.phase).toBe(phase);
     expect(q("[aria-busy=true]")).toBeNull();
+  });
+
+  it("renders an abort neutrally: heading once, no error box (#8041)", () => {
+    render(
+      base({
+        phase: "aborted",
+        error: <span data-testid="err">Connection aborted.</span>,
+        actions: <button data-testid="retry">Retry</button>,
+      })
+    );
+    expect(q(".ui-content-overlay__heading")?.textContent).toBe("Connection aborted");
+    expect(q("[data-testid=err]")).toBeNull();
+    expect(q(".ui-connect-progress__error")).toBeNull();
+    // Once on screen and once in the announcement, never repeated.
+    expect(timesShown(container)).toBe(1);
+    expect(timesAnnounced(container)).toBe(1);
+    expect(q("[data-testid=retry]")).not.toBeNull();
+    expect(q(".ui-connect-progress")?.dataset.phase).toBe("aborted");
   });
 
   it("marks the busy phases aria-busy", () => {

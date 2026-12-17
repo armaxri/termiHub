@@ -94,6 +94,7 @@ for (const win of CAPTURE_WINDOWS) {
           "context-agent-folder-new-connection",
           "context-agent-folder-new-subfolder",
           "context-agent-folder-rename",
+          "context-agent-folder-move-folder",
           "context-agent-folder-delete",
         ]);
         await CAPTURES.shoot(page, "tree-folder-menu", win, theme, MENU);
