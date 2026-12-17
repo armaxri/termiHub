@@ -5,6 +5,7 @@
  * appear only on terminals, and double-click rename is bound exactly where
  * Rename is offered.
  */
+import { flushAsync } from "@/test/flushAsync";
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -190,11 +191,14 @@ describe("tab menu per tab kind (#7061)", () => {
     }
   });
 
-  it.each(KINDS)("$kind: the shared items call the tab's actions", ({ kind, extra }) => {
+  it.each(KINDS)("$kind: the shared items call the tab's actions", async ({ kind, extra }) => {
     const actions = makeActions();
     renderStripTab(makeTab(kind, extra), actions);
     openMenu();
     click("tab-context-rename");
+    // Rename starts once the menu has closed (#7929), so its focus return
+    // never ends the inline field.
+    await flushAsync();
     expect(actions.rename).toHaveBeenCalledWith("t1");
     openMenu();
     click("tab-context-move-new-window");
