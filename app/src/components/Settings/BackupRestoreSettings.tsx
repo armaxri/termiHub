@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { Button } from "@/components/ui";
-import { useAppStore } from "@/store/appStore";
 import { RestoredOffDialog } from "@/components/RestoredOff/RestoredOffDialog";
 import { useRestoredOff } from "@/components/RestoredOff/useRestoredOff";
 import { BackupExportDialog } from "./BackupExportDialog";
@@ -10,6 +9,7 @@ import { KeptSafetyCopy } from "./KeptSafetyCopy";
 import { OlderPasswordImport } from "./OlderPasswordImport";
 import "./CredentialVault.css";
 import { SettingsField } from "./SettingsField";
+import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -33,7 +33,6 @@ export function BackupRestoreSettings() {
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [offOpen, setOffOpen] = useState(false);
   const { entries, setEntries } = useRestoredOff();
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
 
   return (
     <div className="settings-panel__section" data-testid="backup-restore-settings">
@@ -71,14 +70,9 @@ export function BackupRestoreSettings() {
         data-testid="backup-restore-import-link-line"
       >
         To move only connections or automations, use Import &amp; migration.
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => openSettingsTab({ category: "import" })}
-          data-testid="backup-restore-import-link"
-        >
+        <SettingsPageLink to={{ category: "import" }} data-testid="backup-restore-import-link">
           Open import &amp; migration
-        </Button>
+        </SettingsPageLink>
       </p>
       <KeptSafetyCopy />
       {entries.length > 0 && (
