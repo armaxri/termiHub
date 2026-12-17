@@ -6,7 +6,14 @@ import type { AgentPendingUpdate } from "@/store/appStore";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import * as api from "@/services/api";
-import { AgentUpdateBanner, AgentUpdateMarker, applyLabel, waitingNote } from "./AgentUpdateBanner";
+import {
+  AgentUpdateBanner,
+  AgentUpdateMarker,
+  applyLabel,
+  waitingForDetail,
+  waitingNote,
+} from "./AgentUpdateBanner";
+import type { AgentHostSessionInfo } from "@/services/api";
 import { readFileSync } from "fs";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
@@ -34,6 +41,9 @@ vi.mock("@/services/api", async (importOriginal) => {
     requestAgentDeferredUpdate: vi.fn(),
     requestAgentUpdate: vi.fn(),
     cancelAgentDeferredUpdate: vi.fn(),
+    listAgentHostSessions: vi.fn(),
+    takeOverAgentSession: vi.fn(),
+    closeAgentSession: vi.fn(),
   };
 });
 
@@ -139,6 +149,9 @@ describe("AgentUpdateBanner", () => {
       agentUpdatesDismissed: {},
     });
     mockedApi.requestAgentDeferredUpdate.mockResolvedValue({ applied: true, activeSessions: 0 });
+    mockedApi.listAgentHostSessions.mockResolvedValue({ supported: true, sessions: [] });
+    mockedApi.takeOverAgentSession.mockResolvedValue(undefined);
+    mockedApi.closeAgentSession.mockResolvedValue(undefined);
     // Default: no transport drop observed (real-failure verdict) unless a test opts in.
     mockedDisconnect.isExpectedApplyDisconnect.mockResolvedValue(false);
   });
@@ -766,6 +779,278 @@ describe("AgentUpdateBanner", () => {
       seedWaiting();
       await render(3);
       expect(byTestId(bannerId)?.textContent).not.toMatch(/swap|disconnect/i);
+    });
+  });
+
+  describe("stop sessions and update now (#7883)", () => {
+    const stopNowId = `agent-update-banner-stop-now-${AGENT_ID}`;
+    const stopConfirmId = `agent-update-stop-now-confirm-${AGENT_ID}`;
+    const waitsForId = `agent-update-banner-waits-for-${AGENT_ID}`;
+
+    function hostSession(
+      sessionId: string,
+      title: string,
+      holder: AgentHostSessionInfo["holder"]
+    ): AgentHostSessionInfo {
+      return {
+        sessionId,
+        title,
+        type: "shell",
+        status: "running",
+        createdAt: "2026-12-17T08:00:00Z",
+        lastActivity: "2026-12-17T08:00:00Z",
+        holder,
+        definitionId: null,
+      };
+    }
+
+    const HOST_SESSIONS = [
+      hostSession("s1", "bash", "self"),
+      hostSession("s2", "build job", "none"),
+      hostSession("s3", "deploy", "other"),
+    ];
+
+    function seedWaiting(activeSessions = 3): void {
+      useAppStore.setState({
+        agentUpdatesWaiting: {
+          [AGENT_ID]: { version: "0.2.0", fromVersion: "0.1.0", activeSessions, phase: "waiting" },
+        },
+      });
+    }
+
+    async function renderWith(openSessions: number, onShowRunningSessions?: () => void) {
+      await act(async () => {
+        root.render(
+          <AgentUpdateBanner
+            agentId={AGENT_ID}
+            agentName={AGENT_NAME}
+            sessionNames={names(openSessions)}
+            onShowRunningSessions={onShowRunningSessions}
+          />
+        );
+      });
+    }
+
+    async function click(id: string) {
+      await act(async () => {
+        byTestId(id)?.click();
+      });
+    }
+
+    it("offers it beside the update while sessions are open", async () => {
+      await renderWith(2);
+      expect(byTestId(stopNowId)?.textContent).toBe("Stop sessions and update now…");
+    });
+
+    it("does not offer it when no session is open", async () => {
+      await renderWith(0);
+      expect(byTestId(stopNowId)).toBeNull();
+    });
+
+    it("asks first, counts and names every session that ends and who holds it", async () => {
+      mockedApi.listAgentHostSessions.mockResolvedValue({
+        supported: true,
+        sessions: HOST_SESSIONS,
+      });
+      await renderWith(1);
+      await click(stopNowId);
+      expect(mockedApi.listAgentHostSessions).toHaveBeenCalledWith(AGENT_ID);
+      expect(mockedApi.closeAgentSession).not.toHaveBeenCalled();
+      const dialog = byTestId(stopConfirmId);
+      expect(dialog?.textContent).toContain(`Stop 3 sessions and update “${AGENT_NAME}”?`);
+      expect(dialog?.textContent).toContain("then the agent restarts into v0.2.0");
+      const items = Array.from(
+        document.querySelectorAll(`[data-testid="${stopConfirmId}-list"] li`)
+      ).map((li) => li.textContent);
+      expect(items).toEqual([
+        "bash · Open in this termiHub",
+        "build job · Unattached",
+        "deploy · Open in another termiHub",
+      ]);
+      expect(dialog?.textContent).toContain(
+        "1 of them is used by another termiHub and ends there too."
+      );
+      expect(byTestId(`${stopConfirmId}-confirm`)?.textContent).toBe("Stop sessions and update");
+    });
+
+    it("uses the singular for one session", async () => {
+      mockedApi.listAgentHostSessions.mockResolvedValue({
+        supported: true,
+        sessions: [hostSession("s1", "bash", "self")],
+      });
+      await renderWith(1);
+      await click(stopNowId);
+      expect(byTestId(stopConfirmId)?.textContent).toContain(
+        `Stop 1 session and update “${AGENT_NAME}”?`
+      );
+    });
+
+    it("caps a long list with the count of the rest", async () => {
+      mockedApi.listAgentHostSessions.mockResolvedValue({
+        supported: true,
+        sessions: Array.from({ length: 9 }, (_, i) => hostSession(`s${i}`, `job ${i}`, "none")),
+      });
+      await renderWith(2);
+      await click(stopNowId);
+      const items = Array.from(
+        document.querySelectorAll(`[data-testid="${stopConfirmId}-list"] li`)
+      ).map((li) => li.textContent);
+      expect(items).toHaveLength(6);
+      expect(items[5]).toBe("and 4 more");
+    });
+
+    it("ends the sessions, taking over another termiHub's first, then applies", async () => {
+      mockedApi.listAgentHostSessions.mockResolvedValue({
+        supported: true,
+        sessions: HOST_SESSIONS,
+      });
+      await renderWith(1);
+      await click(stopNowId);
+      await click(`${stopConfirmId}-confirm`);
+      expect(mockedApi.takeOverAgentSession).toHaveBeenCalledTimes(1);
+      expect(mockedApi.takeOverAgentSession).toHaveBeenCalledWith(AGENT_ID, "s3");
+      expect(mockedApi.closeAgentSession.mock.calls.map((c) => c[1]).sort()).toEqual([
+        "s1",
+        "s2",
+        "s3",
+      ]);
+      const lastClose = Math.max(...mockedApi.closeAgentSession.mock.invocationCallOrder);
+      expect(mockedApi.requestAgentDeferredUpdate.mock.invocationCallOrder[0]).toBeGreaterThan(
+        lastClose
+      );
+      expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]?.phase).toBe("applying");
+      expect(toastMocks.loading).toHaveBeenCalled();
+      expect(byTestId(stopConfirmId)).toBeNull();
+    });
+
+    it("does nothing when the confirm is canceled", async () => {
+      mockedApi.listAgentHostSessions.mockResolvedValue({
+        supported: true,
+        sessions: HOST_SESSIONS,
+      });
+      await renderWith(1);
+      await click(stopNowId);
+      await click(`${stopConfirmId}-cancel`);
+      expect(byTestId(stopConfirmId)).toBeNull();
+      expect(mockedApi.closeAgentSession).not.toHaveBeenCalled();
+      expect(mockedApi.requestAgentDeferredUpdate).not.toHaveBeenCalled();
+    });
+
+    it("says which sessions it could not stop and keeps the update waiting", async () => {
+      mockedApi.listAgentHostSessions.mockResolvedValue({
+        supported: true,
+        sessions: HOST_SESSIONS,
+      });
+      mockedApi.closeAgentSession.mockImplementation((_a, id) =>
+        id === "s2" ? Promise.reject(new Error("refused")) : Promise.resolve()
+      );
+      mockedApi.requestAgentDeferredUpdate.mockResolvedValue({ applied: false, activeSessions: 1 });
+      await renderWith(1);
+      await click(stopNowId);
+      await click(`${stopConfirmId}-confirm`);
+      expect(toastMocks.failure.mock.calls[0][0].title).toBe(
+        `Couldn't stop 1 session on “${AGENT_NAME}”`
+      );
+      expect(byTestId(bannerId)?.getAttribute("data-state")).toBe("waiting");
+    });
+
+    it("applies at once when nothing is running on the host after all", async () => {
+      await renderWith(1);
+      await click(stopNowId);
+      expect(byTestId(stopConfirmId)).toBeNull();
+      expect(mockedApi.requestAgentDeferredUpdate).toHaveBeenCalledWith(AGENT_ID);
+    });
+
+    it("says why when the sessions cannot be listed, and stops nothing", async () => {
+      mockedApi.listAgentHostSessions.mockRejectedValue(new Error("agent unreachable"));
+      await renderWith(1);
+      await click(stopNowId);
+      expect(byTestId(stopConfirmId)).toBeNull();
+      expect(toastMocks.failure.mock.calls[0][0].title).toBe(
+        `Couldn't list the sessions on ${AGENT_NAME}`
+      );
+      expect(mockedApi.closeAgentSession).not.toHaveBeenCalled();
+      expect(mockedApi.requestAgentDeferredUpdate).not.toHaveBeenCalled();
+    });
+
+    it("offers it in the waiting strip too, and lets the waiting update run", async () => {
+      seedWaiting();
+      mockedApi.listAgentHostSessions.mockResolvedValue({
+        supported: true,
+        sessions: HOST_SESSIONS,
+      });
+      await renderWith(1);
+      expect(byTestId(stopNowId)?.textContent).toBe("Stop sessions and update now…");
+      await click(stopNowId);
+      await click(`${stopConfirmId}-confirm`);
+      expect(mockedApi.closeAgentSession).toHaveBeenCalledTimes(3);
+      // The update is already asked for: the last session ending runs it.
+      expect(mockedApi.requestAgentDeferredUpdate).not.toHaveBeenCalled();
+      expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toMatchObject({
+        version: "0.2.0",
+        phase: "applying",
+      });
+      expect(toastMocks.loading).toHaveBeenCalled();
+    });
+
+    it("keeps waiting when a session in the waiting strip could not be stopped", async () => {
+      seedWaiting();
+      mockedApi.listAgentHostSessions.mockResolvedValue({
+        supported: true,
+        sessions: HOST_SESSIONS,
+      });
+      mockedApi.closeAgentSession.mockRejectedValue(new Error("refused"));
+      await renderWith(1);
+      await click(stopNowId);
+      await click(`${stopConfirmId}-confirm`);
+      expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]?.phase).toBe("waiting");
+      expect(toastMocks.failure.mock.calls[0][0].title).toBe(
+        `Couldn't stop 3 sessions on “${AGENT_NAME}”`
+      );
+    });
+
+    it("says what the waiting update waits for", async () => {
+      seedWaiting();
+      mockedApi.listAgentHostSessions.mockResolvedValue({
+        supported: true,
+        sessions: HOST_SESSIONS.slice(1),
+      });
+      await renderWith(0);
+      expect(byTestId(`agent-update-banner-note-${AGENT_ID}`)?.textContent).toBe(
+        "Updates to v0.2.0 when the last session closes."
+      );
+      expect(byTestId(waitsForId)?.textContent).toBe(
+        "Waits for 2 sessions (1 unattached, 1 in another termiHub)."
+      );
+    });
+
+    it("links the count to Running sessions…", async () => {
+      seedWaiting();
+      mockedApi.listAgentHostSessions.mockResolvedValue({
+        supported: true,
+        sessions: HOST_SESSIONS,
+      });
+      const onShow = vi.fn();
+      await renderWith(1, onShow);
+      const link = byTestId(`agent-update-banner-waits-for-link-${AGENT_ID}`);
+      expect(link?.textContent).toBe("3 sessions");
+      await click(`agent-update-banner-waits-for-link-${AGENT_ID}`);
+      expect(onShow).toHaveBeenCalledTimes(1);
+    });
+
+    it("falls back to the agent's count when it cannot list its sessions", async () => {
+      seedWaiting(4);
+      mockedApi.listAgentHostSessions.mockResolvedValue({ supported: false, sessions: [] });
+      await renderWith(0);
+      expect(byTestId(waitsForId)?.textContent).toBe("Waits for 4 sessions.");
+    });
+
+    it("waitingForDetail names only the sessions this termiHub does not show", () => {
+      expect(waitingForDetail([{ holder: "self" }, { holder: "self" }])).toBe("");
+      expect(waitingForDetail([{ holder: "none" }, { holder: "none" }])).toBe("2 unattached");
+      expect(waitingForDetail([{ holder: "self" }, { holder: "other" }, { holder: "other" }])).toBe(
+        "1 open here, 2 in another termiHub"
+      );
     });
   });
 });

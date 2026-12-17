@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useAppStore } from "@/store/appStore";
 import * as api from "@/services/api";
-import { stopAgentSession, stopAgentSessions } from "./agentSessionStop";
+import { endListedAgentSession, stopAgentSession, stopAgentSessions } from "./agentSessionStop";
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
@@ -89,5 +89,18 @@ describe("stopAgentSession (#7124)", () => {
     );
     const failed = await stopAgentSessions("a1", [{ sessionId: "ok" }, { sessionId: "bad" }]);
     expect(failed).toEqual([{ sessionId: "bad" }]);
+  });
+
+  it("endListedAgentSession takes over a session another termiHub holds, then ends it (#7883)", async () => {
+    await endListedAgentSession("a1", { sessionId: "z", definitionId: null, holder: "other" });
+    expect(takeOver).toHaveBeenCalledWith("a1", "z");
+    expect(close).toHaveBeenCalledWith("a1", "z");
+    expect(takeOver.mock.invocationCallOrder[0]).toBeLessThan(close.mock.invocationCallOrder[0]);
+  });
+
+  it("endListedAgentSession ends an unattached session without a takeover", async () => {
+    await endListedAgentSession("a1", { sessionId: "u", definitionId: null, holder: "none" });
+    expect(takeOver).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledWith("a1", "u");
   });
 });
