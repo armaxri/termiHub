@@ -356,7 +356,7 @@ test("a long tab list can be filtered (#6410)", async ({ page }) => {
 
 test("a strip that fits shows neither fades nor the tab-list button", async ({ page }) => {
   await boot(page, { terminal: true });
-  const ids = await addTabs(page, ["zsh", "ops@build"]);
+  const ids = await addTabs(page, ["Zsh", "ops@build"]);
   const m = await measure(page, ids[0]);
   expect(m.overflows).toBe(false);
   expect(m.start.shown).toBe(false);
@@ -386,7 +386,7 @@ for (const theme of RING_THEMES) {
     mkdirSync(DIR, { recursive: true });
     await boot(page, { terminal: true });
     await page.evaluate((t) => window.__visual.applyTheme(t), theme.id);
-    const ids = await addTabs(page, ["zsh", "ops@build", "build-server"]);
+    const ids = await addTabs(page, ["Zsh", "ops@build", "build-server"]);
     const widths = () =>
       page.evaluate(() =>
         Array.from(document.querySelectorAll<HTMLElement>("[role=tab]")).map(

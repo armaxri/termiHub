@@ -26,17 +26,17 @@ const AGENT = "agent-lab";
 const id = (testId: string) => `[data-testid="${testId}"]`;
 
 const ACTIVE = [
-  { sessionId: "s-build", title: "nightly build · bash", type: "shell", status: "running" },
-  { sessionId: "s-logs", title: "tail logs · bash", type: "shell", status: "running" },
+  { sessionId: "s-build", title: "nightly build · Bash", type: "shell", status: "running" },
+  { sessionId: "s-logs", title: "tail logs · Bash", type: "shell", status: "running" },
 ].map((s) => ({ ...s, attached: false }));
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 const HOST_SESSIONS = {
   supported: true,
   sessions: [
-    ["s-build", "nightly build · bash", "self", 42],
-    ["s-logs", "tail logs · bash", "none", 180],
-    ["s-deploy", "deploy watcher · bash", "other", 15],
+    ["s-build", "nightly build · Bash", "self", 42],
+    ["s-logs", "tail logs · Bash", "none", 180],
+    ["s-deploy", "deploy watcher · Bash", "other", 15],
   ].map(([sessionId, title, holder, age]) => ({
     sessionId,
     title,
@@ -120,7 +120,7 @@ for (const theme of ["dark", "light"]) {
 
     await page.locator(id("context-agent-session-stop-s-build")).click();
     const dialog = page.locator(id("confirm-stop-session-dialog"));
-    await expect(dialog).toContainText('Stop "nightly build · bash"?');
+    await expect(dialog).toContainText('Stop "nightly build · Bash"?');
     await settle(page);
     await page.screenshot({ path: join(DIR, `row-stop-confirm-${theme}.png`) });
   });

@@ -9,11 +9,11 @@
 
 import type { ConnectionConfig, TabContentType } from "@/types/terminal";
 import { isLocalConnectionConfig, isWslConnectionConfig } from "@/utils/typedConnectionConfig";
-import { shellDisplayName } from "@/utils/shellLabels";
+import { localShellDisplayName, shellDisplayName } from "@/utils/shellLabels";
 import type { SessionChip } from "@/utils/sessionStatusChips";
 import { tf } from "@/i18n/catalog";
 
-// The chip names shells the way every picker does (#6996).
+// The chip names shells the way every picker and the tab title do (#6996, #8045).
 export { shellDisplayName };
 
 /**
@@ -29,7 +29,7 @@ export function localShellChip(
   let label: string;
   let startDir: string | undefined;
   if (isLocalConnectionConfig(config)) {
-    label = shellDisplayName(config.config.shell ?? config.config.shellType);
+    label = localShellDisplayName(config.config);
     startDir = config.config.startingDirectory;
   } else if (isWslConnectionConfig(config)) {
     const distro = config.config.distribution?.trim();

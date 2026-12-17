@@ -1,5 +1,5 @@
 import type { ConnectionConfig } from "@/types/terminal";
-import { getBasename } from "@/utils/paths";
+import { localShellDisplayName } from "@/utils/shellLabels";
 
 /** Read a config field as a trimmed non-empty string, else undefined. */
 function str(config: Record<string, unknown>, key: string): string | undefined {
@@ -33,12 +33,9 @@ export function sessionHistoryTitle(connectionType: string, config: ConnectionCo
       return str(inner, "container") ?? "Container";
     case "wsl":
       return str(inner, "distribution") ?? "WSL";
-    case "local": {
-      const shell = str(inner, "shell") ?? str(inner, "shellType");
-      if (!shell) return "Local shell";
-      if (shell.startsWith("wsl:")) return shell.slice(4);
-      return getBasename(shell);
-    }
+    case "local":
+      // Named like the tab and the status bar (#8045).
+      return localShellDisplayName(inner);
     default:
       return str(inner, "host") ?? connectionType;
   }
