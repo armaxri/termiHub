@@ -186,17 +186,21 @@ describe("every run is a two-line row that never wraps (#8076)", () => {
     expect(rule(".automation-history__row")).not.toMatch(/min-height|padding-block/);
   });
 
-  it("keeps line 2 on one line: its parts never wrap, and the outcome and time stay whole", () => {
-    expect(rule(".automation-history__parts")).toMatch(/flex-wrap:\s*nowrap/);
-    expect(rule(".automation-history__parts")).toMatch(/white-space:\s*nowrap/);
+  it("keeps line 2 on one line: the outcome and time stay whole, the rest gives way", () => {
+    // One line tall, and nothing below it.
+    expect(rule(".automation-history__line")).toMatch(/height:\s*1lh/);
     expect(rule(".automation-history__line")).toMatch(/overflow:\s*hidden/);
-    // The parts that give way are the names in the trigger and the terminal;
-    // the time and the outcome word never shrink.
-    expect(rule('.automation-history__part:is([data-part="time"], [data-part="outcome"])')).toMatch(
-      /flex:\s*0 0 auto/
-    );
+    expect(rule(".automation-history__parts")).toMatch(/white-space:\s*nowrap/);
+    expect(rule(".automation-history__parts")).toMatch(/flex-wrap:\s*nowrap/);
+    // Never shrunk to a stub: a part is whole, left out, or the one that is
+    // cut (historyLineFit.ts).
+    expect(rule(".automation-history__part")).toMatch(/flex:\s*0 0 auto/);
+    expect(rule('.automation-history__part[data-fit="cut"]')).toMatch(/flex-shrink:\s*1/);
+    // A part left out takes no room, but stays in the text and the tooltip.
+    expect(rule(".automation-history__part[hidden]")).toMatch(/display:\s*none/);
     render(NESTED);
     const parts = q("automation-run-toggle-nested")!.querySelectorAll(".automation-history__part");
+    // In the DOM (and to a screen reader) they read in their order.
     expect(Array.from(parts).map((p) => p.getAttribute("data-part"))).toEqual([
       "tag",
       "target",
@@ -225,21 +229,28 @@ describe("an open run's details never break a value mid-word (#8076)", () => {
     );
   }
 
-  it("cuts a long value on its one line, keeping its end, instead of wrapping it", () => {
+  it("lays a value out as whole pieces, each cut on its one line, keeping a name's end", () => {
     renderOpen(NESTED);
     const origin = q("automation-run-origin-nested")!;
     const target = q("automation-run-target-nested")!;
     const when = q("automation-run-when-nested")!;
     for (const dd of [origin, target, when]) {
-      // One shared cut per value, with its tooltip for the whole text.
-      const cut = dd.querySelector(".ui-truncate")!;
-      expect(cut, dd.getAttribute("data-testid")!).not.toBeNull();
-      expect(cut.hasAttribute("data-full-text-tooltip")).toBe(true);
+      // One shared cut per piece, with its tooltip for the whole text.
+      const pieces = dd.querySelectorAll(".automation-history__value > .automation-history__piece");
+      expect(pieces.length, dd.getAttribute("data-testid")!).toBeGreaterThan(0);
+      for (const piece of Array.from(pieces)) {
+        const cut = piece.querySelector(".ui-truncate")!;
+        expect(cut).not.toBeNull();
+        expect(cut.hasAttribute("data-full-text-tooltip")).toBe(true);
+      }
     }
     // Names keep the end that tells them apart.
     expect(target.querySelector(".ui-truncate__tail")!.textContent).toBe("ec8811fa");
     expect(target.textContent).toBe("pr-hist-local-ec8811fa");
-    expect(when.textContent).toBe("today 01:56:14 · took 1s");
+    // The time and how long it took are two pieces: the second moves down whole.
+    expect(
+      Array.from(when.querySelectorAll(".automation-history__piece")).map((p) => p.textContent)
+    ).toEqual(["today 01:56:14", " · took 1s"]);
   });
 
   it("never breaks a word to fit: the values' cell does not break inside words", () => {
@@ -248,5 +259,8 @@ describe("an open run's details never break a value mid-word (#8076)", () => {
     expect(dd).not.toMatch(/word-break:\s*break-all/);
     expect(dd).toMatch(/min-width:\s*0/);
     expect(rule(".automation-history__value")).toMatch(/white-space:\s*nowrap/);
+    // A piece that does not fit goes to the next line whole, never broken.
+    expect(rule(".automation-history__value")).toMatch(/flex-wrap:\s*wrap/);
+    expect(rule(".automation-history__piece")).toMatch(/max-width:\s*100%/);
   });
 });
