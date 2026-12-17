@@ -913,6 +913,16 @@ pub struct SessionManager {
     /// but still count as active for the deferred self-update idle check, exactly
     /// as they did when recovery adopted them.
     unattached: Mutex<HashSet<String>>,
+    /// One lock per daemon session, held across each of this worker's
+    /// recovery-intent connects to it: the ownership probes of `list` /
+    /// `list_host` / start-up recovery and a plain adoption (#6353).
+    ///
+    /// A probe briefly holds the daemon, and the daemon refuses a
+    /// recovery-intent newcomer while anyone holds it. A desktop lists an
+    /// agent's sessions twice at once on every connect, so without this lock
+    /// the second probe was refused, the session was read as held by another
+    /// desktop, and it dropped out of that list.
+    probe_locks: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
     notification_tx: NotificationSender,
     registry: Arc<ConnectionTypeRegistry>,
     launcher: Arc<dyn DaemonLauncher>,
@@ -1067,6 +1077,7 @@ impl SessionManager {
             sessions: Mutex::new(Sessions::new()),
             pending_creates: Mutex::new(Reservations::new()),
             unattached: Mutex::new(HashSet::new()),
+            probe_locks: std::sync::Mutex::new(HashMap::new()),
             notification_tx,
             registry,
             launcher,
@@ -1633,7 +1644,7 @@ impl SessionManager {
             (out, to_probe)
         };
         for (snapshot, endpoint) in to_probe {
-            let holder = match DaemonClient::probe_holder(&snapshot.id, &endpoint).await {
+            let holder = match self.probe_holder(&snapshot.id, &endpoint).await {
                 Ok(ProbeOutcome::HeldByPeer) => SessionHolder::Other,
                 _ => SessionHolder::Nobody,
             };
@@ -1684,7 +1695,7 @@ impl SessionManager {
             self.forget_dead_session(id).await;
             return None;
         };
-        match DaemonClient::probe_holder(id, endpoint).await {
+        match self.probe_holder(id, endpoint).await {
             Ok(ProbeOutcome::Free) => Some(SessionHolder::Nobody),
             Ok(ProbeOutcome::HeldByPeer) => Some(SessionHolder::Other),
             Err(e) => {
@@ -1695,10 +1706,30 @@ impl SessionManager {
         }
     }
 
+    /// The lock serialising this worker's recovery-intent connects to session
+    /// `id` (see `probe_locks`).
+    fn probe_lock(&self, id: &str) -> Arc<Mutex<()>> {
+        let mut locks = self.probe_locks.lock().unwrap_or_else(|e| e.into_inner());
+        locks.entry(id.to_string()).or_default().clone()
+    }
+
+    /// [`DaemonClient::probe_holder`], serialised with this worker's other
+    /// recovery-intent connects to the same session (#6353). A probe only
+    /// returns once the daemon released it, so the next one finds it free.
+    async fn probe_holder(&self, id: &str, endpoint: &str) -> anyhow::Result<ProbeOutcome> {
+        let lock = self.probe_lock(id);
+        let _serialised = lock.lock().await;
+        DaemonClient::probe_holder(id, endpoint).await
+    }
+
     /// Reclaim a dead persisted session: its socket/relay/log files and its
     /// shared `state.json` entry.
     async fn forget_dead_session(&self, id: &str) {
         remove_session_files(id);
+        self.probe_locks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
         self.unattached.lock().await.remove(id);
         self.persist_state_delta(|s| {
             s.sessions.remove(id);
@@ -2342,13 +2373,19 @@ impl SessionManager {
         let mut attempt = 0;
         loop {
             attempt += 1;
-            match DaemonClient::connect_for_recovery(
-                session_id.to_string(),
-                endpoint.to_string(),
-                self.notification_tx.clone(),
-            )
-            .await
-            {
+            // Never refused by this worker's own ownership probe (#6353): wait
+            // for it to release the daemon first.
+            let connected = {
+                let lock = self.probe_lock(session_id);
+                let _serialised = lock.lock().await;
+                DaemonClient::connect_for_recovery(
+                    session_id.to_string(),
+                    endpoint.to_string(),
+                    self.notification_tx.clone(),
+                )
+                .await
+            };
+            match connected {
                 Ok(client) => return Ok(client),
                 Err(e) if e.downcast_ref::<OwnedByLivePeer>().is_some() => {
                     if attempt < ADOPT_PEER_RETRIES {
@@ -4064,6 +4101,51 @@ mod tests {
                 .await
                 .expect("the opening worker controls the session");
             assert_eq!(mgr.active_count().await, 1, "no double count once adopted");
+        }
+
+        /// Concurrent listings must not refuse each other's ownership probe
+        /// (#6353). A desktop lists an agent's sessions twice at once on every
+        /// connect (the sidebar refresh and the tab-recovery check). Each list
+        /// probes an unattached daemon with a recovery-intent connect, which
+        /// briefly holds it, so an unserialised second probe was refused as
+        /// "held by a live peer". The session then dropped out of that list,
+        /// and a reconnecting desktop no longer saw its persistent session.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+        async fn concurrent_lists_all_include_an_unattached_session() {
+            let id = unique("concurrent-list");
+            let endpoint = crate::daemon::transport::session_endpoint(&id);
+            let _daemon = spawn_daemon(&endpoint).await;
+
+            let tmp = tempfile::tempdir().unwrap();
+            let (mgr, _rx) = manager_with_session(tmp.path(), &id, &endpoint);
+            let mgr = Arc::new(mgr);
+            assert_eq!(mgr.recover_sessions().await, vec![id.clone()]);
+
+            for round in 0..10 {
+                let lists = futures_util::future::join_all((0..4).map(|_| {
+                    let mgr = mgr.clone();
+                    async move { mgr.list().await }
+                }))
+                .await;
+                for (i, listed) in lists.iter().enumerate() {
+                    assert!(
+                        listed.iter().any(|s| s.id == id),
+                        "round {round}: concurrent list {i} lost the unattached session"
+                    );
+                }
+                let hosts = futures_util::future::join_all((0..4).map(|_| {
+                    let mgr = mgr.clone();
+                    async move { mgr.list_host().await }
+                }))
+                .await;
+                for (i, listed) in hosts.iter().enumerate() {
+                    assert_eq!(
+                        holder_of(listed, &id),
+                        Some(SessionHolder::Nobody),
+                        "round {round}: concurrent list_host {i} misread the holder"
+                    );
+                }
+            }
         }
 
         /// `list_host` reports a session another desktop holds as `Other`; plain
