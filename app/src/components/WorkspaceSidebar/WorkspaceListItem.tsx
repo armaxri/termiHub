@@ -1,9 +1,22 @@
 import type React from "react";
-import { Play, Pencil, Copy, Trash2, Check } from "lucide-react";
-import { Button, Tooltip, Spinner } from "@/components/ui";
+import { Play, Check } from "lucide-react";
+import {
+  Button,
+  DeleteMenuItem,
+  DuplicateMenuItem,
+  EditMenuItem,
+  MenuItem,
+  MenuSeparator,
+  RenameMenuItem,
+  RowMenu,
+  Spinner,
+  Tooltip,
+  type InlineRenameInputProps,
+} from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { WorkspaceSummary } from "@/types/workspace";
 import { t, tf } from "@/i18n/catalog";
+import { localKeyShortcut } from "@/services/localKeys";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -27,6 +40,8 @@ interface WorkspaceListItemProps {
   workspace: WorkspaceSummary;
   onLaunch: (workspaceId: string) => void;
   onEdit: (workspaceId: string) => void;
+  /** Rename it in place (F2, the menu's Rename). */
+  onRename: (workspaceId: string) => void;
   onDuplicate: (workspaceId: string) => void;
   onDelete: (workspaceId: string) => void;
   /**
@@ -45,110 +60,104 @@ interface WorkspaceListItemProps {
   rowRef?: (el: HTMLDivElement | null) => void;
   /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus) for keyboard nav. */
   rowProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** The inline rename field while the row is being renamed (#7908). */
+  rename?: InlineRenameInputProps;
 }
 
 export function WorkspaceListItem({
   workspace,
   onLaunch,
   onEdit,
+  onRename,
   onDuplicate,
   onDelete,
   launchDisabled = false,
   active = false,
   rowRef,
   rowProps,
+  rename,
 }: WorkspaceListItemProps) {
+  const id = workspace.id;
+  // One item list for the right-click menu, "…" and Shift+F10 (#7908). Launch
+  // stays on the row as its run control.
+  const menu = (
+    <>
+      <MenuItem
+        icon={<Play size={ICON_SIZE.sm} />}
+        disabled={launchDisabled}
+        shortcut={localKeyShortcut("listRow", "activate")}
+        onSelect={() => onLaunch(id)}
+        data-testid={`workspace-menu-launch-${id}`}
+      >
+        Launch
+      </MenuItem>
+      <MenuSeparator />
+      <EditMenuItem onSelect={() => onEdit(id)} testId={`workspace-edit-${id}`} />
+      <RenameMenuItem onSelect={() => onRename(id)} testId={`workspace-rename-${id}`} />
+      <DuplicateMenuItem onSelect={() => onDuplicate(id)} testId={`workspace-duplicate-${id}`} />
+      <DeleteMenuItem onSelect={() => onDelete(id)} testId={`workspace-delete-${id}`} />
+    </>
+  );
   return (
-    <SidebarListItem
-      ref={rowRef}
-      {...rowProps}
-      className={active ? "workspace-list-item--active" : undefined}
-      active={active}
-      data-active={active ? "true" : undefined}
-      testId={`workspace-item-${workspace.id}`}
-      nameTestId={`workspace-name-${workspace.id}`}
-      name={workspace.name}
-      nameSuffix={
-        active && (
-          <span
-            className="workspace-list-item__active"
-            data-testid={`workspace-active-${workspace.id}`}
-          >
-            <Check size={ICON_SIZE.xs} aria-hidden="true" />
-            {t("workspace.activeMarker")}
-          </span>
-        )
-      }
-      onDoubleClick={() => {
-        if (!launchDisabled) onLaunch(workspace.id);
-      }}
-      actions={
-        <>
-          <Tooltip content={launchDisabled ? "Launching…" : "Launch"} side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label="Launch"
-              data-testid={`workspace-launch-${workspace.id}`}
-              disabled={launchDisabled}
-              icon={
-                launchDisabled ? <Spinner size="xs" label={null} /> : <Play size={ICON_SIZE.xs} />
-              }
-              onClick={(e) => {
-                e.stopPropagation();
-                onLaunch(workspace.id);
-              }}
-            />
-          </Tooltip>
-          <Tooltip content="Edit" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label="Edit"
-              data-testid={`workspace-edit-${workspace.id}`}
-              icon={<Pencil size={ICON_SIZE.xs} />}
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit(workspace.id);
-              }}
-            />
-          </Tooltip>
-          <Tooltip content="Duplicate" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label="Duplicate"
-              data-testid={`workspace-duplicate-${workspace.id}`}
-              icon={<Copy size={ICON_SIZE.xs} />}
-              onClick={(e) => {
-                e.stopPropagation();
-                onDuplicate(workspace.id);
-              }}
-            />
-          </Tooltip>
-          <Tooltip content="Delete" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label="Delete"
-              data-testid={`workspace-delete-${workspace.id}`}
-              icon={<Trash2 size={ICON_SIZE.xs} />}
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete(workspace.id);
-              }}
-            />
-          </Tooltip>
-        </>
-      }
-      description={workspace.description}
-      descriptionTestId={`workspace-description-${workspace.id}`}
-      tooltip={workspaceRowTooltip(workspace, active)}
-      tooltipTestId={`workspace-tooltip-${workspace.id}`}
-    />
+    <RowMenu
+      items={menu}
+      label={tf("rowMenu.more", { name: workspace.name })}
+      buttonTestId={`workspace-more-${id}`}
+      disabled={rename !== undefined}
+    >
+      {(more) => (
+        <SidebarListItem
+          ref={rowRef}
+          {...rowProps}
+          rename={rename}
+          className={active ? "workspace-list-item--active" : undefined}
+          active={active}
+          data-active={active ? "true" : undefined}
+          testId={`workspace-item-${workspace.id}`}
+          nameTestId={`workspace-name-${workspace.id}`}
+          name={workspace.name}
+          nameSuffix={
+            active && (
+              <span
+                className="workspace-list-item__active"
+                data-testid={`workspace-active-${workspace.id}`}
+              >
+                <Check size={ICON_SIZE.xs} aria-hidden="true" />
+                {t("workspace.activeMarker")}
+              </span>
+            )
+          }
+          onDoubleClick={() => {
+            if (!launchDisabled) onLaunch(workspace.id);
+          }}
+          primaryAction={
+            <Tooltip content={launchDisabled ? "Launching…" : "Launch"} side="top">
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                aria-label="Launch"
+                data-testid={`workspace-launch-${id}`}
+                disabled={launchDisabled}
+                icon={
+                  launchDisabled ? <Spinner size="xs" label={null} /> : <Play size={ICON_SIZE.xs} />
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onLaunch(id);
+                }}
+              />
+            </Tooltip>
+          }
+          primaryActionTestId={`workspace-primary-${id}`}
+          moreActionsLabel={tf("rowMenu.more", { name: workspace.name })}
+          actions={more}
+          description={workspace.description}
+          descriptionTestId={`workspace-description-${workspace.id}`}
+          tooltip={workspaceRowTooltip(workspace, active)}
+          tooltipTestId={`workspace-tooltip-${workspace.id}`}
+        />
+      )}
+    </RowMenu>
   );
 }
