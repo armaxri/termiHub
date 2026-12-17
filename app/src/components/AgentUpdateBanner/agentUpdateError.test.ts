@@ -1,9 +1,20 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   AGENT_UPDATE_FAILURE_KINDS,
   agentUpdateFailureKind,
   describeAgentUpdateFailure,
+  describeRefusedUpdate,
+  isRefusedKind,
+  reportAgentUpdateFailure,
 } from "./agentUpdateError";
+import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
+
+const toastMocks = vi.hoisted(() => ({ failure: vi.fn() }));
+
+vi.mock("@/components/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/ui")>();
+  return { ...actual, toast: toastMocks };
+});
 
 const CTX = { agentName: "prod-box", restoredVersion: "0.3.0" };
 
@@ -20,7 +31,33 @@ describe("agentUpdateFailureKind (#7126)", () => {
     );
   });
 
-  it("never reads the kind from the message text", () => {
+  it("reads a full disk or a missing write access from the typed code (#7882)", () => {
+    expect(agentUpdateFailureKind({ code: "disk_full", message: "x" })).toBe("diskFull");
+    expect(agentUpdateFailureKind({ code: "permission_denied", message: "x" })).toBe(
+      "noWriteAccess"
+    );
+  });
+
+  it("reads a full disk or a missing write access from the OS error text (#7882)", () => {
+    // The agent relays the OS's fixed strerror text, uncoded (like setup's
+    // transfer_failure_kind).
+    expect(
+      agentUpdateFailureKind({
+        code: "remote_error",
+        message:
+          "Remote agent error: Failed to apply update: No space left on device (os error 28)",
+      })
+    ).toBe("diskFull");
+    expect(
+      agentUpdateFailureKind({
+        code: "remote_error",
+        message: "Remote agent error: Failed to apply update: Permission denied (os error 13)",
+      })
+    ).toBe("noWriteAccess");
+    expect(agentUpdateFailureKind(new Error("write failed: Disk quota exceeded"))).toBe("diskFull");
+  });
+
+  it("never reads a refusal from the message text", () => {
     expect(
       agentUpdateFailureKind({ code: "remote_error", message: "Update signature rejected: bad" })
     ).toBe("failed");
@@ -62,12 +99,72 @@ describe("describeAgentUpdateFailure (#7126)", () => {
     ).toEqual(["failed"]);
   });
 
-  it("tells the user to reconnect for a refused downgrade or a missing permission", () => {
-    expect(describeAgentUpdateFailure("downgrade", CTX).nextStep).toBe(
-      "Reconnect to the agent and try again."
+  it("never offers a reconnect, which changes none of the refusals (#7882)", () => {
+    for (const kind of AGENT_UPDATE_FAILURE_KINDS) {
+      expect(describeAgentUpdateFailure(kind, CTX).nextStep).not.toMatch(/reconnect/i);
+    }
+  });
+
+  it("says a refused downgrade needs nothing, naming both versions (#7882)", () => {
+    const copy = describeAgentUpdateFailure("downgrade", {
+      agentName: "x",
+      currentVersion: "0.7.0",
+      targetVersion: "0.6.0",
+    });
+    expect(copy.summary).toBe("The agent runs v0.7.0, newer than v0.6.0.");
+    expect(copy.nextStep).toBe("Nothing to do.");
+    expect(describeAgentUpdateFailure("downgrade", { agentName: "x" }).summary).toBe(
+      "The agent is newer than this update."
     );
-    expect(describeAgentUpdateFailure("unauthorized", CTX).summary).toBe(
-      "termiHub isn't allowed to update this agent over this connection."
+    // Versions that do not show a downgrade (a stale offer) are left out.
+    expect(
+      describeAgentUpdateFailure("downgrade", {
+        agentName: "x",
+        currentVersion: "0.5.0",
+        targetVersion: "0.6.0",
+      }).summary
+    ).toBe("The agent is newer than this update.");
+    expect(
+      describeAgentUpdateFailure("downgrade", {
+        agentName: "x",
+        currentVersion: "0.10.0",
+        targetVersion: "0.9.1",
+      }).summary
+    ).toBe("The agent runs v0.10.0, newer than v0.9.1.");
+  });
+
+  it("says a missing permission is fixed by setting the agent up again (#7882)", () => {
+    const copy = describeAgentUpdateFailure("unauthorized", CTX);
+    expect(copy.summary).toBe("termiHub isn't allowed to update this agent over this connection.");
+    expect(copy.nextStep).toBe("Set the agent up again from this termiHub.");
+  });
+
+  it("never says 'Try again' for a full disk (#7882)", () => {
+    const copy = describeAgentUpdateFailure("diskFull", CTX);
+    expect(copy.summary).toBe("The host's disk is full.");
+    expect(copy.nextStep).toBe("Free some space on the host, then update again.");
+    expect(copy.nextStep).not.toMatch(/^Try again/);
+    expect(copy.retryable).toBe(false);
+  });
+
+  it("points a missing write access at an install path the user owns (#7882)", () => {
+    const copy = describeAgentUpdateFailure("noWriteAccess", CTX);
+    expect(copy.summary).toBe("termiHub can't write to the agent's install folder on the host.");
+    expect(copy.nextStep).toContain("Set the agent up again");
+    expect(copy.nextStep).toContain("~/.local/bin/termihub-agent");
+    expect(copy.retryable).toBe(false);
+  });
+
+  it("makes the agent's log reachable where the next step reads it (#7882)", () => {
+    // A connected agent's logs are in the diagnostics bundle (#4519).
+    for (const kind of ["rolledBack", "versionMismatch"] as const) {
+      expect(describeAgentUpdateFailure(kind, CTX).nextStep).toBe(
+        "Export diagnostics to read the agent's log, or set the agent up again."
+      );
+    }
+    // An agent that does not start cannot send its log: name where it is.
+    expect(describeAgentUpdateFailure("notStarting", CTX).nextStep).toBe(
+      "Read its log in ~/.config/termihub-agent/logs on the host, or set the agent up again."
     );
   });
 
@@ -105,6 +202,86 @@ describe("describeAgentUpdateFailure (#7126)", () => {
     ).toBe("No space left on device.");
     expect(describeAgentUpdateFailure("failed", { agentName: "x" }).summary).toBe(
       "The update did not finish."
+    );
+  });
+});
+
+describe("reportAgentUpdateFailure (#7882)", () => {
+  beforeEach(() => {
+    toastMocks.failure.mockClear();
+    useDiagnosticsDialogStore.setState({ exportOpen: false, onExportDone: null });
+  });
+
+  it.each(["rolledBack", "versionMismatch"] as const)(
+    "offers Export diagnostics after %s, opening the export",
+    (kind) => {
+      reportAgentUpdateFailure(kind, CTX, { testId: "t" });
+      const raised = toastMocks.failure.mock.calls[0][0];
+      expect(raised.retry).toBeUndefined();
+      expect(raised.action.label).toBe("Export diagnostics…");
+      expect(raised.action.testId).toBe("t-diagnostics");
+      raised.action.onClick();
+      expect(useDiagnosticsDialogStore.getState().exportOpen).toBe(true);
+    }
+  );
+
+  it("offers no action a refusal cannot use", () => {
+    for (const kind of ["signature", "downgrade", "unauthorized", "diskFull", "notStarting"]) {
+      toastMocks.failure.mockClear();
+      reportAgentUpdateFailure(kind as never, CTX, { testId: "t", onRetry: () => {} });
+      const raised = toastMocks.failure.mock.calls[0][0];
+      expect(raised.retry).toBeUndefined();
+      expect(raised.action).toBeUndefined();
+    }
+  });
+
+  it("offers Retry for an unexplained failure", () => {
+    const onRetry = vi.fn();
+    reportAgentUpdateFailure("failed", { agentName: "x" }, { testId: "t", onRetry });
+    expect(toastMocks.failure.mock.calls[0][0].retry).toBe(onRetry);
+  });
+});
+
+describe("refused strip (#7882)", () => {
+  it("keeps the strip's offer only where updating again can work", () => {
+    expect(AGENT_UPDATE_FAILURE_KINDS.filter(isRefusedKind)).toEqual([
+      "signature",
+      "downgrade",
+      "unauthorized",
+      "noWriteAccess",
+      "rolledBack",
+    ]);
+  });
+
+  it("names the refused version and why", () => {
+    expect(describeRefusedUpdate("signature", { version: "0.6.0" })).toEqual({
+      title: "v0.6.0 was refused: signature check failed",
+      note: "Set the agent up again from this termiHub to install a verified copy.",
+      action: "setup",
+    });
+    expect(describeRefusedUpdate("unauthorized", { version: "0.6.0" })).toEqual({
+      title: "v0.6.0 was refused: not allowed",
+      note: "Set the agent up again from this termiHub.",
+      action: "setup",
+    });
+    expect(describeRefusedUpdate("noWriteAccess", { version: "0.6.0" }).action).toBe("setup");
+    expect(describeRefusedUpdate("rolledBack", { version: "0.6.0" })).toEqual({
+      title: "v0.6.0 did not start",
+      note: "The previous version runs again. Set the agent up again, or export diagnostics to read its log.",
+      action: "setup",
+    });
+  });
+
+  it("offers only Dismiss for a downgrade, naming both versions", () => {
+    expect(
+      describeRefusedUpdate("downgrade", { version: "0.6.0", currentVersion: "0.7.0" })
+    ).toEqual({
+      title: "v0.6.0 was not installed",
+      note: "The agent runs v0.7.0, newer than v0.6.0. Nothing to do.",
+      action: "dismiss",
+    });
+    expect(describeRefusedUpdate("downgrade", { version: "0.6.0" }).note).toBe(
+      "The agent is newer than this update. Nothing to do."
     );
   });
 });
