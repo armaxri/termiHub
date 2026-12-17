@@ -12,7 +12,7 @@ import type { TerminalExitInfo } from "@/types/terminal";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import { t } from "@/i18n/catalog";
 import { backendFamilyFromSessionType, connectionErrorHint } from "@/utils/connectionErrorHints";
-import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
+import { useCredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
 import { DisconnectStrip, type DisconnectStripTone } from "./DisconnectStrip";
 import {
@@ -197,6 +197,25 @@ export function TerminalDisconnectOverlay({
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
   const reentryTarget = useCredentialReentryTarget(tabId);
   const canReenter = reentryTarget !== null;
+  // After a rejected sign-in the fix is new credentials, so "Update
+  // credentials" is the primary, focused action and Retry is secondary.
+  const reentryPrimary = lifecycle.authFailed && canReenter;
+  // Its button joins Retry in the strip's action row, as every session-end
+  // strip lays out its actions (#7934); the opened form goes in the body. It
+  // is shown only by the auth-failed strip below, so leaving that strip
+  // closes the form.
+  const authFailedStripShown =
+    lifecycle.authFailed &&
+    Boolean(disconnectError) &&
+    !isSessionLost &&
+    !lifecycle.pluginExit &&
+    !autoReconnectActive &&
+    !isReconnecting;
+  const reentry = useCredentialReentry({
+    tabId,
+    primary: reentryPrimary,
+    shown: authFailedStripShown,
+  });
 
   // A user-started reconnect returns focus to the terminal once the session is
   // back, unless the user has moved focus elsewhere meanwhile (#4513).
@@ -305,9 +324,6 @@ export function TerminalDisconnectOverlay({
           { authMethod: reentryTarget?.authMethod }
         )
       : null;
-    // After a rejected sign-in the fix is new credentials, so "Update
-    // credentials" is the primary, focused action and Retry is secondary.
-    const reentryPrimary = isAuthFailed && canReenter;
     return (
       <DisconnectStrip variant="failed" cause={cause} tone="error" onDismiss={handleDismiss}>
         <ContentOverlay
@@ -335,15 +351,19 @@ export function TerminalDisconnectOverlay({
                   .join(" ")
           }
           actions={
-            <Button
-              variant={reentryPrimary ? "secondary" : "primary"}
-              size="sm"
-              icon={<RefreshCw size={ICON_SIZE.sm} />}
-              onClick={handleReconnect}
-              data-testid="terminal-disconnect-reconnect-btn"
-            >
-              {connectionVerb("retry")}
-            </Button>
+            <>
+              {/* Primary first (#7934). */}
+              {reentry.openButton}
+              <Button
+                variant={reentryPrimary ? "secondary" : "primary"}
+                size="sm"
+                icon={<RefreshCw size={ICON_SIZE.sm} />}
+                onClick={handleReconnect}
+                data-testid="terminal-disconnect-reconnect-btn"
+              >
+                {connectionVerb("retry")}
+              </Button>
+            </>
           }
         >
           {authHint ? (
@@ -360,8 +380,8 @@ export function TerminalDisconnectOverlay({
           )}
           {/* A rejected credential: offer to enter a new one inline
                 rather than only re-sending the rejected one (#3089), as the
-                primary action (#6485). */}
-          {isAuthFailed && <CredentialReentry tabId={tabId} primary={reentryPrimary} />}
+                primary action (#6485); the opened form sits in the body. */}
+          {reentry.form}
           {authHint && <ConnectErrorDetails error={disconnectError} />}
         </ContentOverlay>
       </DisconnectStrip>

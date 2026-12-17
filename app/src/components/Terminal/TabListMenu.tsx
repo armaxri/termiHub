@@ -17,7 +17,9 @@ import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
-import { STATUS_ICON, STATUS_LABELS, nonTerminalTabIcon } from "./Tab";
+import { STATUS_LABELS, nonTerminalTabIcon } from "./Tab";
+import { TabStatusMark } from "./TabStatusMark";
+import { overflowStatusSummary, worstOverflowStatus } from "./tabOverflowStatus";
 import { TabConnectionIcon } from "./TabConnectionIcon";
 import { CutName } from "@/components/ui/TruncatedText";
 import { isPinned } from "@/utils/pinnedTabs";
@@ -69,14 +71,12 @@ export const TAB_LIST_FILTER_MIN_TABS = 15;
  * named in text for every other state, the one a user is looking for.
  */
 function StatusHint({ status, label }: { status: TabStatus; label?: string }) {
-  const Icon = STATUS_ICON[status];
   const connected = status === "connected";
   const text = label ?? STATUS_LABELS[status];
   return (
     <span className="tab-list-menu__state">
-      <span className={`tab__state-dot tab__state-dot--${status}`}>
-        <Icon size={ICON_SIZE.xs} aria-hidden />
-      </span>
+      {/* The strip's own mark (#7935); the words beside it name the state. */}
+      <TabStatusMark status={status} label={text} decorative />
       {connected ? <span className="sr-only">{text}</span> : text}
     </span>
   );
@@ -163,6 +163,17 @@ export function TabListMenu({
     );
   };
 
+  // The button carries the worst state of the tabs it hides (#7935), so a
+  // failed or ended tab out of view shows on the strip without opening the
+  // list; its name counts them ("4 more tabs, 1 failed, 2 ended").
+  const hiddenStatuses = useMemo(() => {
+    if (!hiddenIds) return [];
+    const hidden = new Set(hiddenIds);
+    return tabs.filter((t) => hidden.has(t.id)).map(statusOf);
+  }, [tabs, hiddenIds, statusOf]);
+  const worstHidden = worstOverflowStatus(hiddenStatuses);
+  const moreLabel = overflowStatusSummary(hiddenCount, hiddenStatuses);
+
   const grouped = hiddenIds !== undefined;
   // While filtering, the heading counts the matches not in view (#6443).
   const filtering = filterable && query.trim() !== "";
@@ -181,10 +192,20 @@ export function TabListMenu({
           className="tab-bar__more"
           icon={<ChevronDown size={ICON_SIZE.sm} />}
           // The same words whether the strip shows "8 more" or "+8" (#6443).
-          aria-label={`${hiddenCount} more tabs`}
-          title={`${hiddenCount} more tabs`}
+          aria-label={moreLabel}
+          title={moreLabel}
           data-testid="tab-bar-more"
+          data-state={worstHidden}
         >
+          {worstHidden && (
+            <TabStatusMark
+              status={worstHidden}
+              label={moreLabel}
+              decorative
+              className="tab-bar__more-state"
+              testId="tab-bar-more-state"
+            />
+          )}
           {/* A narrow strip shows "+N" (#6443): its tabs keep the room. */}
           <span className="tab-bar__more-count">{hiddenCount}</span>
           <span className="tab-bar__more-word"> more</span>
