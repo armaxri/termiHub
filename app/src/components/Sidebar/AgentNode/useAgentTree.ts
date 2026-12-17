@@ -201,10 +201,15 @@ export function useAgentTree({
 
   // The one folder rename (#5233, #7907): the menu's Rename and F2. Refused,
   // saying why, while the agent reconnects (#7346).
+  // Stable, so the rename actions (and with them every memoised folder row)
+  // keep their identity across renders (#6623).
+  const renameFolder = useStableCallback(
+    (folder: AgentFolderInfo) =>
+      void updateAgentFolder(agent.id, { id: folder.id, name: folder.name })
+  );
   const folderRenameBase = useFolderRename({
     folders: agentFolders,
-    updateFolder: (folder: AgentFolderInfo) =>
-      void updateAgentFolder(agent.id, { id: folder.id, name: folder.name }),
+    updateFolder: renameFolder,
     getNodeIndex,
     focusRow,
   });
