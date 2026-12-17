@@ -41,13 +41,15 @@
  * "receiving macro" badge of #3446): marks every terminal an automation is
  * typing into, with its progress there. Distinct icon and colour from the
  * broadcast Radio badge so the two are never confused when both are on. A
- * click stops the run on that terminal.
+ * click stops the run on that terminal. Its colour is the run state's tone
+ * (automationRunTone.css, #8062): violet while it runs, the wait bar's and
+ * the sidebar row's amber while it waits for the user.
  */
 .tab__automation-badge {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-xs);
-  color: var(--macro-accent);
+  color: var(--run-tone);
   font-size: var(--font-size-xs);
   cursor: pointer;
 }

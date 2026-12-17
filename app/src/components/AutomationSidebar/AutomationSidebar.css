@@ -171,9 +171,9 @@
   color: var(--text-primary);
 }
 
-/* It waits for the user: not just running (#6026). */
+/* It waits for the user: not just running (#6026), in the waiting tone (#8062). */
 .automation-item__marker--waiting {
-  color: var(--color-warning);
+  color: var(--run-tone);
   font-weight: var(--font-weight-semibold);
 }
 
@@ -184,7 +184,7 @@
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-error);
+  color: var(--run-tone);
   font-size: var(--font-size-xs);
   font-family: inherit;
   cursor: pointer;
@@ -262,12 +262,12 @@
 }
 
 .automation-item__line--blocked > svg {
-  color: var(--color-error);
+  color: var(--run-tone);
 }
 
 .automation-item__line--waiting > svg,
 .automation-item__line--waiting .automation-item__where {
-  color: var(--color-warning);
+  color: var(--run-tone);
 }
 
 .automation-item__line--warning > svg {
