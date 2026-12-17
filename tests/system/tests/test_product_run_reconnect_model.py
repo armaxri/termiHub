@@ -143,10 +143,11 @@ def test_grade_a_process_exit_needs_its_code():
 
 def test_grade_the_strip_needs_retry_now_and_the_last_attempt():
     text = (
-        "Device disconnected — reconnecting… Retrying in 4s · Attempt 1 of 10 Scrollback is "
-        "kept. Waiting for ttyPR0 to come back. After attempt 10, retrying stops and the tab "
-        "offers Reconnect."
+        "Device disconnected — reconnecting… Retrying in 4s · Attempt 1 of 10 Waiting for "
+        "ttyPR0; typing waits until it reconnects."
     )
+    # #8040: the note is one sentence; the last attempt is in the status tooltip.
+    after_last = "After attempt 10, retrying stops and the tab offers Reconnect."
     good = {
         "variant": "strip",
         "text": text,
@@ -156,13 +157,16 @@ def test_grade_the_strip_needs_retry_now_and_the_last_attempt():
         "buttons": ["Cancel", "Retry now"],
         "waiting": True,
         "device_path": "/dev/serial/by-id/usb-Prolific-ttyPR0",
+        "status_title": after_last,
     }
     assert notice_problems(**good) == []
-    old = {**good, "buttons": ["Cancel"], "text": text.split(" After attempt")[0]}
+    # The pre-#8040 note said it in the visible text; that still counts.
+    assert notice_problems(**{**good, "status_title": None, "text": f"{text} {after_last}"}) == []
+    old = {**good, "buttons": ["Cancel"], "status_title": None}
     problems = notice_problems(**old)
     assert any("Retry now" in p for p in problems)
     assert any("after the last attempt" in p for p in problems)
-    long_path = {**good, "text": text.replace("ttyPR0 to", f"{good['device_path']} to")}
+    long_path = {**good, "text": text.replace("ttyPR0;", f"{good['device_path']};")}
     assert any("full device path" in p for p in notice_problems(**long_path))
 
 

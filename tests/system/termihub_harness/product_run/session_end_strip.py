@@ -159,7 +159,8 @@ def plugin_exit_problems(
     flat = " ".join(text.split())
     if variant != "plugin-exit":
         problems.append(f"the notice variant is {variant!r}, not 'plugin-exit'")
-    if "terminal-disconnect-strip" not in classes:
+    # Every terminal notice is the one pane notice (#8040).
+    if "ui-pane-notice" not in classes:
         problems.append("the plugin crash notice is not the session-end strip")
     if "terminal-disconnect-overlay" in classes:
         problems.append("the plugin crash notice is the full-pane overlay with a scrim")

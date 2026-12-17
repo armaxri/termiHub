@@ -9,11 +9,11 @@ import {
 } from "@/store/serialAdvisoryStore";
 import { openHelpUrl } from "@/services/helpActions";
 import { SERIAL_TROUBLESHOOTING_URL } from "@/services/helpLinks";
-import { Button, ContentOverlay } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import { fireAndForget } from "@/utils/frontendLog";
-import { DisconnectStrip } from "./DisconnectStrip";
+import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import "./TerminalDisconnectOverlay.css";
 
 interface SerialAdvisoryStripProps {
@@ -53,39 +53,35 @@ export function SerialAdvisoryStrip({ tabId }: SerialAdvisoryStripProps) {
   });
 
   return (
-    <DisconnectStrip
+    <TerminalPaneNotice
       variant="serial-advisory"
       tone="neutral"
       onDismiss={() => dismissSerialAdvisory(host, advisory.port)}
       dismissLabel={t("terminal.serialAdvisory.dismiss")}
-      testId="serial-advisory-strip"
+      data-testid="serial-advisory-strip"
       dismissTestId="serial-advisory-dismiss-btn"
-    >
-      <ContentOverlay
-        className="terminal-disconnect-overlay__body"
-        icon={<Info size={ICON_SIZE.md} className="terminal-disconnect-overlay__icon" />}
-        heading={t("terminal.serialAdvisory.heading")}
-        subheading={detail}
-        announce="polite"
-        // The port is live and the user may be typing: keep focus.
-        autoFocusPrimaryAction={false}
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<BookOpen size={ICON_SIZE.sm} />}
-            onClick={() =>
-              fireAndForget(
-                openHelpUrl(SERIAL_TROUBLESHOOTING_URL),
-                "open the serial troubleshooting docs"
-              )
-            }
-            data-testid="serial-advisory-docs-btn"
-          >
-            {t("terminal.serialAdvisory.showFix")}
-          </Button>
-        }
-      />
-    </DisconnectStrip>
+      icon={<Info size={PANE_NOTICE_ICON_SIZE} />}
+      heading={t("terminal.serialAdvisory.heading")}
+      subheading={detail}
+      announce="polite"
+      // The port is live and the user may be typing: keep focus.
+      autoFocusPrimaryAction={false}
+      actions={
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<BookOpen size={ICON_SIZE.sm} />}
+          onClick={() =>
+            fireAndForget(
+              openHelpUrl(SERIAL_TROUBLESHOOTING_URL),
+              "open the serial troubleshooting docs"
+            )
+          }
+          data-testid="serial-advisory-docs-btn"
+        >
+          {t("terminal.serialAdvisory.showFix")}
+        </Button>
+      }
+    />
   );
 }

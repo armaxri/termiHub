@@ -23,12 +23,12 @@ import {
 import { getComposedLayout } from "@/store/layoutHelpers";
 import { useAgentSetupStatus, type AgentSetupTab } from "@/store/agentSetupStatus";
 import { findLeafByTab } from "@/utils/panelTree";
-import { Button, ContentOverlay } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE, type PaneNoticeTone } from "@/components/ui";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import { t, tf } from "@/i18n/catalog";
 import { setupFailureView, type SetupFailureView } from "@/components/Sidebar/agentSetupProgress";
-import { DisconnectStrip, type DisconnectStripTone } from "./DisconnectStrip";
+import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalDisconnectOverlay.css";
 
@@ -148,7 +148,7 @@ export function withSetupOutcome(
   return outcome ? OUTCOME_STATUS[outcome] : status;
 }
 
-const TONES: Record<AgentSetupTabNotice["kind"], DisconnectStripTone> = {
+const TONES: Record<AgentSetupTabNotice["kind"], PaneNoticeTone> = {
   installed: "neutral",
   failed: "error",
   cancelled: "neutral",
@@ -386,86 +386,79 @@ export function AgentSetupTabStrip({
       : undefined;
   const installed = notice.kind === "installed" ? installedIcon(row) : undefined;
   const Icon = installed?.Icon ?? ICONS[notice.kind];
-  const iconTone = installed?.tone ?? (notice.kind === "failed" ? "error" : "ended");
+  const iconTone = installed?.tone ?? (notice.kind === "failed" ? "error" : "neutral");
 
   return (
-    <DisconnectStrip
+    <TerminalPaneNotice
       variant={`agent-setup-${notice.kind}`}
       tone={TONES[notice.kind]}
       onDismiss={handleDismiss}
       dismissLabel={exited ? "Dismiss and view scrollback" : "Dismiss setup notice"}
-    >
-      <ContentOverlay
-        className="terminal-disconnect-overlay__body"
-        data-testid="agent-setup-tab-strip"
-        icon={
-          <Icon
-            size={ICON_SIZE.md}
-            className={`terminal-disconnect-overlay__icon terminal-disconnect-overlay__icon--${iconTone}`}
-            data-reachability={row?.tone}
-          />
-        }
-        heading={heading}
-        subheading={subheadingFor(notice, agentName, link, row)}
-        announce={notice.kind === "failed" ? "assertive" : "polite"}
-        announcement={announcement}
-        describedBy={reason && !failure ? reasonId : undefined}
-        // A live shell (a failure before the setup ran) keeps its
-        // focus: the user may be typing in it.
-        autoFocusPrimaryAction={isActive && exited}
-        actions={
-          <>
-            {nextStep && (
-              <Button
-                variant="primary"
-                size="sm"
-                icon={nextStep.icon}
-                onClick={nextStep.onClick}
-                data-primary-action
-                data-testid={nextStep.testId}
-              >
-                {nextStep.label}
-              </Button>
-            )}
+      data-testid="terminal-disconnect-overlay"
+      dismissTestId="terminal-disconnect-dismiss-btn"
+      bodyTestId="agent-setup-tab-strip"
+      icon={<Icon size={PANE_NOTICE_ICON_SIZE} data-reachability={row?.tone} />}
+      iconTone={iconTone}
+      heading={heading}
+      subheading={subheadingFor(notice, agentName, link, row)}
+      announce={notice.kind === "failed" ? "assertive" : "polite"}
+      announcement={announcement}
+      describedBy={reason && !failure ? reasonId : undefined}
+      // A live shell (a failure before the setup ran) keeps its
+      // focus: the user may be typing in it.
+      autoFocusPrimaryAction={isActive && exited}
+      actions={
+        <>
+          {nextStep && (
             <Button
-              variant={nextStep ? "secondary" : "primary"}
+              variant="primary"
               size="sm"
-              icon={<X size={ICON_SIZE.sm} />}
-              onClick={handleClose}
-              data-testid="agent-setup-tab-close-btn"
+              icon={nextStep.icon}
+              onClick={nextStep.onClick}
+              data-primary-action
+              data-testid={nextStep.testId}
             >
-              Close tab
+              {nextStep.label}
             </Button>
-          </>
-        }
-      >
-        {reason && failure && (
-          <details
-            className="terminal-disconnect-overlay__details"
-            data-testid="agent-setup-tab-reason-details"
+          )}
+          <Button
+            variant={nextStep ? "secondary" : "primary"}
+            size="sm"
+            icon={<X size={ICON_SIZE.sm} />}
+            onClick={handleClose}
+            data-testid="agent-setup-tab-close-btn"
           >
-            <summary>Details</summary>
-            <pre className="terminal-disconnect-overlay__details-text">{reason}</pre>
-          </details>
-        )}
-        {reason && !failure && (
-          <div
-            className="terminal-disconnect-overlay__error-box"
-            data-testid="agent-setup-tab-reason"
-          >
-            <span id={reasonId} className="terminal-disconnect-overlay__error-text">
-              {reason}
-            </span>
-          </div>
-        )}
-        {agent && setupDialog !== "unopened" && (
-          <AgentSetupDialog
-            open={setupDialog === "open"}
-            onOpenChange={(open) => setSetupDialog(open ? "open" : "closed")}
-            agent={agent}
-          />
-        )}
-      </ContentOverlay>
-    </DisconnectStrip>
+            Close tab
+          </Button>
+        </>
+      }
+    >
+      {reason && failure && (
+        <details
+          className="terminal-disconnect-overlay__details"
+          data-testid="agent-setup-tab-reason-details"
+        >
+          <summary>Details</summary>
+          <pre className="terminal-disconnect-overlay__details-text">{reason}</pre>
+        </details>
+      )}
+      {reason && !failure && (
+        <div
+          className="terminal-disconnect-overlay__error-box"
+          data-testid="agent-setup-tab-reason"
+        >
+          <span id={reasonId} className="terminal-disconnect-overlay__error-text">
+            {reason}
+          </span>
+        </div>
+      )}
+      {agent && setupDialog !== "unopened" && (
+        <AgentSetupDialog
+          open={setupDialog === "open"}
+          onOpenChange={(open) => setSetupDialog(open ? "open" : "closed")}
+          agent={agent}
+        />
+      )}
+    </TerminalPaneNotice>
   );
 }

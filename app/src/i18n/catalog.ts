@@ -878,14 +878,15 @@ const en = {
   "drop.heading.telnet": "Connection closed — reconnecting…",
   "drop.status.serial": "Device disconnected. Waiting for it to come back.",
   "drop.status.network": "The connection was lost. Reconnecting automatically.",
-  "drop.detail.serial": "Scrollback is kept. Waiting for {port} to come back.",
-  "drop.detail.serialUnknownPort": "Scrollback is kept. Waiting for the device to come back.",
-  "drop.detail.ssh": "Scrollback is kept. Your remote shell restarts; running programs are lost.",
-  "drop.detail.telnet":
-    "Scrollback is kept. A new telnet session starts; the remote state is not restored.",
-  "drop.detail.agent":
-    "Scrollback is kept. The termiHub remote agent reattaches the session if it is still running.",
-  "drop.detail.other": "Scrollback is kept. A new session starts; running programs are lost.",
+  // The reconnect strip's one-sentence note (#8040): what survives the drop,
+  // then the typing clause (drop.note.typing), joined by "; ".
+  "drop.note.serial": "Waiting for {port}",
+  "drop.note.serialUnknownPort": "Waiting for the device",
+  "drop.note.ssh": "Running programs are lost",
+  "drop.note.telnet": "The remote state is not restored",
+  "drop.note.agent": "The termiHub remote agent reattaches the session if it still runs",
+  "drop.note.other": "Running programs are lost",
+  "drop.note.typing": "Typing waits until it reconnects.",
   "drop.separator.serial": "— device disconnected {time} —",
   "drop.separator.network": "— connection lost {time} —",
   // The user ended the link: a tab or agent Disconnect (#5959).
@@ -1014,8 +1015,8 @@ const en = {
   "drop.deviceWait.missingLocal": "It is not present on this computer.",
   "drop.deviceWait.missingOnAgent": 'It is not present on "{agent}".',
   "drop.deviceWait.missingOnUnknownAgent": "It is not present on the remote agent.",
-  "drop.deviceWait.reopens": "termiHub reopens it when you plug it back in.",
-  "drop.deviceWait.typingPaused": "Typing is paused.",
+  "drop.deviceWait.reopens": "termiHub reopens it when you plug it back in",
+  "drop.deviceWait.typingPaused": "Typing waits until it is back.",
   // ── Serial port scan prefixes (Settings ▸ Serial, #5712) ───────────────
   // The /dev prefix scan only runs on Linux; elsewhere the list is folded.
   "serialPrefixes.offLinux.note":

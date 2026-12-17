@@ -93,34 +93,36 @@ describe("TerminalViewModeBanner layout (#5823)", () => {
   });
 
   it("sits at the top of the pane, full width, like the reconnect strip", () => {
-    const rule = declarations(cssRule("TerminalViewModeBanner.css", ".terminal-view-mode-banner"));
+    // One pane notice (#8040): the banner and the reconnect strip share its rule.
+    render("tab-top");
+    expect(q("terminal-view-mode-banner").classList).toContain("ui-pane-notice");
+    const rule = declarations(cssRule("../ui/PaneNotice.css", ".ui-pane-notice"));
     expect(rule).toMatch(/top:\s*0;/);
     expect(rule).toMatch(/left:\s*0;/);
     expect(rule).toMatch(/right:\s*0;/);
     expect(rule).not.toMatch(/(^|[\s;])bottom:/);
-    const strip = declarations(cssRule("TerminalReconnectStrip.css", ".terminal-reconnect-strip"));
-    expect(strip).toMatch(/top:\s*0;/);
   });
 
   it("wraps its text at narrow widths instead of clipping it", () => {
-    const label = declarations(
-      cssRule("TerminalViewModeBanner.css", ".terminal-view-mode-banner__label")
+    for (const selector of [".ui-pane-notice__line", ".ui-pane-notice__heading"]) {
+      const rule = declarations(cssRule("../ui/PaneNotice.css", selector));
+      expect(rule).not.toMatch(/white-space:\s*nowrap/);
+      expect(rule).not.toMatch(/text-overflow/);
+      expect(rule).not.toMatch(/overflow:\s*hidden/);
+      expect(rule).toMatch(/min-width:\s*0/);
+    }
+    expect(declarations(cssRule("../ui/PaneNotice.css", ".ui-pane-notice__line"))).toMatch(
+      /flex-wrap:\s*wrap/
     );
-    expect(label).not.toMatch(/white-space:\s*nowrap/);
-    expect(label).not.toMatch(/text-overflow/);
-    expect(label).not.toMatch(/overflow:\s*hidden/);
-    expect(label).toMatch(/min-width:\s*0/);
     // Reconnect keeps its full size beside the wrapping text.
-    const btn = declarations(
-      cssRule("TerminalViewModeBanner.css", ".terminal-view-mode-banner .ui-btn")
-    );
+    const btn = declarations(cssRule("../ui/PaneNotice.css", ".ui-pane-notice__actions .ui-btn"));
     expect(btn).toMatch(/flex-shrink:\s*0/);
   });
 
   it("keeps the copy short enough for an 800x600 pane", () => {
     agentDisconnected["tab-a"] = true;
     render("tab-a");
-    const label = q("terminal-view-mode-banner").querySelector(".terminal-view-mode-banner__label");
+    const label = q("terminal-view-mode-label");
     // A 92-character sentence wraps; heading + hint fit one line.
     expect(label?.textContent).toBe(`Agent disconnected. ${VIEW_MODE_ENTER_HINT}`);
     expect(label!.textContent!.length).toBeLessThanOrEqual(48);

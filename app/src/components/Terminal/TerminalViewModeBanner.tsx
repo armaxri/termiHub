@@ -1,17 +1,16 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { RefreshCw, RotateCcw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { BreakableToken, Button, LiveRegion, TOAST_AVOID_PROPS } from "@/components/ui";
-import { useTopNoticeInset } from "./topNoticeInset";
+import { BreakableToken, Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
+import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import {
   ENTER_TO_RECONNECT_HINT,
   ENTER_TO_RESTART_HINT,
   sessionEndActionLabel,
   type SessionEndNotice,
 } from "./dropCopy";
-import { SESSION_END_ICONS } from "./sessionEndIcons";
+import { SESSION_END_ICONS, SESSION_END_TONES } from "./sessionEndIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import "./TerminalViewModeBanner.css";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
 
 interface TerminalViewModeBannerProps {
@@ -47,6 +46,9 @@ export const VIEW_MODE_RESTART_HINT = ENTER_TO_RESTART_HINT;
  * sits at the top like the reconnect strip, says a short heading plus a hint
  * that wraps instead of clipping, keeps Reconnect from shrinking, and is a
  * toast keep-clear zone so the toast stack never covers it.
+ *
+ * #8040: it is the shared pane notice ({@link TerminalPaneNotice}), so it has
+ * the session-end strip's icon, tint, heading line and button emphasis.
  */
 export function TerminalViewModeBanner({ tabId, cause, notice }: TerminalViewModeBannerProps) {
   const reconnectTerminal = useAppStore((s) => s.reconnectTerminal);
@@ -55,10 +57,6 @@ export function TerminalViewModeBanner({ tabId, cause, notice }: TerminalViewMod
   // runs it (#5953). Only the reconnect finds that out, so no text here promises
   // a resume or a new session (#5989); the tab's marker then says which it was.
   const agentDisconnected = useAppStore((s) => s.terminalAgentDisconnected[tabId] ?? false);
-
-  const bannerRef = useRef<HTMLDivElement>(null);
-  // The terminal search bar opens below the banner, not over Reconnect.
-  useTopNoticeInset(bannerRef);
 
   const handleReconnect = useCallback(() => {
     reconnectTerminal(tabId);
@@ -89,40 +87,43 @@ export function TerminalViewModeBanner({ tabId, cause, notice }: TerminalViewMod
   const announcement = [heading, hint, causeLine].filter(Boolean).join(" ");
   // The same icon as the strip for the same end (#5955); the user disconnecting
   // the agent is a user end.
-  const Icon = SESSION_END_ICONS[agentDisconnected ? "user" : (notice?.kind ?? "link")];
+  const endKind = agentDisconnected ? "user" : (notice?.kind ?? "link");
+  const Icon = SESSION_END_ICONS[endKind];
 
   return (
-    <div
-      ref={bannerRef}
-      className="terminal-view-mode-banner"
+    <TerminalPaneNotice
       data-testid="terminal-view-mode-banner"
-      {...TOAST_AVOID_PROPS}
-    >
-      {/* The banner can appear without the disconnect overlay (the user ended
-          the agent, #4309), so announce its state politely (#4331). */}
-      <LiveRegion message={announcement} data-testid="terminal-view-mode-announcement" />
-      <Icon size={ICON_SIZE.xs} className="terminal-view-mode-banner__icon" aria-hidden />
-      <span className="terminal-view-mode-banner__text">
-        <span className="terminal-view-mode-banner__label" data-testid="terminal-view-mode-label">
-          <span className="terminal-view-mode-banner__heading">{heading}</span>{" "}
-          <span className="terminal-view-mode-banner__hint">{hint}</span>
-        </span>
-        {causeLine && (
-          <span className="terminal-view-mode-banner__cause" data-testid="terminal-view-mode-cause">
+      variant="view-mode"
+      tone={SESSION_END_TONES[endKind]}
+      icon={<Icon size={PANE_NOTICE_ICON_SIZE} />}
+      heading={heading}
+      status={hint}
+      lineTestId="terminal-view-mode-label"
+      subheading={
+        causeLine ? (
+          <span data-testid="terminal-view-mode-cause">
             <BreakableToken text={causeLine} />
           </span>
-        )}
-      </span>
-      <Button
-        variant="primary"
-        size="sm"
-        icon={restart ? <RotateCcw size={ICON_SIZE.xs} /> : <RefreshCw size={ICON_SIZE.xs} />}
-        onClick={handleReconnect}
-        title={reconnectTitle}
-        data-testid="terminal-view-mode-reconnect-btn"
-      >
-        {actionLabel}
-      </Button>
-    </div>
+        ) : undefined
+      }
+      // The banner can appear without the disconnect strip (the user ended
+      // the agent, #4309), so it announces its state politely (#4331), in its
+      // own visible words (#5980).
+      announce="polite"
+      announcement={announcement}
+      liveTestId="terminal-view-mode-announcement"
+      actions={
+        <Button
+          variant="primary"
+          size="sm"
+          icon={restart ? <RotateCcw size={ICON_SIZE.sm} /> : <RefreshCw size={ICON_SIZE.sm} />}
+          onClick={handleReconnect}
+          title={reconnectTitle}
+          data-testid="terminal-view-mode-reconnect-btn"
+        >
+          {actionLabel}
+        </Button>
+      }
+    />
   );
 }

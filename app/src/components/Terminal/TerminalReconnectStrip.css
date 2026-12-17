@@ -1,94 +1,19 @@
-/* Non-blocking reconnect strip (#5179): pinned to the top edge of the terminal
-   slot instead of covering it, so the scrollback stays scrollable and selectable
-   while the reconnect runs. Shares the view-mode banner's look and edge (#5823)
-   so the two read as the same family of notices. */
-.terminal-reconnect-strip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: var(--z-float);
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xxs) var(--spacing-md);
-  background: color-mix(in srgb, var(--color-warning) 12%, var(--terminal-bg));
-  border-bottom: 1px solid color-mix(in srgb, var(--color-warning) 30%, transparent);
-  /* UI typography, not the terminal's monospace (#5619): the strip is app
-     chrome, like the other banners. */
-  font-family: var(--font-family);
-  font-size: var(--font-size-xs);
-  /* #5744: --text-secondary misses AA on the warning tint (4.49:1 Dark); the
-     tint, border and icon carry the warning cue. */
-  color: var(--text-primary);
-}
+/* The reconnect strip is the shared pane notice (#8040, ui/PaneNotice.css);
+   these are only its own body rows. */
 
-.terminal-reconnect-strip__icon {
-  color: var(--color-warning);
-  flex-shrink: 0;
-  margin-top: var(--spacing-xxs);
-}
-
-.terminal-reconnect-strip__text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xxs);
-  line-height: 1.5;
-}
-
-.terminal-reconnect-strip__line {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--spacing-sm);
-}
-
-.terminal-reconnect-strip__heading {
-  color: var(--text-primary);
+/* The note turns semibold once the user types into the paused terminal — the
+   "your keys are going nowhere" nudge. No motion. */
+.terminal-reconnect-note__input--typed {
   font-weight: var(--font-weight-semibold);
 }
 
-.terminal-reconnect-strip__status {
-  font-variant-numeric: tabular-nums;
-}
-
-.terminal-reconnect-strip__note {
-  display: block;
-  /* #5459: on the warning-tinted strip plain --text-muted falls below AA. */
-  color: var(--text-muted-on-selection);
-}
-
-/* The input note turns to full-strength, semibold text once the user types
-   into the paused terminal — the "your keys are going nowhere" nudge. No
-   motion. #5740: not the warning tone, which misses AA on the warning tint. */
-.terminal-reconnect-strip__input--typed {
-  color: var(--text-primary);
-  font-weight: var(--font-weight-semibold);
-}
-
-/* Why the last attempt failed (#5395). #5740: --text-primary, because the
-   warning and error tones miss AA on the strip's warning tint (Light,
-   Solarized); the strip's tint and icon carry the warning cue. */
-.terminal-reconnect-strip__reason {
-  display: block;
-  color: var(--text-primary);
+/* Why the last attempt failed (#5395) and the reconnect-trigger error. */
+.terminal-reconnect-reason,
+.terminal-reconnect-error {
+  margin: 0;
   word-break: break-word;
 }
 
-.terminal-reconnect-strip__error {
-  color: var(--text-primary);
-  word-break: break-word;
+.terminal-reconnect-error {
   white-space: pre-wrap;
-}
-
-.terminal-reconnect-strip .ui-btn {
-  flex-shrink: 0;
-}
-
-/* Cancel and Retry now (#5831) side by side, never shrinking the strip's text. */
-.terminal-reconnect-strip__actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--spacing-xs);
 }

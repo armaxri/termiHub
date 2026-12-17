@@ -27,6 +27,7 @@ const harness = installSessionLifecycleHarness();
 const CSS = [
   "app/src/components/Terminal/TerminalDisconnectOverlay.css",
   "app/src/components/Terminal/TerminalReconnectStrip.css",
+  "app/src/components/ui/PaneNotice.css",
 ]
   .map((f) => readFileSync(f, "utf8"))
   .join("\n");
@@ -109,7 +110,7 @@ describe("reconnect strip (#5179)", () => {
     await renderWith(failed("all attempts exhausted"));
     const strip = byTestId("terminal-disconnect-overlay") as HTMLElement;
     expect(strip.dataset.variant).toBe("failed");
-    expect(strip.classList).toContain("terminal-disconnect-strip");
+    expect(strip.classList).toContain("ui-pane-notice");
     expect(fullInsetCovers()).toEqual([]);
     const cs = getComputedStyle(strip);
     expect(cs.top).toBe("0px");
@@ -179,7 +180,9 @@ describe("reconnect strip (#5179)", () => {
   it("says typing is paused, and flags it when the user types into the terminal", async () => {
     await renderWith(reconnecting(waiting()));
     const note = byTestId("terminal-reconnect-input-paused") as HTMLElement;
-    expect(note.textContent).toBe(INPUT_PAUSED_NOTE);
+    // The note's second clause, after "; " (#8040: one sentence).
+    expect(note.textContent).toBe("typing waits until it reconnects.");
+    expect(INPUT_PAUSED_NOTE).toBe("Typing waits until it reconnects.");
     expect(note.className).not.toContain("--typed");
 
     // A copy shortcut is not typing: no nudge.

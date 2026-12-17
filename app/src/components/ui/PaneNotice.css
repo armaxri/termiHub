@@ -1,0 +1,155 @@
+/* The one pane notice (#8040): the session-end strip, the view-mode banner,
+   the reconnect strip and the advisory strips all draw this. A full-width strip
+   pinned to the top edge of the pane: [icon | heading + status, body |
+   actions], then the dismiss "x". The host publishes its height (the terminal's top-notice inset), so
+   no output line is covered and the scrollback stays readable and selectable. */
+.ui-pane-notice {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: var(--z-float);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm) var(--spacing-xs) var(--spacing-md);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-primary);
+  /* UI typography, not the terminal's monospace (#5619): this is app chrome. */
+  font-family: var(--font-family);
+  font-size: var(--font-size-xs);
+  line-height: 1.5;
+  /* #5744: --text-secondary misses AA on the status tints; the tint, border and
+     icon carry the cue, every line of text is --text-primary. */
+  color: var(--text-primary);
+  pointer-events: all;
+}
+
+/* A dropped link, a running reconnect, an advisory that needs a fix. */
+.ui-pane-notice--warning {
+  background: color-mix(in srgb, var(--color-warning) 12%, var(--terminal-bg));
+  border-bottom-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
+  color: var(--text-primary);
+}
+
+/* A failure: every attempt failed, a lost session, a crashed plugin. */
+.ui-pane-notice--error {
+  background: color-mix(in srgb, var(--color-error) 12%, var(--terminal-bg));
+  border-bottom-color: color-mix(in srgb, var(--color-error) 30%, transparent);
+  color: var(--text-primary);
+}
+
+/* Icon, text and actions; the dismiss "x" sits beside it. */
+.ui-pane-notice__content {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--spacing-sm);
+}
+
+/* One icon size for every notice: the slot sizes whatever glyph it holds. The
+   icon sits on the heading line's centre (line-height 1.5 of the sm heading). */
+.ui-pane-notice__icon {
+  display: flex;
+  align-items: center;
+  height: calc(var(--font-size-sm) * 1.5);
+  flex-shrink: 0;
+}
+
+.ui-pane-notice__icon > svg,
+.ui-pane-notice__icon > * {
+  width: var(--icon-md);
+  height: var(--icon-md);
+}
+
+.ui-pane-notice__icon--neutral {
+  color: var(--text-secondary);
+}
+
+.ui-pane-notice__icon--warning {
+  color: var(--color-warning);
+}
+
+.ui-pane-notice__icon--error {
+  color: var(--color-error);
+}
+
+.ui-pane-notice__icon--success {
+  color: var(--color-success);
+}
+
+.ui-pane-notice__icon--accent {
+  color: var(--text-accent);
+}
+
+.ui-pane-notice__body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
+
+/* The heading and its status on one line; the status wraps under the heading
+   in a narrow pane instead of clipping. */
+.ui-pane-notice__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-sm);
+  margin: 0;
+  min-width: 0;
+}
+
+.ui-pane-notice__heading {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.ui-pane-notice__status {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.ui-pane-notice__subheading {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+/* The actions keep their full size beside the text; the text wraps instead. */
+.ui-pane-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--spacing-xs);
+  align-self: center;
+}
+
+.ui-pane-notice__actions .ui-btn {
+  flex-shrink: 0;
+}
+
+.ui-pane-notice__dismiss {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-xl);
+  height: var(--icon-xl);
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.ui-pane-notice__dismiss:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-hover);
+}

@@ -68,6 +68,7 @@ def notice_problems(
     buttons: Sequence[str] = (),
     waiting: bool = False,
     device_path: Optional[str] = None,
+    status_title: Optional[str] = None,
 ) -> list[str]:
     """What is wrong with a disconnect notice.
 
@@ -77,7 +78,9 @@ def notice_problems(
     session-end strip, ``layout`` holds the measured ``strip``, ``pane`` and
     ``terminal`` boxes (it must not cover the output, #5908); for the reconnect strip,
     ``buttons`` are its button labels and ``waiting`` whether a backoff window is
-    open. ``device_path`` is a serial tab's full port path. Empty when right.
+    open. ``device_path`` is a serial tab's full port path. ``status_title`` is
+    the strip status line's tooltip: what happens after the last attempt sits
+    there since the strip's note is one sentence (#8040). Empty when right.
     """
     problems: list[str] = []
     flat = " ".join(text.split())
@@ -117,7 +120,7 @@ def notice_problems(
     if variant == "strip":
         if waiting and RETRY_NOW not in buttons:
             problems.append(f"the strip offers no {RETRY_NOW!r} (buttons: {list(buttons)})")
-        if not AFTER_LAST_ATTEMPT.search(flat):
+        if not AFTER_LAST_ATTEMPT.search(flat) and not AFTER_LAST_ATTEMPT.search(status_title or ""):
             problems.append("the strip does not say what happens after the last attempt")
 
     if device_path and "/" in device_path and device_path in flat:

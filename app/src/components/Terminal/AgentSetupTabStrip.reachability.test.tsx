@@ -75,12 +75,18 @@ describe("AgentSetupTabStrip reachability (#7546)", () => {
       root.render(withTooltip(<AgentSetupTabStrip tabId={TAB} notice={notice!} exited={false} />))
     );
     const strip = host.querySelector<HTMLElement>("[data-testid='terminal-disconnect-overlay']")!;
-    const icon = strip.querySelector<SVGElement>(".terminal-disconnect-overlay__icon")!;
+    const slot = strip.querySelector<HTMLElement>(".ui-pane-notice__icon")!;
+    const svg = slot.querySelector<SVGElement>("svg")!;
+    // The tone sits on the notice's icon slot (#8040), the reachability on the glyph.
+    const icon = {
+      classList: slot.classList,
+      getAttribute: (name: string) => svg.getAttribute(name),
+    };
     return { strip, icon };
   }
 
-  const SUCCESS = "terminal-disconnect-overlay__icon--success";
-  const WARNING = "terminal-disconnect-overlay__icon--warning";
+  const SUCCESS = "ui-pane-notice__icon--success";
+  const WARNING = "ui-pane-notice__icon--warning";
 
   it.each(["reconnecting", "connecting"])(
     "an installed agent that is %s shows no green check, but the amber tone",

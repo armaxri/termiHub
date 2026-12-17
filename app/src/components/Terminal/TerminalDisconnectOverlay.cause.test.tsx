@@ -70,6 +70,12 @@ const SERIAL = {
   config: { port: "/dev/serial/by-id/usb-Prolific_PL2303-if00-port0-ttyPR0" },
 } as const;
 
+/** A pane notice's accessible name: its heading (#8040). */
+function noticeName(notice: HTMLElement): string | null | undefined {
+  const id = notice.getAttribute("aria-labelledby");
+  return id ? document.getElementById(id)?.textContent : null;
+}
+
 describe("TerminalDisconnectOverlay — the cause line (#5831)", () => {
   const harness = installSessionLifecycleHarness();
   let container: HTMLDivElement;
@@ -189,13 +195,13 @@ describe("TerminalDisconnectOverlay — the cause line (#5831)", () => {
   it("has no scrim: it is a top strip that leaves the scrollback readable (#5908)", async () => {
     seedTab(SSH);
     const overlay = await renderWith(droppedWith("io_error"));
-    expect(overlay.classList).toContain("terminal-disconnect-strip");
+    expect(overlay.classList).toContain("ui-pane-notice");
     expect(overlay.textContent).toContain("Scrollback is kept.");
     expect(overlay.textContent).not.toContain("choose View scrollback");
 
     const here = dirname(fileURLToPath(import.meta.url));
-    const css = readFileSync(join(here, "TerminalDisconnectOverlay.css"), "utf8");
-    const rule = css.match(/\n\.terminal-disconnect-strip \{([^}]*)\}/)?.[1] ?? "";
+    const css = readFileSync(join(here, "../ui/PaneNotice.css"), "utf8");
+    const rule = css.match(/\n\.ui-pane-notice \{([^}]*)\}/)?.[1] ?? "";
     // Pinned to the top edge across the full width; never stretched over the
     // output and never a backdrop.
     expect(rule).toMatch(/top:\s*0/);
@@ -244,14 +250,15 @@ describe("TerminalReconnectStrip — one model with the cause (#5831)", () => {
   ] as const)("an SSH drop with end cause %s reads %s", async (endCause, heading) => {
     seedTab(SSH);
     const strip = await renderWith(waiting(endCause));
-    expect(strip.getAttribute("aria-label")).toBe(heading);
+    expect(noticeName(strip)).toBe(heading);
   });
 
   it("offers Retry now beside Cancel and asks the backend to collapse the window", async () => {
     seedTab(SSH);
     await renderWith(waiting("io_error"));
     const buttons = [...container.querySelectorAll("button")].map((b) => b.textContent);
-    expect(buttons).toEqual(["Stop reconnecting", "Retry now"]);
+    // Primary first (#8040): Retry now resolves the wait.
+    expect(buttons).toEqual(["Retry now", "Stop reconnecting"]);
 
     act(() => {
       container
@@ -267,18 +274,21 @@ describe("TerminalReconnectStrip — one model with the cause (#5831)", () => {
   it("says what happens after the last attempt", async () => {
     seedTab(SSH);
     await renderWith(waiting());
+    // In the status line's tooltip: the note is one sentence (#8040).
     expect(
-      container.querySelector("[data-testid='terminal-reconnect-after-last']")?.textContent
+      container
+        .querySelector("[data-testid='terminal-auto-reconnect-countdown']")
+        ?.getAttribute("title")
     ).toMatch(/^After attempt \d+, retrying stops and the tab offers Reconnect\.$/);
   });
 
   it("shows a serial device by name with its full path in a tooltip", async () => {
     seedTab(SERIAL);
     const strip = await renderWith(waiting("device_gone"));
-    expect(strip.getAttribute("aria-label")).toBe("Device disconnected — reconnecting…");
+    expect(noticeName(strip)).toBe("Device disconnected — reconnecting…");
     const detail = container.querySelector("[data-testid='terminal-reconnect-detail']");
     expect(detail?.textContent).toBe(
-      "Scrollback is kept. Waiting for usb-Prolific_PL2303-if00-port0-ttyPR0 to come back."
+      "Waiting for usb-Prolific_PL2303-if00-port0-ttyPR0; typing waits until it reconnects."
     );
     expect(detail?.getAttribute("title")).toBe(SERIAL.config.port);
     expect(
@@ -321,7 +331,7 @@ describe("TerminalViewModeBanner — the cause line (#5831)", () => {
     const cause = disconnectCauseLineForTab(TAB, { code: null, reason: "killed" }, undefined);
     expect(cause).toBe("You disconnected this session.");
     act(() => root.render(<TerminalViewModeBanner tabId={TAB} cause={cause} />));
-    const label = container.querySelector(".terminal-view-mode-banner__label");
+    const label = container.querySelector("[data-testid='terminal-view-mode-label']");
     // The #5823 heading + hint stay short; the cause is its own line.
     expect(label?.textContent).toBe("Session ended. Press Enter to reconnect.");
     expect(container.querySelector("[data-testid='terminal-view-mode-cause']")?.textContent).toBe(
