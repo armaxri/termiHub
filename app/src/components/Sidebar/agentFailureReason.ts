@@ -88,6 +88,12 @@ const BY_CATEGORY: Record<
     text: (host) => `You rejected the host key of ${host}.`,
     steps: ["review-key", "edit"],
   },
+  // Refused without a prompt (#7818): no key to review, and no retry changes
+  // it; Edit connection only for a wrong host or port.
+  "host-key-revoked": {
+    text: (host) => `The host key of ${host} is revoked in known_hosts.`,
+    steps: ["edit"],
+  },
   // An unusable key or a refusing proxy is fixed in the connection; no
   // shared algorithm or a refused shell is the server's side.
   "connect-failure": {

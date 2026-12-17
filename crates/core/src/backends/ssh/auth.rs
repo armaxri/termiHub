@@ -240,9 +240,10 @@ fn host_key_error(
             format!("You rejected the host key of {at}, so the connection was not made"),
         ),
         // Revoked in known_hosts (#7754): refused outright, and no retry or
-        // interactive connect would change that.
+        // interactive connect would change that. Typed apart from a rejected
+        // key, so the UI does not offer to review it (#7818).
         Some(HostKeyRefusal::Revoked) => SessionError::classified(
-            ConnectFailureKind::HostKeyUntrusted,
+            ConnectFailureKind::HostKeyRevoked,
             format!(
                 "The host key of {at} is marked as revoked in known_hosts, so the \
                  connection was refused"

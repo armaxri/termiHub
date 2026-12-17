@@ -109,6 +109,11 @@ const en = {
   "connection.hint.hostKeyRejected":
     "Review the key again once its fingerprint is confirmed with the server's administrator, or edit the connection if the host or port is wrong.",
   "connection.action.reviewKey": "Review key",
+  // A host key marked revoked in known_hosts, refused without a prompt
+  // (#7818): nothing to review, nothing a retry changes.
+  "connection.heading.hostKeyRevoked": "This server's host key has been revoked",
+  "connection.hint.hostKeyRevoked":
+    "Your ~/.ssh/known_hosts marks this key as revoked, so termiHub will not connect. Ask the server's administrator for the server's current key. Do not remove the revoked entry unless they confirm the key was replaced.",
   // The user rejected an RDP server's certificate in the trust prompt (#6590).
   "connection.heading.certificateRejected": "You rejected the certificate",
   "connection.hint.certificateRejected":
@@ -432,6 +437,8 @@ const en = {
   "schedule.connect.skip.needsPassword": "needs a password",
   "schedule.connect.skip.needsPassphrase": "needs a key passphrase",
   "schedule.connect.skip.hostKey": "host key not trusted",
+  // A host key revoked in known_hosts (#7818).
+  "schedule.connect.skip.hostKeyRevoked": "host key revoked",
   "schedule.connect.skip.interactive": "needs interactive input (e.g. a one-time code)",
   "schedule.connect.skip.storeLocked": "credential store locked",
   "schedule.connect.skip.storeUnreadable":

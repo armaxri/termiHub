@@ -109,6 +109,12 @@ pub enum ConnectFailureKind {
     /// SSH host key or the RDP server certificate in the trust prompt (#5185,
     /// #6590).
     HostKeyUntrusted,
+    /// The server's host key is marked `@revoked` in `known_hosts` (#7754,
+    /// #7818). Refused outright: no prompt was shown, and neither a retry nor
+    /// an interactive connect can change it. Distinct from
+    /// [`HostKeyUntrusted`](Self::HostKeyUntrusted), whose remedy is to review
+    /// the key again.
+    HostKeyRevoked,
     /// An **unattended** connect (#3527) was refused because the server asked
     /// for interactive input (a keyboard-interactive / one-time-code round the
     /// saved password cannot answer). An attended connect would have prompted.
@@ -166,7 +172,7 @@ pub enum ConnectFailureKind {
 
 impl ConnectFailureKind {
     /// Every kind, for consumers that map a wire slug back to its kind.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Timeout,
         Self::AgentAuthFailed,
         Self::NotFound,
@@ -174,6 +180,7 @@ impl ConnectFailureKind {
         Self::Busy,
         Self::AuthFailed,
         Self::HostKeyUntrusted,
+        Self::HostKeyRevoked,
         Self::InteractionRequired,
         Self::Refused,
         Self::Unreachable,
@@ -201,6 +208,7 @@ impl ConnectFailureKind {
             Self::Busy => "busy",
             Self::AuthFailed => "auth_failed",
             Self::HostKeyUntrusted => "host_key_untrusted",
+            Self::HostKeyRevoked => "host_key_revoked",
             Self::InteractionRequired => "interaction_required",
             Self::Refused => "refused",
             Self::Unreachable => "unreachable",
@@ -235,6 +243,13 @@ impl ConnectFailureKind {
     /// certificate).
     pub const fn awaits_user_decision(self) -> bool {
         matches!(self, Self::HostKeyUntrusted | Self::InteractionRequired)
+    }
+
+    /// Whether an automatic re-dial must stop on this failure (#7818): one
+    /// that [awaits the user](Self::awaits_user_decision), or a host key
+    /// revoked in `known_hosts`, which every re-dial would meet again.
+    pub const fn ends_auto_reconnect(self) -> bool {
+        self.awaits_user_decision() || matches!(self, Self::HostKeyRevoked)
     }
 }
 
@@ -758,6 +773,11 @@ mod tests {
             ConnectFailureKind::InteractionRequired.code(),
             "interaction_required"
         );
+        // A host key revoked in known_hosts (#7818).
+        assert_eq!(
+            ConnectFailureKind::HostKeyRevoked.code(),
+            "host_key_revoked"
+        );
         // Classified TCP connect failures (#5183).
         assert_eq!(ConnectFailureKind::Refused.code(), "refused");
         assert_eq!(ConnectFailureKind::Unreachable.code(), "unreachable");
@@ -803,6 +823,17 @@ mod tests {
             );
             assert_eq!(kind.awaits_user_decision(), expected, "{kind:?}");
         }
+    }
+
+    /// A revoked host key is not the user's decision, yet no re-dial can get
+    /// past it either (#7818).
+    #[test]
+    fn a_revoked_host_key_ends_auto_reconnect_without_awaiting_the_user() {
+        let revoked = ConnectFailureKind::HostKeyRevoked;
+        assert!(!revoked.awaits_user_decision());
+        assert!(revoked.ends_auto_reconnect());
+        assert!(ConnectFailureKind::HostKeyUntrusted.ends_auto_reconnect());
+        assert!(!ConnectFailureKind::Refused.ends_auto_reconnect());
     }
 
     #[test]

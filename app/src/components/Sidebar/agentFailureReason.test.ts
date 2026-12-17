@@ -60,6 +60,12 @@ describe("agentFailureReason (#6160)", () => {
       "You rejected the host key of box.example."
     );
     expect(steps("[thub-code:host_key_untrusted] x")).toEqual(["review-key", "edit", "details"]);
+
+    // Revoked in known_hosts (#7818): not the user's reject, no Review key.
+    expect(reason("[thub-code:host_key_revoked] revoked").text).toBe(
+      "The host key of box.example is revoked in known_hosts."
+    );
+    expect(steps("[thub-code:host_key_revoked] x")).toEqual(["edit", "details"]);
   });
 
   it("offers Edit connection for a key or proxy failure, not for the server's side", () => {

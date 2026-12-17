@@ -31,6 +31,8 @@ export type AgentErrorCategory =
   | "auth-failure"
   | "agent-auth"
   | "host-key-rejected"
+  /** A host key revoked in known_hosts (#7818): nothing to review. */
+  | "host-key-revoked"
   /** Another SSH connect failure with a curated heading (an unusable key, …). */
   | "connect-failure"
   | "second-factor-failure"
@@ -90,6 +92,7 @@ const KIND_TO_CATEGORY: Partial<Record<ConnectionErrorKind, AgentErrorCategory>>
   auth: "auth-failure",
   "agent-auth": "agent-auth",
   "host-key-rejected": "host-key-rejected",
+  "host-key-revoked": "host-key-revoked",
   "key-unusable": "connect-failure",
   "no-common-algorithm": "connect-failure",
   "proxy-failed": "connect-failure",

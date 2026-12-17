@@ -186,6 +186,9 @@ function unattendedFailure(err: unknown): ConnectSavedConnectionResult {
   switch (code) {
     case "host_key_untrusted":
       return { status: "refused", reason: t("schedule.connect.skip.hostKey") };
+    // Revoked in known_hosts (#7818): not merely untrusted.
+    case "host_key_revoked":
+      return { status: "refused", reason: t("schedule.connect.skip.hostKeyRevoked") };
     case "interaction_required":
     case "second_factor_failed":
       return { status: "refused", reason: t("schedule.connect.skip.interactive") };

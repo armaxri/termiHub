@@ -484,6 +484,10 @@ export function TerminalConnectionOverlay({
       ? reentryTarget.keyPath
       : "";
   const hostKeyRejected = phase === "failed" && errorKind === "host-key-rejected";
+  // A host key revoked in known_hosts is refused on every attempt and has no
+  // prompt to review (#7818): no Review key and no Retry; Edit connection,
+  // for a wrong host or port, is the primary action.
+  const hostKeyRevoked = phase === "failed" && errorKind === "host-key-revoked";
   const selfExplaining = phase === "failed" && isSelfExplainingErrorKind(errorKind);
   const showSteps = failedAt !== undefined || steps.length === 1;
   // A missing serial port offers the ports that are there now (#6932), on
@@ -554,7 +558,7 @@ export function TerminalConnectionOverlay({
               >
                 {t("connection.action.reviewKey")}
               </Button>
-            ) : (
+            ) : hostKeyRevoked ? null : (
               <>
                 {serialHolder && phase !== "aborted" ? (
                   // The port is open in another tab: going there is the fix,
@@ -625,7 +629,7 @@ export function TerminalConnectionOverlay({
             {connectionId && !viaAgent && phase !== "aborted" && (
               <Button
                 size="sm"
-                variant="secondary"
+                variant={hostKeyRevoked ? "primary" : "secondary"}
                 icon={<Pencil size={ICON_SIZE.sm} />}
                 onClick={handleEdit}
                 data-testid="terminal-connection-edit-btn"
