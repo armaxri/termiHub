@@ -143,7 +143,10 @@ export function SshKeyboardInteractivePrompt() {
       }
     >
       {current && (
-        <>
+        // One spacing container (#4710, #7910): the target line, the server's
+        // instructions and the fields are separate blocks, so the first field's
+        // label never reads as the end of the instruction sentence.
+        <div className="kbd-interactive-prompt__body" data-testid="kbd-interactive-body">
           <p className="kbd-interactive-prompt__target" data-testid="kbd-interactive-target">
             {current.name && (
               <span className="kbd-interactive-prompt__name" data-testid="kbd-interactive-name">
@@ -166,7 +169,7 @@ export function SshKeyboardInteractivePrompt() {
               {current.instructions}
             </p>
           )}
-          <div className="kbd-interactive-prompt__fields">
+          <div className="kbd-interactive-prompt__fields" data-testid="kbd-interactive-fields">
             {current.prompts.map((p, i) => {
               const label = promptLabel(p.prompt, i);
               const common = {
@@ -188,7 +191,7 @@ export function SshKeyboardInteractivePrompt() {
               );
             })}
           </div>
-        </>
+        </div>
       )}
     </Modal>
   );
