@@ -6,7 +6,6 @@ import { connectTypeLabel } from "@/utils/connectStages";
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
 import { MAX_RECONNECT_ATTEMPTS } from "@/types/remoteDesktop";
 import { RECONNECTING_HEADING, reconnectAttemptLabel } from "@/utils/reconnectStatus";
-import { ABORTED_CONNECT_MESSAGE } from "@/store/reconnectHelpers";
 import {
   backendFamilyFromSessionType,
   connectionErrorHint,
@@ -219,7 +218,9 @@ export function RemoteDesktopOverlay({
     const family = backendFamilyFromSessionType(protocol);
     const phase = restingConnectPhase(state === "closed", kind);
     const heading = restingConnectHeading(phase, kind, family);
-    const error = phase === "aborted" ? ABORTED_CONNECT_MESSAGE : (message ?? "");
+    // An abort is the user's choice, not an error: the heading says it once,
+    // with no error box or announcement repeating it (#8041).
+    const error = phase === "aborted" ? "" : (message ?? "");
     const hint =
       phase === "aborted"
         ? null
