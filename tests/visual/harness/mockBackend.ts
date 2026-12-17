@@ -41,6 +41,7 @@ import {
   PUTTY_PREVIEW_MISSING,
   PUTTY_SESSION_COUNT,
 } from "./puttyImportPreview";
+import { SSH_CONFIG_CONNECTIONS } from "./sshConfigImportPreview";
 import { HOST_PLATFORM, INSTALLED_PLUGINS } from "./installedPlugins";
 import {
   EDITOR_PICKER_ROWS,
@@ -192,6 +193,11 @@ export interface VisualScenario {
    * here, and `locate_import_key_files` finds two of the keys (#7196).
    */
   puttyImportMissing?: boolean;
+  /**
+   * Answer `import_ssh_config_connections` with direct, ProxyJump and
+   * ProxyCommand hosts carrying import warnings (#7820).
+   */
+  sshConfigImport?: boolean;
   /**
    * Answer `create_connection` with {@link VISUAL_SESSION_ID}, so a terminal
    * tab gets a live session the spec feeds output to through `emit` (#4949).
@@ -2107,6 +2113,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return scenario.puttyImportMissing ? PUTTY_PREVIEW_MISSING : PUTTY_PREVIEW;
     case "locate_import_key_files":
       return scenario.puttyImportMissing ? PUTTY_LOCATED_KEYS : [];
+    case "import_ssh_config_connections":
+      return scenario.sshConfigImport ? SSH_CONFIG_CONNECTIONS : [];
 
     default:
       (window.__VISUAL_UNHANDLED__ ??= []).push(cmd);
