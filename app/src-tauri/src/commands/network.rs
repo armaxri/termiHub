@@ -547,6 +547,16 @@ pub async fn network_http_monitor_stop_all(
     .await
 }
 
+/// Put the HTTP monitors in the given id order, the user's order in the
+/// sidebar (#7977).
+#[tauri::command]
+pub fn network_http_monitor_reorder(
+    monitor_ids: Vec<String>,
+    manager: State<'_, Arc<NetworkManager>>,
+) -> Result<(), TerminalError> {
+    manager.reorder_http_monitors(&monitor_ids)
+}
+
 /// List all HTTP monitors and their current state.
 #[tauri::command]
 pub fn network_http_monitor_list(
