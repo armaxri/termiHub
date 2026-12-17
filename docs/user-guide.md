@@ -220,6 +220,10 @@ restart of termiHub, until a setup or a later update finds the service gone.
 When an update is ready while sessions run on the agent, a strip under the agent's row offers
 **Update when sessions close** (the update then waits for the last session to close; **Cancel**
 withdraws it) or, with no sessions open, **Restart agent and update**. **Later** hides the strip.
+While the update waits, the strip says what it waits for, such as "Waits for 2 sessions (1
+unattached, 1 in another termiHub).", and the count opens **Running sessions…**. Sessions can
+run for a long time, so both strips also offer **Stop sessions and update now…**: it lists every
+session that ends and who holds it, asks first, then ends them and updates the agent.
 
 ## Remote Desktop Sessions
 
