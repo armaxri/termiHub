@@ -54,7 +54,6 @@ import { readConfigString } from "@/utils/connectionConfigFields";
 import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
 import { Modal, Input, EmptyState, Button } from "@/components/ui";
 import type { Automation } from "@/types/generated/Automation";
-import type { FavoriteConnectionDetails, SavedConnection } from "@/types/connection";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import "./CommandPalette.css";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
@@ -71,186 +70,19 @@ import {
 } from "@/utils/connectionFavorites";
 import { paletteSettings, rankPaletteSettings } from "./paletteSettings";
 import { bulkEditLabel, useBulkEditRequest } from "@/components/Sidebar/bulkEditRequest";
-import type { SettingsCategory } from "@/components/Settings/settingsRegistry";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
-/**
- * DOM id of the results listbox the combobox input controls. Option ids are
- * derived from it by {@link useComboboxListNav} (`command-palette-list-opt-<index>`),
- * referenced by the input's `aria-activedescendant` so screen readers follow
- * arrow-key navigation while DOM focus stays in the input (WAI-ARIA combobox
- * pattern, #4330).
- */
-const LIST_ID = "command-palette-list";
-
-/** A single fuzzy-matchable palette entry — either a command or a saved connection. */
-type PaletteEntry =
-  | {
-      kind: "command";
-      /** Stable React/list key. */
-      key: string;
-      /** Primary text shown and matched against. */
-      label: string;
-      /** Effective accelerator string, or null. */
-      accelerator: string | null;
-      /**
-       * Whether the command has an applicable target in the current context.
-       * Context-bound commands (focus-panel, tab close/next/prev, terminal
-       * find/clear) are disabled and non-activatable when false.
-       */
-      available: boolean;
-      /** Why it is unavailable, said on its row (#6478). */
-      unavailableReason?: string;
-      /** What else finds it; never shown. */
-      aliases: string[];
-      /** Its glyph; the generic command glyph when it has none (#6158). */
-      icon?: LucideIcon;
-      /** Starts, stops or makes a service: listed under "Services" (#6676). */
-      service?: boolean;
-      /** Opens this sub-picker instead of running (#7099). */
-      picker?: PaletteMode;
-      /** Activate the entry. */
-      run: () => void;
-    }
-  | {
-      kind: "connection";
-      key: string;
-      label: string;
-      /** Host used as a secondary match key, if any. */
-      host: string;
-      connection: SavedConnection;
-      /**
-       * Its open session tab, in the root list (#7930): Enter goes there and
-       * Alt+Enter opens another session. Absent in the sub-pickers.
-       */
-      openTab?: OpenTabPlace | null;
-    }
-  | {
-      /** An open tab of this window, in any panel or tab group (#7930). */
-      kind: "tab";
-      key: string;
-      /** The title its tab shows. */
-      label: string;
-      /** Its connection's name, when the title is not it; never shown. */
-      aliases: string[];
-      place: OpenTabPlace;
-    }
-  | {
-      /** A connection saved on a remote agent, in the "Toggle favorite…" picker (#7237). */
-      kind: "agent-favorite";
-      key: string;
-      /** The connection's name. */
-      label: string;
-      /** The agent it is saved on: shown on the row and a match key. */
-      agentName: string;
-      agentId: string;
-      definitionId: string;
-      /** Its look: from the agent, or kept while the agent is offline. */
-      details: FavoriteConnectionDetails;
-      starred: boolean;
-    }
-  | {
-      kind: "automation";
-      key: string;
-      /** The automation's name — the primary text, never behind a prefix (#5519). */
-      label: string;
-      /** What else finds it: the verb, its former names, its tags. */
-      aliases: string[];
-      automationId: string;
-      /** What Enter does with it. */
-      automation: Automation;
-      /** Its triggers are off. */
-      triggersOff: boolean;
-      /** Why it cannot run; it is inert then. */
-      blocked: string | null;
-      /** The same in a few words, on the row. */
-      blockedShort: string | null;
-      /** A step it runs past or may stop at, as a deleted automation (#6937). */
-      notice: string | null;
-    }
-  | {
-      kind: "broadcast";
-      key: string;
-      label: string;
-      aliases: string[];
-      /**
-       * Whether the broadcast group has at least one connected terminal and
-       * there is an automation to pick. Disabled and non-activatable when false.
-       */
-      available: boolean;
-      /** Tooltip explaining why the entry is disabled. */
-      unavailableReason: string;
-    }
-  | {
-      kind: "broadcast-pick";
-      key: string;
-      label: string;
-      /** The automation to run on the broadcast group's connected terminals. */
-      automationId: string;
-    }
-  | {
-      kind: "workspace";
-      key: string;
-      /** The workspace's name — the primary text, never behind a prefix (#5530). */
-      label: string;
-      /** Secondary match key ("Launch workspace: <name>") so the verb still finds it. */
-      searchText: string;
-      /** The saved workspace to launch, replacing the current layout. */
-      workspaceId: string;
-    }
-  | {
-      kind: "setting";
-      key: string;
-      /** The setting's label, as Settings shows it (#6675). */
-      label: string;
-      /** The Settings page it lives on: where Enter goes. */
-      category: SettingsCategory;
-      /** That page's name, on the row ("Terminal font size · Appearance"). */
-      page: string;
-      /** Its description, keywords and page name; never shown. */
-      aliases: string[];
-    };
-
-/** The palette's sub-picker, or `"root"` for the root command list. */
-type PaletteMode = "root" | "broadcast" | "browse-files" | "favorite" | "tabs";
-
-/** A sub-picker's back button, search hint and empty line. */
-const PICKERS: Record<
-  Exclude<PaletteMode, "root">,
-  { title: string; placeholder: string; empty: string }
-> = {
-  broadcast: {
-    title: "Run automation on broadcast group",
-    placeholder: "Pick an automation to run on the broadcast group…",
-    empty: "No matching automations.",
-  },
-  "browse-files": {
-    title: "Browse files on…",
-    placeholder: "Pick a connection to browse its files…",
-    empty: "No matching connections.",
-  },
-  favorite: {
-    title: "Toggle favorite…",
-    placeholder: "Pick a connection to add to or remove from favorites…",
-    empty: "No matching connections.",
-  },
-  tabs: {
-    title: "Go to tab…",
-    placeholder: "Type part of an open tab's name…",
-    empty: "No matching tabs.",
-  },
-};
-
-/** A labelled part of the list; `label` is null for a ranked, unlabelled list. */
-interface PaletteSection {
-  id: string;
-  label: string | null;
-  entries: PaletteEntry[];
-}
-
-/** Said when a command has no reason of its own. */
-const GENERIC_UNAVAILABLE = "Not available here";
+import {
+  LIST_ID,
+  PICKERS,
+  disabledReason,
+  isDisabled,
+  opensAnotherSession,
+  type PaletteEntry,
+  type PaletteMode,
+  type PaletteSection,
+} from "./paletteEntry";
 
 /** The entries that can run first, then the ones that cannot; otherwise in order. */
 function availableFirst(entries: PaletteEntry[]): PaletteEntry[] {
@@ -333,13 +165,6 @@ function openTabHint({ where, current }: OpenTabPlace): string {
   return where ? `Go to open tab · ${where}` : "Go to open tab";
 }
 
-/** Whether Alt+Enter on `entry` opens another session of it (#7930). */
-function opensAnotherSession(
-  entry: PaletteEntry | undefined
-): entry is Extract<PaletteEntry, { kind: "connection" }> {
-  return entry?.kind === "connection" && !!entry.openTab;
-}
-
 /** Whether a recent key points at something that was deleted (#6676). */
 function isGoneTarget(key: string, liveKeys: ReadonlySet<string>): boolean {
   const stable = ["connection:", "workspace:", "automation:"].some((p) => key.startsWith(p));
@@ -392,15 +217,6 @@ function automationDoes(automation: Automation, terminal: string): string {
   return local ? "Run on this computer" : `Run in ${terminal}`;
 }
 
-/** Why an entry does nothing. */
-function disabledReason(entry: PaletteEntry): string | undefined {
-  if (!isDisabled(entry)) return undefined;
-  if (entry.kind === "broadcast") return entry.unavailableReason;
-  if (entry.kind === "automation") return entry.blocked ?? undefined;
-  if (entry.kind === "command") return entry.unavailableReason ?? GENERIC_UNAVAILABLE;
-  return GENERIC_UNAVAILABLE;
-}
-
 /**
  * The entry's secondary match keys: a connection's host, an automation's
  * aliases, or a workspace's "Launch workspace: <name>" phrase, so typing the
@@ -445,12 +261,6 @@ function searchSections(entries: PaletteEntry[], query: string): PaletteSection[
     { id: "settings", label: "Settings", entries: settings },
   ];
   return sections.filter((section) => section.entries.length > 0);
-}
-
-/** Whether an entry is shown but inert in the current context. */
-function isDisabled(entry: PaletteEntry): boolean {
-  if (entry.kind === "automation") return entry.blocked !== null;
-  return (entry.kind === "command" || entry.kind === "broadcast") && !entry.available;
 }
 
 /**
