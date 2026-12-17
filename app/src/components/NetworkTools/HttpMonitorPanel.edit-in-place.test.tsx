@@ -1,6 +1,6 @@
 /**
- * #6343: a saved monitor is edited in place. "Edit" on its entry (or on its
- * sidebar row) loads it into the form, titled "Edit <name>"; Save keeps it
+ * #6343: a saved monitor is edited in place. "Edit" on the open monitor's
+ * header (or on its sidebar row) loads it into the form, titled "Edit <name>"; Save keeps it
  * stopped, Save and start starts it, and a running one has one "Save and
  * restart". The update keeps its id, so its checks stay.
  */
@@ -16,6 +16,7 @@ import {
 import type { HttpMonitorState } from "@/types/network";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { useMonitorEditRequest } from "./monitorEditRequest";
+import { useMonitorShowRequest } from "./monitorShowRequest";
 import { withTooltip } from "@/test/tooltip";
 
 vi.mock("@/services/networkApi", () => ({
@@ -79,6 +80,12 @@ function saved(running: boolean): HttpMonitorState {
   } as unknown as HttpMonitorState;
 }
 
+/** "Edit" on its sidebar row: the page loads it into the form. */
+async function edit(id = "mon-1") {
+  await act(async () => useMonitorEditRequest.getState().request(id));
+  await flush();
+}
+
 async function render(list: HttpMonitorState[]) {
   vi.mocked(networkHttpMonitorList).mockResolvedValue(list);
   await act(async () => {
@@ -94,6 +101,7 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
     root = createRoot(container);
     vi.clearAllMocks();
     useMonitorEditRequest.getState().clear();
+    useMonitorShowRequest.getState().clear();
   });
 
   afterEach(() => {
@@ -103,7 +111,7 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
 
   it("loads a stopped monitor into the form, titled by its name", async () => {
     await render([saved(false)]);
-    await click("monitor-edit-mon-1");
+    await edit();
     expect(q("http-monitor-form-title")?.textContent).toBe("Edit Shop");
     expect(input("http-monitor-url").value).toBe("https://shop.example/health");
     expect(input("http-monitor-name").value).toBe("Shop");
@@ -115,7 +123,7 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
 
   it("saves the changes under the same id and keeps it stopped", async () => {
     await render([saved(false)]);
-    await click("monitor-edit-mon-1");
+    await edit();
     act(() => setInputValue(input("http-monitor-name"), "Shop front"));
     await flush();
     await click("http-monitor-save");
@@ -134,9 +142,27 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
     expect(networkHttpMonitorStart).not.toHaveBeenCalled();
     expect(networkHttpMonitorResume).not.toHaveBeenCalled();
     expect(q("http-monitor-saved")?.textContent).toContain("Saved “Shop front”.");
-    // The form is a new monitor's again.
+    // The form folds and the edited monitor is in view (#7955): no blank New
+    // monitor form with a Save and start that would make another one.
+    expect(q("http-monitor-editor")).toBeNull();
+    expect(q("http-monitor-start")).toBeNull();
+    expect(q("http-monitor-new")?.textContent).toBe("New monitor");
+    expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
+    // New monitor, behind its button, is a blank draft.
+    await click("http-monitor-new");
     expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
     expect(input("http-monitor-name").value).toBe("");
+  });
+
+  it("Edit on the open monitor's header loads it into the form (#7955)", async () => {
+    await render([saved(false)]);
+    await act(async () => useMonitorShowRequest.getState().request("mon-1"));
+    await flush();
+    await click("http-monitor-edit");
+    expect(q("http-monitor-form-title")?.textContent).toBe("Edit Shop");
+    await click("http-monitor-save");
+    expect(q("http-monitor-editor")).toBeNull();
+    expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
   });
 
   it("starts a stopped one with Save and start", async () => {
@@ -145,7 +171,7 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
     vi.mocked(networkHttpMonitorResume).mockImplementationOnce(async () => {
       vi.mocked(networkHttpMonitorList).mockResolvedValue([saved(true)]);
     });
-    await click("monitor-edit-mon-1");
+    await edit();
     await click("http-monitor-start");
     expect(networkHttpMonitorUpdate).toHaveBeenCalledTimes(1);
     expect(networkHttpMonitorResume).toHaveBeenCalledWith("mon-1");
@@ -154,7 +180,7 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
 
   it("offers one Save and restart for a running one", async () => {
     await render([saved(true)]);
-    await click("monitor-edit-mon-1");
+    await edit();
     expect(q("http-monitor-save")).toBeNull();
     expect(q("http-monitor-start")?.textContent).toContain("Save and restart");
     await click("http-monitor-start");
@@ -166,7 +192,7 @@ describe("HttpMonitorPanel — edit a saved monitor in place (#6343)", () => {
 
   it("Cancel leaves the monitor unchanged and the form new again", async () => {
     await render([saved(false)]);
-    await click("monitor-edit-mon-1");
+    await edit();
     await click("http-monitor-edit-cancel");
     expect(networkHttpMonitorUpdate).not.toHaveBeenCalled();
     expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
