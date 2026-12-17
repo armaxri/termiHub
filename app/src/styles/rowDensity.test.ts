@@ -89,6 +89,9 @@ describe("row density (#7916)", () => {
     const list = row.get(".ui-row--list") ?? "";
     expect(list).toMatch(/min-height:[^;]*var\(--row-height-list\)/);
     expect(list).toMatch(/padding-block:\s*var\(--row-padding-block-list\)/);
+    const twoLine = row.get(".ui-row--two-line") ?? "";
+    expect(twoLine).toMatch(/min-height:[^;]*var\(--row-height-list\)/);
+    expect(twoLine).toMatch(/padding-block:\s*var\(--row-padding-block-two-line\)/);
   });
 
   it("no list sets a row height or vertical padding of its own", () => {

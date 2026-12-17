@@ -19,6 +19,7 @@ import { VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
+import { sizeSidebarToMin } from "./sidebarSize";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
@@ -131,6 +132,10 @@ const STATES = {
     "One automation ran on two terminals at once: tell which row is which terminal (#7246).",
   "run--history-list-closed":
     "The list was closed for the History: see the automations are still there.",
+  "run--history-narrow":
+    "The narrowest sidebar: scan the runs for what failed and when, one two-line row each (#8076).",
+  "run--history-details":
+    "An opened run at the narrowest sidebar: read who started it and where, never cut mid-word (#8076).",
   "run--history-room": "Look through the recent runs at the smallest window: several at once.",
   "editor--triggers-deleted": "The connection a trigger watched was deleted: see and fix it.",
   "schedules--list": "See what runs by itself and when; turn one off.",
@@ -785,6 +790,8 @@ function historyRowProblems(): string[] {
       problems.push(`${name}: no trigger`);
       continue;
     }
+    // At the narrowest the trigger is left out whole, in the line's tooltip (#8076).
+    if (prefix.closest<HTMLElement>(".automation-history__part")!.hidden) continue;
     const own = prefix.getBoundingClientRect();
     const line = row.querySelector(".automation-history__line")!.getBoundingClientRect();
     if (prefix.scrollWidth > prefix.clientWidth + 1 || own.width < 1)
@@ -800,6 +807,79 @@ function historyRowProblems(): string[] {
   if (starts.size > 1) problems.push(`the rows' text starts at ${[...starts].join(", ")}`);
   return problems;
 }
+/**
+ * What is wrong with the history rows' two lines at this width (#8076): a row
+ * that is not exactly two lines tall, a second line that wraps, or an outcome
+ * word or time cut or pushed out of its line. Runs in the page.
+ */
+function historyTwoLineProblems(): string[] {
+  const problems: string[] = [];
+  const heights = new Set<number>();
+  for (const row of Array.from(
+    document.querySelectorAll<HTMLElement>(".automation-history__row")
+  )) {
+    const name = row.querySelector(".automation-history__name")?.textContent ?? "?";
+    const main = row.querySelector<HTMLElement>(".automation-history__main")!;
+    const nameLine = row.querySelector<HTMLElement>(".automation-history__name-line")!;
+    const line = row.querySelector<HTMLElement>(".automation-history__line")!;
+    const parts = line.querySelector<HTMLElement>(".automation-history__parts")!;
+    const lineHeight = parseFloat(getComputedStyle(line).lineHeight) || 0;
+    const partsBox = parts.getBoundingClientRect();
+    if (lineHeight > 0 && partsBox.height > lineHeight * 1.5)
+      problems.push(`${name}: line 2 wraps (${Math.round(partsBox.height)}px)`);
+    const lines = nameLine.getBoundingClientRect().height + line.getBoundingClientRect().height;
+    if (Math.abs(main.getBoundingClientRect().height - lines) > 1)
+      problems.push(`${name}: more than two lines`);
+    heights.add(Math.round(row.getBoundingClientRect().height));
+    const box = line.getBoundingClientRect();
+    // The outcome is never left out, nor clipped: only cut with its "…" when
+    // it alone is too long. The time is whole, or left out (#8076).
+    for (const part of ["time", "outcome"]) {
+      const el = line.querySelector<HTMLElement>(`[data-part="${part}"]`);
+      if (!el) continue;
+      if (el.hidden) {
+        if (part === "outcome") problems.push(`${name}: no outcome`);
+        continue;
+      }
+      if (el.getBoundingClientRect().right > box.right + 1)
+        problems.push(`${name}: its ${part} "${el.textContent}" is clipped`);
+      if (el.dataset.fit !== "cut" && el.scrollWidth > el.clientWidth + 1)
+        problems.push(`${name}: its ${part} "${el.textContent}" is cut`);
+    }
+  }
+  if (heights.size > 1) problems.push(`rows of ${[...heights].join(", ")}px`);
+  return problems;
+}
+
+/**
+ * What is wrong with an opened run's details (#8076): a piece of a value
+ * broken over two lines, or a cut with no tooltip. Runs in the page.
+ */
+function historyDetailProblems(): string[] {
+  const problems: string[] = [];
+  for (const dd of Array.from(
+    document.querySelectorAll<HTMLElement>(".automation-history__facts dd")
+  )) {
+    const value = dd.querySelector<HTMLElement>(".automation-history__value");
+    if (!value) continue;
+    // A piece never breaks: it moves down whole, or is cut on its one line.
+    for (const piece of Array.from(
+      value.querySelectorAll<HTMLElement>(".automation-history__piece")
+    )) {
+      const lineHeight = parseFloat(getComputedStyle(piece).lineHeight) || 0;
+      if (lineHeight > 0 && piece.getBoundingClientRect().height > lineHeight * 1.5)
+        problems.push(`${dd.dataset.testid}: "${piece.textContent}" breaks`);
+    }
+    if (dd.getBoundingClientRect().right > dd.parentElement!.getBoundingClientRect().right + 1)
+      problems.push(`${dd.dataset.testid}: leaves the details`);
+    for (const cut of Array.from(value.querySelectorAll<HTMLElement>(".ui-truncate"))) {
+      if (!cut.hasAttribute("data-full-text-tooltip"))
+        problems.push(`${dd.dataset.testid}: a cut with no tooltip`);
+    }
+  }
+  return problems;
+}
+
 /**
  * #6723: a selected row with a 20-character name (its "…", Edit and Run shown)
  * and a trigger line long enough to wrap beside its switch.
@@ -1703,8 +1783,7 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-run-name-r5"))).toHaveText("Deploy staging");
         // The row names the terminal it ran on, on line 2 (#7246).
         await expect(page.locator(id("automation-run-row-target-r5"))).toHaveText("on prod-web");
-        // Every row says how it started; one that does not fit beside the time
-        // moves to its own line whole, never cut to a stub (#6318).
+        // Every row says how it started, on its one second line (#6318, #8076).
         await expect(page.locator(id("automation-run-tag-r4"))).toHaveText("on output match");
         // The trigger's "by" / "from" is never cut, nor the nested run's text moved (#6326).
         await expect(page.locator(id("automation-run-tag-prefix-r6"))).toHaveText("by ");
@@ -1765,6 +1844,28 @@ for (const viewport of WINDOWS) {
         }
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
         await shot(page, "run--history-twins", SIDEBAR);
+      });
+
+      test("history, two-line rows at the narrowest sidebar (#8076)", async ({ page }) => {
+        await boot(page, theme);
+        await page.locator(id("automation-history-toggle")).click();
+        await page.locator(id("automation-run-toggle-r6")).waitFor();
+        // At the default width, every run is one two-line row.
+        expect.soft(await page.evaluate(historyTwoLineProblems)).toEqual([]);
+        await sizeSidebarToMin(page);
+        await settle(page);
+        expect.soft(await page.evaluate(historyTwoLineProblems)).toEqual([]);
+        expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
+        // The whole line is in its tooltip, however much of it is cut.
+        await expect(
+          page.locator(id("automation-run-toggle-r6")).locator(".automation-history__line")
+        ).toHaveAttribute("title", /^by Nightly backup of the Frankfurt replica · on prod-web · /);
+        await shot(page, "run--history-narrow", id("automation-history"));
+        await page.locator(id("automation-run-toggle-r6")).click();
+        await page.locator(id("automation-run-origin-r6")).waitFor();
+        expect.soft(await page.evaluate(historyDetailProblems)).toEqual([]);
+        expect.soft(await page.evaluate(historyTwoLineProblems)).toEqual([]);
+        await shot(page, "run--history-details", id("automation-history"));
       });
 
       test("history, room for several runs (#6418)", async ({ page }) => {

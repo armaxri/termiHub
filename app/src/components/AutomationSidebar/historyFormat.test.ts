@@ -4,6 +4,7 @@ import type { AutomationRun } from "@/types/generated/AutomationRun";
 import type { AutomationRunOrigin } from "@/types/generated/AutomationRunOrigin";
 import {
   runsSharingAMinute,
+  runsToldApartByTarget,
   automationFilterOptions,
   automationRunDuration,
   automationRunOriginDetail,
@@ -364,5 +365,21 @@ describe("historyRowTime (#6326): no 'today' on every row", () => {
   it("an older run with its day", () => {
     const ended = new Date(2026, 11, 2, 23, 10, 0).toISOString();
     expect(historyRowTime(ended, now)).toBe(`${formatRelativeDay(-1)} 23:10`);
+  });
+});
+
+describe("runsToldApartByTarget (#7246, #8076)", () => {
+  const at = "2026-10-01T12:01:14Z";
+  it("names the runs of one automation in one minute on different terminals", () => {
+    const ids = runsToldApartByTarget([
+      { id: "a", automationId: "x", endedAt: at, origin: "manual", targetLabel: "ssh" },
+      { id: "b", automationId: "x", endedAt: at, origin: "manual", targetLabel: "local" },
+      // Started another way: its trigger tells it apart already.
+      { id: "f", automationId: "x", endedAt: at, origin: "palette", targetLabel: "web" },
+      { id: "c", automationId: "y", endedAt: at, origin: "manual", targetLabel: "ssh" },
+      { id: "d", automationId: "z", endedAt: at, origin: "manual", targetLabel: "ssh" },
+      { id: "e", automationId: "z", endedAt: at, origin: "manual", targetLabel: "ssh" },
+    ]);
+    expect([...ids].sort()).toEqual(["a", "b"]);
   });
 });
