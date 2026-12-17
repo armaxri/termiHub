@@ -30,6 +30,7 @@ import {
   ExternalLink,
   FolderInput,
   CopyPlus,
+  FileWarning,
 } from "lucide-react";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { FileBrowserEmptyActions } from "./FileBrowserEmptyActions";
@@ -115,6 +116,12 @@ import { fileListShortcut } from "./fileListShortcut";
 import { useFileListView, type FileListColumns } from "@/hooks/useFileListView";
 import { buildFileBrowserActions } from "./fileBrowserHeaderActions";
 import { useFileRowDnd } from "./fileBrowserDnd";
+import { UndecodableNameMenuNote } from "./UndecodableNameMenuNote";
+import {
+  isUndecodableEntry,
+  refuseUndecodable,
+  undecodableNameExplanation,
+} from "@/utils/undecodableName";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
 import { useFileDragOut } from "@/hooks/useFileDragOut";
 import { useFileBookmarkScope, useFileBrowserOwnerTab } from "@/hooks/useFileBookmarkScope";
@@ -144,6 +151,7 @@ import { parentDir } from "@/utils/paths";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { t } from "@/i18n/catalog";
 import { FileBrowserMoreEntries } from "./FileBrowserMoreEntries";
 import { CutName } from "@/components/ui/TruncatedText";
 import { FileRowSymlinkTarget } from "./FileRowSymlinkTarget";
@@ -230,13 +238,21 @@ export function FileMenuItems({
   // While the session's agent reconnects, the actions it refuses are disabled
   // and the menu's first line says why (#7346).
   const changesBlocked = useAgentChangesBlocked();
+  // A name that is not valid UTF-8 is shown lossily, so every action that
+  // addresses the entry is disabled and the first line says why (#7735).
+  const undecodable = isUndecodableEntry(entry);
   // "Share via …" switches to the Services sidebar, which is always available
   // since Services graduated from the experimental switch (#5858).
   return (
     <>
       <AgentReconnectingMenuNote blocked={changesBlocked} />
+      <UndecodableNameMenuNote undecodable={undecodable} />
       {entry.isDirectory && (
-        <MenuItem onSelect={() => onNavigate(entry)} data-testid={`${testIdPrefix}-open`}>
+        <MenuItem
+          disabled={undecodable}
+          onSelect={() => onNavigate(entry)}
+          data-testid={`${testIdPrefix}-open`}
+        >
           <FolderOpen size={ICON_SIZE.sm} /> Open
         </MenuItem>
       )}
@@ -244,18 +260,21 @@ export function FileMenuItems({
         <>
           <MenuSeparator />
           <MenuItem
+            disabled={undecodable}
             onSelect={() => onShareVia(entry.path, "http")}
             data-testid={`${testIdPrefix}-share-http`}
           >
             <Globe size={ICON_SIZE.sm} /> Share this folder in a browser…
           </MenuItem>
           <MenuItem
+            disabled={undecodable}
             onSelect={() => onShareVia(entry.path, "ftp")}
             data-testid={`${testIdPrefix}-share-ftp`}
           >
             <Globe size={ICON_SIZE.sm} /> Share this folder by FTP…
           </MenuItem>
           <MenuItem
+            disabled={undecodable}
             onSelect={() => onShareVia(entry.path, "tftp")}
             data-testid={`${testIdPrefix}-share-tftp`}
           >
@@ -267,6 +286,7 @@ export function FileMenuItems({
       {entry.isDirectory && onShareVia && (
         <>
           <MenuItem
+            disabled={undecodable}
             onSelect={() => onContextAction(entry, "openInExplorer")}
             data-testid={`${testIdPrefix}-open-in-explorer`}
           >
@@ -274,6 +294,7 @@ export function FileMenuItems({
           </MenuItem>
           {vscodeAvailable && (
             <MenuItem
+              disabled={undecodable}
               onSelect={() => onContextAction(entry, "openFolderVscode")}
               data-testid={`${testIdPrefix}-open-folder-vscode`}
             >
@@ -285,6 +306,7 @@ export function FileMenuItems({
       )}
       {!entry.isDirectory && (
         <MenuItem
+          disabled={undecodable}
           onSelect={() => onContextAction(entry, "download")}
           data-testid={`${testIdPrefix}-download`}
         >
@@ -293,6 +315,7 @@ export function FileMenuItems({
       )}
       {!entry.isDirectory && (
         <MenuItem
+          disabled={undecodable}
           onSelect={() => onContextAction(entry, "edit")}
           data-testid={`${testIdPrefix}-edit`}
         >
@@ -301,6 +324,7 @@ export function FileMenuItems({
       )}
       {!entry.isDirectory && vscodeAvailable && (
         <MenuItem
+          disabled={undecodable}
           onSelect={() => onContextAction(entry, "vscode")}
           data-testid={`${testIdPrefix}-vscode`}
         >
@@ -309,6 +333,7 @@ export function FileMenuItems({
       )}
       <MenuSeparator />
       <MenuItem
+        disabled={undecodable}
         onSelect={() => onContextAction(entry, "copy")}
         shortcut={fileListShortcut("copy")}
         data-testid={`${testIdPrefix}-copy`}
@@ -316,7 +341,7 @@ export function FileMenuItems({
         <Copy size={ICON_SIZE.sm} /> Copy
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked}
+        disabled={changesBlocked || undecodable}
         onSelect={() => onContextAction(entry, "cut")}
         shortcut={fileListShortcut("cut")}
         data-testid={`${testIdPrefix}-cut`}
@@ -332,14 +357,14 @@ export function FileMenuItems({
         <ClipboardPaste size={ICON_SIZE.sm} /> Paste
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked}
+        disabled={changesBlocked || undecodable}
         onSelect={() => onContextAction(entry, "moveTo")}
         data-testid={`${testIdPrefix}-move-to`}
       >
         <FolderInput size={ICON_SIZE.sm} /> Move to…
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked}
+        disabled={changesBlocked || undecodable}
         onSelect={() => onContextAction(entry, "copyTo")}
         data-testid={`${testIdPrefix}-copy-to`}
       >
@@ -352,6 +377,7 @@ export function FileMenuItems({
         <Copy size={ICON_SIZE.sm} /> Copy name
       </MenuItem>
       <MenuItem
+        disabled={undecodable}
         onSelect={() => onContextAction(entry, "copyPath")}
         data-testid={`${testIdPrefix}-copy-path`}
       >
@@ -359,7 +385,7 @@ export function FileMenuItems({
       </MenuItem>
       <MenuSeparator />
       <MenuItem
-        disabled={changesBlocked}
+        disabled={changesBlocked || undecodable}
         onSelect={() => onContextAction(entry, "rename")}
         data-testid={`${testIdPrefix}-rename`}
       >
@@ -367,7 +393,7 @@ export function FileMenuItems({
       </MenuItem>
       {canChangePermissions && (
         <MenuItem
-          disabled={changesBlocked}
+          disabled={changesBlocked || undecodable}
           onSelect={() => onContextAction(entry, "permissions")}
           data-testid={`${testIdPrefix}-permissions`}
         >
@@ -376,7 +402,7 @@ export function FileMenuItems({
       )}
       {canChangeOwner && (
         <MenuItem
-          disabled={changesBlocked}
+          disabled={changesBlocked || undecodable}
           onSelect={() => onContextAction(entry, "owner")}
           data-testid={`${testIdPrefix}-owner`}
         >
@@ -385,7 +411,7 @@ export function FileMenuItems({
       )}
       {canCreateSymlink && (
         <MenuItem
-          disabled={changesBlocked}
+          disabled={changesBlocked || undecodable}
           onSelect={() => onContextAction(entry, "symlink")}
           data-testid={`${testIdPrefix}-symlink`}
         >
@@ -394,7 +420,7 @@ export function FileMenuItems({
       )}
       <MenuItem
         danger
-        disabled={changesBlocked}
+        disabled={changesBlocked || undecodable}
         onSelect={() => onContextAction(entry, "delete")}
         shortcut={fileListShortcut("delete")}
         data-testid={`${testIdPrefix}-delete`}
@@ -483,6 +509,12 @@ export function MultiSelectMenuItems({
  * glyph alone conveys only visually (#4349).
  */
 export function fileRowAccessibleName(entry: FileEntry): string {
+  const name = baseRowAccessibleName(entry);
+  return isUndecodableEntry(entry) ? `${name}, ${t("files.undecodableName.badge")}` : name;
+}
+
+/** {@link fileRowAccessibleName} without the undecodable-name note. */
+function baseRowAccessibleName(entry: FileEntry): string {
   if (entry.isSymlink) {
     const kind = entry.isDirectory ? "symbolic link to a folder" : "symbolic link";
     return entry.symlinkTarget
@@ -598,7 +630,10 @@ function FileRow({
   // Every row is a drag source for drag-to-move; directory rows are also drop
   // targets. A row being renamed is not rendered as a FileRow at all
   // (see RenameRow), so drag-and-drop is never live during a rename.
-  const dnd = useFileRowDnd(entry, dragEntries, false);
+  // A name that is not valid UTF-8 cannot be addressed, so it never drags
+  // (#7735); the move it would start would be refused anyway.
+  const undecodable = isUndecodableEntry(entry);
+  const dnd = useFileRowDnd(entry, dragEntries, undecodable);
   const menuItemProps = {
     entry,
     vscodeAvailable,
@@ -667,6 +702,7 @@ function FileRow({
             onClick={(e) => onRowClick(entry, e)}
             onDoubleClick={() => {
               // Directories and symlinks are followed; other files open for edit.
+              if (refuseUndecodable([entry], "open")) return;
               if (entry.isDirectory || entry.isSymlink) {
                 onNavigate(entry);
               } else {
@@ -683,6 +719,7 @@ function FileRow({
                     entry.isSymlink && entry.symlinkTarget && "file-browser__name--link",
                     // Hidden (dot) entries are shown by default but dimmed (#7145).
                     isHiddenEntry(entry) && "file-browser__name--hidden",
+                    undecodable && "file-browser__name--undecodable",
                   ]
                     .filter(Boolean)
                     .join(" ")}
@@ -690,14 +727,24 @@ function FileRow({
                   <CutName
                     text={entry.name}
                     tooltip={
-                      entry.isSymlink
-                        ? entry.symlinkTarget
-                          ? `${entry.name} — symbolic link → ${entry.symlinkTarget}`
-                          : `${entry.name} — symbolic link`
-                        : entry.name
+                      undecodable
+                        ? `${entry.name} — ${undecodableNameExplanation()}`
+                        : entry.isSymlink
+                          ? entry.symlinkTarget
+                            ? `${entry.name} — symbolic link → ${entry.symlinkTarget}`
+                            : `${entry.name} — symbolic link`
+                          : entry.name
                     }
                   />
                 </span>
+                {undecodable && (
+                  <FileWarning
+                    size={ICON_SIZE.sm}
+                    className="file-browser__undecodable-icon"
+                    aria-hidden="true"
+                    data-testid={`file-row-undecodable-${entry.name}`}
+                  />
+                )}
                 {entry.isSymlink && entry.symlinkTarget && (
                   <FileRowSymlinkTarget name={entry.name} target={entry.symlinkTarget} />
                 )}
@@ -1341,6 +1388,7 @@ export function FileBrowser() {
 
   const handleNavigate = useCallback(
     (entry: FileEntry) => {
+      if (refuseUndecodable([entry], "open")) return;
       // A real directory (including a symlink-to-dir, which reports
       // isDirectory) is listed by its own path. A symlink whose target type is
       // unknown (e.g. FTP) is followed via its resolved target path.
@@ -1531,6 +1579,7 @@ export function FileBrowser() {
   const handleContextAction = useCallback(
     (entry: FileEntry, action: string) => {
       if (isBlockedFileAction(action) && refuseAgentChangeWhileReconnecting(changesBlocked)) return;
+      if (refuseUndecodable([entry], action)) return;
       switch (action) {
         case "edit":
           if (mode === "local") {
@@ -1873,6 +1922,7 @@ export function FileBrowser() {
     (action: string) => {
       if (isBlockedFileAction(action) && refuseAgentChangeWhileReconnecting(changesBlocked)) return;
       const entries = displayEntries.filter((e) => selectedPaths.has(e.path));
+      if (refuseUndecodable(entries, action)) return;
       switch (action) {
         case "copy":
           copyEntry(entries);

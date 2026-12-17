@@ -63,3 +63,34 @@ fn a_real_name_with_the_replacement_character_still_works() {
     delete_sync(&path, false).expect("delete");
     assert!(!file.exists());
 }
+
+/// The listing flags the entry whose real name is not valid UTF-8, and only
+/// that one: a real name with U+FFFD beside it is not flagged (#7735).
+#[cfg(unix)]
+#[test]
+fn a_listing_flags_only_the_name_that_is_not_utf8() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let Some(_raw) = latin1_file(dir.path()) else {
+        return; // This filesystem cannot hold such a name.
+    };
+    std::fs::write(dir.path().join(LOSSY), b"decoy").expect("decoy");
+    std::fs::write(dir.path().join("plain.txt"), b"x").expect("plain");
+
+    let listed = list_dir_sync(dir.path().to_str().expect("utf-8 tempdir")).expect("list");
+    let flagged: Vec<_> = listed.iter().filter(|e| e.undecodable_name).collect();
+    assert_eq!(flagged.len(), 1, "{listed:?}");
+    assert_eq!(flagged[0].name, LOSSY);
+    assert_eq!(listed.len(), 3);
+}
+
+#[test]
+fn a_real_name_with_the_replacement_character_is_not_flagged() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file = dir.path().join(LOSSY);
+    std::fs::write(&file, b"x").expect("seed");
+    let listed = list_dir_sync(dir.path().to_str().expect("utf-8 tempdir")).expect("list");
+    assert_eq!(listed.len(), 1);
+    assert!(!listed[0].undecodable_name);
+    let stat = stat_sync(file.to_str().expect("utf-8")).expect("stat");
+    assert!(!stat.undecodable_name);
+}

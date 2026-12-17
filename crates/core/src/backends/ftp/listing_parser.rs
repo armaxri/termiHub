@@ -116,6 +116,7 @@ pub(crate) fn parse_mlsd_line(raw: &[u8], dir: &str) -> Option<FileEntry> {
         is_symlink,
         symlink_target,
         hidden: false,
+        undecodable_name: false,
     })
 }
 
@@ -328,6 +329,7 @@ fn entry_from_file(file: &FtpFile, dir: &str, with_perms: bool) -> FileEntry {
         is_symlink: file.is_symlink(),
         symlink_target,
         hidden: false,
+        undecodable_name: false,
     }
 }
 

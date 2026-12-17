@@ -22,6 +22,7 @@ fn entry(name: &str, is_directory: bool) -> FileEntry {
         is_symlink: false,
         symlink_target: None,
         hidden: false,
+        undecodable_name: false,
     }
 }
 
@@ -274,6 +275,26 @@ fn a_listing_keeps_the_windows_hidden_flag() {
     let out = store.snapshot(C);
     assert_eq!(out["local"]["entries"][0]["hidden"], json!(true));
     assert!(out["local"]["entries"][1].get("hidden").is_none());
+}
+
+#[test]
+fn a_listing_keeps_the_undecodable_name_flag() {
+    // A name that was not valid UTF-8 stays flagged through the projection so
+    // the pane can mark it (#7735); a plain entry carries no such key.
+    let store = FileBrowserStore::new();
+    let undecodable = FileEntry {
+        undecodable_name: true,
+        ..entry("caf\u{FFFD}.txt", false)
+    };
+    store.load_succeeded(
+        C,
+        FileBrowserKind::Local,
+        "/home/me",
+        vec![undecodable, entry("Documents", true)],
+    );
+    let out = store.snapshot(C);
+    assert_eq!(out["local"]["entries"][0]["undecodableName"], json!(true));
+    assert!(out["local"]["entries"][1].get("undecodableName").is_none());
 }
 
 #[test]

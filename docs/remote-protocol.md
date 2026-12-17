@@ -2392,16 +2392,17 @@ Otherwise a saved local/shell connection id browses the agent host, and any othe
 | `cursor`        | `string?`  | The `next_cursor` of the previous page. Omit for the first page                    |
 | `limit`         | `integer?` | The most entries the page may hold, clamped to 1–50,000. Omit for the largest page |
 
-| Result Field            | Type          | Description                                                                                                        |
-| ----------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `entries`               | `FileEntry[]` | Directory contents                                                                                                 |
-| `entries[].name`        | `string`      | File or directory name                                                                                             |
-| `entries[].path`        | `string`      | Full path                                                                                                          |
-| `entries[].isDirectory` | `boolean`     | Whether entry is a directory                                                                                       |
-| `entries[].size`        | `integer`     | Size in bytes                                                                                                      |
-| `entries[].modified`    | `string`      | ISO 8601 last-modified timestamp                                                                                   |
-| `entries[].permissions` | `string?`     | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`), or `null` when unavailable |
-| `next_cursor`           | `string?`     | The cursor of the next page of a paged request. Absent when this reply ends the folder                             |
+| Result Field                | Type          | Description                                                                                                        |
+| --------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `entries`                   | `FileEntry[]` | Directory contents                                                                                                 |
+| `entries[].name`            | `string`      | File or directory name                                                                                             |
+| `entries[].path`            | `string`      | Full path                                                                                                          |
+| `entries[].isDirectory`     | `boolean`     | Whether entry is a directory                                                                                       |
+| `entries[].size`            | `integer`     | Size in bytes                                                                                                      |
+| `entries[].modified`        | `string`      | ISO 8601 last-modified timestamp                                                                                   |
+| `entries[].permissions`     | `string?`     | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`), or `null` when unavailable |
+| `entries[].undecodableName` | `boolean?`    | `true` when the name is not valid UTF-8; `name` and `path` are then a lossy decode. Absent when `false`            |
+| `next_cursor`               | `string?`     | The cursor of the next page of a paged request. Absent when this reply ends the folder                             |
 
 **Size limit.** The listing goes back in one reply line, and the desktop drops the whole agent
 connection on a line over 16 MiB. A listing therefore carries at most **50,000** entries and at

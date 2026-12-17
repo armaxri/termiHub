@@ -47,3 +47,21 @@ describe("RemoteNameGuard", () => {
     expect(() => guard.require(named("ok.txt"))).not.toThrow();
   });
 });
+
+/** A name the backend flagged as not valid UTF-8 is skipped by its flag (#7735). */
+describe("RemoteNameGuard — flagged undecodable names", () => {
+  it("rejects a flagged entry even when its lossy name has no U+FFFD", () => {
+    const guard = RemoteNameGuard.forLocalSource();
+    const flagged = { ...named("cafe.txt"), undecodableName: true };
+    expect(guard.accept(flagged)).toBe(false);
+    expect(guard.rejected).toEqual([
+      { path: "/r/cafe.txt", name: "cafe.txt", problem: "undecodable" },
+    ]);
+    expect(() => guard.require(flagged)).toThrow(/not valid text/);
+  });
+
+  it("still accepts the same name when it is not flagged", () => {
+    const guard = RemoteNameGuard.forLocalSource();
+    expect(guard.accept(named("cafe.txt"))).toBe(true);
+  });
+});

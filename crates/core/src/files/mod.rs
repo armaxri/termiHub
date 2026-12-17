@@ -163,6 +163,18 @@ pub struct FileEntry {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub hidden: bool,
+    /// True when the entry's name is not valid UTF-8 on its system (#7735).
+    ///
+    /// `name` and `path` then hold a lossy decode (each undecodable byte
+    /// becomes U+FFFD), so they do not address the entry: the UI marks it and
+    /// disables the actions that would act on it. Set by the local listing
+    /// (the desktop and the agent); the SFTP backend cannot tell yet because
+    /// its library decodes names lossily before termiHub sees them. Omitted
+    /// from the wire when `false`; `#[serde(default)]` keeps older agents and
+    /// persisted JSON without the field deserializing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub undecodable_name: bool,
 }
 
 #[cfg(test)]
@@ -231,6 +243,26 @@ mod tests {
         assert!(!entry.is_symlink);
         assert_eq!(entry.symlink_target, None);
         assert!(!entry.hidden);
+        assert!(!entry.undecodable_name);
+    }
+
+    #[test]
+    fn undecodable_name_flag_is_omitted_when_false_and_camel_case_when_true() {
+        let plain = serde_json::to_value(FileEntry::default()).unwrap();
+        assert!(
+            plain.get("undecodableName").is_none(),
+            "false stays off the wire"
+        );
+        let entry = FileEntry {
+            name: "caf\u{FFFD}.txt".to_string(),
+            undecodable_name: true,
+            ..Default::default()
+        };
+        let v = serde_json::to_value(&entry).unwrap();
+        assert_eq!(v["undecodableName"], true);
+        assert!(v.get("undecodable_name").is_none());
+        let back: FileEntry = serde_json::from_value(v).unwrap();
+        assert!(back.undecodable_name);
     }
 
     // --- read-size cap ---

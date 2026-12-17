@@ -266,6 +266,18 @@
   color: var(--text-secondary);
 }
 
+/* A name that is not valid UTF-8 (#7735): shown lossily and dimmed, with a
+   warning glyph after it; its actions are disabled. */
+.file-browser__name--undecodable {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.file-browser__undecodable-icon {
+  flex: none;
+  color: var(--color-warning);
+}
+
 /* A symlink's name never shrinks for its target (#6661): it keeps all the room
    it needs, short of the target's arrow and the gap before it. */
 .file-browser__name--link {
