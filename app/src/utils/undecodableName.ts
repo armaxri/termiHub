@@ -124,3 +124,13 @@ export function refuseUndecodable(entries: readonly FileEntry[], action: string)
   });
   return true;
 }
+
+/**
+ * Why the file browser's current-folder actions that hand its path on as
+ * text (Copy path, the file manager, VS Code, cd the terminal here) are
+ * disabled, or `null` when they are not: the folder is addressed by its raw
+ * bytes because its own name or one above it is not valid UTF-8 (#7852).
+ */
+export function currentFolderTextPathUnavailable(currentPath: string): string | null {
+  return isRawAddress(currentPath) ? t("files.undecodableName.explanation.currentFolder") : null;
+}

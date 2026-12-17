@@ -146,6 +146,11 @@ export interface FileBrowserActionsProps {
    * menu, its full path as the tooltip (#5832).
    */
   folder?: string;
+  /**
+   * A muted line under the folder's name that says why some entries are
+   * disabled, e.g. a folder whose path is not valid UTF-8 (#7852).
+   */
+  note?: string | null;
 }
 
 /**
@@ -159,6 +164,7 @@ export function FileBrowserActions({
   actions,
   overflowLabel = "More actions",
   folder,
+  note,
 }: FileBrowserActionsProps): React.ReactElement {
   const [observeRow, width] = useElementWidth<HTMLDivElement>();
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -286,9 +292,17 @@ export function FileBrowserActions({
               </span>
             </MenuLabel>
           )}
+          {note && (
+            <>
+              {folder && <MenuSeparator />}
+              <MenuLabel className="ui-menu__label--note" data-testid="file-browser-more-menu-note">
+                {note}
+              </MenuLabel>
+            </>
+          )}
           {sections.map((section, i) => (
             <Fragment key={section.actions[0].id}>
-              {(i > 0 || folder) && <MenuSeparator />}
+              {(i > 0 || folder || note) && <MenuSeparator />}
               {section.label ? (
                 <MenuGroup aria-label={section.label}>
                   <MenuLabel
