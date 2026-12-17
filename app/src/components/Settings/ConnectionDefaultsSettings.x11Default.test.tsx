@@ -85,3 +85,30 @@ describe("ConnectionDefaultsSettings — X11 forwarding default (#5555)", () => 
     expect(document.body.textContent).toContain("local X server");
   });
 });
+
+describe("ConnectionDefaultsSettings — default markers (#7893)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+  it("marks X11 forwarding and File browser at their defaults", async () => {
+    await renderWith(FRESH);
+    expect(q("settings-default-x11-forwarding-default")).not.toBeNull();
+    expect(q("toggle-file-browser-default")).not.toBeNull();
+  });
+
+  it("offers Reset once changed", async () => {
+    await renderWith({ ...FRESH, defaultX11Forwarding: true, fileBrowserEnabled: false });
+    expect(q("settings-default-x11-forwarding-reset")).not.toBeNull();
+    expect(q("toggle-file-browser-reset")).not.toBeNull();
+  });
+});

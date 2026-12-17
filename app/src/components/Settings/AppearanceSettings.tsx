@@ -37,6 +37,8 @@ import { useFontResolution } from "./useFontResolution";
 import { useInstalledMonospaceFonts } from "./useInstalledMonospaceFonts";
 import { FontFamilyInput } from "./FontFamilyInput";
 import { SettingsField } from "./SettingsField";
+import { BUILTIN_THEME_OPTIONS } from "./themeOptions";
+import { selectDefault } from "./settingDefault";
 import { WorkspaceOverrideNotice } from "./WorkspaceOverrideNotice";
 import {
   applyEffectiveTheme,
@@ -234,7 +236,17 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       {show("theme") && (
         <>
           <WorkspaceOverrideNotice settingKey="theme" label="Theme" />
-          <SettingsField label="Theme" hint="Application color theme.">
+          <SettingsField
+            label="Theme"
+            hint="Application color theme."
+            defaultState={{
+              ...selectDefault(settings.theme, "dark", BUILTIN_THEME_OPTIONS, () =>
+                onChange({ ...settings, theme: undefined })
+              ),
+              // The Select sits inside a TooltipProvider, so name the marker here.
+              testId: "appearance-theme-select",
+            }}
+          >
             {/* Local provider so each option can reveal a hover preview even when
                 this panel renders outside the app-root TooltipProvider. */}
             <TooltipProvider>

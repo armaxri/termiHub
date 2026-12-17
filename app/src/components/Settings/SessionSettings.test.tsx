@@ -327,3 +327,41 @@ describe("SessionSettings", () => {
     });
   });
 });
+
+describe("SessionSettings — default markers (#7893)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it.each([
+    ["settings-session-history-enabled", "sessionHistoryEnabled", false],
+    ["settings-session-history-limit", "sessionHistoryLimit", 100],
+    ["settings-show-recent-sessions", "showRecentSessions", false],
+    ["settings-network-tool-history-enabled", "networkToolHistoryEnabled", false],
+  ] as const)("%s shows Default, then Reset that unsets it", (id, key, changed) => {
+    renderWith(defaultSettings);
+    expect(query(`${id}-default`)).not.toBeNull();
+    const prev = { ...defaultSettings, [key]: changed };
+    const onChange = renderWith(prev);
+    expect(query(`${id}-default`)).toBeNull();
+    act(() => query(`${id}-reset`)!.click());
+    expect(applied(onChange, prev)[key]).toBeUndefined();
+  });
+
+  it("resets the restore mode and the legacy boolean behind it", async () => {
+    const prev = { ...defaultSettings, restoreLastSessionMode: "never" as const };
+    const onChange = renderWith(prev);
+    await act(async () => {});
+    await click("settings-restore-last-session-mode-reset");
+    const next = applied(onChange, { ...prev, restoreLastSessionOnStartup: false });
+    expect(next.restoreLastSessionMode).toBeUndefined();
+    expect(next.restoreLastSessionOnStartup).toBeUndefined();
+  });
+});

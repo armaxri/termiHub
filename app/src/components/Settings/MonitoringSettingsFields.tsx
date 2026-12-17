@@ -2,12 +2,14 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { Checkbox, Toggle } from "@/components/ui";
 import {
+  DEFAULT_STATUS_BAR_METRICS,
   STATUS_BAR_METRICS,
   STATUS_BAR_METRIC_LABELS,
   resolveStatusBarMetrics,
   type StatusBarMetric,
 } from "@/components/StatusBar/statusBarMetrics";
 import { SettingsField } from "./SettingsField";
+import { switchDefault } from "./settingDefault";
 import "./MonitoringSettingsFields.css";
 
 /**
@@ -34,6 +36,9 @@ export function MonitoringSettingsFields() {
         help="Remote sessions are monitored with Host monitoring."
         hintTestId="settings-monitor-local-shells-hint"
         helpTestId="settings-monitor-local-shells-help"
+        defaultState={switchDefault(settings.monitorLocalShells, false, () =>
+          updateSettingsWith((s) => ({ ...s, monitorLocalShells: undefined }))
+        )}
       >
         <Toggle
           checked={settings.monitorLocalShells ?? false}
@@ -49,6 +54,16 @@ export function MonitoringSettingsFields() {
         hint="The host metrics shown in the status bar. The host menu always lists every metric."
         hintTestId="settings-status-bar-metrics-hint"
         layout="stack"
+        defaultState={{
+          isDefault:
+            shown.size === DEFAULT_STATUS_BAR_METRICS.length &&
+            DEFAULT_STATUS_BAR_METRICS.every((m) => shown.has(m)),
+          onReset: () => updateSettingsWith((s) => ({ ...s, statusBarMetrics: undefined })),
+          defaultText: DEFAULT_STATUS_BAR_METRICS.map((m) => STATUS_BAR_METRIC_LABELS[m]).join(
+            ", "
+          ),
+          testId: "settings-status-bar-metrics",
+        }}
       >
         <div
           className="monitoring-settings__metrics"

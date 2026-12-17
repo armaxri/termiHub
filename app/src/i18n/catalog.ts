@@ -2175,6 +2175,16 @@ const en = {
   "agent.delete.confirm": "Delete",
   "agent.delete.stopAndDelete": "Stop and delete",
   "agent.delete.stopFailed": "Couldn't stop what “{agent}” runs, so it was not deleted",
+  // ── A setting's default marker (#5632, #7893) ───────────────────────────
+  // Muted text while a setting follows its built-in default; a ghost button
+  // once it is changed. Every select, switch and number field shows one.
+  "settings.default.tag": "Default",
+  "settings.default.reset": "Reset to default",
+  "settings.default.resetLabel": "Reset {name} to the default",
+  "settings.default.resetLabelWithValue": "Reset {name} to the default ({value})",
+  // A switch's default value, named in the reset button's accessible name.
+  "settings.default.on": "on",
+  "settings.default.off": "off",
   "settings.save.failed": "Couldn't save settings",
   "settings.save.failed.named": "Couldn't save “{setting}”",
   // ── An agent that is reconnecting (#7346) ────────────────────────────────

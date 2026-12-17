@@ -273,6 +273,19 @@ pub fn get_restore_safety_notice(
     Ok(safety_copy::notice(&config_dir, &keys))
 }
 
+/// The last restore's kept safety copy, also after its notice was closed, so
+/// Settings ▸ Backup & restore can still undo that restore (#7895). Applies the
+/// safety copies' retention rule like [`get_restore_safety_notice`].
+#[tauri::command]
+pub fn get_kept_restore_safety_copy(
+    app: AppHandle,
+    manager: State<'_, Arc<CredentialManager>>,
+) -> Result<Option<RestoreSafetyNotice>, VaultError> {
+    let config_dir = config_dir(&app)?;
+    let keys = safety_keys(&config_dir, &manager);
+    Ok(safety_copy::kept(&config_dir, &keys))
+}
+
 /// The user has seen the restore notice; the safety copy is kept until the
 /// retention rule removes it.
 #[tauri::command]

@@ -3845,6 +3845,14 @@ export async function getRestoreSafetyNotice(): Promise<RestoreSafetyNotice | nu
   return await invoke<RestoreSafetyNotice | null>("get_restore_safety_notice");
 }
 
+/**
+ * The last restore's kept safety copy, also after its notice was closed, so
+ * Settings ▸ Backup & restore can still undo that restore (#7895).
+ */
+export async function getKeptRestoreSafetyCopy(): Promise<RestoreSafetyNotice | null> {
+  return await invoke<RestoreSafetyNotice | null>("get_kept_restore_safety_copy");
+}
+
 /** Close the restore notice; the safety copy is kept. */
 export async function dismissRestoreSafetyNotice(): Promise<void> {
   await invoke("dismiss_restore_safety_notice");

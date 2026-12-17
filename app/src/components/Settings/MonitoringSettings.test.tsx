@@ -59,3 +59,54 @@ describe("MonitoringSettings copy (#5930)", () => {
     expect(POWER_MONITORING_HELP).toMatch(/stay connected/);
   });
 });
+
+describe("MonitoringSettings default markers (#7893)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState(useAppStore.getInitialState());
+    useAppStore.setState({ updateSettings: vi.fn((_s: AppSettings) => Promise.resolve()) });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  function renderPage() {
+    act(() => {
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <MonitoringSettings />
+        </TooltipProvider>
+      );
+    });
+  }
+
+  it("marks every monitoring setting at its default", () => {
+    seedSettings({ powerMonitoringEnabled: true });
+    renderPage();
+    expect(q("toggle-power-monitoring-default")).not.toBeNull();
+    expect(q("toggle-monitor-local-shells-default")).not.toBeNull();
+    expect(q("settings-status-bar-metrics-default")).not.toBeNull();
+  });
+
+  it("offers Reset for changed settings", () => {
+    seedSettings({
+      powerMonitoringEnabled: false,
+      monitorLocalShells: true,
+      statusBarMetrics: ["cpu"],
+    });
+    renderPage();
+    expect(q("toggle-power-monitoring-reset")).not.toBeNull();
+    expect(q("toggle-monitor-local-shells-reset")).not.toBeNull();
+    expect(q("settings-status-bar-metrics-reset")).not.toBeNull();
+  });
+
+  it("counts the default chips stored explicitly as the default", () => {
+    seedSettings({ statusBarMetrics: ["network", "disk", "memory", "cpu"] });
+    renderPage();
+    expect(q("settings-status-bar-metrics-default")).not.toBeNull();
+  });
+});

@@ -142,6 +142,8 @@ pub struct RestoreSafetyNotice {
     pub folder: String,
     /// The safety copy's full path; it is gone once a restore was undone.
     pub path: String,
+    /// RFC 3339 time the retention rule deletes the safety copy (#7895).
+    pub expires_at: String,
 }
 
 /// Where the safety-copy keys are kept. Abstracted so tests never touch the
@@ -552,12 +554,27 @@ pub(super) fn discard(config_dir: &Path, pending: &Path) {
     }
 }
 
-fn expired(record: &SafetyCopyRecord) -> bool {
+/// When the retention rule deletes the copy; `None` for an unreadable date.
+fn expires_at(record: &SafetyCopyRecord) -> Option<chrono::DateTime<chrono::Utc>> {
     chrono::DateTime::parse_from_rfc3339(&record.created_at)
-        .map(|at| {
-            chrono::Utc::now().signed_duration_since(at) > chrono::Duration::days(RETENTION_DAYS)
-        })
-        .unwrap_or(true)
+        .ok()
+        .map(|at| at.with_timezone(&chrono::Utc) + chrono::Duration::days(RETENTION_DAYS))
+}
+
+fn expired(record: &SafetyCopyRecord) -> bool {
+    expires_at(record).is_none_or(|at| chrono::Utc::now() > at)
+}
+
+fn to_notice(config_dir: &Path, n: StoredNotice) -> RestoreSafetyNotice {
+    RestoreSafetyNotice {
+        kind: n.kind,
+        folder: safety_dir(config_dir).display().to_string(),
+        path: copy_path(config_dir, &n.record).display().to_string(),
+        expires_at: expires_at(&n.record)
+            .map(|at| at.to_rfc3339())
+            .unwrap_or_default(),
+        record: n.record,
+    }
 }
 
 /// Apply the retention rule: keep only the copy the notice offers (while it is
@@ -608,12 +625,19 @@ pub fn notice(config_dir: &Path, keys: &dyn SafetyKeys) -> Option<RestoreSafetyN
     sweep(config_dir);
     run_key_cleanup(config_dir, keys);
     let n = read_notice(config_dir).filter(|n| !n.dismissed)?;
-    Some(RestoreSafetyNotice {
-        kind: n.kind,
-        folder: safety_dir(config_dir).display().to_string(),
-        path: copy_path(config_dir, &n.record).display().to_string(),
-        record: n.record,
-    })
+    Some(to_notice(config_dir, n))
+}
+
+/// The kept safety copy of the last restore, whether or not its notice was
+/// closed, for Settings ▸ Backup & restore (#7895): the restore it undoes stays
+/// undoable there until the retention rule removes the copy. Applies the
+/// retention rule and deletes the keys of copies that are gone first, like
+/// [`notice`].
+pub fn kept(config_dir: &Path, keys: &dyn SafetyKeys) -> Option<RestoreSafetyNotice> {
+    sweep(config_dir);
+    run_key_cleanup(config_dir, keys);
+    let n = read_notice(config_dir).filter(|n| n.kind == SafetyNoticeKind::Restored)?;
+    Some(to_notice(config_dir, n))
 }
 
 /// The user has seen the notice. A restore's copy stays until the next

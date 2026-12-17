@@ -13,4 +13,8 @@ folder: string,
 /**
  * The safety copy's full path; it is gone once a restore was undone.
  */
-path: string, };
+path: string, 
+/**
+ * RFC 3339 time the retention rule deletes the safety copy (#7895).
+ */
+expiresAt: string, };
