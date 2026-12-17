@@ -1,0 +1,11 @@
+/* "3 selected · Clear" while a list holds a multi-selection (#6838): the
+   Connections tree and the file lists (#7911). */
+.connection-list__selection {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xxs) var(--spacing-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
