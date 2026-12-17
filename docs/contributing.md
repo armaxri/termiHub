@@ -2014,6 +2014,21 @@ gh workflow run release-candidate.yml --ref main
 gh run watch "$(gh run list --workflow=release-candidate.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 ```
 
+**Rehearse it on develop.** The workflow file is on `main`, so it can be dispatched on any
+branch, and a dispatch runs that branch's copy of it and of the lanes it calls. Run it on
+`develop` before the release cut, so a broken lane shows up there and not inside
+`release-cut.sh gate`:
+
+```bash
+gh workflow run release-candidate.yml --ref develop
+```
+
+Dispatch it once the newest Dev Build run on `develop` is green and nothing has merged
+since. The arm64 smoke installs the `dev-develop-latest` pre-release and refuses it unless
+that release was built from the dispatched commit. A merge to `develop` during the run
+replaces that release, and the smoke then fails and names the cause. A develop run does not
+count for the release, because the release commit on `main` is a different commit.
+
 `./scripts/release-check.sh` runs this same gate against your checkout's `HEAD`
 (`RELEASE_GATE_LOCAL=1`) and prints the dispatch command when a run is missing.
 
