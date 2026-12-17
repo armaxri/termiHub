@@ -8,9 +8,10 @@ import { tf } from "@/i18n/catalog";
  * known. Empty for first contact.
  *
  * A host that `known_hosts` records only under other key types
- * (`other_key_type`, #7768) gets the recorded type(s), then the presented one.
- * The dialog's lead already says that keys of a different type are known, so
- * the list does not repeat it (#7819).
+ * (`other_key_type`, #7768) gets only the presented type. The dialog's lead
+ * already says that keys of a different type are known (#7819), and each
+ * recorded key's fingerprint is labelled with its type, so the list repeats
+ * neither (#7860).
  *
  * termiHub's trust store keeps fingerprints only, and `known_hosts` keeps no
  * dates, so there is no "first trusted on" to report.
@@ -34,10 +35,7 @@ export function hostKeyChanges(
   // known_hosts records the host only under other key types (#7768). When
   // termiHub itself remembers the presented key, the #7755 wording fits better.
   if (prompt.other_key_type && !remembered) {
-    const presented = tf("sshHostKey.otherType.presented", { type: prompt.key_type });
-    return types.length > 0
-      ? [tf("sshHostKey.otherType.recorded", { types: types.join(", ") }), presented]
-      : [presented];
+    return [tf("sshHostKey.otherType.presented", { type: prompt.key_type })];
   }
   const lines = [
     remembered

@@ -2146,6 +2146,18 @@
   line-height: 1.5;
 }
 
+/* What the user must know before "accept for host" on a changed identity
+   (#7860): pinned in the footer, on a full row of its own above the verdicts,
+   so it is in view however far the body scrolls. Regular text, not the
+   quiet hint style. */
+.ui-trust-prompt__decision-note {
+  flex: 1 1 100%;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
 /* Reject and the accepting pair are two groups, a group gap apart (#6699), so
    a click meant for one never lands on the other. The actions fill the footer
    so the groups sit at its two ends. */

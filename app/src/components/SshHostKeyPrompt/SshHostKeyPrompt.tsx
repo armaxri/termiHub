@@ -30,10 +30,12 @@ function priorKeyLabel(source: HostKeySource | undefined): string {
 }
 
 /**
- * The command that removes the stale `known_hosts` entry, with a copy button
- * (#7819). termiHub never writes `known_hosts`, so the user runs it.
+ * What "Remember in termiHub" will not do, and the fix (#7819, #7860): the old
+ * key stays in `~/.ssh/known_hosts`, so termiHub asks again until the user runs
+ * the copyable `ssh-keygen -R`. termiHub never writes known_hosts. Pinned above
+ * the verdicts so it is in view without scrolling, even at 800x600.
  */
-function KnownHostsCommand({ command }: { command: string }) {
+function KnownHostsNote({ command }: { command: string }) {
   const noun = t("sshHostKey.knownHosts.copyNoun");
   const copy = () =>
     writeClipboard(command)
@@ -46,7 +48,7 @@ function KnownHostsCommand({ command }: { command: string }) {
       });
   return (
     <span className="ssh-hostkey-command">
-      <span>{t("sshHostKey.knownHosts.commandLead")}</span>
+      <span>{t("sshHostKey.knownHosts.consequence")}</span>
       <span className="ssh-hostkey-command__row">
         <code className="ssh-hostkey-command__code" data-testid="ssh-hostkey-known-hosts-command">
           {command}
@@ -112,8 +114,9 @@ function KnownHostsCommand({ command }: { command: string }) {
  * When the old key comes from `~/.ssh/known_hosts` (#7819), "Replace trusted
  * key" would be a false promise: termiHub checks known_hosts first and never
  * writes it, so the prompt returns on every connect. The button then reads
- * "Remember in termiHub", the hint says termiHub will ask again until that
- * entry is updated, and it shows a copyable `ssh-keygen -R` for the host.
+ * "Remember in termiHub". A note pinned above the buttons says termiHub will
+ * ask again until that entry is removed and shows a copyable `ssh-keygen -R`
+ * for the host, in view without scrolling at any size (#7860).
  *
  * On a jump-host connect the backend says where the host sits on the path
  * (`role`, #6968); a "Via" row then reads "Jump host 1 of 2", so a bastion that
@@ -253,11 +256,8 @@ export function SshHostKeyPrompt() {
         staleKnownHosts ? t("sshHostKey.knownHosts.acceptForHost") : "Replace trusted key"
       }
       changedHint={
-        staleKnownHosts && current ? (
-          <>
-            {t("sshHostKey.knownHosts.hint")}
-            <KnownHostsCommand command={knownHostsRemoveCommand(current.host, current.port)} />
-          </>
+        staleKnownHosts ? (
+          t("sshHostKey.knownHosts.hint")
         ) : (
           <>
             Verify the new fingerprint matches the one your server administrator reports.
@@ -266,6 +266,12 @@ export function SshHostKeyPrompt() {
           </>
         )
       }
+      changedDecisionNote={
+        staleKnownHosts && current ? (
+          <KnownHostsNote command={knownHostsRemoveCommand(current.host, current.port)} />
+        ) : undefined
+      }
+      decisionNoteTestId="ssh-hostkey-known-hosts-note"
       modalTestId="ssh-hostkey-prompt"
       rejectTestId="ssh-hostkey-reject"
       acceptOnceTestId="ssh-hostkey-accept-once"
