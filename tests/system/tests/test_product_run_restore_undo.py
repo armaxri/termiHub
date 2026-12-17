@@ -136,6 +136,33 @@ def notice_problems(
     return problems
 
 
+#: The one undo-restore confirm, asked by the notice and by Settings (#8049).
+UNDO_DIALOG = "undo-restore-dialog"
+UNDO_CONFIRM = "undo-restore-confirm"
+UNDO_TITLE = "Undo restore?"
+UNDO_BUTTONS = ("Cancel", "Undo and restart")
+
+
+def undo_confirm_problems(text: str, *, parts: Iterable[str]) -> list[str]:
+    """Whether the shared undo-restore confirm reads right, or ``[]``.
+
+    ``text`` is the whole dialog (title, message and buttons).
+    """
+    problems: list[str] = []
+    if UNDO_TITLE not in text:
+        problems.append(f"the confirm is not titled {UNDO_TITLE!r}: {text!r}")
+    lower = text.lower()
+    for part in parts:
+        if part.lower() not in lower:
+            problems.append(f"the confirm does not name the part {part!r}: {text!r}")
+    if "restarts termihub" not in lower:
+        problems.append(f"the confirm does not say termiHub restarts: {text!r}")
+    for label in UNDO_BUTTONS:
+        if label not in text:
+            problems.append(f"the confirm has no {label!r} button: {text!r}")
+    return problems
+
+
 def safety_copies(config_dir: Path) -> list[str]:
     """The safety-copy files in ``restore-safety/`` (names only)."""
     folder = config_dir / SAFETY_DIR
@@ -371,9 +398,9 @@ class TestProductRunRestoreUndo(
         with self.step(
             "backup.undo.confirm",
             "Undo restore asks first, then undoes and restarts",
-            expect="the notice asking 'Undo restore puts your previous connections, credentials "
-            "included, back and restarts termiHub. Save any open work first.' with Cancel and "
-            "'Undo and restart'",
+            expect="the shared 'Undo restore?' dialog (the same one Settings ▸ Backup & restore "
+            "asks): 'Undo restore puts your previous connections, credentials included, back and "
+            "restarts termiHub. Save any open work first.' with Cancel and 'Undo and restart'",
         ):
             self.require("backup.undo.notice")
             # Undo puts credentials back, so the vault must be open for the import.
@@ -381,14 +408,15 @@ class TestProductRunRestoreUndo(
                 self.unlock_credential_store(MASTER_PASSWORD)
             self.driver.click("restore-safety-undo")
             self.wait(
-                lambda: self.driver.exists("restore-safety-undo-confirm"),
+                lambda: self.driver.exists(UNDO_CONFIRM),
                 what="the undo confirmation",
             )
-            confirm = self.driver.get_text("restore-safety-message").strip()
+            confirm = self.driver.get_text(UNDO_DIALOG).strip()
             self.evidence(f"confirm: {confirm!r}")
             self.shot(label="confirm")
-            assert "connections" in confirm and "restarts termiHub" in confirm, confirm
-            self.driver.click("restore-safety-undo-confirm")
+            problems = undo_confirm_problems(confirm, parts=["connections"])
+            assert not problems, "; ".join(problems)
+            self.driver.click(UNDO_CONFIRM)
             self.adopt_app_self_restart(timeout=120.0)
 
         with self.step(
@@ -529,6 +557,26 @@ def test_a_wrong_notice_is_named():
     ) == [
         f"the notice is not titled 'Restore undone': {'Backup restored ' + RESTORED!r}",
         f"the notice does not say the restore was undone: {RESTORED!r}",
+    ]
+
+
+CONFIRM = (
+    "Undo restore? Undo restore puts your previous connections, credentials included, back "
+    "and restarts termiHub. Save any open work first. Cancel Undo and restart"
+)
+
+
+def test_the_shared_undo_confirm_passes():
+    assert undo_confirm_problems(CONFIRM, parts=["Connections"]) == []
+
+
+def test_a_wrong_undo_confirm_is_named():
+    # The pre-#8049 inline question: the notice's own buttons, no dialog title.
+    old = "Undo restore puts your previous connections back and restarts termiHub. Cancel"
+    assert undo_confirm_problems(old, parts=["settings"]) == [
+        f"the confirm is not titled 'Undo restore?': {old!r}",
+        f"the confirm does not name the part 'settings': {old!r}",
+        f"the confirm has no 'Undo and restart' button: {old!r}",
     ]
 
 
