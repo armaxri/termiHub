@@ -11,21 +11,35 @@ export interface TabStatusMarkProps {
   testId?: string;
   /** Extra classes, e.g. the sidebar row's spacing. */
   className?: string;
+  /**
+   * The mark beside words that already name the state, e.g. a tab-list row
+   * or the "N more" button whose own name says it (#7935): hidden from
+   * assistive tech and without a tooltip, so the state is not said twice.
+   */
+  decorative?: boolean;
 }
 
 /**
  * A tab's status mark: one silhouette per state, coloured per state,
  * named by its tooltip and accessible name. The tab strip and the agent
- * sidebar's session rows (#7498) draw the same mark for the same session.
+ * sidebar's session rows (#7498) draw the same mark for the same session,
+ * as do the tab list's rows and its "N more" button (#7935).
  */
-export function TabStatusMark({ status, label, testId, className }: TabStatusMarkProps) {
+export function TabStatusMark({
+  status,
+  label,
+  testId,
+  className,
+  decorative = false,
+}: TabStatusMarkProps) {
   const StatusIcon = STATUS_ICON[status];
+  const named = decorative
+    ? { "aria-hidden": true }
+    : { role: "img", "aria-label": label, title: label };
   return (
     <span
       className={`tab__state-dot tab__state-dot--${status}${className ? ` ${className}` : ""}`}
-      role="img"
-      aria-label={label}
-      title={label}
+      {...named}
       data-testid={testId}
     >
       <StatusIcon

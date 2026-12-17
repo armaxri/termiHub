@@ -438,6 +438,16 @@ for (const win of CAPTURE_WINDOWS) {
         }
         // The config's reduced motion: the connecting tab says it in words.
         await expect(page.locator(id(`tab-state-label-${connecting}`))).toBeVisible();
+        // #7935: a narrow strip hides some of them behind "N more"; the button
+        // carries the worst of their marks and names them, so none goes unseen.
+        const more = page.locator(id("tab-bar-more"));
+        if (await more.isVisible()) {
+          await expect(more).toHaveAttribute("data-state", "failed");
+          await expect(page.locator(id("tab-bar-more-state"))).toHaveClass(
+            /tab__state-dot--failed/
+          );
+          await expect(more).toHaveAttribute("aria-label", /^\d+ more tabs?, 1 failed, /);
+        }
         await restPointer(page);
         await CAPTURES.shoot(page, "background-tabs", win, theme, "body");
       });
