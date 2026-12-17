@@ -16,6 +16,7 @@ import { FLEET_NEEDS_TEMPLATE_HINT, ImportMigrationSettings } from "./ImportMigr
 import type { SavedConnection } from "@/types/connection";
 import { INVENTORY_FORMAT_HINT } from "./importFileMessages";
 import { frontendError } from "@/utils/frontendLog";
+import { inRowActionsSlot } from "@/test/settingsRowActions";
 import {
   IMPORT_AUTOMATIONS_ANCHOR,
   IMPORT_BETWEEN_INSTALLS_ANCHOR,
@@ -222,6 +223,47 @@ describe("ImportMigrationSettings", () => {
     // The file is named and the accepted format repeated (#6813).
     expect(info).toHaveBeenCalledWith(`No hosts found in empty.csv. ${INVENTORY_FORMAT_HINT}`);
     expect(document.querySelector('[data-testid="fleet-onboard-dialog"]')).toBeNull();
+  });
+
+  it("puts every section's buttons in the shared row actions slot (#8064)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    mockConnections = [];
+    await renderSettings();
+    for (const id of [
+      "import-migration-mobaxterm-btn",
+      "import-migration-putty-btn",
+      "import-migration-ssh-config-btn",
+      "import-migration-csv-btn",
+      "import-migration-csv-new-connection",
+      "import-migration-json-import-btn",
+      "import-migration-json-export-btn",
+      "import-migration-automations-import-btn",
+      "import-migration-automations-export-btn",
+      "import-migration-backup-link",
+    ]) {
+      expect(inRowActionsSlot(q(id)), id).toBe(true);
+    }
+  });
+
+  it("names each section's row after the section and keeps its text as the hint (#8064)", async () => {
+    mockedDiscover.mockResolvedValue([]);
+    await renderSettings();
+    const labels = Array.from(
+      container.querySelectorAll(".import-migration__group .settings-form__label")
+    ).map((el) => el.textContent);
+    expect(labels).toEqual([
+      "Import from MobaXterm",
+      "Import from PuTTY",
+      "Import from ~/.ssh/config",
+      "Onboard hosts from a CSV / inventory",
+      "Import / export connections",
+      "Import / export automations",
+      "Back up or move everything",
+    ]);
+    const row = q("import-migration-json")!.querySelector(".settings-form__field--actions")!;
+    expect(row.querySelector(".settings-form__hint")?.textContent).toContain(
+      "Move saved connections and folders between termiHub installs"
+    );
   });
 
   describe("onboarding pre-check (#7198)", () => {
