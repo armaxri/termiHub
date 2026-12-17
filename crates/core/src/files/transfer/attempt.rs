@@ -1841,11 +1841,17 @@ mod tests {
             .expect("read");
         assert_eq!(text, "load");
 
-        // A download into such a path writes a partial beside it.
+        // A download into such a path writes a partial beside it. The
+        // partial's own name is the lossy text of the destination's (as
+        // `partial_path` builds it), so in this text folder its address is
+        // plain text; `finish` still promotes it onto the raw destination.
         let dest = dir.path().join(std::ffi::OsStr::from_bytes(b"out\xE9.bin"));
         let dest_address = address_of(&dest);
+        assert!(is_raw_address(&dest_address));
         let local = LocalEnd::new(true, &dest_address, "raw-end").await;
-        assert!(is_raw_address(local.path()));
+        let part = crate::files::partial::partial_path(&dest, "raw-end");
+        assert_eq!(part.parent(), Some(dir.path()));
+        assert_eq!(local.path(), address_of(&part));
         let mut f = open_local_dest(local.path(), 0).await.expect("create");
         f.write_all(b"fresh").await.expect("write");
         f.sync_all().await.expect("sync");
@@ -1864,6 +1870,19 @@ mod tests {
             .await
             .expect("finish");
         assert_eq!(std::fs::read(&dest).expect("dest"), b"fresh");
+        assert!(!part.exists(), "the partial was moved onto the destination");
+
+        // In a folder whose name is not valid UTF-8 the partial's address is
+        // raw too: it is built on the folder's bytes.
+        let folder = dir.path().join(std::ffi::OsStr::from_bytes(b"dir\xFF"));
+        std::fs::create_dir(&folder).expect("mkdir");
+        let nested = address_of(&folder.join("a.bin"));
+        let local = LocalEnd::new(true, &nested, "raw-dir").await;
+        assert!(is_raw_address(local.path()));
+        assert_eq!(
+            local_fs_path(local.path()).expect("decodes").parent(),
+            Some(folder.as_path())
+        );
     }
 
     #[tokio::test]
