@@ -1616,6 +1616,8 @@ const en = {
   "service.editor.new": "New service · {technical}",
   "service.editor.changeType": "Change what it is for",
   "service.editor.afterRestart": "Changes apply when it restarts.",
+  // Beside Save of a running service whose editor holds no change (#7873).
+  "service.editor.noChanges": "No changes yet.",
   "service.editor.portTaken": 'Port {port} is used by "{name}".',
   "service.editor.save": "Save",
   // While it runs, Save keeps it running as it is (#6117).

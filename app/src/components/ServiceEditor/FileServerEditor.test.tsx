@@ -635,7 +635,7 @@ describe("a saved one", () => {
     expect(subtitle()).not.toContain("Running");
     act(() => useEditorViews.getState().show("srv-1", "settings"));
     type("port", "8090");
-    expect(note()).toBe("Starts only when you start it.");
+    expect(note()).toBe("Changes apply when it restarts.");
     expect(field("save")?.textContent).toBe("Save, apply later");
     // Closing without saving keeps it as it runs.
     await act(async () => byTestId("server-dialog-cancel")!.click());
@@ -656,7 +656,7 @@ describe("a saved one", () => {
     expect(hint()).not.toContain("Saving stops it");
     await act(async () => byTestId("pick-agent")!.click());
     expect(hint()).toContain("It is running. Saving stops it");
-    expect(note()).toBe("Starts only when you start it.");
+    expect(note()).toBe("Changes apply when it restarts.");
     await press("save");
     expect(saved().host).toEqual({ kind: "agent", agentId: "a1" });
   });
@@ -710,6 +710,105 @@ it.each(["http", "ftp"] as const)(
     expect(JSON.stringify(saved())).toContain("new-secret");
   }
 );
+
+describe("Save and restart while it runs (#7873)", () => {
+  /** A running server, `open` people connected to it, saved changes waiting or not. */
+  const running = (open: number, restartPending = false) =>
+    useAppStore.setState({
+      embeddedServers: [DOCS],
+      embeddedServerStates: {
+        "srv-1": {
+          serverId: "srv-1",
+          status: "running",
+          stats: {
+            bytesSent: 0,
+            bytesReceived: 0,
+            activeConnections: open,
+            totalConnections: open,
+          },
+          restartPending,
+        },
+      },
+    });
+  const dialog = () => byTestId("confirm-service-lifecycle-dialog");
+  const disabled = (name: string) => field(name)?.getAttribute("aria-disabled");
+
+  it("asks first when someone is connected, as the row's Restart does", async () => {
+    running(2);
+    await render({ serverId: "srv-1" });
+    type("port", "8090");
+    await press("save-start");
+    expect(dialog()?.textContent).toContain('Restart "Docs"?');
+    expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
+    expect(actions.restartEmbeddedServer).not.toHaveBeenCalled();
+    await act(async () => byTestId("confirm-service-lifecycle-confirm")!.click());
+    await flushAsync();
+    expect(saved().port).toBe(8090);
+    expect(actions.restartEmbeddedServer).toHaveBeenCalledWith("srv-1");
+    expect(actions.closeTab).toHaveBeenCalled();
+  });
+
+  it("keeps the editor and the service as they are when the ask is cancelled", async () => {
+    running(1);
+    await render({ serverId: "srv-1" });
+    type("port", "8090");
+    await press("save-start");
+    await act(async () => byTestId("confirm-service-lifecycle-cancel")!.click());
+    await flushAsync();
+    expect(dialog()).toBeNull();
+    expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
+    expect(actions.restartEmbeddedServer).not.toHaveBeenCalled();
+    expect(actions.closeTab).not.toHaveBeenCalled();
+  });
+
+  it("restarts at once when nobody is connected", async () => {
+    running(0);
+    await render({ serverId: "srv-1" });
+    type("port", "8090");
+    await press("save-start");
+    expect(dialog()).toBeNull();
+    expect(actions.restartEmbeddedServer).toHaveBeenCalledWith("srv-1");
+  });
+
+  it("does nothing to it while nothing changed, and says so", async () => {
+    running(2);
+    await render({ serverId: "srv-1" });
+    expect(note()).toBe("No changes yet.");
+    expect(disabled("save")).toBe("true");
+    expect(disabled("save-start")).toBe("true");
+    await press("save-start");
+    await press("save");
+    expect(dialog()).toBeNull();
+    expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
+    expect(actions.restartEmbeddedServer).not.toHaveBeenCalled();
+    expect(actions.closeTab).not.toHaveBeenCalled();
+  });
+
+  it("with saved changes waiting, only restarts, after the same ask", async () => {
+    running(1, true);
+    await render({ serverId: "srv-1" });
+    expect(note()).toBe("Changes apply when it restarts.");
+    expect(disabled("save")).toBe("true");
+    expect(field("save-start")?.textContent).toBe("Restart");
+    await press("save-start");
+    expect(dialog()?.textContent).toContain('Restart "Docs"?');
+    await act(async () => byTestId("confirm-service-lifecycle-confirm")!.click());
+    await flushAsync();
+    expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
+    expect(actions.restartEmbeddedServer).toHaveBeenCalledWith("srv-1");
+  });
+
+  it("says that changes apply when it restarts, and the start mode once stopped", async () => {
+    running(0);
+    await render({ serverId: "srv-1" });
+    type("name", "Docs 2");
+    expect(note()).toBe("Changes apply when it restarts.");
+    expect(disabled("save")).toBe("false");
+    act(() => seed([DOCS], "stopped"));
+    await flushAsync();
+    expect(note()).toBe("Starts only when you start it.");
+  });
+});
 
 describe("unsaved changes (F-11)", () => {
   const dirty = () => useAppStore.getState().editorDirtyTabs[TAB];
