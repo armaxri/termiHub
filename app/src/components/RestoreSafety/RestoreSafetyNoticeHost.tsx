@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  deleteRestoreSafetyCopy,
   dismissRestoreSafetyNotice,
   getRestoreSafetyNotice,
   isVaultError,
-  localOpenFolder,
   restartAfterBackupRestore,
   undoBackupRestore,
 } from "@/services/api";
@@ -60,21 +58,6 @@ export function RestoreSafetyNoticeHost() {
       }),
     [run, reload]
   );
-  const handleShowFile = useCallback(
-    () =>
-      run(async () => {
-        if (notice) await localOpenFolder(notice.folder);
-      }),
-    [run, notice]
-  );
-  const handleDelete = useCallback(
-    () =>
-      run(async () => {
-        await deleteRestoreSafetyCopy();
-        setNotice(null);
-      }),
-    [run]
-  );
   const handleClose = useCallback(
     () =>
       run(async () => {
@@ -86,13 +69,6 @@ export function RestoreSafetyNoticeHost() {
 
   if (!notice || busy) return null;
   return (
-    <RestoreSafetyNotice
-      notice={notice}
-      error={error}
-      onUndo={handleUndo}
-      onShowFile={handleShowFile}
-      onDelete={handleDelete}
-      onClose={handleClose}
-    />
+    <RestoreSafetyNotice notice={notice} error={error} onUndo={handleUndo} onClose={handleClose} />
   );
 }

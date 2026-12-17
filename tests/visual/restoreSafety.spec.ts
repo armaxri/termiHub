@@ -35,9 +35,9 @@ const NOTICE = id("restore-safety-notice");
 
 const STATES = {
   restored:
-    "After the restart: the restore is done; can I go back, what does Keep safety copy keep, and where is the safety copy?",
+    "After the restart: the restore is done; can I go back, and until when? One sentence, Keep or Undo restore.",
   "delete-confirm":
-    "Delete safety copy was chosen: does it say that Undo restore is no longer possible?",
+    "Delete safety copy was chosen on Backup & restore: does it say that Undo restore is no longer possible?",
   "undo-confirm": "Undo restore was chosen: what exactly happens now?",
   undone: "After undoing: is my previous setup back?",
   "preview-replace": "Before restoring with Replace: is my current setup safe?",
@@ -135,18 +135,24 @@ for (const viewport of WINDOWS) {
         expect.soft(box.y + box.height, state).toBeLessThanOrEqual(viewport.height);
       }
 
-      test("restored, then delete the safety copy", async ({ page }) => {
+      test("kept safety copy on Backup & restore, then delete it", async ({ page }) => {
+        // Show and Delete safety copy live on Backup & restore, not on the notice (#8043).
         await boot(page, theme, {
-          answers: { get_restore_safety_notice: restoreNotice("restored") },
+          answers: { get_kept_restore_safety_copy: restoreNotice("restored") },
         });
-        await page.locator(NOTICE).waitFor();
-        await page.locator(id("restore-safety-delete")).click();
-        const dialog = page.locator(id("restore-safety-delete-dialog"));
+        await page.evaluate(() => {
+          void window.__visual.store.getState().openSettingsTab({ category: "backup" as never });
+        });
+        const row = page.locator(id("backup-kept-safety-copy"));
+        await row.waitFor();
+        await expect(page.locator(id("backup-kept-safety-copy-show"))).toBeVisible();
+        await page.locator(id("backup-kept-safety-copy-delete")).click();
+        const dialog = page.locator(id("backup-kept-delete-dialog"));
         await expect(dialog).toContainText("You can no longer undo this restore");
-        await shot(page, "delete-confirm", id("restore-safety-delete-dialog"));
-        await page.locator(id("restore-safety-delete-cancel")).click();
+        await shot(page, "delete-confirm", id("backup-kept-delete-dialog"));
+        await page.locator(id("backup-kept-delete-cancel")).click();
         await expect(dialog).toHaveCount(0);
-        await expect(page.locator(NOTICE)).toBeVisible();
+        await expect(row).toBeVisible();
       });
 
       test("restored, then undo", async ({ page }) => {
@@ -154,7 +160,11 @@ for (const viewport of WINDOWS) {
           answers: { get_restore_safety_notice: restoreNotice("restored") },
         });
         await page.locator(NOTICE).waitFor();
-        await expect(page.locator(id("restore-safety-keep-hint"))).toContainText("30 days");
+        await expect(page.locator(id("restore-safety-message"))).toHaveText(
+          "Restored connections, settings and host keys from " +
+            "termihub-backup-old-laptop-2026-11-30.json. You can undo this until Jan 6, 2027."
+        );
+        await expect(page.locator(`${NOTICE} button`)).toHaveText(["Keep", "Undo restore"]);
         await shot(page, "restored", NOTICE);
         await page.locator(id("restore-safety-undo")).click();
         await expect(page.locator(id("restore-safety-message"))).toContainText("restarts termiHub");
