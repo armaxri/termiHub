@@ -36,12 +36,9 @@ export function openAgentDefinition(
     }).then((resolved) => {
       if (resolved.status === "canceled") {
         // No tab opens: name the connection and offer to open it again (#5881).
-        toastConnectCanceled(
-          def.name,
-          "prompt",
-          { retry: () => openAgentDefinition(agentId, def) },
-          `agent:${agentId}:${def.id}`
-        );
+        toastConnectCanceled(def.name, "prompt", {
+          retry: () => openAgentDefinition(agentId, def),
+        });
         return;
       }
       const tabId = addTab(

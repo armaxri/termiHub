@@ -155,16 +155,11 @@ function toastConnectCanceled(
   options: ConnectSavedConnectionOptions,
   after: "unlock" | "prompt"
 ): void {
-  showConnectCanceledToast(
-    connection.name,
-    after,
-    {
-      retry: () => void connectSavedConnection(connection, options),
-      typePasswordInstead: () =>
-        void connectSavedConnection(connection, { ...options, skipStoredCredential: true }),
-    },
-    connection.id
-  );
+  showConnectCanceledToast(connection.name, after, {
+    retry: () => void connectSavedConnection(connection, options),
+    typePasswordInstead: () =>
+      void connectSavedConnection(connection, { ...options, skipStoredCredential: true }),
+  });
 }
 
 /**
