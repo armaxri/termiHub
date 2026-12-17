@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { collectLiveTabs, getActiveTab, getComposedLayout, useAppStore } from "@/store/appStore";
-import { openSessionIn, openTabPlacesIn, type OpenTabPlace } from "@/store/openTabPlaces";
+import { openTabPlacesIn, type OpenTabPlace } from "@/store/openTabPlaces";
 import { showTerminal } from "@/utils/showTerminal";
 import { formatComboForDisplay } from "@/services/keybindings";
 import { STATUS_LABELS } from "@/components/Terminal/tabStatusIcons";
@@ -24,12 +24,6 @@ import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { useExperimentalFeatures, useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
-import {
-  missingCalleeNotice,
-  missingCalleeNoticeShort,
-  runBlockedReason,
-  runBlockedShort,
-} from "@/utils/runBlocked";
 import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
@@ -40,7 +34,6 @@ import {
   openTabOfConnection,
 } from "@/utils/connectionFileActions";
 import { ConnectionIcon } from "@/utils/connectionIcons";
-import { readConfigString } from "@/utils/connectionConfigFields";
 import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
 import { Modal, Input, EmptyState, Button } from "@/components/ui";
 import type { Automation } from "@/types/generated/Automation";
@@ -56,9 +49,15 @@ import {
   toggleAgentDefinitionFavorite,
   toggleConnectionFavorite,
 } from "@/utils/connectionFavorites";
-import { paletteSettings } from "./paletteSettings";
 import { serviceEntries } from "./paletteServiceEntries";
 import { commandEntries, recordLabelOf } from "./paletteCommandEntries";
+import {
+  automationEntries,
+  broadcastEntries,
+  connectionEntries,
+  settingEntries,
+  workspaceEntries,
+} from "./paletteRootEntries";
 import {
   broadcastPickEntries,
   browseFilesEntries,
@@ -93,15 +92,6 @@ function tabPlaceText({ where, current }: OpenTabPlace): string {
 function openTabHint({ where, current }: OpenTabPlace): string {
   if (current) return "Open in the current tab";
   return where ? `Go to open tab · ${where}` : "Go to open tab";
-}
-
-/**
- * What else an automation is found by: the verb, and what it was called before
- * macros and workflows became automations (#5818, maintainer decision), so an old
- * habit still works. Never shown.
- */
-function automationAliases({ name, tags }: Pick<Automation, "name" | "tags">): string[] {
-  return [`Run automation: ${name}`, `Run macro: ${name}`, `Run workflow: ${name}`, ...tags];
 }
 
 /**
@@ -217,69 +207,19 @@ export function CommandPalette(): React.ReactElement {
       openBulkEdit,
     });
     const services = serviceEntries(serviceModels);
-    const connectionEntries: PaletteEntry[] = connections.map((conn) => ({
-      kind: "connection",
-      key: `connection:${conn.id}`,
-      label: conn.name,
-      host: readConfigString(conn.config, "host") ?? "",
-      connection: conn,
-      openTab: openSessionIn(tabPlaces, layout.activeTabGroupId, conn.id),
-    }));
-    const resolveAutomation = (id: string) => automations.find((x) => x.id === id);
-    const automationEntries: PaletteEntry[] = automations.map((a) => {
-      const notice = missingCalleeNotice(a, resolveAutomation);
-      return {
-        kind: "automation",
-        key: `automation:${a.id}`,
-        label: a.name,
-        aliases: automationAliases(a),
-        automationId: a.id,
-        automation: a,
-        triggersOff: a.triggers.length > 0 && a.triggersEnabled === false,
-        blocked: runBlockedReason(a, resolveAutomation, localSwitches),
-        blockedShort: runBlockedShort(a, resolveAutomation, localSwitches),
-        notice: notice ? missingCalleeNoticeShort(notice) : null,
-      };
-    });
-    // Only offered while broadcasting (#3430); disabled when the group has no
-    // connected terminal or there is no automation to pick.
-    const broadcastEntries: PaletteEntry[] = [];
-    if (broadcast.active) {
-      const connectedCount = getBroadcastTargetTabIds().length;
-      const noun = connectedCount === 1 ? "terminal" : "terminals";
-      broadcastEntries.push({
-        kind: "broadcast",
-        key: "broadcast",
-        label: `Run automation on broadcast group (${connectedCount} ${noun})…`,
-        aliases: ["Run macro on broadcast group", "Run workflow on broadcast group"],
-        available: connectedCount > 0 && automations.length > 0,
-        unavailableReason:
-          connectedCount === 0
-            ? "No connected terminals in the broadcast group"
-            : "No automations to run",
-      });
-    }
-    const workspaceEntries: PaletteEntry[] = workspaces.map((ws) => ({
-      kind: "workspace",
-      key: `workspace:${ws.id}`,
-      label: ws.name,
-      searchText: `Launch workspace: ${ws.name}`,
-      workspaceId: ws.id,
-    }));
-    // Every setting, found by a search (#6675).
-    const settingEntries: PaletteEntry[] = paletteSettings(experimental).map((setting) => ({
-      kind: "setting",
-      ...setting,
-    }));
     return [
       ...commands,
       ...services,
-      ...broadcastEntries,
-      ...automationEntries,
-      ...workspaceEntries,
+      ...broadcastEntries(
+        broadcast.active,
+        () => getBroadcastTargetTabIds().length,
+        automations.length
+      ),
+      ...automationEntries(automations, localSwitches),
+      ...workspaceEntries(workspaces),
       ...tabs,
-      ...connectionEntries,
-      ...settingEntries,
+      ...connectionEntries(connections, tabPlaces, layout.activeTabGroupId),
+      ...settingEntries(experimental),
     ];
     // buildCommands() reads live panel/terminal state via the store to compute
     // each context command's availability; rootPanel and activePanelId are listed
