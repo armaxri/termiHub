@@ -58,6 +58,9 @@ class TestProductRunCredentialFeedback(
     phase = "Credential feedback"
     request_timeout = 90.0
 
+    def _toast_text(self) -> str:
+        return self.driver.get_text(TOAST_REGION) if self.driver.exists(TOAST_REGION) else ""
+
     def _classes(self, test_id: str) -> list[str]:
         return (self.driver.get_attribute(test_id, "class") or "").split()
 
@@ -238,3 +241,9 @@ class TestProductRunCredentialFeedback(
             finally:
                 self.driver.click("modal-close")
             self.wait(lambda: not self.driver.exists("unlock-dialog-input"), what="cancelled")
+            # One canceled toast, for this connect: the earlier step's cancel
+            # toast is replaced, not stacked beside it (#8058).
+            self.wait(lambda: name in self._toast_text(), what="this connect's canceled toast")
+            toasts = self._toast_text()
+            self.evidence(f"toasts after the cancel {toasts!r}")
+            assert toasts.count("canceled.") == 1, f"cancel toasts stack: {toasts!r}"
