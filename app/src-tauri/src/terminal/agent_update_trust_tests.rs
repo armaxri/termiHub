@@ -9,6 +9,7 @@ fn deployed(success: bool) -> AgentDeployResult {
         success,
         installed_version: None,
         installed_path: None,
+        legacy_service_command: None,
     }
 }
 
