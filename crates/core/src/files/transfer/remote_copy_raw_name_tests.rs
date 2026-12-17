@@ -4,6 +4,7 @@
 //! such a name (a container, an agent-hosted SSH session on an agent that
 //! does not say it decodes raw addresses) refuses it before anything opens.
 
+#[cfg(unix)]
 use crate::backends::docker::{DockerTransferTarget, HostExec};
 use crate::backends::ssh::locking_sftp_test_server::{browser, key, Disk, SharedDisk};
 use crate::files::raw_path::{encode_bytes, raw_address};
@@ -82,6 +83,9 @@ fn agent_end(fs: Option<FilesystemId>) -> Arc<MemRanged> {
     })
 }
 
+/// A container end. Its test seam runs commands with the host's POSIX `sh`,
+/// so it exists only on unix.
+#[cfg(unix)]
 fn docker_end() -> RemoteCopyEndpoint {
     RemoteCopyEndpoint::Docker(DockerTransferTarget::with_exec(
         "c7946",
@@ -146,7 +150,6 @@ async fn an_end_that_cannot_hold_the_name_refuses_it() {
         backend: Box::new(ssh),
     };
     let refusing = [
-        ("a container", docker_end()),
         (
             "an agent-hosted SSH session",
             RemoteCopyEndpoint::Ranged(agent_end(Some(old_agent_ssh))),
@@ -156,6 +159,9 @@ async fn an_end_that_cannot_hold_the_name_refuses_it() {
             RemoteCopyEndpoint::Ranged(agent_end(None)),
         ),
     ];
+    // The container end's test seam exists only on unix.
+    #[cfg(unix)]
+    let refusing = refusing.into_iter().chain([("a container", docker_end())]);
     for (what, end) in refusing {
         let err = ensure_raw_name_kept(&end, &raw_of(DST)).expect_err(what);
         assert_eq!(
