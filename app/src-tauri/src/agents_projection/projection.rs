@@ -179,6 +179,7 @@ fn saved_agent_seed(agent: SavedRemoteAgent) -> SavedAgentSeed {
         description: agent.description,
         favorite_connections: agent.favorite_connections,
         favorite_connection_details: agent.favorite_connection_details,
+        unverified_install: agent.unverified_install,
         config: serde_json::to_value(agent.config).unwrap_or(Value::Null),
         agent_settings: serde_json::to_value(agent.agent_settings).unwrap_or(Value::Null),
     }

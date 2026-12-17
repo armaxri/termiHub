@@ -215,6 +215,12 @@ export interface RemoteAgentDefinition {
    * what the Favorites group shows while the agent is offline. Absent = none.
    */
   favoriteConnectionDetails?: Record<string, FavoriteConnectionDetails>;
+  /**
+   * The installed agent came from a binary no termiHub key verified (#7776),
+   * such as a local file without a valid signature. Set and cleared by the
+   * backend; the row shows an "Unverified agent" badge. Absent = verified.
+   */
+  unverifiedInstall?: boolean;
   isExpanded: boolean;
   connectionState: "disconnected" | "connecting" | "connected" | "reconnecting";
   capabilities?: AgentCapabilities;

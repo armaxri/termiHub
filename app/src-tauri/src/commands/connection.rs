@@ -497,6 +497,30 @@ pub(crate) fn record_setup_agent_path<R: Runtime>(
     });
 }
 
+/// Mark the agent as running an unverified agent binary, or clear the mark,
+/// after an install (#7776), through the same `commit` + agents fold as
+/// [`record_installed_agent_path`], so every window's agent row shows it.
+/// Best-effort: a failure is logged only.
+pub(crate) fn record_agent_install_trust<R: Runtime>(
+    app: &AppHandle<R>,
+    agent_id: &str,
+    unverified: bool,
+) {
+    let Some(manager) = app.try_state::<ConnectionManager>() else {
+        return;
+    };
+    let result = commit(app, &[Fold::Agents], || {
+        manager.record_agent_unverified_install(agent_id, unverified)
+    });
+    match result {
+        Ok(changed) => debug!(
+            agent_id,
+            unverified, changed, "Recorded the agent's verification"
+        ),
+        Err(e) => tracing::warn!(agent_id, "Could not store the agent's verification: {e:#}"),
+    }
+}
+
 /// Run `record` against the managed [`ConnectionManager`] under the agents
 /// fold and log the outcome. Best-effort: a failure is logged only.
 fn record_agent_path<R: Runtime>(

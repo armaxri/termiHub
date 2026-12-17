@@ -259,6 +259,23 @@
   display: flex;
 }
 
+/* A local file whose .sig sidecar verifies (#7776). */
+.agent-setup-dialog__verified {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-success) 12%, transparent);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.agent-setup-dialog__verified-icon {
+  flex-shrink: 0;
+  color: var(--color-success);
+}
+
 /* Download URL display: one line, cut in its middle (#6721). */
 .agent-setup-dialog__url {
   display: flex;

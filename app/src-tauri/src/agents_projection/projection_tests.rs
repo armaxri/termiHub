@@ -663,6 +663,7 @@ fn server_side_fold_is_a_noop_without_managed_state() {
 /// A persisted-list seed carrying only the backend-owned fields.
 fn seed(id: &str, name: &str, host: &str) -> SavedAgentSeed {
     SavedAgentSeed {
+        unverified_install: false,
         favorite_connections: Vec::new(),
         favorite_connection_details: Default::default(),
         description: None,
