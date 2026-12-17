@@ -13,4 +13,4 @@
 - **New terminal** opens the shell chosen in **Settings → General → Default
   shell**; it opened the platform default shell instead.
 
-<!-- system-test-gap: #7919 needs a real-app New terminal run with a custom shell path; covered by vitest, Rust path-check tests and the settings visual gallery -->
+<!-- system-test: tests/system/tests/test_default_shell_other_path.py -->

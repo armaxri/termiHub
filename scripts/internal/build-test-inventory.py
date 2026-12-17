@@ -125,7 +125,15 @@ PER_PR_LANE = "automated"
 FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     # release_smoke_appimage (#7348): a local shell started from the shipped
     # AppImage gets the host's environment, not the image's (#7305).
-    "local shell": ("local_shell", "shell_commands", "enter_submits", "release_smoke_appimage"),
+    # default_shell (#7919): Settings ▸ Default shell ▸ Other shell… opens
+    # that program in New terminal.
+    "local shell": (
+        "local_shell",
+        "shell_commands",
+        "enter_submits",
+        "release_smoke_appimage",
+        "default_shell",
+    ),
     "ssh": ("ssh", "hostkey", "host_key", "known_hosts"),
     "serial": ("serial",),
     "telnet": ("telnet",),

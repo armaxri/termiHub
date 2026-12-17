@@ -1,0 +1,7 @@
+{
+  "reason": "^the Other shell… wrapper is a POSIX sh script$",
+  "nodeid": "test_default_shell_other_path\\.py",
+  "lanes": ["bulk-windows"],
+  "why": "Settings ▸ Default shell ▸ Other shell… (#7919) is graded with a #!/bin/sh wrapper on the Linux and macOS lanes; its Windows half (the path check and the store) is covered by vitest and Rust tests",
+  "max_skips": { "bulk-windows": 2 }
+}
