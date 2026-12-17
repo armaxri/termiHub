@@ -4,6 +4,13 @@ import { createRoot, Root } from "react-dom/client";
 import { RecentSessionItem } from "./RecentSessionItem";
 import { withTooltip } from "@/test/tooltip";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
+import {
+  chooseMenuItem,
+  entriesByMoreButton,
+  entriesByRightClick,
+  openMenuEntries,
+  openMoreMenu,
+} from "@/test/rowMenuContract";
 
 const KEY = "ssh:admin@prod:22";
 
@@ -83,7 +90,8 @@ describe("RecentSessionItem", () => {
 
   it("marks a pinned entry and puts its saved state in the tooltip", () => {
     render(entry({ pinned: true, promoted: true }));
-    expect(query(`recent-session-pin-${KEY}`)?.getAttribute("aria-label")).toBe("Unpin");
+    openMoreMenu(query(`recent-session-${KEY}`)!);
+    expect(openMenuEntries()).toContain("Unpin");
     expect(query(`recent-session-meta-${KEY}`)?.textContent).toBe("Pinned");
     expect(query(`recent-session-${KEY}`)?.textContent).not.toContain("Saved");
     expect(tooltip()).toContain("Saved as a connection");
@@ -91,7 +99,8 @@ describe("RecentSessionItem", () => {
 
   it("labels the pin action Pin to top for an unpinned entry", () => {
     render(entry({ pinned: false }));
-    expect(query(`recent-session-pin-${KEY}`)?.getAttribute("aria-label")).toBe("Pin to top");
+    openMoreMenu(query(`recent-session-${KEY}`)!);
+    expect(openMenuEntries()).toContain("Pin to top");
   });
 
   it("connects (with the entry) via the inline action and on row double-click", () => {
@@ -106,11 +115,30 @@ describe("RecentSessionItem", () => {
     expect(h.onConnect).toHaveBeenCalledWith(expect.objectContaining({ dedupKey: KEY }));
   });
 
-  it("wires the pin and remove inline actions to their handlers", () => {
+  it("wires the menu's pin and remove to their handlers", () => {
     const h = render(entry());
-    act(() => query(`recent-session-pin-${KEY}`)?.click());
+    openMoreMenu(query(`recent-session-${KEY}`)!);
+    chooseMenuItem(`recent-session-menu-pin-${KEY}`);
     expect(h.onTogglePin).toHaveBeenCalledWith(expect.objectContaining({ dedupKey: KEY }));
-    act(() => query(`recent-session-remove-${KEY}`)?.click());
+    openMoreMenu(query(`recent-session-${KEY}`)!);
+    chooseMenuItem(`recent-session-menu-remove-${KEY}`);
     expect(h.onRemove).toHaveBeenCalledWith(expect.objectContaining({ dedupKey: KEY }));
+  });
+
+  it("opens one menu by right-click and …, Remove from history last (#7908)", () => {
+    render(entry());
+    const row = query(`recent-session-${KEY}`)!;
+    const entries = entriesByRightClick(row);
+    expect(entriesByMoreButton(row)).toEqual(entries);
+    expect(entries.map((e) => e.replace(/(Enter|Delete)$/, ""))).toEqual([
+      "Connect",
+      "Connect in new panel",
+      "---",
+      "Pin to top",
+      "Save as connection…",
+      "Copy connection string",
+      "---",
+      "Remove from history",
+    ]);
   });
 });

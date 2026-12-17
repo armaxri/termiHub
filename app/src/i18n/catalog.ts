@@ -2403,6 +2403,7 @@ const en = {
   "rowMenu.duplicate": "Duplicate",
   "rowMenu.delete": "Delete…",
   "rowMenu.deleteFolder": "Delete folder…",
+  "rowMenu.removeFromHistory": "Remove from history",
   "rowMenu.showInHistory": "Show in History",
   "rowMenu.more": "More actions for {name}",
   "rowMenu.moreTooltip": "More actions",

@@ -96,18 +96,28 @@ export function ShowInHistoryMenuItem({ onSelect, testId, disabled }: RowMenuIte
   );
 }
 
+/** What a {@link DeleteMenuItem} deletes, which picks its words. */
+export type DeleteMenuItemKind = "item" | "folder" | "historyEntry";
+
+const DELETE_LABELS = {
+  item: "rowMenu.delete",
+  folder: "rowMenu.deleteFolder",
+  historyEntry: "rowMenu.removeFromHistory",
+} as const;
+
 /**
  * "Delete…": always the menu's last item, after a separator, in the danger
- * style. It starts the shared delete flow (confirm, then Undo).
+ * style. It starts the shared delete flow (confirm, then Undo). A history
+ * entry is removed, not deleted, and asks nothing: "Remove from history".
  */
 export function DeleteMenuItem({
   onSelect,
   testId,
   disabled,
-  folder = false,
+  kind = "item",
 }: RowMenuItemProps & {
-  /** The row is a folder: "Delete folder…". */
-  folder?: boolean;
+  /** A folder says "Delete folder…", a history entry "Remove from history". */
+  kind?: DeleteMenuItemKind;
 }) {
   return (
     <>
@@ -120,7 +130,7 @@ export function DeleteMenuItem({
         shortcut={localKeyShortcut("listRow", "delete")}
         data-testid={testId}
       >
-        {t(folder ? "rowMenu.deleteFolder" : "rowMenu.delete")}
+        {t(DELETE_LABELS[kind])}
       </MenuItem>
     </>
   );
