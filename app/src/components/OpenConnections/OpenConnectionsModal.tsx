@@ -164,13 +164,15 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   const lifecycle = useServiceLifecycleConfirm();
   const stopService = (model: ServiceModel | undefined, run: () => Promise<void>) =>
     model ? lifecycle.request("stop", model, run) : run();
-  const remedies = (id: string, sshConnectionId?: string) => {
+  // Retry is one of them: after the fix, when one clears the error (#7874).
+  const remedies = (id: string, start: () => Promise<void>, sshConnectionId?: string) => {
     const model = serviceModels.get(id);
     return model ? (
       <ServiceRemedies
         model={model}
         sshConnectionId={sshConnectionId}
         onLeave={() => onOpenChange(false)}
+        onRetry={retries(model) ? start : undefined}
       />
     ) : undefined;
   };
@@ -1363,14 +1365,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   killIcon={<Square size={ICON_SIZE.xs} />}
                   data-testid={`open-connections-tunnel-${t.id}`}
                   killTestId={`open-connections-tunnel-stop-${t.id}`}
-                  actions={
-                    <>
-                      {retries(model) && (
-                        <RetryButton name={t.name} onRetry={() => startTunnel(t.id)} />
-                      )}
-                      {remedies(t.id, t.sshConnectionId)}
-                    </>
-                  }
+                  actions={remedies(t.id, () => startTunnel(t.id), t.sshConnectionId)}
                 />
               );
             })}
@@ -1412,14 +1407,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   killAriaLabel={`${stopLabel(model)} ${s.name}`}
                   killVariant="secondary"
                   killIcon={<Square size={ICON_SIZE.xs} />}
-                  actions={
-                    <>
-                      {retries(model) && (
-                        <RetryButton name={s.name} onRetry={() => startEmbeddedServer(s.id)} />
-                      )}
-                      {remedies(s.id)}
-                    </>
-                  }
+                  actions={remedies(s.id, () => startEmbeddedServer(s.id))}
                   data-testid={`open-connections-embedded-server-${s.id}`}
                   killTestId={`open-connections-embedded-server-stop-${s.id}`}
                 />
@@ -2148,19 +2136,4 @@ function stops(model: ServiceModel | undefined): boolean {
 /** Whether a service row offers Retry instead, as its row in Services does. */
 function retries(model: ServiceModel | undefined): boolean {
   return model?.actions.some((a) => a.id === "retry") ?? false;
-}
-
-/** Start a service that ended in an error again. */
-function RetryButton({ name, onRetry }: { name: string; onRetry: () => Promise<void> }) {
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      onClick={onRetry}
-      aria-label={`Retry ${name}`}
-      data-testid="oc-row-retry"
-    >
-      Retry
-    </Button>
-  );
 }

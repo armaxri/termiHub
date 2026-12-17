@@ -227,7 +227,7 @@ describe("OpenConnectionsModal — errored tunnels (#1240)", () => {
     expect(retry.className).not.toContain("ui-btn--secondary");
     // The fix first, then Retry.
     expect(fix.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(row.querySelectorAll(".oc-row__actions .ui-btn--secondary")).toHaveLength(1);
+    expect(row.querySelectorAll(".ui-btn--secondary")).toHaveLength(1);
   });
 
   it("keeps Retry the button when nothing else clears the error (#7874)", async () => {
