@@ -208,9 +208,10 @@ unftp-sbe-fs = { version = "0.4.2", optional = true }
 # curve25519-dalek >= 5.1 (RUSTSEC-2026-0620 fixed; 2.x is stuck on 4.1.3).
 ed25519-dalek = { version = "3", optional = true }
 # Base64 codec used by the `plugin` feature for the 32-byte public key and
-# 64-byte signature in `signature.json` (#2036), and by the `docker` feature to
-# move file content across the `docker exec` boundary.
-base64 = { version = "0.22", optional = true }
+# 64-byte signature in `signature.json` (#2036), by the `docker` feature to
+# move file content across the `docker exec` boundary, and by every build for
+# the raw bytes of a local path that is not valid UTF-8 (#7824).
+base64 = "0.22"
 # Constant-time equality for the embedded HTTP server's Basic-auth credential
 # check, so credential verification cannot leak via timing. Already
 # in the workspace tree (a transitive dependency of `argon2`), so this adds no
@@ -402,7 +403,6 @@ file-log = ["dep:tracing-subscriber", "dep:tracing"]
 # every deploy path) so the two can never drift apart.
 agent-update-signing = [
     "dep:ed25519-dalek",
-    "dep:base64",
     "dep:tracing",
 ]
 # Deterministic test signing helpers (`agent_update_signature::test_support`)
@@ -449,11 +449,10 @@ embedded-servers = [
     "dep:tracing",
     "dep:anyhow",
     "tokio/fs",
-    # Optional HTTP Basic auth for the HTTP server: `base64` decodes
-    # the `Authorization: Basic` header, (always-on) `sha2` reduces credentials
+    # Optional HTTP Basic auth for the HTTP server: (always-on) `base64`
+    # decodes the `Authorization: Basic` header, (always-on) `sha2` reduces credentials
     # to a fixed-length digest, and `subtle` compares those digests in constant
     # time.
-    "dep:base64",
     "dep:subtle",
     # Access-log body wrapper for the HTTP server.
     "dep:http-body",
@@ -471,7 +470,6 @@ plugin = [
     # SHA-256 digest map, base64-encoded in `signature.json` (the always-on
     # `sha2`/`hex` do the digest and key-fingerprint rendering, #4365).
     "dep:ed25519-dalek",
-    "dep:base64",
     # A log line for each confirmed install/update downgrade; the
     # semver precedence compare itself uses the always-on `semver` dependency.
     "dep:tracing",
@@ -520,11 +518,6 @@ docker = [
     "dep:bollard",
     "dep:futures-util",
     "dep:tracing",
-    # base64 codec for moving file content across the `docker exec` boundary
-    # — replaces a hand-rolled encoder/decoder with the battle-tested
-    # crate. Already compiled into every shipping build (src-tauri + agent both
-    # depend on it non-optionally), so this adds no new supply-chain surface.
-    "dep:base64",
     # Local-file streaming for the Docker transfer executor
     # (files/transfer/docker.rs: local read/append/create/metadata/remove).
     "tokio/fs",
