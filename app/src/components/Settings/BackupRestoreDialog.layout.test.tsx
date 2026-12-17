@@ -20,7 +20,6 @@ import {
   credentialsEmptyInBackup,
   defaultChoices,
   emptyInBackupLine,
-  emptyInBackupTooltip,
   isEmptyInBackup,
 } from "./BackupRestoreDialog";
 
@@ -152,12 +151,11 @@ describe("restore preview empty kinds (#5935)", () => {
     expect(folded).toEqual(["tunnels", "macros", "sshKnownHosts"]);
   });
 
-  it("words the line and names the kinds in the tooltip", () => {
-    expect(emptyInBackupLine(1)).toBe("1 other kind is empty in this backup.");
-    expect(emptyInBackupLine(3)).toBe("3 other kinds are empty in this backup.");
+  it("names every empty kind in the line itself (#7956)", () => {
+    expect(emptyInBackupLine(["Automations"])).toBe("Empty in this backup: automations.");
     const folded = PREVIEW.sections.filter(isEmptyInBackup);
-    expect(emptyInBackupTooltip(folded)).toBe(
-      "Empty in this backup: tunnels, macros, trusted SSH host keys"
+    expect(emptyInBackupLine(folded)).toBe(
+      "Empty in this backup: tunnels, macros, trusted SSH host keys."
     );
   });
 
@@ -208,10 +206,9 @@ describe("BackupRestoreDialog layout (#5935)", () => {
       expect(query(`backup-restore-section-${id}`)).toBeNull();
     }
     const line = query("backup-restore-empty-sections")!;
-    expect(line.textContent).toBe("3 other kinds are empty in this backup.");
-    expect(line.getAttribute("title")).toBe(
-      "Empty in this backup: tunnels, macros, trusted SSH host keys"
-    );
+    expect(line.textContent).toBe("Empty in this backup: tunnels, macros, trusted SSH host keys.");
+    // Named in the line, so no tooltip has to say it again (#7956).
+    expect(line.getAttribute("title")).toBeNull();
     expect(query("backup-restore-sections")!.contains(line)).toBe(false);
     for (const id of ["settings", "connections", "workflows", "plugins"]) {
       expect(query(`backup-restore-section-${id}`)).not.toBeNull();
@@ -287,9 +284,8 @@ describe("restore preview with no credentials in the backup (#7622)", () => {
     await openPreview();
     expect(query("backup-restore-section-credentials")).toBeNull();
     const line = query("backup-restore-empty-sections")!;
-    expect(line.textContent).toBe("4 other kinds are empty in this backup.");
-    expect(line.getAttribute("title")).toBe(
-      "Empty in this backup: tunnels, macros, trusted SSH host keys, credentials"
+    expect(line.textContent).toBe(
+      "Empty in this backup: tunnels, macros, trusted SSH host keys, credentials."
     );
   });
 });

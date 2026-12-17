@@ -87,20 +87,14 @@ export function credentialsEmptyInBackup(
   return !!credentials?.available && credentials.preview?.totalCount === 0;
 }
 
-/** "3 other kinds are empty in this backup." — the empty sections as one line (#5935). */
-export function emptyInBackupLine(count: number): string {
-  return count === 1
-    ? "1 other kind is empty in this backup."
-    : `${count} other kinds are empty in this backup.`;
-}
-
 /**
- * The empty-kinds line's tooltip, naming them: "Empty in this backup: tunnels, macros".
- * Takes the sections, or their labels when a kind is no section (Credentials).
+ * "Empty in this backup: tunnels, macros." — the empty kinds as one line,
+ * named, so a user missing one can tell (#5935, #7956). Takes the sections, or
+ * their labels when a kind is no section (Credentials).
  */
-export function emptyInBackupTooltip(kinds: Array<BackupSectionPreview | string>): string {
+export function emptyInBackupLine(kinds: Array<BackupSectionPreview | string>): string {
   const labels = kinds.map((k) => midSentence(typeof k === "string" ? k : k.label));
-  return `Empty in this backup: ${labels.join(", ")}`;
+  return `Empty in this backup: ${labels.join(", ")}.`;
 }
 
 /**
@@ -458,10 +452,9 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
             {emptyKinds.length > 0 && (
               <p
                 className="backup-restore__detail backup-restore__folded"
-                title={emptyInBackupTooltip(emptyKinds)}
                 data-testid="backup-restore-empty-sections"
               >
-                {emptyInBackupLine(emptyKinds.length)}
+                {emptyInBackupLine(emptyKinds)}
               </p>
             )}
             <BackupSwitchedOff entries={startsOfChoice(preview.switchedOff, choices)} />

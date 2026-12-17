@@ -7,9 +7,9 @@ style inside its own 320px scroll area, and clipped its rows. Now:
 
 1. The dialog body is the only scroll area: the section list neither scrolls
    nor hides any of its content.
-2. Kinds the backup holds nothing for fold into one short line under the list
-   ("3 other kinds are empty in this backup.") that names them in its
-   tooltip, and no listed row reads "0 in backup".
+2. Kinds the backup holds nothing for fold into one line under the list that
+   names them ("Empty in this backup: tunnels, macros.", #7956), and no listed
+   row reads "0 in backup".
 3. Credentials sit right after Connections, so they are never below the fold.
 4. The #5824 safe defaults and the origin line stay (graded in full by
    ``test_product_run_backup_restore_defaults.py``; here only that Settings
@@ -43,8 +43,7 @@ from termihub_harness.product_run.creds_steps import CredsPhaseUi
 
 MASTER_PASSWORD = "product-run-restore-scroll-pw"
 BACKUP_PASSPHRASE = "product-run-restore-scroll-backup"
-EMPTY_LINE = re.compile(r"^\d+ other (kind is|kinds are) empty in this backup\.$")
-EMPTY_TOOLTIP = re.compile(r"^Empty in this backup: \S.*$")
+EMPTY_LINE = re.compile(r"^Empty in this backup: \S[^.]*\.$")
 ZERO_ROW = re.compile(r"\b0 in backup\b")
 #: Scroll extents may differ by sub-pixel rounding, never more.
 SCROLL_TOLERANCE_PX = 1.0
@@ -87,24 +86,16 @@ def nested_scroll_problems(
     return problems
 
 
-def empty_kinds_problems(
-    list_text: str, line_text: str | None, tooltip: str | None, height: float, line_height: float
-) -> list[str]:
-    """Whether empty kinds fold into one short line with their names in its tooltip, or ``[]``.
+def empty_kinds_problems(list_text: str, line_text: str | None) -> list[str]:
+    """Whether empty kinds fold into one line that names them (#7956), or ``[]``.
 
     ``line_text`` is ``None`` when the backup holds no empty kinds (no line).
     """
     problems = []
     if ZERO_ROW.search(list_text):
         problems.append("a listed section reads '0 in backup' instead of folding")
-    if line_text is None:
-        return problems
-    if not EMPTY_LINE.match(line_text.strip()):
-        problems.append(f"empty kinds are not one short count line: {line_text!r}")
-    if not EMPTY_TOOLTIP.match((tooltip or "").strip()):
-        problems.append(f"the empty-kinds line does not name them in its tooltip: {tooltip!r}")
-    if line_height > 0 and height > line_height * 1.5:
-        problems.append(f"the empty-kinds line wraps ({height:.0f}px for {line_height:.0f}px)")
+    if line_text is not None and not EMPTY_LINE.match(line_text.strip()):
+        problems.append(f"the empty-kinds line does not name them: {line_text!r}")
     return problems
 
 
@@ -118,13 +109,6 @@ def row_order_problems(row_ids: Sequence[str]) -> list[str]:
     if at != expected:
         return [f"Credentials is row {at + 1}, not right after Connections: {ids}"]
     return []
-
-
-def _px(value: str) -> float:
-    try:
-        return float(str(value).strip().removesuffix("px"))
-    except ValueError:
-        return 0.0
 
 
 @pytest.mark.product_run
@@ -184,20 +168,11 @@ class TestProductRunRestoreScroll(
                 overflow, float(box["scrollHeight"]), float(box["clientHeight"])
             )
 
-            line_text = tooltip = None
-            height = line_height = 0.0
+            line_text = None
             if self.driver.exists("backup-restore-empty-sections"):
-                line = self.driver.measure_element("backup-restore-empty-sections")
-                line_text = str(line["text"])
-                tooltip = str(line.get("title") or "")
-                height = float(line["rect"]["height"])
-                line_height = _px(
-                    self.driver.get_computed_style("line-height", "backup-restore-empty-sections")
-                )
-                self.evidence(f"empty line {line_text!r} (tooltip {tooltip!r}) {line['rect']}")
-            problems += empty_kinds_problems(
-                str(box["text"]), line_text, tooltip, height, line_height
-            )
+                line_text = self.driver.get_text("backup-restore-empty-sections")
+                self.evidence(f"empty line {line_text!r}")
+            problems += empty_kinds_problems(str(box["text"]), line_text)
 
             order = self._row_ids()
             self.evidence(f"rows: {order}")
@@ -235,37 +210,21 @@ def test_the_old_bounded_list_is_named():
 
 def test_folded_empty_kinds_pass():
     text = "Connections 1 in backup · 1 new Settings In this backup"
-    assert empty_kinds_problems(text, None, None, 0, 0) == []
-    assert (
-        empty_kinds_problems(
-            text,
-            "2 other kinds are empty in this backup.",
-            "Empty in this backup: tunnels, macros",
-            18,
-            18,
-        )
-        == []
-    )
-    assert (
-        empty_kinds_problems(
-            text, "1 other kind is empty in this backup.", "Empty in this backup: tunnels", 18, 18
-        )
-        == []
-    )
+    assert empty_kinds_problems(text, None) == []
+    assert empty_kinds_problems(text, "Empty in this backup: tunnels, macros.") == []
+    assert empty_kinds_problems(text, "Empty in this backup: trusted SSH host keys.") == []
 
 
-def test_listed_empty_rows_and_a_bad_line_are_named():
+def test_listed_empty_rows_and_an_unnamed_line_are_named():
     problems = empty_kinds_problems(
-        "Tunnels 0 in backup · 0 new", "Nothing saved yet: tunnels, macros", "", 40, 18
+        "Tunnels 0 in backup · 0 new", "1 other kind is empty in this backup."
     )
     assert problems == [
         "a listed section reads '0 in backup' instead of folding",
-        "empty kinds are not one short count line: 'Nothing saved yet: tunnels, macros'",
-        "the empty-kinds line does not name them in its tooltip: ''",
-        "the empty-kinds line wraps (40px for 18px)",
+        "the empty-kinds line does not name them: '1 other kind is empty in this backup.'",
     ]
     # "10 in backup" is a real count, not an empty row.
-    assert empty_kinds_problems("Macros 10 in backup", None, None, 0, 0) == []
+    assert empty_kinds_problems("Macros 10 in backup", None) == []
 
 
 def test_credentials_follow_connections():

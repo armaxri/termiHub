@@ -20,13 +20,11 @@ interface BackupSectionRowProps {
 
 /**
  * One-line summary of a previewed section's items against the current store.
- * Settings has no items to count: say what restoring it does (#5824). Unticked,
- * say that the backup holds them, not "not included" (#7248).
+ * Settings has no items to count: say that the backup holds them, not "not
+ * included" (#7248). What Replace does is said once, under the list (#7956).
  */
-export function sectionSummary(section: BackupSectionPreview, included = true): string {
-  if (section.id === "settings") {
-    return t(included ? "backupRestore.settings.selected" : "backupRestore.settings.unselected");
-  }
+export function sectionSummary(section: BackupSectionPreview): string {
+  if (section.id === "settings") return t("backupRestore.settings.inBackup");
   const parts = [`${section.itemCount} in backup`, `${section.newCount} new`];
   if (section.conflictCount > 0) parts.push(`${section.conflictCount} differ`);
   if (section.unchangedCount > 0) parts.push(`${section.unchangedCount} unchanged`);
@@ -68,7 +66,7 @@ export function BackupSectionRow({ section, choice, restorable, onChange }: Back
           <label htmlFor={id} className="backup-restore__label">
             <span className="backup-restore__name">{section.label}</span>
             <span className="backup-restore__detail">
-              {restorable ? sectionSummary(section, included) : section.message}
+              {restorable ? sectionSummary(section) : section.message}
               {section.status === "migrated" &&
                 ` · upgraded from format v${section.schemaVersion} to v${section.supportedVersion}`}
             </span>
