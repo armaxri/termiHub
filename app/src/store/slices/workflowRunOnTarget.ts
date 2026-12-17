@@ -9,7 +9,7 @@
  * and surfaces progress, retries, and the outcome as a toast.
  */
 import { markAutomationInput } from "@/services/automationTypingMarks";
-import { stepKindLabel, stepSummary } from "@/components/AutomationEditor/stepText";
+import { stepFullLabel, stepLabel } from "@/components/AutomationEditor/stepText";
 import { toast } from "@/components/ui";
 import {
   claimWorkflowRunToast,
@@ -186,9 +186,19 @@ export interface WorkflowTargetRun {
   sessionless?: boolean;
 }
 
-/** " (Run command: make)": what a step is, so the user need not count in the editor. */
+/**
+ * " (Run command: make)": what a step is, so the user need not count in the
+ * editor. Short (#8082): a local process by its program, a long summary cut.
+ */
 function stepWhat(step: AutomationStep): string {
-  return ` (${[stepKindLabel(step.kind), stepSummary(step)].filter(Boolean).join(": ")})`;
+  return ` (${stepLabel(step)})`;
+}
+
+/** The whole step for a toast's details, when {@link stepWhat} had to shorten it (#8082). */
+function stepDetails(step: AutomationStep | undefined): string[] | undefined {
+  if (!step) return undefined;
+  const full = stepFullLabel(step);
+  return full === stepLabel(step) ? undefined : [full];
 }
 
 /** "Step 1 was run." / "Steps 1 to 3 were run.": what a failed run did before. */
@@ -277,6 +287,8 @@ export function toastRunOutcome(
         : `“${workflowName}” failed at step ${index + 1}${what}`,
       reason: [ranBefore(index, result), words?.reason].filter(Boolean).join(" ") || undefined,
       next: words?.next ?? undefined,
+      // The whole command line, which the title names by its program only.
+      details: result.notStarted ? undefined : stepDetails(step),
       id: toastId,
       ...actions,
     });

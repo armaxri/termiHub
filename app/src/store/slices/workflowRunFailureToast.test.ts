@@ -104,6 +104,29 @@ describe("a failed run's toast (#7158)", () => {
     expect(toast.cancel.testId).toBe("automation-failed-history");
   });
 
+  it("names a failed local process by its program; the command is in the details (#8082)", () => {
+    const command =
+      "/usr/bin/touch /var/folders/b0/5k7z8ghx265gvbt_xph1trvh0000gn/T/termihub-app-config-yg25yrgn/pr-local 1b896656 one";
+    const [program, ...args] = command.split(" ");
+    toastRunOutcome(
+      "Imported helper 1b896656",
+      { status: "failed", stepsCompleted: 0, failedStepIndex: 0, error: "exit 1" },
+      1,
+      "t1",
+      { id: "imported", steps: [{ kind: "run-local-process", program, args }] }
+    );
+    const toast = shown();
+    expect(toast.title).toBe(
+      "“Imported helper 1b896656” failed at step 1 (Run local process: touch)"
+    );
+    expect(toast.details).toEqual([`Run local process: ${command}`]);
+  });
+
+  it("keeps a step that is named whole out of the details", () => {
+    toastRunOutcome("Deploy", failAt(undefined, "x"), 2, "t1", AUTOMATION);
+    expect(shown().details).toBeUndefined();
+  });
+
   it("shows a run without a kind by its text, with Edit", () => {
     toastRunOutcome("Deploy", failAt(undefined, "something broke"), 2, "t1", AUTOMATION);
     const toast = shown();
