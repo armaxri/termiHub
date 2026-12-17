@@ -161,4 +161,39 @@ describe("TabListMenu (#6410)", () => {
     expect(item("t1").querySelector(".tab__state-dot--failed")).not.toBeNull();
     expect(visibleText(item("t2"))).toContain(STATUS_LABELS.failed);
   });
+
+  it("marks the button with the worst hidden state, the strip's own mark (#7935)", async () => {
+    await open(
+      6,
+      (t) =>
+        ({ t2: "exited", t3: "disconnected", t4: "connecting", t5: "connected" })[t.id] as
+          | TabStatus
+          | undefined,
+      ["t2", "t3", "t4", "t5"]
+    );
+    const more = container.querySelector<HTMLElement>('[data-testid="tab-bar-more"]')!;
+    const mark = more.querySelector<HTMLElement>('[data-testid="tab-bar-more-state"]')!;
+    // The same element the tab draws: class, silhouette, decorative beside the name.
+    expect(mark.className).toContain("tab__state-dot tab__state-dot--disconnected");
+    expect(mark.querySelector("svg")).not.toBeNull();
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
+    expect(more.getAttribute("aria-label")).toBe("4 more tabs, 1 ended, 1 exited, 1 connecting");
+    expect(more.getAttribute("title")).toBe(more.getAttribute("aria-label"));
+  });
+
+  it("has no mark while every hidden tab is healthy (#7935)", async () => {
+    await open(5, undefined, ["t3", "t4"]);
+    const more = container.querySelector<HTMLElement>('[data-testid="tab-bar-more"]')!;
+    expect(more.querySelector('[data-testid="tab-bar-more-state"]')).toBeNull();
+    expect(more.hasAttribute("data-state")).toBe(false);
+  });
+
+  it("draws each row's mark with the strip's mark, said once (#7935)", async () => {
+    await open(3, (t) => (t.id === "t1" ? "failed" : "connected"), ["t1", "t2"]);
+    const mark = item("t1").querySelector<HTMLElement>(".tab__state-dot--failed")!;
+    // The words beside it name the state, so the mark is not announced too.
+    expect(mark.getAttribute("aria-hidden")).toBe("true");
+    expect(mark.hasAttribute("title")).toBe(false);
+    expect(item("t1").textContent?.match(new RegExp(STATUS_LABELS.failed, "g"))?.length).toBe(1);
+  });
 });
