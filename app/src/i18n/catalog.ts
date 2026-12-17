@@ -2156,6 +2156,27 @@ const en = {
   // A switch's default value, named in the reset button's accessible name.
   "settings.default.on": "on",
   "settings.default.off": "off",
+  // ── Connections that keep their own terminal setting (#7894) ────────────
+  // A quiet line above a global setting while saved connections set their own
+  // value, so a change that does not reach them is not a surprise.
+  "settings.connectionOverride.one": "1 connection uses its own {setting} and keeps it.",
+  "settings.connectionOverride.many": "{count} connections use their own {setting} and keep it.",
+  "settings.connectionOverride.show": "Show",
+  "settings.connectionOverride.hide": "Hide",
+  "settings.connectionOverride.showLabel": "Show the connections that use their own {setting}",
+  "settings.connectionOverride.listLabel": "Connections that use their own {setting}",
+  "settings.connectionOverride.onAgent": "{name} on {agent}",
+  "settings.connectionOverride.openLabel": "Edit connection {name}",
+  "settings.connectionOverride.setting.fontFamily": "font family",
+  "settings.connectionOverride.setting.fontSize": "font size",
+  "settings.connectionOverride.setting.scrollbackBuffer": "scrollback buffer",
+  "settings.connectionOverride.setting.cursorStyle": "cursor style",
+  "settings.connectionOverride.setting.cursorBlink": "cursor blink",
+  "settings.connectionOverride.setting.lineEnding": "line ending",
+  "settings.connectionOverride.setting.horizontalScrolling": "horizontal scrolling",
+  // The font preview's caption outside a workspace (#6525, #7894).
+  "settings.fontPreview.caption":
+    "Preview of terminal text with these settings. A workspace or a connection can override them.",
   "settings.save.failed": "Couldn't save settings",
   "settings.save.failed.named": "Couldn't save “{setting}”",
   // ── An agent that is reconnecting (#7346) ────────────────────────────────

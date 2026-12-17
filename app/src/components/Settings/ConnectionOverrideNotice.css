@@ -1,0 +1,30 @@
+/* #7894: a quiet line, not a warning — the global value still applies to every
+   other connection. The workspace notice beside it carries the warning tint. */
+.connection-override-notice {
+  margin-bottom: var(--spacing-xs);
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.connection-override-notice__row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.connection-override-notice__icon {
+  flex-shrink: 0;
+}
+
+.connection-override-notice__text {
+  min-width: 0;
+}
+
+.connection-override-notice__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  margin: var(--spacing-xs) 0 0;
+  padding: 0 0 0 var(--spacing-lg);
+  list-style: none;
+}
