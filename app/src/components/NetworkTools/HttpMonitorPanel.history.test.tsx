@@ -200,8 +200,10 @@ describe("HttpMonitorPanel — persisted check history (#3462)", () => {
     await click("http-monitor-stop");
 
     expect(historyRows()).toBe(1);
-    // The stopped monitor can be started again from the form.
-    expect(container.querySelector('[data-testid="http-monitor-start"]')).not.toBeNull();
+    // The stopped monitor is started again from its header (#7955, #7999).
+    expect(container.querySelector('[data-testid="http-monitor-resume"]')?.textContent).toContain(
+      "Start"
+    );
   });
 
   it("exports the monitor's full history as CSV", async () => {

@@ -77,9 +77,8 @@ export function HttpMonitorPanel() {
   const [error, setError] = useState<string | null>(null);
   const { remoteAgents: agents } = useProjectedAgents();
   const connectAgent = useConnectAgent();
-  // What the last save did, said beside the buttons (#6341): after a new one the
-  // form is a blank draft again; after an edit it folds, the edited one in view
-  // (#7955).
+  // What the last save did (#6341), said beside New monitor: a save of a new or
+  // an edited monitor folds the form with the saved one in view (#7955, #7999).
   const [saved, setSaved] = useState<SavedStatus | null>(null);
   // Whether the form shows (#6830). A monitor opened from the sidebar shows its
   // checks at the top, with the New monitor form folded behind a button.
@@ -231,6 +230,22 @@ export function HttpMonitorPanel() {
     );
   }, []);
 
+  /**
+   * After a save, new or edited (#7955, #7999): say what it did beside New
+   * monitor, fold the form behind it (its Save and start would make another
+   * one) and show the saved monitor's checks.
+   */
+  const finishSave = useCallback(
+    async (status: SavedStatus) => {
+      setSaved(status);
+      resetDraft();
+      setFormOpen(false);
+      await loadMonitors();
+      if (activeMonitorIdRef.current !== status.monitorId) await showMonitor(status.monitorId);
+    },
+    [resetDraft, loadMonitors, showMonitor]
+  );
+
   const handleStart = useCallback(async () => {
     if (!canSave || draft.runLocation === null) return;
     // Reject a re-entrant start while one is already in flight (#1147, GAP #7).
@@ -279,18 +294,14 @@ export function HttpMonitorPanel() {
       for (const result of buffered) {
         if (result.monitorId === monitorId) appendCheck(result);
       }
-      // Saved: the form is a new monitor's draft again; the saved one is
-      // edited, started and stopped from its entry (#6341).
+      // Saved: the same view as after an edit, the new monitor open (#7999).
       const name = normalizeItemDescription(draft.name) ?? draft.url.trim();
-      setSaved({
+      await finishSave({
         name,
         monitorId,
         ran: true,
         message: tf("monitor.form.saved", { name }),
-        detail: t("monitor.form.savedDetail"),
       });
-      resetDraft();
-      await loadMonitors();
     } catch (err) {
       stopListening();
       setError(errorMessage(err));
@@ -298,7 +309,7 @@ export function HttpMonitorPanel() {
     } finally {
       startInFlightRef.current = false;
     }
-  }, [canSave, draft, loadMonitors, stopListening, appendCheck, checkListener, resetDraft]);
+  }, [canSave, draft, stopListening, appendCheck, checkListener, finishSave]);
 
   /**
    * Save the edited monitor in place (#6343): its id and checks stay. A running
@@ -321,19 +332,18 @@ export function HttpMonitorPanel() {
           : run
             ? "monitor.form.savedStarted"
             : "monitor.form.savedChanges";
-        setSaved({ name, monitorId: id, ran: run || wasRunning, message: tf(key, { name }) });
-        resetDraft();
-        // The edited monitor stays in view, the form folded behind New monitor:
-        // its Save and start would make another one (#7955).
-        setFormOpen(false);
-        await loadMonitors();
-        if (activeMonitorIdRef.current !== id) await showMonitor(id);
+        await finishSave({
+          name,
+          monitorId: id,
+          ran: run || wasRunning,
+          message: tf(key, { name }),
+        });
       } catch (err) {
         setError(errorMessage(err));
         frontendLog("http_monitor", `Save failed: ${errorMessage(err)}`);
       }
     },
-    [shownMode, canSave, draft, resetDraft, loadMonitors, showMonitor]
+    [shownMode, canSave, draft, finishSave]
   );
 
   const handleEdit = useCallback(

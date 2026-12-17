@@ -3,7 +3,8 @@
  * "New monitor" draft with one "Save and start", like the services' editors;
  * a saved monitor is started, stopped and deleted from its own entry, and the
  * displayed monitor's Stop sits with its checks, not beside the form's action.
- * After a save the form is a blank draft again and says what was saved.
+ * After Save and start the form folds behind "New monitor", which says what
+ * was saved, and the new monitor's checks are in view, as after an edit (#7999).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -106,15 +107,25 @@ describe("HttpMonitorPanel — one editing meaning (#6341)", () => {
     expect(q("http-monitor-editor")?.contains(q("http-monitor-start"))).toBe(true);
   });
 
-  it("empties the draft after a save and says what was saved", async () => {
+  it("folds the form after Save and start and shows the new monitor, as an edit does (#7999)", async () => {
     await render();
     await saveAndStart();
     expect(networkHttpMonitorStart).toHaveBeenCalledTimes(1);
+    // The same view as after saving an edit (#7955): the form folded behind
+    // New monitor, "Saved …" beside it, the new monitor's checks in view.
+    expect(q("http-monitor-editor")).toBeNull();
+    expect(q("http-monitor-start")).toBeNull();
+    expect(q("http-monitor-new")?.textContent).toBe("New monitor");
+    expect(q("http-monitor-saved")?.textContent).toContain("Saved and started “Shop”");
+    expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
+    expect(q("http-monitor-edit")).not.toBeNull();
+    // New monitor, behind its button, is a blank draft.
+    await act(async () => q("http-monitor-new")!.click());
+    await flush();
+    expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
     expect(input("http-monitor-name").value).toBe("");
     expect(input("http-monitor-description").value).toBe("");
     expect(input("http-monitor-url").value).toBe("https://");
-    expect(q("http-monitor-saved")?.textContent).toContain("Saved and started “Shop”");
-    expect(q("http-monitor-form-title")?.textContent).toBe("New monitor");
   });
 
   it("offers one Start per saved monitor: the form never doubles as its Start", async () => {
@@ -123,7 +134,8 @@ describe("HttpMonitorPanel — one editing meaning (#6341)", () => {
     // The displayed monitor's Stop sits with its checks, outside the form.
     const stop = q("http-monitor-stop");
     expect(stop).not.toBeNull();
-    expect(q("http-monitor-editor")?.contains(stop)).toBe(false);
+    // The form is folded after the save (#7999), so Stop cannot be part of it.
+    expect(q("http-monitor-editor")).toBeNull();
     expect(q("http-monitor-displayed-title")?.textContent).toContain("Shop");
     // Nothing labelled a bare "Start" besides the saved entry's own.
     const starts = [...container.querySelectorAll("button")].filter(
