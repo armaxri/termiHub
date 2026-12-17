@@ -285,6 +285,7 @@ fn assert_deployed(installed: &Installed, want_version: &str, what: &str) -> Str
         success: true,
         installed_version: Some(version),
         installed_path: Some(path),
+        ..
     } = &installed.result
     else {
         panic!("{what}: not a clean deploy: {:?}", installed.result);

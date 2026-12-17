@@ -104,6 +104,12 @@ export type { SshConfigImportHost } from "./generated/SshConfigImportHost";
  * (`commands/ssh_config_import.rs`) via ts-rs.
  */
 export type { SshConfigImportConnection } from "./generated/SshConfigImportConnection";
+/**
+ * A directive an imported `~/.ssh/config` host uses that the connection cannot
+ * carry (#7756), shown on the host in the import preview. Generated from the
+ * Rust `ImportWarning` (`commands/ssh_config_import.rs`) via ts-rs.
+ */
+export type { SshConfigImportWarning } from "./generated/SshConfigImportWarning";
 
 /**
  * One host parsed from a CSV / simple inventory file (#1961), offered to the
@@ -209,6 +215,12 @@ export interface RemoteAgentDefinition {
    * what the Favorites group shows while the agent is offline. Absent = none.
    */
   favoriteConnectionDetails?: Record<string, FavoriteConnectionDetails>;
+  /**
+   * The installed agent came from a binary no termiHub key verified (#7776),
+   * such as a local file without a valid signature. Set and cleared by the
+   * backend; the row shows an "Unverified agent" badge. Absent = verified.
+   */
+  unverifiedInstall?: boolean;
   isExpanded: boolean;
   connectionState: "disconnected" | "connecting" | "connected" | "reconnecting";
   capabilities?: AgentCapabilities;

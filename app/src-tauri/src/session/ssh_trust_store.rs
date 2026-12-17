@@ -309,6 +309,27 @@ impl SshTrustStore {
             .unwrap_or_default()
     }
 
+    /// The key types (e.g. `ssh-ed25519`) recorded for `host`'s trusted keys,
+    /// in stored order and each once (#7770). Keys remembered without a type
+    /// are skipped; empty when the host has none.
+    pub fn key_types_for(&self, host: &str) -> Vec<String> {
+        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let meta = self.meta.lock().unwrap_or_else(|e| e.into_inner());
+        let (Some(fps), Some(details)) = (entries.get(host), meta.get(host)) else {
+            return Vec::new();
+        };
+        let mut types: Vec<String> = Vec::new();
+        for key_type in fps
+            .iter()
+            .filter_map(|fp| details.get(fp).and_then(|d| d.key_type.as_ref()))
+        {
+            if !types.contains(key_type) {
+                types.push(key_type.clone());
+            }
+        }
+        types
+    }
+
     /// Snapshot every remembered host and its trusted fingerprints, for the
     /// trust-management settings UI. Cloned so callers never hold the lock; the
     /// store is tiny.

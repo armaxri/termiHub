@@ -343,6 +343,14 @@ pub struct SavedRemoteAgent {
     /// Runtime preferences sent to the agent on startup and on live updates.
     #[serde(default)]
     pub agent_settings: AgentSettings,
+    /// The installed agent came from a binary no trusted termiHub key verified
+    /// (#7776): a local file without a valid `.sig`, or an unsigned dev build.
+    /// The agent row shows an "Unverified agent" badge until a verified
+    /// install or update replaces it. Owned by the backend: a save from the
+    /// editor keeps the stored value. Absent when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub unverified_install: bool,
     /// Unknown fields of this agent entry in `connections.json`, kept verbatim
     /// so a same-version load → save does not erase them (#3947).
     ///
@@ -1004,6 +1012,7 @@ mod tests {
     #[test]
     fn saved_remote_agent_serde_round_trip() {
         let agent = SavedRemoteAgent {
+            unverified_install: false,
             favorite_connections: Vec::new(),
             favorite_connection_details: Default::default(),
             description: None,

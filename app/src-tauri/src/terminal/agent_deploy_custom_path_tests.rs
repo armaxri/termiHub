@@ -79,6 +79,7 @@ async fn update_replaces_the_agent_at_its_custom_path() {
             success: true,
             installed_version: Some("0.9.0".to_string()),
             installed_path: Some(CUSTOM.to_string()),
+            legacy_service_command: None,
         }
     );
     assert_eq!(

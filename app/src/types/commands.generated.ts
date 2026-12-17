@@ -96,6 +96,7 @@ import type { InventoryHost } from "@/types/generated/InventoryHost";
 import type { KillSignal } from "@/types/generated/KillSignal";
 import type { LastSession } from "@/types/generated/LastSession";
 import type { LineEnding } from "@/types/generated/LineEnding";
+import type { LocalAgentBinaryCheck } from "@/types/generated/LocalAgentBinaryCheck";
 import type { LocalCopyStarted } from "@/types/generated/LocalCopyStarted";
 import type { LocalCrashReport } from "@/types/generated/LocalCrashReport";
 import type { LocalDrive } from "@/types/generated/LocalDrive";
@@ -252,6 +253,7 @@ export interface Commands {
   check_docker_available: { args: undefined; result: boolean };
   check_embedded_servers: { args: undefined; result: unknown };
   check_for_updates: { args: { force: boolean }; result: UpdateInfo };
+  check_local_agent_binary: { args: { path: string }; result: LocalAgentBinaryCheck };
   check_local_process: {
     args: { program: string; args: Array<string>; automationChain: Array<string> };
     result: LocalProcessCheck;

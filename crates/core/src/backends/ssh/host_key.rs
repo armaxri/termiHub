@@ -35,7 +35,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
-use tracing::warn;
+use tracing::{debug, warn};
 
 /// The SHA-256 fingerprint of a presented host key, in OpenSSH `SHA256:BASE64`
 /// form (e.g. `SHA256:Nh0Me49Zh9fDw/VYUfq43IJmI1T+XrjiYONPND8GzaM`) — the same
@@ -135,12 +135,50 @@ pub fn check_system_known_hosts(
 
 /// The host-key algorithms to offer when connecting to `host:port`: russh's
 /// default list with the key types already recorded in known_hosts for the
-/// host first, as OpenSSH orders `HostKeyAlgorithms` (#7754). The genuine
-/// server then presents the key that is on record instead of one of another
-/// type, which would warn as a possible MITM.
-pub fn preferred_host_key_algorithms(host: &str, port: u16) -> Vec<russh::keys::Algorithm> {
+/// host first, as OpenSSH orders `HostKeyAlgorithms` (#7754), then the key
+/// types the host-key verifier trusts for it (termiHub's own trust store,
+/// #7770). The genuine server then presents the key that is on record instead
+/// of one of another type, which would warn as a possible MITM.
+///
+/// `verifier` overrides the process-wide one (tests only); with neither, only
+/// known_hosts is consulted.
+pub fn preferred_host_key_algorithms(
+    host: &str,
+    port: u16,
+    verifier: Option<Arc<dyn HostKeyVerifier>>,
+) -> Vec<russh::keys::Algorithm> {
     let recorded = super::known_hosts::recorded_algorithms(host, port, &system_known_hosts_files());
-    super::known_hosts::preferred_key_order(&recorded, &russh::Preferred::DEFAULT.key)
+    let trusted = verifier
+        .or_else(host_key_verifier)
+        .map(|v| v.trusted_key_types(host, port))
+        .unwrap_or_default();
+    host_key_algorithm_order(&recorded, &trusted, &russh::Preferred::DEFAULT.key)
+}
+
+/// `default` reordered so the `recorded` known_hosts key types come first,
+/// then the `trusted` key types (algorithm names such as `ssh-ed25519`, from
+/// the verifier's own store), then the rest (#7770). Names russh cannot parse
+/// are skipped; nothing is added to or dropped from `default`.
+fn host_key_algorithm_order(
+    recorded: &[russh::keys::Algorithm],
+    trusted: &[String],
+    default: &[russh::keys::Algorithm],
+) -> Vec<russh::keys::Algorithm> {
+    let trusted: Vec<russh::keys::Algorithm> = trusted
+        .iter()
+        .filter_map(|name| match name.parse::<russh::keys::Algorithm>() {
+            Ok(algorithm) => Some(algorithm),
+            Err(_) => {
+                debug!(key_type = %name, "ignoring an unknown trusted host-key type");
+                None
+            }
+        })
+        .collect();
+    // Promote the store's types first, then known_hosts' over them: the
+    // partition keeps relative order, so known_hosts types lead, store types
+    // follow, and the remaining defaults come last.
+    let by_store = super::known_hosts::preferred_key_order(&trusted, default);
+    super::known_hosts::preferred_key_order(recorded, &by_store)
 }
 
 /// The known_hosts files consulted, in order: the override alone when one is
@@ -314,6 +352,15 @@ pub trait HostKeyVerifier: Send + Sync {
     /// to consult that store too.
     async fn verify_unattended(&self, info: &HostKeyInfo) -> bool {
         default_verify(info)
+    }
+
+    /// The host-key types (algorithm names such as `ssh-ed25519`) this
+    /// verifier already trusts for `host:port` in its own store, so the
+    /// connect can offer them first and the genuine server presents the
+    /// remembered key (#7770). known_hosts is consulted separately; the
+    /// default trusts nothing beyond it.
+    fn trusted_key_types(&self, _host: &str, _port: u16) -> Vec<String> {
+        Vec::new()
     }
 }
 
@@ -568,5 +615,106 @@ mod tests {
             verifier.called.load(Ordering::SeqCst),
             "the verifier must be consulted"
         );
+    }
+
+    // ── #7770: trust-store key types in the host-key preference ─────────────
+
+    use russh::keys::Algorithm;
+
+    fn ed25519() -> Algorithm {
+        "ssh-ed25519".parse().unwrap()
+    }
+
+    fn ecdsa() -> Algorithm {
+        "ecdsa-sha2-nistp256".parse().unwrap()
+    }
+
+    /// The issue's case: the server prefers ecdsa, termiHub remembers its
+    /// ed25519 key, known_hosts knows nothing. ed25519 must be offered first.
+    #[test]
+    fn trusted_store_type_is_offered_first() {
+        let default = vec![ecdsa(), ed25519()];
+        let ordered = host_key_algorithm_order(&[], &["ssh-ed25519".to_string()], &default);
+        assert_eq!(ordered, vec![ed25519(), ecdsa()]);
+    }
+
+    #[test]
+    fn known_hosts_types_lead_store_types() {
+        let rsa: Algorithm = "rsa-sha2-512".parse().unwrap();
+        let default = vec![ed25519(), ecdsa(), rsa.clone()];
+        let ordered = host_key_algorithm_order(
+            std::slice::from_ref(&rsa),
+            &["ecdsa-sha2-nistp256".to_string()],
+            &default,
+        );
+        assert_eq!(ordered, vec![rsa, ecdsa(), ed25519()]);
+    }
+
+    #[test]
+    fn store_types_are_promoted_without_adding_or_dropping() {
+        let default = russh::Preferred::DEFAULT.key.to_vec();
+        let ordered = host_key_algorithm_order(
+            &[],
+            &[
+                "ssh-rsa".to_string(),
+                "not-a-key-type".to_string(),
+                "ssh-ed25519".to_string(),
+            ],
+            &default,
+        );
+        assert_eq!(ordered.len(), default.len(), "nothing dropped or added");
+        let first_other = ordered
+            .iter()
+            .position(|a| !matches!(a, Algorithm::Rsa { .. } | Algorithm::Ed25519))
+            .unwrap();
+        assert!(
+            first_other >= 3,
+            "ed25519 and every RSA variant lead: {ordered:?}"
+        );
+        assert_eq!(
+            host_key_algorithm_order(&[], &[], &default),
+            default,
+            "nothing trusted keeps russh's own order"
+        );
+    }
+
+    #[test]
+    fn default_verifier_trusts_no_key_types() {
+        let verifier = FixedVerifier {
+            accept: true,
+            called: AtomicBool::new(false),
+        };
+        assert!(verifier.trusted_key_types("example.com", 22).is_empty());
+    }
+
+    struct StoreVerifier;
+
+    #[async_trait]
+    impl HostKeyVerifier for StoreVerifier {
+        async fn verify(&self, _info: &HostKeyInfo) -> bool {
+            false
+        }
+
+        fn trusted_key_types(&self, host: &str, port: u16) -> Vec<String> {
+            if (host, port) == ("store.example", 2222) {
+                vec!["ecdsa-sha2-nistp256".to_string()]
+            } else {
+                Vec::new()
+            }
+        }
+    }
+
+    /// The connect path asks the given verifier for the host's trusted types.
+    /// The host is unknown to any known_hosts file, so only the store counts.
+    #[test]
+    fn preferred_algorithms_consult_the_verifier() {
+        let verifier: Arc<dyn HostKeyVerifier> = Arc::new(StoreVerifier);
+        let ordered = preferred_host_key_algorithms("store.example", 2222, Some(verifier.clone()));
+        // ecdsa is not russh's first choice, so leading proves the promotion.
+        assert_ne!(russh::Preferred::DEFAULT.key[0], ecdsa());
+        assert_eq!(ordered[0], ecdsa());
+        assert_eq!(ordered.len(), russh::Preferred::DEFAULT.key.len());
+        let other = preferred_host_key_algorithms("other.example", 2222, Some(verifier));
+        assert_eq!(other, russh::Preferred::DEFAULT.key.to_vec());
     }
 }

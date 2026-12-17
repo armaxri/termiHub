@@ -1,0 +1,10 @@
+/* Directives a host loses on import (#7756), under the host's target line.
+   Each item is the shared warning hint (`ui-field__hint--warning`). */
+.ssh-config-import__warnings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+}
