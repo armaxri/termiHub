@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpCircle, Clock } from "lucide-react";
+import { AlertTriangle, ArrowUpCircle, Clock } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import type { AgentUpdateWaiting } from "@/store/slices/agentsSlice";
+import type { AgentUpdateRefused, AgentUpdateWaiting } from "@/store/slices/agentsSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { Button, ConfirmDialog, toast } from "@/components/ui";
 import {
@@ -11,9 +11,9 @@ import {
 } from "@/services/api";
 import { agentUpdateProgressToastId } from "@/hooks/useAgentUpdateOutcome";
 import { isExpectedApplyDisconnect } from "./expectedApplyDisconnect";
-import { reportAgentUpdateError } from "./agentUpdateError";
+import { describeRefusedUpdate, isRefusedKind, reportAgentUpdateError } from "./agentUpdateError";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import "./AgentUpdateBanner.css";
 
 /** Props for {@link AgentUpdateBanner}. */
@@ -29,6 +29,11 @@ export interface AgentUpdateBannerProps {
    * does not cut them off, it waits for the last one to close before it restarts.
    */
   sessionNames?: readonly string[];
+  /**
+   * Open the agent's setup (#7882): the way out the strip offers once the
+   * agent refused the offered version for a reason setting it up again fixes.
+   */
+  onSetupAgent?: () => void;
 }
 
 /** Whether the agent has a staged update the user has not closed (#1352). */
@@ -36,6 +41,18 @@ function useVisibleUpdate(agentId: string) {
   const update = useAppStore((s) => s.agentUpdates[agentId]);
   const dismissed = useAppStore((s) => s.agentUpdatesDismissed[agentId] ?? false);
   return update && update.staged && !dismissed ? update : null;
+}
+
+/**
+ * The refusal of the version the strip offers, if the agent refused it (#7882).
+ * A refusal of an older offer does not count.
+ */
+function useRefusedUpdate(
+  agentId: string,
+  update: { availableVersion: string } | null
+): AgentUpdateRefused | undefined {
+  const refused = useAppStore((s) => s.agentUpdatesRefused[agentId]);
+  return update && refused?.version === update.availableVersion ? refused : undefined;
 }
 
 /** The update this desktop asked the agent for that has not run yet (#7126). */
@@ -112,6 +129,8 @@ export interface AgentUpdateMarkerProps {
 export function AgentUpdateMarker({ agentId }: AgentUpdateMarkerProps) {
   const update = useVisibleUpdate(agentId);
   const waiting = useWaitingUpdate(agentId);
+  // A refused version is not "available": the strip says why (#7882).
+  const refused = useRefusedUpdate(agentId, update);
   if (waiting?.phase === "waiting") {
     // A confirmed update stays visible on the row until it runs (#7126).
     const waitLabel = waitingMarkerLabel(waiting.activeSessions);
@@ -128,7 +147,7 @@ export function AgentUpdateMarker({ agentId }: AgentUpdateMarkerProps) {
       </span>
     );
   }
-  if (!update || waiting?.phase === "applying") return null;
+  if (!update || refused || waiting?.phase === "applying") return null;
   const label = `Update to v${update.availableVersion} available`;
   return (
     <span
@@ -163,15 +182,20 @@ export function AgentUpdateMarker({ agentId }: AgentUpdateMarkerProps) {
  * it runs (#7126); an immediate one shows "Updating the agent on x…", which
  * resolves in place when the agent is back on the new version. A failure
  * names its cause (`agentUpdateError.ts`); a post-apply connection drop is
- * treated as expected.
+ * treated as expected. A refusal that applying again cannot get past turns the
+ * strip into a refused state for that version, with the one next step that
+ * can work (#7882): "Set up agent…", or only Dismiss for a downgrade.
  */
 export function AgentUpdateBanner({
   agentId,
   agentName,
   sessionNames = NO_SESSIONS,
+  onSetupAgent,
 }: AgentUpdateBannerProps) {
   const openSessions = sessionNames.length;
   const update = useVisibleUpdate(agentId);
+  const refused = useRefusedUpdate(agentId, update);
+  const setRefused = useAppStore((s) => s.setAgentUpdateRefused);
   const [confirming, setConfirming] = useState(false);
   const dismissAgentUpdate = useAppStore((s) => s.dismissAgentUpdate);
   // A coordinated-strategy agent stages its self-update and waits for a
@@ -243,12 +267,24 @@ export function AgentUpdateBanner({
         return;
       }
       // A real failure: say which (#7126), never the Button's generic toast.
-      reportAgentUpdateError(err, agentName, {
-        testId: `agent-update-error-${agentId}`,
-        onRetry: () => void handleApply(),
-      });
+      const kind = reportAgentUpdateError(
+        err,
+        { agentName, currentVersion: fromVersion, targetVersion },
+        { testId: `agent-update-error-${agentId}`, onRetry: () => void handleApply() }
+      );
+      // Applying this version again cannot work: stop offering it (#7882).
+      if (isRefusedKind(kind)) setRefused(agentId, { version: targetVersion, kind });
     }
-  }, [agentId, agentName, fromVersion, isCoordinated, markApplying, setWaiting, targetVersion]);
+  }, [
+    agentId,
+    agentName,
+    fromVersion,
+    isCoordinated,
+    markApplying,
+    setRefused,
+    setWaiting,
+    targetVersion,
+  ]);
 
   // Cancel the wait (#7126): the agent keeps the update staged but does not
   // restart when the last session closes; the strip offers it again.
@@ -334,6 +370,64 @@ export function AgentUpdateBanner({
   // Only surface a staged, undismissed update.
   if (!update) {
     return null;
+  }
+
+  if (refused) {
+    const copy = describeRefusedUpdate(refused.kind, {
+      version: refused.version,
+      currentVersion: update.currentVersion,
+    });
+    const offerSetup = copy.action === "setup" && onSetupAgent !== undefined;
+    return (
+      <div
+        className="agent-update-banner agent-update-banner--refused"
+        role="region"
+        aria-label={tf("agent.update.refused.region", { agent: agentName })}
+        data-testid={`agent-update-banner-${agentId}`}
+        data-state="refused"
+        data-kind={refused.kind}
+      >
+        <div className="agent-update-banner__head">
+          <AlertTriangle
+            size={ICON_SIZE.sm}
+            className="agent-update-banner__icon agent-update-banner__icon--refused"
+            aria-hidden="true"
+          />
+          <strong
+            className="agent-update-banner__title"
+            data-testid={`agent-update-banner-title-${agentId}`}
+          >
+            {copy.title}
+          </strong>
+        </div>
+        <span
+          className="agent-update-banner__note"
+          data-testid={`agent-update-banner-note-${agentId}`}
+        >
+          {copy.note}
+        </span>
+        <div className="agent-update-banner__actions">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleDismiss}
+            data-testid={`agent-update-banner-dismiss-${agentId}`}
+          >
+            {t("agent.update.refused.dismiss")}
+          </Button>
+          {offerSetup && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={onSetupAgent}
+              data-testid={`agent-update-banner-setup-${agentId}`}
+            >
+              {t("agent.update.refused.setup")}
+            </Button>
+          )}
+        </div>
+      </div>
+    );
   }
 
   return (

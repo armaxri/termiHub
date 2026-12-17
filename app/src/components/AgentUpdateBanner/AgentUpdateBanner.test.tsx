@@ -550,6 +550,118 @@ describe("AgentUpdateBanner", () => {
     });
   });
 
+  describe("refused update (#7882)", () => {
+    const setupId = `agent-update-banner-setup-${AGENT_ID}`;
+
+    async function refuse(code: string, message = "refused"): Promise<void> {
+      mockedApi.requestAgentDeferredUpdate.mockRejectedValue({ code, message, details: null });
+      await act(async () => {
+        byTestId(applyId)?.click();
+      });
+    }
+
+    async function renderWithSetup(onSetupAgent = vi.fn()) {
+      await act(async () => {
+        root.render(
+          <AgentUpdateBanner
+            agentId={AGENT_ID}
+            agentName={AGENT_NAME}
+            onSetupAgent={onSetupAgent}
+          />
+        );
+      });
+      return onSetupAgent;
+    }
+
+    it("drops the update offer for a refused signature and offers setup", async () => {
+      const onSetupAgent = await renderWithSetup();
+      await refuse("update_signature_rejected");
+      expect(byTestId(bannerId)?.getAttribute("data-state")).toBe("refused");
+      expect(byTestId(`agent-update-banner-title-${AGENT_ID}`)?.textContent).toBe(
+        "v0.2.0 was refused: signature check failed"
+      );
+      expect(byTestId(applyId)).toBeNull();
+      expect(byTestId(bannerId)?.textContent).not.toContain("Restart agent and update");
+      await act(async () => {
+        byTestId(setupId)?.click();
+      });
+      expect(onSetupAgent).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells a missing permission to set the agent up again, not reconnect", async () => {
+      await renderWithSetup();
+      await refuse("update_unauthorized");
+      expect(byTestId(`agent-update-banner-note-${AGENT_ID}`)?.textContent).toBe(
+        "Set the agent up again from this termiHub."
+      );
+      expect(byTestId(setupId)).not.toBeNull();
+      expect(byTestId(bannerId)?.textContent).not.toMatch(/reconnect/i);
+    });
+
+    it("offers only Dismiss for a refused downgrade", async () => {
+      useAppStore.setState({
+        agentUpdates: {
+          [AGENT_ID]: stagedUpdate({ currentVersion: "0.7.0", availableVersion: "0.6.0" }),
+        },
+      });
+      await renderWithSetup();
+      await refuse("update_downgrade_refused");
+      expect(byTestId(`agent-update-banner-note-${AGENT_ID}`)?.textContent).toBe(
+        "The agent runs v0.7.0, newer than v0.6.0. Nothing to do."
+      );
+      expect(byTestId(setupId)).toBeNull();
+      expect(byTestId(applyId)).toBeNull();
+      await act(async () => {
+        byTestId(dismissId)?.click();
+      });
+      expect(byTestId(bannerId)).toBeNull();
+    });
+
+    it("keeps the update offer after a full disk, without a Retry", async () => {
+      await renderWithSetup();
+      await refuse("remote_error", "Failed to apply update: No space left on device");
+      const raised = toastMocks.failure.mock.calls[0][0];
+      expect(raised.testId).toBe(`agent-update-error-${AGENT_ID}-diskFull`);
+      expect(raised.retry).toBeUndefined();
+      expect(raised.reason).not.toMatch(/Try again/);
+      // Freeing space and updating again can work: the offer stays.
+      expect(byTestId(bannerId)?.getAttribute("data-state")).toBeNull();
+      expect(byTestId(applyId)).not.toBeNull();
+    });
+
+    it("hides the row's update marker while the version is refused", async () => {
+      await act(async () => {
+        root.render(
+          <>
+            <AgentUpdateMarker agentId={AGENT_ID} />
+            <AgentUpdateBanner agentId={AGENT_ID} agentName={AGENT_NAME} />
+          </>
+        );
+      });
+      expect(byTestId(`agent-update-marker-${AGENT_ID}`)).not.toBeNull();
+      await refuse("update_signature_rejected");
+      expect(byTestId(`agent-update-marker-${AGENT_ID}`)).toBeNull();
+    });
+
+    it("offers the update again once a new version is reported", async () => {
+      await renderWithSetup();
+      await refuse("update_signature_rejected");
+      // The same version again keeps it refused.
+      await act(async () => {
+        useAppStore.getState().setAgentUpdateAvailable(AGENT_ID, stagedUpdate());
+      });
+      expect(byTestId(bannerId)?.getAttribute("data-state")).toBe("refused");
+      await act(async () => {
+        useAppStore
+          .getState()
+          .setAgentUpdateAvailable(AGENT_ID, stagedUpdate({ availableVersion: "0.3.0" }));
+      });
+      expect(byTestId(bannerId)?.getAttribute("data-state")).toBeNull();
+      expect(byTestId(applyId)).not.toBeNull();
+      expect(useAppStore.getState().agentUpdatesRefused[AGENT_ID]).toBeUndefined();
+    });
+  });
+
   describe("failures and the waiting update (#7126)", () => {
     const failures = [
       ["update_signature_rejected", "signature", "Couldn't verify the update", false],
@@ -582,8 +694,10 @@ describe("AgentUpdateBanner", () => {
         expect(raised.testId).toBe(`agent-update-error-${AGENT_ID}-${kind}`);
         expect(raised.retry !== undefined).toBe(retry);
         if (kind !== "failed") expect(raised.reason).not.toContain("Remote agent error");
-        // The offer stays, so the user can try again later.
+        // The strip stays: the offer for a retryable failure, the refused
+        // state for a refusal (#7882).
         expect(byTestId(bannerId)).not.toBeNull();
+        expect(byTestId(bannerId)?.getAttribute("data-state")).toBe(retry ? null : "refused");
         expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toBeUndefined();
       }
     );

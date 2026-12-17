@@ -132,6 +132,11 @@ describe("useAgentUpdateOutcome (#7126)", () => {
     expect(raised.title).toBe("Couldn't update the agent on prod-box");
     expect(raised.reason).toContain("v0.3.0 is running again");
     expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toBeUndefined();
+    // The strip stops offering the version that did not start (#7882).
+    expect(useAppStore.getState().agentUpdatesRefused[AGENT_ID]).toEqual({
+      version: "0.4.0",
+      kind: "rolledBack",
+    });
   });
 
   it("gives up on a restart that never comes back", () => {

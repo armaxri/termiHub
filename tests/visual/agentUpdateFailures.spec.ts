@@ -4,8 +4,11 @@
  * - The update strip's apply refused by the agent: a refused signature
  *   ("Couldn't verify the update", no Retry), a refused older version and a
  *   missing permission (each "Couldn't update the agent on …" with the next
- *   step), and an unexplained failure (with Retry). Never "Couldn't complete
- *   that action".
+ *   step), a full disk (no Retry) and an unexplained failure (with Retry).
+ *   Never "Couldn't complete that action".
+ * - After a refusal that applying again cannot get past, the strip shows the
+ *   refused version and one next step that can work instead of the offer
+ *   (#7882): "Set up agent…", or only Dismiss for a downgrade.
  * - An update that waits for sessions to close: the strip becomes a one-line
  *   note with Cancel, and the row marker stays on.
  * - The Update agent dialog: a new version that did not start and was rolled
@@ -58,9 +61,13 @@ const REFUSALS = {
     code: "update_unauthorized",
     message: "Remote agent error: Update refused: missing or invalid update auth token",
   },
-  failed: {
+  diskFull: {
     code: "remote_error",
     message: "Remote agent error: Failed to apply update: No space left on device",
+  },
+  failed: {
+    code: "remote_error",
+    message: "Remote agent error: Failed to apply update: Connection reset by peer",
   },
 } as const;
 
@@ -69,6 +76,7 @@ const STATES: Record<string, string> = {
     "The agent refused the new version's signature: is it clearly a security stop?",
   "strip-downgrade": "The agent refused an older version: what happened and what next?",
   "strip-unauthorized": "termiHub was not allowed to update the agent: what next?",
+  "strip-diskFull": "The host's disk is full: does it say to free space, not to retry?",
   "strip-failed": "The update failed for another reason: is the reason readable, can I retry?",
   "strip-waiting": "The update waits for 3 sessions: is it still visible, can I cancel it?",
   "dialog-rolled-back": "The new version did not start and the old one runs again.",
@@ -146,22 +154,40 @@ test.beforeAll(() => {
   );
 });
 
+/**
+ * The toast, and the strip after it (#7882): `refused` names the strip's
+ * refused-state action (`setup` or `dismiss`), `null` keeps the offer.
+ */
 const STRIP_EXPECT = {
-  signature: { title: "Couldn't verify the update", text: "signature check", retry: false },
+  signature: {
+    title: "Couldn't verify the update",
+    text: "signature check",
+    retry: false,
+    refused: "setup",
+  },
   downgrade: {
     title: `Couldn't update the agent on ${AGENT_NAME}`,
-    text: "older version",
+    text: "is newer than",
     retry: false,
+    refused: "dismiss",
   },
   unauthorized: {
     title: `Couldn't update the agent on ${AGENT_NAME}`,
-    text: "isn't allowed",
+    text: "Set the agent up again",
     retry: false,
+    refused: "setup",
+  },
+  diskFull: {
+    title: `Couldn't update the agent on ${AGENT_NAME}`,
+    text: "Free some space on the host",
+    retry: false,
+    refused: null,
   },
   failed: {
     title: `Couldn't update the agent on ${AGENT_NAME}`,
-    text: "No space left on device",
+    text: "Connection reset by peer",
     retry: true,
+    refused: null,
   },
 } as const;
 
@@ -182,6 +208,18 @@ for (const kind of Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]) {
     await expect(page.locator(id(`agent-update-error-${AGENT}-retry`))).toHaveCount(
       expected.retry ? 1 : 0
     );
+    await expect(toast).not.toContainText(/reconnect/i);
+    const strip = page.locator(id(`agent-update-banner-${AGENT}`));
+    const apply = page.locator(id(`agent-update-banner-apply-${AGENT}`));
+    const setup = page.locator(id(`agent-update-banner-setup-${AGENT}`));
+    if (expected.refused === null) {
+      await expect(apply).toBeVisible();
+    } else {
+      // The strip and the toast agree: no offer of the refused version.
+      await expect(strip).toHaveAttribute("data-state", "refused");
+      await expect(apply).toHaveCount(0);
+      await expect(setup).toHaveCount(expected.refused === "setup" ? 1 : 0);
+    }
     await shot(page, `strip-${kind}`);
   });
 }
@@ -236,6 +274,8 @@ test("dialog: rolled back", async ({ page }) => {
   const toast = page.locator(id(`update-agent-error-${AGENT}-rolledBack`));
   await expect(toast).toContainText(`Couldn't update the agent on ${AGENT_NAME}`);
   await expect(toast).toContainText("The new version did not start; v0.0.9 is running again.");
+  // The agent's log is one click away (#7882).
+  await expect(page.locator(id(`update-agent-error-${AGENT}-diagnostics`))).toBeVisible();
   await expect(page.locator(id("update-agent-dialog"))).toBeVisible();
   await expect(page.getByText("Couldn't complete that action")).toHaveCount(0);
   await shot(page, "dialog-rolled-back");
@@ -245,6 +285,7 @@ test("dialog: not starting", async ({ page }) => {
   await confirmDialogUpdate(page, { kind: "deployed", success: false, installedVersion: null });
   const toast = page.locator(id(`update-agent-error-${AGENT}-notStarting`));
   await expect(toast).toContainText("The new version was installed but does not start.");
+  await expect(toast).toContainText("~/.config/termihub-agent/logs");
   await expect(page.getByText("Couldn't complete that action")).toHaveCount(0);
   await shot(page, "dialog-not-starting");
 });
