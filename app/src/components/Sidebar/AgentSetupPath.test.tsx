@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { withTooltip } from "@/test/tooltip";
-import { flushAsync } from "@/test/flushAsync";
 import { AgentSetupPath } from "./AgentSetupPath";
 import { AgentSetupUrl } from "./AgentSetupUrl";
 import { pathTailStart } from "./agentSetupPathCut";
@@ -80,24 +79,33 @@ describe("agent setup paths are cut in their middle (#6721)", () => {
     expect(q("path-display")).not.toBeNull();
   });
 
-  it("names the full path in a tooltip on hover", async () => {
-    const path = "%LOCALAPPDATA%\\termiHub\\agent\\termihub-agent.exe";
-    act(() =>
-      root.render(
-        withTooltip(
-          <AgentSetupPath id="p" value={path} onChange={vi.fn()} readOnly data-testid="path" />
+  it("names the full path in a tooltip on hover", () => {
+    // Radix opens a hover tooltip through the provider's delay timer, even at a
+    // zero delay, so drive it with fake timers: a setImmediate flush can run
+    // before that timer is due, which made this test flaky.
+    vi.useFakeTimers();
+    try {
+      const path = "%LOCALAPPDATA%\\termiHub\\agent\\termihub-agent.exe";
+      act(() =>
+        root.render(
+          withTooltip(
+            <AgentSetupPath id="p" value={path} onChange={vi.fn()} readOnly data-testid="path" />
+          )
         )
-      )
-    );
-    const trigger = container.querySelector<HTMLElement>(".agent-setup-path")!;
-    await act(async () => {
-      trigger.dispatchEvent(
-        new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })
       );
-      trigger.dispatchEvent(new FocusEvent("focus"));
-      await flushAsync();
-    });
-    const tip = document.querySelector('[role="tooltip"]');
-    expect(tip?.textContent).toBe(path);
+      const trigger = container.querySelector<HTMLElement>(".agent-setup-path")!;
+      act(() => {
+        trigger.dispatchEvent(
+          new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })
+        );
+      });
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
+      const tip = document.querySelector('[role="tooltip"]');
+      expect(tip?.textContent).toBe(path);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

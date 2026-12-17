@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import { useAppStore } from "@/store/appStore";
 import { Button, Checkbox, Field, Input } from "@/components/ui";
 import { toastReentrySaveFailed } from "@/utils/credentialSaveFailure";
@@ -293,6 +293,84 @@ export function useCredentialReentryTarget(tabId: string): CredentialReentryTarg
   return useMemo(() => credentialReentryTarget(config, connectionId), [config, connectionId]);
 }
 
+/** Options for {@link useCredentialReentry}: {@link CredentialReentry}'s props plus `shown`. */
+export interface CredentialReentryOptions extends CredentialReentryProps {
+  /**
+   * Whether the surface shows re-entry now. Default `true`. While `false` the
+   * parts are null and the form closes, so a later auth failure starts from
+   * the button again, as a freshly mounted {@link CredentialReentry} would.
+   */
+  shown?: boolean;
+}
+
+/**
+ * The two parts of inline credential re-entry, for a surface that places them
+ * apart (#7934): the "Update credentials" button, for the surface's action row,
+ * and the opened form, for its body. Exactly one is non-null while the tab has
+ * a secret to re-enter; both are null when it has none.
+ */
+export interface CredentialReentryParts {
+  /** "Update credentials", shown while the form is closed. */
+  openButton: ReactNode;
+  /** The re-entry form, shown once opened; Cancel closes it again. */
+  form: ReactNode;
+}
+
+/**
+ * Inline credential re-entry split into its button and its form (#7934). A
+ * session-end strip puts the button in its action row, beside Retry, so every
+ * strip lays out its actions the same way; {@link CredentialReentry} renders
+ * the two in place for a surface that shows them together.
+ */
+export function useCredentialReentry({
+  tabId,
+  target: targetOverride,
+  onSubmit,
+  primary = false,
+  copyPublicKey = true,
+  shown = true,
+}: CredentialReentryOptions): CredentialReentryParts {
+  const storeStatus = useAppStore((s) => s.credentialStoreStatus);
+  const [open, setOpen] = useState(false);
+  const derived = useCredentialReentryTarget(tabId);
+  const target = targetOverride !== undefined ? targetOverride : derived;
+
+  // Hidden: close the form during render (React's "adjust state on a prop
+  // change" pattern), so it never reopens by itself.
+  if (!shown && open) setOpen(false);
+  if (!shown || !target) return { openButton: null, form: null };
+  if (!open) {
+    return {
+      openButton: (
+        <Button
+          variant={primary ? "primary" : "secondary"}
+          size="sm"
+          onClick={() => setOpen(true)}
+          data-primary-action={primary || undefined}
+          data-testid="terminal-credential-reentry-open-btn"
+        >
+          {t("credentialReentry.open")}
+        </Button>
+      ),
+      form: null,
+    };
+  }
+  return {
+    openButton: null,
+    form: (
+      <CredentialReentryForm
+        tabId={tabId}
+        target={target}
+        storeActive={credentialStoreActive(storeStatus)}
+        needsStorageChoice={credentialStorageNeedsChoice(storeStatus)}
+        onCancel={() => setOpen(false)}
+        onSubmit={onSubmit}
+        copyPublicKey={copyPublicKey}
+      />
+    ),
+  };
+}
+
 /**
  * Inline credential re-entry for a tab whose credentials the server rejected
  * (#3089). Rendered by the terminal overlays only for a structurally-detected
@@ -300,41 +378,7 @@ export function useCredentialReentryTarget(tabId: string): CredentialReentryTarg
  * re-enter. Collapsed to an "Update credentials" button until opened; Cancel
  * collapses it again and leaves the tab in its auth-failed state.
  */
-export function CredentialReentry({
-  tabId,
-  target: targetOverride,
-  onSubmit,
-  primary = false,
-  copyPublicKey = true,
-}: CredentialReentryProps) {
-  const storeStatus = useAppStore((s) => s.credentialStoreStatus);
-  const [open, setOpen] = useState(false);
-  const derived = useCredentialReentryTarget(tabId);
-  const target = targetOverride !== undefined ? targetOverride : derived;
-
-  if (!target) return null;
-  if (!open) {
-    return (
-      <Button
-        variant={primary ? "primary" : "secondary"}
-        size="sm"
-        onClick={() => setOpen(true)}
-        data-primary-action={primary || undefined}
-        data-testid="terminal-credential-reentry-open-btn"
-      >
-        {t("credentialReentry.open")}
-      </Button>
-    );
-  }
-  return (
-    <CredentialReentryForm
-      tabId={tabId}
-      target={target}
-      storeActive={credentialStoreActive(storeStatus)}
-      needsStorageChoice={credentialStorageNeedsChoice(storeStatus)}
-      onCancel={() => setOpen(false)}
-      onSubmit={onSubmit}
-      copyPublicKey={copyPublicKey}
-    />
-  );
+export function CredentialReentry(props: CredentialReentryProps) {
+  const { openButton, form } = useCredentialReentry(props);
+  return <>{openButton ?? form}</>;
 }

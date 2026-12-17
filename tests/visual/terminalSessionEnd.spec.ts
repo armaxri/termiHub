@@ -334,13 +334,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(notice).toContainText("Authentication failed");
         await expect(page.locator(id("terminal-credential-reentry-open-btn"))).toBeVisible();
         await restPointer(page);
-        await CAPTURES.shoot(page, "auth-failed", win, theme, NOTICE, [
-          {
-            kind: "text-overlap",
-            match: /terminal-credential-reentry-open-btn/,
-            why: "known bug #7934: Update credentials stretches over the hint; its fix deletes this",
-          },
-        ]);
+        await CAPTURES.shoot(page, "auth-failed", win, theme, NOTICE);
       });
 
       test("session lost", async ({ page }) => {

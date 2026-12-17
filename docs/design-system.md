@@ -105,6 +105,11 @@ color alone.
 | `ErrorBoundary`, `CrashFallback`                                      | Containing a render crash to one region, with Retry                                                                                                                                                                                        |
 | `toast`, `ToastProvider`                                              | Toasts and the notification history, see below                                                                                                                                                                                             |
 
+Every button of a `ContentOverlay` goes in its `actions` row, primary first; the body holds only
+text, hints, details and forms. On a session-end strip (`DisconnectStrip`) that row sits at the right
+edge, every button at its natural width. A control that opens a form in place, such as "Update
+credentials" (`useCredentialReentry`), puts its button in the row and its opened form in the body.
+
 An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner, optional
 `pendingLabel`), then a success flash (`successFlash`), or an error toast on rejection
 (`errorToast`, on by default). Under reduced motion the spinner is still and the button reads
