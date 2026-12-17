@@ -193,6 +193,22 @@ fn system_known_hosts_files() -> Vec<PathBuf> {
     }
 }
 
+pub use super::known_hosts_edit::{
+    preview_known_host_removal, remove_known_host_keys, KnownHostsEditError, KnownHostsRemoval,
+    KnownHostsRemovalPreview,
+};
+
+/// The user's own known_hosts file, the only one termiHub may change (#7819):
+/// the [`set_known_hosts_file_override`] path when one is set, else
+/// `~/.ssh/known_hosts`. `None` when the home directory is unknown. The
+/// system-wide file is never changed.
+pub fn user_known_hosts_file() -> Option<PathBuf> {
+    match KNOWN_HOSTS_FILE_OVERRIDE.get() {
+        Some(path) => Some(path.clone()),
+        None => std::env::home_dir().map(|home| home.join(".ssh").join("known_hosts")),
+    }
+}
+
 /// A replacement for the known_hosts files, set at most once per process.
 static KNOWN_HOSTS_FILE_OVERRIDE: OnceLock<PathBuf> = OnceLock::new();
 

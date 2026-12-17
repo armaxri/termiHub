@@ -57,8 +57,8 @@ export function hostKeyChanges(
  * Whether `~/.ssh/known_hosts` holds the record that made this key "changed"
  * (#7819): a previous key from known_hosts (alone or also in termiHub's store),
  * or a host recorded there only under other key types. termiHub checks
- * known_hosts first and never writes it, so remembering the new key in
- * termiHub does not stop the prompt; only updating that entry does.
+ * known_hosts first, so remembering the new key in termiHub does not stop
+ * the prompt; only removing that entry does (the prompt offers to, #7819).
  */
 export function knownHostsHoldsOldKey(
   prompt: Pick<SshHostKeyPromptPayload, "changed" | "previous_keys" | "other_key_type">
