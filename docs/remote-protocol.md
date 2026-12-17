@@ -2436,9 +2436,14 @@ agent host and an agent-hosted local session) therefore also sends `rawPath`: th
 bytes in unpadded base64url (RFC 4648 §5, alphabet `A–Z a–z 0–9 - _`). To act on that entry, a
 request gives its **raw address** wherever it takes a path: the five characters `"\u0000raw:"`
 (a NUL, then `raw:`) followed by the `rawPath`. No real path holds a NUL, so a raw address never
-names another file. `list`, `stat`, `read`, `read_range`, `write`, `write_range`, `delete`,
-`rename` and `copy` take it; `stat` of a raw address answers with `undecodableName` and `rawPath`
-set. The new path of a rename is an ordinary path, so a rename to a valid UTF-8 name fixes the
+names another file. Every `connection.files.*` path takes it (`list`, `stat`, `read`,
+`read_range`, `write`, `write_range`, `create`, `truncate`, `delete`, `rename` with or without
+`replace`, `copy`, `mkdir`, `set_permissions`, `set_owner` and the link path of
+`create_symlink`); `stat` of a raw address answers with `undecodableName` and `rawPath` set.
+Listing a raw address lists that folder: every child's path is then not valid UTF-8 either, so
+each child carries `rawPath` (`undecodableName` only when its own name does not decode). A client
+builds a path below such a folder on its bytes: the folder's bytes, `/`, and the name's UTF-8
+bytes, given as plain text when the result is valid UTF-8 and as a raw address otherwise. The new path of a rename is an ordinary path, so a rename to a valid UTF-8 name fixes the
 entry. A malformed raw address is refused with `-32012`.
 
 `rawPath` is never sent on Windows, whose names are UTF-16 (a name with an unpaired surrogate is

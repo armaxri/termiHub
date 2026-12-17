@@ -232,10 +232,30 @@ A transfer never destroys the user's file before the new one is complete:
   browser downloads, renames and deletes the entry by its **raw address**: a NUL, `raw:` and the
   `rawPath`, given in place of the path to the same commands and agent methods as any other path.
   No real path holds a NUL, so every layer passes it through as text, and only the local
-  filesystem functions decode it into the path's bytes. A rename's new name is valid UTF-8, which
-  is the usual fix. Every other action (open, edit, copy, move, a folder download) stays disabled,
-  as do all of them for an entry without `rawPath`: an SFTP listing, an older agent, and Windows,
-  whose names are UTF-16 rather than bytes. **Copy name** always works.
+  filesystem functions decode it into the path's bytes. The frontend makes the raw address the
+  entry's `path` as the listing arrives (`addressedEntry` in `app/src/services/api.ts`), so the
+  clipboard, the editor tab, navigation and every action reach the entry by its bytes.
+- **Folders of such a name.** Opening one lists it by its raw address; every child's path is then
+  not valid UTF-8 either, so it carries `rawPath` with `undecodableName` unset. A path is built
+  on bytes (`app/src/utils/rawPath.ts`, `address_of_bytes` in core): a child is the parent's bytes,
+  `/` and its name's bytes; a parent is the bytes up to the last `/`; and a result that is valid
+  UTF-8 is always plain text, so one location has one spelling on both sides. The breadcrumb, the
+  path bar, the editor header and the Transfer Queue show the lossy text, and each breadcrumb
+  segment navigates by its bytes. A copy keeps a name's bytes, and the name-conflict check
+  compares such a name by its bytes, never with a sibling named by its lossy text.
+- **Copies and the transfer queue.** The queue keeps, persists and shows text paths, so a raw
+  path never enters it: a local copy of a raw file, and each large file of a local folder copy
+  whose source or destination path is not valid UTF-8, is copied directly (no queue row); a copy
+  between this computer and a session whose local path is raw takes the byte-based leg. A remote
+  raw path does go through an agent's queue as text: the agent decodes it, and a partial beside
+  it is built on its bytes (`remote_partial_path`). A name that is not valid UTF-8 is copied only
+  within the filesystem it was listed on (same local disk, same session); between two systems it
+  is still skipped and reported.
+- **What stays disabled.** Actions that hand the path to another program as text (Copy path, Open
+  in VS Code, the file manager, sharing a folder, a symlink to it) stay disabled for such an entry
+  and below such a folder. Every action but **Copy name** stays disabled for an entry without
+  `rawPath`: an SFTP listing, an older agent, and Windows, whose names are UTF-16 rather than
+  bytes.
 
 ## Persistence and relaunch
 
