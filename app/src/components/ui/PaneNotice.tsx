@@ -78,7 +78,10 @@ export interface PaneNoticeProps {
   rootRef?: React.Ref<HTMLDivElement>;
   /** The root's test id. */
   "data-testid"?: string;
-  /** The body's test id. */
+  /**
+   * The content's test id: the icon, text and actions, without the dismiss
+   * control (what a caller's own notice body was before #8040).
+   */
   bodyTestId?: string;
   /** The heading line's test id (the heading and its status). */
   lineTestId?: string;
@@ -129,7 +132,7 @@ export function PaneNotice({
   variant,
   cause,
 }: PaneNoticeProps): React.ReactElement {
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const headingId = useId();
   const subheadingId = useId();
@@ -137,7 +140,7 @@ export function PaneNotice({
 
   useEffect(() => {
     if (!autoFocusPrimaryAction) return;
-    const body = bodyRef.current;
+    const body = contentRef.current;
     const primary =
       body?.querySelector<HTMLElement>("[data-primary-action]:not(:disabled)") ??
       actionsRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
@@ -164,37 +167,39 @@ export function PaneNotice({
       {...TOAST_AVOID_PROPS}
     >
       {announce && <LiveRegion message={spoken} politeness={announce} data-testid={liveTestId} />}
-      <span
-        className={`ui-pane-notice__icon ui-pane-notice__icon--${iconTone ?? tone}`}
-        aria-hidden="true"
-      >
-        {icon}
-      </span>
-      <div ref={bodyRef} className="ui-pane-notice__body" data-testid={bodyTestId}>
-        <p className="ui-pane-notice__line" data-testid={lineTestId}>
-          <span id={headingId} className="ui-pane-notice__heading">
-            {heading}
-          </span>
-          {/* A space between, so the line's text reads as one sentence. */}
-          {status != null && " "}
-          {status != null && (
-            <span {...statusProps} className="ui-pane-notice__status">
-              {status}
+      <div ref={contentRef} className="ui-pane-notice__content" data-testid={bodyTestId}>
+        <span
+          className={`ui-pane-notice__icon ui-pane-notice__icon--${iconTone ?? tone}`}
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+        <div className="ui-pane-notice__body">
+          <p className="ui-pane-notice__line" data-testid={lineTestId}>
+            <span id={headingId} className="ui-pane-notice__heading">
+              {heading}
             </span>
-          )}
-        </p>
-        {subheading != null && (
-          <p id={subheadingId} className="ui-pane-notice__subheading">
-            {subheading}
+            {/* A space between, so the line's text reads as one sentence. */}
+            {status != null && " "}
+            {status != null && (
+              <span {...statusProps} className="ui-pane-notice__status">
+                {status}
+              </span>
+            )}
           </p>
-        )}
-        {children}
-      </div>
-      {actions != null && (
-        <div ref={actionsRef} className="ui-pane-notice__actions">
-          {actions}
+          {subheading != null && (
+            <p id={subheadingId} className="ui-pane-notice__subheading">
+              {subheading}
+            </p>
+          )}
+          {children}
         </div>
-      )}
+        {actions != null && (
+          <div ref={actionsRef} className="ui-pane-notice__actions">
+            {actions}
+          </div>
+        )}
+      </div>
       {onDismiss && (
         <Tooltip content="Dismiss" side="bottom">
           <button
