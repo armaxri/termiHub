@@ -64,6 +64,12 @@ import {
 } from "@/utils/connectionFavorites";
 import { paletteSettings } from "./paletteSettings";
 import { serviceEntries } from "./paletteServiceEntries";
+import {
+  broadcastPickEntries,
+  browseFilesEntries,
+  favoritePickEntries,
+  tabEntries,
+} from "./palettePickerEntries";
 import { emptyQuerySections, isGoneTarget, searchSections } from "./paletteRanking";
 import { bulkEditLabel, useBulkEditRequest } from "@/components/Sidebar/bulkEditRequest";
 
@@ -233,68 +239,11 @@ export function CommandPalette(): React.ReactElement {
       ? "Open a terminal and record"
       : `Start recording in ${runTarget}`;
   const entries = useMemo<PaletteEntry[]>(() => {
-    // Open tabs (#7930), the one the user is on last: going there does nothing.
-    const tabEntries: PaletteEntry[] = [
-      ...tabPlaces.filter((p) => !p.current),
-      ...tabPlaces.filter((p) => p.current),
-    ].map((place) => {
-      const connectionName = connections.find((c) => c.id === place.tab.connectionId)?.name;
-      return {
-        kind: "tab",
-        key: `tab:${place.tab.id}`,
-        label: place.title,
-        aliases: connectionName && connectionName !== place.title ? [connectionName] : [],
-        place,
-      };
-    });
-    if (mode === "tabs") return tabEntries;
-    if (mode === "broadcast") {
-      return automations.map((a) => ({
-        kind: "broadcast-pick",
-        key: `broadcast-pick:${a.id}`,
-        label: a.name,
-        automationId: a.id,
-      }));
-    }
-    if (mode === "favorite") {
-      // Saved connections, then those saved on remote agents with the agent's
-      // name (#7237); starred first, so the ones to remove are at hand (#7230).
-      const picks: { starred: boolean; entry: PaletteEntry }[] = [
-        ...connections.map((conn) => ({
-          starred: conn.favorite === true,
-          entry: {
-            kind: "connection" as const,
-            key: `favorite:${conn.id}`,
-            label: conn.name,
-            host: readConfigString(conn.config, "host") ?? "",
-            connection: conn,
-          },
-        })),
-        ...agentCandidates.map((candidate) => ({
-          starred: candidate.starred,
-          entry: {
-            kind: "agent-favorite" as const,
-            key: `favorite:${candidate.key}`,
-            label: candidate.details.name,
-            agentName: candidate.agent.name,
-            agentId: candidate.agent.id,
-            definitionId: candidate.definitionId,
-            details: candidate.details,
-            starred: candidate.starred,
-          },
-        })),
-      ];
-      return picks.sort((a, b) => Number(b.starred) - Number(a.starred)).map((pick) => pick.entry);
-    }
-    if (mode === "browse-files") {
-      return browsableConnections.map((conn) => ({
-        kind: "connection",
-        key: `browse-files:${conn.id}`,
-        label: conn.name,
-        host: readConfigString(conn.config, "host") ?? "",
-        connection: conn,
-      }));
-    }
+    const tabs = tabEntries(tabPlaces, connections);
+    if (mode === "tabs") return tabs;
+    if (mode === "broadcast") return broadcastPickEntries(automations);
+    if (mode === "favorite") return favoritePickEntries(connections, agentCandidates);
+    if (mode === "browse-files") return browseFilesEntries(browsableConnections);
     const commandEntries: PaletteEntry[] = buildCommands().map((cmd) => ({
       kind: "command",
       key: `command:${cmd.id}`,
@@ -410,7 +359,7 @@ export function CommandPalette(): React.ReactElement {
       ...broadcastEntries,
       ...automationEntries,
       ...workspaceEntries,
-      ...tabEntries,
+      ...tabs,
       ...connectionEntries,
       ...settingEntries,
     ];
