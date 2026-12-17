@@ -33,7 +33,7 @@ describe("the just-saved marker", () => {
 
   it("does not fill the row like a selection", () => {
     for (const body of justSavedRules()) {
-      expect(body).not.toMatch(/--bg-selected|--sidebar-list-item-surface/);
+      expect(body).not.toMatch(/--bg-selected|--ui-row-surface/);
     }
   });
 
