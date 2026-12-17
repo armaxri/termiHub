@@ -4,10 +4,22 @@ import type { FileEntry } from "@/types/connection";
 import { describeEntries, type FileTransferOperation } from "@/utils/fileDragMove";
 import { isImeComposing } from "@/utils/imeComposition";
 import { joinPath } from "@/utils/paths";
+import { displayAddress, isRawAddress, resolveTypedPath } from "@/utils/rawPath";
+import { t } from "@/i18n/catalog";
 
-/** Resolve a typed destination: absolute (`/`, `~`, `C:`) as-is, else relative to `base`. */
-function resolveDestination(typed: string, base: string): string {
-  return /^([/~]|[A-Za-z]:)/.test(typed) ? typed : joinPath(base, typed);
+/**
+ * Resolve a typed destination against the folder `base` it was typed in, or
+ * `null` when it must be refused (#7866). The field shows a raw address as its
+ * lossy text, so a typed text that keeps that shown prefix keeps its bytes; any
+ * other text holding U+FFFD could name the lossy twin and is refused. Absolute
+ * (`/`, `~`, `C:`) is used as-is, else it is joined onto `base` (on its bytes
+ * when `base` is raw).
+ */
+function resolveDestination(typed: string, base: string): string | null {
+  const resolved = resolveTypedPath(typed, base);
+  if (resolved.kind === "lossy") return null;
+  const path = resolved.path;
+  return isRawAddress(path) || /^([/~]|[A-Za-z]:)/.test(path) ? path : joinPath(base, path);
 }
 
 /** What the dialog is moving/copying, or `null` when closed. */
@@ -32,11 +44,17 @@ interface MoveToDialogProps {
  * drop.
  */
 export function MoveToDialog({ request, currentPath, onSubmit, onClose }: MoveToDialogProps) {
-  const [dest, setDest] = useState(currentPath);
+  // A raw folder (#7842) is shown as its lossy text, never its raw address.
+  const [dest, setDest] = useState(() => displayAddress(currentPath));
+  // Why the typed destination was refused (#7866).
+  const [error, setError] = useState<string | null>(null);
 
   // Re-seed whenever a new request opens the dialog.
   useEffect(() => {
-    if (request) setDest(currentPath);
+    if (request) {
+      setDest(displayAddress(currentPath));
+      setError(null);
+    }
   }, [request, currentPath]);
 
   const trimmed = dest.trim();
@@ -44,8 +62,13 @@ export function MoveToDialog({ request, currentPath, onSubmit, onClose }: MoveTo
 
   const handleSubmit = async () => {
     if (!request || trimmed === "") return;
+    const destDir = resolveDestination(trimmed, currentPath);
+    if (destDir === null) {
+      setError(t("files.typedPath.lossy"));
+      return;
+    }
     onClose();
-    await onSubmit(request, resolveDestination(trimmed, currentPath));
+    await onSubmit(request, destDir);
   };
 
   return (
@@ -87,7 +110,12 @@ export function MoveToDialog({ request, currentPath, onSubmit, onClose }: MoveTo
             value={dest}
             spellCheck={false}
             autoFocus
-            onChange={(e) => setDest(e.target.value)}
+            onChange={(e) => {
+              setDest(e.target.value);
+              setError(null);
+            }}
+            error={error !== null}
+            aria-describedby={error ? "move-to-error" : undefined}
             onKeyDown={(e) => {
               if (isImeComposing(e)) return;
               if (e.key === "Enter") {
@@ -99,6 +127,16 @@ export function MoveToDialog({ request, currentPath, onSubmit, onClose }: MoveTo
             aria-label="Destination folder"
           />
         </div>
+        {error && (
+          <p
+            id="move-to-error"
+            className="move-to-dialog__error"
+            role="alert"
+            data-testid="move-to-error"
+          >
+            {error}
+          </p>
+        )}
       </div>
     </Modal>
   );
