@@ -18,7 +18,7 @@ import {
 } from "./useAutomationTree";
 
 /** "1 automation" / "12 automations", for a folder's accessible name. */
-export function automationCountLabel(count: number): string {
+function automationCountLabel(count: number): string {
   return count === 1 ? "1 automation" : `${count} automations`;
 }
 

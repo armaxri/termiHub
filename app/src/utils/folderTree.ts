@@ -30,10 +30,7 @@ export interface FolderedItem {
 }
 
 /** The folder an item shows in: its own when it exists, else the top level. */
-export function effectiveFolderId(
-  item: FolderedItem,
-  folderIds: ReadonlySet<string>
-): string | null {
+function effectiveFolderId(item: FolderedItem, folderIds: ReadonlySet<string>): string | null {
   const id = item.folderId ?? null;
   return id !== null && folderIds.has(id) ? id : null;
 }
@@ -224,23 +221,6 @@ export function folderPath(folders: readonly TreeFolder[], folderId: string | nu
     current = folder.parentId;
   }
   return names.join(" / ");
-}
-
-/** The folders enclosing `folderId`, itself included, innermost first. */
-export function folderAncestorIds(
-  folders: readonly TreeFolder[],
-  folderId: string | null
-): string[] {
-  const ids: string[] = [];
-  let current = folderId;
-  for (let i = 0; i <= folders.length && current !== null; i++) {
-    const id: string = current;
-    const folder = folders.find((f) => f.id === id);
-    if (!folder) break;
-    ids.push(id);
-    current = folder.parentId;
-  }
-  return ids;
 }
 
 /**

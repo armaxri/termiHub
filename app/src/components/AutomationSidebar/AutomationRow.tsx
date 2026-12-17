@@ -21,8 +21,6 @@ import { useReorderRow } from "@/hooks/useListReorder";
 import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
 
-export { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
-
 /**
  * How long a row stays marked after it is saved from an editor (#5687). The
  * `.automation-item--just-saved` fade in AutomationSidebar.css runs as long.
