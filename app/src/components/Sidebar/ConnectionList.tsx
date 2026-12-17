@@ -5,6 +5,7 @@ import { FOLDER_DRAG_TYPE, TreeDragSourceProvider, useTreeDragSource } from "./t
 import { dropReorderMove, useReorderRow } from "@/hooks/useListReorder";
 import { type FolderMoveActions } from "./FolderMoveMenuItems";
 import { FolderRowMenuItems } from "./FolderRowMenuItems";
+import { MoveToFolderSubmenu } from "./MoveToFolderSubmenu";
 import { ConnectionFileMenuItems } from "./ConnectionFileMenuItems";
 import {
   folderMoveTargetsFor,
@@ -38,8 +39,6 @@ import {
   Link,
   Square,
   Puzzle,
-  FolderInput,
-  Folder,
   Palette,
   ArrowDownAZ,
   Waypoints,
@@ -1202,40 +1201,15 @@ function ConnectionMoveItems({
   const { folderTargets, canMoveBy, moveBy, moveToFolder } = moveActions;
   // A selection moves as a whole into a folder, so "current" and the
   // disabled state apply only to a single row.
-  const atRoot = bulkCount === 0 && connection.folderId === null;
   return (
     <>
-      <MenuSub>
-        <MenuSubTrigger data-testid="context-connection-move-folder">
-          <FolderInput size={ICON_SIZE.sm} />{" "}
-          {bulkCount > 0 ? `Move ${bulkCount} to folder` : "Move to folder"}
-        </MenuSubTrigger>
-        <MenuSubContent data-testid="context-connection-move-folder-submenu">
-          <MenuItem
-            disabled={atRoot}
-            onSelect={() => moveToFolder(connection.id, null)}
-            data-testid="context-connection-move-folder-root"
-          >
-            <Folder size={ICON_SIZE.sm} /> Top level
-            {atRoot && <span className="ui-menu__hint">current</span>}
-          </MenuItem>
-          {folderTargets.length > 0 && <MenuSeparator />}
-          {folderTargets.map((target) => {
-            const isCurrent = bulkCount === 0 && connection.folderId === target.id;
-            return (
-              <MenuItem
-                key={target.id}
-                disabled={isCurrent}
-                onSelect={() => moveToFolder(connection.id, target.id)}
-                data-testid={`context-connection-move-folder-${target.id}`}
-              >
-                <Folder size={ICON_SIZE.sm} /> {target.label}
-                {isCurrent && <span className="ui-menu__hint">current</span>}
-              </MenuItem>
-            );
-          })}
-        </MenuSubContent>
-      </MenuSub>
+      <MoveToFolderSubmenu
+        label={bulkCount > 0 ? `Move ${bulkCount} to folder` : undefined}
+        currentFolderId={bulkCount === 0 ? connection.folderId : undefined}
+        targets={folderTargets}
+        onMove={(folderId) => moveToFolder(connection.id, folderId)}
+        testIdPrefix="context-connection-move-folder"
+      />
       {/* Move up / down reorder one row; a selection only moves into a folder. */}
       {bulkCount === 0 && (
         <ConnectionReorderItems connection={connection} canMoveBy={canMoveBy} moveBy={moveBy} />

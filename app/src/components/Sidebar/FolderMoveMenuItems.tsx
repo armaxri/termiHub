@@ -1,13 +1,5 @@
-import { Folder, FolderInput } from "lucide-react";
-import {
-  MenuItem,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-  MenuSeparator,
-  MoveMenuItems,
-} from "@/components/ui";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MoveMenuItems } from "@/components/ui";
+import { MoveToFolderSubmenu } from "./MoveToFolderSubmenu";
 import { type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 import type { TreeFolder } from "@/utils/folderTree";
 
@@ -43,40 +35,14 @@ export interface FolderMoveMenuItemsProps {
  * shows as "current".
  */
 export function FolderMoveMenuItems({ folder, actions }: FolderMoveMenuItemsProps) {
-  const atRoot = folder.parentId === null;
-  const targets = actions.targetsFor(folder.id);
   return (
     <>
-      <MenuSub>
-        <MenuSubTrigger data-testid="context-folder-move-folder">
-          <FolderInput size={ICON_SIZE.sm} /> Move to folder
-        </MenuSubTrigger>
-        <MenuSubContent data-testid="context-folder-move-folder-submenu">
-          <MenuItem
-            disabled={atRoot}
-            onSelect={() => actions.moveTo(folder.id, null)}
-            data-testid="context-folder-move-folder-root"
-          >
-            <Folder size={ICON_SIZE.sm} /> Top level
-            {atRoot && <span className="ui-menu__hint">current</span>}
-          </MenuItem>
-          {targets.length > 0 && <MenuSeparator />}
-          {targets.map((target) => {
-            const isCurrent = folder.parentId === target.id;
-            return (
-              <MenuItem
-                key={target.id}
-                disabled={isCurrent}
-                onSelect={() => actions.moveTo(folder.id, target.id)}
-                data-testid={`context-folder-move-folder-${target.id}`}
-              >
-                <Folder size={ICON_SIZE.sm} /> {target.label}
-                {isCurrent && <span className="ui-menu__hint">current</span>}
-              </MenuItem>
-            );
-          })}
-        </MenuSubContent>
-      </MenuSub>
+      <MoveToFolderSubmenu
+        currentFolderId={folder.parentId}
+        targets={actions.targetsFor(folder.id)}
+        onMove={(parentId) => actions.moveTo(folder.id, parentId)}
+        testIdPrefix="context-folder-move-folder"
+      />
       <MoveMenuItems
         onMove={(delta) => actions.moveBy(folder.id, delta)}
         canMoveUp={actions.canMoveBy(folder.id, -1)}
