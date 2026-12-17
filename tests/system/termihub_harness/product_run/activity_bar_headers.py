@@ -24,7 +24,8 @@ from typing import Mapping, Optional, Sequence
 UNCLEAR_GLYPHS = {"clapperboard": "automations", "scroll-text": "the log viewer"}
 #: The glyphs the fix chose for the two items the review named.
 EXPECTED_GLYPHS = {"activity-bar-automations": "zap", "activity-bar-logs": "file-text"}
-#: The Saved header's one "New ▾" trigger and its entries, in order.
+#: The Connections toolbar's one "New ▾" trigger and its entries, in order
+#: (#7904; it was in the Saved header).
 NEW_MENU = "connection-list-new-menu"
 NEW_MENU_ROWS = {
     "connection-list-new-connection": "New connection",
@@ -33,7 +34,7 @@ NEW_MENU_ROWS = {
 }
 #: The Saved header's collapse toggle, which is not an action.
 SAVED_TOGGLE = "connection-list-group-toggle"
-#: The Saved header's "…" tree menu (Collapse all, Expand all, Sort by name,
+#: The Connections toolbar's "…" tree menu (Collapse all, Expand all, Sort by name,
 #: #6842). It sits beside New on purpose: tree tools, not a second way to create.
 TREE_MENU = "connection-list-tree-menu"
 TREE_MENU_LABEL = "More tree actions"
@@ -74,7 +75,7 @@ def activity_bar_problems(items: Sequence[Mapping[str, Optional[str]]]) -> list[
 
 
 def header_problems(buttons: Sequence[Mapping[str, Optional[str]]]) -> list[str]:
-    """What is wrong with the Saved header's controls.
+    """What is wrong with the Connections toolbar's controls (#7904).
 
     ``buttons`` holds the header's visible buttons (``testId``, ``label``,
     ``text``). The header must carry one "New" menu trigger beside its
@@ -85,7 +86,7 @@ def header_problems(buttons: Sequence[Mapping[str, Optional[str]]]) -> list[str]
     ids = [b.get("testId") for b in actions]
     if [i for i in ids if i != TREE_MENU] != [NEW_MENU] or ids.count(TREE_MENU) > 1:
         return [
-            f"the Saved header has these controls: {ids}, want only {NEW_MENU!r} "
+            f"the Connections toolbar has these controls: {ids}, want only {NEW_MENU!r} "
             f"(and the {TREE_MENU!r} tree menu)"
         ]
     problems: list[str] = []
