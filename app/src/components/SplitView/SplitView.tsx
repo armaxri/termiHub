@@ -116,6 +116,7 @@ import { ZoomOverlay } from "./ZoomOverlay";
 import { NetworkToolHost } from "./NetworkToolHost";
 import { NetworkToolSlot } from "./NetworkToolSlot";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
+import { requestTabClose } from "@/utils/tabCloseFlow";
 import {
   isSerialTerminalTab,
   probeAgentSerialLine,
@@ -640,6 +641,8 @@ export function SplitView() {
                 // in-panel one (#4915) — previously only the title's tab menu.
                 <TerminalContextMenu
                   tabId={zoomedTabId}
+                  tab={zoomedTab}
+                  onClose={() => requestTabClose(zoomedTab, zoomedTab.panelId, "pointer")}
                   serialSessionId={
                     isSerialTerminalTab(zoomedTab, serialLineStates) ? zoomedTab.sessionId : null
                   }
@@ -1175,6 +1178,8 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
               <TerminalContextMenu
                 key={tab.id}
                 tabId={tab.id}
+                tab={tab}
+                onClose={() => requestTabClose(tab, panel.id, "pointer")}
                 serialSessionId={isSerialTerminalTab(tab, serialLineStates) ? tab.sessionId : null}
                 quickAction={useQuickAction}
                 triggerTestId={`terminal-context-trigger-${tab.id}`}

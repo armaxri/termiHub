@@ -51,13 +51,16 @@ const PREVIEW = {
     section("settings", "Settings", {
       supportsMerge: false,
       notes: [
-        "What may run on this computer stays as it is here: experimental features, " +
+        "What may run on this computer stays as it is: experimental features, " +
           "JavaScript plugins, running local programs, the allowed programs and script " +
           "files, and confirmed workspace commands.",
-        "Not restored from this backup: 2 confirmed workspace commands. Turn them on " +
-          "here, or allow them when something asks.",
+        "Not restored: 2 confirmed workspace commands. You confirm each one again on " +
+          "this computer before it runs.",
       ],
     }),
+    // Empty in the backup: named in one line under the list (#7956).
+    section("tunnels", "Tunnels", { itemCount: 0, unchangedCount: 0 }),
+    section("macros", "Macros", { itemCount: 0, unchangedCount: 0 }),
   ],
   credentials: null,
   switchedOff: [],
@@ -121,6 +124,12 @@ for (const viewport of [
         const box = (await note.boundingBox())!;
         expect(box.y).toBeGreaterThanOrEqual(sel.y + sel.height);
       }
+      // The empty kinds are named, and Replace is explained once (#7956).
+      await expect(page.locator(id("backup-restore-empty-sections"))).toHaveText(
+        "Empty in this backup: tunnels, macros."
+      );
+      await expect(row).not.toContainText("Replaces");
+      await expect(page.getByText(/overwrites your current/)).toHaveCount(1);
       await page.screenshot({
         path: join(SCREENS, "restore-row-placement", `replace--${size}.png`),
       });

@@ -334,10 +334,14 @@ const SHARED_TAB_ITEMS = [
 ];
 
 /** Boot, open one tab of `kind` and a terminal to its right; return the kind's tab id. */
-async function openTabKind(page: Page, kind: string): Promise<string> {
+async function openTabKind(
+  page: Page,
+  kind: string,
+  scenario: VisualScenario = SCENARIO
+): Promise<string> {
   await page.addInitScript((s) => {
     window.__VISUAL_SCENARIO__ = s;
-  }, SCENARIO);
+  }, scenario);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
@@ -426,4 +430,44 @@ test.describe("every tab kind offers the shared tab menu (#7061)", () => {
       await shoot(page, `tab-menu-${name}`);
     });
   }
+});
+
+/** The open menu's tab items (#7928), in order. */
+async function tabItemIds(page: Page): Promise<string[]> {
+  return page
+    .locator(`${MENU} [data-testid^='tab-context-']`)
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid") ?? ""));
+}
+
+test.describe("both terminal-tab menus show one item list (#7928)", () => {
+  test("the in-terminal menu", async ({ page }) => {
+    // The context menu, not Quick Copy/Paste, on a right-click in the terminal.
+    const tabId = await openTabKind(page, "terminal", {
+      ...SCENARIO,
+      settingsOverrides: { rightClickBehavior: "contextMenu" },
+    });
+    await page.locator(`[data-testid='tab-${tabId}']`).click();
+    await page.locator(`[data-testid='tab-${tabId}']`).click({ button: "right" });
+    await expect(page.locator(MENU)).toHaveCount(1);
+    const fromTab = await tabItemIds(page);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(MENU)).toHaveCount(0);
+
+    await page
+      .locator(`[data-testid='terminal-context-trigger-${tabId}']`)
+      .click({ button: "right", position: { x: 200, y: 150 } });
+    await expectFits(page, "terminal menu");
+    const fromTerminal = await tabItemIds(page);
+    // The strip's move items and bulk closes are the only ones left out.
+    const stripOnly = /^tab-context-(move-|close-(others|right|all)$|focus-|stop-)/;
+    expect(fromTerminal).toEqual(fromTab.filter((id) => !stripOnly.test(id)));
+    await expect(page.locator("[data-testid='terminal-context-paste']")).toHaveCount(1);
+    await expect(page.locator("[data-testid='tab-context-save']")).toHaveText("Save to file…");
+    await page
+      .locator(MENU)
+      .first()
+      .evaluate((el) => el.scrollTo({ top: 0 }));
+    await settle(page);
+    await shoot(page, "terminal-menu");
+  });
 });

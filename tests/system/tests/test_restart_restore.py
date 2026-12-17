@@ -9,6 +9,8 @@ or display.
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -652,3 +654,17 @@ def test_pick_target_geometry_with_a_zero_frame_is_left_alone(platform):
     placed = _placed(target, frame=0, work_area=ZERO_FRAME_RUNNER["work_area"])
     assert clamp_problems(SavedGeometry.from_live(placed), placed, platform) == []
     assert (target.x, target.y) != (current.outer.x, current.outer.y)
+
+
+@pytest.mark.parametrize(
+    ("platform", "want"),
+    [("win32", "C:/Users/runner"), ("darwin", "/scratch/home"), ("linux", "/scratch/home")],
+)
+def test_app_home_is_the_folder_the_browser_opens(monkeypatch, platform, want):
+    # The Windows app opens USERPROFILE, not a product run's scratch HOME (#7960).
+    from termihub_harness.ui import restart_restore as ui_module
+
+    monkeypatch.setattr(ui_module.sys, "platform", platform)
+    env = {"HOME": "/scratch/home", "USERPROFILE": "C:/Users/runner"}
+    fake = SimpleNamespace(app=SimpleNamespace(launch_env=lambda: env))
+    assert str(ui_module.RestartRestoreUi.app_home(fake)) == str(Path(want))

@@ -134,8 +134,8 @@ class TestProductRunBackupRestoreDefaults(
             expect="#5824: the restore preview opening with 'Created … · termiHub … · "
             "termihub-backup.json'; Connections ticked on Merge; Settings unticked, 'In this "
             "backup' beside it and one line 'Your current settings stay as they are. Tick to "
-            "replace all of them with the backup's (no merge).'; the empty vault counted in "
-            "the 'N other kinds are empty in this backup' line, not listed and ticked (#7622); "
+            "replace all of them with the backup's (no merge).'; the empty vault named in "
+            "the 'Empty in this backup: …' line, not listed and ticked (#7622, #7956); "
             "no replace warning; a filled blue 'Restore and restart'",
         ):
             self.setup_master_password_store(MASTER_PASSWORD)

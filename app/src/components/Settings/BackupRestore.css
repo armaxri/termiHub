@@ -95,8 +95,9 @@
   color: var(--text-secondary);
 }
 
-/* "3 other kinds have nothing saved yet." under the list: the empty kinds as
-   one line, named in its tooltip (#5847, #5935). */
+/* Under the list, the empty kinds as one line: "3 other kinds have nothing
+   saved yet." on Back up (#5847), "Empty in this backup: tunnels, macros." on
+   Restore (#5935, #7956). */
 .backup-restore__folded {
   margin: 0;
 }

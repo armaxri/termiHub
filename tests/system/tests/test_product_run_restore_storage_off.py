@@ -13,12 +13,15 @@ Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 3. The replace warning read "your current Settings" mid-sentence.
 
 The class runs in its own fresh profile. It sets a master-password store up,
-backs up connections, settings and the (empty) vault, turns storage off and
-previews the restore: the dialog must say "Credentials will not be restored."
-beside the actions, explain why in the Credentials row with the option cards'
-names, and offer "Set up storage…" — which opens the storage chooser and, once
-a master password is set, re-enables Credentials. No sshd and no keychain
-write: only the master-password vault is used.
+saves one SSH connection with a stored password, backs up connections, settings
+and the vault (one credential), turns storage off and previews the restore: the
+dialog must say "Credentials will not be restored." beside the actions, explain
+why in the Credentials row with the option cards' names, and offer "Set up
+storage…" — which opens the storage chooser and, once a master password is set,
+re-enables Credentials. The backup must hold a credential: an empty Credentials
+section folds into "N other kinds are empty" once storage is on (#7622, #7950).
+No sshd (the connection never connects) and no keychain write: only the
+master-password vault is used.
 """
 
 from __future__ import annotations
@@ -28,7 +31,14 @@ from pathlib import Path
 
 import pytest
 
-from termihub_harness import CredentialStoreUi, SettingsUi, SidebarUi, SystemTest
+from termihub_harness import (
+    ConnectionsUi,
+    CredentialStoreUi,
+    SettingsUi,
+    SidebarUi,
+    SystemTest,
+    unique_name,
+)
 from termihub_harness.credential_store_names import credential_store_name
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.creds_steps import CredsPhaseUi
@@ -37,6 +47,8 @@ pytestmark = [pytest.mark.product_run, pytest.mark.integration]
 
 MASTER_PASSWORD = "product-run-restore-off-pw"
 BACKUP_PASSPHRASE = "product-run-restore-off-backup"
+#: The SSH connection's saved password, so the backup holds one credential (#7950).
+SAVED_SECRET = "pr-restore-off-secret-4c1e"
 #: The notice beside the restore actions while credentials are left out.
 SKIPPED_NOTICE = "Credentials will not be restored."
 #: The option cards' labels, as the Credentials row must name them; the system
@@ -49,6 +61,7 @@ class TestProductRunRestoreStorageOff(
     CredsPhaseUi,
     CredentialStoreUi,
     SettingsUi,
+    ConnectionsUi,
     SidebarUi,
     SystemTest,
 ):
@@ -74,6 +87,20 @@ class TestProductRunRestoreStorageOff(
             "#5824); no focus ring around the dialog",
         ):
             self.setup_master_password_store(MASTER_PASSWORD)
+            # #7950: the backup must hold a credential. An empty Credentials
+            # section folds into "N other kinds are empty" once storage is set
+            # up (#7622), and the .setup step grades that row.
+            ssh = unique_name("pr-restore-off-ssh")
+            self.switch_to_connections_sidebar()
+            self.create_ssh_connection(
+                ssh,
+                host="127.0.0.1",
+                port=2,
+                username="product-run",
+                password=SAVED_SECRET,
+                save_password=True,
+            )
+            self.wait(lambda: self.find_connection(ssh), what="the saved SSH connection")
             self.back_up(target, BACKUP_PASSPHRASE, credentials=True,
                          master_password=MASTER_PASSWORD)
             self.wait_backup_written(target)

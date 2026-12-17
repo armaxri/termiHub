@@ -2946,7 +2946,8 @@ export async function sessionSupportsTransferQueue(sessionId: string): Promise<b
 /**
  * Report whether a session's files take a name that is not valid UTF-8 by its
  * bytes (#7853): `true` for an agent-hosted local session (the agent host's
- * own filesystem), `false` for SFTP, FTP, Docker, WSL and an unknown session.
+ * own filesystem) and an SSH session's SFTP (#7825), `false` for FTP, Docker,
+ * WSL and an unknown session.
  * An upload keeps such a name only onto a session that does; otherwise it is
  * skipped and reported.
  */

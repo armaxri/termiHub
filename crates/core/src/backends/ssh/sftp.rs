@@ -24,7 +24,7 @@ use futures_util::stream::{self, StreamExt};
 use russh_sftp::client::error::Error as RusshSftpError;
 use russh_sftp::client::RawSftpSession as RawSftp;
 use russh_sftp::client::SftpSession as RusshSftp;
-use russh_sftp::protocol::{FileAttributes, StatusCode};
+use russh_sftp::protocol::{FileAttributes, SftpString, StatusCode};
 
 use crate::errors::FileError;
 use crate::files::listing::{bounded_page, single_listing, ListPage, PageRequest};
@@ -33,6 +33,7 @@ use crate::files::utils::{chrono_from_epoch, format_permissions, writable_from_p
 use crate::files::FileEntry;
 
 use super::handler::SshSession;
+use super::sftp_path;
 
 /// Failure while opening an SFTP subsystem channel on an SSH session.
 ///
@@ -103,20 +104,25 @@ pub async fn open_listing_channel(session: &SshSession) -> Result<RawSftp, OpenS
 ///
 /// Shared by [`list_dir`] and [`stat`] so the desktop and core paths derive the
 /// `permissions` string and the conservative `writable` hint identically. The
-/// caller supplies the entry `name`, its full `path`, and any resolved
-/// `symlink_target` (a directory-listing row resolves it via `readlink`; a
-/// `stat` never does).
+/// caller supplies the entry's full `path` as the bytes the server knows it
+/// by, and any resolved `symlink_target` (a directory-listing row resolves
+/// it via `readlink`; a `stat` never does).
+///
+/// A name that is not valid UTF-8 is shown lossily and flagged
+/// `undecodable_name` (#7735); a path that is not valid UTF-8 (its own name
+/// or a folder above it) also carries its bytes as `raw_path`, so the entry
+/// is addressed by its raw address, as on the local filesystem (#7825).
 fn attrs_to_file_entry(
-    name: String,
-    path: String,
+    path: &[u8],
     meta: &FileAttributes,
     symlink_target: Option<String>,
 ) -> FileEntry {
     let permissions = meta.permissions.map(format_permissions);
     let writable = permissions.as_deref().and_then(writable_from_permissions);
+    let name = sftp_path::file_name(path);
     FileEntry {
-        name,
-        path,
+        name: String::from_utf8_lossy(name).into_owned(),
+        path: String::from_utf8_lossy(path).into_owned(),
         is_directory: meta.is_dir(),
         size: meta.size.unwrap_or(0),
         modified: meta
@@ -128,11 +134,37 @@ fn attrs_to_file_entry(
         is_symlink: meta.is_symlink(),
         symlink_target,
         hidden: false,
-        // russh-sftp decodes names lossily before they reach termiHub, so a
-        // name that was not valid UTF-8 cannot be told apart here (#7735).
-        undecodable_name: false,
-        raw_path: None,
+        undecodable_name: std::str::from_utf8(name).is_err(),
+        raw_path: sftp_path::raw_path_of(path),
     }
+}
+
+/// The full path of the row `name` in the folder `parent` (bytes, trailing
+/// slashes trimmed): `parent/name`, the root's rows `/name`.
+fn row_path(parent: &[u8], name: &[u8]) -> Vec<u8> {
+    let mut full = parent.to_vec();
+    full.push(b'/');
+    full.extend_from_slice(name);
+    full
+}
+
+/// `path` without its trailing slashes (the root becomes empty, so its rows
+/// join as `/name`).
+fn trimmed(path: &SftpString) -> &[u8] {
+    let bytes = path.as_bytes();
+    let end = bytes.len() - bytes.iter().rev().take_while(|&&b| b == b'/').count();
+    &bytes[..end]
+}
+
+/// Whether a row's name is one path component (#7293): not `.`, `..`, empty,
+/// nor holding a `/` or a NUL. A lossy decode keeps all of those as they are.
+fn listable(name: &SftpString) -> bool {
+    crate::files::entry_name::is_listable_name(&name.to_string_lossy())
+}
+
+/// A link target for display: lossy when it is not valid UTF-8.
+fn shown_target(target: SftpString) -> String {
+    target.to_string_lossy().into_owned()
 }
 
 /// How many symlink targets a listing resolves at once (#7724). The lookups
@@ -174,28 +206,31 @@ impl ListDirError {
 /// best-effort `read_link`, several at a time (a plain file
 /// never triggers the extra round-trip, and a failed `read_link` yields
 /// `None` rather than an error).
-pub async fn list_dir(sftp: &RusshSftp, path: &str) -> Result<Vec<FileEntry>, ListDirError> {
-    let rows: Vec<(String, FileAttributes)> = sftp
-        .read_dir(path)
+pub async fn list_dir(sftp: &RusshSftp, path: &SftpString) -> Result<Vec<FileEntry>, ListDirError> {
+    let rows: Vec<(SftpString, FileAttributes)> = sftp
+        .read_dir(path.clone())
         .await
         .map_err(ListDirError::Sftp)?
         .map(|entry| (entry.file_name(), entry.metadata()))
         // `.`, `..` and any name that is not one path component (`../../x`, a
         // NUL) name no real entry; a hostile server could send them (#7293).
-        .filter(|(name, _)| crate::files::entry_name::is_listable_name(name))
+        .filter(|(name, _)| listable(name))
         .collect();
     crate::files::listing::check_listing_count(rows.len()).map_err(ListDirError::TooLarge)?;
 
-    let parent = path.trim_end_matches('/');
+    let parent = trimmed(path);
     let entries: Vec<FileEntry> = stream::iter(rows)
         .map(|(name, meta)| async move {
-            let full_path = format!("{parent}/{name}");
+            let full_path = row_path(parent, &name);
             let symlink_target = if meta.is_symlink() {
-                sftp.read_link(full_path.clone()).await.ok()
+                sftp.read_link(full_path.as_slice())
+                    .await
+                    .ok()
+                    .map(shown_target)
             } else {
                 None
             };
-            attrs_to_file_entry(name, full_path, &meta, symlink_target)
+            attrs_to_file_entry(&full_path, &meta, symlink_target)
         })
         .buffered(READLINK_CONCURRENCY)
         .collect()
@@ -214,29 +249,33 @@ pub async fn list_dir(sftp: &RusshSftp, path: &str) -> Result<Vec<FileEntry>, Li
 /// as in [`list_dir`], and the cursor counts listable rows only.
 pub async fn list_dir_page(
     raw: &RawSftp,
-    path: &str,
+    path: &SftpString,
     page: PageRequest,
 ) -> Result<ListPage, ListDirError> {
-    let handle = raw.opendir(path).await.map_err(ListDirError::Sftp)?.handle;
+    let handle = raw
+        .opendir(path.clone())
+        .await
+        .map_err(ListDirError::Sftp)?
+        .handle;
     let read = read_page_rows(raw, &handle, page).await;
     // Best effort: a failed close leaves only a server-side handle behind.
     let _ = raw.close(handle).await;
     let (rows, more_after) = read?;
 
-    let parent = path.trim_end_matches('/');
+    let parent = trimmed(path);
     let entries: Vec<FileEntry> = stream::iter(rows)
         .map(|(name, meta)| async move {
-            let full_path = format!("{parent}/{name}");
+            let full_path = row_path(parent, &name);
             let symlink_target = if meta.is_symlink() {
-                raw.readlink(full_path.clone())
+                raw.readlink(full_path.as_slice())
                     .await
                     .ok()
                     .and_then(|name| name.files.into_iter().next())
-                    .map(|file| file.filename)
+                    .map(|file| shown_target(file.filename))
             } else {
                 None
             };
-            attrs_to_file_entry(name, full_path, &meta, symlink_target)
+            attrs_to_file_entry(&full_path, &meta, symlink_target)
         })
         .buffered(READLINK_CONCURRENCY)
         .collect()
@@ -248,9 +287,9 @@ pub async fn list_dir_page(
 /// listable row follows them.
 async fn read_page_rows(
     raw: &RawSftp,
-    handle: &str,
+    handle: &russh_sftp::protocol::SftpHandle,
     page: PageRequest,
-) -> Result<(Vec<(String, FileAttributes)>, bool), ListDirError> {
+) -> Result<(Vec<(SftpString, FileAttributes)>, bool), ListDirError> {
     let mut skipped = 0;
     let mut rows = Vec::new();
     loop {
@@ -264,7 +303,7 @@ async fn read_page_rows(
         for file in batch {
             // `.`, `..` and any name that is not one path component name no
             // real entry (#7293).
-            if !crate::files::entry_name::is_listable_name(&file.filename) {
+            if !listable(&file.filename) {
                 continue;
             }
             if skipped < page.offset {
@@ -282,23 +321,23 @@ async fn read_page_rows(
 /// The whole folder at `path`, read on a raw SFTP channel: its first page
 /// when that ends the folder, otherwise a refusal as too large, after
 /// reading no more than the listing bound (#7736).
-pub async fn list_dir_raw(raw: &RawSftp, path: &str) -> Result<Vec<FileEntry>, ListDirError> {
+pub async fn list_dir_raw(
+    raw: &RawSftp,
+    path: &SftpString,
+) -> Result<Vec<FileEntry>, ListDirError> {
     let page = list_dir_page(raw, path, PageRequest::first()).await?;
     single_listing(page).map_err(ListDirError::TooLarge)
 }
 
-/// Stat a single remote path, mapping the result into a [`FileEntry`].
+/// Stat a single remote path (the bytes the server knows it by), mapping
+/// the result into a [`FileEntry`].
 ///
 /// `metadata` follows symlinks, so `is_symlink` reports the *target*'s type and
 /// no link target is resolved. The error propagates as the native russh-sftp
 /// error for the caller to wrap.
-pub async fn stat(sftp: &RusshSftp, path: &str) -> Result<FileEntry, RusshSftpError> {
-    let meta = sftp.metadata(path).await?;
-    let name = std::path::Path::new(path)
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
-    Ok(attrs_to_file_entry(name, path.to_string(), &meta, None))
+pub async fn stat(sftp: &RusshSftp, path: &SftpString) -> Result<FileEntry, RusshSftpError> {
+    let meta = sftp.metadata(path.clone()).await?;
+    Ok(attrs_to_file_entry(path.as_bytes(), &meta, None))
 }
 
 #[cfg(test)]
@@ -331,8 +370,7 @@ mod tests {
         // rw-r--r-- regular file.
         let perm = FileMode::REG.bits() | 0o644;
         let entry = attrs_to_file_entry(
-            "notes.txt".to_string(),
-            "/home/u/notes.txt".to_string(),
+            b"/home/u/notes.txt",
             &attrs(perm, 1234, 1_600_000_000),
             None,
         );
@@ -352,12 +390,7 @@ mod tests {
     #[test]
     fn attrs_to_file_entry_directory() {
         let perm = FileMode::DIR.bits() | 0o755;
-        let entry = attrs_to_file_entry(
-            "src".to_string(),
-            "/home/u/src".to_string(),
-            &attrs(perm, 4096, 1_600_000_000),
-            None,
-        );
+        let entry = attrs_to_file_entry(b"/home/u/src", &attrs(perm, 4096, 1_600_000_000), None);
         assert!(entry.is_directory);
         assert_eq!(entry.permissions.as_deref(), Some("rwxr-xr-x"));
     }
@@ -367,15 +400,13 @@ mod tests {
     #[test]
     fn attrs_to_file_entry_keeps_special_bits() {
         let dir = attrs_to_file_entry(
-            "tmp".to_string(),
-            "/tmp".to_string(),
+            b"/tmp",
             &attrs(FileMode::DIR.bits() | 0o1777, 4096, 1_600_000_000),
             None,
         );
         assert_eq!(dir.permissions.as_deref(), Some("rwxrwxrwt"));
         let helper = attrs_to_file_entry(
-            "su".to_string(),
-            "/bin/su".to_string(),
+            b"/bin/su",
             &attrs(FileMode::REG.bits() | 0o6755, 10, 1_600_000_000),
             None,
         );
@@ -386,12 +417,7 @@ mod tests {
     #[test]
     fn attrs_to_file_entry_read_only_hint() {
         let perm = FileMode::REG.bits() | 0o444;
-        let entry = attrs_to_file_entry(
-            "ro".to_string(),
-            "/ro".to_string(),
-            &attrs(perm, 0, 0),
-            None,
-        );
+        let entry = attrs_to_file_entry(b"/ro", &attrs(perm, 0, 0), None);
         assert_eq!(entry.writable, Some(false));
     }
 
@@ -400,8 +426,7 @@ mod tests {
     fn attrs_to_file_entry_symlink_keeps_target() {
         let perm = FileMode::LNK.bits() | 0o777;
         let entry = attrs_to_file_entry(
-            "link".to_string(),
-            "/link".to_string(),
+            b"/link",
             &attrs(perm, 0, 0),
             Some("/real/target".to_string()),
         );
@@ -422,11 +447,42 @@ mod tests {
             atime: None,
             mtime: None,
         };
-        let entry = attrs_to_file_entry("x".to_string(), "/x".to_string(), &meta, None);
+        let entry = attrs_to_file_entry(b"/x", &meta, None);
         assert_eq!(entry.permissions, None);
         assert_eq!(entry.writable, None);
         // A missing size defaults to 0 and a missing mtime to the epoch default.
         assert_eq!(entry.size, 0);
+    }
+
+    /// A name that is not valid UTF-8 is shown lossily, flagged, and carries
+    /// its path's bytes (#7825); a real name with U+FFFD is neither.
+    #[test]
+    fn attrs_to_file_entry_flags_a_name_that_is_not_utf8() {
+        let meta = attrs(FileMode::REG.bits() | 0o644, 1, 0);
+        let raw = attrs_to_file_entry(b"/srv/caf\xE9.txt", &meta, None);
+        assert_eq!(raw.name, "caf\u{FFFD}.txt");
+        assert_eq!(raw.path, "/srv/caf\u{FFFD}.txt");
+        assert!(raw.undecodable_name);
+        let address = crate::files::raw_path::raw_address(raw.raw_path.as_deref().expect("raw"));
+        assert_eq!(
+            sftp_path::wire(&address).expect("decodes").as_bytes(),
+            b"/srv/caf\xE9.txt"
+        );
+
+        let decoy = attrs_to_file_entry("/srv/caf\u{FFFD}.txt".as_bytes(), &meta, None);
+        assert!(!decoy.undecodable_name);
+        assert_eq!(decoy.raw_path, None);
+    }
+
+    /// An entry in a folder whose name is not valid UTF-8 has a valid name
+    /// but is addressed by its raw path (#7842, #7825).
+    #[test]
+    fn attrs_to_file_entry_in_a_raw_folder_carries_its_raw_path() {
+        let meta = attrs(FileMode::REG.bits() | 0o644, 1, 0);
+        let entry = attrs_to_file_entry(b"/srv/caf\xE9/notes.txt", &meta, None);
+        assert_eq!(entry.name, "notes.txt");
+        assert!(!entry.undecodable_name);
+        assert!(entry.raw_path.is_some());
     }
 
     /// `OpenSftpError` renders a distinct, step-identifying message per variant.

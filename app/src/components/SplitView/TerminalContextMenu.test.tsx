@@ -16,9 +16,20 @@ const registry = {
   pasteToTerminal: vi.fn(() => Promise.resolve()),
   selectAllInTerminal: vi.fn(),
   saveTerminalToFile: vi.fn(),
+  openTerminalInEditor: vi.fn(),
   clearTerminal: vi.fn(),
   isMouseReportingActive: vi.fn(() => false),
 };
+
+vi.mock("@/components/Terminal/useTerminalTabMenuState", () => ({
+  useTerminalTabMenuState: () => ({
+    sessionAction: null,
+    liveSession: true,
+    automationRunning: false,
+  }),
+  runSessionMenuAction: vi.fn(),
+  runAutomationIntoTab: vi.fn(),
+}));
 
 vi.mock("@/components/Terminal/TerminalRegistry", () => ({
   useTerminalRegistry: () => registry,
@@ -29,6 +40,8 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
 }));
 
 const store = {
+  setTabPinned: vi.fn(),
+  disconnectTerminal: vi.fn(),
   setTerminalSearchVisible: vi.fn(),
   setActivePanel: vi.fn(),
   splitPanel: vi.fn(),
@@ -36,6 +49,17 @@ const store = {
 vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
 }));
+
+const TAB: TerminalTab = {
+  id: "t1",
+  sessionId: "sess-1",
+  title: "bash",
+  connectionType: "local",
+  contentType: "terminal",
+  config: { type: "local", config: {} },
+  panelId: "p1",
+  isActive: true,
+};
 
 let settings: { rightClickBehavior?: "contextMenu" | "quickAction" } = {};
 vi.mock("@/store/useProjectedSettings", () => ({
@@ -51,6 +75,7 @@ vi.mock("@/utils/platform", async (importOriginal) => ({
 }));
 
 import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
+import type { TerminalTab } from "@/types/terminal";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
 
 let container: HTMLDivElement;
@@ -77,6 +102,7 @@ function Harness({ tabId = "t1", panelId }: { tabId?: string; panelId?: string }
   return (
     <TerminalContextMenu
       tabId={tabId}
+      tab={{ ...TAB, id: tabId }}
       quickAction={quickAction}
       triggerTestId={`trigger-${tabId}`}
       className="terminal-context-trigger"
@@ -113,7 +139,7 @@ describe("TerminalContextMenu", () => {
     rightClick(q("term")!);
 
     expect(q("terminal-context-paste")).not.toBeNull();
-    expect(q("terminal-context-copy-all")).not.toBeNull();
+    expect(q("tab-context-copy")).not.toBeNull();
     expect(registry.pasteToTerminal).not.toHaveBeenCalled();
   });
 
@@ -124,7 +150,7 @@ describe("TerminalContextMenu", () => {
 
     expect(q("terminal-context-copy-selection")!.textContent).toContain("Copy selection");
     expect(q("terminal-context-paste")!.textContent).toContain("Paste");
-    expect(q("terminal-context-copy-all")!.textContent).toContain("Copy all");
+    expect(q("tab-context-copy")!.textContent).toContain("Copy all");
   });
 
   it("runs Quick Copy/Paste only when the setting opts in", () => {
@@ -164,7 +190,7 @@ describe("TerminalContextMenu", () => {
     });
   };
 
-  it("groups the items as Copy/Paste/Select all, Find…/Copy all/Save/Clear, Split, Rename (#6524)", () => {
+  it("groups the items as selection and Find…, Split, then the tab's item list (#6524, #7928)", () => {
     registry.getTerminalSelection.mockReturnValue("picked");
     act(() => root.render(<Harness panelId="p1" />));
     rightClick(q("term")!);
@@ -179,18 +205,25 @@ describe("TerminalContextMenu", () => {
       "Copy selection",
       "Paste",
       "Select all",
-      "|",
       "Find…",
-      "Copy all",
-      "Save to file…",
-      "Clear terminal",
       "|",
       "Split right",
       "Split down",
       "|",
-      "Rename…",
-      "Set color…",
+      "Rename",
+      "Pin tab",
+      "Run automation…",
+      "|",
+      "End session",
+      "|",
+      "Save to file…",
+      "Open in editor",
+      "Copy all",
+      "Clear terminal",
+      "|",
       "Horizontal scrolling",
+      "|",
+      "Set color…",
     ]);
   });
 
@@ -204,7 +237,7 @@ describe("TerminalContextMenu", () => {
       ["terminal-context-paste", "paste"],
       ["terminal-context-select-all", "select-all"],
       ["terminal-context-find", "find-in-terminal"],
-      ["terminal-context-clear", "clear-terminal"],
+      ["tab-context-clear", "clear-terminal"],
       ["terminal-context-split-right", "split-right"],
       ["terminal-context-split-down", "split-down"],
     ];
@@ -214,8 +247,8 @@ describe("TerminalContextMenu", () => {
       expect(shortcut(testId)).toBe(expected);
     }
     // Rows without a keyboard action invent no shortcut.
-    expect(shortcut("terminal-context-copy-all")).toBeUndefined();
-    expect(shortcut("terminal-context-save")).toBeUndefined();
+    expect(shortcut("tab-context-copy")).toBeUndefined();
+    expect(shortcut("tab-context-save")).toBeUndefined();
   });
 
   it("follows a user rebinding", () => {

@@ -174,7 +174,7 @@ class TestOsPointerGrades(
         self.os_select_terminal_word(tab_id, marker, screen)
         renderer = f"terminal-renderer-{tab_id}"
         self.os_click(renderer, screen=screen, button="right")
-        assert not self.driver.exists("terminal-context-copy-all"), "a menu opened"
+        assert not self.driver.exists("tab-context-copy"), "a menu opened"
         # Each step below is asynchronous in the app (the clipboard write, the
         # typed keys' echo, the clipboard read + paste), so the next real input
         # waits for the previous one to land: typing `_\n` while the paste was
@@ -263,13 +263,13 @@ class TestOsPointerGrades(
         screen = self.os_activate()
         self.os_click(f"terminal-renderer-{tab_id}", screen=screen, button="right")
         self.wait(
-            lambda: self.driver.exists("terminal-context-copy-all"), what="the terminal menu"
+            lambda: self.driver.exists("tab-context-copy"), what="the terminal menu"
         )
         assert self.driver.exists("terminal-context-paste")
         assert self.trusted_events(kind="contextmenu"), "the menu came from a synthetic event"
         self.os_input().key("escape")
         self.wait(
-            lambda: not self.driver.exists("terminal-context-copy-all"), what="the menu to close"
+            lambda: not self.driver.exists("tab-context-copy"), what="the menu to close"
         )
         assert self.driver.read_terminal(tab_id) == before, "the right-click pasted"
 

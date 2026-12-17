@@ -869,7 +869,10 @@ pub fn preserve_local_settings(backup: &mut Value, current: Option<&Value>) {
 }
 
 /// What a restore of `backup` leaves out to keep this machine's permissions, for the
-/// preview. Always says that they stay; names what the backup would have allowed.
+/// preview. Always says that they stay; names what the backup would have allowed and
+/// where the user gets it back: switches in Settings, allowed items by confirming them
+/// again (#7956). The notes sit in a dialog with no such controls, so they never say
+/// "here".
 fn kept_permissions(backup: &Value) -> Vec<String> {
     let count = |key: &str| {
         backup
@@ -879,20 +882,28 @@ fn kept_permissions(backup: &Value) -> Vec<String> {
     };
     let on = |key: &str| backup.get(key).and_then(Value::as_bool) == Some(true);
     let mut notes = vec![
-        "What may run on this computer stays as it is here: experimental features, JavaScript \
-         plugins, running local programs, the allowed programs and script files, and confirmed workspace commands."
+        "What may run on this computer stays as it is: experimental features, JavaScript \
+         plugins, running local programs, the allowed programs and script files, and confirmed \
+         workspace commands."
             .to_string(),
     ];
-    let mut left_out = Vec::new();
-    if on("experimentalFeaturesEnabled") {
-        left_out.push("experimental features turned on".to_string());
+    let switches: Vec<&str> = [
+        ("experimentalFeaturesEnabled", "experimental features"),
+        ("frontendPluginsEnabled", "JavaScript plugins"),
+        ("workflowLocalProcessEnabled", "running local programs"),
+    ]
+    .into_iter()
+    .filter(|(key, _)| on(key))
+    .map(|(_, what)| what)
+    .collect();
+    if !switches.is_empty() {
+        notes.push(format!(
+            "Turned on in the backup but not restored: {}. Turn them on in Settings if you \
+             need them.",
+            switches.join(", ")
+        ));
     }
-    if on("frontendPluginsEnabled") {
-        left_out.push("JavaScript plugins turned on".to_string());
-    }
-    if on("workflowLocalProcessEnabled") {
-        left_out.push("running local programs turned on".to_string());
-    }
+    let mut allowed = Vec::new();
     for (key, what) in [
         ("workflowLocalProcessAllowlist", "allowed program"),
         ("workflowScriptSourceAllowlist", "allowed script file"),
@@ -900,15 +911,14 @@ fn kept_permissions(backup: &Value) -> Vec<String> {
     ] {
         match count(key) {
             0 => {}
-            1 => left_out.push(format!("1 {what}")),
-            n => left_out.push(format!("{n} {what}s")),
+            1 => allowed.push(format!("1 {what}")),
+            n => allowed.push(format!("{n} {what}s")),
         }
     }
-    if !left_out.is_empty() {
+    if !allowed.is_empty() {
         notes.push(format!(
-            "Not restored from this backup: {}. Turn them on here, or allow them when something \
-             asks.",
-            left_out.join(", ")
+            "Not restored: {}. You confirm each one again on this computer before it runs.",
+            allowed.join(", ")
         ));
     }
     notes

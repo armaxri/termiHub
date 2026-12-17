@@ -306,10 +306,15 @@ have no entry point.
 Open terminals appear as tabs with type-specific icons and optional colored borders. Actions:
 
 - **Click** to switch, **drag** to reorder or move between panels
-- **Right-click** a tab for: Save to file, Copy all, Clear terminal, Horizontal scrolling, Set color
-- **Right-click** inside a terminal for: Copy selection, Paste, Select all, Find…, Copy all, Save
-  to file…, Clear terminal, Split right, Split down, Rename…, Set color…, Horizontal scrolling. Each
-  item shows its keyboard shortcut, including any you rebound.
+- **Right-click** a tab for its menu: Rename, Pin tab, Run automation…, End session (or
+  Disconnect), the Move items, Save to file…, Open in editor, Copy all, Clear terminal, Horizontal
+  scrolling, Set color… and the Close items.
+- **Right-click** inside a terminal for Copy selection, Paste, Select all, Find…, Split right and
+  Split down, then the same items as the tab menu, in the same order and words. Only the Move
+  items and the bulk closes are left out.
+- When a session has ended, dropped or failed, both menus offer **Reconnect** (or **Restart** for a
+  local shell) at the top of the tab's items, the same action as the button in the terminal.
+- Each item shows its keyboard shortcut, including any you rebound.
 
 Each connection also has terminal options: **horizontal scrolling** and **tab color**, configurable in the editor or via the tab context menu.
 

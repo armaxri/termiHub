@@ -289,12 +289,11 @@ describe("backup restore helpers", () => {
 
   it("summarizes a section's items", () => {
     expect(sectionSummary(sectionPreview({}))).toBe("2 in backup · 1 new · 1 differ");
-    expect(sectionSummary(sectionPreview({ id: "settings" }))).toMatch(/Replaces/);
-    expect(sectionSummary(sectionPreview({ id: "settings" }), false)).toBe("In this backup");
+    expect(sectionSummary(sectionPreview({ id: "settings" }))).toBe("In this backup");
   });
 
   it("says an unticked Settings row is in the backup, not missing from it (#7248)", () => {
-    const unticked = sectionSummary(sectionPreview({ id: "settings" }), false);
+    const unticked = sectionSummary(sectionPreview({ id: "settings" }));
     expect(unticked).toMatch(/^In this backup/);
     expect(unticked).not.toMatch(/not included/i);
     expect(unticked).not.toMatch(/empty/i);
@@ -302,7 +301,7 @@ describe("backup restore helpers", () => {
 
   it("says what ticking Settings does once, not twice (#7622)", () => {
     const settings = sectionPreview({ id: "settings", label: "Settings" });
-    const summary = sectionSummary(settings, false);
+    const summary = sectionSummary(settings);
     const keep = keepCurrentText(settings);
     expect(keep).toBe(
       "Your current settings stay as they are. Tick to replace all of them with the backup's (no merge)."
@@ -651,10 +650,11 @@ describe("BackupRestoreSettings", () => {
     expect(query("backup-restore-replace-warning")).toBeNull();
     await click("backup-restore-include-settings");
     expect(query("backup-restore-keep-settings")).toBeNull();
-    expect(query("backup-restore-section-settings")?.textContent).toMatch(
-      /Replaces your current settings/
-    );
+    // Replace is explained once, in the warning, not again under the row (#7956).
+    expect(query("backup-restore-section-settings")?.textContent).not.toMatch(/replaces/i);
+    expect(query("backup-restore-section-settings")?.textContent).toMatch(/In this backup/);
     expect(query("backup-restore-replace-warning")?.textContent).toMatch(/current settings:/);
+    expect(document.body.textContent?.match(/overwrites your current/g)).toHaveLength(1);
     expect(isChecked("backup-restore-include-credentials")).toBe(true);
     // The user can confirm the file (#5824), and learns the restored passwords
     // land in a locked master-password vault.

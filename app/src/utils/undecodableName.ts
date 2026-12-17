@@ -7,16 +7,17 @@
  * string. The backend flags these entries (`undecodableName`); the file
  * browser marks the row and explains why.
  *
- * The local listing on Unix, on the desktop and on an agent, also sends the
- * path's raw bytes (`rawPath`, #7824), and the frontend addresses such an
- * entry by its raw address ({@link entryAddress}, `utils/rawPath.ts`). So is
+ * The local listing on Unix, on the desktop and on an agent, and the SFTP
+ * listing (#7825) also send the path's raw bytes (`rawPath`, #7824), and the
+ * frontend addresses such an entry by its raw address ({@link entryAddress},
+ * `utils/rawPath.ts`). So is
  * every entry below a folder of such a name, whose own name is fine but
  * whose path is not valid UTF-8 either (#7842). Such an entry can be opened,
  * edited, downloaded, copied, moved, renamed, deleted and have its
  * permissions changed; what hands its path to another program as text
  * (Copy path, VS Code, the file manager, sharing, a symlink to it) stays
  * disabled. Every action but "Copy name" stays disabled for an entry without
- * a raw path (an SFTP listing, an older agent, Windows).
+ * a raw path (FTP, Docker, an older agent, Windows).
  */
 
 import { toast } from "@/components/ui";

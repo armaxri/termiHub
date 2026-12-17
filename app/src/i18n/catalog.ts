@@ -2002,11 +2002,10 @@ const en = {
   // comes back at startup is the tabs. Reopened tabs connect again: shells and
   // programs start fresh, only background sessions on a remote agent reattach.
   // ── Backup restore preview (BackupSectionRow) ───────────────────────────
-  // Settings is replace-only. Unticked, the row says the backup holds them and
-  // what ticking does: "Not included" read as "this backup has none" (#7248).
-  "backupRestore.settings.selected": "Replaces your current settings",
-  // What ticking does is said once, in the line below (#7622).
-  "backupRestore.settings.unselected": "In this backup",
+  // Settings is replace-only. The row says the backup holds them: "Not
+  // included" read as "this backup has none" (#7248). What ticking does is said
+  // once, in the line below (#7622); what Replace does, once under the list (#7956).
+  "backupRestore.settings.inBackup": "In this backup",
   "restore.prompt.title": "Reopen your last tabs?",
   "restore.prompt.description": "Choose which tabs to reopen.",
   "restore.prompt.message.one": "termiHub closed with 1 tab open:",

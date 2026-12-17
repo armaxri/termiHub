@@ -53,6 +53,7 @@ use super::attempt::{
 #[cfg(feature = "local-transfer")]
 use super::ranged::RangedTransferTarget;
 use super::registry::{TransferHandle, TransferRegistry};
+use super::retry::rewind_unacked;
 use super::state::TransferEvent;
 use super::{ProgressSink, SourceFingerprint, TransferPhase, CHUNK_SIZE};
 
@@ -316,6 +317,12 @@ pub(crate) trait CopyEndpoint: Send + Sync {
     async fn link(&self) -> Result<Box<dyn EndpointLink>, String>;
     /// Best-effort removal of a partial destination.
     async fn remove_partial(&self, path: &str);
+    /// The most written bytes this end may count before the peer acknowledged
+    /// them (#7825). A failed attempt resumes before them, since a refused
+    /// write among them leaves a hole. Zero for an end that does not pipeline.
+    fn unacked_write_window(&self) -> u64 {
+        0
+    }
     /// How a copy writes `path` on this end (#7299): staged where the end can
     /// replace a file in one step, in place otherwise. The default writes in
     /// place and never removes what is there.
@@ -610,7 +617,12 @@ async fn run_one(
         RemoteCopyError,
     )
     .await;
-    cursor.offset = progress.load(Ordering::Relaxed);
+    let reached = progress.load(Ordering::Relaxed);
+    cursor.offset = if result.is_err() {
+        rewind_unacked(offset, reached, ends.dst.unacked_write_window())
+    } else {
+        reached
+    };
     let peer = match rejected_by.load(Ordering::Relaxed) {
         REJECTED_SRC => ends.src.peer(),
         _ => ends.dst.peer(),

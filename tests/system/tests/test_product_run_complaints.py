@@ -113,6 +113,8 @@ PERMISSIONS = re.compile(r"[-rwxsStT]{9}")
 #: A file name far wider than the sidebar, so the list must ellipsize it.
 LONG_FILE = "a-rather-long-file-name-that-never-fits-the-sidebar-width-check.txt"
 TOAST_REGION = "toast-region"
+#: How long a toast hidden for an open dialog may take to animate out (#7952).
+TOAST_SETTLE = 2.0
 SORT_MENU = "file-browser-sort-menu"
 SORT_SUBMENU = "file-browser-sort-submenu"
 SORT_KEYS = ("name", "modified", "size")
@@ -750,6 +752,12 @@ class TestProductRunComplaints(
             return []
         return [i for i in self._toast_items() if i["text"].startswith(prefix)]
 
+    def _toasts_over(self, dialog: dict[str, float]) -> list[dict[str, Any]]:
+        """The shown toast items that overlap ``dialog``."""
+        if not self.driver.exists(TOAST_REGION):
+            return []
+        return [i for i in self._toast_items() if _intersects(i["rect"], dialog)]
+
     def test_60_toast_clear_of_open_dialog(self):
         tag = unique_name("pr").split("-")[-1]
         with self.step(
@@ -776,11 +784,26 @@ class TestProductRunComplaints(
                     lambda: not self._toast_titles("Ran automation"),
                     what="the stale 'Ran automation' toast to go when the editor opens",
                 )
-                for item in self._toast_items():
-                    assert not _intersects(item["rect"], dialog), (
-                        f"toast {item['text'] or item['label']!r} {item['rect']} covers the "
-                        f"open dialog {dialog}"
-                    )
+                # #5914 hides an undo offer (the "Closed tab / Reopen" toast) while a
+                # dialog is open, through sonner's exit animation: measure once it
+                # has settled, not mid-animation (#7952). A toast still over the
+                # dialog after the wait is a real overlap, not timing.
+                covering = self._toasts_over(dialog)
+                deadline = time.monotonic() + TOAST_SETTLE
+                while covering and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                    covering = self._toasts_over(dialog)
+                closed_left = [t["text"] for t in self._toast_titles("Closed")]
+                self.evidence(
+                    f"after {TOAST_SETTLE:.0f}s settle: toasts over the dialog "
+                    f"{[(t['text'] or t['label'], t['rect']) for t in covering]}; "
+                    f"reopen offer {'still in the DOM: ' + repr(closed_left) if closed_left else 'hidden'}"
+                )
+                assert not covering, "; ".join(
+                    f"toast {item['text'] or item['label']!r} {item['rect']} covers the "
+                    f"open dialog {dialog} after {TOAST_SETTLE:.0f}s"
+                    for item in covering
+                )
                 # Capture with the editor still open; the cancel closes it (#5857).
                 self.shot()
             finally:

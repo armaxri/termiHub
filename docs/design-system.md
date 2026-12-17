@@ -284,6 +284,12 @@ It is implemented once: `RowMenu` (`app/src/components/ui/`) renders the right-c
 `InlineRenameInput` renames in place. A guard test (`app/src/test/rowMenuGuard.test.ts`) fails when a
 list's row builds a menu of its own.
 
+A terminal tab follows the same rule (#7928): its tab menu and the menu inside the terminal render
+one item list, `terminalTabMenuItems` (`app/src/components/Terminal/`), with one wording, key hint
+and test id per item. The in-terminal menu adds its selection and split items above the list and
+leaves out what only a tab strip can do. An ended, dropped or failed session offers the
+session-end strip's action ("Reconnect", "Restart" or "Start new shell") first among the tab's items in both menus.
+
 ### Delete
 
 Every saved item deletes through one flow (#7909): the shared delete confirmation (a

@@ -223,16 +223,19 @@ A transfer never destroys the user's file before the new one is complete:
   name in either direction, a picked entry is refused, and the local file operations refuse a
   path whose name has such a twin in its folder (`ensure_addressable` in
   `crates/core/src/files/local.rs`) instead of acting on another file. The local listing (on the
-  desktop and on the agent) sets `undecodableName` on such an entry; the file browser dims and
-  marks the row and says why in its tooltip and menu (`app/src/utils/undecodableName.ts`). An
-  SFTP listing cannot set the flag: `russh-sftp` decodes the name lossily before termiHub sees it,
-  so the copy engines still fall back to the U+FFFD in the name.
+  desktop and on the agent) and the SFTP listing set `undecodableName` on such an entry; the file
+  browser dims and marks the row and says why in its tooltip and menu
+  (`app/src/utils/undecodableName.ts`). FTP, Docker and WSL listings cannot set the flag, so the
+  copy engines still fall back to the U+FFFD in the name.
 - **Acting by raw bytes.** On Unix the local listing and stat also send such an entry's path as
-  raw bytes (`rawPath`, unpadded base64url; `crates/core/src/files/raw_path.rs`). The file
+  raw bytes (`rawPath`, unpadded base64url; `crates/core/src/files/raw_path.rs`). So do the SFTP
+  listing and stat on any desktop: `russh-sftp`'s `raw-string` feature keeps the bytes the server
+  sent (`crates/core/src/backends/ssh/sftp_path.rs`). The file
   browser downloads, renames and deletes the entry by its **raw address**: a NUL, `raw:` and the
   `rawPath`, given in place of the path to the same commands and agent methods as any other path.
   No real path holds a NUL, so every layer passes it through as text, and only the local
-  filesystem functions decode it into the path's bytes. The frontend makes the raw address the
+  filesystem functions and the SFTP backend decode it into the path's bytes. A sudo save of such
+  a file is refused: its script takes the path as shell text. The frontend makes the raw address the
   entry's `path` as the listing arrives (`addressedEntry` in `app/src/services/api.ts`), so the
   clipboard, the editor tab, navigation and every action reach the entry by its bytes.
 - **Folders of such a name.** Opening one lists it by its raw address; every child's path is then
@@ -258,7 +261,8 @@ A transfer never destroys the user's file before the new one is complete:
   bytes. So a large file of such a path gets a queue row, progress and resume like any other. A
   name that is not valid UTF-8 is copied by its bytes wherever both sides hold names as bytes:
   within the filesystem it was listed on (the local disk, one session), and between this computer
-  on Linux and an agent host (`session_keeps_raw_names`, `FilesystemId::keeps_raw_names`). The
+  on Linux, an agent host and an SFTP server (`session_keeps_raw_names`,
+  `FilesystemId::keeps_raw_names`). The
   destination is joined on the name's bytes (`joinEntryName`). Onto macOS (APFS refuses such a
   name), Windows (UTF-16 names) and an SFTP, FTP, Docker or WSL session it is still skipped and
   reported (`RemoteNameGuard`).

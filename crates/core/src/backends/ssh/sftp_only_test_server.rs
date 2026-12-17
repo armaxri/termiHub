@@ -212,7 +212,12 @@ impl russh_sftp::server::Handler for SftpHandler {
         Ok(Version::new())
     }
 
-    async fn realpath(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
+    async fn realpath(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Name, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let path = normalize(&path);
         let contents = entry(&path).ok_or(StatusCode::NoSuchFile)?;
         Ok(Name {
@@ -221,15 +226,30 @@ impl russh_sftp::server::Handler for SftpHandler {
         })
     }
 
-    async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+    async fn stat(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Attrs, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         Self::stat_path(id, &path)
     }
 
-    async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+    async fn lstat(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Attrs, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         Self::stat_path(id, &path)
     }
 
-    async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, Self::Error> {
+    async fn opendir(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Handle, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let path = normalize(&path);
         match entry(&path) {
             Some(None) => {}
@@ -239,10 +259,18 @@ impl russh_sftp::server::Handler for SftpHandler {
         self.next_handle += 1;
         let handle = format!("{}:{path}", self.next_handle);
         self.listed.insert(handle.clone(), 0);
-        Ok(Handle { id, handle })
+        Ok(Handle {
+            id,
+            handle: handle.into(),
+        })
     }
 
-    async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
+    async fn readdir(
+        &mut self,
+        id: u32,
+        handle: russh_sftp::protocol::SftpHandle,
+    ) -> Result<Name, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         let sent = self.listed.get_mut(&handle).ok_or(StatusCode::Failure)?;
         let dir = handle.split_once(':').map_or("/", |(_, d)| d);
         let files = children_from(dir, *sent, READDIR_BATCH);
@@ -253,7 +281,12 @@ impl russh_sftp::server::Handler for SftpHandler {
         Ok(Name { id, files })
     }
 
-    async fn close(&mut self, id: u32, handle: String) -> Result<Status, Self::Error> {
+    async fn close(
+        &mut self,
+        id: u32,
+        handle: russh_sftp::protocol::SftpHandle,
+    ) -> Result<Status, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         self.listed.remove(&handle);
         Ok(Self::status(id))
     }
@@ -474,7 +507,7 @@ mod tests {
             .read_dir("/etc")
             .await
             .expect("read_dir")
-            .map(|e| e.file_name())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
         names.sort();
         assert_eq!(names, vec!["hostname", "hosts"]);

@@ -203,7 +203,9 @@ impl ResumeDecision {
 /// writes sequentially, so after a dropped connection the bytes that landed are
 /// a prefix of the (unchanged) source, and the pipelined writes that were lost
 /// in flight are simply re-sent. The resume starts from `present`, never from
-/// `requested`, so a lost write can never leave a hole. A destination *longer*
+/// `requested`, so a lost write can never leave a hole. A write the server
+/// *refused* while accepting later ones can; the caller rewinds `requested`
+/// past such writes first ([`rewind_unacked`]). A destination *longer*
 /// than we wrote, an un-stattable one, or one already at/over `total` restarts
 /// from zero ([`RestartUnverified`]).
 ///
@@ -236,9 +238,33 @@ pub fn decide_resume(
     }
 }
 
+/// Where an attempt that started at `started` and failed after counting
+/// `reached` bytes may resume, when the writer pipelines up to `window` bytes
+/// it has not yet seen acknowledged.
+///
+/// A server may refuse one write and accept the ones after it (#7825), so the
+/// error surfaces only after later bytes were counted and the destination has
+/// a hole somewhere in the last `window` of them. Every write before the
+/// window was acknowledged, so the resume point is `reached - window`, never
+/// before where the attempt started (bytes the gate verified already).
+pub fn rewind_unacked(started: u64, reached: u64, window: u64) -> u64 {
+    reached.saturating_sub(window).max(started.min(reached))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rewind_unacked_drops_the_last_window_of_a_failed_attempt() {
+        // A hole may sit anywhere in the last window: resume before it.
+        assert_eq!(rewind_unacked(0, 600_000, 524_288), 75_712);
+        // Never before the bytes the attempt started from.
+        assert_eq!(rewind_unacked(100_000, 300_000, 524_288), 100_000);
+        assert_eq!(rewind_unacked(0, 100, 524_288), 0);
+        // A writer without a pipeline keeps everything it counted.
+        assert_eq!(rewind_unacked(0, 600_000, 0), 600_000);
+    }
 
     fn fp(size: u64, mtime: Option<u64>) -> Option<SourceFingerprint> {
         Some(SourceFingerprint { size, mtime })

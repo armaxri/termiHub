@@ -79,7 +79,10 @@ fn classify_write_open_error(err: &RusshSftpError) -> Writability {
 /// a `PERMISSION_DENIED` maps to [`Writability::ReadOnly`], any other error to
 /// [`Writability::Unknown`] (logged, not propagated).
 pub async fn check_writable(sftp: &RusshSftp, remote_path: &str) -> Writability {
-    match sftp.open_with_flags(remote_path, OpenFlags::WRITE).await {
+    let Ok(path) = super::sftp_path::wire(remote_path) else {
+        return Writability::Unknown;
+    };
+    match sftp.open_with_flags(path, OpenFlags::WRITE).await {
         Ok(mut file) => {
             // Wrote nothing; close the handle so the server releases it.
             if let Err(e) = file.shutdown().await {
@@ -104,10 +107,12 @@ pub async fn check_writable(sftp: &RusshSftp, remote_path: &str) -> Writability 
 /// Resolve a remote path to its canonical absolute form via SFTP realpath.
 ///
 /// Passing `"."` yields the session's home directory, avoiding the fragile
-/// `/home/<user>` guess that breaks on non-Linux layouts (#1143).
+/// `/home/<user>` guess that breaks on non-Linux layouts (#1143). A result
+/// that is not valid UTF-8 comes back as its raw address (#7825).
 pub async fn realpath(sftp: &RusshSftp, path: &str) -> Result<String, FileError> {
-    sftp.canonicalize(path)
+    sftp.canonicalize(super::sftp_path::wire(path)?)
         .await
+        .map(|p| super::sftp_path::address(&p))
         .map_err(|e| FileError::OperationFailed(format!("realpath failed: {e}")))
 }
 
@@ -415,6 +420,9 @@ async fn cleanup_elevated_temp(session: &SshSession, temp_path: &str) {
 /// The destination path is POSIX-quoted and passed as a positional argument, so
 /// a hostile remote path cannot inject shell commands. The password is only ever
 /// sent on stdin and is **never** logged.
+///
+/// A raw address (a path that is not valid UTF-8, #7825) is refused: the
+/// script takes the path as shell text, which cannot carry such bytes.
 pub async fn write_file_content_elevated(
     session: &SshSession,
     sftp: &RusshSftp,
@@ -422,6 +430,12 @@ pub async fn write_file_content_elevated(
     content: &str,
     sudo_password: &str,
 ) -> Result<ElevatedWriteResult, FileError> {
+    if crate::files::raw_path::is_raw_address(remote_path) {
+        return Ok(ElevatedWriteResult::Other(
+            "a file whose name is not valid UTF-8 cannot be saved with sudo; rename it first"
+                .to_string(),
+        ));
+    }
     let temp_path = elevated_temp_path();
     debug!(
         remote_path,

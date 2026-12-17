@@ -31,8 +31,9 @@
 //! - its folder does not let us create the partial.
 
 use russh_sftp::client::RawSftpSession;
-use russh_sftp::protocol::{FileAttributes, OpenFlags, Packet, StatusCode};
+use russh_sftp::protocol::{FileAttributes, OpenFlags, Packet, SftpString, StatusCode};
 
+use super::sftp_path;
 use super::SftpFileBrowser;
 use crate::errors::FileError;
 use crate::files::partial::{random_tag, remote_partial_path};
@@ -50,14 +51,15 @@ struct RawChannel {
 }
 
 /// Append `s` as an SSH `string` (a `u32` length, then the bytes).
-fn put_string(buf: &mut Vec<u8>, s: &str) {
+fn put_string(buf: &mut Vec<u8>, s: &[u8]) {
     let len = u32::try_from(s.len()).unwrap_or(u32::MAX);
     buf.extend_from_slice(&len.to_be_bytes());
-    buf.extend_from_slice(s.as_bytes());
+    buf.extend_from_slice(s);
 }
 
 /// The request body of `posix-rename@openssh.com`: old path, new path.
-pub(crate) fn posix_rename_body(from: &str, to: &str) -> Vec<u8> {
+pub(crate) fn posix_rename_body(from: impl AsRef<[u8]>, to: impl AsRef<[u8]>) -> Vec<u8> {
+    let (from, to) = (from.as_ref(), to.as_ref());
     let mut body = Vec::with_capacity(8 + from.len() + to.len());
     put_string(&mut body, from);
     put_string(&mut body, to);
@@ -74,26 +76,17 @@ pub(crate) fn link_count(longname: &str) -> Option<u64> {
         .filter(|n| *n > 0)
 }
 
-/// Split a remote path into its folder (`"."` for a bare name) and name.
-fn split(path: &str) -> (&str, &str) {
-    match path.rfind('/') {
-        Some(0) => ("/", &path[1..]),
-        Some(at) => (&path[..at], &path[at + 1..]),
-        None => (".", path),
-    }
-}
-
 impl RawChannel {
     /// The number of names the file `path` has, when the folder listing says.
-    async fn links(&self, path: &str) -> Option<u64> {
-        let (dir, name) = split(path);
+    async fn links(&self, path: &SftpString) -> Option<u64> {
+        let (dir, name) = sftp_path::split(path);
         let handle = self.sftp.opendir(dir).await.ok()?.handle;
         let mut found = None;
         // Bounded, so a huge or endless listing cannot hold the upload.
         for _ in 0..4096 {
-            match self.sftp.readdir(handle.as_str()).await {
+            match self.sftp.readdir(&handle).await {
                 Ok(batch) => {
-                    if let Some(file) = batch.files.iter().find(|f| f.filename == name) {
+                    if let Some(file) = batch.files.iter().find(|f| f.filename.as_bytes() == name) {
                         found = link_count(&file.longname);
                         break;
                     }
@@ -109,11 +102,11 @@ impl RawChannel {
 impl RawChannel {
     /// Give `partial` the owner `old` names, when it differs. Best-effort:
     /// only root may hand a file to another user (#7725).
-    async fn copy_owner(&self, old: &FileAttributes, partial: &str) {
+    async fn copy_owner(&self, old: &FileAttributes, partial: &SftpString) {
         let (Some(uid), Some(gid)) = (old.uid, old.gid) else {
             return;
         };
-        let Ok(new) = self.sftp.lstat(partial).await else {
+        let Ok(new) = self.sftp.lstat(partial.clone()).await else {
             return;
         };
         if (new.attrs.uid, new.attrs.gid) == (Some(uid), Some(gid)) {
@@ -124,17 +117,17 @@ impl RawChannel {
             gid: Some(gid),
             ..FileAttributes::default()
         };
-        if let Err(e) = self.sftp.setstat(partial, owner).await {
+        if let Err(e) = self.sftp.setstat(partial.clone(), owner).await {
             tracing::debug!(error = %e, "could not copy the owner onto the partial");
         }
     }
 
     /// Whether the file `path` may be written: opened for writing, without
     /// truncating, and closed again at once.
-    async fn writable(&self, path: &str) -> bool {
+    async fn writable(&self, path: &SftpString) -> bool {
         match self
             .sftp
-            .open(path, OpenFlags::WRITE, FileAttributes::default())
+            .open(path.clone(), OpenFlags::WRITE, FileAttributes::default())
             .await
         {
             Ok(handle) => {
@@ -188,7 +181,13 @@ impl SftpFileBrowser {
                 };
             }
         };
-        let existed = match raw.sftp.lstat(dest).await {
+        // A raw address that does not decode is written in place, where it
+        // fails with its own error.
+        let (Ok(dest_bytes), Ok(partial_bytes)) = (sftp_path::wire(dest), sftp_path::wire(partial))
+        else {
+            return ReplacePlan::InPlace { existed: true };
+        };
+        let existed = match raw.sftp.lstat(dest_bytes.clone()).await {
             Ok(attrs) => Some(attrs.attrs),
             Err(russh_sftp::client::error::Error::Status(s))
                 if s.status_code == StatusCode::NoSuchFile =>
@@ -205,8 +204,8 @@ impl SftpFileBrowser {
         }
         if let Some(attrs) = &existed {
             if !attrs.file_type().is_file()
-                || raw.links(dest).await.is_some_and(|n| n > 1)
-                || !raw.writable(dest).await
+                || raw.links(&dest_bytes).await.is_some_and(|n| n > 1)
+                || !raw.writable(&dest_bytes).await
             {
                 return ReplacePlan::InPlace { existed: true };
             }
@@ -216,7 +215,7 @@ impl SftpFileBrowser {
         let created = raw
             .sftp
             .open(
-                partial,
+                partial_bytes,
                 OpenFlags::CREATE | OpenFlags::WRITE,
                 FileAttributes::default(),
             )
@@ -246,7 +245,9 @@ impl SftpFileBrowser {
                 "the server no longer offers {POSIX_RENAME}"
             )));
         }
-        if let Ok(attrs) = raw.sftp.lstat(dest).await {
+        let dest_bytes = sftp_path::wire(dest)?;
+        let partial_bytes = sftp_path::wire(partial)?;
+        if let Ok(attrs) = raw.sftp.lstat(dest_bytes.clone()).await {
             if let Some(mode) = attrs
                 .attrs
                 .permissions
@@ -257,25 +258,33 @@ impl SftpFileBrowser {
                     ..FileAttributes::default()
                 };
                 // Best-effort: a refused chmod must not fail a finished upload.
-                if let Err(e) = raw.sftp.setstat(partial, keep).await {
+                if let Err(e) = raw.sftp.setstat(partial_bytes.clone(), keep).await {
                     tracing::debug!(error = %e, "could not copy the mode onto the partial");
                 }
-                raw.copy_owner(&attrs.attrs, partial).await;
+                raw.copy_owner(&attrs.attrs, &partial_bytes).await;
             }
         }
         let reply = raw
             .sftp
-            .extended(POSIX_RENAME, posix_rename_body(partial, dest))
+            .extended(POSIX_RENAME, posix_rename_body(&partial_bytes, &dest_bytes))
             .await
-            .map_err(|e| FileError::OperationFailed(format!("replace {dest} failed: {e}")))?;
+            .map_err(|e| {
+                FileError::OperationFailed(format!(
+                    "replace {} failed: {e}",
+                    sftp_path::shown(dest)
+                ))
+            })?;
         match reply {
             Packet::Status(s) if s.status_code == StatusCode::Ok => Ok(()),
             Packet::Status(s) => Err(FileError::OperationFailed(format!(
-                "replace {dest} failed: {:?} {}",
-                s.status_code, s.error_message
+                "replace {} failed: {:?} {}",
+                sftp_path::shown(dest),
+                s.status_code,
+                s.error_message
             ))),
             _ => Err(FileError::OperationFailed(format!(
-                "replace {dest} failed: unexpected reply"
+                "replace {} failed: unexpected reply",
+                sftp_path::shown(dest)
             ))),
         }
     }
@@ -317,7 +326,7 @@ impl SftpFileBrowser {
         let guard = self.state.lock().await;
         let state = guard.as_ref().ok_or_else(super::not_connected)?;
 
-        let mut file = match state.sftp.create(path).await {
+        let mut file = match state.sftp.create(sftp_path::wire(path)?).await {
             Ok(file) => file,
             Err(e) => return Err(super::open_failed(&state.sftp, path, "create failed", e).await),
         };
@@ -339,6 +348,9 @@ impl SftpFileBrowser {
     async fn remove_quietly(&self, partial: &str) {
         let guard = self.state.lock().await;
         if let Some(state) = guard.as_ref() {
+            let Ok(partial) = sftp_path::wire(partial) else {
+                return;
+            };
             if let Err(e) = state.sftp.remove_file(partial).await {
                 tracing::debug!(error = %e, "could not remove the save's partial");
             }
@@ -379,9 +391,10 @@ mod tests {
 
     #[test]
     fn a_path_splits_into_folder_and_name() {
-        assert_eq!(split("/srv/a.txt"), ("/srv", "a.txt"));
-        assert_eq!(split("/a.txt"), ("/", "a.txt"));
-        assert_eq!(split("a.txt"), (".", "a.txt"));
+        use super::sftp_path::split;
+        assert_eq!(split(b"/srv/a.txt"), (&b"/srv"[..], &b"a.txt"[..]));
+        assert_eq!(split(b"/a.txt"), (&b"/"[..], &b"a.txt"[..]));
+        assert_eq!(split(b"a.txt"), (&b"."[..], &b"a.txt"[..]));
     }
 }
 

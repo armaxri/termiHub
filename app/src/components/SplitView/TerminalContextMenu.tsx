@@ -1,14 +1,7 @@
 import React, { useCallback, useRef, useState } from "react";
 import {
-  ArrowRightLeft,
-  Check,
-  ClipboardCopy,
   ClipboardPaste,
   Copy,
-  Eraser,
-  FileDown,
-  Palette,
-  Pencil,
   Search,
   SquareSplitHorizontal,
   SquareSplitVertical,
@@ -25,14 +18,14 @@ import {
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
-  MenuCheckboxItem,
   MenuItem,
-  MenuItemIndicator,
   MenuSeparator,
 } from "@/components/ui";
 import { isWindows } from "@/utils/platform";
 import { useTerminalRightClickRouting } from "./terminalRightClick";
 import { SerialLineMenuItems } from "@/components/Terminal/SerialLineMenuItems";
+import type { TerminalTab } from "@/types/terminal";
+import { TerminalTabMenuSection } from "./TerminalTabMenuSection";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -75,8 +68,12 @@ export function useTerminalQuickActionMode(): boolean {
 
 /** Props for {@link TerminalContextMenu}. */
 export interface TerminalContextMenuProps {
-  /** The terminal tab this surface wraps. */
+  /** The id of the terminal tab this surface wraps. */
   tabId: string;
+  /** The terminal tab this surface wraps; its tab items come from its item list (#7928). */
+  tab: TerminalTab;
+  /** Close the tab through the shared close flow (#5189). */
+  onClose?: () => void;
   /** Run Quick Copy/Paste on right-click instead of opening the menu. */
   quickAction: boolean;
   /** `data-testid` of the context-menu trigger wrapping the terminal. */
@@ -105,16 +102,18 @@ export interface TerminalContextMenuProps {
 
 /**
  * The right-click surface of a terminal (#4915): the terminal context menu
- * (Copy selection / Paste / Select all; Find… / Copy all / Save to file… /
- * Clear terminal; Split right / Split down; Rename… / Set color… / Horizontal
- * scrolling), or Quick Copy/Paste when that is the configured behaviour. Each
- * row with a keyboard action shows its current accelerator, so the menu teaches
- * the faster path and follows a rebinding (#6524). Used by the in-panel terminal and the zoom overlay so
- * both offer the same menu. With app mouse reporting on, a plain right-click
+ * (Copy selection / Paste / Select all / Find…; the serial line items; Split
+ * right / Split down; then the tab's own item list, the one its tab menu shows,
+ * #7928), or Quick Copy/Paste when that is the configured behaviour. Each row
+ * with a keyboard action shows its current accelerator, so the menu teaches
+ * the faster path and follows a rebinding (#6524). Used by the in-panel
+ * terminal and the zoom overlay so both offer the same menu. With app mouse reporting on, a plain right-click
  * belongs to the app and Shift+right-click to termiHub (#3801).
  */
 export function TerminalContextMenu({
   tabId,
+  tab,
+  onClose,
   quickAction,
   triggerTestId,
   className,
@@ -127,9 +126,6 @@ export function TerminalContextMenu({
   children,
 }: TerminalContextMenuProps) {
   const {
-    clearTerminal,
-    saveTerminalToFile,
-    copyTerminalToClipboard,
     getTerminalSelection,
     clearTerminalSelection,
     copySelectionToClipboard,
@@ -276,7 +272,6 @@ export function TerminalContextMenu({
         >
           Select all
         </MenuItem>
-        <MenuSeparator />
         <MenuItem
           icon={<Search size={ICON_SIZE.sm} />}
           shortcut={getActionAccelerator("find-in-terminal")}
@@ -288,28 +283,6 @@ export function TerminalContextMenu({
           data-testid="terminal-context-find"
         >
           Find…
-        </MenuItem>
-        <MenuItem
-          icon={<ClipboardCopy size={ICON_SIZE.sm} />}
-          onSelect={() => copyTerminalToClipboard(tabId)}
-          data-testid="terminal-context-copy-all"
-        >
-          Copy all
-        </MenuItem>
-        <MenuItem
-          icon={<FileDown size={ICON_SIZE.sm} />}
-          onSelect={() => saveTerminalToFile(tabId)}
-          data-testid="terminal-context-save"
-        >
-          Save to file…
-        </MenuItem>
-        <MenuItem
-          icon={<Eraser size={ICON_SIZE.sm} />}
-          shortcut={getActionAccelerator("clear-terminal")}
-          onSelect={() => clearTerminal(tabId)}
-          data-testid="terminal-context-clear"
-        >
-          Clear terminal
         </MenuItem>
         {serialSessionId && (
           <SerialLineMenuItems
@@ -339,22 +312,14 @@ export function TerminalContextMenu({
           </>
         )}
         <MenuSeparator />
-        <MenuItem
-          icon={<Pencil size={ICON_SIZE.sm} />}
-          onSelect={onRename}
-          data-testid="tab-context-rename"
-        >
-          Rename…
-        </MenuItem>
-        <MenuItem icon={<Palette size={ICON_SIZE.sm} />} onSelect={onSetColor}>
-          Set color…
-        </MenuItem>
-        <MenuCheckboxItem checked={horizontalScrolling} onSelect={onToggleHorizontalScrolling}>
-          <MenuItemIndicator>
-            <Check size={ICON_SIZE.sm} />
-          </MenuItemIndicator>
-          <ArrowRightLeft size={ICON_SIZE.sm} /> Horizontal scrolling
-        </MenuCheckboxItem>
+        <TerminalTabMenuSection
+          tab={tab}
+          horizontalScrolling={horizontalScrolling}
+          onToggleHorizontalScrolling={onToggleHorizontalScrolling}
+          onRename={onRename}
+          onSetColor={onSetColor}
+          onClose={onClose}
+        />
       </ContextMenuContent>
     </ContextMenuRoot>
   );

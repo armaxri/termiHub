@@ -13,8 +13,8 @@
  *
  * A name that is not valid UTF-8 is copied by its bytes instead (#7842,
  * #7853) when its entry carries them (`rawPath`) and the destination holds
- * names as bytes: the same session, this computer on Linux, or an agent host
- * (`sessionKeepsRawNames`).
+ * names as bytes: the same session, this computer on Linux, an agent host or
+ * an SFTP server (`sessionKeepsRawNames`, #7825).
  *
  * On macOS and Windows, this computer can't hold such a name at all. A copy
  * onto it says so, and points to Download (Save as… under a valid name) or
@@ -155,7 +155,8 @@ export class RemoteNameGuard {
   /**
    * Why `entry` may not be copied on its own, or `null` when it may. A name
    * the backend flagged as not valid UTF-8 (#7735) is undecodable; a backend
-   * that cannot flag it (SFTP) is still caught by its U+FFFD.
+   * that cannot flag it (FTP, Docker, an older agent) is still caught by its
+   * U+FFFD.
    */
   private problemOf(entry: FileEntry): GuardProblem | null {
     const { name } = entry;

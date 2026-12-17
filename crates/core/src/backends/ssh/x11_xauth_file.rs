@@ -128,7 +128,9 @@ async fn write_entry(sftp: &RusshSftp, entry: &[u8]) -> Result<InstalledXauthori
     let home = sftp
         .canonicalize(".")
         .await
-        .map_err(|e| format!("could not resolve the home folder: {e}"))?;
+        .map_err(|e| format!("could not resolve the home folder: {e}"))?
+        .to_string_lossy()
+        .into_owned();
     let folder = windows_path_from_sftp(&home)
         .ok_or_else(|| "the home folder is not a Windows drive path".to_string())?;
     let name = xauthority_file_name();
