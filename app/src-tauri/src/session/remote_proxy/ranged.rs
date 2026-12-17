@@ -228,4 +228,11 @@ impl RangedTransferTarget for RemoteFileBrowserProxy {
     fn filesystem_hint(&self) -> Option<termihub_core::files::shared_fs::FilesystemHint> {
         FileBrowser::filesystem_hint(self)
     }
+
+    /// What the session's file browser reports (#7946): a streamed copy
+    /// onto an agent-hosted SSH session keeps a raw name only on an agent
+    /// that decodes it there.
+    fn keeps_raw_names(&self) -> bool {
+        FileBrowser::keeps_raw_names(self)
+    }
 }

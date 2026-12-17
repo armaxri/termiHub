@@ -901,6 +901,9 @@ pub struct RemoteFileBrowserProxy {
     /// resolved from the hosted session type and the agent's reported host
     /// support (#4601) by [`hosted_attribute_ops`].
     attribute_ops: FileAttributeOps,
+    /// Whether the hosted session takes a raw address for a name that is not
+    /// valid UTF-8 (#7946), resolved by [`hosted_keeps_raw_names`].
+    raw_names: bool,
 }
 
 /// The filesystem an agent-hosted session of `session_type` with `config`
@@ -986,6 +989,26 @@ pub(crate) fn hosted_attribute_ops(
         "ssh" => FileAttributeOps::ALL,
         "local" => host_ops.unwrap_or(FileAttributeOps::ALL),
         _ => FileAttributeOps::NONE,
+    }
+}
+
+/// Whether an agent-hosted session of `session_type` takes a raw address
+/// (a path that is not valid UTF-8, by its bytes) for a name copied onto it
+/// from another session (#7853, #7946). A local session is the agent host's
+/// own filesystem, which the agent decodes raw addresses for. An SSH session
+/// sends them to its SFTP server, which names files by bytes, only on an
+/// agent that says so (`sshRawPaths`, protocol 0.63.0): an older one would
+/// send the raw address to the server as text. Nothing else holds such a
+/// name, and nothing does when the agent is too old to browse the session.
+pub(crate) fn hosted_keeps_raw_names(
+    session_type: &str,
+    agent_outdated: bool,
+    ssh_raw_paths: bool,
+) -> bool {
+    match session_type {
+        "local" => true,
+        "ssh" => !agent_outdated && ssh_raw_paths,
+        _ => false,
     }
 }
 
@@ -1395,6 +1418,12 @@ impl FileBrowser for RemoteFileBrowserProxy {
     /// The server under any login, or the saved definition (#5430).
     fn filesystem_hint(&self) -> Option<FilesystemHint> {
         self.filesystem_hint.clone()
+    }
+
+    /// The agent host, or an SSH session on an agent that decodes raw
+    /// addresses for it (#7946; [`hosted_keeps_raw_names`]).
+    fn keeps_raw_names(&self) -> bool {
+        self.raw_names
     }
 }
 

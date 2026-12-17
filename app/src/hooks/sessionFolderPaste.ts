@@ -114,9 +114,11 @@ export interface PasteTransport {
   /** The destination session drives the rich transfer queue (SFTP/FTP/Docker). */
   destQueueCapable: boolean;
   /**
-   * The destination session holds names as bytes (an agent host, #7853), so
-   * a local name that is not valid UTF-8 is uploaded by its bytes. Absent:
-   * such a name is skipped and reported.
+   * The destination session holds names as bytes (an agent host or an SFTP
+   * server, #7853, #7825), so a name that is not valid UTF-8 is copied by
+   * its bytes: uploaded from this computer, or copied from another session
+   * whose listing carried them (#7946). Absent: such a name is skipped and
+   * reported, except within one session.
    */
   destRawNames?: boolean;
   /**
@@ -369,7 +371,7 @@ export async function pasteFolderTree(
   const nameGuard =
     t.sourceMode === "local"
       ? RemoteNameGuard.forLocalSource(!!t.destRawNames)
-      : RemoteNameGuard.forRemoteDestination(isSameSession(t));
+      : RemoteNameGuard.forRemoteDestination(isSameSession(t) || !!t.destRawNames);
   const walk = new FolderWalkGuard();
   let sourceKept = false;
   try {
@@ -633,7 +635,7 @@ export async function retryInterruptedFolderPaste(paste: InterruptedFolderPaste)
         `probe transfer-queue support of session ${destSession}`,
         "debug"
       ),
-      local ? probeKeepsRawNames(destSession) : Promise.resolve(false),
+      srcSession === destSession ? Promise.resolve(false) : probeKeepsRawNames(destSession),
     ]);
   const t: PasteTransport = {
     operation: paste.operation,

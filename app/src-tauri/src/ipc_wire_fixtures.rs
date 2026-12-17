@@ -328,6 +328,8 @@ fn agent_fixture() -> Value {
             "fileReplace": true,
             // A connect in flight can be cancelled on the agent (#7397).
             "requestCancel": true,
+            // SSH sessions take raw addresses (#7946).
+            "sshRawPaths": true,
             // The host's addresses for a file server on it (#6086).
             "hostAddresses": true,
             "agentVersion": "1.4.2"

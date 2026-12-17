@@ -647,6 +647,7 @@ fn connection(
             file_truncate: false,
             file_replace: false,
             request_cancel: false,
+            ssh_raw_paths: false,
             host_addresses: false,
             agent_version: String::new(),
         }

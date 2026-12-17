@@ -223,6 +223,10 @@ pub async fn session_copy_remote(
     )
     .await
     .map_err(|e| TerminalError::RemoteError(e.to_string()))?;
+    // A name that is not valid UTF-8 only onto an end that holds it by its
+    // bytes (#7946); the frontend skips it onto any other end already.
+    termihub_core::files::transfer::remote_copy::ensure_raw_name_kept(&dst.endpoint, &dst_path)
+        .map_err(|e| TerminalError::RemoteError(e.to_string()))?;
     // So is a destination the user did not confirm replacing (#7743); the
     // executor checks again before it writes and at its final move.
     if !overwrite {

@@ -2,7 +2,7 @@
 
 Protocol specification for communication between the termiHub desktop app and remote agents.
 
-**Protocol version**: 0.62.0 (see [Protocol Versioning](#protocol-versioning))
+**Protocol version**: 0.63.0 (see [Protocol Versioning](#protocol-versioning))
 
 ---
 
@@ -352,7 +352,7 @@ Notifications have **no `id` field** and do not expect a response.
 
 ## Protocol Versioning
 
-The current protocol version is **0.62.0**: `AGENT_PROTOCOL_VERSION` in
+The current protocol version is **0.63.0**: `AGENT_PROTOCOL_VERSION` in
 `crates/agent/src/handler/dispatch.rs`. Versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
@@ -514,6 +514,7 @@ On a successful `initialize`, the agent records the client (`client`, `client_ve
 | `capabilities.serialPortRescan`           | `boolean`              | [`serial.list_ports`](#seriallist_ports) re-enumerates the host's serial ports on demand (absent = `false`, the desktop keeps the `availableSerialPorts` snapshot)                            |
 | `capabilities.hostAddresses`              | `boolean`              | [`host.addresses`](#hostaddresses) lists the host's IPv4 addresses (absent = `false`, the desktop lets the address of a file server be typed)                                                 |
 | `capabilities.requestCancel`              | `boolean`              | [`request.cancel`](#requestcancel) cancels a `connection.create` in flight, and `agent.shutdown` cancels every one (absent = `false`, never send it)                                          |
+| `capabilities.sshRawPaths`                | `boolean`              | [`connection.files.*`](#connectionfileslist) of an agent-hosted SSH session take a raw address and send its bytes to the server (absent = `false`, never send one there)                      |
 | `capabilities.fileReplace`                | `boolean`              | [`connection.files.rename`](#connectionfilesrename) honors `replace` / `plan`: an upload is staged and swapped into place (absent = `false`, never send them)                                 |
 | `capabilities.fileTruncate`               | `boolean`              | [`connection.files.truncate`](#connectionfilestruncate) shortens a file so a crashed upload resumes from its checkpoint (absent = `false`)                                                    |
 | `capabilities.fileCreateNew`              | `boolean`              | [`write_range`](#connectionfileswrite_range) honors `create_new` as an exclusive create on the agent host's own file system (absent = `false`, never send the flag)                           |
@@ -2457,6 +2458,10 @@ Windows, whose names are UTF-16 (a name with an unpaired surrogate is flagged `u
 only), and no other session backend (Docker, FTP, WSL) sends it.
 An agent that predates raw paths sends neither field and fails a raw address on its NUL instead of
 acting on another file; a client sends a raw address only for an entry that carried `rawPath`.
+An agent that advertises `capabilities.sshRawPaths` decodes a raw address for an agent-hosted SSH
+session too, so a client may copy a name that is not valid UTF-8 from another session onto it by
+its bytes. An older agent would send that raw address to the server as text: a client gives one to
+its SSH sessions only for an entry that session listed itself.
 
 Any reply line the agent would write over the desktop's 16 MiB cap, for any method, is replaced by
 a `-32603` error to the same request id, with `data.file_failure` `"too_large"`. A single
