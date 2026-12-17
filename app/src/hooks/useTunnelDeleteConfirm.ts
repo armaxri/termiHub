@@ -22,12 +22,13 @@ export interface TunnelDeleteConfirm {
  * the tunnel and its companion hop under the same ids.
  */
 export function useTunnelDeleteConfirm(): TunnelDeleteConfirm {
+  const tunnels = useAppStore((s) => s.tunnels);
+  const tunnelStates = useAppStore((s) => s.tunnelStates);
   const deleteTunnel = useAppStore((s) => s.deleteTunnel);
 
   const deletion = useUndoableDelete<string>({
     entity: "tunnel",
     describe: (tunnelId) => {
-      const { tunnels, tunnelStates } = useAppStore.getState();
       const name = tunnels.find((tunnel) => tunnel.id === tunnelId)?.name ?? "";
       const effect = tunnelDeleteConfirmMessage(tunnels, tunnelStates, tunnelId);
       return effect

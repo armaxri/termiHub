@@ -1469,7 +1469,6 @@ const en = {
     "{count} are connected to it now. Restarting cuts them all off; they can connect again.",
   "service.confirm.inUse.item": "{name} ({count} connected)",
   "service.confirm.inUse.itemOnAgent": "{name} on {agent} ({count} connected)",
-  "service.delete.title": 'Delete "{name}"?',
   "service.delete.running": "It is running. Deleting stops it.",
   "service.delete.running.one":
     "It is running and someone is connected. Deleting stops it and cuts them off.",
@@ -1480,9 +1479,8 @@ const en = {
     "It may still run on its agent, which is not connected. It will be stopped when the agent is back.",
   "service.delete.hop":
     "It is the part of a chained tunnel on this computer. Without it localhost no longer reaches the port; the part on the agent stays.",
-  "service.delete.parent": 'Its part on this computer, "{name}", is deleted, too.',
+  "service.delete.parent": "Its part on this computer, “{name}”, is deleted, too.",
   "service.delete.folder": "The folder and its files stay.",
-  "service.delete.undo": "You can undo it right after.",
   // The Services sidebar (#6028).
   "service.palette.show": "Show services",
   "service.palette.start": "Start service: {name}",

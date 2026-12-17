@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ToastFailure } from "@/components/ui/Toast/toast";
 import { failureTo } from "@/test/toastFailure";
+import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
@@ -296,7 +297,7 @@ describe("WorkspaceSidebar", () => {
     expect(deleteWorkspaceFromBackend).not.toHaveBeenCalled();
   });
 
-  it("deletes without a toast when the user confirms and the backend resolves", async () => {
+  it("hides the workspace with an Undo toast and deletes it once the window ends (#7909)", async () => {
     const deleteWorkspaceFromBackend = vi.fn().mockResolvedValue(undefined);
     useAppStore.setState({ workspaces: [sampleWorkspaces[0]], deleteWorkspaceFromBackend });
 
@@ -305,13 +306,42 @@ describe("WorkspaceSidebar", () => {
     });
 
     act(() => (query("workspace-delete-ws-1") as HTMLButtonElement).click());
+    expect(query("confirm-delete-dialog")!.textContent).toContain(
+      `Delete workspace “${sampleWorkspaces[0].name}”?`
+    );
     act(() => (query("confirm-delete-confirm") as HTMLButtonElement).click());
-    await flush();
 
-    expect(deleteWorkspaceFromBackend).toHaveBeenCalledWith("ws-1");
+    expect(query("workspace-item-ws-1")).toBeNull();
     expect(query("confirm-delete-dialog")).toBeNull();
+    expect(toastInfo).toHaveBeenCalledWith(
+      `Deleted workspace “${sampleWorkspaces[0].name}”`,
+      expect.objectContaining({ testId: "workspace-delete-undo-toast" })
+    );
+    expect(deleteWorkspaceFromBackend).not.toHaveBeenCalled();
+    await act(() => flushPendingDeletes());
+    expect(deleteWorkspaceFromBackend).toHaveBeenCalledWith("ws-1");
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it("Undo restores a deleted workspace and never deletes it (#7909)", async () => {
+    const deleteWorkspaceFromBackend = vi.fn().mockResolvedValue(undefined);
+    useAppStore.setState({ workspaces: [sampleWorkspaces[0]], deleteWorkspaceFromBackend });
+    act(() => {
+      root.render(withTooltip(<WorkspaceSidebar />));
+    });
+
+    act(() => (query("workspace-delete-ws-1") as HTMLButtonElement).click());
+    act(() => (query("confirm-delete-confirm") as HTMLButtonElement).click());
+    const [, opts] = toastInfo.mock.calls[toastInfo.mock.calls.length - 1] as [
+      string,
+      { action: { onClick(): void } },
+    ];
+    act(() => opts.action.onClick());
+
+    expect(query("workspace-item-ws-1")).not.toBeNull();
+    await act(() => flushPendingDeletes());
+    expect(deleteWorkspaceFromBackend).not.toHaveBeenCalled();
   });
 
   it("does not remove the workspace and surfaces an error when the backend delete rejects", async () => {
@@ -324,6 +354,7 @@ describe("WorkspaceSidebar", () => {
 
     act(() => (query("workspace-delete-ws-1") as HTMLButtonElement).click());
     act(() => (query("confirm-delete-confirm") as HTMLButtonElement).click());
+    await act(() => flushPendingDeletes());
     await flush();
 
     expect(deleteWorkspaceFromBackend).toHaveBeenCalledWith("ws-1");

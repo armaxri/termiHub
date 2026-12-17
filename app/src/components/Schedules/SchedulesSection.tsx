@@ -11,7 +11,7 @@ import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader"
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenSchedules } from "@/store/hiddenWhileDeleting";
-import { useWithoutHidden } from "@/utils/undoableDelete";
+import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import type { ScheduleView } from "@/types/schedule";
 import { t } from "@/i18n/catalog";
@@ -56,7 +56,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const schedules = useWithoutHidden(
     hiddenSchedules,
     useAppStore((s) => s.schedules),
-    (s) => s.id
+    itemId
   );
   // The names the list shows side by side: each is cut against them (#6461).
   const scheduleNames = useSiblingNames(schedules.map((s) => s.name));

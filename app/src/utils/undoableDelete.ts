@@ -1,7 +1,9 @@
-import { useMemo } from "react";
-import { create, type StoreApi, type UseBoundStore } from "zustand";
 import { toast } from "@/components/ui";
 import { clock, type TimerHandle } from "@/utils/clock";
+import type { HiddenSet } from "@/utils/hiddenItems";
+
+export { createHiddenSet, itemId, useWithoutHidden, withoutHidden } from "@/utils/hiddenItems";
+export type { HiddenItems, HiddenSet } from "@/utils/hiddenItems";
 
 /**
  * How long a delete stays undoable: the Undo toast's lifetime, and for a
@@ -142,52 +144,6 @@ export async function flushPendingDeletes(): Promise<void> {
 }
 
 function noop(): void {}
-
-/** Items hidden while their delete waits out the Undo window. */
-export interface HiddenItems {
-  /** Ids no list shows: deleted, or inside their Undo window. */
-  ids: string[];
-  hide: (id: string) => void;
-  show: (id: string) => void;
-}
-
-/** A store of {@link HiddenItems}, one per kind of item. */
-export type HiddenSet = UseBoundStore<StoreApi<HiddenItems>>;
-
-/**
- * A set of items a deferred delete hides (#6831, #7909). A delete hides the
- * item at once; Undo or a failed commit shows it again. A committed id stays:
- * ids are never reused, and a list that refreshes late still hides it.
- */
-export function createHiddenSet(): HiddenSet {
-  return create<HiddenItems>((set) => ({
-    ids: [],
-    hide: (id) => set((s) => (s.ids.includes(id) ? s : { ids: [...s.ids, id] })),
-    show: (id) => set((s) => ({ ids: s.ids.filter((d) => d !== id) })),
-  }));
-}
-
-/** `items` without the ones in `hiddenIds`. */
-export function withoutHidden<T>(
-  items: readonly T[],
-  hiddenIds: readonly string[],
-  idOf: (item: T) => string
-): T[] {
-  if (hiddenIds.length === 0) return items as T[];
-  return items.filter((item) => !hiddenIds.includes(idOf(item)));
-}
-
-/** The items a list shows: all but the ones `hidden` holds. */
-export function useWithoutHidden<T>(
-  hidden: HiddenSet,
-  items: readonly T[],
-  idOf: (item: T) => string
-): T[] {
-  const ids = hidden((s) => s.ids);
-  // `idOf` is a plain accessor; the list re-filters when items or ids change.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => withoutHidden(items, ids, idOf), [items, ids]);
-}
 
 /** Options for {@link deleteWithUndo}. */
 export interface DeleteWithUndoOptions {

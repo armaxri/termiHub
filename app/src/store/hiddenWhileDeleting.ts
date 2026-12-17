@@ -4,7 +4,7 @@
  * `useWithoutHidden` so it disappears at once and comes back on Undo.
  */
 
-import { createHiddenSet } from "@/utils/undoableDelete";
+import { createHiddenSet } from "@/utils/hiddenItems";
 
 export const hiddenAutomations = createHiddenSet();
 export const hiddenSchedules = createHiddenSet();

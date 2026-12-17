@@ -41,12 +41,17 @@ function entryFields(entry: SessionHistoryEntry): string[] {
  * Recording, deduplication, and eviction live in the store + backend; this
  * panel is the browse-and-reconnect surface.
  */
+/** A history entry's id: its dedup key. */
+function historyKey(entry: SessionHistoryEntry): string {
+  return entry.dedupKey;
+}
+
 export function RecentSessionsSidebar() {
   // A removed entry is hidden while its removal can be undone (#7909).
   const history = useWithoutHidden(
     hiddenHistoryEntries,
     useAppStore((s) => s.sessionHistory),
-    (entry) => entry.dedupKey
+    historyKey
   );
   const { folders } = useProjectedConnections();
   const defaultUser = useProjectedSettings().defaultUser;

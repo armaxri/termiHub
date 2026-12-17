@@ -116,6 +116,13 @@ const OLD_PHRASING = /^["'`](Failed to|Could not)\b/;
  * An entry no longer found in its file fails, so the list cannot go stale.
  */
 export const CHECKED_TITLES: Record<string, Record<string, string>> = {
+  "utils/undoableDelete.ts": {
+    "opts.failureTitle": "deleteWording.test.ts checks every deleteFailedTitle",
+    "opts.alreadyDeleted": "deleteWording.test.ts checks every alreadyDeletedMessage",
+  },
+  "components/ServicesSidebar/useFileServerActions.ts": {
+    'deleteFailedTitle("fileServer", name)': "deleteWording.test.ts checks every deleteFailedTitle",
+  },
   "components/UpdateNotification/appUpdateActions.ts": {
     "copy.title": "appUpdateError.test.ts checks every describeAppUpdateError title",
   },

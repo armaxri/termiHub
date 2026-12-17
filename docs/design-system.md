@@ -285,6 +285,13 @@ Exceptions:
 - **Removing a history entry** ("Remove from history" in Recent) needs no confirmation; it offers
   Undo.
 
+It is implemented once: `useUndoableDelete` (`app/src/hooks/`) renders the one `ConfirmDeleteDialog`
+(`app/src/components/ui/`) and shows the Undo toast, and the wording comes from the `delete.*`
+messages of the i18n catalog. A list passes what the message adds (what goes with the item) and
+whether the delete must always ask: a bulk delete, an item others use, or one that stops something
+running always asks, without "Don't ask again". A guard test fails when a list renders a delete
+confirmation of its own.
+
 ### Order and folders
 
 - **A list the user curates keeps the user's order** and reorders by drag and by the keyboard move

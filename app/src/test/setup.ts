@@ -2,6 +2,7 @@
 import "./bufferPool";
 import { afterEach, expect, vi } from "vitest";
 import { cancelDebouncedWrites } from "@/utils/debouncedWrites";
+import { resetHiddenSets } from "@/utils/hiddenItems";
 import { toHaveNoViolations } from "jest-axe";
 import { installConsoleGuard } from "./consoleGuard";
 import { installLazyImportGuard } from "./lazyImportGuard";
@@ -44,6 +45,8 @@ installLazyImportGuard();
 // Writes debounced by the store (the layout, the last session) belong to the test
 // that started them: one that fires after it, its mocks gone, fails another (#6094).
 afterEach(() => cancelDebouncedWrites());
+// A delete a test left inside its Undo window must not hide items in the next.
+afterEach(() => resetHiddenSets());
 
 declare module "vitest" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- must mirror Vitest's own `Assertion<T = any>` signature for declaration merging.

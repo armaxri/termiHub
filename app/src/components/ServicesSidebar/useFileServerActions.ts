@@ -25,6 +25,7 @@ export function useFileServerActions(
   requestLifecycle: ServiceLifecycleConfirm["request"]
 ) {
   const servers = useAppStore((s) => s.embeddedServers);
+  const states = useAppStore((s) => s.embeddedServerStates);
   const saveEmbeddedServer = useAppStore((s) => s.saveEmbeddedServer);
   const deleteEmbeddedServer = useAppStore((s) => s.deleteEmbeddedServer);
   const start = useAppStore((s) => s.startEmbeddedServer);
@@ -101,11 +102,10 @@ export function useFileServerActions(
   const deletion = useUndoableDelete<string>({
     entity: "fileServer",
     describe: (id) => {
-      const { embeddedServers, embeddedServerStates } = useAppStore.getState();
-      const state = serverServiceState(embeddedServerStates[id]?.status);
-      const open = embeddedServerStates[id]?.stats.activeConnections ?? 0;
+      const state = serverServiceState(states[id]?.status);
+      const open = states[id]?.stats.activeConnections ?? 0;
       return {
-        name: embeddedServers.find((server) => server.id === id)?.name ?? "",
+        name: servers.find((server) => server.id === id)?.name ?? "",
         details: [serviceDeleteEffect(state, open), t("service.delete.folder")],
         alwaysAsk: isServiceActive(state),
       };

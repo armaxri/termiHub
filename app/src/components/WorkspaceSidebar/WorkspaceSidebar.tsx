@@ -16,7 +16,7 @@ import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenWorkspaces } from "@/store/hiddenWhileDeleting";
-import { useWithoutHidden } from "@/utils/undoableDelete";
+import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { exportImportActions } from "@/components/Sidebar/ExportImportButtons";
 import type { WorkspaceSummary } from "@/types/workspace";
@@ -40,7 +40,7 @@ export function WorkspaceSidebar() {
   const workspaces = useWithoutHidden(
     hiddenWorkspaces,
     useAppStore((s) => s.workspaces),
-    (ws) => ws.id
+    itemId
   );
   const deleteWorkspace = useAppStore((s) => s.deleteWorkspaceFromBackend);
   const duplicateWorkspace = useAppStore((s) => s.duplicateWorkspaceInBackend);

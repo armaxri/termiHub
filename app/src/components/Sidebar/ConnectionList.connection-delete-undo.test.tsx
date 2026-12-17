@@ -100,7 +100,8 @@ describe("ConnectionList — connection delete with Undo (#6837)", () => {
     await render();
     menuDelete("db01");
     const dialog = q("confirm-delete-dialog");
-    expect(dialog.textContent).toContain("Delete “db01”?");
+    expect(dialog.textContent).toContain("Delete connection “db01”?");
+    expect(dialog.textContent).toContain("You can undo it right after.");
     expect(dialog.textContent).not.toContain("cannot be undone");
     expect(q("confirm-delete-dont-ask-again")).not.toBeNull();
     expect(deleteConnectionsWithUndo).not.toHaveBeenCalled();

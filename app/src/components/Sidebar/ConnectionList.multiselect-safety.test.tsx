@@ -137,7 +137,8 @@ describe("ConnectionList — safe multi-select (#6838)", () => {
     expect(q("context-connection-delete").textContent).toContain("Delete 2 connections");
     act(() => q("context-connection-delete").click());
     const dialog = q("confirm-delete-dialog");
-    expect(dialog.textContent).toContain("Delete 2 connections? “web01”, “web02”.");
+    expect(dialog.textContent).toContain("Delete 2 connections?");
+    expect(dialog.textContent).toContain("“web01”, “web02”. You can undo it right after.");
     expect(dialog.textContent).not.toContain("db01");
     act(() => q("confirm-delete-confirm").click());
     expect(deleteConnectionsWithUndo).toHaveBeenCalledWith(["web01", "web02"]);
@@ -158,7 +159,7 @@ describe("ConnectionList — safe multi-select (#6838)", () => {
     expect(q("connection-selection-count")).toBeNull();
     openMenu("c");
     act(() => q("context-connection-delete").click());
-    expect(q("confirm-delete-dialog").textContent).toContain("Delete “c”?");
+    expect(q("confirm-delete-dialog").textContent).toContain("Delete connection “c”?");
   });
 
   it("a filter that leaves one row turns the selection back into a single row", async () => {
@@ -220,7 +221,7 @@ describe("ConnectionList — safe multi-select (#6838)", () => {
     openMenu("n3");
     act(() => q("context-connection-delete").click());
     expect(q("confirm-delete-dialog").textContent).toContain(
-      "Delete 7 connections? “n1”, “n2”, “n3”, “n4”, “n5” +2 more."
+      "“n1”, “n2”, “n3”, “n4”, “n5” +2 more."
     );
   });
 

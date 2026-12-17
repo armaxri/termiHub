@@ -29,7 +29,7 @@ import { SchedulesSection } from "@/components/Schedules";
 import { WorkflowRunOutput } from "@/components/WorkflowSidebar/WorkflowRunOutput";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenAutomations } from "@/store/hiddenWhileDeleting";
-import { useWithoutHidden } from "@/utils/undoableDelete";
+import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -72,16 +72,12 @@ const NO_TARGETS: never[] = [];
  * state, never settings. Below it, the collapsible Schedules and History
  * sections and the output of a running local process.
  */
-function automationId(automation: { id: string }): string {
-  return automation.id;
-}
-
 export function AutomationSidebar() {
   // A deleted automation is hidden while its delete can be undone (#7909).
   const automations = useWithoutHidden(
     hiddenAutomations,
     useAppStore((s) => s.automations),
-    automationId
+    itemId
   );
   const automationRuns = useAppStore((s) => s.automationRuns);
   const runAutomation = useAppStore((s) => s.runAutomation);

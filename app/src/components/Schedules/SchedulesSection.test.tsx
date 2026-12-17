@@ -9,6 +9,7 @@ import { chooseFrom } from "@/test/automationEditorHarness";
 import { flushAsync } from "@/test/flushAsync";
 import { LOCAL_PROCESS_REASON } from "@/utils/localProcessGate";
 import { useAppStore } from "@/store/appStore";
+import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { seedConnectionsRegion, setupConnectionsRegion } from "@/test/connectionsHarness";
 import { withTooltip } from "@/test/tooltip";
 import type { ScheduleView } from "@/types/schedule";
@@ -23,6 +24,11 @@ vi.mock("@/services/scheduleApi", async (original) => ({
   previewScheduleNextRun: preview,
 }));
 vi.mock("@/themes", () => ({ applyTheme: vi.fn(), onThemeChange: vi.fn() }));
+const toastInfo = vi.fn();
+vi.mock("@/components/ui", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/components/ui")>();
+  return { ...actual, toast: { ...actual.toast, info: (...a: unknown[]) => toastInfo(...a) } };
+});
 
 setupConnectionsRegion();
 
@@ -91,6 +97,7 @@ describe("SchedulesSection", () => {
     setScheduleEnabled = vi.fn(() => Promise.resolve());
     setSchedulesPaused = vi.fn(() => Promise.resolve());
     deleteSchedule = vi.fn(() => Promise.resolve());
+    toastInfo.mockClear();
     openScheduleEditor = vi.fn();
     const next = new Date();
     next.setDate(next.getDate() + 1);
@@ -536,8 +543,29 @@ describe("SchedulesSection", () => {
     await chooseFrom("schedule-more-s1", "schedule-menu-edit-s1");
     expect(openScheduleEditor).toHaveBeenCalledTimes(2);
     await chooseFrom("schedule-more-s1", "schedule-menu-delete-s1");
+    expect(query("confirm-delete-dialog")!.textContent).toContain("Delete schedule “Health”?");
     await act(async () => query("confirm-delete-confirm")!.click());
-    await flush();
+    // The row goes at once; the delete waits out the Undo window (#7909).
+    expect(query("schedule-more-s1")).toBeNull();
+    expect(deleteSchedule).not.toHaveBeenCalled();
+    await act(() => flushPendingDeletes());
     expect(deleteSchedule).toHaveBeenCalledWith("s1");
+  });
+
+  it("Undo restores a deleted schedule; Cancel keeps it (#7909)", async () => {
+    await render([view()]);
+    await chooseFrom("schedule-more-s1", "schedule-menu-delete-s1");
+    await act(async () => query("confirm-delete-cancel")!.click());
+    expect(query("schedule-more-s1")).not.toBeNull();
+
+    await chooseFrom("schedule-more-s1", "schedule-menu-delete-s1");
+    await act(async () => query("confirm-delete-confirm")!.click());
+    expect(query("schedule-more-s1")).toBeNull();
+    const [message, opts] = toastInfo.mock.calls[0] as [string, { action: { onClick(): void } }];
+    expect(message).toBe("Deleted schedule “Health”");
+    act(() => opts.action.onClick());
+    expect(query("schedule-more-s1")).not.toBeNull();
+    await act(() => flushPendingDeletes());
+    expect(deleteSchedule).not.toHaveBeenCalled();
   });
 });

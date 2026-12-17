@@ -12,7 +12,8 @@ import {
   deleteTitle,
   type DeleteEntity,
 } from "@/utils/deleteWording";
-import { fireAndForget } from "@/utils/frontendLog";
+import { errorMessage } from "@/utils/errorMessage";
+import { frontendLog } from "@/utils/frontendLog";
 import { deleteWithUndo, type HiddenSet } from "@/utils/undoableDelete";
 
 /** What the confirmation says about one delete. */
@@ -113,9 +114,9 @@ export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelet
       });
     } else {
       // The store reports a failure itself; this only logs it.
-      fireAndForget(
-        Promise.resolve().then(() => removal.removeWithUndo(target)),
-        `delete ${entity} ${name}`
+      const removed = removal.removeWithUndo(target);
+      removed?.catch((err: unknown) =>
+        frontendLog("undoable_delete", `delete ${entity} ${name}: ${errorMessage(err)}`)
       );
     }
     onDeleted?.(target);
