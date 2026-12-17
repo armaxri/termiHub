@@ -2,6 +2,9 @@ import { onAgentSetupProgress } from "@/services/events";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { toast } from "@/components/ui";
 import { settleBackgroundSetupToast } from "@/components/Sidebar/agentSetupToast";
+import { setupFailureToast } from "@/components/Sidebar/agentSetupProgress";
+import type { AgentSetupFailureKind } from "@/types/generated/AgentSetupFailureKind";
+import type { AgentSetupProgress } from "@/types/generated/AgentSetupProgress";
 import { useTauriSubscription } from "./useTauriListener";
 
 /**
@@ -9,12 +12,17 @@ import { useTauriSubscription } from "./useTauriListener";
  * Windows setup's (#5992), and a POSIX setup's `done` once its shell ended and
  * its path is stored (#5518).
  */
-function reportOutcome(step: string, message: string, agentName: string): void {
+function reportOutcome(
+  step: string,
+  message: string,
+  agentName: string,
+  failureKind: AgentSetupFailureKind | undefined
+): void {
   if (step === "installed" || step === "done") {
     // toast-policy: background — checked on the host after the setup dialog closed
     toast.success(`Agent installed on ${agentName}`);
   } else if (step === "failed") {
-    toast.failure({ title: `Couldn't set up the agent on ${agentName}`, reason: message });
+    toast.failure(setupFailureToast(agentName, failureKind, message));
   } else if (step === "unknown") {
     // toast-policy: background — checked on the host after the setup dialog closed
     toast.info(`Agent setup on ${agentName}: outcome unknown. ${message}`);
@@ -34,14 +42,22 @@ export function useAgentSetupProgressEvents(): void {
 
   useTauriSubscription(
     onAgentSetupProgress,
-    (agentId: string, step: string, message: string, sessionId?: string | null) => {
-      applyProgress(agentId, step, message, sessionId);
+    (
+      agentId: string,
+      step: string,
+      message: string,
+      sessionId?: string | null,
+      detail?: Pick<AgentSetupProgress, "failureKind">
+    ) => {
+      // The failure kind lets the tab and the toast say it plainly (#7881).
+      const failureKind = detail?.failureKind;
+      applyProgress(agentId, step, message, sessionId, failureKind);
       // A setup whose dialog closed mid-run reports through its one toast (#6721).
-      if (settleBackgroundSetupToast(agentId, step, message)) return;
+      if (settleBackgroundSetupToast(agentId, step, message, failureKind)) return;
       const tab = Object.values(useAgentSetupStatus.getState().tabs).find(
         (t) => t.agentId === agentId && t.sessionId === sessionId
       );
-      if (tab) reportOutcome(step, message, tab.agentName);
+      if (tab) reportOutcome(step, message, tab.agentName, failureKind);
     },
     "agent_setup"
   );

@@ -27,6 +27,7 @@ import { Button, ContentOverlay } from "@/components/ui";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import { t, tf } from "@/i18n/catalog";
+import { setupFailureView, type SetupFailureView } from "@/components/Sidebar/agentSetupProgress";
 import { DisconnectStrip, type DisconnectStripTone } from "./DisconnectStrip";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalDisconnectOverlay.css";
@@ -36,7 +37,8 @@ import "./TerminalDisconnectOverlay.css";
  * - `installed` — the POSIX script exited 0, or the backend found the uploaded
  *   agent running on a Windows host (#5992);
  * - `failed` — the backend reported a failure, or the POSIX script exited
- *   non-zero;
+ *   non-zero; `failure` says it in the setup dialog's plain words when the
+ *   backend named its kind (#7881);
  * - `cancelled` — the user cancelled the setup;
  * - `checking` — the Windows tab's shell ended and the backend is still
  *   checking the host;
@@ -44,7 +46,7 @@ import "./TerminalDisconnectOverlay.css";
  */
 export type AgentSetupTabNotice =
   | { kind: "installed" }
-  | { kind: "failed"; reason: string }
+  | { kind: "failed"; reason: string; failure?: SetupFailureView }
   | { kind: "cancelled" }
   | { kind: "checking" }
   | { kind: "unknown"; reason: string };
@@ -78,8 +80,13 @@ export function agentSetupTabNotice(
   switch (tab.progress.kind) {
     case "installed":
       return { kind: "installed" };
-    case "failed":
-      return { kind: "failed", reason: tab.progress.message };
+    case "failed": {
+      const { message, failureKind } = tab.progress;
+      // A kind that says more than "other" gets the dialog's words (#7881).
+      return failureKind && failureKind !== "other"
+        ? { kind: "failed", reason: message, failure: setupFailureView(failureKind, message) }
+        : { kind: "failed", reason: message };
+    }
     case "unknown":
       return { kind: "unknown", reason: tab.progress.message };
     case "cancelled":
@@ -201,6 +208,7 @@ function headingFor(
   link: AgentLinkState,
   row: AgentRowPresentation | undefined
 ): string {
+  if (notice.kind === "failed" && notice.failure) return notice.failure.title;
   if (notice.kind !== "installed") return HEADINGS[notice.kind];
   if (link === "connecting" || link === "reconnecting") {
     return tf("agentSetup.strip.installedState", { state: connectionStateWord(link) });
@@ -238,6 +246,8 @@ function subheadingFor(
         ? `"${agentName}" is connected.`
         : `"${agentName}" is ready to connect.`;
     case "failed":
+      // The one next step the setup dialog would give (#7881).
+      if (notice.failure) return `${notice.failure.nextStep} ${SCROLLBACK_KEPT}`;
       return `The output below says what went wrong. ${SCROLLBACK_KEPT}`;
     case "cancelled":
       return `Nothing more runs in this tab. ${SCROLLBACK_KEPT}`;
@@ -367,6 +377,13 @@ export function AgentSetupTabStrip({
 
   const heading = headingFor(notice, link, row);
   const reason = "reason" in notice ? notice.reason : "";
+  // A failure in plain words keeps the raw text behind Details (#7881).
+  const failure = notice.kind === "failed" ? notice.failure : undefined;
+  const announcement = failure
+    ? `${heading}. ${failure.nextStep}`
+    : reason
+      ? `${heading}. ${reason}`
+      : undefined;
   const installed = notice.kind === "installed" ? installedIcon(row) : undefined;
   const Icon = installed?.Icon ?? ICONS[notice.kind];
   const iconTone = installed?.tone ?? (notice.kind === "failed" ? "error" : "ended");
@@ -391,8 +408,8 @@ export function AgentSetupTabStrip({
         heading={heading}
         subheading={subheadingFor(notice, agentName, link, row)}
         announce={notice.kind === "failed" ? "assertive" : "polite"}
-        announcement={reason ? `${heading}. ${reason}` : undefined}
-        describedBy={reason ? reasonId : undefined}
+        announcement={announcement}
+        describedBy={reason && !failure ? reasonId : undefined}
         // A live shell (a failure before the setup ran) keeps its
         // focus: the user may be typing in it.
         autoFocusPrimaryAction={isActive && exited}
@@ -422,7 +439,16 @@ export function AgentSetupTabStrip({
           </>
         }
       >
-        {reason && (
+        {reason && failure && (
+          <details
+            className="terminal-disconnect-overlay__details"
+            data-testid="agent-setup-tab-reason-details"
+          >
+            <summary>Details</summary>
+            <pre className="terminal-disconnect-overlay__details-text">{reason}</pre>
+          </details>
+        )}
+        {reason && !failure && (
           <div
             className="terminal-disconnect-overlay__error-box"
             data-testid="agent-setup-tab-reason"

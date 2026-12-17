@@ -26,6 +26,7 @@
 
 import { create } from "zustand";
 import { clock } from "@/utils/clock";
+import type { AgentSetupFailureKind } from "@/types/generated/AgentSetupFailureKind";
 
 /**
  * What a setup run on an agent's host is doing, as the agent row shows it.
@@ -42,7 +43,7 @@ export type AgentSetupPhase = "installing" | "installed" | "unknown";
 export type AgentSetupTabProgress =
   | { kind: "running" }
   | { kind: "installed" }
-  | { kind: "failed"; message: string }
+  | { kind: "failed"; message: string; failureKind?: AgentSetupFailureKind }
   | { kind: "unknown"; message: string }
   | { kind: "cancelled" };
 
@@ -72,18 +73,25 @@ interface AgentSetupStatusState {
   installingSince: Record<string, number>;
   /** When each installing agent's setup last reported a step, in ms (#6692). */
   lastActivityAt: Record<string, number>;
+  /**
+   * The kind of each agent's last setup failure, until its next setup starts
+   * (#7881): "Set up again" after a failed download leads with the local file.
+   */
+  lastFailureKind: Record<string, AgentSetupFailureKind>;
   /** The user started a setup on the agent's host. */
   markInstalling: (agentId: string) => void;
   /**
    * Fold one backend `agent-setup-progress` step into the agent's phase and
    * into its running setup tab, if any. A step with a `sessionId` belongs to
    * that run: it changes nothing once another run's tab is the agent's newest.
+   * `failureKind` is the backend's plain kind of an `error` step (#7881).
    */
   applyProgress: (
     agentId: string,
     step: string,
     message?: string,
-    sessionId?: string | null
+    sessionId?: string | null,
+    failureKind?: AgentSetupFailureKind
   ) => void;
   /** Forget the agent's setup phase (a new connect, a failed start). */
   clear: (agentId: string) => void;
@@ -171,10 +179,13 @@ function withTiming(
 export function setupTabProgressAfterStep(
   tab: AgentSetupTab,
   step: string,
-  message = ""
+  message = "",
+  failureKind?: AgentSetupFailureKind
 ): AgentSetupTabProgress {
   if (tab.progress.kind !== "running") return tab.progress;
-  if (step === "error" || step === "failed") return { kind: "failed", message };
+  if (isFailureStep(step)) {
+    return failureKind ? { kind: "failed", message, failureKind } : { kind: "failed", message };
+  }
   if (step === "cancelled") return { kind: "cancelled" };
   if (step === "installed") return { kind: "installed" };
   if (step === "unknown") return { kind: "unknown", message };
@@ -182,17 +193,50 @@ export function setupTabProgressAfterStep(
   return tab.progress;
 }
 
+/** Whether a progress `step` reports a failed setup. */
+function isFailureStep(step: string): boolean {
+  return step === "error" || step === "failed";
+}
+
+/**
+ * The agents' last failure kinds after `step` (#7881): a failure records its
+ * kind (or forgets an earlier one when it has none); other steps keep them.
+ */
+function withFailureKind(
+  kinds: Record<string, AgentSetupFailureKind>,
+  agentId: string,
+  step: string,
+  failureKind: AgentSetupFailureKind | undefined
+): Record<string, AgentSetupFailureKind> {
+  if (!isFailureStep(step)) return kinds;
+  if (failureKind) {
+    return kinds[agentId] === failureKind ? kinds : { ...kinds, [agentId]: failureKind };
+  }
+  return forgetFailureKind(kinds, agentId);
+}
+
+function forgetFailureKind(
+  kinds: Record<string, AgentSetupFailureKind>,
+  agentId: string
+): Record<string, AgentSetupFailureKind> {
+  if (!(agentId in kinds)) return kinds;
+  const next = { ...kinds };
+  delete next[agentId];
+  return next;
+}
+
 function withTabProgress(
   tabs: Record<string, AgentSetupTab>,
   agentId: string,
   step: string,
   message: string | undefined,
-  sessionId: string | null | undefined
+  sessionId: string | null | undefined,
+  failureKind?: AgentSetupFailureKind
 ): Record<string, AgentSetupTab> {
   let next = tabs;
   for (const [tabId, tab] of Object.entries(tabs)) {
     if (tab.agentId !== agentId || isOtherRun(tab, sessionId)) continue;
-    const progress = setupTabProgressAfterStep(tab, step, message);
+    const progress = setupTabProgressAfterStep(tab, step, message, failureKind);
     if (progress === tab.progress) continue;
     if (next === tabs) next = { ...tabs };
     next[tabId] = { ...tab, progress };
@@ -222,19 +266,22 @@ export const useAgentSetupStatus = create<AgentSetupStatusState>((set) => ({
   tabs: {},
   installingSince: {},
   lastActivityAt: {},
+  lastFailureKind: {},
   markInstalling: (agentId) =>
     set((s) => ({
       ...withTiming(s, agentId, "installing", clock.now()),
       phases: withPhase(s.phases, agentId, "installing"),
+      lastFailureKind: forgetFailureKind(s.lastFailureKind, agentId),
     })),
-  applyProgress: (agentId, step, message, sessionId) =>
+  applyProgress: (agentId, step, message, sessionId, failureKind) =>
     set((s) => {
-      const tabs = withTabProgress(s.tabs, agentId, step, message, sessionId);
+      const tabs = withTabProgress(s.tabs, agentId, step, message, sessionId, failureKind);
       if (isSuperseded(s.tabs, agentId, sessionId)) return { tabs };
       const phase = setupPhaseAfterStep(step);
       return {
         ...withTiming(s, agentId, phase, clock.now()),
         phases: withPhase(s.phases, agentId, phase),
+        lastFailureKind: withFailureKind(s.lastFailureKind, agentId, step, failureKind),
         tabs,
       };
     }),
