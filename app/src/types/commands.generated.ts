@@ -649,6 +649,7 @@ export interface Commands {
   network_http_monitor_list: { args: undefined; result: Array<HttpMonitorState> };
   network_http_monitor_pause: { args: { monitorId: string }; result: unknown };
   network_http_monitor_remove: { args: { monitorId: string }; result: unknown };
+  network_http_monitor_reorder: { args: { monitorIds: Array<string> }; result: unknown };
   network_http_monitor_resume: { args: { monitorId: string }; result: unknown };
   network_http_monitor_start: {
     args: {
