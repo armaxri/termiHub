@@ -34,6 +34,7 @@ import {
   pasteVerbLabels,
   type PasteOptions,
   type UploadTargetOptions,
+  type RenameOptions,
   type WriteTargetOptions,
 } from "@/utils/fileDragMove";
 import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
@@ -142,8 +143,8 @@ export function useLocalFileSystem() {
   // A no-replace rename (atomic where the OS supports it) unless the user
   // confirmed replacing the existing entry (#5157).
   const renameEntry = useCallback(
-    async (oldPath: string, newName: string, options?: WriteTargetOptions) => {
-      await localRename(oldPath, joinPath(parentDir(oldPath), newName), {
+    async (oldPath: string, newName: string, options?: RenameOptions) => {
+      await localRename(options?.source ?? oldPath, joinPath(parentDir(oldPath), newName), {
         overwrite: options?.overwrite ?? false,
       });
       refreshLocal();

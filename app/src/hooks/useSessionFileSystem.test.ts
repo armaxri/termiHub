@@ -1039,6 +1039,18 @@ describe("useSessionFileSystem — mutation + clipboard wiring", () => {
     );
   });
 
+  it("renameEntry renames a raw-addressed entry into its shown folder (#7824)", async () => {
+    const api = await mountHook();
+    await act(async () => {
+      await api.renameEntry("/remote/dir/caf\uFFFD.txt", "cafe.txt", { source: "\u0000raw:abc" });
+    });
+    expect(vi.mocked(sessionRenameFile)).toHaveBeenCalledWith(
+      "ssh-1",
+      "\u0000raw:abc",
+      "/remote/dir/cafe.txt"
+    );
+  });
+
   describe("renameEntry — confirmed replacement (#5157)", () => {
     const fileEntry = (name: string, isDirectory = false) => ({
       name,

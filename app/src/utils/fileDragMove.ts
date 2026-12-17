@@ -146,6 +146,15 @@ export interface WriteTargetOptions {
 }
 
 /**
+ * A rename's options: `source` addresses the renamed entry when its path does
+ * not, as for a name that is not valid UTF-8 (its raw address, #7824). The
+ * new name still goes into the folder of the entry's shown path.
+ */
+export interface RenameOptions extends WriteTargetOptions {
+  source?: string;
+}
+
+/**
  * Where an upload lands: `destName` overrides the source's basename ("Keep
  * Both"). `overwrite` only once the user confirmed replacing the file there
  * (#7734); otherwise the upload refuses to write over one, and the refusal

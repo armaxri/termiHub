@@ -118,8 +118,10 @@ import { buildFileBrowserActions } from "./fileBrowserHeaderActions";
 import { useFileRowDnd } from "./fileBrowserDnd";
 import { UndecodableNameMenuNote } from "./UndecodableNameMenuNote";
 import {
+  entryAddress,
   isUndecodableEntry,
   refuseUndecodable,
+  undecodableBlocks,
   undecodableNameExplanation,
 } from "@/utils/undecodableName";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
@@ -239,14 +241,16 @@ export function FileMenuItems({
   // and the menu's first line says why (#7346).
   const changesBlocked = useAgentChangesBlocked();
   // A name that is not valid UTF-8 is shown lossily, so every action that
-  // addresses the entry is disabled and the first line says why (#7735).
+  // addresses the entry is disabled and the first line says why (#7735),
+  // except those that act on it by its raw bytes (#7824).
   const undecodable = isUndecodableEntry(entry);
+  const blocked = (action: string) => undecodableBlocks(entry, action);
   // "Share via …" switches to the Services sidebar, which is always available
   // since Services graduated from the experimental switch (#5858).
   return (
     <>
       <AgentReconnectingMenuNote blocked={changesBlocked} />
-      <UndecodableNameMenuNote undecodable={undecodable} />
+      <UndecodableNameMenuNote undecodable={undecodable} actionable={!!entry.rawPath} />
       {entry.isDirectory && (
         <MenuItem
           disabled={undecodable}
@@ -306,7 +310,7 @@ export function FileMenuItems({
       )}
       {!entry.isDirectory && (
         <MenuItem
-          disabled={undecodable}
+          disabled={blocked("download")}
           onSelect={() => onContextAction(entry, "download")}
           data-testid={`${testIdPrefix}-download`}
         >
@@ -385,7 +389,7 @@ export function FileMenuItems({
       </MenuItem>
       <MenuSeparator />
       <MenuItem
-        disabled={changesBlocked || undecodable}
+        disabled={changesBlocked || blocked("rename")}
         onSelect={() => onContextAction(entry, "rename")}
         data-testid={`${testIdPrefix}-rename`}
       >
@@ -420,7 +424,7 @@ export function FileMenuItems({
       )}
       <MenuItem
         danger
-        disabled={changesBlocked || undecodable}
+        disabled={changesBlocked || blocked("delete")}
         onSelect={() => onContextAction(entry, "delete")}
         shortcut={fileListShortcut("delete")}
         data-testid={`${testIdPrefix}-delete`}
@@ -728,7 +732,7 @@ function FileRow({
                     text={entry.name}
                     tooltip={
                       undecodable
-                        ? `${entry.name} — ${undecodableNameExplanation()}`
+                        ? `${entry.name} — ${undecodableNameExplanation(!!entry.rawPath)}`
                         : entry.isSymlink
                           ? entry.symlinkTarget
                             ? `${entry.name} — symbolic link → ${entry.symlinkTarget}`
@@ -1321,7 +1325,11 @@ export function FileBrowser() {
     estimateSize: () => ROW_HEIGHT,
     overscan: ROW_OVERSCAN,
     // Key rows by path so selection/focus survive scroll-driven remounts.
-    getItemKey: (index) => displayEntries[index]?.path ?? index,
+    // Keyed by the address: two names can share a lossy path (#7824).
+    getItemKey: (index) => {
+      const entry = displayEntries[index];
+      return entry ? entryAddress(entry) : index;
+    },
     // Reset the `isScrolling` flag from the native `scrollend` event where the
     // platform supports it, rather than arming a 150ms debounce on every scroll.
     // Where `scrollend` is unavailable react-virtual falls back to the debounce,
@@ -1572,7 +1580,7 @@ export function FileBrowser() {
 
   // Entries a drag of a selected row carries (the whole multi-selection).
   const selectedEntries = useMemo(
-    () => displayEntries.filter((e) => selectedPaths.has(e.path)),
+    () => displayEntries.filter((e) => selectedPaths.has(entryAddress(e))),
     [displayEntries, selectedPaths]
   );
 
@@ -1598,7 +1606,7 @@ export function FileBrowser() {
           // the SFTP-backed path via the transfer channel, and the local Save-as
           // copy + byte-based (Docker / FTP / agent) round-trip via a
           // loading→success/error toast.
-          void downloadFile(entry.path, entry.name);
+          void downloadFile(entryAddress(entry), entry.name);
           break;
         case "vscode":
           openInVscode(entry.path).catch((err: unknown) => {
@@ -1656,7 +1664,7 @@ export function FileBrowser() {
           break;
         case "rename": {
           // Inline rename: the row renders an editable input (see FileRow).
-          setRenamingPath(entry.path);
+          setRenamingPath(entryAddress(entry));
           break;
         }
         case "permissions": {
@@ -1679,7 +1687,7 @@ export function FileBrowser() {
             ...deleteConfirmCopy([entry], remoteHostLabel(host)),
             onConfirm: () => {
               // The row goes away; that is the confirmation (#5859).
-              deleteEntry(entry.path, entry.isDirectory).catch((err: unknown) =>
+              deleteEntry(entryAddress(entry), entry.isDirectory).catch((err: unknown) =>
                 showFileOpFailure("delete", entry.name, err)
               );
             },
@@ -1711,7 +1719,7 @@ export function FileBrowser() {
   const endRename = useCallback(
     (path: string) => {
       setRenamingPath(null);
-      const index = displayEntries.findIndex((fe) => fe.path === path);
+      const index = displayEntries.findIndex((fe) => entryAddress(fe) === path);
       if (index >= 0) focusRow(index);
     },
     [displayEntries, focusRow]
@@ -1719,7 +1727,7 @@ export function FileBrowser() {
 
   const handleRenameSubmit = useCallback(
     (entry: FileEntry, rawName: string) => {
-      endRename(entry.path);
+      endRename(entryAddress(entry));
       const newName = rawName.trim();
       if (!newName || newName === entry.name) return;
       // Same exists-check and "Rename and Replace?" prompt as a move (#5157).
@@ -1728,7 +1736,8 @@ export function FileBrowser() {
         destDir: parentDir(entry.path),
         name: newName,
         isDirectory: entry.isDirectory,
-        run: (name, overwrite) => renameEntry(entry.path, name, { overwrite }),
+        run: (name, overwrite) =>
+          renameEntry(entry.path, name, { overwrite, source: entryAddress(entry) }),
         onError: (err) => showFileOpFailure("rename", entry.name, err),
       });
     },
@@ -1746,7 +1755,7 @@ export function FileBrowser() {
   if (renamingPath !== null) {
     for (const virtualRow of rowVirtualizer.getVirtualItems()) {
       const entry = displayEntries[virtualRow.index];
-      if (entry?.path === renamingPath) {
+      if (entry && entryAddress(entry) === renamingPath) {
         renamingSlot = { entry, top: virtualRow.start };
         break;
       }
@@ -1843,25 +1852,25 @@ export function FileBrowser() {
 
   const handleRowClick = useCallback(
     (entry: FileEntry, e: React.MouseEvent) => {
-      const index = displayEntries.findIndex((fe) => fe.path === entry.path);
+      const index = displayEntries.findIndex((fe) => entryAddress(fe) === entryAddress(entry));
       if (index >= 0) setActiveIndex(index);
       if (e.ctrlKey || e.metaKey) {
         // Toggle this entry's selection
         setSelectedPaths((prev) => {
           const next = new Set(prev);
-          if (next.has(entry.path)) {
-            next.delete(entry.path);
+          if (next.has(entryAddress(entry))) {
+            next.delete(entryAddress(entry));
           } else {
-            next.add(entry.path);
+            next.add(entryAddress(entry));
           }
           return next;
         });
-        setLastClickedPath(entry.path);
+        setLastClickedPath(entryAddress(entry));
       } else if (e.shiftKey && lastClickedPath) {
         // Range-select from lastClickedPath to this entry using the display order
-        const paths = displayEntries.map((fe) => fe.path);
+        const paths = displayEntries.map((fe) => entryAddress(fe));
         const anchorIdx = paths.indexOf(lastClickedPath);
-        const targetIdx = paths.indexOf(entry.path);
+        const targetIdx = paths.indexOf(entryAddress(entry));
         if (anchorIdx >= 0 && targetIdx >= 0) {
           const [start, end] =
             anchorIdx < targetIdx ? [anchorIdx, targetIdx] : [targetIdx, anchorIdx];
@@ -1869,8 +1878,8 @@ export function FileBrowser() {
         }
       } else {
         // Plain click: select only this entry
-        setSelectedPaths(new Set([entry.path]));
-        setLastClickedPath(entry.path);
+        setSelectedPaths(new Set([entryAddress(entry)]));
+        setLastClickedPath(entryAddress(entry));
       }
     },
     [displayEntries, lastClickedPath, setActiveIndex]
@@ -1890,19 +1899,23 @@ export function FileBrowser() {
         onNavigateUp: handleNavigateUp,
         onRename: (entry) => handleContextAction(entry, "rename"),
         onSelectAll: () => {
-          setSelectedPaths(new Set(displayEntries.map((fe) => fe.path)));
+          setSelectedPaths(new Set(displayEntries.map((fe) => entryAddress(fe))));
           if (displayEntries.length > 0) {
-            setLastClickedPath(displayEntries[displayEntries.length - 1].path);
+            setLastClickedPath(entryAddress(displayEntries[displayEntries.length - 1]));
           }
         },
         onClearSelection: clearSelection,
         getAnchorIndex: () =>
-          lastClickedPath ? displayEntries.findIndex((fe) => fe.path === lastClickedPath) : -1,
+          lastClickedPath
+            ? displayEntries.findIndex((fe) => entryAddress(fe) === lastClickedPath)
+            : -1,
         onSelectRange: (start, end) =>
-          setSelectedPaths(new Set(displayEntries.slice(start, end + 1).map((fe) => fe.path))),
+          setSelectedPaths(
+            new Set(displayEntries.slice(start, end + 1).map((fe) => entryAddress(fe)))
+          ),
         onSelectSingle: (entry) => {
-          setSelectedPaths(new Set([entry.path]));
-          setLastClickedPath(entry.path);
+          setSelectedPaths(new Set([entryAddress(entry)]));
+          setLastClickedPath(entryAddress(entry));
         },
       }),
     [
@@ -1921,7 +1934,7 @@ export function FileBrowser() {
   const handleMultiAction = useCallback(
     (action: string) => {
       if (isBlockedFileAction(action) && refuseAgentChangeWhileReconnecting(changesBlocked)) return;
-      const entries = displayEntries.filter((e) => selectedPaths.has(e.path));
+      const entries = displayEntries.filter((e) => selectedPaths.has(entryAddress(e)));
       if (refuseUndecodable(entries, action)) return;
       switch (action) {
         case "copy":
@@ -1943,7 +1956,7 @@ export function FileBrowser() {
           // so the Save-as dialogs don't race.
           void (async () => {
             for (const entry of entries) {
-              await downloadFile(entry.path, entry.name, entry.isDirectory);
+              await downloadFile(entryAddress(entry), entry.name, entry.isDirectory);
             }
           })();
           break;
@@ -1954,21 +1967,21 @@ export function FileBrowser() {
             onConfirm: () => {
               // Settle every delete independently so a partial failure never
               // hides which items were actually removed (#1394).
-              void Promise.allSettled(entries.map((e) => deleteEntry(e.path, e.isDirectory))).then(
-                (results) => {
-                  const failed = entries.filter((_, i) => results[i].status === "rejected");
-                  const deleted = entries.length - failed.length;
-                  const noun = (n: number) => (n === 1 ? "item" : "items");
-                  // A clean delete shows as the rows going away (#5859).
-                  if (failed.length > 0) {
-                    const names = failed.map((e) => e.name).join(", ");
-                    toast.failure({
-                      title: `Couldn't delete ${failed.length} ${noun(failed.length)}`,
-                      reason: `${names} (${deleted} ${noun(deleted)} deleted)`,
-                    });
-                  }
+              void Promise.allSettled(
+                entries.map((e) => deleteEntry(entryAddress(e), e.isDirectory))
+              ).then((results) => {
+                const failed = entries.filter((_, i) => results[i].status === "rejected");
+                const deleted = entries.length - failed.length;
+                const noun = (n: number) => (n === 1 ? "item" : "items");
+                // A clean delete shows as the rows going away (#5859).
+                if (failed.length > 0) {
+                  const names = failed.map((e) => e.name).join(", ");
+                  toast.failure({
+                    title: `Couldn't delete ${failed.length} ${noun(failed.length)}`,
+                    reason: `${names} (${deleted} ${noun(deleted)} deleted)`,
+                  });
                 }
-              );
+              });
               setSelectedPaths(new Set());
               setLastClickedPath(null);
             },
@@ -2373,7 +2386,7 @@ export function FileBrowser() {
                         const entry = displayEntries[index];
                         // The row being renamed is drawn by RenameRow, outside the
                         // listbox (#4637); its slot stays reserved by the spacer.
-                        if (!entry || entry.path === renamingPath) return null;
+                        if (!entry || entryAddress(entry) === renamingPath) return null;
                         return (
                           <div
                             key={virtualRow.key}
@@ -2391,7 +2404,7 @@ export function FileBrowser() {
                               onContextAction={handleContextAction}
                               onPaste={handlePaste}
                               hasClipboard={fileClipboard !== null}
-                              isSelected={selectedPaths.has(entry.path)}
+                              isSelected={selectedPaths.has(entryAddress(entry))}
                               onRowClick={handleRowClick}
                               selectedCount={selectedPaths.size}
                               onMultiContextAction={handleMultiAction}
@@ -2400,7 +2413,7 @@ export function FileBrowser() {
                               rowRef={getRowRef(index)}
                               columns={columns}
                               dragEntries={
-                                selectedPaths.has(entry.path) && selectedEntries.length > 1
+                                selectedPaths.has(entryAddress(entry)) && selectedEntries.length > 1
                                   ? selectedEntries
                                   : [entry]
                               }

@@ -2116,6 +2116,9 @@ const en = {
   "files.undecodableName.badge": "Name is not valid text",
   "files.undecodableName.explanation":
     "This name is not valid text (UTF-8), so termiHub shows it approximately and can't open, copy, move, rename or delete it. Rename it in a terminal first.",
+  // The same name where the backend sent its raw bytes (#7824).
+  "files.undecodableName.explanation.actionable":
+    "This name is not valid text (UTF-8), so termiHub shows it approximately. You can download, rename or delete it; rename it to valid text to open, copy or move it.",
   "files.undecodableName.refused.title.one": "Can't act on “{name}”",
   "files.undecodableName.refused.title": "Can't act on {count} of the selected items",
   // A folder copy never follows a symbolic link to a folder (#7723): it
