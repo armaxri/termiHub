@@ -43,24 +43,16 @@ describe("hostKeyChanges (#5862)", () => {
     ).toHaveLength(1);
   });
 
-  it("says keys of a different type are on record, naming both types (#7768)", () => {
-    const previous_keys = [{ key_type: "ssh-rsa", fingerprint: "SHA256:a" }];
-    expect(hostKeyChanges({ ...base, previous_keys, other_key_type: true })).toEqual([
-      "Recorded: ssh-rsa.",
-      "The server now presents ssh-ed25519.",
-    ]);
-  });
-
-  it("lists every recorded type once for a host known under several (#7768)", () => {
+  it("names only the presented type; the fingerprint labels name the recorded ones (#7860)", () => {
     const previous_keys = [
       { key_type: "ssh-rsa", fingerprint: "SHA256:a" },
       { key_type: "ecdsa-sha2-nistp256", fingerprint: "SHA256:b" },
-      { key_type: "ssh-rsa", fingerprint: "SHA256:c" },
       { key_type: null, fingerprint: "SHA256:d" },
     ];
-    expect(hostKeyChanges({ ...base, previous_keys, other_key_type: true })[0]).toBe(
-      "Recorded: ssh-rsa, ecdsa-sha2-nistp256."
-    );
+    const lines = hostKeyChanges({ ...base, previous_keys, other_key_type: true });
+    expect(lines).toEqual(["The server now presents ssh-ed25519."]);
+    expect(lines.join(" ")).not.toContain("ssh-rsa");
+    expect(lines.join(" ")).not.toContain("Recorded");
   });
 
   it("names only the presented type without a recorded type (#7768, #7819)", () => {

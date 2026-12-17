@@ -195,6 +195,32 @@ describe("TrustPrompt", () => {
     expect(document.getElementById(id!)?.textContent).toContain("replaces the old key");
   });
 
+  it("pins a decision note above the verdicts, outside the scrolling body (#7860)", () => {
+    renderPrompt({
+      changed: true,
+      changedHint: "The long explanation.",
+      changedDecisionNote: "termiHub will ask again.",
+      decisionNoteTestId: "tp-note",
+    });
+    const note = byTestId("tp-note");
+    expect(note?.textContent).toBe("termiHub will ask again.");
+    expect(note?.closest(".ui-modal__foot")).not.toBeNull();
+    expect(note?.closest(".ui-modal__body")).toBeNull();
+    const remember = byTestId("tp-accept-remember")!;
+    expect(note!.compareDocumentPosition(remember) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The remembering accept is described by the note, then the hint.
+    const ids = remember.getAttribute("aria-describedby")!.split(" ");
+    expect(ids).toHaveLength(2);
+    expect(document.getElementById(ids[0])).toBe(note);
+    expect(document.getElementById(ids[1])?.textContent).toBe("The long explanation.");
+  });
+
+  it("shows no decision note on a first contact or when none is given (#7860)", () => {
+    renderPrompt({ changed: false, changedDecisionNote: "x", decisionNoteTestId: "tp-note" });
+    expect(byTestId("tp-note")).toBeNull();
+    expect(document.querySelector(".ui-trust-prompt__decision-note")).toBeNull();
+  });
+
   it("keeps Reject at the left of a first-contact footer", () => {
     renderPrompt({ changed: false });
     expect(verdictOrder()).toEqual(["tp-reject", "tp-accept-once", "tp-accept-remember"]);
