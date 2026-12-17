@@ -255,8 +255,15 @@ Every sidebar view stacks the same parts in the same order (#7904):
   means the keyboard or mouse picked the row. A row can be both.
 - One row height per density. File lists (the File browser and the Transfer panes) are the one
   dense list, and they use the same row states.
-- Hover-revealed inline actions use one mechanism, the `SidebarListItem` action overlay, in trees and
-  flat lists alike. A run control stays visible at rest.
+- Inline row actions use one reveal (#7915), drawn by `ui/row.css`: the row takes
+  `rowClassName({ reveal: true })`, each action group `rowActionsClassName()`. The actions are
+  hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This
+  holds for `SidebarListItem` rows, the tree's Connect, star and background-session actions,
+  Services and tunnel rows, and the file lists' "…". A run control, an errored row's recovery
+  actions and a starred row's star stay visible at rest (`rowActionsClassName({ pinned: true })`).
+  An action group laid over the name paints `--ui-row-surface`, the row's own ground in its
+  current state. A tree row's wrapper draws the hover and selected ground under the row button
+  and the actions alike, so a list never repaints its action strip itself.
 - Status is a `StatusDot`.
 
 ### Row menu and keys
