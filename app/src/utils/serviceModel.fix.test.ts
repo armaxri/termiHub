@@ -67,7 +67,6 @@ describe("the fix of each cause (#7874)", () => {
     ["error", "hostKeyUntrusted", "Review key"],
     ["error", "remotePortRefused", "Edit"],
     ["error", "storeLocked", "Unlock"],
-    ["waiting", "storeLocked", "Unlock"],
     // Nothing the user changes helps: Retry stays the button.
     ["error", "serverSilent", undefined],
     ["error", "other", undefined],
@@ -76,6 +75,15 @@ describe("the fix of each cause (#7874)", () => {
     ["reconnecting", undefined, undefined],
   ])("a tunnel that is %s because of %s: %s", (status, cause, fix) => {
     expect(serviceFix(tunnelWith(status, cause))?.label).toBe(fix);
+  });
+
+  it("not while it can be stopped or given up: that is the button then", () => {
+    const waiting = tunnelWith("waiting", "storeLocked");
+    expect(waiting.nextSteps.map((step) => step.id)).toEqual(["unlock"]);
+    expect(serviceFix(waiting)).toBeUndefined();
+    const away = tunnelWith("notReachable", "agentOffline", { host: EDGE });
+    expect(away.nextSteps.map((step) => step.id)).toEqual(["connectAgent"]);
+    expect(serviceFix(away)).toBeUndefined();
   });
 
   it("a port in use with no free one to offer: Edit is the fix", () => {

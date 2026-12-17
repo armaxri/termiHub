@@ -506,9 +506,11 @@ function machineOf(where: ServiceWhere, host: HostChoice): string | undefined {
 
 /**
  * The step that clears the reason of `model`, if one does (#7874): the button,
- * in Retry's place, on its row, in its Activity and in Open connections.
+ * in Retry's place, on its row, in its Activity and in Open connections. Not
+ * while it can be stopped or given up: that control is the button then.
  */
 export function serviceFix(model: ServiceModel): ServiceNextStep | undefined {
+  if (model.actions.some((a) => a.id === "stop" || a.id === "stopWaiting")) return undefined;
   return model.nextSteps.find((step) => step.fix);
 }
 
