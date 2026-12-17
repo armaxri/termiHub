@@ -643,6 +643,13 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
+    id: "shellIntegrationNewWindow",
+    label: "Always open a new window",
+    description: "Open sessions from the file manager in a new window instead of a tab",
+    category: "shell-integration",
+    keywords: ["new window", "window", "tab", "shell integration", "file manager integration"],
+  },
+  {
     id: "shellIntegrationLinux",
     label: "Linux file managers",
     description: "Install Nautilus, KDE, or Thunar file-manager integrations on Linux",
@@ -672,6 +679,27 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "conflict",
       "reset shortcuts",
     ],
+  },
+  {
+    id: "terminalKeyPassthrough",
+    label: "Pass through shell keys when terminal is focused",
+    description: "Send shell, tmux, vim and SSH keys to the terminal instead of app shortcuts",
+    category: "keyboard",
+    keywords: ["keyboard", "shortcut", "passthrough", "shell keys", "tmux", "vim", "ctrl"],
+  },
+  {
+    id: "editorShortcutDelegation",
+    label: "Let editor tabs handle their own editing shortcuts",
+    description: "Find, Replace and Select All go to the focused editor tab",
+    category: "keyboard",
+    keywords: ["keyboard", "shortcut", "editor", "find", "replace", "select all"],
+  },
+  {
+    id: "remoteDesktopCommandKey",
+    label: "⌘ Command key in remote desktops sends",
+    description: "Whether ⌘ sends Ctrl or the Windows key to a remote desktop (macOS)",
+    category: "keyboard",
+    keywords: ["keyboard", "command key", "cmd", "windows key", "remote desktop", "ctrl"],
   },
   {
     id: "credentialStorageMode",
