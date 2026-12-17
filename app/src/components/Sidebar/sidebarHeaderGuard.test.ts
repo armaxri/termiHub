@@ -119,9 +119,11 @@ describe("every sidebar view has the one header layout (#7904)", () => {
     );
   });
 
-  it("there is one section header: no SidebarGroupHeader anywhere", () => {
+  it("there is one section header: the old group header is gone", () => {
+    // Spelled in two parts so `git grep` for the old name finds nothing (#7904).
+    const old = ["SidebarGroup", "Header"].join("");
     const users = collectTsx(join(SRC_DIR, "components"))
-      .filter((file) => readFileSync(file, "utf8").includes("SidebarGroupHeader"))
+      .filter((file) => readFileSync(file, "utf8").includes(old))
       .map((file) => relative(SRC_DIR, file));
     expect(users).toEqual([]);
   });

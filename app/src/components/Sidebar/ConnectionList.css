@@ -984,7 +984,7 @@
   }
 }
 
-/* The Saved header's "New ▾" (#5848): text, icon and caret, kept compact. */
+/* The Connections toolbar's "New ▾" (#5848): text, icon and caret, kept compact. */
 .connection-list__new-menu {
   gap: var(--spacing-xxs);
   padding: 0 var(--spacing-xs);

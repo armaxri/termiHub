@@ -1,5 +1,5 @@
 /**
- * The Saved header's one "New ▾" menu (#5848): a labelled
+ * The Connections toolbar's one "New ▾" menu (#5848): a labelled
  * trigger whose entries name what they create, in place of three bare icons.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
