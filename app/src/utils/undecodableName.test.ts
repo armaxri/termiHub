@@ -4,9 +4,15 @@ import type { FileEntry } from "@/types/connection";
 const ui = vi.hoisted(() => ({ toast: { failure: vi.fn() } }));
 vi.mock("@/components/ui", () => ui);
 
-import { isUndecodableEntry, refuseUndecodable, undecodableAllows } from "./undecodableName";
+import {
+  entryAddress,
+  isUndecodableEntry,
+  refuseUndecodable,
+  undecodableAllows,
+  undecodableBlocks,
+} from "./undecodableName";
 
-function entry(name: string, undecodableName?: boolean): FileEntry {
+function entry(name: string, undecodableName?: boolean, rawPath?: string): FileEntry {
   return {
     name,
     path: `/d/${name}`,
@@ -16,8 +22,12 @@ function entry(name: string, undecodableName?: boolean): FileEntry {
     permissions: null,
     writable: null,
     undecodableName,
+    rawPath,
   };
 }
+
+/** `caf\xE9.txt` with its raw path, as a local listing sends it (#7824). */
+const RAW = "L2QvY2Fm6S50eHQ";
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -55,6 +65,37 @@ describe("undecodableName", () => {
     expect(ui.toast.failure).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Can't act on 2 of the selected items" })
     );
+  });
+
+  it("lets download, rename and delete act on an entry with a raw path", () => {
+    const flagged = entry("caf�.txt", true, RAW);
+    for (const action of ["download", "rename", "delete", "copyName"]) {
+      expect(undecodableBlocks(flagged, action)).toBe(false);
+      expect(refuseUndecodable([flagged], action)).toBe(false);
+    }
+    for (const action of ["open", "edit", "copy", "cut", "moveTo", "copyPath", "permissions"]) {
+      expect(undecodableBlocks(flagged, action)).toBe(true);
+    }
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("keeps every action but Copy name disabled without a raw path (SFTP, older agents)", () => {
+    const flagged = entry("caf�.txt", true);
+    for (const action of ["download", "rename", "delete"]) {
+      expect(undecodableBlocks(flagged, action)).toBe(true);
+    }
+    expect(undecodableBlocks(flagged, "copyName")).toBe(false);
+  });
+
+  it("never downloads a folder by its raw address", () => {
+    const folder = { ...entry("d�", true, RAW), isDirectory: true };
+    expect(undecodableAllows("download", folder)).toBe(false);
+    expect(undecodableAllows("delete", folder)).toBe(true);
+  });
+
+  it("addresses an entry by its raw address, else by its path", () => {
+    expect(entryAddress(entry("caf�.txt", true, RAW))).toBe(`\u0000raw:${RAW}`);
+    expect(entryAddress(entry("plain.txt"))).toBe("/d/plain.txt");
   });
 
   it("never refuses Copy name", () => {

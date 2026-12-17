@@ -1,8 +1,9 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::config::expand_tilde_only;
 use crate::errors::FileError;
 
+use super::raw_path::{display_path, fs_path, raw_path_of};
 use super::utils::{chrono_from_epoch, normalize_path_separators, normalize_platform_path};
 use super::FileEntry;
 
@@ -10,9 +11,8 @@ use super::FileEntry;
 ///
 /// Results are sorted with directories first, then by name (case-insensitive).
 pub fn list_dir_sync(path: &str) -> Result<Vec<FileEntry>, std::io::Error> {
-    let normalized = normalize_platform_path(path);
-    let dir = Path::new(&normalized);
-    let entries = std::fs::read_dir(dir)?;
+    let dir = normalized_fs_path(path)?;
+    let entries = std::fs::read_dir(&dir)?;
 
     let mut result = Vec::new();
     for entry in entries {
@@ -66,6 +66,8 @@ pub fn list_dir_sync(path: &str) -> Result<Vec<FileEntry>, std::io::Error> {
         let (is_symlink, symlink_target) = read_symlink(file_type, &entry.path());
 
         let full_path = normalize_path_separators(&entry.path().to_string_lossy());
+        // A path that is not valid UTF-8 is addressed by its bytes (#7824).
+        let raw_path = raw_path_of(&entry.path());
 
         result.push(FileEntry {
             name,
@@ -80,6 +82,7 @@ pub fn list_dir_sync(path: &str) -> Result<Vec<FileEntry>, std::io::Error> {
             symlink_target,
             hidden,
             undecodable_name,
+            raw_path,
         });
     }
 
@@ -121,6 +124,16 @@ fn attribute_hidden(_metadata: &std::fs::Metadata) -> bool {
     false
 }
 
+/// The filesystem path `path` stands for, normalised as a listing and a stat
+/// take it: a raw address (#7824) decoded, any other path normalised for the
+/// platform.
+fn normalized_fs_path(path: &str) -> std::io::Result<PathBuf> {
+    match super::raw_path::decode_raw_address(path) {
+        Some(decoded) => decoded,
+        None => Ok(PathBuf::from(normalize_platform_path(path))),
+    }
+}
+
 /// What a lossy decode puts in place of bytes that are not valid UTF-8.
 const REPLACEMENT_CHARACTER: char = '\u{FFFD}';
 
@@ -133,7 +146,8 @@ const REPLACEMENT_CHARACTER: char = '\u{FFFD}';
 /// that is not valid UTF-8 and decodes to `path`'s last name, the operation is
 /// refused with [`std::io::ErrorKind::InvalidData`] instead of acting on the
 /// wrong file. A real name with U+FFFD in a folder without such a twin is
-/// addressed as usual. Free unless `path` contains U+FFFD.
+/// addressed as usual. Free unless `path` contains U+FFFD; a raw address
+/// (#7824) never does, as it names the file by its bytes.
 pub fn ensure_addressable(path: &str) -> std::io::Result<()> {
     if !path.contains(REPLACEMENT_CHARACTER) {
         return Ok(());
@@ -170,8 +184,9 @@ pub fn ensure_addressable(path: &str) -> std::io::Result<()> {
 ///
 /// Every other kind keeps its [`std::io::ErrorKind`] (a full disk, a name
 /// that is taken) so the failure gets its typed code (#6592).
+/// A raw address (#7824) is named by its lossy decode, as the listing shows it.
 fn map_io_error(e: std::io::Error, path: &str) -> FileError {
-    FileError::from_io_at(e, path)
+    FileError::from_io_at(e, &display_path(path))
 }
 
 /// Open `path` for reading without blocking on a FIFO that has no writer.
@@ -199,8 +214,8 @@ pub fn read_regular_file(path: &str, cap: u64) -> Result<Vec<u8>, FileError> {
     use std::io::Read;
 
     ensure_addressable(path).map_err(|e| map_io_error(e, path))?;
-    let normalized = normalize_platform_path(path);
-    let p = Path::new(&normalized);
+    let p = normalized_fs_path(path).map_err(|e| map_io_error(e, path))?;
+    let p = p.as_path();
     // Refuse before opening: opening a FIFO for reading blocks without
     // `O_NONBLOCK`, which only Unix has.
     let meta = std::fs::metadata(p).map_err(|e| map_io_error(e, path))?;
@@ -247,8 +262,8 @@ pub(super) fn check_regular(meta: &std::fs::Metadata, path: &str) -> Result<(), 
 
 /// Synchronous stat for a single path.
 pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
-    let normalized = normalize_platform_path(path);
-    let p = Path::new(&normalized);
+    let fs = normalized_fs_path(path).map_err(|e| map_io_error(e, path))?;
+    let p = fs.as_path();
     // `symlink_metadata` never follows, so it succeeds even for a dangling or
     // looping link and tells us whether the path itself is a symlink.
     let own_metadata = std::fs::symlink_metadata(p).map_err(|e| map_io_error(e, path))?;
@@ -264,7 +279,9 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
     let name = p
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| path.to_string());
+        .unwrap_or_else(|| display_path(path).into_owned());
+    // Only a raw address (#7824) can name a path that is not valid UTF-8.
+    let undecodable_name = p.file_name().is_some_and(|n| n.to_str().is_none());
 
     let modified = metadata
         .modified()
@@ -284,7 +301,7 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
 
     Ok(FileEntry {
         name,
-        path: normalize_path_separators(path),
+        path: normalize_path_separators(&display_path(path)),
         is_directory,
         size: metadata.len(),
         modified,
@@ -294,8 +311,8 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
         is_symlink,
         symlink_target,
         hidden,
-        // `path` is a `&str`, so the name it stats always decodes (#7735).
-        undecodable_name: false,
+        undecodable_name,
+        raw_path: raw_path_of(p),
     })
 }
 
@@ -340,6 +357,7 @@ pub fn mkdir_all_sync(path: &str) -> std::io::Result<()> {
 /// it from a prior `stat`.
 pub fn delete_sync(path: &str, is_directory: bool) -> std::io::Result<()> {
     ensure_addressable(path)?;
+    let path = fs_path(path)?;
     if is_directory {
         std::fs::remove_dir_all(path)
     } else {
@@ -353,7 +371,7 @@ pub fn delete_sync(path: &str, is_directory: bool) -> std::io::Result<()> {
 /// no-clobber variant the file browser's rename uses (#5157).
 pub fn rename_sync(from: &str, to: &str) -> std::io::Result<()> {
     ensure_addressable(from)?;
-    std::fs::rename(from, to)
+    std::fs::rename(fs_path(from)?, fs_path(to)?)
 }
 
 /// Rename (move) a file or directory, refusing to replace an existing `to`.
@@ -376,19 +394,21 @@ pub fn rename_sync(from: &str, to: &str) -> std::io::Result<()> {
 /// the plain rename.
 pub fn rename_no_replace_sync(from: &str, to: &str) -> std::io::Result<()> {
     ensure_addressable(from)?;
-    if is_same_entry(from, to) {
-        return std::fs::rename(from, to);
+    let (from, to_path) = (fs_path(from)?, fs_path(to)?);
+    let label = display_path(to);
+    if is_same_entry(&from, &to_path) {
+        return std::fs::rename(from, to_path);
     }
-    match rename_no_replace_atomic(from, to) {
+    match rename_no_replace_atomic(&from, &to_path, &label) {
         Some(result) => result,
-        None => rename_no_replace_checked(from, to),
+        None => rename_no_replace_checked(&from, &to_path, &label),
     }
 }
 
 /// Whether `a` and `b` name the same filesystem entry (a case-only rename on a
 /// case-insensitive filesystem). `false` when either side is missing.
 #[cfg(unix)]
-fn is_same_entry(a: &str, b: &str) -> bool {
+fn is_same_entry(a: &Path, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     match (std::fs::symlink_metadata(a), std::fs::symlink_metadata(b)) {
         (Ok(ma), Ok(mb)) => ma.dev() == mb.dev() && ma.ino() == mb.ino(),
@@ -399,15 +419,16 @@ fn is_same_entry(a: &str, b: &str) -> bool {
 /// Whether `a` and `b` name the same filesystem entry. Windows filesystems are
 /// case-insensitive, so a case-only spelling difference is the same entry.
 #[cfg(not(unix))]
-fn is_same_entry(a: &str, b: &str) -> bool {
-    a.eq_ignore_ascii_case(b) && std::fs::symlink_metadata(a).is_ok()
+fn is_same_entry(a: &Path, b: &Path) -> bool {
+    a.as_os_str().eq_ignore_ascii_case(b.as_os_str()) && std::fs::symlink_metadata(a).is_ok()
 }
 
 /// The non-atomic fallback of [`rename_no_replace_sync`]: refuse when `to`
-/// exists, else rename. Racy against a concurrent creator of `to`.
-fn rename_no_replace_checked(from: &str, to: &str) -> std::io::Result<()> {
+/// exists, else rename. Racy against a concurrent creator of `to`. `label`
+/// names `to` in the error.
+fn rename_no_replace_checked(from: &Path, to: &Path, label: &str) -> std::io::Result<()> {
     if std::fs::symlink_metadata(to).is_ok() {
-        return Err(already_exists(to));
+        return Err(already_exists(label));
     }
     std::fs::rename(from, to)
 }
@@ -420,9 +441,9 @@ fn already_exists(path: &str) -> std::io::Error {
 }
 
 #[cfg(unix)]
-fn c_path(path: &str) -> std::io::Result<std::ffi::CString> {
+fn c_path(path: &Path) -> std::io::Result<std::ffi::CString> {
     use std::os::unix::ffi::OsStrExt;
-    std::ffi::CString::new(std::ffi::OsStr::new(path).as_bytes())
+    std::ffi::CString::new(path.as_os_str().as_bytes())
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))
 }
 
@@ -442,7 +463,7 @@ fn no_replace_result(rc: libc::c_int, to: &str) -> Option<std::io::Result<()>> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
-fn rename_no_replace_atomic(from: &str, to: &str) -> Option<std::io::Result<()>> {
+fn rename_no_replace_atomic(from: &Path, to: &Path, label: &str) -> Option<std::io::Result<()>> {
     let (cf, ct) = match (c_path(from), c_path(to)) {
         (Ok(cf), Ok(ct)) => (cf, ct),
         (Err(e), _) | (_, Err(e)) => return Some(Err(e)),
@@ -457,28 +478,28 @@ fn rename_no_replace_atomic(from: &str, to: &str) -> Option<std::io::Result<()>>
             libc::RENAME_NOREPLACE as _,
         )
     };
-    no_replace_result(rc, to)
+    no_replace_result(rc, label)
 }
 
 #[cfg(target_os = "macos")]
-fn rename_no_replace_atomic(from: &str, to: &str) -> Option<std::io::Result<()>> {
+fn rename_no_replace_atomic(from: &Path, to: &Path, label: &str) -> Option<std::io::Result<()>> {
     let (cf, ct) = match (c_path(from), c_path(to)) {
         (Ok(cf), Ok(ct)) => (cf, ct),
         (Err(e), _) | (_, Err(e)) => return Some(Err(e)),
     };
     // SAFETY: both pointers are valid NUL-terminated C strings for the call.
     let rc = unsafe { libc::renamex_np(cf.as_ptr(), ct.as_ptr(), libc::RENAME_EXCL) };
-    no_replace_result(rc, to)
+    no_replace_result(rc, label)
 }
 
 #[cfg(windows)]
-fn rename_no_replace_atomic(from: &str, to: &str) -> Option<std::io::Result<()>> {
+fn rename_no_replace_atomic(from: &Path, to: &Path, label: &str) -> Option<std::io::Result<()>> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS};
     use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
 
-    let wide = |p: &str| -> Vec<u16> {
-        std::ffi::OsStr::new(p)
+    let wide = |p: &Path| -> Vec<u16> {
+        p.as_os_str()
             .encode_wide()
             .chain(std::iter::once(0))
             .collect()
@@ -493,7 +514,7 @@ fn rename_no_replace_atomic(from: &str, to: &str) -> Option<std::io::Result<()>>
     }
     let err = std::io::Error::last_os_error();
     match err.raw_os_error().map(|c| c as u32) {
-        Some(ERROR_ALREADY_EXISTS) | Some(ERROR_FILE_EXISTS) => Some(Err(already_exists(to))),
+        Some(ERROR_ALREADY_EXISTS) | Some(ERROR_FILE_EXISTS) => Some(Err(already_exists(label))),
         _ => Some(Err(err)),
     }
 }
@@ -504,7 +525,7 @@ fn rename_no_replace_atomic(from: &str, to: &str) -> Option<std::io::Result<()>>
     target_os = "macos",
     windows
 )))]
-fn rename_no_replace_atomic(_from: &str, _to: &str) -> Option<std::io::Result<()>> {
+fn rename_no_replace_atomic(_from: &Path, _to: &Path, _label: &str) -> Option<std::io::Result<()>> {
     None
 }
 
@@ -594,11 +615,12 @@ pub fn create_symlink_sync(target: &str, link_path: &str) -> std::io::Result<()>
 pub fn copy_sync(src: &str, dest: &str, is_directory: bool) -> std::io::Result<()> {
     ensure_addressable(src)?;
     super::copy_guard::ensure_local_copy_allowed_io(src, dest, is_directory)?;
+    let (src, dest) = (fs_path(src)?, fs_path(dest)?);
     if is_directory {
-        copy_dir_recursive(Path::new(src), Path::new(dest))
+        copy_dir_recursive(&src, &dest)
     } else {
         // Ensure the destination's parent directory exists.
-        if let Some(parent) = Path::new(dest).parent() {
+        if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent)?;
         }
         std::fs::copy(src, dest)?;
@@ -759,7 +781,8 @@ impl super::browser::FileBrowser for LocalFileBrowser {
         let path = expand_tilde_only(path);
         let data = data.to_vec();
         tokio::task::spawn_blocking(move || {
-            super::replace::write_replacing_sync(std::path::Path::new(&path), &data)
+            fs_path(&path)
+                .and_then(|dest| super::replace::write_replacing_sync(&dest, &data))
                 .map(drop)
                 .map_err(|e| map_io_error(e, &path))
         })
@@ -877,12 +900,15 @@ impl super::paste_guard::PathCanonicalizer for LocalFileBrowser {
 impl super::RangedFileAccess for LocalFileBrowser {
     async fn read_range(&self, path: &str, offset: u64, len: u32) -> Result<Vec<u8>, FileError> {
         let path = expand_tilde_only(path);
-        super::ranged::fs_read_range(path.clone().into(), path, offset, len).await
+        let fs = fs_path(&path).map_err(|e| map_io_error(e, &path))?;
+        super::ranged::fs_read_range(fs, display_path(&path).into_owned(), offset, len).await
     }
 
     async fn write_range(&self, path: &str, offset: u64, data: &[u8]) -> Result<(), FileError> {
         let path = expand_tilde_only(path);
-        super::ranged::fs_write_range(path.clone().into(), path, offset, data.to_vec()).await
+        let fs = fs_path(&path).map_err(|e| map_io_error(e, &path))?;
+        super::ranged::fs_write_range(fs, display_path(&path).into_owned(), offset, data.to_vec())
+            .await
     }
 
     /// An atomic `O_CREAT | O_EXCL` create (#4433): what the agent's
@@ -1191,8 +1217,7 @@ mod tests {
         let new = dir.path().join("new.txt");
         std::fs::write(&old, "a").unwrap();
         std::fs::write(&new, "b").unwrap();
-        let err =
-            rename_no_replace_checked(old.to_str().unwrap(), new.to_str().unwrap()).unwrap_err();
+        let err = rename_no_replace_checked(&old, &new, "new.txt").unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(std::fs::read_to_string(&new).unwrap(), "b");
     }

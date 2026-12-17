@@ -58,4 +58,14 @@ hidden?: boolean,
  * from the wire when `false`; `#[serde(default)]` keeps older agents and
  * persisted JSON without the field deserializing.
  */
-undecodableName?: boolean, };
+undecodableName?: boolean, 
+/**
+ * The entry's full path as raw bytes, when it is not valid UTF-8 (#7824):
+ * unpadded base64url of the Unix path bytes. Set by the local listing
+ * and stat on Unix (the desktop and the agent), never on Windows, whose
+ * names are UTF-16, nor by a remote backend. A request addresses the
+ * entry by [`raw_path::raw_address`] of it, in place of the lossy
+ * `path`. Omitted from the wire when `None`; older agents never send it,
+ * so the UI keeps such an entry's actions disabled there.
+ */
+rawPath?: string, };

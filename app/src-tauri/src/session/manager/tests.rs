@@ -2936,6 +2936,7 @@ impl FileBrowser for MockFileBrowser {
             symlink_target: None,
             hidden: false,
             undecodable_name: false,
+            raw_path: None,
         }])
     }
     async fn read_file(&self, path: &str) -> Result<Vec<u8>, termihub_core::errors::FileError> {
@@ -2973,6 +2974,7 @@ impl FileBrowser for MockFileBrowser {
             symlink_target: None,
             hidden: false,
             undecodable_name: false,
+            raw_path: None,
         })
     }
     async fn mkdir(&self, _path: &str) -> Result<(), termihub_core::errors::FileError> {

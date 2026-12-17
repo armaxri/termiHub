@@ -165,12 +165,23 @@ pub async fn start(
     registry: &TransferRegistry,
     app_handle: &tauri::AppHandle,
 ) -> Result<LocalCopyStarted, TerminalError> {
-    let meta = tokio::fs::metadata(&src_path)
-        .await
-        .map_err(TerminalError::Io)?;
+    // A raw address (#7824) names a file whose path is not valid UTF-8.
+    let raw_src = termihub_core::files::raw_path::is_raw_address(&src_path);
+    let meta = tokio::fs::metadata(
+        termihub_core::files::raw_path::fs_path(&src_path).map_err(TerminalError::Io)?,
+    )
+    .await
+    .map_err(TerminalError::Io)?;
     if !overwrite {
         let dest = dest_path.clone();
         blocking(move || ensure_destination_free_sync(&dest)).await?;
+    }
+    if meta.is_dir() && raw_src {
+        // A folder copy names each file by its text path; a raw one has none.
+        return Err(TerminalError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "a folder whose name is not valid UTF-8 cannot be copied; rename it first",
+        )));
     }
     if meta.is_dir() {
         return start_folder(src_path, dest_path, overwrite, registry, app_handle).await;
@@ -185,7 +196,8 @@ pub async fn start(
         })
         .await?;
     }
-    if !local::should_queue_local_copy(meta.len()) {
+    // The transfer queue keeps a text path, so a raw address copies directly.
+    if raw_src || !local::should_queue_local_copy(meta.len()) {
         debug!(src_path, dest_path, "Local copy (direct)");
         blocking(move || copy_direct(&src_path, &dest_path, overwrite)).await?;
         return Ok(LocalCopyStarted::default());

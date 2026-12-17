@@ -477,6 +477,16 @@ describe("useLocalFileSystem — action wiring", () => {
     );
   });
 
+  it("renameEntry renames a raw-addressed entry into its shown folder (#7824)", async () => {
+    const api = await mountHook();
+    await act(async () => {
+      await api.renameEntry("/home/user/caf\uFFFD.txt", "cafe.txt", { source: "\u0000raw:abc" });
+    });
+    expect(vi.mocked(localRename)).toHaveBeenCalledWith("\u0000raw:abc", "/home/user/cafe.txt", {
+      overwrite: false,
+    });
+  });
+
   it("setPermissions forwards path and mode", async () => {
     const api = await mountHook();
     await act(async () => {
