@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Archive, FileDown, FileInput, FileSpreadsheet, Network } from "lucide-react";
+import { FileDown, FileInput, FileSpreadsheet, Network } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { BreakableToken, Button, toast } from "@/components/ui";
@@ -19,6 +19,7 @@ import { INVENTORY_FORMAT_HINT, noHostsText, readFailureTitle } from "./importFi
 import "./ImportMigrationSettings.css";
 import { AutomationFileSettings } from "./AutomationFileSettings";
 import { SettingsField } from "./SettingsField";
+import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { IMPORT_BETWEEN_INSTALLS_ANCHOR, IMPORT_FROM_TOOL_ANCHOR } from "./settingsAnchors";
 
@@ -62,7 +63,6 @@ export function ImportMigrationSettings() {
   const setImportDialog = useAppStore((s) => s.setImportDialog);
   const setExportDialogOpen = useAppStore((s) => s.setExportDialogOpen);
   const bulkAddConnections = useAppStore((s) => s.bulkAddConnections);
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   const { folders, connections } = useProjectedConnections();
@@ -418,15 +418,12 @@ export function ImportMigrationSettings() {
             label="Back up or move everything"
             hint="To move all app data — settings, connections, credentials, plugins and host keys — to a new machine, use Backup & restore."
             actions={
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Archive size={ICON_SIZE.sm} />}
-                onClick={() => openSettingsTab({ category: "backup" })}
+              <SettingsPageLink
+                to={{ category: "backup" }}
                 data-testid="import-migration-backup-link"
               >
                 Open backup &amp; restore
-              </Button>
+              </SettingsPageLink>
             }
           />
         </section>

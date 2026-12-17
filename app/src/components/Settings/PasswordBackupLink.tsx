@@ -1,13 +1,10 @@
-import { DatabaseBackup } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import type { CredentialStorageMode } from "@/types/credential";
-import { Button } from "@/components/ui";
 import { credentialStorageOffText } from "@/utils/credentialStorageCopy";
 import { credentialStoreName } from "@/utils/platform";
 import { SettingsField } from "./SettingsField";
+import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-
-import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
  * Where the saved passwords are, in the words of the chosen store (#5860),
  * or `null` while passwords are not saved.
@@ -31,7 +28,6 @@ export function passwordBackupText(mode: CredentialStorageMode): string | null {
  */
 export function PasswordBackupLink() {
   const mode: CredentialStorageMode = useAppStore((s) => s.credentialStoreStatus?.mode) ?? "none";
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const text = passwordBackupText(mode);
   const storageOff = text === null;
 
@@ -53,15 +49,9 @@ export function PasswordBackupLink() {
           hint={text}
           hintTestId="password-backup-description"
           actions={
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<DatabaseBackup size={ICON_SIZE.sm} />}
-              onClick={() => openSettingsTab({ category: "backup" })}
-              data-testid="password-backup-open"
-            >
+            <SettingsPageLink to={{ category: "backup" }} data-testid="password-backup-open">
               Open backup &amp; restore
-            </Button>
+            </SettingsPageLink>
           }
         />
       )}

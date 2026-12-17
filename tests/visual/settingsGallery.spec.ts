@@ -199,6 +199,8 @@ const STATES = {
   "data--older-export-preview":
     "See what the old file would restore and what to do about a password that differs.",
   "advanced--portable": "Find portable mode, folded under Advanced.",
+  "connections--x-server-link":
+    "Find where termiHub's own X server is set up from the X11 forwarding default (#8077).",
   "terminal--font-link":
     "Change the terminal font: it is not on the Terminal page, but where is it?",
   "terminal--defaults":
@@ -627,6 +629,35 @@ for (const viewport of WINDOWS) {
         );
         await page.locator(id("connection-override-cursorStyle")).scrollIntoViewIfNeeded();
         await shot(page, "terminal--connection-overrides");
+      });
+
+      test("links to another settings page share one look (#8077)", async ({ page }) => {
+        /** The computed look of one cross-page link: colour, underline, chevron. */
+        async function look(testId: string): Promise<string> {
+          const link = page.locator(id(testId));
+          await link.scrollIntoViewIfNeeded();
+          await expect(link).toHaveClass(/settings-page-link/);
+          await expect(link.locator("svg.lucide-chevron-right")).toHaveCount(1);
+          return link.evaluate((el) => {
+            const cs = getComputedStyle(el);
+            return [cs.color, cs.textDecorationLine, cs.backgroundColor, cs.fontSize].join(" | ");
+          });
+        }
+        await boot(page, theme, "connection-defaults");
+        const xServer = await look("settings-default-x11-xserver-link");
+        await shot(page, "connections--x-server-link");
+        const looks = [xServer];
+        for (const [category, testId] of [
+          ["terminal", "settings-terminal-font-link"],
+          ["backup", "backup-restore-import-link"],
+          ["accessibility", "settings-a11y-text-size-link"],
+          ["import", "import-migration-backup-link"],
+        ] as const) {
+          await open(page, category);
+          looks.push(await look(testId));
+        }
+        expect(xServer).toContain("underline");
+        expect(new Set(looks).size, looks.join("\n")).toBe(1);
       });
 
       test("accessibility, editor and keyboard", async ({ page }) => {

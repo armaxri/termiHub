@@ -1,11 +1,9 @@
-import { ChevronRight } from "lucide-react";
-import { Button, Toggle } from "@/components/ui";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { Toggle } from "@/components/ui";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
-import { useAppStore } from "@/store/appStore";
 import { EXPERIMENTAL_SETTING_LABEL } from "@/utils/experimentalSetting";
 import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
 import { SettingsField } from "./SettingsField";
+import { SettingsPageLink } from "./SettingsPageLink";
 
 interface LocalProgramsSwitchProps {
   /** The stored "Allow automations to run local programs" setting. */
@@ -31,22 +29,18 @@ export const LOCAL_PROGRAMS_NEEDS_EXPERIMENTAL =
  */
 export function LocalProgramsSwitch({ checked, onCheckedChange }: LocalProgramsSwitchProps) {
   const experimental = useExperimentalFeatures();
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
 
   const hint = experimental ? (
     LOCAL_PROGRAMS_HINT
   ) : (
     <>
       {LOCAL_PROGRAMS_NEEDS_EXPERIMENTAL}{" "}
-      <Button
-        variant="ghost"
-        size="xs"
-        onClick={() => openSettingsTab({ category: "general" })}
+      <SettingsPageLink
+        to={{ category: "general" }}
         data-testid="workflow-local-process-open-general"
       >
         General settings
-        <ChevronRight size={ICON_SIZE.sm} aria-hidden="true" />
-      </Button>
+      </SettingsPageLink>
     </>
   );
 
