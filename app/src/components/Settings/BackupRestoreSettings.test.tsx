@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { inRowActionsSlot } from "@/test/settingsRowActions";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { open as openFileDialog, save } from "@tauri-apps/plugin-dialog";
@@ -331,6 +332,13 @@ describe("BackupRestoreSettings", () => {
     expect(document.querySelector("[data-testid='backup-restore-description']")?.textContent).toBe(
       "Save your connections, settings and saved passwords to one passphrase-locked file, and restore it on any computer."
     );
+  });
+
+  it("puts its row buttons in the shared actions slot (#8056)", () => {
+    render("master_password");
+    for (const id of ["backup-export-btn", "backup-restore-btn", "older-password-import-btn"]) {
+      expect(inRowActionsSlot(query(id)), id).toBe(true);
+    }
   });
 
   it("points to Import & migration for moving only connections (#6480)", () => {
