@@ -1,4 +1,5 @@
 import { WifiOff, CheckCircle2, Unplug, SquareTerminal, Usb } from "lucide-react";
+import type { PaneNoticeTone } from "@/components/ui";
 import type { SessionEndKind } from "./dropCopy";
 
 /**
@@ -12,4 +13,17 @@ export const SESSION_END_ICONS: Record<SessionEndKind, typeof WifiOff> = {
   user: Unplug,
   device: Usb,
   link: WifiOff,
+};
+
+/**
+ * The tint per kind of session end (#8040), shared by the session-end strip
+ * and the view-mode banner: a process end or a user's disconnect is calm, a
+ * dropped link or an unplugged device is a warning.
+ */
+export const SESSION_END_TONES: Record<SessionEndKind, PaneNoticeTone> = {
+  exited: "neutral",
+  ended: "neutral",
+  user: "neutral",
+  device: "warning",
+  link: "warning",
 };

@@ -24,6 +24,9 @@ const { usePluginUpdateStore } = await import("../../../app/src/plugins/pluginUp
 // `flushWrites` writes the debounced writes that wait (the layout after a
 // sidebar switch), so a spec can start counting IPC after they are done.
 const { flushDebouncedWrites } = await import("../../../app/src/utils/debouncedWrites");
+// `markRowSaved` marks a list's row as just saved from its editor (#8029), so a
+// spec can show the shared just-saved mark without replaying an editor.
+const { markRowSaved } = await import("../../../app/src/store/savedRows");
 (window as unknown as { __visual: unknown }).__visual = {
   store: useAppStore,
   pluginUpdates: usePluginUpdateStore,
@@ -32,4 +35,5 @@ const { flushDebouncedWrites } = await import("../../../app/src/utils/debouncedW
   rememberSerialDevices,
   flushWrites: flushDebouncedWrites,
   setSessions,
+  markRowSaved,
 };

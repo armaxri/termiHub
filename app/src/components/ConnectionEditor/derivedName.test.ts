@@ -44,15 +44,16 @@ describe("deriveConnectionName (#6646)", () => {
     expect(deriveConnectionName("wsl", { distribution: "Ubuntu" }, "WSL")).toBe("Ubuntu");
   });
 
-  it("names a local shell by the shell, or a custom shell by its file name", () => {
-    expect(deriveConnectionName("local", { shell: "zsh" }, "Local shell")).toBe("zsh");
+  it("names a local shell like its tab and status bar (#8045)", () => {
+    expect(deriveConnectionName("local", { shell: "zsh" }, "Local shell")).toBe("Zsh");
+    expect(deriveConnectionName("local", { shell: "custom" }, "Local shell")).toBe("Local shell");
     expect(
       deriveConnectionName(
         "local",
         { shell: "custom", customShellPath: "C:\\tools\\nu.exe" },
         "Local shell"
       )
-    ).toBe("nu");
+    ).toBe("Nushell");
   });
 
   it("falls back to the type's name with no target yet, and for plugin types", () => {

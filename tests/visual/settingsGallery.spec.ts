@@ -206,6 +206,10 @@ const STATES = {
   "general--other-shell":
     "Make a shell termiHub does not detect the default for New terminal (#7896).",
   "general--other-shell-missing": "Notice that the Other shell path cannot start, and why (#7896).",
+  "general--row-actions":
+    "Report a problem or export diagnostics: each row's buttons sit in the same place (#8056).",
+  "security--row-actions":
+    "Lock the passwords now or change the master password: where are the buttons? (#8056)",
   "safety--defaults": "See that every confirmation and warning is still at its default (#7897).",
   "safety--changed": "Turn one switched-off warning back on without hunting for it (#7897).",
   "x-server--changed":
@@ -492,6 +496,16 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("older-password-import-setup-storage"))).toBeVisible();
         await expect(page.locator(id("backup-restore-import-link"))).toBeVisible();
         await shot(page, "data--backup-off");
+      });
+
+      test("row actions sit in one place on every page (#8056)", async ({ page }) => {
+        await boot(page, theme, "general");
+        await page.locator(id("settings-report-problem")).scrollIntoViewIfNeeded();
+        await shot(page, "general--row-actions");
+        await boot(page, theme, "security", BACKUP);
+        await page.locator(id("change-master-password-btn")).scrollIntoViewIfNeeded();
+        await expect(page.locator(id("password-lock-now-btn"))).toBeVisible();
+        await shot(page, "security--row-actions");
       });
 
       test("default markers on selects and switches (#7893)", async ({ page }) => {

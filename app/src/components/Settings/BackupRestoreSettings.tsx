@@ -9,6 +9,7 @@ import { BackupRestoreDialog } from "./BackupRestoreDialog";
 import { KeptSafetyCopy } from "./KeptSafetyCopy";
 import { OlderPasswordImport } from "./OlderPasswordImport";
 import "./CredentialVault.css";
+import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -37,30 +38,33 @@ export function BackupRestoreSettings() {
   return (
     <div className="settings-panel__section" data-testid="backup-restore-settings">
       <SettingsSectionHeading>Backup &amp; restore</SettingsSectionHeading>
-      <p className="settings-panel__description" data-testid="backup-restore-description">
-        Save your connections, settings and saved passwords to one passphrase-locked file, and
-        restore it on any computer.
-      </p>
-      <div className="credential-vault__actions">
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<ExportIcon size={ICON_SIZE.sm} />}
-          onClick={() => setExportOpen(true)}
-          data-testid="backup-export-btn"
-        >
-          Back up…
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<ImportIcon size={ICON_SIZE.sm} />}
-          onClick={() => setRestoreOpen(true)}
-          data-testid="backup-restore-btn"
-        >
-          Restore…
-        </Button>
-      </div>
+      <SettingsField
+        label="Everything in one file"
+        hint="Save your connections, settings and saved passwords to one passphrase-locked file, and restore it on any computer."
+        hintTestId="backup-restore-description"
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<ExportIcon size={ICON_SIZE.sm} />}
+              onClick={() => setExportOpen(true)}
+              data-testid="backup-export-btn"
+            >
+              Back up…
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<ImportIcon size={ICON_SIZE.sm} />}
+              onClick={() => setRestoreOpen(true)}
+              data-testid="backup-restore-btn"
+            >
+              Restore…
+            </Button>
+          </>
+        }
+      />
       {/* The narrower moves live on the other page; say so, with a way there (#6480). */}
       <p
         className="settings-panel__description settings-panel__link-line"
@@ -79,15 +83,20 @@ export function BackupRestoreSettings() {
       <KeptSafetyCopy />
       {entries.length > 0 && (
         <div className="backup-restore__still-off" data-testid="backup-restored-off">
-          <span>{restoredOffText(entries.length)}</span>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setOffOpen(true)}
-            data-testid="backup-restored-off-review"
-          >
-            Review…
-          </Button>
+          <SettingsField
+            label="Restored, still off"
+            hint={restoredOffText(entries.length)}
+            actions={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setOffOpen(true)}
+                data-testid="backup-restored-off-review"
+              >
+                Review…
+              </Button>
+            }
+          />
         </div>
       )}
       <OlderPasswordImport />

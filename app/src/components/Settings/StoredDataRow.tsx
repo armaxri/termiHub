@@ -66,32 +66,37 @@ export function StoredDataRow({
   );
 
   return (
-    <SettingsField label={label} hint={hint} hintTestId={`${testId}-hint`} layout="inline">
-      <div className="settings-form__action-row" role="group">
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={disabled}
-          data-testid={testId}
-          onClick={() => {
-            setResult(null);
-            setOpen(true);
-          }}
-        >
-          {actionLabel}
-        </Button>
-        <InlineStatus
-          kind={result?.kind ?? "success"}
-          message={result?.message ?? null}
-          testId={`${testId}-status`}
-        />
-        {renderDialog({
-          open,
-          onClose: handleClose,
-          onCleared: handleCleared,
-          onError: handleError,
-        })}
-      </div>
-    </SettingsField>
+    <SettingsField
+      label={label}
+      hint={hint}
+      hintTestId={`${testId}-hint`}
+      actions={
+        <>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={disabled}
+            data-testid={testId}
+            onClick={() => {
+              setResult(null);
+              setOpen(true);
+            }}
+          >
+            {actionLabel}
+          </Button>
+          <InlineStatus
+            kind={result?.kind ?? "success"}
+            message={result?.message ?? null}
+            testId={`${testId}-status`}
+          />
+          {renderDialog({
+            open,
+            onClose: handleClose,
+            onCleared: handleCleared,
+            onError: handleError,
+          })}
+        </>
+      }
+    />
   );
 }

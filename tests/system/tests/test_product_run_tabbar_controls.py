@@ -10,8 +10,8 @@ record rows.
 
 Now a single tab group shows no chip and its add control reads "New tab group"
 with a stack glyph; the split icons are split-square glyphs and the sidebar
-toggle sits behind a divider with ``aria-pressed``; logging and recording are
-checkbox rows with a tick. ``test_product_run_tabbar_toolbar.py`` (#5756) still
+toggle sits behind a divider with ``aria-pressed``; logging is the shared
+check-box row, and the record row says "Stop recording" while one runs (#8044). ``test_product_run_tabbar_toolbar.py`` (#5756) still
 grades the icon order and the menu's contents; this file grades the controls'
 look and state.
 
@@ -33,6 +33,8 @@ from termihub_harness import LayoutUi, SidebarUi, SystemTest, TabsUi, TerminalUi
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.tabbar_controls import (
     LAYOUT_CONTROLS,
+    MENU_ROWS,
+    RECORD_LABELS,
     TOGGLE_ROWS,
     layout_icon_problems,
     menu_toggle_problems,
@@ -61,14 +63,16 @@ SHIPPED_ICONS = {
 }
 
 
-def _rows(checked: str, role: str = "menuitemcheckbox") -> dict[str, dict[str, Optional[str]]]:
+def _rows(
+    checked: Optional[str], role: str = "menuitemcheckbox", recording: bool = False
+) -> dict[str, dict[str, Optional[str]]]:
     return {
         "terminal-view-toggle-logging": {
             "role": role,
             "checked": checked,
             "text": "Log session output",
         },
-        "terminal-view-record": {"role": role, "checked": checked, "text": "Record automation"},
+        RECORD: {"role": "menuitem", "checked": None, "text": RECORD_LABELS[recording]},
     }
 
 
@@ -91,7 +95,10 @@ def test_grade_unlabelled_group_control_fails_with_no_chip():
 
 
 def test_grade_several_groups_show_their_chips():
-    assert plus_problems(SHIPPED_ICONS, ["tab-group-chip-a", "tab-group-chip-b"], 2, "") == []
+    assert (
+        plus_problems(SHIPPED_ICONS, ["tab-group-chip-a", "tab-group-chip-b"], 2, "")
+        == []
+    )
     problems = plus_problems(SHIPPED_ICONS, ["tab-group-chip-a"], 2, "")
     assert any("2 tab groups but 1 chips" in p for p in problems)
 
@@ -120,16 +127,34 @@ def test_grade_sidebar_toggle_reports_its_state():
 def test_grade_menu_checkbox_rows_pass():
     off = {r: False for r in TOGGLE_ROWS}
     assert menu_toggle_problems(_rows("false"), off) == []
-    on = {r: True for r in TOGGLE_ROWS}
-    assert menu_toggle_problems(_rows("true"), on) == []
+    on = {r: True for r in (*TOGGLE_ROWS, RECORD)}
+    assert menu_toggle_problems(_rows("true", recording=True), on) == []
 
 
 def test_grade_stateless_menu_rows_fail():
     # The failing shape: plain rows with no checked state.
-    problems = menu_toggle_problems(_rows(None, role="menuitem"), {RECORD: True})
+    problems = menu_toggle_problems(_rows(None, role="menuitem"), {})
     assert any("not a checkbox row" in p for p in problems)
-    assert any("aria-checked=None, want 'true'" in p for p in problems)
+    assert any("aria-checked=None, want 'false'" in p for p in problems)
     assert any("is not in the menu" in p for p in menu_toggle_problems({}, {}))
+
+
+def test_grade_record_row_says_stop_while_recording():
+    # The failing shape (#8044): a ticked "Record automation" while recording.
+    ticked = {
+        **_rows("false"),
+        RECORD: {
+            "role": "menuitemcheckbox",
+            "checked": "true",
+            "text": "Record automation",
+        },
+    }
+    problems = menu_toggle_problems(ticked, {RECORD: True})
+    assert any("not a command row" in p for p in problems)
+    assert any("want 'Stop recording'" in p for p in problems)
+    # Idle, the row offers to record.
+    assert menu_toggle_problems(_rows("false"), {RECORD: False}) == []
+    assert menu_toggle_problems(_rows("false", recording=True), {}) != []
 
 
 def test_grade_layout_controls_cover_the_inline_icons():
@@ -171,7 +196,7 @@ class TestProductRunTabbarControls(
                     "checked": self.driver.get_attribute(row, "aria-checked"),
                     "text": self.driver.get_text(row),
                 }
-                for row in TOGGLE_ROWS
+                for row in MENU_ROWS
                 if self.driver.exists(row)
             }
         finally:
@@ -254,10 +279,11 @@ class TestProductRunTabbarControls(
     def test_40_menu_toggle_rows_show_their_state(self):
         with self.step(
             "toolbar.more-menu.toggle-state",
-            "'Log session output' and 'Record automation' are checkbox rows: unticked while off, "
-            "'Record automation' ticked while recording",
-            expect="#5849: the '…' menu shows a tick before 'Record automation' while a"
-            "recording runs, and the 'Recording' chip shows beside the layout icons",
+            "'Log session output' is a check-box row, empty while off; the record row "
+            "reads 'Stop recording' while recording",
+            expect="#5849, #8044: the '…' menu shows an empty box before 'Log session output' "
+            "and, while a recording runs, a 'Stop recording' row with a stop square; the "
+            "'Stop recording' chip shows beside the layout icons",
         ):
             self.ensure_terminal()
             off = self._menu_rows()
@@ -266,7 +292,9 @@ class TestProductRunTabbarControls(
             self.driver.click(MORE)
             self.wait(lambda: self.driver.exists(RECORD), what="the record row")
             self.driver.click(RECORD)
-            self.wait(lambda: self.driver.exists(RECORDING_CHIP), what="the 'Recording' chip")
+            self.wait(
+                lambda: self.driver.exists(RECORDING_CHIP), what="the 'Recording' chip"
+            )
             try:
                 self.driver.click(MORE)
                 self.wait(lambda: self.driver.exists(MENU), what="the '…' menu")

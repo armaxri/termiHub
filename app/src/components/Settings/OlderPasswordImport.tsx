@@ -11,6 +11,7 @@ import {
 import { openCredentialStorageSetup } from "@/components/CredentialStorage/openCredentialStorageSetup";
 import { CredentialVaultImportDialog } from "./CredentialVaultImportDialog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { SettingsField } from "./SettingsField";
 import "./BackupRestore.css";
 
 /** Why passwords cannot be restored into the current store, or null. */
@@ -49,6 +50,9 @@ export function useOlderPasswordImport() {
   return { reason, openImport, dialog };
 }
 
+/** The row label of the older passwords-only export (#8056). */
+const OLDER_EXPORT_LABEL = "Older password export";
+
 /**
  * Backup & restore ▸ restore passwords from a file an older termiHub exported
  * with Settings ▸ Security ▸ Export vault. Backing up is one flow
@@ -64,17 +68,15 @@ export function OlderPasswordImport() {
   return (
     <div className="backup-restore__older" data-testid="older-password-import">
       {reason ? (
-        <>
-          <p className="settings-panel__description">
-            Have a file from Export vault in an older termiHub?
-          </p>
-          <p
-            className="settings-panel__description"
-            data-testid="older-password-import-unavailable"
-          >
-            {reason}
-          </p>
-          <div className="credential-vault__actions">
+        <SettingsField
+          label={OLDER_EXPORT_LABEL}
+          hint={
+            <>
+              Have a file from Export vault in an older termiHub?{" "}
+              <span data-testid="older-password-import-unavailable">{reason}</span>
+            </>
+          }
+          actions={
             <Button
               variant="secondary"
               size="sm"
@@ -83,14 +85,13 @@ export function OlderPasswordImport() {
             >
               {SET_UP_CREDENTIAL_STORAGE_LABEL}
             </Button>
-          </div>
-        </>
+          }
+        />
       ) : (
-        <>
-          <p className="settings-panel__description">
-            Have a file from Export vault in an older termiHub? Restore the passwords in it here.
-          </p>
-          <div className="credential-vault__actions">
+        <SettingsField
+          label={OLDER_EXPORT_LABEL}
+          hint="Have a file from Export vault in an older termiHub? Restore the passwords in it here."
+          actions={
             <Button
               variant="secondary"
               size="sm"
@@ -100,8 +101,8 @@ export function OlderPasswordImport() {
             >
               Restore passwords from an older export…
             </Button>
-          </div>
-        </>
+          }
+        />
       )}
       {dialog}
     </div>

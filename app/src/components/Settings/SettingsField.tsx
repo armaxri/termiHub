@@ -2,7 +2,6 @@ import type { ReactElement, ReactNode } from "react";
 import { isValidElement, useId } from "react";
 import { Field } from "../ui/Field";
 import type { FieldHintVariant } from "../ui/Field";
-import { Button } from "../ui/Button";
 import { Toggle } from "../ui/Toggle";
 import { SettingsHelpTip } from "./SettingsHelpTip";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
@@ -25,12 +24,12 @@ export type SettingsHintVariant = FieldHintVariant;
 export type SettingsFieldLayout = "stack" | "inline";
 
 /** Controls compact enough to sit right-aligned beside their label. */
-const INLINE_CONTROLS: ReadonlySet<unknown> = new Set([Toggle, Button]);
+const INLINE_CONTROLS: ReadonlySet<unknown> = new Set([Toggle]);
 
 /**
- * Pick the row layout for a settings control: a {@link Toggle} or a single
- * {@link Button} renders inline; everything else (inputs, selects, composite
- * controls) stacks.
+ * Pick the row layout for a settings control: a {@link Toggle} renders inline;
+ * everything else (inputs, selects, composite controls) stacks. Action buttons
+ * go in {@link SettingsFieldProps.actions}, which is always inline.
  */
 export function settingsFieldLayout(control: ReactNode): SettingsFieldLayout {
   return isValidElement(control) && INLINE_CONTROLS.has(control.type) ? "inline" : "stack";
@@ -64,12 +63,20 @@ export interface SettingsFieldProps {
   /**
    * The single control the field wraps (a `Toggle`, `Select`, `input`, etc.).
    * Its `aria-label` is set from {@link SettingsFieldProps.label} unless the
-   * control already declares its own.
+   * control already declares its own. With {@link SettingsFieldProps.actions}
+   * it is the row's content below the label instead (a path, a list).
    */
-  children: ReactElement;
+  children?: ReactElement;
+  /**
+   * The row's action buttons (#8056), with any `InlineStatus` showing their
+   * result. Every settings row places them the same way: right-aligned beside
+   * the label and hint, moving below them when the row is too narrow. Never put
+   * a `Button` in `children` or build a button strip by hand.
+   */
+  actions?: ReactNode;
   /**
    * Row layout. Defaults to {@link settingsFieldLayout} of the child: inline for
-   * a `Toggle` or `Button`, stacked for everything else.
+   * a `Toggle`, stacked for everything else; always inline with `actions`.
    */
   layout?: SettingsFieldLayout;
   /**
@@ -100,7 +107,8 @@ export interface SettingsFieldProps {
 }
 
 /** The `data-testid` of a field's control, if it declares one. */
-function controlTestId(control: ReactElement): string | undefined {
+function controlTestId(control: ReactElement | undefined): string | undefined {
+  if (!control) return undefined;
   const id = (control.props as Record<string, unknown>)["data-testid"];
   return typeof id === "string" ? id : undefined;
 }
@@ -120,6 +128,7 @@ export function SettingsField({
   hintVariant = "default",
   error,
   children,
+  actions,
   layout,
   labelAccessory,
   defaultState,
@@ -133,6 +142,7 @@ export function SettingsField({
   const fieldId = useId();
   const saveStatus = useSaveStatusFor(fieldId);
   const hasHelp = help !== undefined && help !== null && help !== false;
+  const hasActions = actions !== undefined && actions !== null && actions !== false;
   const marker = defaultState ? (
     <SettingDefaultMarker
       isDefault={defaultState.isDefault}
@@ -164,7 +174,9 @@ export function SettingsField({
         ) : undefined
       }
       variant="settings"
-      layout={layout ?? settingsFieldLayout(children)}
+      className={hasActions ? "settings-form__field--actions" : undefined}
+      details={hasActions ? children : undefined}
+      layout={hasActions ? "inline" : (layout ?? settingsFieldLayout(children))}
       label={label}
       htmlFor={htmlFor}
       hint={hint}
@@ -172,7 +184,17 @@ export function SettingsField({
       hintVariant={hintVariant}
       error={error}
     >
-      {children}
+      {hasActions ? (
+        // A fragment: the Field leaves it untouched, so the label names the
+        // group and each button keeps its own text as its name.
+        <>
+          <div className="settings-form__field-actions" role="group" aria-label={label}>
+            {actions}
+          </div>
+        </>
+      ) : (
+        children
+      )}
     </Field>
   );
 }

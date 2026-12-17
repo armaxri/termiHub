@@ -111,7 +111,7 @@ describe("TerminalDisconnectOverlay announcements (#4331)", () => {
 
   it("describes the failure body by its error message", async () => {
     await renderWith(failed("connection timed out"), true);
-    const body = container.querySelector(".ui-content-overlay") as HTMLElement;
+    const body = container.querySelector(".ui-pane-notice") as HTMLElement;
     const description = (body.getAttribute("aria-describedby") ?? "")
       .split(" ")
       .map((id) => document.getElementById(id)?.textContent ?? "")

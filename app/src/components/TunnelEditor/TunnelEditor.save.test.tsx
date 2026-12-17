@@ -10,6 +10,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
+import { serviceItemKey, useSavedRows } from "@/store/savedRows";
 import { seedLayoutState } from "@/test/layoutState";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { TunnelEditor } from "./TunnelEditor";
@@ -151,6 +152,9 @@ describe("TunnelEditor — save feedback", () => {
     expect(useAppStore.getState().saveTunnel).toHaveBeenCalledTimes(1);
     expect(toastMock.success).not.toHaveBeenCalled();
     expect(useAppStore.getState().startTunnel).not.toHaveBeenCalled();
+    // Its row in Services is marked as just saved (#8029).
+    const [saved] = vi.mocked(useAppStore.getState().saveTunnel).mock.calls[0];
+    expect(useSavedRows.getState().saved.services?.id).toBe(serviceItemKey("tunnel", saved.id));
   });
 
   it("does not raise the 'Saved tunnel' toast on Save & Start (start owns feedback)", async () => {

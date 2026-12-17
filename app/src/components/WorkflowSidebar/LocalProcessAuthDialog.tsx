@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { BreakableToken, Button, Modal } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
@@ -44,6 +44,10 @@ function note({ remember }: LocalProcessPromptState): string {
  *
  * Three outcomes, mirroring the store's {@link LocalProcessAuthDecision}:
  * - **Don't allow** — refuse; the step fails (the safe default, focused).
+ *
+ * All three are the same secondary button (#8060): remembering is as much a choice
+ * as the others, and a ghost button beside two secondaries read as disabled. The
+ * safe default is marked by focus, not by a weaker look for the other answers.
  * - **Allow once** — run this time only; nothing is remembered.
  * - **Always allow** — run and remember the program on the allowlist. For a program
  *   that runs whatever it is told to, this says so and asks again. For an imported
@@ -58,6 +62,8 @@ export function LocalProcessAuthDialog() {
   // The prompt whose "Always allow" was chosen for an interpreter; another prompt
   // starts over.
   const [warnedFor, setWarnedFor] = useState<LocalProcessPromptState | null>(null);
+  // "Don't allow" takes focus when the question opens: Enter refuses (#8060).
+  const refuseRef = useRef<HTMLButtonElement>(null);
 
   const open = prompt !== null;
   const warned = prompt !== null && warnedFor === prompt;
@@ -76,6 +82,7 @@ export function LocalProcessAuthDialog() {
       }}
       title={t(imported ? "localProcess.imported.title" : "localProcess.title")}
       data-testid="local-process-auth-dialog"
+      initialFocusRef={refuseRef}
       footer={
         warned ? (
           <>
@@ -104,6 +111,7 @@ export function LocalProcessAuthDialog() {
         ) : (
           <>
             <Button
+              ref={refuseRef}
               variant="secondary"
               onClick={() => resolve("cancel")}
               data-testid="local-process-auth-cancel"
@@ -119,7 +127,7 @@ export function LocalProcessAuthDialog() {
             </Button>
             {prompt?.remember !== "nothing" && (
               <Button
-                variant="ghost"
+                variant="secondary"
                 onClick={handleAlways}
                 data-testid="local-process-auth-always"
               >

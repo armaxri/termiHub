@@ -99,7 +99,25 @@ export function SharedCredentialsSettings() {
       data-testid="shared-credentials"
       data-collapsed={storageOff ? "true" : undefined}
     >
-      <SettingsSectionHeading>Shared credentials</SettingsSectionHeading>
+      {/* The list's add action sits beside its title, like every settings list's
+          (#8056). With no store creating cannot work, so the line below replaces it (#5685). */}
+      <div className="settings-panel__section-header">
+        <SettingsSectionHeading>Shared credentials</SettingsSectionHeading>
+        {!storageOff && (
+          <div className="settings-panel__section-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Plus size={ICON_SIZE.sm} />}
+              disabled={unavailable !== null}
+              onClick={() => void open({ kind: "create" })}
+              data-testid="shared-credentials-create"
+            >
+              New shared credential…
+            </Button>
+          </div>
+        )}
+      </div>
       {!storageOff && (
         <p className="settings-panel__description" data-testid="shared-credentials-description">
           A password or key passphrase that several connections use. Change it here once and every
@@ -141,21 +159,6 @@ export function SharedCredentialsSettings() {
               </li>
             ))}
           </ul>
-        </div>
-      )}
-      {/* With no store creating cannot work, so the line above replaces it (#5685). */}
-      {!storageOff && (
-        <div className="credential-vault__actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Plus size={ICON_SIZE.sm} />}
-            disabled={unavailable !== null}
-            onClick={() => void open({ kind: "create" })}
-            data-testid="shared-credentials-create"
-          >
-            New shared credential…
-          </Button>
         </div>
       )}
       <SharedCredentialDialog mode={dialog} onClose={() => setDialog(null)} />

@@ -88,12 +88,12 @@ describe("useWindowChrome (#7187)", () => {
     act(() => {
       useAppStore.getState().addLocalShellTab();
     });
-    expect(setWindowTitle).toHaveBeenLastCalledWith("zsh — termiHub");
+    expect(setWindowTitle).toHaveBeenLastCalledWith("Zsh — termiHub");
 
     act(() => {
       useAppStore.getState().addLocalShellTab();
     });
-    expect(setWindowTitle).toHaveBeenLastCalledWith("zsh 2 — termiHub");
+    expect(setWindowTitle).toHaveBeenLastCalledWith("Zsh 2 — termiHub");
   });
 
   it("leaves macOS chrome alone", () => {

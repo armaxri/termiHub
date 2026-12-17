@@ -6,7 +6,8 @@
  * after the last attempt, the server closing the link and a timeout, a drop
  * with auto-reconnect off, a rejected sign-in, a session lost after the link
  * came back, a local process that exited non-zero, an unplugged serial device,
- * a session another desktop took over, and the same ends on background tabs
+ * a session another desktop took over, the view-mode banner after the strip is
+ * dismissed (#8040), and the same ends on background tabs
  * (their tab-strip marks; the connecting mark under reduced motion).
  *
  * At the default and the minimum window, in dark and light, audited for layout.
@@ -25,6 +26,8 @@ const STATES = {
   "retries-exhausted":
     "Every reconnect attempt failed: why did it end, and how do I try again from here?",
   "server-closed": "The server closed my SSH session: is it clear the server ended it, what now?",
+  "view-mode":
+    "I dismissed the session-end strip to read the scrollback: does the banner still say it ended, and look like the strip it replaced?",
   "timed-out": "My SSH session timed out: is it clear it timed out rather than ended, what now?",
   "auto-reconnect-off":
     "The link dropped on a connection with auto-reconnect off: why did nothing retry, and where do I turn it on?",
@@ -91,6 +94,26 @@ const SCROLLBACK = [
   "09:15:05 WARN  slow query: stock lookup took 312ms",
   "",
 ].join("\r\n");
+
+/**
+ * #8040: every notice is the one pane notice, so the icon, the heading and the
+ * dismiss control measure the same in every state.
+ */
+async function expectOnePaneNotice(page: Page, notice: string): Promise<void> {
+  const look = await page.locator(notice).evaluate((el) => {
+    const icon = el.querySelector(".ui-pane-notice__icon > *")?.getBoundingClientRect();
+    const heading = el.querySelector(".ui-pane-notice__heading");
+    const style = heading ? getComputedStyle(heading) : null;
+    return {
+      pane: el.classList.contains("ui-pane-notice"),
+      icon: icon ? [Math.round(icon.width), Math.round(icon.height)] : null,
+      heading: style ? [style.fontSize, style.fontWeight] : null,
+    };
+  });
+  expect(look.pane, "the notice is the shared pane notice").toBe(true);
+  expect(look.icon, "one icon size").toEqual([16, 16]);
+  expect(look.heading?.[1], "a semibold heading").toBe("600");
+}
 
 /** A connected record, the state every tab starts from. */
 const CONNECTED = { status: "connected", reconnect: { phase: "idle", attempt: 0, delayMs: 0 } };
@@ -247,6 +270,14 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("terminal-auto-reconnect-retry-now-btn"))).toBeVisible();
         await expect(page.locator(id("terminal-auto-reconnect-cancel-btn"))).toBeVisible();
         await expect(page.locator(id("terminal-reconnect-last-attempt-reason"))).toBeVisible();
+        // Retry now resolves the wait: primary, first (#8040).
+        await expect(page.locator(id("terminal-auto-reconnect-retry-now-btn"))).toHaveClass(
+          /ui-btn--primary/
+        );
+        await expect(page.locator(id("terminal-reconnect-detail"))).toHaveText(
+          "Running programs are lost; typing waits until it reconnects."
+        );
+        await expectOnePaneNotice(page, NOTICE);
         await restPointer(page);
         await CAPTURES.shoot(page, "reconnect-strip", win, theme, NOTICE);
       });
@@ -294,10 +325,33 @@ for (const win of CAPTURE_WINDOWS) {
             "data-action",
             "reconnect"
           );
+          await expectOnePaneNotice(page, NOTICE);
           await restPointer(page);
           await CAPTURES.shoot(page, state, win, theme, NOTICE);
         });
       }
+
+      test("view mode", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
+        await setSessions(page, {
+          [tab]: {
+            status: "disconnected",
+            reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+            endReason: "unexpected",
+            endCause: "remote_closed",
+            exit: { reason: "dropped", code: null },
+          },
+        });
+        await page.locator(id("terminal-disconnect-dismiss-btn")).click();
+        const banner = id("terminal-view-mode-banner");
+        await expect(page.locator(banner)).toContainText(/server/i);
+        await expect(page.locator(id("terminal-view-mode-reconnect-btn"))).toHaveClass(
+          /ui-btn--primary/
+        );
+        await expectOnePaneNotice(page, banner);
+        await restPointer(page);
+        await CAPTURES.shoot(page, "view-mode", win, theme, banner);
+      });
 
       test("auto-reconnect off", async ({ page }) => {
         const tab = await bootTab(page, theme, "Build Box", SSH_NO_RECONNECT, {
@@ -357,7 +411,7 @@ for (const win of CAPTURE_WINDOWS) {
         const tab = await bootTab(
           page,
           theme,
-          "zsh",
+          "Zsh",
           LOCAL,
           {},
           [
@@ -411,6 +465,7 @@ for (const win of CAPTURE_WINDOWS) {
         });
         await expect(page.locator(NOTICE)).toHaveAttribute("data-variant", "strip");
         await expect(page.locator(id("terminal-reconnect-input-paused"))).toBeVisible();
+        await expectOnePaneNotice(page, NOTICE);
         await restPointer(page);
         await CAPTURES.shoot(page, "serial-unplugged", win, theme, NOTICE);
       });
@@ -433,7 +488,7 @@ for (const win of CAPTURE_WINDOWS) {
       test("background tabs", async ({ page }) => {
         await boot(page, { populated: true, terminal: true }, theme);
         const dropped = await openTab(page, "Build Box", SSH, { connectionId: BUILD_BOX });
-        const exited = await openTab(page, "zsh", LOCAL);
+        const exited = await openTab(page, "Zsh", LOCAL);
         const failed = await openTab(page, "Staging", SSH);
         const connecting = await openTab(page, "Lab board", SERIAL);
         const lost = await openTab(page, "Agent shell", SSH);

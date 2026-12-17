@@ -496,24 +496,14 @@
   display: inline-flex;
 }
 
-/* Tick slot of the menus' toggle and radio rows ("Show hidden files", the
-   "Sort by" choices): it sits in the icon column and keeps its room when
-   unchecked, so the labels align (#5671, #5832). */
+/* Tick slot of the "Sort by" radio rows: it sits in the icon column and keeps
+   its room when unchecked, so the labels align (#5671, #5832). On/off rows use
+   the shared check-box row of ui/Menu (#8044). */
 .file-browser__menu-tick {
   display: inline-flex;
   flex-shrink: 0;
   /* The menu's icon size, so ticked and iconned labels start on one line. */
   width: 14px;
-  color: var(--text-accent);
-}
-
-/* An on/off entry's check box (#6698): muted and empty while off, accent and
-   ticked while on, so the off state still shows that the row can be ticked. */
-.file-browser__menu-box {
-  color: var(--text-secondary);
-}
-
-.file-browser__menu-box--on {
   color: var(--text-accent);
 }
 

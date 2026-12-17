@@ -12,6 +12,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
+import { contrastRatio } from "../../app/src/themes/contrast";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
@@ -29,6 +30,20 @@ const WINDOWS = [
   { width: 1280, height: 800 },
 ];
 const THEMES = ["dark", "light"];
+/** Every built-in theme, for the look of the answers (#8060). */
+const ALL_THEMES = [
+  "dark",
+  "light",
+  "solarized-dark",
+  "solarized-light",
+  "high-contrast-dark",
+  "high-contrast-light",
+] as const;
+const ANSWERS = [
+  "local-process-auth-cancel",
+  "local-process-auth-once",
+  "local-process-auth-always",
+] as const;
 const id = (testId: string) => `[data-testid="${testId}"]`;
 const DIALOG = id("local-process-auth-dialog");
 const STAMP = "2026-10-01T12:00:00Z";
@@ -248,3 +263,79 @@ for (const viewport of WINDOWS) {
     });
   }
 }
+
+/**
+ * #8060: "Allow this command" was a ghost button beside two secondaries and read as
+ * disabled. All three answers are one enabled secondary look in every built-in
+ * theme, high contrast included: the same fill, border and label colour, the label
+ * at text contrast on its fill. "Don't allow" is focused, and the keyboard reaches
+ * and chooses the remember answer.
+ */
+test.describe("the answers look alike in every theme (#8060)", () => {
+  const viewport = { width: 1280, height: 800 };
+  test.use({ viewport, timezoneId: "UTC", locale: "en-US" });
+
+  /** Resolve a CSS colour to `#rrggbb` by painting one canvas pixel. */
+  async function toHex(page: Page, color: string): Promise<string> {
+    return page.evaluate((c) => {
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.fillStyle = c;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+      return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+    }, color);
+  }
+
+  test("all three answers, and the keyboard", async ({ page }, testInfo) => {
+    const theirs = { remember: "command", imported: ["Deploy helper"] } as const;
+    await boot(page, "dark", { ...theirs, imported: [...theirs.imported], interpreter: true });
+    await ask(page, "theirs");
+    await expect(page.locator(id("local-process-auth-always"))).toHaveText("Allow this command");
+    await expect(page.locator(id("local-process-auth-cancel"))).toBeFocused();
+
+    for (const theme of ALL_THEMES) {
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await page.mouse.move(viewport.width - 2, viewport.height / 2);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          )
+      );
+      const looks = await page.evaluate((ids) => {
+        return ids.map((testId) => {
+          const b = document.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)!;
+          const s = getComputedStyle(b);
+          return {
+            testId,
+            classes: b.className,
+            disabled: b.disabled || b.getAttribute("aria-disabled") === "true",
+            look: { bg: s.backgroundColor, border: s.borderTopColor, color: s.color },
+          };
+        });
+      }, ANSWERS);
+      for (const answer of looks) {
+        expect(answer.classes, `${theme}: ${answer.testId}`).toContain("ui-btn--secondary");
+        expect(answer.disabled, `${theme}: ${answer.testId}`).toBe(false);
+        expect(answer.look, `${theme}: ${answer.testId} vs Don't allow`).toEqual(looks[0].look);
+      }
+      const fill = await toHex(page, looks[0].look.bg);
+      const label = await toHex(page, looks[0].look.color);
+      expect(
+        contrastRatio(label, fill),
+        `${theme}: label ${label} on ${fill}`
+      ).toBeGreaterThanOrEqual(theme.startsWith("high-contrast") ? 7 : 4.5);
+
+      const path = join(DIR, `answers--${theme}.png`);
+      await page.locator(`${DIALOG} .ui-modal__foot`).screenshot({ path, animations: "disabled" });
+      await testInfo.attach(`answers (${theme})`, { path, contentType: "image/png" });
+    }
+
+    await page.keyboard.press("Tab");
+    await expect(page.locator(id("local-process-auth-once"))).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(id("local-process-auth-always"))).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+});

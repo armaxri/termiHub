@@ -128,17 +128,18 @@ export function CrashDiagnosticsFields({ settings, onChange }: CrashDiagnosticsF
         help="The zip holds the recent redacted logs, the crash reports and version and platform info, saved to a location you choose, for attaching to a bug report."
         hintTestId="settings-export-diagnostics-hint"
         helpTestId="settings-export-diagnostics-help"
-      >
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<FileArchive size={ICON_SIZE.sm} />}
-          onClick={() => openDiagnosticsExport()}
-          data-testid="settings-export-diagnostics"
-        >
-          Export diagnostics…
-        </Button>
-      </SettingsField>
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<FileArchive size={ICON_SIZE.sm} />}
+            onClick={() => openDiagnosticsExport()}
+            data-testid="settings-export-diagnostics"
+          >
+            Export diagnostics…
+          </Button>
+        }
+      />
     </>
   );
 }

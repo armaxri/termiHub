@@ -5,10 +5,10 @@ deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` saw every new local tab read "Terminal", and so did each
 "Closed “Terminal”" reopen toast; an agent's shell tab read
 "Shell: /bin/bash" and its session "local session". A new local tab is
-now named after its shell and numbered when the name is taken (``zsh``,
-``zsh 2``, ``zsh 3``), the reopen toast names the tab it closed, and an agent
-shell tab reads ``<agent> · bash`` (graded on the agent phase's shell tab in
-``test_product_run_agent.py``).
+now named after its shell and numbered when the name is taken (``Zsh``,
+``Zsh 2``, ``Zsh 3``; the status-bar chip's name, #8045), the reopen toast
+names the tab it closed, and an agent shell tab reads ``<agent> · Bash``
+(graded on the agent phase's shell tab in ``test_product_run_agent.py``).
 
 The grade opens three local terminals from the toolbar, reads their titles,
 then exits and closes the second one and reads the toast. No servers needed.
@@ -41,23 +41,36 @@ TOAST_REGION = "toast-region"
 
 # ── app-free grade tests ──────────────────────────────────────────────────
 def test_grade_shell_tab_name_matches_the_app():
-    assert shell_tab_name("zsh") == "zsh"
-    assert shell_tab_name("/bin/bash") == "bash"
-    assert shell_tab_name("C:\\Windows\\System32\\cmd.exe") == "cmd"
+    # Twin of shellDisplayName (#8045): the tab and the status bar share it.
+    assert shell_tab_name("zsh") == "Zsh"
+    assert shell_tab_name("bash") == "Bash"
+    assert shell_tab_name("fish") == "Fish"
+    assert shell_tab_name("pwsh") == "PowerShell 7"
+    assert shell_tab_name("cmd") == "Command Prompt"
+    assert shell_tab_name("/bin/bash") == "Bash"
+    assert shell_tab_name("C:\\Windows\\System32\\cmd.exe") == "Command Prompt"
+    assert shell_tab_name("/usr/local/bin/nu") == "Nushell"
+    assert shell_tab_name("/usr/bin/xonsh") == "xonsh"
     assert shell_tab_name("gitbash") == "Git Bash"
     assert shell_tab_name("wsl:Ubuntu") == "WSL: Ubuntu"
-    assert shell_tab_name("custom") == "shell"
-    assert shell_tab_name(None) == "shell"
+    assert shell_tab_name("custom") == "Custom"
+    assert shell_tab_name(None) == "Local shell"
 
 
 def test_grade_numbered_titles():
-    assert numbered("zsh", 3) == ["zsh", "zsh 2", "zsh 3"]
-    assert numbered("zsh", 1) == ["zsh"]
+    assert numbered("Zsh", 3) == ["Zsh", "Zsh 2", "Zsh 3"]
+    assert numbered("Zsh", 1) == ["Zsh"]
 
 
 def test_grade_numbered_shell_tabs_pass():
-    assert local_tab_name_problems(["zsh", "zsh 2", "zsh 3"], "zsh") == []
-    assert local_tab_name_problems(["pwsh", "pwsh 2"], "pwsh") == []
+    assert local_tab_name_problems(["Zsh", "Zsh 2", "Zsh 3"], "zsh") == []
+    assert local_tab_name_problems(["PowerShell 7", "PowerShell 7 2"], "pwsh") == []
+
+
+def test_grade_lowercase_program_tab_fails():
+    # #8045: the tab read "zsh" while the status bar read "Zsh".
+    problems = local_tab_name_problems(["zsh", "zsh 2"], "zsh")
+    assert any("want ['Zsh', 'Zsh 2']" in p for p in problems)
 
 
 def test_grade_identical_terminal_tabs_fail():
@@ -65,50 +78,51 @@ def test_grade_identical_terminal_tabs_fail():
     problems = local_tab_name_problems(["Terminal"] * 3, "zsh")
     assert any("generic name" in p for p in problems)
     assert any("same" in p for p in problems)
-    assert any("want ['zsh', 'zsh 2', 'zsh 3']" in p for p in problems)
+    assert any("want ['Zsh', 'Zsh 2', 'Zsh 3']" in p for p in problems)
 
 
 def test_grade_unnumbered_duplicates_fail():
-    problems = local_tab_name_problems(["zsh", "zsh"], "zsh")
-    assert any("same: ['zsh']" in p for p in problems)
+    problems = local_tab_name_problems(["Zsh", "Zsh"], "zsh")
+    assert any("same: ['Zsh']" in p for p in problems)
 
 
 def test_grade_agent_tab_names_the_agent():
-    assert agent_tab_name_problems("pi · bash", "pi", "/bin/bash") == []
-    assert agent_tab_name_problems("pi · bash 2", "pi", "/bin/bash") == []
+    assert agent_tab_name_problems("pi · Bash", "pi", "/bin/bash") == []
+    assert agent_tab_name_problems("pi · Bash 2", "pi", "/bin/bash") == []
+    assert agent_tab_name_problems("pi", "pi", None) == []
 
 
 def test_grade_old_agent_tab_fails():
     # The failing shape.
     problems = agent_tab_name_problems("Shell: /bin/bash", "pi", "/bin/bash")
     assert any("does not name the agent" in p for p in problems)
-    assert any("want 'pi · bash'" in p for p in problems)
+    assert any("want 'pi · Bash'" in p for p in problems)
     assert any("'local'" in p for p in agent_tab_name_problems("local session", "pi", "bash"))
 
 
 def test_grade_untitled_workspace_tabs_are_numbered_by_shell():
-    # #5899: two untitled workspace tabs open as "zsh", "zsh 2", not "Terminal".
+    # #5899: two untitled workspace tabs open as "Zsh", "Zsh 2", not "Terminal".
     titles = workspace_titles([None, None], "zsh")
-    assert titles == ["zsh", "zsh 2"]
+    assert titles == ["Zsh", "Zsh 2"]
     assert local_tab_name_problems(titles, "zsh") == []
 
 
 def test_grade_workspace_keeps_saved_titles():
-    assert workspace_titles([None, "zsh", "Terminal", None], "/bin/zsh") == [
-        "zsh 2",
-        "zsh",
+    assert workspace_titles([None, "Zsh", "Terminal", None], "/bin/zsh") == [
+        "Zsh 2",
+        "Zsh",
         "Terminal",
-        "zsh 3",
+        "Zsh 3",
     ]
 
 
 def test_grade_old_workspace_terminal_tabs_fail():
     problems = local_tab_name_problems(["Terminal", "Terminal"], "zsh")
-    assert any("want ['zsh', 'zsh 2']" in p for p in problems)
+    assert any("want ['Zsh', 'Zsh 2']" in p for p in problems)
 
 
 def test_grade_reopen_toast_names_the_numbered_tab():
-    assert expected_message(["zsh 2"]) == "Closed “zsh 2”"
+    assert expected_message(["Zsh 2"]) == "Closed “Zsh 2”"
 
 
 # ── live grade ────────────────────────────────────────────────────────────
@@ -134,8 +148,9 @@ class TestProductRunTabDefaultNames(ProductRunUi, TerminalUi, TabsUi, SystemTest
             "tabs.names.local",
             f"{OPENED} new terminals are named after the shell and numbered, "
             "not all 'Terminal' (#5829)",
-            expect="a strip reading 'zsh', 'zsh 2', 'zsh 3' (or the platform's shell, e.g. "
-            "'bash'); no tab called 'Terminal'",
+            expect="a strip reading 'Zsh', 'Zsh 2', 'Zsh 3' (or the platform's shell, e.g. "
+            "'Bash'), the same name the status-bar chip shows (#8045); no tab called "
+            "'Terminal'",
         ):
             self.close_all_tabs()
             shell = self.driver.get_state("defaultShell")
@@ -161,7 +176,7 @@ class TestProductRunTabDefaultNames(ProductRunUi, TerminalUi, TabsUi, SystemTest
             "tabs.names.reopen-toast",
             "Closing the second terminal shows a toast naming it, not 'Closed “Terminal”' "
             "(#5829, #5828)",
-            expect="one toast reading 'Closed “zsh 2”' with a Reopen button",
+            expect="one toast reading 'Closed “Zsh 2”' with a Reopen button",
         ):
             self.require("tabs.names.local")
             tab = self.opened[1]

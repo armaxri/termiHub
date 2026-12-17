@@ -7,7 +7,7 @@ import {
   useDirectoryFallback,
 } from "@/store/directoryFallbackStore";
 import { useActiveWorkspace } from "@/services/workspaceSettings";
-import { Button, ContentOverlay } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import { clock } from "@/utils/clock";
@@ -17,7 +17,7 @@ import {
   STARTING_DIRECTORY_FIELD,
   type DirectoryFallbackEdit,
 } from "@/utils/directoryFallbackEdit";
-import { DisconnectStrip } from "./DisconnectStrip";
+import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import "./TerminalDisconnectOverlay.css";
 
 interface DirectoryFallbackStripProps {
@@ -86,38 +86,34 @@ export function DirectoryFallbackStrip({ tabId }: DirectoryFallbackStripProps) {
   });
 
   return (
-    <DisconnectStrip
+    <TerminalPaneNotice
       variant="directory-fallback"
       tone="warning"
       onDismiss={() => dismissDirectoryFallback(sessionId)}
       dismissLabel={t("terminal.directoryFallback.dismiss")}
-      testId="directory-fallback-strip"
+      data-testid="directory-fallback-strip"
       dismissTestId="directory-fallback-dismiss-btn"
-    >
-      <ContentOverlay
-        className="terminal-disconnect-overlay__body"
-        icon={<FolderX size={ICON_SIZE.md} className="terminal-disconnect-overlay__icon" />}
-        heading={heading}
-        subheading={subheading}
-        announce="polite"
-        // The shell is live and the user may be typing in it: keep focus.
-        autoFocusPrimaryAction={false}
-        actions={
-          edit ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Pencil size={ICON_SIZE.sm} />}
-              onClick={handleEdit}
-              data-testid="directory-fallback-edit-btn"
-            >
-              {edit.kind === "workspace"
-                ? t("terminal.directoryFallback.editWorkspace")
-                : t("terminal.directoryFallback.editConnection")}
-            </Button>
-          ) : undefined
-        }
-      />
-    </DisconnectStrip>
+      icon={<FolderX size={PANE_NOTICE_ICON_SIZE} />}
+      heading={heading}
+      subheading={subheading}
+      announce="polite"
+      // The shell is live and the user may be typing in it: keep focus.
+      autoFocusPrimaryAction={false}
+      actions={
+        edit ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Pencil size={ICON_SIZE.sm} />}
+            onClick={handleEdit}
+            data-testid="directory-fallback-edit-btn"
+          >
+            {edit.kind === "workspace"
+              ? t("terminal.directoryFallback.editWorkspace")
+              : t("terminal.directoryFallback.editConnection")}
+          </Button>
+        ) : undefined
+      }
+    />
   );
 }

@@ -97,7 +97,7 @@ setupAgentsRegion();
 describe("AgentNode — one row menu (#7966)", () => {
   let container: HTMLDivElement;
   let root: Root;
-  let updateAgentDef: Mock<(agentId: string, params: ConnectionUpdateParams) => Promise<void>>;
+  let updateAgentDef: Mock<(agentId: string, params: ConnectionUpdateParams) => Promise<boolean>>;
   let openAgentDefinitionEditorTab: Mock<(agentId: string, defId: string) => void>;
   let deleteAgentDef: Mock<(agentId: string, defId: string) => Promise<void>>;
 
@@ -106,7 +106,7 @@ describe("AgentNode — one row menu (#7966)", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
-    updateAgentDef = vi.fn(() => Promise.resolve());
+    updateAgentDef = vi.fn(() => Promise.resolve(true));
     openAgentDefinitionEditorTab = vi.fn();
     deleteAgentDef = vi.fn(() => Promise.resolve());
     useAppStore.setState({ updateAgentDef, openAgentDefinitionEditorTab, deleteAgentDef });

@@ -34,18 +34,23 @@ export function AccessibilityLinkRow({
 }: AccessibilityLinkRowProps) {
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   return (
-    <SettingsField label={label} hint={hint} hintTestId={`${testId}-hint`}>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="accessibility-link-row__action"
-        onClick={() => openSettingsTab({ category })}
-        aria-label={`${action}: ${label.toLowerCase()}`}
-        data-testid={testId}
-      >
-        {action}
-        <ChevronRight size={ICON_SIZE.sm} aria-hidden="true" />
-      </Button>
-    </SettingsField>
+    <SettingsField
+      label={label}
+      hint={hint}
+      hintTestId={`${testId}-hint`}
+      actions={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="accessibility-link-row__action"
+          onClick={() => openSettingsTab({ category })}
+          aria-label={`${action}: ${label.toLowerCase()}`}
+          data-testid={testId}
+        >
+          {action}
+          <ChevronRight size={ICON_SIZE.sm} aria-hidden="true" />
+        </Button>
+      }
+    />
   );
 }

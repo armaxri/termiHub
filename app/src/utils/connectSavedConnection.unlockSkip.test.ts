@@ -233,4 +233,20 @@ describe("connectSavedConnection — the unlock dialog names the connect (#5684)
     await flush();
     expect(useAppStore.getState().unlockWaiters).toEqual([]);
   });
+
+  it("one cancel of a dialog two connects wait on leaves one toast, not two (#8058)", async () => {
+    const first = connectSavedConnection(sshPassword());
+    const second = connectSavedConnection(sshEncryptedKey());
+    await flush();
+    useAppStore.getState().setUnlockDialogOpen(false);
+    expect(await first).toEqual({ status: "canceled" });
+    expect(await second).toEqual({ status: "canceled" });
+
+    // Both connects report the cancel, into the same toast: the later one
+    // replaces the earlier instead of stacking a second toast beside it.
+    const calls = infoSpy.mock.calls as [string, ToastOptions][];
+    const ids = new Set(calls.map(([, opts]) => opts.id));
+    expect(ids.size).toBe(1);
+    expect(addTabSpy).not.toHaveBeenCalled();
+  });
 });

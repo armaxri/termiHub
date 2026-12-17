@@ -6,6 +6,7 @@
  * After Save and start the form folds behind "New monitor", which says what
  * was saved, and the new monitor's checks are in view, as after an edit (#7999).
  */
+import { useSavedRows } from "@/store/savedRows";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -111,6 +112,8 @@ describe("HttpMonitorPanel — one editing meaning (#6341)", () => {
     await render();
     await saveAndStart();
     expect(networkHttpMonitorStart).toHaveBeenCalledTimes(1);
+    // Its row in the sidebar is marked as just saved (#8029).
+    expect(useSavedRows.getState().saved.monitors?.id).toBe("mon-1");
     // The same view as after saving an edit (#7955): the form folded behind
     // New monitor, "Saved …" beside it, the new monitor's checks in view.
     expect(q("http-monitor-editor")).toBeNull();

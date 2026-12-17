@@ -71,6 +71,7 @@ vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 vi.mock("@/components/AgentUpdateBanner", () => ({
   AgentUpdateBanner: () => null,
   AgentUpdateMarker: () => null,
+  useAgentUpdateMarker: () => null,
 }));
 
 // The header's action buttons wrap their icons in the Radix-backed Tooltip, which

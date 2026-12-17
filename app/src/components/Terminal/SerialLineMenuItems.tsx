@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from "react";
 import {
-  Check,
   CornerDownLeft,
   Gauge,
   Keyboard,
@@ -12,7 +11,6 @@ import {
 import {
   MenuCheckboxItem,
   MenuItem,
-  MenuItemIndicator,
   MenuSeparator,
   MenuSub,
   MenuSubContent,
@@ -44,11 +42,11 @@ export interface SerialLineMenuItemsProps {
   /** The serial tab and its session. */
   tab: { id: string; sessionId: string };
   /**
-   * Lays out a row's leading column. The "…" menu passes its tick-column
-   * layout; without it a toggle row shows its tick before the icon, as the
-   * terminal context menu's Horizontal scrolling row does.
+   * Lays out a command row's leading column. The "…" menu passes its
+   * check-box-column layout so command labels line up with the on/off rows,
+   * which draw their own check box (the shared row, #8044).
    */
-  rowIcon?: (icon: ReactNode, toggle: boolean) => ReactNode;
+  rowIcon?: (icon: ReactNode) => ReactNode;
   /** Prefix of each row's `data-testid`. */
   testIdPrefix: string;
 }
@@ -72,12 +70,8 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
   }, [tab.sessionId]);
 
   const rtsLocked = state?.rtsFlowControlled ?? false;
-  const icon = (glyph: ReactNode, toggle: boolean) => (rowIcon ? rowIcon(glyph, toggle) : glyph);
-  const tick = rowIcon ? null : (
-    <MenuItemIndicator>
-      <Check size={ICON_SIZE.sm} />
-    </MenuItemIndicator>
-  );
+  // On/off rows draw their own check box; only command rows take the column.
+  const icon = (glyph: ReactNode, toggle: boolean) => (rowIcon && !toggle ? rowIcon(glyph) : glyph);
 
   return (
     <>
@@ -98,7 +92,6 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
         onSelect={() => void runSerialLineAction(tab, toggleDtrAction(state))}
         data-testid={`${testIdPrefix}-serial-dtr`}
       >
-        {tick}
         {SERIAL_LINE_LABELS.dtr()}
       </MenuCheckboxItem>
       <MenuCheckboxItem
@@ -111,7 +104,6 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
         onSelect={() => void runSerialLineAction(tab, toggleRtsAction(state))}
         data-testid={`${testIdPrefix}-serial-rts`}
       >
-        {tick}
         {SERIAL_LINE_LABELS.rts()}
       </MenuCheckboxItem>
       <MenuItem
@@ -132,7 +124,6 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
         onSelect={() => toggleLocalEcho(tab.id)}
         data-testid={`${testIdPrefix}-serial-local-echo`}
       >
-        {tick}
         {t("serialLine.localEcho")}
       </MenuCheckboxItem>
       <MenuSub>

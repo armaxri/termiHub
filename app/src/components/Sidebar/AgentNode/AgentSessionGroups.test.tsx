@@ -1,0 +1,133 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import React, { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { TooltipProvider } from "@/components/ui";
+import type { AgentSessionInfo } from "@/services/api";
+import type { TabStatus } from "@/utils/tabStatus";
+import { AgentSessionGroups } from "./AgentSessionGroups";
+import { AgentSectionLabel } from "./AgentSectionLabel";
+
+const AGENT_ID = "agent-groups";
+const OPEN_ID = "s-open";
+const CLOSED_ID = "s-closed";
+const DEAD_ID = "s-dead";
+const EXITED_ID = "s-exited";
+
+function session(id: string): AgentSessionInfo {
+  return { sessionId: id, title: id, type: "shell", status: "running", attached: false };
+}
+
+/**
+ * #8057: the agent's session groups. The "Active sessions" header carried the
+ * automation lightning, and a session row put its status mark after the name
+ * while tabs put it before.
+ */
+describe("AgentSessionGroups (#8057)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  const q = (testId: string) =>
+    container.querySelector(`[data-testid="${testId}"]`) as HTMLElement | null;
+
+  function render(ui: React.ReactElement) {
+    act(() => {
+      root.render(React.createElement(TooltipProvider, { delayDuration: 0, children: ui }));
+    });
+  }
+
+  function renderGroups() {
+    const ids = [OPEN_ID, CLOSED_ID, DEAD_ID, EXITED_ID];
+    render(
+      React.createElement(AgentSessionGroups, {
+        agentId: AGENT_ID,
+        groups: {
+          live: [session(OPEN_ID), session(CLOSED_ID)],
+          disconnected: [session(DEAD_ID)],
+          exited: [session(EXITED_ID)],
+          ordered: ids.map(session),
+        },
+        sessionLabels: new Map(ids.map((id) => [id, id])),
+        sessionNames: ids,
+        openSessionTabs: new Map([[OPEN_ID, "tab-1"]]),
+        openSessionStatuses: new Map<string, TabStatus>([[OPEN_ID, "connected"]]),
+        activeIndex: 0,
+        getNodeIndex: (id: string) => ids.indexOf(id),
+        getRowRef: () => () => {},
+        onTreeKeyDown: vi.fn(),
+        onRowFocus: vi.fn(),
+        onAttach: vi.fn(),
+        onReconnect: vi.fn(),
+        onStop: vi.fn(),
+      })
+    );
+  }
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("gives Active sessions no lightning: it looks like Saved connections", () => {
+    renderGroups();
+    const active = q(`agent-sessions-active-label-${AGENT_ID}`)!;
+    expect(active).not.toBeNull();
+    expect(active.querySelector(".lucide-zap")).toBeNull();
+    expect(active.querySelector("svg")).toBeNull();
+
+    // Saved connections draws through the same header.
+    const saved = document.createElement("div");
+    document.body.appendChild(saved);
+    const savedRoot = createRoot(saved);
+    act(() => savedRoot.render(React.createElement(AgentSectionLabel, null, "Saved connections")));
+    expect(saved.firstElementChild?.className).toBe(active.className);
+    expect(saved.firstElementChild?.querySelector("svg")).toBeNull();
+    act(() => savedRoot.unmount());
+    saved.remove();
+  });
+
+  it("marks Session ended with the tab's disconnected icon", () => {
+    renderGroups();
+    const ended = q(`agent-sessions-disconnected-label-${AGENT_ID}`)!;
+    expect(ended.querySelector(".lucide-unplug")).not.toBeNull();
+    expect(ended.className).toBe(q(`agent-sessions-active-label-${AGENT_ID}`)!.className);
+  });
+
+  it("sets no inline pixel padding on the headers", () => {
+    renderGroups();
+    for (const id of ["active", "disconnected"]) {
+      expect(q(`agent-sessions-${id}-label-${AGENT_ID}`)!.getAttribute("style")).toBeNull();
+    }
+  });
+
+  it("puts every row's status mark before its name, as tabs do", () => {
+    renderGroups();
+    for (const id of [OPEN_ID, DEAD_ID, EXITED_ID]) {
+      const row = q(`agent-session-${id}`)!;
+      const label = q(`agent-session-label-${id}`)!;
+      const marks = row.querySelectorAll(".tab__state-dot");
+      expect(marks.length, id).toBe(1);
+      const mark = marks[0];
+      // Immediately before the name, after the type icon.
+      expect(mark.nextElementSibling, id).toBe(label);
+      expect(mark.classList.contains("agent-node__session-mark"), id).toBe(true);
+    }
+  });
+
+  it("draws each row's mark with the tab's silhouette for its state", () => {
+    renderGroups();
+    expect(q(`agent-session-open-${OPEN_ID}`)!.classList).toContain("tab__state-dot--connected");
+    expect(q(`agent-session-dot-${DEAD_ID}`)!.classList).toContain("tab__state-dot--disconnected");
+    expect(q(`agent-session-exited-${EXITED_ID}`)!.classList).toContain("tab__state-dot--exited");
+  });
+
+  it("gives a live row without an open tab no mark", () => {
+    renderGroups();
+    expect(q(`agent-session-${CLOSED_ID}`)!.querySelector(".tab__state-dot")).toBeNull();
+  });
+});

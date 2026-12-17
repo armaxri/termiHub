@@ -1,11 +1,13 @@
 /**
- * The one place a local shell kind gets its display name (#6996).
+ * The one place a shell gets its display name (#6996, #8045).
  *
- * Settings ▸ Default shell, the connection editor's Shell select, the Session
- * Picker and the status-bar chip all label shells through
- * {@link shellDisplayName}, so a Windows user sees "Git Bash" everywhere, not
- * "gitbash" in one place and "Git Bash" in another. The stored value is always
- * the raw kind; only the label changes.
+ * Every surface that names a shell goes through {@link shellDisplayName}:
+ * Settings ▸ Default shell, the connection editor's Shell select and derived
+ * name, the Session Picker, the status-bar chip, a new tab's title (local
+ * `Zsh`, agent `pi · Bash`) and the recent-sessions title. So a user sees
+ * "Zsh" in the tab and "Zsh" in the status bar, never "zsh" in one and "Zsh"
+ * in the other. The stored value is always the raw kind or path; only the
+ * label changes.
  */
 
 import { ShellType } from "@/types/terminal";
@@ -28,13 +30,52 @@ export const SHELL_LABELS: Record<string, string> = {
   custom: "Custom",
 };
 
-/** The display name of a shell kind: `Zsh`, `PowerShell 7`, `WSL: Ubuntu`. */
-export function shellDisplayName(shell: ShellType | string | undefined): string {
+/**
+ * Program names that name a shell kind under another id: the Nushell binary is
+ * `nu`. Every other kind's program is its id (`zsh`, `pwsh`, `cmd`).
+ */
+const PROGRAM_KINDS: Readonly<Record<string, string>> = { nu: "nushell" };
+
+/**
+ * The display name of a shell: a local shell kind (`zsh` → `Zsh`, `pwsh` →
+ * `PowerShell 7`, `wsl:Ubuntu` → `WSL: Ubuntu`) or a shell path, such as the
+ * one an agent reports or a custom shell's (`/bin/bash` → `Bash`,
+ * `C:\Windows\System32\cmd.exe` → `Command Prompt`). A program with no label
+ * keeps its own name (`/usr/bin/xonsh` → `xonsh`); a missing shell reads
+ * "Local shell".
+ */
+export function shellDisplayName(shell: ShellType | string | null | undefined): string {
   const name = shell?.trim();
   if (!name) return t("statusBar.local.unknownShell");
   const distro = getWslDistroName(name as ShellType);
   if (distro !== null) return `WSL: ${distro}`;
-  return SHELL_LABELS[name] ?? name;
+  const known = SHELL_LABELS[name];
+  if (known) return known;
+  const program = name
+    .split(/[\\/]/u)
+    .pop()
+    ?.replace(/\.exe$/iu, "");
+  if (!program) return t("statusBar.local.unknownShell");
+  const kind = program.toLowerCase();
+  return SHELL_LABELS[PROGRAM_KINDS[kind] ?? kind] ?? program;
+}
+
+/**
+ * The display name of the shell a local connection's config (`shell`,
+ * `shellType`, `customShellPath`) opens: a custom
+ * shell is named after its program (`/opt/homebrew/bin/fish` → `Fish`), any
+ * other by {@link shellDisplayName}. Tab titles, the status-bar chip, the
+ * recent-sessions title and the editor's derived name all use it.
+ */
+export function localShellDisplayName(config: object | null | undefined): string {
+  const fields = (config ?? {}) as Record<string, unknown>;
+  const text = (key: string) => {
+    const value = fields[key];
+    return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
+  };
+  const shell = text("shell") ?? text("shellType");
+  const custom = shell === "custom" ? text("customShellPath") : undefined;
+  return shellDisplayName(custom ?? shell);
 }
 
 /**
