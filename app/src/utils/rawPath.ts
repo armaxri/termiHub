@@ -161,6 +161,19 @@ export function joinBytes(dir: string, name: Uint8Array): string {
   return addressOfBytes(Uint8Array.from([...base, ...sep, ...name]));
 }
 
+/**
+ * `path` with the text `suffix` appended to its last name: on the bytes when
+ * `path` is a raw address (appending to its base64 text would make it
+ * undecodable), as text otherwise.
+ */
+export function appendToName(path: string, suffix: string): string {
+  const bytes = rawBytes(path);
+  if (!bytes) return `${path}${suffix}`;
+  return addressOfBytes(
+    Uint8Array.from([...trimTrailingSlashes(bytes), ...encoder.encode(suffix)])
+  );
+}
+
 /** Join the raw folder `dir` and the text `name` (`null` when `dir` is not raw). */
 export function rawJoin(dir: string, name: string): string | null {
   return isRawAddress(dir) ? joinBytes(dir, encoder.encode(name)) : null;
