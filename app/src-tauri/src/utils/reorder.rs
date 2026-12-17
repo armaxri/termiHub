@@ -2,7 +2,7 @@
 //!
 //! Every sidebar list with a user order (connections, remote agents,
 //! automations, workspaces, schedules) is stored in array order. A reorder
-//! command sends the full id order the user made; [`reorder_by_ids`] applies it.
+//! command sends the full id order the user made; `reorder_by_ids` applies it.
 
 /// Put `items` in the order of `ids`.
 ///

@@ -223,7 +223,7 @@ impl WorkspaceManager {
     }
 
     /// Put the workspaces in the order of `ids`, the order the user gave them
-    /// in the sidebar (#7906), and persist it; see [`reorder_by_ids`].
+    /// in the sidebar (#7906), and persist it; see `reorder_by_ids`.
     pub fn reorder_workspaces(&self, ids: &[String]) -> Result<(), TerminalError> {
         let mut store = self
             .store

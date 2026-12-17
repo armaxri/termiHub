@@ -361,7 +361,7 @@ impl ScheduleManager {
     }
 
     /// Put the schedules in the order of `ids`, the order the user gave them
-    /// in the sidebar (#7906), and persist it; see [`reorder_by_ids`].
+    /// in the sidebar (#7906), and persist it; see `reorder_by_ids`.
     pub fn reorder(&self, ids: &[String]) -> Result<(), TerminalError> {
         let mut inner = self.lock()?;
         let mut next = inner.store.clone();
