@@ -4,7 +4,10 @@ import { AppSettings } from "@/types/connection";
 import type { HighlightRule } from "@/types/syntaxHighlighting";
 import { Button, Checkbox, Toggle, EmptyState } from "@/components/ui";
 import { BUILTIN_RULES, getThemedRuleColor } from "@/services/syntaxHighlightingRules";
-import { defaultHighlightingConfig } from "@/services/syntaxHighlightingConfig";
+import {
+  DEFAULT_HIGHLIGHTING_ENABLED,
+  defaultHighlightingConfig,
+} from "@/services/syntaxHighlightingConfig";
 import { normalizeHexColor } from "@/services/syntaxHighlighting";
 import {
   addCustomRule,
@@ -14,6 +17,7 @@ import {
 } from "@/services/customHighlightRules";
 import { CustomRuleEditor } from "./CustomRuleEditor";
 import { SettingsField } from "./SettingsField";
+import { switchDefault } from "./settingDefault";
 import "./SyntaxHighlightingSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -110,6 +114,9 @@ export function SyntaxHighlightingSettings({
         help="Recognizable patterns such as errors, URLs, paths and IP addresses are colored. Colors the remote server already set via ANSI are never overridden."
         hintTestId="settings-syntax-highlighting-enabled-hint"
         helpTestId="settings-syntax-highlighting-enabled-help"
+        defaultState={switchDefault(enabled, DEFAULT_HIGHLIGHTING_ENABLED, () =>
+          setMaster(DEFAULT_HIGHLIGHTING_ENABLED)
+        )}
       >
         <Toggle
           checked={enabled}

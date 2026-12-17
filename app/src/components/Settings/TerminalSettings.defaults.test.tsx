@@ -77,15 +77,15 @@ describe("TerminalSettings default markers (#7893)", () => {
     expect(onChange.mock.calls[0][0][key]).toBeUndefined();
   });
 
-  it("resets syntax highlighting to on and keeps its rules", () => {
+  it("resets syntax highlighting to its default (off) and keeps its rules", () => {
     renderWith(BASE);
     expect(q("settings-syntax-highlighting-enabled-default")).not.toBeNull();
     act(() => root.unmount());
     root = createRoot(container);
-    const config = { ...defaultHighlightingConfig(), enabled: false };
+    const config = { ...defaultHighlightingConfig(), enabled: true };
     const onChange = renderWith({ ...BASE, syntaxHighlighting: config });
     act(() => q("settings-syntax-highlighting-enabled-reset")!.click());
-    expect(onChange.mock.calls[0][0].syntaxHighlighting).toEqual({ ...config, enabled: true });
+    expect(onChange.mock.calls[0][0].syntaxHighlighting).toEqual({ ...config, enabled: false });
   });
 
   it("treats a value stored equal to its default as the default", () => {
