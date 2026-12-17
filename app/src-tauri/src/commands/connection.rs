@@ -652,6 +652,26 @@ pub fn reorder_connections<R: Runtime>(
     })
 }
 
+/// Put the Favorites group in the given order of its row keys, the user's
+/// order (#7977), and reflect it into the `settings` region.
+#[tauri::command]
+pub fn reorder_favorites<R: Runtime>(
+    keys: Vec<String>,
+    app: AppHandle<R>,
+    manager: State<'_, ConnectionManager>,
+) -> Result<(), TerminalError> {
+    commit(&app, &[Fold::Settings], || {
+        manager
+            .update_settings(|settings| {
+                Ok::<_, std::convert::Infallible>(
+                    crate::connection::favorites_order::apply_favorites_order(settings, &keys),
+                )
+            })
+            .map(|_| ())
+            .map_err(config_error)
+    })
+}
+
 /// Gate a connection export that carries credentials with the same
 /// re-authentication rule as the credential-vault export and the backup's
 /// credentials section ([`vault::authorize_export`]):
