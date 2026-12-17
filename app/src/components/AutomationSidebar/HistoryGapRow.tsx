@@ -5,6 +5,7 @@ import {
   Button,
   MenuItem,
   RowMenu,
+  rowActionsClassName,
   rowClassName,
   StatusDot,
   TruncatedText,
@@ -83,7 +84,7 @@ export function HistoryGapRow({ gap, expanded, onToggle, rowRef, rowProps }: His
           <div
             ref={rowRef}
             {...rowProps}
-            className={`${rowClassName()} automation-history__row`}
+            className={`${rowClassName({ reveal: true })} automation-history__row`}
             aria-expanded={expanded}
             aria-controls={expanded ? detailsId : undefined}
             data-testid={`automation-gap-toggle-${gap.id}`}
@@ -132,7 +133,7 @@ export function HistoryGapRow({ gap, expanded, onToggle, rowRef, rowProps }: His
                 </span>
               </span>
             </span>
-            <span className="automation-history__more">{more}</span>
+            <span className={`automation-history__more ${rowActionsClassName()}`}>{more}</span>
           </div>
         )}
       </RowMenu>

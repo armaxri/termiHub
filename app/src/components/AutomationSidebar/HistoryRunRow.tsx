@@ -9,7 +9,13 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
-import { DeleteMenuItem, RowMenu, rowClassName, TruncatedText } from "@/components/ui";
+import {
+  DeleteMenuItem,
+  RowMenu,
+  rowActionsClassName,
+  rowClassName,
+  TruncatedText,
+} from "@/components/ui";
 import { tf } from "@/i18n/catalog";
 import { HistoryRunMenuItems } from "./HistoryRunMenuItems";
 import type { RunSchedule } from "./historyEntries";
@@ -264,7 +270,7 @@ export function HistoryRunRow({
           <div
             ref={rowRef}
             {...rowProps}
-            className={`${rowClassName()} automation-history__row`}
+            className={`${rowClassName({ reveal: true })} automation-history__row`}
             aria-expanded={expanded}
             aria-controls={expanded ? detailsId : undefined}
             data-testid={`automation-run-toggle-${run.id}`}
@@ -329,7 +335,7 @@ export function HistoryRunRow({
                 </span>
               </span>
             </span>
-            <span className="automation-history__more">{more}</span>
+            <span className={`automation-history__more ${rowActionsClassName()}`}>{more}</span>
           </div>
         )}
       </RowMenu>

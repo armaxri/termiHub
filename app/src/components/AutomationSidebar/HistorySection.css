@@ -91,29 +91,17 @@
 
 /* Hover and focus: the shared row states (ui/row.css, #7905). */
 
-/* The row menu's "…" (#7967): revealed while the row is hovered or has focus,
-   or while its menu is open, like every sidebar row's. It overlays the row's
-   end, painted with the row's surface, so it takes no room at rest; while it
-   shows, the row's text gives way to it, so it never lies over a word. */
+/* The row menu's "…" (#7967) is revealed by the one row reveal (ui/row.css,
+   #7915). It overlays the row's end on the row's own surface, so it takes no
+   room at rest and the second line never wraps for it; while the row shows
+   it, the row's text gives way, so it never lies over a word. */
 .automation-history__more {
   position: absolute;
   top: 50%;
   right: var(--spacing-xs);
   transform: translateY(-50%);
   display: inline-flex;
-  background: var(--sidebar-bg);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.automation-history__row:hover > .automation-history__more {
-  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--sidebar-bg);
-}
-
-.automation-history__row:is(:hover, :focus-within) > .automation-history__more,
-.automation-history__more:has([data-state="open"]) {
-  opacity: 1;
-  pointer-events: auto;
+  background: var(--ui-row-surface);
 }
 
 .automation-history__row:is(:hover, :focus-within) > .automation-history__main {
