@@ -4,7 +4,7 @@
  * path bar (#5541): the sidebar's folding breadcrumbs with an edit mode.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { DndContext } from "@dnd-kit/core";
 import type { FileEntry } from "@/types/connection";
@@ -129,6 +129,33 @@ describe("TransferPane reset effect (#4370)", () => {
     render(listing("/home"), onSelectionChange);
 
     expect(lastReported(onSelectionChange)).toEqual(["/home/a", "/home/b"]);
+  });
+
+  it("keeps a seeded selection under StrictMode's double effect run (#8011)", () => {
+    const onSelectionChange = vi.fn();
+    act(() => {
+      root.render(
+        <StrictMode>
+          <TooltipProvider>
+            <DndContext>
+              <TransferPane
+                side="local"
+                title="Local"
+                listing={listing("/home")}
+                initialSelected={["/home/b"]}
+                onSelectionChange={onSelectionChange}
+                onCopy={vi.fn()}
+                canCopy
+                bookmarkScope={null}
+              />
+            </DndContext>
+          </TooltipProvider>
+        </StrictMode>
+      );
+    });
+
+    expect(lastReported(onSelectionChange)).toEqual(["/home/b"]);
+    expect(q("transfer-pane-local-row-b")?.getAttribute("aria-selected")).toBe("true");
   });
 
   it("syncs the path bar to the new directory", () => {
