@@ -61,8 +61,7 @@ let root: Root;
 
 function render(
   paneListing: PaneListing,
-  onSelectedChange: (next: Set<string>) => void,
-  selected: ReadonlySet<string> = new Set(),
+  onSelectionChange: (next: ReadonlySet<string>) => void,
   placeholder?: string
 ) {
   act(() => {
@@ -73,8 +72,7 @@ function render(
             side="local"
             title="Local"
             listing={paneListing}
-            selected={selected}
-            onSelectedChange={onSelectedChange}
+            onSelectionChange={onSelectionChange}
             onCopy={vi.fn()}
             canCopy
             bookmarkScope={null}
@@ -98,30 +96,39 @@ describe("TransferPane reset effect (#4370)", () => {
     container.remove();
   });
 
+  /** The selection the pane last reported. */
+  const lastReported = (spy: ReturnType<typeof vi.fn>) =>
+    [...(spy.mock.calls[spy.mock.calls.length - 1]?.[0] as ReadonlySet<string>)].sort();
+
+  function clickRow(name: string, init: MouseEventInit = {}) {
+    act(() => {
+      q(`transfer-pane-local-row-${name}`)!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, ...init })
+      );
+    });
+  }
+
   it("clears the selection when the directory changes", () => {
-    const onSelectedChange = vi.fn();
-    render(listing("/home"), onSelectedChange);
-    onSelectedChange.mockClear();
+    const onSelectionChange = vi.fn();
+    render(listing("/home"), onSelectionChange);
+    clickRow("a");
+    expect(lastReported(onSelectionChange)).toEqual(["/home/a"]);
 
-    render(listing("/home/sub"), onSelectedChange, new Set(["/home/a"]));
+    render(listing("/home/sub"), onSelectionChange);
 
-    expect(onSelectedChange).toHaveBeenCalledTimes(1);
-    expect(onSelectedChange).toHaveBeenCalledWith(new Set());
+    expect(lastReported(onSelectionChange)).toEqual([]);
   });
 
   it("keeps the selection across a re-render in the same directory", () => {
-    const onSelectedChange = vi.fn();
-    render(listing("/home"), onSelectedChange);
-    onSelectedChange.mockClear();
+    const onSelectionChange = vi.fn();
+    render(listing("/home"), onSelectionChange);
+    clickRow("a");
+    clickRow("b", { shiftKey: true });
 
-    render(
-      listing("/home", [entry("a"), entry("b"), entry("c")]),
-      onSelectedChange,
-      new Set(["/home/a"])
-    );
-    render(listing("/home"), onSelectedChange, new Set(["/home/a", "/home/b"]));
+    render(listing("/home", [entry("a"), entry("b"), entry("c")]), onSelectionChange);
+    render(listing("/home"), onSelectionChange);
 
-    expect(onSelectedChange).not.toHaveBeenCalled();
+    expect(lastReported(onSelectionChange)).toEqual(["/home/a", "/home/b"]);
   });
 
   it("syncs the path bar to the new directory", () => {
@@ -213,7 +220,7 @@ describe("TransferPane path bar (#5541)", () => {
   });
 
   it("offers no editor while the pane has nothing to list", () => {
-    render(listing(""), vi.fn(), new Set(), "Pick a remote session");
+    render(listing(""), vi.fn(), "Pick a remote session");
     expect(q("transfer-pane-local-path-edit")).toBeNull();
     keyDown(q("transfer-pane-local")!, { key: "l", code: "KeyL", ctrlKey: true });
     expect(q("transfer-pane-local-path-input")).toBeNull();
@@ -304,8 +311,7 @@ describe("TransferPane header (#6662)", () => {
               side="remote"
               title="build.example.com"
               listing={listing("/srv")}
-              selected={new Set()}
-              onSelectedChange={vi.fn()}
+              onSelectionChange={vi.fn()}
               onCopy={vi.fn()}
               canCopy
               bookmarkScope={null}

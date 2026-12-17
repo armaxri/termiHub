@@ -83,7 +83,7 @@ for (const theme of THEMES) {
     await firstFile.click();
     const third = page.locator('[data-testid="transfer-pane-local-row-capture-0002.pcap"]');
     await third.click({ modifiers: ["Shift"] });
-    await expect(page.locator(".transfer-pane__row--selected")).toHaveCount(3);
+    await expect(page.locator(".transfer-pane__row.ui-row--selected")).toHaveCount(3);
 
     const target = page.locator("[data-testid=transfer-pane-remote-row-logs]");
     const from = (await third.boundingBox())!;
@@ -92,8 +92,8 @@ for (const theme of THEMES) {
     await page.mouse.down();
     await page.mouse.move(from.x + 60, from.y + from.height / 2, { steps: 3 });
     await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
-    await expect(target).toHaveClass(/transfer-pane__row--drop-target/);
-    await expect(page.locator(".transfer-pane__row--drop-target")).toHaveCount(1);
+    await expect(target).toHaveAttribute("data-drop-highlight", "valid");
+    await expect(page.locator(".file-list__row--drop-valid")).toHaveCount(1);
     // The folder row takes the drop, not the pane around it.
     await expect(page.locator(".transfer-pane--drop-target")).toHaveCount(0);
 
@@ -106,7 +106,7 @@ for (const theme of THEMES) {
 
     await page.mouse.up();
     await expect(page.locator("body")).toHaveAttribute("data-last-drop", "/srv/app/logs");
-    await expect(page.locator(".transfer-pane__row--drop-target")).toHaveCount(0);
+    await expect(page.locator(".file-list__row--drop-valid")).toHaveCount(0);
 
     // dnd-kit's pointer sensor keeps a capture-phase click swallower on the
     // document for ~50 ms after a drag ends (so the drop does not also click

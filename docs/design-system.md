@@ -342,9 +342,12 @@ confirmation of its own.
 - Workspaces, schedules and monitors have no folders.
 - **Services is sorted by state**, not by the user, and its header says so. It has no drag reorder
   and no folders.
-- **File lists** (the File browser and the Transfer panes) are one implementation (#7911): the same
-  roving navigation, selection, drag and drop, inline rename, row states and empty and no-results
-  strings. Each surface's own features (bookmarks, two panes) are configuration.
+- **File lists** (the File browser and the Transfer panes) are one implementation (#7911),
+  `app/src/components/FileList/`: `useFileList` (roving keys, selection, type-ahead, F2 inline
+  rename), `FileListRow` (the 28px row with the shared row look, the "…" actions menu and drag
+  and drop), `FileRenameSlot`, `FileListEmpty` and `SelectionCountLine`. A surface supplies its
+  row cells, its menu items, its drop rule (`FileDragSourceProvider`'s judge) and its own keys
+  (`onKey`); bookmarks and the two panes are configuration.
 
 ### Empty and no results
 

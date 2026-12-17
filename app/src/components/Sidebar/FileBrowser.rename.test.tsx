@@ -149,10 +149,10 @@ describe("FileBrowser — inline rename (#1348)", () => {
       '[data-testid="file-row-rename-input"]'
     ) as HTMLInputElement;
     expect(input).toBeTruthy();
-    // Composed from the shared Input primitive (compact variant), not the
-    // retired bespoke `.file-browser__new-dir-input` skin.
+    // The one inline rename field (#7908, #7911), composed from the shared
+    // Input primitive, not the retired bespoke `.file-browser__new-dir-input` skin.
     expect(input.classList.contains("ui-input")).toBe(true);
-    expect(input.classList.contains("ui-input--sm")).toBe(true);
+    expect(input.classList.contains("ui-inline-rename__input")).toBe(true);
     expect(input.classList.contains("file-browser__new-dir-input")).toBe(false);
   });
 

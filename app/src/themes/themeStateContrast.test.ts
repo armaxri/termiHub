@@ -213,8 +213,6 @@ describe("every selected row has a 3:1 cue (#5853 #5888)", () => {
     const rules: [string, string][] = [
       // Every sidebar and list row (#7905).
       ["components/ui/row.css", ".ui-row.ui-row--selected"],
-      ["components/Sidebar/FileBrowser.css", ".file-browser__row-wrapper--selected"],
-      ["components/TransferView/TransferView.css", ".transfer-pane__row--selected"],
     ];
     for (const [file, selector] of rules) {
       expect(ruleBody(css(file), selector), `${file} ${selector}`).toMatch(

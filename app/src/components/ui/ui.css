@@ -3233,3 +3233,11 @@
   color: var(--color-error);
   font-size: var(--font-size-xs);
 }
+
+/* Why a file's rename starts on a suggested name (#7868); a rejected name's
+   message takes its place. */
+.ui-inline-rename__hint {
+  padding-top: var(--spacing-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}

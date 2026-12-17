@@ -339,7 +339,7 @@ describe("TransferView", () => {
     key(list, "ArrowDown");
     const option = q("transfer-pane-local-row-b.txt") as HTMLElement;
     expect(option.getAttribute("aria-selected")).toBe("true");
-    expect(list.getAttribute("aria-activedescendant")).toBe(option.id);
+    expect(option.getAttribute("tabindex")).toBe("0");
     key(list, "F5");
     await flush();
     expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
@@ -372,8 +372,8 @@ describe("TransferView", () => {
     const dragged = [REMOTE["/srv/app"][1]];
     await act(async () => {
       dndProps?.onDragEnd?.({
-        active: { data: { current: { side: "remote", entries: dragged } } },
-        over: { data: { current: { side: "local" } } },
+        active: { data: { current: { type: "file-entries", origin: "remote", entries: dragged } } },
+        over: { data: { current: { type: "file-dest", origin: "local", destDir: "/home/me" } } },
       } as unknown as DndCore.DragEndEvent);
     });
     await flush();
@@ -387,8 +387,10 @@ describe("TransferView", () => {
     const dragged = [REMOTE["/srv/app"][0]]; // a.txt — clashes in /home/me, not in docs
     await act(async () => {
       dndProps?.onDragEnd?.({
-        active: { data: { current: { side: "remote", entries: dragged } } },
-        over: { data: { current: { side: "local", destDir: "/home/me/docs" } } },
+        active: { data: { current: { type: "file-entries", origin: "remote", entries: dragged } } },
+        over: {
+          data: { current: { type: "file-dest", origin: "local", destDir: "/home/me/docs" } },
+        },
       } as unknown as DndCore.DragEndEvent);
     });
     await flush();
@@ -403,8 +405,10 @@ describe("TransferView", () => {
     const dragged = [entry("/srv/app/inner.md")];
     await act(async () => {
       dndProps?.onDragEnd?.({
-        active: { data: { current: { side: "remote", entries: dragged } } },
-        over: { data: { current: { side: "local", destDir: "/home/me/docs" } } },
+        active: { data: { current: { type: "file-entries", origin: "remote", entries: dragged } } },
+        over: {
+          data: { current: { type: "file-dest", origin: "local", destDir: "/home/me/docs" } },
+        },
       } as unknown as DndCore.DragEndEvent);
     });
     await flush();
@@ -416,8 +420,12 @@ describe("TransferView", () => {
     await render({ remoteTabId: "tab-ssh" });
     await act(async () => {
       dndProps?.onDragEnd?.({
-        active: { data: { current: { side: "local", entries: [LOCAL["/home/me"][1]] } } },
-        over: { data: { current: { side: "local" } } },
+        active: {
+          data: {
+            current: { type: "file-entries", origin: "local", entries: [LOCAL["/home/me"][1]] },
+          },
+        },
+        over: { data: { current: { type: "file-dest", origin: "local", destDir: "/home/me" } } },
       } as unknown as DndCore.DragEndEvent);
     });
     expect(engine.copyBetweenPanes).not.toHaveBeenCalled();

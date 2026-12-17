@@ -222,7 +222,7 @@ for (const win of CAPTURE_WINDOWS) {
 
         await page.locator(row(LISTING_NAMES.setuid)).click();
         await page.locator(row(LISTING_NAMES.report)).click({ modifiers: ["Shift"] });
-        await expect(page.locator(id("file-browser-selected-count"))).toHaveText("3 selected");
+        await expect(page.locator(id("file-browser-selected-count"))).toContainText("3 selected");
         await restPointer(page);
         await CAPTURES.shoot(page, "multi-select", win, theme, SIDEBAR, [
           SELECTED_ROW_META,

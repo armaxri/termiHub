@@ -8,7 +8,7 @@
  * screenshotted by tests/visual/transferPaneList.spec.ts.
  */
 
-import React, { useState } from "react";
+import React from "react";
 import ReactDOM from "react-dom/client";
 import { DndContext, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 
@@ -17,7 +17,12 @@ import "../../../app/src/components/TransferView/TransferView.css";
 import { applyTheme } from "../../../app/src/themes/engine";
 import { Select, TooltipProvider } from "../../../app/src/components/ui";
 import { TransferPane } from "../../../app/src/components/TransferView/TransferPane";
-import { paneCollisionDetection } from "../../../app/src/components/TransferView/paneDnd";
+import {
+  FileDragSourceProvider,
+  asFileDropData,
+  fileListCollisionDetection,
+} from "../../../app/src/components/FileList";
+import { otherPaneOnly } from "../../../app/src/components/TransferView/paneDrop";
 import type { PaneListing } from "../../../app/src/components/TransferView/usePaneListing";
 import type { FileEntry } from "../../../app/src/types/connection";
 
@@ -71,6 +76,7 @@ const REMOTE: FileEntry[] = [
 ];
 
 const noopAsync = () => Promise.resolve();
+const noop = () => {};
 
 function listing(path: string, entries: FileEntry[]): PaneListing {
   return {
@@ -101,49 +107,47 @@ const LOCAL_LISTING = listing(LOCAL_DIR, LOCAL);
 const REMOTE_LISTING = listing(REMOTE_DIR, REMOTE);
 
 function Gallery() {
-  const [localSelected, setLocalSelected] = useState<Set<string>>(new Set());
-  const [remoteSelected, setRemoteSelected] = useState<Set<string>>(new Set());
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={paneCollisionDetection}
+      collisionDetection={fileListCollisionDetection}
       onDragEnd={(e) => {
-        const over = e.over?.data.current as { destDir?: string } | undefined;
-        document.body.dataset.lastDrop = over?.destDir ?? "pane";
+        const over = asFileDropData(e.over?.data.current);
+        document.body.dataset.lastDrop = over?.destEntry ? over.destDir : "pane";
       }}
     >
-      <div className="tpl" data-testid="transfer-pane-list-gallery" data-theme={theme}>
-        <TransferPane
-          side="local"
-          title="Local"
-          listing={LOCAL_LISTING}
-          selected={localSelected}
-          onSelectedChange={setLocalSelected}
-          onCopy={() => {}}
-          canCopy
-          bookmarkScope={null}
-        />
-        <TransferPane
-          side="remote"
-          title={REMOTE_TITLE}
-          listing={REMOTE_LISTING}
-          selected={remoteSelected}
-          onSelectedChange={setRemoteSelected}
-          onCopy={() => {}}
-          canCopy
-          bookmarkScope={null}
-          headerControls={
-            <Select
-              value="build"
-              onChange={() => {}}
-              options={[{ value: "build", label: REMOTE_TITLE }]}
-              aria-label="Remote connection"
-              data-testid="transfer-view-remote-picker"
-            />
-          }
-        />
-      </div>
+      <FileDragSourceProvider judge={otherPaneOnly}>
+        <div className="tpl" data-testid="transfer-pane-list-gallery" data-theme={theme}>
+          <TransferPane
+            side="local"
+            title="Local"
+            listing={LOCAL_LISTING}
+            onSelectionChange={noop}
+            onCopy={() => {}}
+            canCopy
+            bookmarkScope={null}
+          />
+          <TransferPane
+            side="remote"
+            title={REMOTE_TITLE}
+            listing={REMOTE_LISTING}
+            onSelectionChange={noop}
+            onCopy={() => {}}
+            canCopy
+            bookmarkScope={null}
+            headerControls={
+              <Select
+                value="build"
+                onChange={() => {}}
+                options={[{ value: "build", label: REMOTE_TITLE }]}
+                aria-label="Remote connection"
+                data-testid="transfer-view-remote-picker"
+              />
+            }
+          />
+        </div>
+      </FileDragSourceProvider>
     </DndContext>
   );
 }

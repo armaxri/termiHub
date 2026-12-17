@@ -1,5 +1,6 @@
 import { FolderOpen, FolderPlus, Pencil, Trash2 } from "lucide-react";
 import { MenuItem, MenuSeparator } from "@/components/ui";
+import { useRunAfterMenuClose } from "@/components/ui/RowMenu";
 import { fileListShortcut } from "@/components/Sidebar/fileListShortcut";
 import { localKeyShortcut } from "@/services/localKeys";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -20,7 +21,7 @@ export interface PaneRowMenuItemsProps {
 }
 
 /**
- * A transfer-view row's context menu (#6643): the sidebar file menu's tidy-up
+ * A transfer-view row's menu (#6643): its right-click menu and "…" button: the sidebar file menu's tidy-up
  * actions that make sense beside a transfer — open a folder, rename, delete,
  * new folder — with the same labels, icons and keys.
  */
@@ -34,6 +35,9 @@ export function PaneRowMenuItems({
   onNewFolder,
 }: PaneRowMenuItemsProps) {
   const prefix = `transfer-pane-${side}-menu`;
+  // The rename field opens once the menu has closed, so the menu's focus
+  // return never ends it (#7908).
+  const afterClose = useRunAfterMenuClose();
   const many = targets.length > 1;
   return (
     <>
@@ -44,7 +48,7 @@ export function PaneRowMenuItems({
       )}
       <MenuItem
         disabled={many}
-        onSelect={() => onRename(entry)}
+        onSelect={() => afterClose(() => onRename(entry))}
         shortcut={localKeyShortcut("transferList", "rename")}
         data-testid={`${prefix}-rename`}
       >

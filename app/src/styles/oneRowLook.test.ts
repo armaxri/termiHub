@@ -41,16 +41,13 @@ function componentSheets(): string[] {
  * moves them. Only these may paint `--selected-row-shadow` themselves.
  */
 const OWN_SELECTION_PENDING: Record<string, string> = {
-  // The file lists get one implementation, row states included (#7911).
-  "components/Sidebar/FileBrowser.css": "#7911",
-  "components/TransferView/TransferView.css": "#7911",
   // The Settings page keeps its own look (out of scope for #7905).
   "components/Settings/SettingsPanel.css": "Settings page",
 };
 
 /** A list's own row classes: a selector whose subject is one of these is a row. */
 const ROW_SUBJECT =
-  /\.(connection-tree__(item|folder)|sidebar-list-item|plugin-row|services-sidebar__(group|agent)|automation-item|automation-history__row|workspace-list-item|file-browser__row|transfer-pane__row|diagnostics__row)(--[\w-]+)?(\[[^\]]*\])?(:[\w-]+)*$/;
+  /\.(connection-tree__(item|folder)|sidebar-list-item|plugin-row|services-sidebar__(group|agent)|file-list__(row|option)|automation-item|automation-history__row|workspace-list-item|file-browser__row|transfer-pane__row|diagnostics__row)(--[\w-]+)?(\[[^\]]*\])?(:[\w-]+)*$/;
 
 describe("one row look (#7905)", () => {
   const row = rules(read(ROW_CSS));

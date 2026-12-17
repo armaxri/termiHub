@@ -26,9 +26,10 @@ for (const theme of THEMES) {
     await gallery.waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
-    const localList = page.locator("[data-testid=transfer-pane-local-list]");
-    const remoteList = page.locator("[data-testid=transfer-pane-remote-list]");
-    await localList.focus();
+    // Each list's cursor row holds its roving focus (#7911).
+    const cursorOf = (side: string) =>
+      page.locator(`[data-testid=transfer-pane-${side}-list] [role=option][tabindex="0"]`);
+    await cursorOf("local").focus();
 
     // Type-ahead jumps far down the virtualized list and mounts the row.
     await page.keyboard.type("capture-2042", { delay: 20 });
@@ -38,8 +39,10 @@ for (const theme of THEMES) {
 
     // → moves to the remote list; its label names the pane and folder.
     await page.keyboard.press("ArrowRight");
-    await expect(remoteList).toBeFocused();
-    await expect(remoteList).toHaveAttribute("aria-label", "build.example.com: /srv/app");
+    await expect(cursorOf("remote")).toBeFocused();
+    await expect(
+      page.locator("[data-testid=transfer-pane-remote-list] [role=listbox]")
+    ).toHaveAttribute("aria-label", "build.example.com: /srv/app");
     await page.waitForTimeout(800); // let the type-ahead buffer go cold
     await page.keyboard.type("dep", { delay: 20 });
     const deploy = page.locator('[data-testid="transfer-pane-remote-row-deploy.sh"]');
@@ -54,11 +57,7 @@ for (const theme of THEMES) {
 
     // ← returns to the local list, whose cursor stayed on its row.
     await page.keyboard.press("ArrowLeft");
-    await expect(localList).toBeFocused();
+    await expect(target).toBeFocused();
     await expect(target).toHaveAttribute("aria-selected", "true");
-    await expect(localList).toHaveAttribute(
-      "aria-activedescendant",
-      (await target.getAttribute("id"))!
-    );
   });
 }
