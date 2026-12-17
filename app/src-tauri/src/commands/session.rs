@@ -12,6 +12,7 @@ use tracing::{debug, info};
 use termihub_core::connection::ConnectionTypeInfo;
 use termihub_core::files::FileEntry;
 use termihub_core::monitoring::{KillSignal, ProcessError, ProcessInfo};
+use termihub_core::session::shell_start::ShellProgramProblem;
 
 use crate::connection::manager::ConnectionManager;
 use crate::files::sftp::{ElevatedWriteResult, Writability};
@@ -707,6 +708,31 @@ pub fn list_available_shells() -> Vec<String> {
 #[tauri::command]
 pub fn get_default_shell() -> Option<String> {
     shell_detect::detect_default_shell()
+}
+
+/// The wire name of a [`ShellProgramProblem`], as the frontend's
+/// `ShellPathProblem` names it.
+fn shell_path_problem_name(problem: ShellProgramProblem) -> &'static str {
+    match problem {
+        ShellProgramProblem::NotFound => "notFound",
+        ShellProgramProblem::IsDirectory => "isDirectory",
+        ShellProgramProblem::NotExecutable => "notExecutable",
+    }
+}
+
+/// Why a custom shell path cannot be started, or `None` when it can (#7896).
+///
+/// Settings ▸ Default shell ▸ Other shell… checks its path with this, the same
+/// check a local-shell connection's `customShellPath` gets when it connects.
+#[tauri::command]
+pub async fn check_custom_shell_path(path: String) -> Option<&'static str> {
+    tauri::async_runtime::spawn_blocking(move || {
+        termihub_core::backends::local_shell::check_custom_shell_path(&path)
+            .err()
+            .map(shell_path_problem_name)
+    })
+    .await
+    .unwrap_or(None)
 }
 
 /// The Linux `/dev` prefixes the user enabled, or `None` when none were saved
@@ -2302,10 +2328,28 @@ mod tests {
     use super::{
         container_list_error, decode_file_bytes, encode_file_bytes, initial_connect_tab_id,
         killed_disconnect_tab_id, late_session_reason, parse_container_runtime,
-        prepare_persistent_settings,
+        prepare_persistent_settings, shell_path_problem_name,
     };
     use termihub_core::config::ContainerRuntime;
     use termihub_core::errors::SessionError;
+    use termihub_core::session::shell_start::ShellProgramProblem;
+
+    /// The names the frontend's `ShellPathProblem` union expects (#7896).
+    #[test]
+    fn shell_path_problems_have_their_wire_names() {
+        assert_eq!(
+            shell_path_problem_name(ShellProgramProblem::NotFound),
+            "notFound"
+        );
+        assert_eq!(
+            shell_path_problem_name(ShellProgramProblem::IsDirectory),
+            "isDirectory"
+        );
+        assert_eq!(
+            shell_path_problem_name(ShellProgramProblem::NotExecutable),
+            "notExecutable"
+        );
+    }
 
     #[test]
     fn container_runtime_parses_like_the_backend() {

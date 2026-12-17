@@ -33,7 +33,13 @@ import type { UpdateSettings } from "./UpdateSettings";
  *   or whose TS type is owned elsewhere (`theme`) are
  *   typed via `ts(type = …)`, pointing at the frontend-owned type.
  */
-export type AppSettings = { version: string, externalConnectionFiles: Array<ExternalFileConfig>, defaultUser?: string, defaultSshKeyPath?: string, defaultShell?: string, theme?: "dark" | "light" | "solarized-dark" | "solarized-light" | "high-contrast-dark" | "high-contrast-light" | "system" | `custom:${string}`, 
+export type AppSettings = { version: string, externalConnectionFiles: Array<ExternalFileConfig>, defaultUser?: string, defaultSshKeyPath?: string, defaultShell?: string, 
+/**
+ * The program Settings ▸ Default shell ▸ Other shell… runs (#7896), read
+ * only while `default_shell` is `"custom"`. New terminal opens it the way
+ * a saved local-shell connection opens its `customShellPath`.
+ */
+defaultCustomShellPath?: string, theme?: "dark" | "light" | "solarized-dark" | "solarized-light" | "high-contrast-dark" | "high-contrast-light" | "system" | `custom:${string}`, 
 /**
  * User-defined custom color themes (#1879). The full shape is owned by the
  * frontend (`app/src/themes/types.ts` / `ThemeDefinition[]`); the backend only
