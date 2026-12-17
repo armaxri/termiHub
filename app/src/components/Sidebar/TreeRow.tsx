@@ -32,6 +32,15 @@ import type { MatchRange } from "@/utils/textHighlight";
  * handlers reach the button, composed with the roving-nav / drag wiring.
  */
 
+/**
+ * Class list of the wrapper around a tree item row and the inline actions
+ * beside its button (#7270, #7915): the row that reveals the actions and draws
+ * the row's hover and selected states under the button and the actions alike.
+ */
+export function treeItemRowClassName({ selected = false }: { selected?: boolean } = {}): string {
+  return `connection-tree__item-row ${rowClassName({ selected, reveal: true })}`;
+}
+
 /** Left padding (px) for a tree row at `depth`, matching the shared indent. */
 export function treeRowPaddingLeft(depth: number): number {
   return depth * 16 + 8;

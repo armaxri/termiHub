@@ -70,8 +70,8 @@ describe("SidebarListItem — names get the full row width (#4709)", () => {
   it("lays hidden actions over the row instead of beside the name", () => {
     const actions = rule(".sidebar-list-item__actions");
     expect(actions).toMatch(/position:\s*absolute/);
-    expect(actions).toMatch(/opacity:\s*0/);
-    expect(actions).toMatch(/pointer-events:\s*none/);
+    // Hidden by the shared reveal (ui/row.css, #7915), not by its own rule.
+    expect(actions).not.toMatch(/opacity|pointer-events/);
     // A long action set wraps inside the row instead of clipping off its edge.
     expect(actions).toMatch(/max-width:\s*100%/);
     expect(actions).toMatch(/flex-wrap:\s*wrap/);
@@ -87,22 +87,33 @@ describe("SidebarListItem — names get the full row width (#4709)", () => {
     expect(name).toMatch(/text-overflow:\s*ellipsis/);
   });
 
-  it("reveals the actions on hover and keyboard focus", () => {
-    expect(CSS).toMatch(
-      /\.sidebar-list-item:hover \.sidebar-list-item__actions,\s*\.sidebar-list-item:focus-within \.sidebar-list-item__actions\s*\{[^}]*opacity:\s*1/
-    );
+  it("reveals the actions through the shared row reveal (#7915)", () => {
+    renderRow(<button aria-label="Launch">L</button>);
+    const row = container.querySelector('[data-testid="row"]') as HTMLElement;
+    const actions = row.querySelector(".sidebar-list-item__actions") as HTMLElement;
+    expect(row.classList.contains("ui-row-reveal")).toBe(true);
+    expect(actions.classList.contains("ui-row-actions")).toBe(true);
+    expect(actions.classList.contains("ui-row-actions--pinned")).toBe(false);
   });
 
   it("keeps an errored row's recovery actions in the flow and visible", () => {
     const err = rule(".sidebar-list-item--error .sidebar-list-item__actions");
     expect(err).toMatch(/position:\s*static/);
-    expect(err).toMatch(/opacity:\s*1/);
+    renderRow(<button aria-label="Retry">R</button>, true);
+    const actions = container.querySelector(".sidebar-list-item__actions") as HTMLElement;
+    expect(actions.classList.contains("ui-row-actions--pinned")).toBe(true);
   });
 
   it("keeps an actionsVisible row's actions in the flow and visible (#5612)", () => {
     const visible = rule(".sidebar-list-item--actions-visible .sidebar-list-item__actions");
     expect(visible).toMatch(/position:\s*static/);
-    expect(visible).toMatch(/opacity:\s*1/);
+    act(() =>
+      root.render(
+        <SidebarListItem testId="row" name="Nightly" actionsVisible actions={<button>On</button>} />
+      )
+    );
+    const actions = container.querySelector(".sidebar-list-item__actions") as HTMLElement;
+    expect(actions.classList.contains("ui-row-actions--pinned")).toBe(true);
   });
 
   it("renders the name as the only flex child besides the overlay", () => {
@@ -227,17 +238,20 @@ describe("SidebarListItem — actions move to a second line on narrow rows (#497
   });
 
   it("reveals the stacked actions on a second line on hover and on keyboard focus", () => {
+    // Revealed on hover, keyboard focus and selection, as the shared reveal (#7915).
     const sel = (part: string) =>
-      `.sidebar-list-item--stacked-actions:hover .sidebar-list-item__${part},\n` +
-      `.sidebar-list-item--stacked-actions:focus-within .sidebar-list-item__${part}`;
+      `.sidebar-list-item--stacked-actions:is(:hover, :focus-within, .ui-row--selected)\n` +
+      `  .sidebar-list-item__${part}`;
     const header = rule(sel("header"));
     expect(header).toMatch(/flex-wrap:\s*wrap/);
     // A run-control row keeps its name's own line height (#6853): its first
     // line is as tall as the run control anyway.
     const name = rule(
-      ".sidebar-list-item--stacked-actions:not(.sidebar-list-item--primary-action):hover\n" +
-        "  .sidebar-list-item__name,\n" +
-        ".sidebar-list-item--stacked-actions:not(.sidebar-list-item--primary-action):focus-within\n" +
+      ".sidebar-list-item--stacked-actions:not(.sidebar-list-item--primary-action):is(\n" +
+        "    :hover,\n" +
+        "    :focus-within,\n" +
+        "    .ui-row--selected\n" +
+        "  )\n" +
         "  .sidebar-list-item__name"
     );
     // The name stays on the first line at its resting height.
@@ -274,7 +288,10 @@ describe("SidebarListItem — the name ends before revealed actions and their fo
   }
 
   it("keeps the overlay's width clear at the header's end on hover/focus", () => {
-    const body = ruleWith(":is(:hover, :focus-within)", "> .sidebar-list-item__header");
+    const body = ruleWith(
+      ":is(:hover, :focus-within, .ui-row--selected)",
+      "> .sidebar-list-item__header"
+    );
     expect(body).toMatch(/padding-right:\s*var\(--sidebar-list-item-overlay-width, 0px\)/);
   });
 
@@ -285,7 +302,7 @@ describe("SidebarListItem — the name ends before revealed actions and their fo
 
   it("reveals a run control's group in the flow before it", () => {
     const body = ruleWith(
-      ".sidebar-list-item--primary-action:is(:hover, :focus-within)",
+      ".sidebar-list-item--primary-action:is(:hover, :focus-within, .ui-row--selected)",
       ".sidebar-list-item__more"
     );
     expect(body).toMatch(/position:\s*static/);

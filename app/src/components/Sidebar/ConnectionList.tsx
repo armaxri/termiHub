@@ -155,6 +155,7 @@ import {
   TreeItemRow,
   TreeLabel,
   treeItemPaddingLeft,
+  treeItemRowClassName,
   treeRowPaddingLeft,
 } from "./TreeRow";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
@@ -187,6 +188,7 @@ import {
 } from "@/utils/connectionKeyboardMove";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { rowActionsClassName } from "@/components/ui/rowState";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { useWindowEmpty } from "@/store/layoutSelectors";
 /**
@@ -807,7 +809,7 @@ const ConnectionItem = memo(function ConnectionItem({
       )}
       <ContextMenuRoot>
         <ContextMenuTrigger asChild>
-          <div className="connection-tree__item-row" role="none">
+          <div className={treeItemRowClassName({ selected: isSelected })} role="none">
             <TreeItemRow
               buttonRef={setRowNode}
               indentPx={atRoot ? treeRowPaddingLeft(depth) : treeItemPaddingLeft(depth)}
@@ -919,7 +921,7 @@ const ConnectionItem = memo(function ConnectionItem({
             {/* Beside the row button, not in it (#7270): a button holds no other.
                 Left of the star, in the row's flow; Tab reaches each one. */}
             {persistentCapable && !isPersistentTransitioning && (
-              <span className="connection-tree__persistent-actions">
+              <span className={`connection-tree__persistent-actions ${rowActionsClassName()}`}>
                 {isPersistentStopped ? (
                   <Tooltip content="Start session" side="top">
                     <Button
@@ -928,6 +930,8 @@ const ConnectionItem = memo(function ConnectionItem({
                       iconOnly
                       icon={<Play size={ICON_SIZE.xs} />}
                       aria-label="Start session"
+                      // Tab reaches only the current row's actions (#7915).
+                      tabIndex={tabStop ? undefined : -1}
                       data-testid={`persistent-start-${connection.id}`}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -944,6 +948,8 @@ const ConnectionItem = memo(function ConnectionItem({
                         iconOnly
                         icon={<Link size={ICON_SIZE.xs} />}
                         aria-label="Attach new tab"
+                        // Tab reaches only the current row's actions (#7915).
+                        tabIndex={tabStop ? undefined : -1}
                         data-testid={`persistent-attach-${connection.id}`}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -958,6 +964,8 @@ const ConnectionItem = memo(function ConnectionItem({
                         iconOnly
                         icon={<Square size={ICON_SIZE.xs} />}
                         aria-label="Stop session"
+                        // Tab reaches only the current row's actions (#7915).
+                        tabIndex={tabStop ? undefined : -1}
                         data-testid={`persistent-stop-${connection.id}`}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -972,6 +980,7 @@ const ConnectionItem = memo(function ConnectionItem({
             {/* Beside the row button, not in it: a button holds no other. */}
             <FavoriteToggleButton
               starred={connection.favorite === true}
+              pinned={connection.favorite === true}
               onToggle={() => void toggleConnectionFavorite(connection.id)}
               testId={`connection-favorite-${connection.id}`}
             />
@@ -981,7 +990,7 @@ const ConnectionItem = memo(function ConnectionItem({
                   variant="ghost"
                   size="xs"
                   iconOnly
-                  className="connection-tree__connect"
+                  className={`connection-tree__connect ${rowActionsClassName()}`}
                   icon={<Play size={ICON_SIZE.sm} />}
                   aria-label={`Connect to ${connection.name}`}
                   tabIndex={-1}
