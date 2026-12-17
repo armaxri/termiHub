@@ -13,6 +13,7 @@ import {
   ArrowUpCircle,
   ArrowUp,
   ArrowDown,
+  ShieldCheck,
 } from "lucide-react";
 import { moveShortcutHint } from "@/utils/connectionKeyboardMove";
 import { ContextMenuContent, MenuItem, MenuSeparator } from "@/components/ui";
@@ -45,6 +46,7 @@ export function AgentHeaderMenu({ agent, view, actions }: AgentHeaderMenuProps) 
     isReconnecting,
     setupPhase,
     canUpdateAgent,
+    canReplaceUnverified,
     canMoveUp,
     canMoveDown,
   } = view;
@@ -67,6 +69,16 @@ export function AgentHeaderMenu({ agent, view, actions }: AgentHeaderMenuProps) 
     openConnectionEditorTab,
     setConfirmingDelete,
   } = actions;
+  // An Unverified agent can be replaced, connected or not (#7880).
+  const replaceItem = (
+    <MenuItem
+      onSelect={() => openSetupDialog("replace", "github")}
+      data-testid="context-agent-replace-unverified"
+    >
+      <ShieldCheck size={ICON_SIZE.sm} />
+      {t("agent.replaceUnverified.label")}
+    </MenuItem>
+  );
   return (
     <ContextMenuContent onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}>
       {isConnecting ? (
@@ -105,6 +117,7 @@ export function AgentHeaderMenu({ agent, view, actions }: AgentHeaderMenuProps) 
             <Upload size={ICON_SIZE.sm} />
             Set up agent…
           </MenuItem>
+          {canReplaceUnverified && replaceItem}
         </>
       ) : (
         <>
@@ -140,6 +153,7 @@ export function AgentHeaderMenu({ agent, view, actions }: AgentHeaderMenuProps) 
               Update agent…
             </MenuItem>
           )}
+          {canReplaceUnverified && replaceItem}
           <MenuSeparator />
           <MenuItem onSelect={handleNewShellSession} data-testid="context-agent-new-shell">
             <Terminal size={ICON_SIZE.sm} />

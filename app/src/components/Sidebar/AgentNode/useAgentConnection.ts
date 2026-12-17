@@ -10,6 +10,7 @@ import { agentFailureReason } from "../agentFailureReason";
 import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { errorMessage } from "@/utils/errorMessage";
+import type { AgentSetupDialogMode, AgentSetupSource } from "../AgentSetupDialog";
 import {
   agentRowPresentation,
   nextAgentRowFailureState,
@@ -27,12 +28,18 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
   const requestPassword = useAppStore((s) => s.requestPassword);
   const [connecting, setConnecting] = useState(false);
   const [setupDialogOpen, setSetupDialogOpen] = useState(false);
-  // An agent too old to connect opens the same dialog as "Update agent" (#7127).
-  const [setupDialogMode, setSetupDialogMode] = useState<"setup" | "update">("setup");
-  const openSetupDialog = useCallback((mode: "setup" | "update" = "setup") => {
-    setSetupDialogMode(mode);
-    setSetupDialogOpen(true);
-  }, []);
+  // An agent too old to connect opens the same dialog as "Update agent" (#7127);
+  // an Unverified one opens it to be replaced, on the verified download (#7880).
+  const [setupDialogMode, setSetupDialogMode] = useState<AgentSetupDialogMode>("setup");
+  const [setupDialogPreset, setSetupDialogPreset] = useState<AgentSetupSource | undefined>();
+  const openSetupDialog = useCallback(
+    (mode: AgentSetupDialogMode = "setup", presetSource?: AgentSetupSource) => {
+      setSetupDialogMode(mode);
+      setSetupDialogPreset(presetSource);
+      setSetupDialogOpen(true);
+    },
+    []
+  );
   const [connectionError, setConnectionError] = useState<ClassifiedAgentError | null>(null);
   const [errorDialogOpen, setErrorDialogOpen] = useState(false);
   const isConnected = agent.connectionState === "connected";
@@ -207,6 +214,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
     setupDialogOpen,
     setSetupDialogOpen,
     setupDialogMode,
+    setupDialogPreset,
     openSetupDialog,
     connectionError,
     setConnectionError,

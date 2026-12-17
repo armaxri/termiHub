@@ -97,6 +97,8 @@ export interface VisualScenario {
   agentErrors?: Record<string, string>;
   /** Agents with `agentErrors` to show expanded (#7262: the expanded not-installed row). */
   agentErrorsExpanded?: string[];
+  /** The connected lab agent was installed unverified: it carries the badge (#7880). */
+  unverifiedAgent?: boolean;
   /** Agents whose link dropped and is being reconnected, expanded (#7125). */
   agentReconnecting?: string[];
   /** Live sessions on each agent, by agent id (#7039: the update strip's session list). */
@@ -1347,6 +1349,14 @@ function regionView(region: string, populated: boolean): unknown {
                 isExpanded: !!window.__VISUAL_SCENARIO__?.agentErrorsExpanded?.includes(a.id),
               }
             : a
+        ),
+      };
+    }
+    if (window.__VISUAL_SCENARIO__?.unverifiedAgent) {
+      return {
+        ...AGENTS_VIEW,
+        agents: AGENTS_VIEW.agents.map((a) =>
+          a.id === "agent-lab" ? { ...a, unverifiedInstall: true } : a
         ),
       };
     }

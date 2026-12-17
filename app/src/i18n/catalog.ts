@@ -1996,6 +1996,10 @@ const en = {
   // Disconnect and Shut down agent (#7123). Shutting the agent down ends its
   // tabs and stops its tunnels and services, but background sessions are
   // detached, not stopped: they keep running and reattach on the next connect.
+  // An Unverified agent (#7776) says how to fix it and offers the fix (#7880).
+  "agent.unverified.description":
+    "Unverified: installed from a file termiHub could not check. Replace it with a verified agent from the row menu.",
+  "agent.replaceUnverified.label": "Replace with verified agent…",
   "agent.disconnect.label": "Disconnect",
   "agent.disconnect.description": "Background sessions keep running.",
   "agent.shutdown.label": "Shut down agent…",

@@ -3,13 +3,14 @@
  * the GitHub download is signed and checked, a branch build is not signed and
  * installs an Unverified agent, and a local file is verified only with a
  * `.sig` file next to it. A dev build names its dev channel instead of calling
- * its download "the released agent".
+ * its download "the released agent". The dialog can also open preset to the
+ * verified download, to replace an unverified agent (#7880).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, type ComponentProps } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AgentSetupDialog } from "./AgentSetupDialog";
-import { forgetAgentSetupChoices } from "./agentSetupChoices";
+import { forgetAgentSetupChoices, rememberAgentSetupChoices } from "./agentSetupChoices";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { withTooltip } from "@/test/tooltip";
 import type { RemoteArchInfo } from "@/services/api";
@@ -89,6 +90,8 @@ async function flush(times = 5): Promise<void> {
 
 const byTestId = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.querySelector<T>(`[data-testid="${id}"]`);
+
+const submit = () => byTestId<HTMLButtonElement>("agent-setup-submit")!;
 
 async function renderDialog(
   info: RemoteArchInfo,
@@ -174,5 +177,62 @@ describe("AgentSetupDialog — each source says its trust before it is picked (#
       const trust = byTestId(`agent-setup-source-${value}-trust`)!;
       expect(radio.getAttribute("aria-describedby")!.split(" ")).toContain(trust.id);
     }
+  });
+});
+
+describe("AgentSetupDialog — preset to the verified download (#7880)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    forgetAgentSetupChoices();
+    useAgentSetupStatus.setState(useAgentSetupStatus.getInitialState());
+    detectAgentArch.mockReset();
+    setupRemoteAgent.mockReset();
+    setupRemoteAgent.mockResolvedValue({ sessionId: "setup-session" });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.clearAllMocks();
+  });
+
+  it("opens on GitHub even when the last setup used a local file", async () => {
+    rememberAgentSetupChoices(AGENT.id, {
+      binarySource: "local",
+      branchName: "",
+      localBinaryPath: "/home/me/termihub-agent",
+    });
+    await renderDialog(makeArchInfo(), { presetSource: "github" });
+
+    expect(checked("github")).toBe(true);
+    await act(async () => submit().click());
+    await flush();
+    expect(setupRemoteAgent.mock.calls[0][2]).toMatchObject({
+      binarySource: { type: "githubDownload" },
+    });
+  });
+
+  it("opens on GitHub in a dev build of a feature branch", async () => {
+    await renderDialog(makeArchInfo({ ...DEV, buildBranch: "feature/666-my-branch" }), {
+      presetSource: "github",
+    });
+    expect(checked("github")).toBe(true);
+  });
+
+  it("without a preset, a dev build of a feature branch still opens on the branch", async () => {
+    await renderDialog(makeArchInfo({ ...DEV, buildBranch: "feature/666-my-branch" }));
+    expect(checked("branch")).toBe(true);
+  });
+
+  it("replace mode says it replaces the unverified agent", async () => {
+    await renderDialog(makeArchInfo(), { presetSource: "github", mode: "replace" });
+
+    expect(document.body.textContent).toContain("Replace agent on Test Host");
+    expect(text("agent-setup-replace-description")).toContain(
+      "Replace the unverified agent on host.local with a verified one"
+    );
+    expect(submit().textContent).toBe("Replace");
   });
 });

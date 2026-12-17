@@ -72,14 +72,25 @@ interface AgentSetupDialogProps {
   /**
    * `update`: opened for an agent too old to connect (#7127). The same install
    * runs, but the dialog says "Update agent on …" with an Update button and
-   * the versions, so the step's words carry through. Default `setup`.
+   * the versions, so the step's words carry through. `replace`: opened to
+   * replace an Unverified agent with a verified one (#7880), again the same
+   * install, said as a replacement. Default `setup`.
    */
-  mode?: "setup" | "update";
+  mode?: AgentSetupDialogMode;
   /** The installed agent's version, when known (update mode). */
   installedVersion?: string | null;
   /** The version the update installs: this termiHub's (update mode). */
   availableVersion?: string | null;
+  /**
+   * The binary source the dialog opens on, over the remembered and defaulted
+   * one (#7880): `github`, the verified download, to replace an Unverified
+   * agent. A host no agent is built for still opens on the local file.
+   */
+  presetSource?: AgentSetupSource;
 }
+
+/** What the setup dialog is opened for: see {@link AgentSetupDialogProps.mode}. */
+export type AgentSetupDialogMode = "setup" | "update" | "replace";
 
 /** Where the setup dialog takes the agent binary from. */
 export type AgentSetupSource = "github" | "branch" | "local";
@@ -174,12 +185,20 @@ export function AgentSetupDialog({
   mode = "setup",
   installedVersion,
   availableVersion,
+  presetSource,
 }: AgentSetupDialogProps) {
   const updating = mode === "update";
+  const replacing = mode === "replace";
   const versions = updating ? agentUpdateVersions(installedVersion, availableVersion) : null;
   const [loading, setLoading] = useState(false);
-  const busyLabel = updating ? "Updating…" : "Setting up…";
-  const submitLabel = loading ? busyLabel : updating ? "Update" : "Start setup";
+  const busyLabel = updating ? "Updating…" : replacing ? "Replacing…" : "Setting up…";
+  const submitLabel = loading
+    ? busyLabel
+    : updating
+      ? "Update"
+      : replacing
+        ? "Replace"
+        : "Start setup";
   const [phase, setPhase] = useState<DialogPhase>({ kind: "detecting" });
   // `null` until a build is chosen: a host no agent is built for gets no
   // guessed preselection (#6659).
@@ -315,13 +334,23 @@ export function AgentSetupDialog({
         setBinarySource("local");
         setFocusLocalPath(true);
       }
+      // Opened for a source (#7880): it wins over the remembered and the
+      // defaulted one, unless the host has no agent build to download.
+      if (presetSource && (presetSource === "local" || isKnownSuffix(archInfo.archSuffix))) {
+        const presetOffered = presetSource !== "branch" || archInfo.branchBuildsAllowed;
+        if (presetOffered) {
+          setBinarySource(presetSource);
+          setLastDownloadFailed(false);
+          setFocusLocalPath(presetSource === "local");
+        }
+      }
     } catch (err) {
       setPhase({
         kind: "error",
         failure: setupFailureView(setupFailureKindOfError(err), errorMessage(err)),
       });
     }
-  }, [agent, requestPassword, onOpenChange]);
+  }, [agent, requestPassword, onOpenChange, presetSource]);
 
   // Keep the install-path field in sync with the selected target OS: Windows
   // installs to a fixed `%LOCALAPPDATA%` location, POSIX to `~/.local/bin`.
@@ -442,7 +471,9 @@ export function AgentSetupDialog({
               toast.success(
                 updating
                   ? `Updated the agent on ${agent.name}`
-                  : `Agent installed on ${agent.name}`,
+                  : replacing
+                    ? `Replaced the agent on ${agent.name}`
+                    : `Agent installed on ${agent.name}`,
                 { id: agentSetupToastId(agent.id) }
               )
             );
@@ -549,6 +580,7 @@ export function AgentSetupDialog({
     agent,
     addTab,
     updating,
+    replacing,
     onOpenChange,
     stopProgressListener,
     progressListener,
@@ -644,7 +676,13 @@ export function AgentSetupDialog({
     <Modal
       open={isOpen}
       onOpenChange={onOpenChange}
-      title={updating ? `Update agent on ${agent.name}` : `Set up agent: ${agent.name}`}
+      title={
+        updating
+          ? `Update agent on ${agent.name}`
+          : replacing
+            ? `Replace agent on ${agent.name}`
+            : `Set up agent: ${agent.name}`
+      }
       footer={
         phase.kind === "running" ? (
           <Button
@@ -682,6 +720,14 @@ export function AgentSetupDialog({
             Update the agent on {agent.config.host}
             {versions ? ` (${versions})` : ""} so it works with this termiHub. The update is visible
             in an SSH terminal.
+          </p>
+        ) : replacing ? (
+          <p
+            className="agent-setup-dialog__description"
+            data-testid="agent-setup-replace-description"
+          >
+            Replace the unverified agent on {agent.config.host} with a verified one. The install is
+            visible in an SSH terminal.
           </p>
         ) : (
           <p className="agent-setup-dialog__description">

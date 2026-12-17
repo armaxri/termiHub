@@ -168,8 +168,9 @@ the agent runs as that user.
    (`termihub-agent.sig`) is checked: a valid termiHub signature shows it as verified, and a
    signature that does not verify stops the setup. Without a signature, termiHub cannot verify
    the file, so the dialog says so and asks you to confirm that you trust it before it installs
-   it. The agent's row then shows an **Unverified** badge until a verified setup or update
-   replaces the agent.
+   it. The agent's row then shows an **Unverified** badge. To fix it, choose **Replace with
+   verified agent…** in the row's menu, connected or not: setup opens on **Download from
+   GitHub**, which installs a signed agent.
 
 termiHub uploads the agent over SFTP and runs a setup script in a terminal tab, so you can follow
 each step. When it finishes, termiHub says "Agent installed on …" and the agent's row offers
