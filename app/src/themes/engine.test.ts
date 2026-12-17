@@ -89,6 +89,25 @@ describe("applyTheme", () => {
     );
   });
 
+  it("tints the tab drop preview harder on light themes (#7936)", () => {
+    const tint = (token: string) =>
+      parseFloat(document.documentElement.style.getPropertyValue(token));
+    const tokens = [
+      "--drop-preview-fill",
+      "--drop-preview-edge",
+      "--drop-preview-center-fill",
+      "--drop-preview-center-edge",
+    ];
+    applyTheme("dark");
+    const dark = tokens.map(tint);
+    applyTheme("light");
+    const light = tokens.map(tint);
+    tokens.forEach((token, i) => {
+      expect(dark[i], token).toBeGreaterThan(0);
+      expect(light[i], token).toBeGreaterThan(dark[i]);
+    });
+  });
+
   it("resolves system mode to dark when OS prefers dark", () => {
     stubMatchMedia(true);
     applyTheme("system");

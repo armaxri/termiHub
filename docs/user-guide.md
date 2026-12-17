@@ -377,7 +377,8 @@ Split the terminal area into multiple panels:
 - **Drag the divider** to resize panels
 - **Close panel** (X) removes a panel and moves its tabs to an adjacent one
 - Splits can be nested (horizontal within vertical and vice versa)
-- Drag tabs between panels or to panel edges to create new splits
+- Drag tabs between panels or to panel edges to create new splits. While you drag, the highlighted
+  area says what the drop does: **Split right**, **Split down** (and left/up), or **Move here**
 
 ## Tab Groups
 

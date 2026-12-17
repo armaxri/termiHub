@@ -1,9 +1,10 @@
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { DropEdge } from "@/types/terminal";
+import { dropZoneLabel, type DropZone } from "./tabDragPreview";
 import "./PanelDropZone.css";
 
-type ActiveZone = DropEdge | "center" | null;
+type ActiveZone = DropZone | null;
 
 interface PanelDropZoneProps {
   panelId: string;
@@ -102,9 +103,19 @@ function CenterZone({
   );
 }
 
-/** Full-area preview overlay showing where the dropped tab will land. */
+/**
+ * Full-area preview overlay showing where the dropped tab will land, with a
+ * label naming what the drop does ("Split right", "Move here"; #7936).
+ */
 function DropPreview({ activeZone }: { activeZone: ActiveZone }) {
   if (!activeZone) return null;
 
-  return <div className={`panel-drop-zone__preview panel-drop-zone__preview--${activeZone}`} />;
+  return (
+    <div
+      className={`panel-drop-zone__preview panel-drop-zone__preview--${activeZone}`}
+      data-testid="panel-drop-preview"
+    >
+      <span className="panel-drop-zone__label">{dropZoneLabel(activeZone)}</span>
+    </div>
+  );
 }

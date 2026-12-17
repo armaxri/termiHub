@@ -2,7 +2,9 @@
  * #7931: a tab dragged over another panel, so a reviewer can grade the drop
  * zones (`PanelDropZone`) from screenshots: over the panel's right edge the
  * preview shows the split the drop makes, over its centre it shows the tab
- * joining that panel. The pointer stays pressed while the shot is taken.
+ * joining that panel; each preview names what the drop does (#7936). At the
+ * window's bottom-right corner the drag chip stays whole inside the window
+ * (#7936). The pointer stays pressed while the shot is taken.
  *
  * At the default and the minimum window, in dark and light, audited for layout.
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts splitDropZones.spec --workers=1`.
@@ -18,6 +20,8 @@ const STATES = {
   edge: "I drag a tab over the right edge of the other panel: can I see it will split that panel and where the tab lands?",
   center:
     "I drag a tab over the middle of the other panel: can I see it will join that panel's tabs?",
+  corner:
+    "I drag a tab into the window's bottom-right corner: is the dragged tab still whole, and does the preview say the drop splits right?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -55,6 +59,16 @@ async function bootSplit(page: Page, theme: string): Promise<string> {
   return tab;
 }
 
+/** The dragged tab's chip must sit wholly inside the window (#7936). */
+async function expectChipInsideWindow(page: Page): Promise<void> {
+  const chip = (await page.locator(".tab--drag-overlay").boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(chip.x).toBeGreaterThanOrEqual(0);
+  expect(chip.y).toBeGreaterThanOrEqual(0);
+  expect(chip.x + chip.width).toBeLessThanOrEqual(view.width);
+  expect(chip.y + chip.height).toBeLessThanOrEqual(view.height);
+}
+
 /** Press on the centre of `target` and move a little, so the drag starts. */
 async function startDrag(page: Page, target: Locator): Promise<void> {
   const box = (await target.boundingBox())!;
@@ -68,24 +82,32 @@ for (const win of CAPTURE_WINDOWS) {
     test.describe(`split drop zones at ${win.width}x${win.height}, ${theme}`, () => {
       test.use({ viewport: win });
 
-      for (const state of ["edge", "center"] as const) {
+      for (const state of ["edge", "center", "corner"] as const) {
         test(state, async ({ page }) => {
           const tab = await bootSplit(page, theme);
           await startDrag(page, page.locator(id(`tab-${tab}`)));
           // The right panel's zone: each panel draws its own, left panel first.
           const zone = page
             .locator(
-              state === "edge"
-                ? '[data-testid^="panel-drop-edge-"][data-testid$="-right"]'
-                : '[data-testid^="panel-drop-center-"]'
+              state === "center"
+                ? '[data-testid^="panel-drop-center-"]'
+                : '[data-testid^="panel-drop-edge-"][data-testid$="-right"]'
             )
             .last();
           await zone.waitFor({ timeout: 10_000 });
           const box = (await zone.boundingBox())!;
-          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
+          // The corner: the right zone's bottom-right, against the window edge.
+          const [x, y] =
+            state === "corner"
+              ? [box.x + box.width - 3, box.y + box.height - 3]
+              : [box.x + box.width / 2, box.y + box.height / 2];
+          await page.mouse.move(x, y, { steps: 12 });
           await expect(zone).toHaveAttribute("data-drop-over", "true");
-          const preview = state === "edge" ? "right" : "center";
-          await expect(page.locator(`.panel-drop-zone__preview--${preview}`)).toBeVisible();
+          const preview = state === "center" ? "center" : "right";
+          await expect(page.locator(`.panel-drop-zone__preview--${preview}`)).toHaveText(
+            state === "center" ? "Move here" : "Split right"
+          );
+          await expectChipInsideWindow(page);
           await CAPTURES.shoot(page, state, win, theme, "body", [TERMINAL_INPUT]);
           await page.mouse.up();
         });

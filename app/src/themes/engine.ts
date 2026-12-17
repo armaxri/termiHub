@@ -123,6 +123,25 @@ const ELEVATION_SHADOWS: Record<"dark" | "light", Record<string, string>> = {
   },
 };
 
+/**
+ * Tab drop preview tint strengths per color scheme (#7936). On a pale terminal
+ * the dark-scheme washes all but vanish, so light themes tint harder.
+ */
+const DROP_PREVIEW_TINTS: Record<"dark" | "light", Record<string, string>> = {
+  dark: {
+    "--drop-preview-fill": "15%",
+    "--drop-preview-edge": "50%",
+    "--drop-preview-center-fill": "8%",
+    "--drop-preview-center-edge": "30%",
+  },
+  light: {
+    "--drop-preview-fill": "22%",
+    "--drop-preview-edge": "75%",
+    "--drop-preview-center-fill": "14%",
+    "--drop-preview-center-edge": "60%",
+  },
+};
+
 type ThemeChangeCallback = () => void;
 
 let currentTheme: ThemeDefinition = darkTheme;
@@ -227,6 +246,9 @@ function setCssVariables(theme: ThemeDefinition): void {
   // softer, lower-alpha shadows so depth reads on pale surfaces. Written every
   // apply so switching light->dark (or vice versa) restores the correct set.
   for (const [token, value] of Object.entries(ELEVATION_SHADOWS[theme.colorScheme])) {
+    root.style.setProperty(token, value);
+  }
+  for (const [token, value] of Object.entries(DROP_PREVIEW_TINTS[theme.colorScheme])) {
     root.style.setProperty(token, value);
   }
   // Selected-row surfaces (#5562, #5591): a theme's opaque palette colours,
