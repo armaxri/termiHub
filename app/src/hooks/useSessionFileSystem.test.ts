@@ -66,6 +66,8 @@ vi.mock("@/services/api", () => ({
   sessionMkdir: vi.fn(() => Promise.resolve()),
   sessionCheckPaste: vi.fn(() => Promise.resolve()),
   sessionCopy: vi.fn(() => Promise.resolve()),
+  // Default: the destination does not hold names as bytes (#7853, #7946).
+  sessionKeepsRawNames: vi.fn(() => Promise.resolve(false)),
   sessionSetPermissions: vi.fn(() => Promise.resolve()),
   sessionCreateSymlink: vi.fn(() => Promise.resolve()),
   sessionDownload: vi.fn(() => Promise.resolve(0)),
@@ -942,6 +944,7 @@ import {
   sessionCreateSymlink,
 } from "@/services/api";
 import { encodeBytes, rawAddress, rawBytes } from "@/utils/rawPath";
+import { sessionKeepsRawNames } from "@/services/api";
 
 describe("useSessionFileSystem — mutation + clipboard wiring", () => {
   let container: HTMLDivElement;
@@ -1052,6 +1055,77 @@ describe("useSessionFileSystem — mutation + clipboard wiring", () => {
       "\u0000raw:abc",
       "/remote/dir/cafe.txt"
     );
+  });
+
+  // A name that is not valid UTF-8, listed with its bytes by another session,
+  // keeps those bytes onto a destination that holds names as bytes (an SFTP
+  // server, an agent host) and is refused onto one that does not (#7946).
+  describe("pasteEntry from another session — a name that is not valid UTF-8 (#7946)", () => {
+    const utf8 = new TextEncoder();
+    const bytesOf = (path: string) => Uint8Array.from([...utf8.encode(path), 0xe9]);
+    const srcRaw = rawAddress(encodeBytes(bytesOf("/remote/src/caf")));
+    const destRaw = rawAddress(encodeBytes(bytesOf("/remote/dir/caf")));
+    const rawEntry: FileEntry = {
+      name: "caf\uFFFD",
+      path: srcRaw,
+      rawPath: encodeBytes(bytesOf("/remote/src/caf")),
+      undecodableName: true,
+      isDirectory: false,
+      size: 7,
+      modified: "",
+      permissions: null,
+      writable: null,
+    };
+
+    async function pasteFrom(srcSession: string): Promise<void> {
+      const api = await mountHook("/remote/dir");
+      await act(async () => {
+        useAppStore.getState().setFileClipboard({
+          entries: [rawEntry],
+          operation: "copy",
+          sourceMode: "session",
+          sourcePath: "/remote/src",
+          terminalSessionId: srcSession,
+        });
+      });
+      await act(async () => {
+        await api.pasteEntry();
+      });
+    }
+
+    it("copies it by its bytes onto a session that keeps raw names", async () => {
+      vi.mocked(sessionKeepsRawNames).mockResolvedValue(true);
+      await pasteFrom("sftp-src");
+      expect(vi.mocked(sessionKeepsRawNames)).toHaveBeenCalledWith("ssh-1");
+      expect(vi.mocked(sessionCopyRemote)).toHaveBeenCalledWith(
+        "sftp-src",
+        srcRaw,
+        "ssh-1",
+        destRaw,
+        false,
+        expect.any(Function)
+      );
+    });
+
+    it("copies it by its bytes from an agent host through the byte round trip", async () => {
+      vi.mocked(sessionKeepsRawNames).mockResolvedValue(true);
+      vi.mocked(sessionSupportsRemoteCopy).mockImplementation(async (id) => id !== "agent-src");
+      await pasteFrom("agent-src");
+      expect(vi.mocked(sessionReadFile)).toHaveBeenCalledWith("agent-src", srcRaw);
+      expect(vi.mocked(sessionWriteFile)).toHaveBeenCalledWith(
+        "ssh-1",
+        destRaw,
+        expect.anything(),
+        false
+      );
+    });
+
+    it("refuses it onto a session that does not keep raw names", async () => {
+      vi.mocked(sessionKeepsRawNames).mockResolvedValue(false);
+      await pasteFrom("sftp-src");
+      expect(vi.mocked(sessionCopyRemote)).not.toHaveBeenCalled();
+      expect(vi.mocked(sessionWriteFile)).not.toHaveBeenCalled();
+    });
   });
 
   // A folder below a name that is not valid UTF-8 is addressed by its bytes
