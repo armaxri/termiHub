@@ -39,6 +39,11 @@ export async function getActiveWorkspace(): Promise<ActiveWorkspaceInfo | null> 
   return await invoke<ActiveWorkspaceInfo | null>("get_active_workspace");
 }
 
+/** Store the workspaces in this id order, the user's order (#7906). */
+export async function reorderWorkspaces(workspaceIds: string[]): Promise<void> {
+  await invoke("reorder_workspaces", { workspaceIds });
+}
+
 /** Delete a workspace by ID. */
 export async function deleteWorkspace(workspaceId: string): Promise<void> {
   await invoke("delete_workspace", { workspaceId });

@@ -6,7 +6,9 @@ import {
   saveWorkspace as apiSaveWorkspace,
   deleteWorkspace as apiDeleteWorkspace,
   duplicateWorkspace as apiDuplicateWorkspace,
+  reorderWorkspaces as apiReorderWorkspaces,
 } from "@/services/workspaceApi";
+import { reorderAndPersist } from "@/store/listReorder";
 import type { WorkspaceSummary, WorkspaceDefinition } from "@/types/workspace";
 import { frontendLog } from "@/utils/frontendLog";
 
@@ -48,6 +50,8 @@ export interface WorkspacesSlice {
   deleteWorkspaceFromBackend: (workspaceId: string) => Promise<void>;
   /** Duplicate a workspace by id, then refresh the summaries list. */
   duplicateWorkspaceInBackend: (workspaceId: string) => Promise<void>;
+  /** Move a workspace in the user's order and store it (#7906). */
+  reorderWorkspaces: (oldIndex: number, newIndex: number) => Promise<void>;
 }
 
 export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSlice> = (
@@ -86,6 +90,17 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
       workspaces: state.workspaces.filter((ws) => ws.id !== workspaceId),
     }));
   },
+
+  reorderWorkspaces: (oldIndex, newIndex) =>
+    reorderAndPersist(
+      {
+        current: () => get().workspaces,
+        apply: (workspaces) => set({ workspaces }),
+        persist: apiReorderWorkspaces,
+        failureTitle: "Couldn't save the workspace order",
+      },
+      { oldIndex, newIndex }
+    ),
 
   duplicateWorkspaceInBackend: async (workspaceId) => {
     try {

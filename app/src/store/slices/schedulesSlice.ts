@@ -4,6 +4,7 @@ import {
   clearScheduleHistory as apiClearScheduleHistory,
   deleteSchedule as apiDeleteSchedule,
   listSchedules as apiListSchedules,
+  reorderSchedules as apiReorderSchedules,
   saveSchedule as apiSaveSchedule,
   setScheduleEnabled as apiSetScheduleEnabled,
   setSchedulesPaused as apiSetSchedulesPaused,
@@ -13,6 +14,7 @@ import { newId } from "@/services/transport/ids";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 
+import { reorderAndPersist } from "@/store/listReorder";
 import type { AppState } from "../appStore";
 
 /**
@@ -34,6 +36,8 @@ export interface SchedulesSlice {
   saveSchedule: (input: ScheduleInput) => Promise<ScheduleView>;
   /** Delete a schedule. */
   deleteSchedule: (scheduleId: string) => Promise<void>;
+  /** Move a schedule in the user's order and store it (#7906). */
+  reorderSchedules: (oldIndex: number, newIndex: number) => Promise<void>;
   /**
    * Enable/disable a schedule. The first enable must pass `confirmed` (the
    * user confirmed the target hosts), otherwise the backend refuses.
@@ -77,7 +81,7 @@ export interface ScheduleEditorState {
   fromAutomationEditor?: { openerTestId: string };
 }
 
-export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice> = (set) => {
+export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice> = (set, get) => {
   /** Replace one schedule in the list with a fresh view from the backend. */
   const adopt = (view: ScheduleView) =>
     set((state) => {
@@ -115,6 +119,17 @@ export const createSchedulesSlice: StateCreator<AppState, [], [], SchedulesSlice
       await apiDeleteSchedule(scheduleId);
       set((state) => ({ schedules: state.schedules.filter((s) => s.id !== scheduleId) }));
     },
+
+    reorderSchedules: (oldIndex, newIndex) =>
+      reorderAndPersist(
+        {
+          current: () => get().schedules,
+          apply: (schedules) => set({ schedules }),
+          persist: apiReorderSchedules,
+          failureTitle: "Couldn't save the schedule order",
+        },
+        { oldIndex, newIndex }
+      ),
 
     setScheduleEnabled: async (scheduleId, enabled, confirmed) => {
       const view = await apiSetScheduleEnabled(scheduleId, enabled, confirmed);
