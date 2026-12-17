@@ -59,7 +59,7 @@ import { resetRememberedRunTargetChoice } from "@/components/Automations/runTarg
 import { AUTOMATION_JUST_SAVED_MS } from "./AutomationRow";
 import { AutomationEditorHost, useAutomationEditor } from "@/components/AutomationEditor";
 import { AutomationSidebar } from "./AutomationSidebar";
-import { useAutomationSections } from "./automationSections";
+import { automationSectionOpen, useAutomationSections } from "./automationSections";
 import { IMPORT_AUTOMATIONS_ANCHOR } from "@/components/Settings/settingsAnchors";
 
 setupConnectionsRegion();
@@ -761,6 +761,41 @@ describe("row actions", () => {
     expect(query("automation-primary-workflow-1")!.contains(edit)).toBe(true);
   });
 
+  // The shared row-action reveal (#7915, #8008): hidden at rest, shown on
+  // hover, keyboard focus-within and selection. jsdom has no pointer hover, so
+  // the hover arm is row.css's own selector (oneActionReveal.test.ts).
+  describe("Edit's reveal", () => {
+    const SHOWN =
+      ".ui-row-reveal:is(:focus-within, .ui-row--selected) .ui-row-actions, .ui-row-actions--pinned";
+
+    it("is the shared one: hidden at rest", async () => {
+      await render();
+      const row = query("automation-item-workflow-1")!;
+      const edit = query("automation-edit-workflow-1")!;
+      expect(row.classList.contains("ui-row-reveal")).toBe(true);
+      expect(edit.classList.contains("ui-row-actions")).toBe(true);
+      expect(edit.matches(SHOWN)).toBe(false);
+    });
+
+    it("shows while keyboard focus is in the row", async () => {
+      await render();
+      const edit = query("automation-edit-workflow-1")!;
+      act(() => edit.focus());
+      expect(edit.matches(SHOWN)).toBe(true);
+    });
+
+    it("is pinned on the selected row, where it sits in the line", async () => {
+      await render();
+      act(() => query("automation-item-workflow-1")!.focus());
+      act(() => query("automation-item-workflow-1")!.blur());
+      const row = query("automation-item-workflow-1")!;
+      const edit = query("automation-edit-workflow-1")!;
+      expect(row.classList.contains("ui-row--selected")).toBe(true);
+      expect(edit.classList.contains("ui-row-actions--pinned")).toBe(true);
+      expect(edit.matches(SHOWN)).toBe(true);
+    });
+  });
+
   it.each(["macro-1", "workflow-1"])(
     "opens the editor on %s, from the button and the menu",
     async (id) => {
@@ -781,10 +816,8 @@ describe("row actions", () => {
       action: { kind: "automation", automationId: "macro-1" },
     });
     choose("macro-1", "history");
-    expect(useAutomationSections.getState()).toMatchObject({
-      historyOpen: true,
-      historyAutomationId: "macro-1",
-    });
+    expect(automationSectionOpen("history")).toBe(true);
+    expect(useAutomationSections.getState().historyAutomationId).toBe("macro-1");
     choose("workflow-1", "duplicate");
     expect(storeFns.duplicateAutomation).toHaveBeenCalledWith("workflow-1");
     choose("workflow-1", "run");

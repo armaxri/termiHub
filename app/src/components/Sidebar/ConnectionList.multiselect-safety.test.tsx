@@ -183,7 +183,7 @@ describe("ConnectionList — safe multi-select (#6838)", () => {
     // The label alone, without the Delete key hint beside it (#7173).
     const deleteItem = q("context-connection-delete").cloneNode(true) as HTMLElement;
     deleteItem.querySelector(".ui-menu__shortcut")?.remove();
-    expect(deleteItem.textContent?.trim()).toBe("Delete");
+    expect(deleteItem.textContent?.trim()).toBe("Delete…");
     expect(q("context-connection-duplicate")).not.toBeNull();
     expect(q("context-connection-move-up")).not.toBeNull();
     act(() => {

@@ -72,6 +72,13 @@ describe("one delete flow (#7909)", () => {
     }
   });
 
+  it.each([
+    "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
+    "components/Sidebar/AgentNode/AgentFolderNode.tsx",
+  ])("the agent tree's %s deletes through useAgentItemDelete (#7966)", (file) => {
+    expect(readFileSync(join(SRC_DIR, file), "utf8")).toMatch(/\buseAgentItemDelete\(/);
+  });
+
   it("no list renders a delete confirmation of its own", () => {
     const offenders = listFiles()
       .filter(

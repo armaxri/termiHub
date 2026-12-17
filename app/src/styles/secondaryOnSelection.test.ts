@@ -33,7 +33,8 @@ const ROW_STATE_REDIRECTS: [string, string][] = [
     ".recent-sessions__autocomplete-item:hover",
   ],
   ["components/Settings/KeyPathInput.css", ".key-path-input__option:hover"],
-  ["components/Sidebar/ConnectionList.css", ".connection-tree__folder--drop-over"],
+  // The move-into drop target of every folder row and breadcrumb (#7993).
+  ["components/ui/row.css", ".ui-row.ui-row--drop-over"],
   ["components/Sidebar/FileBrowser.css", ".file-bookmarks__row:hover"],
   // Every sidebar and list row's hover (#7905).
   ["components/ui/row.css", ".ui-row:hover"],

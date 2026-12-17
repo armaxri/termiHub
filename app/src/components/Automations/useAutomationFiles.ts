@@ -32,6 +32,7 @@ export type AskExisting = (
 /** Import and export of automations (#5818, slice 11). */
 export function useAutomationFiles(): AutomationFiles {
   const automations = useAppStore((s) => s.automations);
+  const folders = useAppStore((s) => s.automationFolders);
   const importAutomations = useAppStore((s) => s.importAutomations);
   const automationImportConflicts = useAppStore((s) => s.automationImportConflicts);
   const exportToFile = useJsonFileExport("automations");
@@ -41,10 +42,10 @@ export function useAutomationFiles(): AutomationFiles {
     const count = automations.length;
     void exportToFile({
       defaultPath: "termihub-automations.json",
-      content: () => serializeAutomations(automations),
+      content: () => serializeAutomations(automations, { folders, allFolders: true }),
       successMessage: `Exported ${count} automation${count === 1 ? "" : "s"}`,
     });
-  }, [automations, exportToFile]);
+  }, [automations, folders, exportToFile]);
 
   const exportOne = useCallback(
     (automationId: string) => {
@@ -58,11 +59,11 @@ export function useAutomationFiles(): AutomationFiles {
           : ` and the ${called === 1 ? "automation" : `${called} automations`} it runs`;
       void exportToFile({
         defaultPath: `termihub-automation-${slugify(automation.name, "automation")}.json`,
-        content: () => serializeAutomations(exported),
+        content: () => serializeAutomations(exported, { folders }),
         successMessage: `Exported “${automation.name}”${extra}`,
       });
     },
-    [automations, exportToFile]
+    [automations, folders, exportToFile]
   );
 
   const importFile = useCallback(

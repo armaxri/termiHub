@@ -136,6 +136,20 @@ export function reorderRowClassName(state: { dragging?: boolean; reorderOver?: b
   return classes.join(" ");
 }
 
+/**
+ * The shared move-into modifiers of a drop target (#7993), from `ui/row.css`:
+ * a folder row or breadcrumb a drag would land in (`over`) or refuses
+ * (`refused`). Connection, folder and file drags all draw it.
+ */
+export function dropTargetClassName(state: { over?: boolean; refused?: boolean }): string {
+  if (state.refused) return "ui-row--drop-refused";
+  if (state.over) return "ui-row--drop-over";
+  return "";
+}
+
+/** The shared look of a whole list or pane a drag would land in (#7993). */
+export const DROP_LIST_OVER_CLASS = "ui-row-list--drop-over";
+
 /** Options of {@link useReorderRow}. */
 export interface ReorderRowOptions {
   /** The item's id: the drag and drop id. */

@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { toast } from "@/components/ui";
-import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
+import {
+  automationSectionOpen,
+  useAutomationSections,
+} from "@/components/AutomationSidebar/automationSections";
 import { useAppStore } from "@/store/appStore";
 import { failedRunActions } from "@/store/slices/automationRunActions";
 import { automationLibraryState } from "@/store/slices/automationStoreState";
@@ -50,10 +53,8 @@ describe("the buttons of a failed run's toast", () => {
   it("Edit opens the automation's editor, History its runs", () => {
     press("a", "cancel");
     expect(useAppStore.getState().sidebarView).toBe("automations");
-    expect(useAutomationSections.getState()).toMatchObject({
-      historyOpen: true,
-      historyAutomationId: "a",
-    });
+    expect(automationSectionOpen("history")).toBe(true);
+    expect(useAutomationSections.getState().historyAutomationId).toBe("a");
     press("a", "action");
     expect(editing()).toBe("a");
   });

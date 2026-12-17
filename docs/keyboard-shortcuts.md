@@ -661,24 +661,25 @@ The group tabs in the workspace editor answer to:
 The Connections tree and the Remote Agents tree act on the focused row. These
 keys are bound to the row itself, so they never fire while a terminal has focus.
 
-| Key                                                                         | Action                                                                       |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                          |
-| <kbd>←</kbd> / <kbd>→</kbd>                                                 | Collapse / expand a folder, or move to its parent / first child              |
-| <kbd>Enter</kbd> / <kbd>Space</kbd>                                         | Connect, or open / close the folder                                          |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's context menu (the right-click menu)                           |
-| <kbd>F2</kbd>                                                               | Rename: open the connection's or agent's editor, or rename a folder in place |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the row, after the same confirmation (and Undo) as the menu's Delete  |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the connection, folder or agent up / down                               |
-| <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>                                | Connections: extend the selection to the row above / below                   |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Space</kbd>                             | Connections: add the row to the selection, or take it out                    |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                                 | Connections: select every connection the tree shows                          |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>D</kbd>                                 | Connections: duplicate the row, or every selected row                        |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>C</kbd>                                 | Connections: copy the row, or every selected row                             |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>                                 | Paste copied connections into the folder, or into the row's folder           |
-| <kbd>Esc</kbd>                                                              | Clear the selection                                                          |
+| Key                                                                         | Action                                                                      |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                         |
+| <kbd>←</kbd> / <kbd>→</kbd>                                                 | Collapse / expand a folder, or move to its parent / first child             |
+| <kbd>Enter</kbd> / <kbd>Space</kbd>                                         | Connect, or open / close the folder                                         |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's menu (the same menu as right-click and its … button)         |
+| <kbd>F2</kbd>                                                               | Rename the connection or folder in place (an agent: open its editor)        |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the row, after the same confirmation (and Undo) as the menu's Delete |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the connection, folder or agent up / down                              |
+| <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>                                | Connections: extend the selection to the row above / below                  |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Space</kbd>                             | Connections: add the row to the selection, or take it out                   |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                                 | Connections: select every connection the tree shows                         |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>D</kbd>                                 | Connections: duplicate the row, or every selected row                       |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>C</kbd>                                 | Connections: copy the row, or every selected row                            |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>                                 | Paste copied connections into the folder, or into the row's folder          |
+| <kbd>Esc</kbd>                                                              | Clear the selection                                                         |
 
-On an agent, the keys work on its header row. <kbd>Shift</kbd>+<kbd>F10</kbd> works on
+The row menu's **Edit…** opens the connection's editor. On an agent, the keys work on its
+header row. <kbd>Shift</kbd>+<kbd>F10</kbd> works on
 every platform, including macOS keyboards without a Menu key. After a delete, focus
 moves to the next row (or the last one); closing a menu or cancelling a delete puts
 focus back on the row.

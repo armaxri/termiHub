@@ -2,12 +2,10 @@ import { memo, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useStableCallback } from "@/hooks/useStableCallback";
 import { FOLDER_DRAG_TYPE, TreeDragSourceProvider, useTreeDragSource } from "./treeDragSource";
-import { dropReorderMove, useReorderRow } from "@/hooks/useListReorder";
+import { DROP_LIST_OVER_CLASS, dropReorderMove, useReorderRow } from "@/hooks/useListReorder";
 import { DropFocusBridge, useDropFocus } from "@/hooks/useDropFocus";
 import { type FolderMoveActions } from "./FolderMoveMenuItems";
 import { FolderRowMenuItems } from "./FolderRowMenuItems";
-import { MoveToFolderSubmenu } from "./MoveToFolderSubmenu";
-import { ConnectionFileMenuItems } from "./ConnectionFileMenuItems";
 import {
   folderMoveTargetsFor,
   folderNeighbourPlacement,
@@ -29,12 +27,6 @@ import {
   FolderPlus,
   Plus,
   Play,
-  Pencil,
-  Trash2,
-  Copy,
-  CopyPlus,
-  ClipboardPaste,
-  Activity,
   Server,
   Route,
   Link,
@@ -42,8 +34,6 @@ import {
   Puzzle,
   Palette,
   ArrowDownAZ,
-  Waypoints,
-  Star,
 } from "lucide-react";
 import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
 import { EmptyFolderHint } from "./EmptyFolderHint";
@@ -68,15 +58,11 @@ import {
   ContextMenuTrigger,
   MenuItem,
   MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
-  MoveMenuItems,
 } from "@/components/ui";
 import { ConnectionIcon, FolderIcon } from "@/utils/connectionIcons";
 import { FolderAppearanceDialog } from "./FolderAppearanceDialog";
 import { BulkEditConnectionsDialog } from "./BulkEditConnectionsDialog";
-import { bulkEditLabel, useBulkEditRequest } from "./bulkEditRequest";
+import { useBulkEditRequest } from "./bulkEditRequest";
 import {
   Button,
   Tooltip,
@@ -90,13 +76,8 @@ import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useSectionResize } from "@/hooks/useSectionResize";
 import { useTreeSelection } from "@/hooks/useTreeSelection";
 import { SelectionCountLine } from "./SelectionCountLine";
-import { useConnectionClipboard, type ConnectionClipboardActions } from "./useConnectionClipboard";
-import {
-  bulkCountFor,
-  extendSelectionDelta,
-  isToggleSelectKey,
-  modKeyHint,
-} from "./connectionSelection";
+import { useConnectionClipboard } from "./useConnectionClipboard";
+import { bulkCountFor, extendSelectionDelta, isToggleSelectKey } from "./connectionSelection";
 import {
   useSidebarFollowsActiveTab,
   revealConnectionRow,
@@ -118,7 +99,6 @@ import {
 import { connectionConfigHost } from "@/utils/connectionConfigFields";
 import { connectionConfigFields } from "@/utils/connectionConfigFields";
 import {
-  CONNECTION_NETWORK_TOOLS,
   connectionNetworkTarget,
   connectionOffersNewTunnel,
   connectionToolPrefill,
@@ -141,11 +121,19 @@ import {
   treeRowKeyShortcuts,
   type FocusTarget,
 } from "@/utils/treeRowKeys";
-import { localKeyShortcut } from "@/services/localKeys";
 import { folderDeleteDetails } from "./folderDeleteMessage";
 import { AgentNode } from "./AgentNode";
 import { subscribeRemoteAgentReveal } from "./remoteAgentReveal";
 import { ConnectionPathDialog } from "./ConnectionPathDialog";
+import {
+  ConnectionRowMenuItems,
+  PasteMenuItem,
+  type ConnectionMoveActions,
+} from "./ConnectionRowMenuItems";
+import { TreeItemRenameRow, TreeRowMenu } from "./TreeRowMenu";
+import { useInlineRename, type InlineRename } from "@/hooks/useInlineRename";
+import { savedConnectionRenameError } from "@/utils/connectionRename";
+import type { InlineRenameInputProps } from "@/components/ui";
 import { InlineFolderInput } from "./InlineFolderInput";
 import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
 import { useFolderRename, type FolderRenameActions } from "@/hooks/useFolderRename";
@@ -162,14 +150,7 @@ import { SidebarToolbar } from "./SidebarToolbar";
 import { useSidebarSection, useSidebarSections } from "./sidebarSections";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { FavoritesGroup } from "./FavoritesGroup";
-import {
-  bulkFavoriteLabel,
-  bulkFavoriteUnstars,
-  favoriteEntries,
-  favoriteToggleLabel,
-  setConnectionsFavorite,
-  toggleConnectionFavorite,
-} from "@/utils/connectionFavorites";
+import { favoriteEntries, toggleConnectionFavorite } from "@/utils/connectionFavorites";
 import { ConnectionsNewMenu } from "./ConnectionsNewMenu";
 import { FolderTreeMenu } from "./FolderTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
@@ -183,32 +164,12 @@ import {
   connectionReorderIndices,
   folderMoveTargets,
   moveShortcutDelta,
-  type FolderMoveTarget,
 } from "@/utils/connectionKeyboardMove";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rowActionsClassName } from "@/components/ui/rowState";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { useWindowEmpty } from "@/store/layoutSelectors";
-/**
- * Keyboard / menu alternatives to dragging a connection in the tree (#4528):
- * Move Up / Move Down within its folder and Move to Folder. They reuse the
- * store actions the drag path calls.
- */
-interface ConnectionMoveActions {
-  /** Every folder, in tree order, for the Move to Folder submenu. */
-  folderTargets: FolderMoveTarget[];
-  /** Whether the connection can move one place up (`-1`) or down (`1`). */
-  canMoveBy: (connectionId: string, delta: -1 | 1) => boolean;
-  /** Move the connection one place up or down among its siblings. */
-  moveBy: (connectionId: string, delta: -1 | 1) => void;
-  /** Move the connection (or the multi-selection holding it) into a folder; `null` = top level. */
-  moveToFolder: (connectionId: string, folderId: string | null) => void;
-  /** Drag, menu and keyboard moves for folder rows (#6839). */
-  folders: FolderMoveActions;
-  /** Copy and Paste of connections between folders (#6841). */
-  clipboard: ConnectionClipboardActions;
-}
 
 /** Whether the saved connections hold a match for `filter` (a folder name counts, #6840). */
 function savedMatch(filter: ConnectionTreeFilter): boolean {
@@ -245,6 +206,8 @@ interface TreeNavProps {
   moveActions: ConnectionMoveActions;
   /** Inline rename for folder rows (#5233). */
   folderRename: FolderRenameActions<ConnectionFolder>;
+  /** Inline rename for connection rows (#7966). */
+  connectionRename: InlineRename;
 }
 
 /**
@@ -329,6 +292,7 @@ const TreeNode = memo(function TreeNode({
   onRowFocus,
   moveActions,
   folderRename,
+  connectionRename,
   siblingNames,
 }: TreeNodeProps) {
   const [creatingSubfolder, setCreatingSubfolder] = useState(false);
@@ -395,46 +359,8 @@ const TreeNode = memo(function TreeNode({
           onCancel={(reason) => folderRename.cancel(folder, reason)}
         />
       ) : (
-        <ContextMenuRoot>
-          <ContextMenuTrigger asChild>
-            <TreeFolderRow
-              buttonRef={setRowNode}
-              label={folder.name}
-              labelSiblings={siblingNames}
-              labelHighlight={
-                filter?.matchedFolderIds.has(folder.id)
-                  ? findMatchRange(folder.name, filter.query)
-                  : null
-              }
-              icon={<FolderIcon iconColor={folder.iconColor} iconEmoji={folder.iconEmoji} />}
-              expanded={expanded}
-              indentPx={treeRowPaddingLeft(depth)}
-              ariaLevel={depth + 1}
-              tabIndex={rowIndex === activeIndex ? 0 : -1}
-              dropOver={isConnectionOver}
-              dropRefused={folderDragRefused}
-              dragging={isDragging}
-              dragAttributes={dragAttributes}
-              dragListeners={dragListeners}
-              testId={`folder-toggle-${folder.id}`}
-              containsActiveLabel={
-                !expanded && activeConnectionFolderIds.has(folder.id)
-                  ? "Contains the active connection"
-                  : undefined
-              }
-              count={expanded ? undefined : (buckets.countsByFolder.get(folder.id) ?? 0)}
-              onClick={(e) => onToggle(folder.id, e.altKey)}
-              onKeyDown={(e) => onTreeKeyDown(e, folder.id)}
-              onFocus={() => onRowFocus(rowIndex)}
-              aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
-            />
-          </ContextMenuTrigger>
-          <ContextMenuContent
-            onCloseAutoFocus={(event) => {
-              moveActions.clipboard.onMenuCloseAutoFocus(event);
-              subfolderMenu.onCloseAutoFocus(event);
-            }}
-          >
+        <TreeRowMenu
+          items={
             <FolderRowMenuItems
               folder={folder}
               newItem={{
@@ -467,8 +393,51 @@ const TreeNode = memo(function TreeNode({
               move={moveActions.folders}
               onDelete={() => onDeleteFolder(folder.id)}
             />
-          </ContextMenuContent>
-        </ContextMenuRoot>
+          }
+          name={folder.name}
+          buttonTestId={`folder-more-${folder.id}`}
+          onCloseAutoFocus={(event) => {
+            moveActions.clipboard.onMenuCloseAutoFocus(event);
+            subfolderMenu.onCloseAutoFocus(event);
+          }}
+        >
+          {(more) => (
+            <div className={treeItemRowClassName()} role="none">
+              <TreeFolderRow
+                buttonRef={setRowNode}
+                label={folder.name}
+                labelSiblings={siblingNames}
+                labelHighlight={
+                  filter?.matchedFolderIds.has(folder.id)
+                    ? findMatchRange(folder.name, filter.query)
+                    : null
+                }
+                icon={<FolderIcon iconColor={folder.iconColor} iconEmoji={folder.iconEmoji} />}
+                expanded={expanded}
+                indentPx={treeRowPaddingLeft(depth)}
+                ariaLevel={depth + 1}
+                tabIndex={rowIndex === activeIndex ? 0 : -1}
+                dropOver={isConnectionOver}
+                dropRefused={folderDragRefused}
+                dragging={isDragging}
+                dragAttributes={dragAttributes}
+                dragListeners={dragListeners}
+                testId={`folder-toggle-${folder.id}`}
+                containsActiveLabel={
+                  !expanded && activeConnectionFolderIds.has(folder.id)
+                    ? "Contains the active connection"
+                    : undefined
+                }
+                count={expanded ? undefined : (buckets.countsByFolder.get(folder.id) ?? 0)}
+                onClick={(e) => onToggle(folder.id, e.altKey)}
+                onKeyDown={(e) => onTreeKeyDown(e, folder.id)}
+                onFocus={() => onRowFocus(rowIndex)}
+                aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
+              />
+              {more}
+            </div>
+          )}
+        </TreeRowMenu>
       )}
       {expanded && (
         <div className="connection-tree__children" role="group">
@@ -510,6 +479,7 @@ const TreeNode = memo(function TreeNode({
               onRowFocus={onRowFocus}
               moveActions={moveActions}
               folderRename={folderRename}
+              connectionRename={connectionRename}
               siblingNames={childNames}
             />
           ))}
@@ -536,6 +506,8 @@ const TreeNode = memo(function TreeNode({
                 bulkCount={bulkCountFor(selectedConnectionIds, conn.id)}
                 onConnect={onConnect}
                 onEdit={onEdit}
+                onRename={connectionRename.start}
+                rename={connectionRename.fieldFor(conn.id, conn.name)}
                 onDelete={onDelete}
                 onDuplicate={onDuplicate}
                 onNetworkTool={onNetworkTool}
@@ -583,6 +555,10 @@ interface ConnectionItemProps extends Pick<
   /** Connect; `onOpened` gets the opened tab (#7099). */
   onConnect: (connection: SavedConnection, onOpened?: (tabId: string) => void) => void;
   onEdit: (connectionId: string) => void;
+  /** Start renaming the connection in place (#7966). */
+  onRename: (connectionId: string) => void;
+  /** The inline rename field while the row is being renamed (#7966). */
+  rename?: InlineRenameInputProps;
   onDelete: (connectionId: string) => void;
   onDuplicate: (connectionId: string) => void;
   /** Open a network tool on the connection's host (#6833). */
@@ -630,6 +606,8 @@ const ConnectionItem = memo(function ConnectionItem({
   bulkCount,
   onConnect,
   onEdit,
+  onRename,
+  rename,
   onDelete,
   onDuplicate,
   onNetworkTool,
@@ -752,6 +730,56 @@ const ConnectionItem = memo(function ConnectionItem({
     [onConnect, connection]
   );
 
+  // The row's one item list (#7966): right-click, "…" and Shift+F10.
+  const menu = (
+    <ConnectionRowMenuItems
+      connection={connection}
+      bulkCount={bulkCount}
+      persistent={{
+        capable: persistentCapable,
+        running: isPersistentRunning,
+        stopped: isPersistentStopped,
+        transitioning: isPersistentTransitioning,
+        onStart: handleStartPersistent,
+        onAttach: handleAttachPersistent,
+        onStop: handleStopPersistent,
+      }}
+      pluginIssue={pluginIssue}
+      onManagePlugin={handleManagePlugin}
+      fileActions={fileActions}
+      onBrowseFiles={() => browseFilesOf(openTabOfConnection(connection.id), openConnectionTab)}
+      onOpenTransferView={() =>
+        openTransferViewOf(openTabOfConnection(connection.id), openConnectionTab)
+      }
+      hasNetworkTarget={networkTarget !== null}
+      hasJumpHosts={jumpHosts.length > 0}
+      onConnect={() => onConnect(connection)}
+      onEdit={() => onEdit(connection.id)}
+      onRename={() => onRename(connection.id)}
+      onDuplicate={() => onDuplicate(connection.id)}
+      onNetworkTool={(tool) => onNetworkTool(connection, tool)}
+      onNewTunnel={
+        connectionOffersNewTunnel(connection.config.type)
+          ? () => openTunnelEditorTab(null, { sshConnectionId: connection.id })
+          : null
+      }
+      onOpenJumpHost={() => {
+        // Resolve a saved-connection reference hop against the unified view
+        // (main store + enabled external files), #3620.
+        const gateway = jumpHostGatewayConnection(connection, currentConnectionsView().connections);
+        if (!gateway) return;
+        if ("error" in gateway) {
+          toast.failure({ title: "Couldn't open jump host terminal", reason: gateway.error });
+          return;
+        }
+        onConnect(gateway.connection);
+      }}
+      onShowPath={() => setShowConnectionPath(true)}
+      onDelete={() => onDelete(connection.id)}
+      moveActions={moveActions}
+    />
+  );
+
   return (
     <>
       {confirmingStop && (
@@ -768,485 +796,230 @@ const ConnectionItem = memo(function ConnectionItem({
           onClose={() => setShowConnectionPath(false)}
         />
       )}
-      <ContextMenuRoot>
-        <ContextMenuTrigger asChild>
-          <div className={treeItemRowClassName({ selected: isSelected })} role="none">
-            <TreeItemRow
-              buttonRef={setRowNode}
-              indentPx={atRoot ? treeRowPaddingLeft(depth) : treeItemPaddingLeft(depth)}
-              ariaLevel={depth + 1}
-              tabIndex={tabStop ? 0 : -1}
-              ariaSelected={isSelected}
-              dragging={isDragging}
-              selected={isSelected}
-              persistent={persistentCapable}
-              reorderOver={isConnectionReorderOver}
-              unavailable={pluginIssue !== null}
-              described={!!filterHit.subline}
-              title={
-                (pluginIssue
-                  ? `${connection.name}: ${pluginIssue.message}`
-                  : `Double-click to connect: ${connection.name}`) +
-                (connectLine ? `\n${connectLine}` : "")
-              }
-              testId={`connection-item-${connection.id}`}
-              dragAttributes={attributes}
-              dragListeners={listeners}
-              onClick={(e) => onConnectionClick(connection.id, e)}
-              onDoubleClick={() => onConnect(connection)}
-              onKeyDown={(e) => onTreeKeyDown(e, connection.id)}
-              onFocus={() => onRowFocus(rowIndex)}
-              aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
-            >
-              <ConnectionIcon
-                config={connection.config}
-                customIcon={connection.icon}
-                iconColor={connection.iconColor}
-                iconEmoji={connection.iconEmoji}
-                size={ICON_SIZE.md}
-                testId={`connection-icon-${connection.id}`}
-              />
-              {filterHit.subline ? (
-                <span className="connection-tree__text">
+      {rename ? (
+        <TreeItemRenameRow
+          indentPx={atRoot ? treeRowPaddingLeft(depth) : treeItemPaddingLeft(depth)}
+          icon={
+            <ConnectionIcon
+              config={connection.config}
+              customIcon={connection.icon}
+              iconColor={connection.iconColor}
+              iconEmoji={connection.iconEmoji}
+              size={ICON_SIZE.md}
+            />
+          }
+          rename={rename}
+          testId={`connection-rename-${connection.id}`}
+        />
+      ) : (
+        <TreeRowMenu
+          items={menu}
+          name={connection.name}
+          buttonTestId={`connection-more-${connection.id}`}
+          onCloseAutoFocus={moveActions.clipboard.onMenuCloseAutoFocus}
+        >
+          {(more) => (
+            <div className={treeItemRowClassName({ selected: isSelected })} role="none">
+              <TreeItemRow
+                buttonRef={setRowNode}
+                indentPx={atRoot ? treeRowPaddingLeft(depth) : treeItemPaddingLeft(depth)}
+                ariaLevel={depth + 1}
+                tabIndex={tabStop ? 0 : -1}
+                ariaSelected={isSelected}
+                dragging={isDragging}
+                selected={isSelected}
+                persistent={persistentCapable}
+                reorderOver={isConnectionReorderOver}
+                unavailable={pluginIssue !== null}
+                described={!!filterHit.subline}
+                title={
+                  (pluginIssue
+                    ? `${connection.name}: ${pluginIssue.message}`
+                    : `Double-click to connect: ${connection.name}`) +
+                  (connectLine ? `\n${connectLine}` : "")
+                }
+                testId={`connection-item-${connection.id}`}
+                dragAttributes={attributes}
+                dragListeners={listeners}
+                onClick={(e) => onConnectionClick(connection.id, e)}
+                onDoubleClick={() => onConnect(connection)}
+                onKeyDown={(e) => onTreeKeyDown(e, connection.id)}
+                onFocus={() => onRowFocus(rowIndex)}
+                aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
+              >
+                <ConnectionIcon
+                  config={connection.config}
+                  customIcon={connection.icon}
+                  iconColor={connection.iconColor}
+                  iconEmoji={connection.iconEmoji}
+                  size={ICON_SIZE.md}
+                  testId={`connection-icon-${connection.id}`}
+                />
+                {filterHit.subline ? (
+                  <span className="connection-tree__text">
+                    <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
+                      {connection.name}
+                    </TreeLabel>
+                    <span
+                      className="connection-tree__description"
+                      data-testid={
+                        filterHit.onHost
+                          ? `connection-host-match-${connection.id}`
+                          : `connection-description-${connection.id}`
+                      }
+                    >
+                      {filterHit.sublineMatch ? (
+                        <>
+                          {filterHit.subline.slice(0, filterHit.sublineMatch.start)}
+                          <mark className="connection-tree__match">
+                            {filterHit.subline.slice(
+                              filterHit.sublineMatch.start,
+                              filterHit.sublineMatch.end
+                            )}
+                          </mark>
+                          {filterHit.subline.slice(filterHit.sublineMatch.end)}
+                        </>
+                      ) : (
+                        filterHit.subline
+                      )}
+                    </span>
+                  </span>
+                ) : (
                   <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
                     {connection.name}
                   </TreeLabel>
-                  <span
-                    className="connection-tree__description"
-                    data-testid={
-                      filterHit.onHost
-                        ? `connection-host-match-${connection.id}`
-                        : `connection-description-${connection.id}`
-                    }
-                  >
-                    {filterHit.sublineMatch ? (
-                      <>
-                        {filterHit.subline.slice(0, filterHit.sublineMatch.start)}
-                        <mark className="connection-tree__match">
-                          {filterHit.subline.slice(
-                            filterHit.sublineMatch.start,
-                            filterHit.sublineMatch.end
-                          )}
-                        </mark>
-                        {filterHit.subline.slice(filterHit.sublineMatch.end)}
-                      </>
-                    ) : (
-                      filterHit.subline
-                    )}
-                  </span>
-                </span>
-              ) : (
-                <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
-                  {connection.name}
-                </TreeLabel>
-              )}
-              {pluginIssue && (
-                <Tooltip content={pluginIssue.message} side="top">
-                  <span
-                    className="connection-tree__plugin-missing"
-                    role="img"
-                    aria-label={pluginIssue.message}
-                    data-testid={`connection-plugin-missing-${connection.id}`}
-                    data-reason={pluginIssue.reason}
-                  >
-                    <Puzzle size={ICON_SIZE.xs} aria-hidden="true" />
-                  </span>
-                </Tooltip>
-              )}
-              {jumpHosts.length > 0 && (
-                // #5850: a route glyph (not a bare '⇆') named in a tooltip and
-                // to assistive tech: "Connects via <bastion>".
-                <Tooltip content={jumpHostTooltip(jumpHosts)} side="top">
-                  <span
-                    className="connection-tree__jump-badge"
-                    role="img"
-                    aria-label={jumpHostTooltip(jumpHosts)}
-                    data-testid={`connection-jump-badge-${connection.id}`}
-                  >
-                    <Route size={ICON_SIZE.xs} aria-hidden="true" data-icon="route" />
-                    {jumpHosts.length > 1 && (
-                      <span className="connection-tree__jump-count" aria-hidden="true">
-                        {jumpHosts.length}
-                      </span>
-                    )}
-                  </span>
-                </Tooltip>
-              )}
-              {/* Persistence surfacing (#2099): normal desktop-local
+                )}
+                {pluginIssue && (
+                  <Tooltip content={pluginIssue.message} side="top">
+                    <span
+                      className="connection-tree__plugin-missing"
+                      role="img"
+                      aria-label={pluginIssue.message}
+                      data-testid={`connection-plugin-missing-${connection.id}`}
+                      data-reason={pluginIssue.reason}
+                    >
+                      <Puzzle size={ICON_SIZE.xs} aria-hidden="true" />
+                    </span>
+                  </Tooltip>
+                )}
+                {jumpHosts.length > 0 && (
+                  // #5850: a route glyph (not a bare '⇆') named in a tooltip and
+                  // to assistive tech: "Connects via <bastion>".
+                  <Tooltip content={jumpHostTooltip(jumpHosts)} side="top">
+                    <span
+                      className="connection-tree__jump-badge"
+                      role="img"
+                      aria-label={jumpHostTooltip(jumpHosts)}
+                      data-testid={`connection-jump-badge-${connection.id}`}
+                    >
+                      <Route size={ICON_SIZE.xs} aria-hidden="true" data-icon="route" />
+                      {jumpHosts.length > 1 && (
+                        <span className="connection-tree__jump-count" aria-hidden="true">
+                          {jumpHosts.length}
+                        </span>
+                      )}
+                    </span>
+                  </Tooltip>
+                )}
+                {/* Persistence surfacing (#2099): normal desktop-local
                   connections (ssh/docker/wsl/serial/local) are multi-instance
                   and die with the window, so they carry NO persistence marker —
                   no ∞, no hourglass, no state dot. The ∞ lives only on agent
                   persistent shells (see AgentNode.tsx). The row shows the name
                   only; the type is the icon (#5757). */}
-            </TreeItemRow>
-            {/* Beside the row button, not in it (#7270): a button holds no other.
+              </TreeItemRow>
+              {/* Beside the row button, not in it (#7270): a button holds no other.
                 Left of the star, in the row's flow; Tab reaches each one. */}
-            {persistentCapable && !isPersistentTransitioning && (
-              <span className={`connection-tree__persistent-actions ${rowActionsClassName()}`}>
-                {isPersistentStopped ? (
-                  <Tooltip content="Start session" side="top">
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      iconOnly
-                      icon={<Play size={ICON_SIZE.xs} />}
-                      aria-label="Start session"
-                      // Tab reaches only the current row's actions (#7915).
-                      tabIndex={tabStop ? undefined : -1}
-                      data-testid={`persistent-start-${connection.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleStartPersistent();
-                      }}
-                    />
-                  </Tooltip>
-                ) : (
-                  <>
-                    <Tooltip content="Attach new tab" side="top">
+              {persistentCapable && !isPersistentTransitioning && (
+                <span className={`connection-tree__persistent-actions ${rowActionsClassName()}`}>
+                  {isPersistentStopped ? (
+                    <Tooltip content="Start session" side="top">
                       <Button
                         variant="ghost"
                         size="xs"
                         iconOnly
-                        icon={<Link size={ICON_SIZE.xs} />}
-                        aria-label="Attach new tab"
+                        icon={<Play size={ICON_SIZE.xs} />}
+                        aria-label="Start session"
                         // Tab reaches only the current row's actions (#7915).
                         tabIndex={tabStop ? undefined : -1}
-                        data-testid={`persistent-attach-${connection.id}`}
+                        data-testid={`persistent-start-${connection.id}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleAttachPersistent();
+                          handleStartPersistent();
                         }}
                       />
                     </Tooltip>
-                    <Tooltip content="Stop session" side="top">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        icon={<Square size={ICON_SIZE.xs} />}
-                        aria-label="Stop session"
-                        // Tab reaches only the current row's actions (#7915).
-                        tabIndex={tabStop ? undefined : -1}
-                        data-testid={`persistent-stop-${connection.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleStopPersistent();
-                        }}
-                      />
-                    </Tooltip>
-                  </>
-                )}
-              </span>
-            )}
-            {/* Beside the row button, not in it: a button holds no other. */}
-            <FavoriteToggleButton
-              starred={connection.favorite === true}
-              pinned={connection.favorite === true}
-              onToggle={() => void toggleConnectionFavorite(connection.id)}
-              testId={`connection-favorite-${connection.id}`}
-            />
-            {!persistentCapable && (
-              <Tooltip content="Connect" side="right">
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  iconOnly
-                  className={`connection-tree__connect ${rowActionsClassName()}`}
-                  icon={<Play size={ICON_SIZE.sm} />}
-                  aria-label={`Connect to ${connection.name}`}
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onConnect(connection);
-                  }}
-                  data-testid={`connection-connect-${connection.id}`}
-                />
-              </Tooltip>
-            )}
-          </div>
-        </ContextMenuTrigger>
-        <ContextMenuContent onCloseAutoFocus={moveActions.clipboard.onMenuCloseAutoFocus}>
-          {persistentCapable && isPersistentStopped && (
-            <MenuItem
-              onSelect={handleStartPersistent}
-              data-testid="context-connection-start-persistent"
-            >
-              <Play size={ICON_SIZE.sm} /> Start session
-            </MenuItem>
+                  ) : (
+                    <>
+                      <Tooltip content="Attach new tab" side="top">
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          icon={<Link size={ICON_SIZE.xs} />}
+                          aria-label="Attach new tab"
+                          // Tab reaches only the current row's actions (#7915).
+                          tabIndex={tabStop ? undefined : -1}
+                          data-testid={`persistent-attach-${connection.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAttachPersistent();
+                          }}
+                        />
+                      </Tooltip>
+                      <Tooltip content="Stop session" side="top">
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          icon={<Square size={ICON_SIZE.xs} />}
+                          aria-label="Stop session"
+                          // Tab reaches only the current row's actions (#7915).
+                          tabIndex={tabStop ? undefined : -1}
+                          data-testid={`persistent-stop-${connection.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleStopPersistent();
+                          }}
+                        />
+                      </Tooltip>
+                    </>
+                  )}
+                </span>
+              )}
+              {/* Beside the row button, not in it: a button holds no other. */}
+              <FavoriteToggleButton
+                starred={connection.favorite === true}
+                pinned={connection.favorite === true}
+                onToggle={() => void toggleConnectionFavorite(connection.id)}
+                testId={`connection-favorite-${connection.id}`}
+              />
+              {!persistentCapable && (
+                <Tooltip content="Connect" side="right">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    iconOnly
+                    className={`connection-tree__connect ${rowActionsClassName()}`}
+                    icon={<Play size={ICON_SIZE.sm} />}
+                    aria-label={`Connect to ${connection.name}`}
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onConnect(connection);
+                    }}
+                    data-testid={`connection-connect-${connection.id}`}
+                  />
+                </Tooltip>
+              )}
+              {more}
+            </div>
           )}
-          {persistentCapable && isPersistentRunning && (
-            <>
-              <MenuItem
-                onSelect={handleAttachPersistent}
-                data-testid="context-connection-attach-persistent"
-              >
-                <Link size={ICON_SIZE.sm} /> Attach new tab
-              </MenuItem>
-              <MenuItem
-                danger
-                onSelect={handleStopPersistent}
-                data-testid="context-connection-stop-persistent"
-              >
-                <Square size={ICON_SIZE.sm} /> Stop session
-              </MenuItem>
-            </>
-          )}
-          {persistentCapable && !isPersistentTransitioning && <MenuSeparator />}
-          <MenuItem
-            onSelect={() => onConnect(connection)}
-            shortcut={localKeyShortcut("treeRow", "activate")}
-            data-testid="context-connection-connect"
-          >
-            <Play size={ICON_SIZE.sm} /> Connect
-          </MenuItem>
-          {pluginIssue && (
-            <MenuItem onSelect={handleManagePlugin} data-testid="context-connection-manage-plugin">
-              <Puzzle size={ICON_SIZE.sm} />{" "}
-              {pluginIssue.installed
-                ? `Manage plugin '${pluginIssue.pluginName}'`
-                : `Install plugin '${pluginIssue.pluginId}'…`}
-            </MenuItem>
-          )}
-          <ConnectionFileMenuItems
-            actions={fileActions}
-            onBrowseFiles={() =>
-              browseFilesOf(openTabOfConnection(connection.id), openConnectionTab)
-            }
-            onOpenTransferView={() =>
-              openTransferViewOf(openTabOfConnection(connection.id), openConnectionTab)
-            }
-            testIdPrefix="context-connection"
-          />
-          {networkTarget && (
-            <MenuSub>
-              <MenuSubTrigger data-testid="context-connection-network-tools">
-                <Activity size={ICON_SIZE.sm} /> Network tools
-              </MenuSubTrigger>
-              <MenuSubContent data-testid="context-connection-network-tools-submenu">
-                {CONNECTION_NETWORK_TOOLS.map(({ tool, label, testId }) => (
-                  <MenuItem
-                    key={tool}
-                    onSelect={() => onNetworkTool(connection, tool)}
-                    data-testid={`context-connection-${testId}`}
-                  >
-                    {label}
-                  </MenuItem>
-                ))}
-              </MenuSubContent>
-            </MenuSub>
-          )}
-          {/* A tunnel through this server, without Edit ▸ SSH tunnels (#7089). */}
-          {connectionOffersNewTunnel(connection.config.type) && (
-            <MenuItem
-              onSelect={() => openTunnelEditorTab(null, { sshConnectionId: connection.id })}
-              data-testid="context-connection-new-tunnel"
-            >
-              <Waypoints size={ICON_SIZE.sm} /> New tunnel…
-            </MenuItem>
-          )}
-          {/* F2 opens the connection's editor (#5181), so Edit carries it. */}
-          {/* On a multi-selection, Edit changes their shared fields at once (#7231). */}
-          {bulkCount > 0 ? (
-            <MenuItem
-              onSelect={() => {
-                const request = useBulkEditRequest.getState();
-                request.open(request.selection);
-              }}
-              data-testid="context-connection-bulk-edit"
-            >
-              <Pencil size={ICON_SIZE.sm} /> {bulkEditLabel(bulkCount)}
-            </MenuItem>
-          ) : (
-            <MenuItem
-              onSelect={() => onEdit(connection.id)}
-              shortcut={localKeyShortcut("treeRow", "rename")}
-              data-testid="context-connection-edit"
-            >
-              <Pencil size={ICON_SIZE.sm} /> Edit
-            </MenuItem>
-          )}
-          {/* On a multi-selection, the star acts on all of it too (#7307). */}
-          {bulkCount > 0 ? (
-            <BulkFavoriteMenuItem />
-          ) : (
-            <MenuItem
-              onSelect={() => void toggleConnectionFavorite(connection.id)}
-              data-testid="context-connection-favorite"
-            >
-              <Star size={ICON_SIZE.sm} /> {favoriteToggleLabel(connection.favorite === true)}
-            </MenuItem>
-          )}
-          {jumpHosts.length > 0 && (
-            <>
-              <MenuSeparator />
-              <MenuItem
-                onSelect={() => {
-                  // Resolve a saved-connection reference hop against the
-                  // unified view (main store + enabled external files), #3620.
-                  const gateway = jumpHostGatewayConnection(
-                    connection,
-                    currentConnectionsView().connections
-                  );
-                  if (!gateway) return;
-                  if ("error" in gateway) {
-                    toast.failure({
-                      title: "Couldn't open jump host terminal",
-                      reason: gateway.error,
-                    });
-                    return;
-                  }
-                  onConnect(gateway.connection);
-                }}
-                data-testid="context-connection-open-jump-host"
-              >
-                <Server size={ICON_SIZE.sm} /> Open jump host terminal
-              </MenuItem>
-              <MenuItem
-                onSelect={() => setShowConnectionPath(true)}
-                data-testid="context-connection-show-path"
-              >
-                <Route size={ICON_SIZE.sm} /> Show connection path
-              </MenuItem>
-              <MenuSeparator />
-            </>
-          )}
-          {/* Duplicate and Copy act on the whole selection (#6841). */}
-          <MenuItem
-            onSelect={() => {
-              moveActions.clipboard.claimMenuFocus();
-              onDuplicate(connection.id);
-            }}
-            data-testid="context-connection-duplicate"
-          >
-            <CopyPlus size={ICON_SIZE.sm} />{" "}
-            {bulkCount > 0 ? `Duplicate ${bulkCount} connections` : "Duplicate"}
-            <span className="ui-menu__hint">{modKeyHint("D")}</span>
-          </MenuItem>
-          <MenuItem
-            onSelect={() => moveActions.clipboard.copy(connection.id)}
-            data-testid="context-connection-copy"
-          >
-            <Copy size={ICON_SIZE.sm} /> {bulkCount > 0 ? `Copy ${bulkCount} connections` : "Copy"}
-            <span className="ui-menu__hint">{modKeyHint("C")}</span>
-          </MenuItem>
-          <MenuSeparator />
-          <ConnectionMoveItems
-            connection={connection}
-            moveActions={moveActions}
-            bulkCount={bulkCount}
-          />
-          <MenuSeparator />
-          <MenuItem
-            danger
-            onSelect={() => onDelete(connection.id)}
-            shortcut={localKeyShortcut("treeRow", "delete")}
-            data-testid="context-connection-delete"
-          >
-            <Trash2 size={ICON_SIZE.sm} />{" "}
-            {bulkCount > 0 ? `Delete ${bulkCount} connections` : "Delete"}
-          </MenuItem>
-        </ContextMenuContent>
-      </ContextMenuRoot>
-    </>
-  );
-});
-
-/**
- * "Add N to favorites" for the tree's multi-selection (#7307), or "Remove N
- * from favorites" once all of it is starred. It acts on the selection the tree
- * publishes: its visible rows, as Edit N connections… does. Rendered only
- * while the menu is open, so the rows do not follow the selection themselves.
- */
-function BulkFavoriteMenuItem() {
-  const ids = useBulkEditRequest((s) => s.selection);
-  const { connections } = useProjectedConnections();
-  const selected = connections.filter((c) => ids.includes(c.id));
-  const unstars = bulkFavoriteUnstars(selected);
-  return (
-    <MenuItem
-      onSelect={() => void setConnectionsFavorite(ids, !unstars)}
-      data-testid="context-connection-favorite"
-    >
-      <Star size={ICON_SIZE.sm} /> {bulkFavoriteLabel(ids.length, unstars)}
-    </MenuItem>
-  );
-}
-
-/** "Paste" into a folder or the top level (#6841); disabled until something is copied. */
-function PasteMenuItem({
-  clipboard,
-  folderId,
-  testId,
-}: {
-  clipboard: ConnectionClipboardActions;
-  folderId: string | null;
-  testId: string;
-}) {
-  return (
-    <MenuItem
-      disabled={!clipboard.canPaste}
-      onSelect={() => {
-        clipboard.claimMenuFocus();
-        clipboard.paste(folderId);
-      }}
-      data-testid={testId}
-    >
-      <ClipboardPaste size={ICON_SIZE.sm} /> Paste
-      <span className="ui-menu__hint">{modKeyHint("V")}</span>
-    </MenuItem>
-  );
-}
-
-/** Context-menu items that move a connection without dragging it (#4528). */
-function ConnectionMoveItems({
-  connection,
-  moveActions,
-  bulkCount,
-}: {
-  connection: SavedConnection;
-  moveActions: ConnectionMoveActions;
-  /** Size of the multi-selection the row is in, 0 for a single row (#6838). */
-  bulkCount: number;
-}) {
-  const { folderTargets, canMoveBy, moveBy, moveToFolder } = moveActions;
-  // A selection moves as a whole into a folder, so "current" and the
-  // disabled state apply only to a single row.
-  return (
-    <>
-      <MoveToFolderSubmenu
-        label={bulkCount > 0 ? `Move ${bulkCount} to folder` : undefined}
-        currentFolderId={bulkCount === 0 ? connection.folderId : undefined}
-        targets={folderTargets}
-        onMove={(folderId) => moveToFolder(connection.id, folderId)}
-        testIdPrefix="context-connection-move-folder"
-      />
-      {/* Move up / down reorder one row; a selection only moves into a folder. */}
-      {bulkCount === 0 && (
-        <ConnectionReorderItems connection={connection} canMoveBy={canMoveBy} moveBy={moveBy} />
+        </TreeRowMenu>
       )}
     </>
   );
-}
-
-/** Move up / Move down for a single connection row (#4528), the shared items (#7906). */
-function ConnectionReorderItems({
-  connection,
-  canMoveBy,
-  moveBy,
-}: {
-  connection: SavedConnection;
-  canMoveBy: ConnectionMoveActions["canMoveBy"];
-  moveBy: ConnectionMoveActions["moveBy"];
-}) {
-  return (
-    <MoveMenuItems
-      onMove={(delta) => moveBy(connection.id, delta)}
-      canMoveUp={canMoveBy(connection.id, -1)}
-      canMoveDown={canMoveBy(connection.id, 1)}
-      testIdOf={(d) => `context-connection-move-${d}`}
-    />
-  );
-}
+});
 
 function buildExpandedIndexMap(sectionsExpanded: boolean[]): { map: number[]; count: number } {
   const map: number[] = [];
@@ -1785,10 +1558,39 @@ export function ConnectionList() {
     focusRow,
   });
 
+  // Inline connection rename (#7966): F2 and the menu's Rename, as in every
+  // saved-item list; Edit… opens the editor. A desktop connection's id comes
+  // from its name, so a rename re-ids it and focus follows the new id.
+  const updateConnection = useAppStore((s) => s.updateConnection);
+  const [renamedFocus, setRenamedFocus] = useState<{ from: string; to: string } | null>(null);
+  const connectionRename = useInlineRename({
+    rename: async (id, name) => {
+      const connection = allConnections.find((c) => c.id === id);
+      if (!connection) return;
+      const persistedId = await updateConnection({ ...connection, name });
+      if (persistedId && persistedId !== id) setRenamedFocus({ from: id, to: persistedId });
+    },
+    validate: (id, name) => savedConnectionRenameError(allConnections, id, name),
+    focusRow: (id) => {
+      const index = getNodeIndex(id);
+      if (index >= 0) focusRow(index);
+    },
+  });
+  // The re-keyed row takes focus back once it shows, unless the user put
+  // focus somewhere else meanwhile.
+  useEffect(() => {
+    if (!renamedFocus) return;
+    const index = getNodeIndex(renamedFocus.to);
+    if (index < 0) return;
+    setRenamedFocus(null);
+    const active = document.activeElement;
+    const onOldRow = active?.getAttribute("data-testid") === `connection-item-${renamedFocus.from}`;
+    if (!active || active === document.body || onOldRow) focusRow(index);
+  }, [renamedFocus, getNodeIndex, focusRow]);
+
   // Row-action keys on a focused tree row (#5181): Shift+F10 / the Menu key
-  // open its context menu, F2 opens a connection's editor (where it is
-  // renamed) or renames a folder in place (#5233), Delete / Backspace start the
-  // same confirmed delete as the menu.
+  // open its context menu, F2 renames a connection (#7966) or a folder (#5233)
+  // in place, Delete / Backspace start the same confirmed delete as the menu.
   // Focus moves to the neighbouring row once the deleted row is gone. Every
   // other key falls through to the tree navigation handler.
   const handleRowKeyDown = useCallback(
@@ -1800,7 +1602,7 @@ export function ConnectionList() {
           event as React.KeyboardEvent<HTMLElement>,
           node.kind === "connection"
             ? {
-                onRename: () => handleEdit(node.id),
+                onRename: () => connectionRename.start(node.id),
                 onDelete: (row) => handleDelete(node.id, captureNeighborFocus(row)),
               }
             : {
@@ -1813,11 +1615,11 @@ export function ConnectionList() {
     [
       treeNodes,
       getNodeIndex,
-      handleEdit,
       handleDelete,
       handleDeleteFolder,
       handleTreeKeyDown,
       folderRename,
+      connectionRename,
     ]
   );
 
@@ -2359,6 +2161,7 @@ export function ConnectionList() {
                   onTreeKeyDown={stableRowKeyDown}
                   onRowFocus={handleRowFocus}
                   folderRename={folderRename}
+                  connectionRename={connectionRename}
                   moveActions={moveActions}
                 />
               )}
@@ -2601,6 +2404,7 @@ function RootDropZone({
   onRowFocus,
   moveActions,
   folderRename,
+  connectionRename,
 }: RootDropZoneProps) {
   const sortFolderByName = useAppStore((s) => s.sortFolderByName);
   const { setNodeRef, isOver } = useDroppable({
@@ -2637,7 +2441,7 @@ function RootDropZone({
         {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus, jsx-a11y/click-events-have-key-events -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG); a click on empty space clears the selection, as Escape on a row does */}
         <div
           ref={setNodeRef}
-          className={`connection-list__tree${isConnectionOver ? " connection-tree__root-drop--over" : ""}`}
+          className={`connection-list__tree${isConnectionOver ? ` ${DROP_LIST_OVER_CLASS}` : ""}`}
           onClick={onTreeAreaClick}
           role="tree"
           aria-label="Connections"
@@ -2686,6 +2490,7 @@ function RootDropZone({
               onRowFocus={onRowFocus}
               moveActions={moveActions}
               folderRename={folderRename}
+              connectionRename={connectionRename}
               siblingNames={rootNames}
             />
           ))}
@@ -2703,6 +2508,8 @@ function RootDropZone({
                 bulkCount={bulkCountFor(selectedConnectionIds, conn.id)}
                 onConnect={onConnect}
                 onEdit={onEdit}
+                onRename={connectionRename.start}
+                rename={connectionRename.fieldFor(conn.id, conn.name)}
                 onDelete={onDelete}
                 onDuplicate={onDuplicate}
                 onNetworkTool={onNetworkTool}

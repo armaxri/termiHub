@@ -6,7 +6,12 @@
 import { describe, it, expect } from "vitest";
 import type { ClientRect, CollisionDetection, DroppableContainer } from "@dnd-kit/core";
 import type { FileEntry } from "@/types/connection";
-import { asFileDragData, asFileDropData, fileListCollisionDetection } from "./fileListDnd";
+import {
+  asFileDragData,
+  asFileDropData,
+  fileDropClassName,
+  fileListCollisionDetection,
+} from "./fileListDnd";
 
 type Args = Parameters<CollisionDetection>[0];
 
@@ -62,5 +67,13 @@ describe("file drag payloads", () => {
     expect(asFileDragData({ type: "connection" })).toBeNull();
     expect(asFileDropData({ type: "file-dest", destDir: "/srv" })?.destDir).toBe("/srv");
     expect(asFileDropData({ side: "remote" })).toBeNull();
+  });
+});
+
+describe("the file drop look is the shared move-into look (#7993)", () => {
+  it("maps a drop verdict onto the ui-row drop modifiers", () => {
+    expect(fileDropClassName("valid")).toBe("ui-row--drop-over");
+    expect(fileDropClassName("invalid")).toBe("ui-row--drop-refused");
+    expect(fileDropClassName(null)).toBe("");
   });
 });

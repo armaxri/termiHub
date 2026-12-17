@@ -128,21 +128,16 @@
   gap: var(--spacing-xs);
 }
 
-/* Off the selected row Edit lies over the name, just before the markers and Run. */
+/* Off the selected row Edit lies over the name, just before the markers and Run,
+   on the row's own surface. It shows through the shared row-action reveal
+   (ui/row.css, #7915, #8008), pinned on the selected row. */
 .automation-item:not(.automation-item--selected) .automation-item__edit {
   position: absolute;
   top: 0;
   bottom: 0;
   right: calc(100% + var(--spacing-xs));
   margin: auto 0;
-  background: var(--sidebar-list-item-surface);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.automation-item:not(.automation-item--selected):is(:hover, :focus-within) .automation-item__edit {
-  opacity: 1;
-  pointer-events: auto;
+  background: var(--ui-row-surface);
 }
 
 .automation-item .sidebar-list-item__more {

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Automation } from "@/types/generated/Automation";
+import type { AutomationFolder } from "@/types/generated/AutomationFolder";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
 import {
   describeLeftOut,
@@ -14,6 +15,7 @@ import {
   type AutomationImport,
   type ExistingChoice,
 } from "./automationFileIo";
+import { folderPath, folderPaths } from "@/utils/folderTree";
 import { MACRO_EXPORT_VERSION } from "./macroIo";
 
 const TESTDATA = join(__dirname, "../../src-tauri/src/automations/testdata");
@@ -689,5 +691,145 @@ describe("automations that already exist (#6224)", () => {
     const entry = result.entries.find((e) => e.automation.name === "Caller")!;
     expect(entry.runsKept).toEqual(["Backup"]);
     expect(entry.outside).toEqual([]);
+  });
+});
+
+describe("folders (#7987)", () => {
+  const folder = (id: string, name: string, parentId: string | null = null): AutomationFolder => ({
+    id,
+    name,
+    parentId,
+    isExpanded: false,
+  });
+  // Deploy / Prod holds "Ship", Deploy / Test is empty, Tools holds "Lint".
+  const library = [
+    folder("d", "Deploy"),
+    folder("p", "Prod", "d"),
+    folder("t", "Test", "d"),
+    folder("o", "Tools"),
+  ];
+  const ship = automation({ id: "ship", name: "Ship", folderId: "p" });
+  const lint = automation({ id: "lint", name: "Lint", folderId: "o" });
+  const top = automation({ id: "top", name: "Top" });
+
+  /** Import `json` into `automations` and `folders`, with folder ids F1, F2, … */
+  function importWith(
+    json: string,
+    folders: AutomationFolder[] = [],
+    automations: Automation[] = []
+  ) {
+    let n = 0;
+    let f = 0;
+    return prepareAutomationImport(
+      parseAutomationFile(json),
+      automations,
+      () => `n${++n}`,
+      {},
+      folders,
+      () => `F${++f}`
+    );
+  }
+  const where = (result: AutomationImport) =>
+    Object.fromEntries(
+      result.automations.map((a) => [a.name, folderPath(result.folders, a.folderId ?? null)])
+    );
+
+  it("writes each automation's folder as its path, and every folder of the library", () => {
+    const file = JSON.parse(
+      serializeAutomations([ship, lint, top], { folders: library, allFolders: true })
+    );
+    expect(file.folders).toEqual([["Deploy"], ["Deploy", "Prod"], ["Deploy", "Test"], ["Tools"]]);
+    expect(file.automations.map((a: { folderPath?: string[] }) => a.folderPath)).toEqual([
+      ["Deploy", "Prod"],
+      ["Tools"],
+      undefined,
+    ]);
+    expect(file.automations[0]).not.toHaveProperty("folderId");
+  });
+
+  it("lists no folders for one automation, only its own path", () => {
+    const file = JSON.parse(serializeAutomations([ship], { folders: library }));
+    expect(file).not.toHaveProperty("folders");
+    expect(file.automations[0].folderPath).toEqual(["Deploy", "Prod"]);
+  });
+
+  it("imports into an empty library in the same folders, the empty one included", () => {
+    const json = serializeAutomations([ship, lint, top], { folders: library, allFolders: true });
+    const result = importWith(json);
+    expect(where(result)).toEqual({ Ship: "Deploy / Prod", Lint: "Tools", Top: "" });
+    expect(folderPaths(result.folders)).toEqual([
+      ["Deploy"],
+      ["Deploy", "Prod"],
+      ["Deploy", "Test"],
+      ["Tools"],
+    ]);
+    expect(result.addedFolders).toHaveLength(4);
+    expect(result.addedFolders.every((f) => f.isExpanded)).toBe(true);
+    expect(result.entries.map((e) => e.folder)).toEqual(["Deploy / Prod", "Tools", undefined]);
+    expect(leftOut(result)).toEqual([]);
+  });
+
+  it("uses the folders of the library with those names and adds only the missing ones", () => {
+    const json = serializeAutomations([ship, lint], { folders: library, allFolders: true });
+    // Here "Deploy" exists, with a "Prod" under another folder of the same name.
+    const here = [folder("x", "Deploy"), folder("y", "Other"), folder("z", "Prod", "y")];
+    const result = importWith(json, here);
+    expect(result.folders.slice(0, 3)).toEqual(here);
+    expect(result.addedFolders.map((f) => [f.name, f.parentId])).toEqual([
+      ["Prod", "x"],
+      ["Test", "x"],
+      ["Tools", null],
+    ]);
+    expect(result.automations.map((a) => a.folderId)).toEqual(["F1", "F3"]);
+    expect(where(result)).toEqual({ Ship: "Deploy / Prod", Lint: "Tools" });
+  });
+
+  it("adds no folder when all of them exist", () => {
+    const json = serializeAutomations([ship], { folders: library, allFolders: true });
+    const result = importWith(json, library);
+    expect(result.addedFolders).toEqual([]);
+    expect(result.automations[0].folderId).toBe("p");
+  });
+
+  it("imports an older file without folders at the top level", () => {
+    const result = importWith(JSON.stringify({ version: 1, automations: [EVERYTHING] }), library);
+    expect(result.automations[0]).not.toHaveProperty("folderId");
+    expect(result.addedFolders).toEqual([]);
+    expect(result.folders).toEqual(library);
+  });
+
+  it("never takes a folder id from a file", () => {
+    const json = JSON.stringify({ version: 1, automations: [{ ...EVERYTHING, folderId: "p" }] });
+    expect(importWith(json, library).automations[0]).not.toHaveProperty("folderId");
+  });
+
+  it("puts an entry with a path it cannot read at the top level, and says so", () => {
+    const json = JSON.stringify({
+      version: 1,
+      folders: [["Fine"], "not a path", [""]],
+      automations: [{ ...EVERYTHING, folderPath: ["Deploy", 3] }],
+    });
+    const result = importWith(json);
+    expect(result.automations[0]).not.toHaveProperty("folderId");
+    expect(result.entries[0].leftOut).toEqual(["a setting (“folderPath”)"]);
+    expect(result.addedFolders.map((f) => f.name)).toEqual(["Fine"]);
+  });
+
+  it("keeps a replaced automation in its own folder and creates none for a skipped one", () => {
+    const json = serializeAutomations([ship], { folders: library });
+    const mine = automation({ id: "mine", name: "Ship", folderId: "o" });
+    for (const choice of ["replace", "skip"] as const) {
+      let n = 0;
+      const result = prepareAutomationImport(
+        parseAutomationFile(json),
+        [mine],
+        () => `n${++n}`,
+        { Ship: choice },
+        [folder("o", "Tools")],
+        () => "F"
+      );
+      expect(result.addedFolders).toEqual([]);
+      expect(result.automations.every((a) => a.folderId === undefined)).toBe(true);
+    }
   });
 });

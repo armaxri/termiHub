@@ -13,7 +13,7 @@ import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { collapseCrumbs, splitPathSegments, type PathCrumb } from "@/utils/fileBrowserNav";
 import { MIDDLE_TRUNCATION_TAIL_CHARS, splitForMiddleTruncation } from "@/utils/middleTruncation";
-import { useFileDropTarget } from "@/components/FileList";
+import { fileDropClassName, useFileDropTarget } from "@/components/FileList";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props for {@link CollapsingBreadcrumbs}. */
@@ -159,7 +159,7 @@ function Crumb({
       type="button"
       className={`file-browser__crumb${isRoot ? " file-browser__crumb--root" : ""}${
         editsPath ? " file-browser__crumb--edit" : ""
-      }${highlight ? ` file-browser__crumb--drop-${highlight}` : ""}`}
+      }${highlight ? ` ${fileDropClassName(highlight)}` : ""}`}
       onClick={() => (isLeaf ? onEdit?.() : onNavigate(path))}
       disabled={isLeaf && !onEdit}
       aria-current={isLeaf ? "location" : undefined}

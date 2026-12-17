@@ -234,8 +234,8 @@ Every sidebar view stacks the same parts in the same order (#7904):
    chevron, an optional hint and count, responsive actions, collapse wired with `aria-controls`, and
    the collapse state kept in one store for the app session (`sidebarSections.ts`). A Services
    group's header is a row of its tree, so the arrow keys reach it with the services. The
-   Automations list, History and Schedules still keep theirs in `automationSections.ts`, which
-   also opens one of History and Schedules at a time.
+   Automations list, History and Schedules keep theirs there too; `automationSections.ts` only
+   adds their rules on top (one of History and Schedules open at a time).
 
 ### Rows
 
@@ -313,6 +313,13 @@ It is implemented once: `RowMenu` (`app/src/components/ui/`) renders the right-c
 `InlineRenameInput` renames in place. A guard test (`app/src/test/rowMenuGuard.test.ts`) fails when a
 list's row builds a menu of its own.
 
+The connection tree, the agent trees and Favorites use the same pieces (#7966): `TreeRowMenu`
+(`app/src/components/Sidebar/`) is `RowMenu` with the tree's "…" button, which lies over the row's
+end with Connect and the star and stays out of the Tab order (Shift+F10 opens the same menu). A
+connection or folder row has the "…"; F2 and "Rename" rename a connection in place
+(`TreeItemRenameRow`, the inline field at the row's indent) and "Edit…" opens its editor. An
+agent's own header row keeps its agent menu, where F2 opens the agent's editor.
+
 A terminal tab follows the same rule (#7928): its tab menu and the menu inside the terminal render
 one item list, `terminalTabMenuItems` (`app/src/components/Terminal/`), with one wording, key hint
 and test id per item. The in-terminal menu adds its selection and split items above the list and
@@ -353,7 +360,12 @@ confirmation of its own.
   (`app/src/components/ui/`) is a flat list's drag context; `MoveMenuItems` gives the row menu
   **Move up** / **Move down**; `ui/row.css` draws the one look (`.ui-row--reorder-over`, a solid
   accent line at the top of the row the dragged one lands on, `.ui-row--dragging`, and the
-  drag preview `.ui-drag-preview`). A flat
+  drag preview `.ui-drag-preview`). Moving into a folder has one look too (#7993), for a
+  connection or folder dropped on a tree folder and files dropped on a file-list folder row or a
+  breadcrumb: `dropTargetClassName()` gives `.ui-row--drop-over` (a dashed accent outline) or
+  `.ui-row--drop-refused` (a dashed error outline and the no-drop cursor), and a whole list or
+  pane that takes the drop (the connection tree's root, a Transfer pane) shows
+  `.ui-row-list--drop-over`. A flat
   list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
   through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`. Connections,
   folders, remote agents, automations, workspaces and schedules use them; a guard test fails when

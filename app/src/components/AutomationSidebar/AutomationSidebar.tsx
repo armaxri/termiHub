@@ -53,7 +53,11 @@ import {
 import type { AutomationRowActions } from "./AutomationRowMenu";
 import { HistorySection } from "./HistorySection";
 import { nextScheduledRun, summarizeRuns, triggerState } from "./automationRowInfo";
-import { useAutomationSections } from "./automationSections";
+import {
+  automationSectionOpen,
+  useAutomationSectionOpen,
+  useAutomationSections,
+} from "./automationSections";
 import { useAutomationEditors } from "./useAutomationEditors";
 import { useAutomationFiles } from "@/components/Automations/useAutomationFiles";
 import { useRunningAutomations } from "./useRunningAutomations";
@@ -134,12 +138,12 @@ export function AutomationSidebar() {
   const historyAutomationId = useAutomationSections((s) => s.historyAutomationId);
   const setHistoryAutomationId = useAutomationSections((s) => s.setHistoryAutomationId);
   const showHistoryOf = useAutomationSections((s) => s.showHistoryOf);
-  const historyOpen = useAutomationSections((s) => s.historyOpen);
+  const historyOpen = useAutomationSectionOpen("history");
   const setHistoryOpen = useAutomationSections((s) => s.setHistoryOpen);
-  const listOpen = useAutomationSections((s) => s.listOpen);
+  const listOpen = useAutomationSectionOpen("list");
   const setListOpen = useAutomationSections((s) => s.setListOpen);
   const listId = useId();
-  const schedulesOpen = useAutomationSections((s) => s.schedulesOpen);
+  const schedulesOpen = useAutomationSectionOpen("schedules");
   const setSchedulesOpen = useAutomationSections((s) => s.setSchedulesOpen);
 
   const [query, setQuery] = useState("");
@@ -161,7 +165,7 @@ export function AutomationSidebar() {
   const search = useCallback(
     (value: string) => {
       setQuery(value);
-      if (value.trim() !== "" && !useAutomationSections.getState().listOpen) setListOpen(true);
+      if (value.trim() !== "" && !automationSectionOpen("list")) setListOpen(true);
     },
     [setQuery, setListOpen]
   );
@@ -498,7 +502,7 @@ export function AutomationSidebar() {
                 icon: <FolderPlus size={ICON_SIZE.sm} />,
                 onSelect: () => {
                   setCreatingIn(null);
-                  if (!useAutomationSections.getState().listOpen) setListOpen(true);
+                  if (!automationSectionOpen("list")) setListOpen(true);
                 },
                 // The name field opens once the menu has closed, or its focus
                 // return would blur and so cancel it (#5323).

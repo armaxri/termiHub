@@ -3,7 +3,10 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { checkA11y } from "@/test/axe";
-import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
+import {
+  automationSectionOpen,
+  useAutomationSections,
+} from "@/components/AutomationSidebar/automationSections";
 import type { ScheduleView } from "@/types/schedule";
 import { SchedulesSettings, schedulesSummary, schedulesTroubleText } from "./SchedulesSettings";
 
@@ -48,7 +51,6 @@ describe("SchedulesSettings (#5860)", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    useAutomationSections.setState({ schedulesOpen: false, historyOpen: false });
   });
 
   afterEach(() => {
@@ -71,7 +73,7 @@ describe("SchedulesSettings (#5860)", () => {
     act(() => query("schedules-settings-open")!.click());
     expect(useAppStore.getState().sidebarView).toBe("automations");
     expect(useAppStore.getState().sidebarCollapsed).toBe(false);
-    expect(useAutomationSections.getState().schedulesOpen).toBe(true);
+    expect(automationSectionOpen("schedules")).toBe(true);
   });
 
   it.each([

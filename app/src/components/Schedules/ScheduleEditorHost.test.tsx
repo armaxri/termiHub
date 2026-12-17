@@ -9,7 +9,10 @@ import { createRoot, Root } from "react-dom/client";
 
 vi.mock("@/themes", () => ({ applyTheme: vi.fn(), onThemeChange: vi.fn(() => vi.fn()) }));
 
-import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
+import {
+  automationSectionOpen,
+  useAutomationSections,
+} from "@/components/AutomationSidebar/automationSections";
 import { toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
@@ -237,10 +240,8 @@ describe("ScheduleEditorHost keeps what the user did not change (#5983)", () => 
       const info = vi.spyOn(toast, "info");
       await saveAs({});
       expect(info).not.toHaveBeenCalled();
-      expect(useAutomationSections.getState()).toMatchObject({
-        schedulesOpen: true,
-        savedSchedule: { id: "s1" },
-      });
+      expect(automationSectionOpen("schedules")).toBe(true);
+      expect(useAutomationSections.getState()).toMatchObject({ savedSchedule: { id: "s1" } });
       info.mockRestore();
     });
   });

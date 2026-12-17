@@ -15,6 +15,14 @@ import type { RemoteAgentDefinition } from "@/types/connection";
 import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
 import type { SavedConnection } from "@/types/connection";
 import type { FavoriteEntry } from "@/utils/connectionFavorites";
+import {
+  chooseMenuItem,
+  expectOneRowMenu,
+  keyDown,
+  renameField,
+  rightClick,
+  typeIn,
+} from "@/test/rowMenuContract";
 
 const state = vi.hoisted(() => ({ connectionState: "connected" as string }));
 const store = vi.hoisted(() => ({
@@ -25,6 +33,8 @@ const store = vi.hoisted(() => ({
   startAndAttachAgentPersistentSession: vi.fn(() => Promise.resolve()),
   openAgentDefinitionEditorTab: vi.fn(),
   updateRemoteAgent: vi.fn(),
+  updateAgentDef: vi.fn(() => Promise.resolve()),
+  updateConnection: vi.fn(() => Promise.resolve("c1")),
   requestPassword: vi.fn(),
 }));
 /** The shared "Connect agent" path (#6063); the real one asks and unlocks. */
@@ -201,12 +211,10 @@ describe("FavoritesGroup — agent rows (#7230)", () => {
     );
   });
 
-  it("edits on F2 and unstars on the agent with its star", async () => {
+  it("edits from its menu's Edit… and unstars on the agent with its star", async () => {
     const row = q("favorite-item-agent:x:d1")!;
-    await act(async () => {
-      row.focus();
-      key(row, "F2");
-    });
+    rightClick(row);
+    await act(async () => chooseMenuItem("context-favorite-edit"));
     expect(store.openAgentDefinitionEditorTab).toHaveBeenCalledWith("x", "d1");
     act(() => q("favorite-unstar-agent:x:d1")!.click());
     expect(store.updateRemoteAgent).toHaveBeenCalledWith(
@@ -276,10 +284,8 @@ describe("FavoritesGroup — a favorite kept while its agent is offline (#7237)"
     render([offlineEntry], "disconnected");
     connectAgentWithCredentials.mockRejectedValueOnce(new Error("Connection refused"));
     const row = q("favorite-item-agent:x:d1")!;
-    await act(async () => {
-      row.focus();
-      key(row, "F2");
-    });
+    rightClick(row);
+    await act(async () => chooseMenuItem("context-favorite-edit"));
     expect(store.openAgentDefinitionEditorTab).not.toHaveBeenCalled();
     expect(toastFailure).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Couldn't connect to Lab" })
@@ -332,5 +338,60 @@ describe("FavoritesGroup — the hover Connect button (#7307)", () => {
     expect(connect.tabIndex).toBe(-1);
     // The row button keeps its double-click; the button never opens twice.
     expect(connect.compareDocumentPosition(star) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("FavoritesGroup — one row menu and keys (#7966)", () => {
+  const saved: SavedConnection = {
+    id: "c1",
+    name: "web-01",
+    folderId: null,
+    favorite: true,
+    config: { type: "local", config: {} },
+  };
+  const savedEntry: FavoriteEntry = { kind: "saved", key: "saved:c1", connection: saved };
+  /** A menu entry's words without the key hint after them. */
+  const words = (entry: string) => entry.replace(/(Enter|F2|Delete)$/, "");
+
+  it("opens one menu by right-click, … and Shift+F10, in the shared words", () => {
+    render([savedEntry]);
+    const entries = expectOneRowMenu(q("favorite-item-saved:c1")!).map(words);
+    expect(entries).toEqual(["Connect", "Edit…", "Rename", "---", "Remove from favorites"]);
+    expect(q("favorite-more-saved:c1")).not.toBeNull();
+  });
+
+  it("renames a saved favorite in place with F2", async () => {
+    render([savedEntry]);
+    const row = q("favorite-item-saved:c1")!;
+    act(() => row.focus());
+    keyDown(row, "F2");
+    expect(renameField()!.value).toBe("web-01");
+    typeIn(renameField()!, "web-02");
+    await act(async () => keyDown(renameField()!, "Enter"));
+    expect(store.updateConnection).toHaveBeenCalledWith({ ...saved, name: "web-02" });
+  });
+
+  it("renames an agent favorite on its agent; Escape keeps the name", async () => {
+    const row = q("favorite-item-agent:x:d1")!;
+    act(() => row.focus());
+    keyDown(row, "F2");
+    keyDown(renameField()!, "Escape");
+    expect(renameField()).toBeNull();
+    expect(store.updateAgentDef).not.toHaveBeenCalled();
+    keyDown(q("favorite-item-agent:x:d1")!, "F2");
+    typeIn(renameField()!, "bench");
+    await act(async () => keyDown(renameField()!, "Enter"));
+    expect(store.updateAgentDef).toHaveBeenCalledWith("x", { id: "d1", name: "bench" });
+  });
+
+  it("does not rename an agent favorite its offline agent has not reported", () => {
+    render([offlineEntry], "disconnected");
+    const row = q("favorite-item-agent:x:d1")!;
+    act(() => row.focus());
+    keyDown(row, "F2");
+    expect(renameField()).toBeNull();
+    rightClick(row);
+    const item = document.querySelector(`[data-testid="context-favorite-rename"]`);
+    expect(item!.getAttribute("data-disabled")).not.toBeNull();
   });
 });

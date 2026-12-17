@@ -108,6 +108,23 @@ export interface RowMenuButtonProps {
    * path is Shift+F10 / the Menu key on the row.
    */
   pointerOnly?: boolean;
+  /**
+   * Runs first when the menu closes and gives focus back (a list that puts
+   * focus somewhere else after an item, the connection tree's Paste).
+   */
+  onCloseAutoFocus?: (event: Event) => void;
+}
+
+/** The menu's close handler: the list's own first, then a deferred item action. */
+function composeCloseAutoFocus(
+  own: ((event: Event) => void) | undefined,
+  afterClose: AfterClose | null
+): ((event: Event) => void) | undefined {
+  if (!own) return afterClose?.onCloseAutoFocus;
+  return (event) => {
+    own(event);
+    afterClose?.onCloseAutoFocus(event);
+  };
 }
 
 /**
@@ -123,6 +140,7 @@ export function RowMenuButton({
   size = "sm",
   className,
   pointerOnly = false,
+  onCloseAutoFocus,
 }: RowMenuButtonProps) {
   const afterClose = React.useContext(AfterCloseContext);
   return (
@@ -150,7 +168,7 @@ export function RowMenuButton({
         align="end"
         sideOffset={4}
         data-testid={contentTestId}
-        onCloseAutoFocus={afterClose?.onCloseAutoFocus}
+        onCloseAutoFocus={composeCloseAutoFocus(onCloseAutoFocus, afterClose)}
         onKeyDown={stopAtMenu}
       >
         {itemsFor(items, "dropdown")}
@@ -185,6 +203,8 @@ export interface RowMenuProps {
   buttonPointerOnly?: boolean;
   /** Leave the row without a right-click menu (it is being renamed). */
   disabled?: boolean;
+  /** Runs first when either menu closes; see {@link RowMenuButtonProps.onCloseAutoFocus}. */
+  onCloseAutoFocus?: (event: Event) => void;
   /**
    * Renders the row. It receives the "…" button to place among the row's
    * actions, and must return one element that forwards its ref and props (a
@@ -216,6 +236,7 @@ export function RowMenu({
   buttonClassName,
   buttonPointerOnly,
   disabled = false,
+  onCloseAutoFocus,
   children,
 }: RowMenuProps) {
   const afterClose = useAfterClose();
@@ -228,6 +249,7 @@ export function RowMenu({
       size={buttonSize}
       className={buttonClassName}
       pointerOnly={buttonPointerOnly}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
   );
   return (
@@ -239,7 +261,7 @@ export function RowMenu({
         <ContextMenuContent
           data-testid={contextTestId}
           aria-label={contextLabel}
-          onCloseAutoFocus={afterClose.onCloseAutoFocus}
+          onCloseAutoFocus={composeCloseAutoFocus(onCloseAutoFocus, afterClose)}
           onKeyDown={stopAtMenu}
         >
           {itemsFor(items, "context")}

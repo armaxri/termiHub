@@ -10,6 +10,7 @@ import {
   listAutomations as apiListAutomations,
   reorderAutomations as apiReorderAutomations,
   saveAutomation as apiSaveAutomation,
+  saveAutomationFolders as apiSaveAutomationFolders,
 } from "@/services/automationApi";
 import {
   importConflicts,
@@ -199,7 +200,22 @@ export const createAutomationsSlice: StateCreator<AppState, [], [], AutomationsS
 
     importAutomations: async (json, choices = {}) => {
       const file = parseAutomationFile(json);
-      const prepared = prepareAutomationImport(file, get().automations, undefined, choices);
+      const prepared = prepareAutomationImport(
+        file,
+        get().automations,
+        undefined,
+        choices,
+        get().automationFolders
+      );
+      // The folders first (#7987): an automation keeps a folder only when it exists.
+      if (prepared.addedFolders.length > 0) {
+        try {
+          await apiSaveAutomationFolders(prepared.folders);
+        } catch (err) {
+          await get().loadAutomations();
+          throw new Error(`The folders could not be created (${errorMessage(err)}). Imported 0.`);
+        }
+      }
       let saved = 0;
       try {
         for (const entry of prepared.entries) {
