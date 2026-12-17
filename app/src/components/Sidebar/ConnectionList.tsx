@@ -90,7 +90,6 @@ import { SelectionCountLine } from "./SelectionCountLine";
 import { useConnectionClipboard, type ConnectionClipboardActions } from "./useConnectionClipboard";
 import {
   bulkCountFor,
-  bulkNamesList,
   extendSelectionDelta,
   isToggleSelectKey,
   modKeyHint,
@@ -126,20 +125,10 @@ import {
   filterAgentTree,
   type AgentTreeFilter,
 } from "@/utils/agentTreeSearch";
-import {
-  getJumpHosts,
-  jumpHostTooltip,
-  jumpHostGatewayConnection,
-  findJumpHostDependents,
-  findFileRouteDependents,
-} from "@/utils/jumpHost";
-import {
-  automationDependentsSentence,
-  connectAutomationsLine,
-  findAutomationDependents,
-  hasAutomationDependents,
-} from "@/utils/automationDependents";
-import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
+import { getJumpHosts, jumpHostTooltip, jumpHostGatewayConnection } from "@/utils/jumpHost";
+import { connectAutomationsLine } from "@/utils/automationDependents";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { describeConnectionDelete, type ConnectionDeleteTarget } from "./connectionDeleteCopy";
 import {
   captureNeighborFocus,
   handleTreeRowActionKey,
@@ -148,11 +137,7 @@ import {
   type FocusTarget,
 } from "@/utils/treeRowKeys";
 import { localKeyShortcut } from "@/services/localKeys";
-import { folderDeleteMessage } from "./folderDeleteMessage";
-import {
-  persistUndoableDeleteOptOut,
-  useUndoableDeleteOptOut,
-} from "@/hooks/useUndoableDeleteOptOut";
+import { folderDeleteDetails } from "./folderDeleteMessage";
 import { AgentNode } from "./AgentNode";
 import { subscribeRemoteAgentReveal } from "./remoteAgentReveal";
 import { ConnectionPathDialog } from "./ConnectionPathDialog";
@@ -1366,14 +1351,6 @@ export function ConnectionList() {
   const [draggingAgentName, setDraggingAgentName] = useState<string | null>(null);
   const [draggingAgentDef, setDraggingAgentDef] = useState<AgentDefinitionInfo | null>(null);
   const [draggingSelectionCount, setDraggingSelectionCount] = useState(0);
-  /** Pending connection / folder delete confirmation. */
-  const [deleteConfirm, setDeleteConfirm] = useState<{
-    message: string;
-    /** True for a delete with an Undo toast: the dialog offers the opt-out. */
-    undoable?: boolean;
-    onConfirm: () => void;
-  } | null>(null);
-  const folderOptOut = useUndoableDeleteOptOut();
   // The saved-connection / folder inventory, sourced from the authoritative
   // `connections` region (#2225).
   const { folders, connections: allConnections } = useProjectedConnections();
@@ -1843,109 +1820,42 @@ export function ConnectionList() {
     [openConnectionEditorTab]
   );
 
-  // Folder and connection deletes confirm (unless opted out) and then offer
-  // Undo (#5158, #6837); they share the one "don't ask again" setting.
-  const { shouldConfirm: confirmUndoableDelete, take: takeUndoableOptOut } = folderOptOut;
-
-  // A connection delete offers Undo (#6837). A bulk delete, or one that other
-  // connections reference, always confirms first; a single unreferenced delete
-  // confirms unless the user opted out, like a folder delete (#5158).
-  const handleDelete = useCallback(
-    (connectionId: string, focusAfter?: FocusTarget) => {
-      const targetIds = bulkTargetsFor(connectionId);
-      const bulk = targetIds.length > 1;
-      const doDelete = () => {
-        deleteConnectionsWithUndo(targetIds);
-        if (bulk) clearConnectionSelection();
-        if (focusAfter) rescueFocusAfterRemoval(focusAfter);
-      };
-
-      // Build a count-aware base message, then append a jump-host warning when
-      // any target is still referenced as a saved jump host (#941): deleting it
-      // would break those connections' chains once the undo window ends.
-      const target = connections.find((c) => c.id === connectionId);
-      // A bulk confirm names what goes (#6838): the first five, then "+N more".
-      const baseMessage = bulk
-        ? `Delete ${targetIds.length} connections? ${bulkNamesList(
-            targetIds.map((id) => connections.find((c) => c.id === id)?.name ?? id)
-          )}.`
-        : `Delete “${target?.name ?? "this connection"}”?`;
-
-      const subject = bulk ? "These connections are" : "This connection is";
-      const dependents = findJumpHostDependents(connections, targetIds);
-      let message = baseMessage;
-      if (dependents.length > 0) {
-        const names = dependents.map((d) => d.name).join(", ");
-        message = `${message} ${subject} used as a jump host by ${dependents.length} other connection(s): ${names}.`;
-      }
-      // A connection linked as another's file-transfer route (#4194) would leave
-      // that connection with "no route" for file transfer once deleted (#4380).
-      const routeDependents = findFileRouteDependents(connections, targetIds);
-      if (routeDependents.length > 0) {
-        const names = routeDependents.map((d) => d.name).join(", ");
-        const also = bulk ? "They are also" : "It is also";
-        const lead = dependents.length > 0 ? also : subject;
-        message = `${message} ${lead} used as the file-transfer route by ${routeDependents.length} other connection(s): ${names}.`;
-      }
-
-      // Automations whose triggers name it and schedules that run on it stop
-      // once it is gone (#7159); read at delete time, so the rows don't re-render.
-      const { automations, schedules } = useAppStore.getState();
-      const automationDependents = findAutomationDependents(automations, schedules, targetIds);
-      const automationsReferenced = hasAutomationDependents(automationDependents);
-      if (automationsReferenced) {
-        message = `${message} ${automationDependentsSentence(automationDependents, bulk)}`;
-      }
-
-      const referenced =
-        dependents.length > 0 || routeDependents.length > 0 || automationsReferenced;
-      // Only the plain single delete may skip the dialog or offer the opt-out.
-      const optOutAllowed = !bulk && !referenced;
-      if (optOutAllowed && !confirmUndoableDelete) {
-        doDelete();
-        return;
-      }
-      setDeleteConfirm({
-        message,
-        undoable: optOutAllowed,
-        onConfirm: () => {
-          setDeleteConfirm(null);
-          if (optOutAllowed && takeUndoableOptOut()) persistUndoableDeleteOptOut();
-          doDelete();
-        },
-      });
+  // Folder and connection deletes go through the one delete flow (#7909):
+  // confirm (unless opted out) and then offer Undo (#5158, #6837).
+  const connectionDelete = useUndoableDelete<ConnectionDeleteTarget>({
+    entity: "connection",
+    describe: ({ ids }) => describeConnectionDelete(connections, ids),
+    removal: { removeWithUndo: ({ ids }) => deleteConnectionsWithUndo(ids) },
+    onDeleted: ({ ids, focusAfter }) => {
+      if (ids.length > 1) clearConnectionSelection();
+      if (focusAfter) rescueFocusAfterRemoval(focusAfter);
     },
-    [
-      deleteConnectionsWithUndo,
-      bulkTargetsFor,
-      clearConnectionSelection,
-      connections,
-      confirmUndoableDelete,
-      takeUndoableOptOut,
-    ]
+  });
+  const requestConnectionDelete = connectionDelete.request;
+  const handleDelete = useCallback(
+    (connectionId: string, focusAfter?: FocusTarget) =>
+      requestConnectionDelete({ ids: bulkTargetsFor(connectionId), focusAfter }),
+    [requestConnectionDelete, bulkTargetsFor]
   );
 
   const handleDuplicate = connectionClipboard.duplicate;
 
-  const handleDeleteFolder = useCallback(
-    (folderId: string, focusAfter?: FocusTarget) => {
-      if (!confirmUndoableDelete) {
-        deleteFolderWithUndo(folderId);
-        if (focusAfter) rescueFocusAfterRemoval(focusAfter);
-        return;
-      }
-      setDeleteConfirm({
-        message: folderDeleteMessage(folders, allConnections, folderId),
-        undoable: true,
-        onConfirm: () => {
-          setDeleteConfirm(null);
-          if (takeUndoableOptOut()) persistUndoableDeleteOptOut();
-          deleteFolderWithUndo(folderId);
-          if (focusAfter) rescueFocusAfterRemoval(focusAfter);
-        },
-      });
+  const folderDelete = useUndoableDelete<{ id: string; focusAfter?: FocusTarget }>({
+    entity: "folder",
+    describe: ({ id }) => ({
+      name: folders.find((f) => f.id === id)?.name ?? "",
+      details: [folderDeleteDetails(folders, allConnections, id)],
+    }),
+    removal: { removeWithUndo: ({ id }) => deleteFolderWithUndo(id) },
+    onDeleted: ({ focusAfter }) => {
+      if (focusAfter) rescueFocusAfterRemoval(focusAfter);
     },
-    [deleteFolderWithUndo, confirmUndoableDelete, takeUndoableOptOut, folders, allConnections]
+  });
+  const requestFolderDelete = folderDelete.request;
+  const handleDeleteFolder = useCallback(
+    (folderId: string, focusAfter?: FocusTarget) =>
+      requestFolderDelete({ id: folderId, focusAfter }),
+    [requestFolderDelete]
   );
 
   // Inline folder rename (#5233): the menu's Rename item and F2 on a folder row.
@@ -2685,16 +2595,8 @@ export function ConnectionList() {
           </DragOverlay>
         </TreeDragSourceProvider>
       </DndContext>
-      <ConfirmDeleteDialog
-        open={deleteConfirm !== null}
-        message={deleteConfirm?.message ?? ""}
-        onConfirm={() => deleteConfirm?.onConfirm()}
-        onCancel={() => {
-          folderOptOut.reset();
-          setDeleteConfirm(null);
-        }}
-        dontAskAgain={deleteConfirm?.undoable ? folderOptOut.dontAskAgain : undefined}
-      />
+      {connectionDelete.dialog}
+      {folderDelete.dialog}
       {insecureFtpDialog}
       <BulkEditConnectionsDialog />
       <FolderAppearanceDialog

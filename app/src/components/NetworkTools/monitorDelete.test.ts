@@ -92,7 +92,7 @@ describe("deleteMonitorWithUndo (#6831)", () => {
       await Promise.resolve();
     });
     expect(useDeletedMonitors.getState().ids).toEqual([]);
-    expect(toast.error).toHaveBeenCalledWith("Couldn't delete monitor — busy");
+    expect(toast.error).toHaveBeenCalledWith("Couldn't delete monitor “Shop front page” — busy");
   });
 
   it("words the message by the number of checks", () => {

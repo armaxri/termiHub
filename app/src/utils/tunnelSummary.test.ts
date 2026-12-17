@@ -70,7 +70,7 @@ describe("tunnelSummary", () => {
     const tunnels = [tunnel("parent"), tunnel("hop", { companionOf: "parent" }), tunnel("busy")];
     const states = { busy: state("busy", "reconnecting") };
     const says = (id: string) => tunnelDeleteConfirmMessage(tunnels, states, id);
-    expect(says("busy")).toBe("It is running. Deleting stops it. You can undo it right after.");
+    expect(says("busy")).toBe("It is running. Deleting stops it.");
     const open = (activeConnections: number) => {
       const busy = state("busy", "connected");
       const stats = { ...busy.stats, activeConnections };

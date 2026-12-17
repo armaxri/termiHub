@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactElement } from "react";
-import { ConfirmDeleteDialog, toast } from "@/components/ui";
+import { ConfirmDeleteDialog } from "@/components/ui";
 import {
   persistUndoableDeleteOptOut,
   useUndoableDeleteOptOut,
@@ -12,6 +12,7 @@ import {
   deleteTitle,
   type DeleteEntity,
 } from "@/utils/deleteWording";
+import { fireAndForget } from "@/utils/frontendLog";
 import { deleteWithUndo, type HiddenSet } from "@/utils/undoableDelete";
 
 /** What the confirmation says about one delete. */
@@ -48,8 +49,8 @@ export type UndoableRemoval<T> =
   | {
       /**
        * The store already hides the item and shows the Undo toast (saved
-       * connections and folders, tunnels, file servers, monitors). A rejection
-       * is reported as a failed delete.
+       * connections and folders, tunnels, file servers, monitors), and reports
+       * a failure itself.
        */
       removeWithUndo: (target: T) => void | Promise<void>;
     };
@@ -111,11 +112,11 @@ export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelet
         testId: removal.toastTestId,
       });
     } else {
-      void Promise.resolve()
-        .then(() => removal.removeWithUndo(target))
-        .catch((err: unknown) =>
-          toast.failure({ title: deleteFailedTitle(entity, name), reason: err })
-        );
+      // The store reports a failure itself; this only logs it.
+      fireAndForget(
+        Promise.resolve().then(() => removal.removeWithUndo(target)),
+        `delete ${entity} ${name}`
+      );
     }
     onDeleted?.(target);
   }, []);

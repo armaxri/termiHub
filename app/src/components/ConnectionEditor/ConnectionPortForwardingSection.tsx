@@ -2,7 +2,6 @@ import { useCallback } from "react";
 import { Plus } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { Button, ConfirmDialog, EmptyState, Toggle, toast } from "@/components/ui";
-import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import { TunnelListItem } from "@/components/ServicesSidebar/TunnelListItem";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { useTunnelActions } from "@/components/ServicesSidebar/useTunnelActions";
@@ -156,7 +155,7 @@ export function ConnectionPortForwardingSection({
         testIdBase="confirm-service-lifecycle"
         data-testid="confirm-service-lifecycle-dialog"
       />
-      <ConfirmDeleteDialog {...actions.deleteDialogProps} />
+      {actions.deleteDialog}
     </div>
   );
 }

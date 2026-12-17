@@ -34,7 +34,7 @@ import {
 } from "./httpMonitorDraft";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import { useMonitorShowRequest } from "./monitorShowRequest";
-import { deleteMonitorWithUndo, useShownMonitors } from "./monitorDelete";
+import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { savedStatusNow } from "./httpMonitorSaved";
 import type { MonitorNextStep } from "./monitorRow";
 import { t, tf } from "@/i18n/catalog";
@@ -449,17 +449,20 @@ export function HttpMonitorPanel() {
     [loadMonitors, showMonitor]
   );
 
-  /** Delete with Undo (#6831), the same path as the sidebar's. */
+  /** Confirm, then delete with Undo (#6831, #7909): the same flow as the sidebar's. */
+  const monitorDelete = useMonitorDelete((monitor) => {
+    const id = monitor.config.id;
+    if (id === activeMonitorIdRef.current) clearActiveMonitor();
+    // The form no longer edits a monitor that is gone.
+    if (mode.kind !== "new" && mode.monitor.config.id === id) resetDraft();
+  });
+  const requestMonitorDelete = monitorDelete.request;
   const handleRemoveMonitor = useCallback(
-    async (id: string) => {
+    (id: string) => {
       const monitor = monitors.find((m) => m.config.id === id);
-      if (!monitor) return;
-      if (id === activeMonitorIdRef.current) clearActiveMonitor();
-      // The form no longer edits a monitor that is gone.
-      if (mode.kind !== "new" && mode.monitor.config.id === id) resetDraft();
-      await deleteMonitorWithUndo(monitor);
+      if (monitor) requestMonitorDelete(monitor);
     },
-    [monitors, clearActiveMonitor, mode, resetDraft]
+    [monitors, requestMonitorDelete]
   );
 
   /**
@@ -490,84 +493,89 @@ export function HttpMonitorPanel() {
   const activeRunning = activeMonitorId !== null && (activeMonitor?.running ?? true);
 
   return (
-    <form className="network-panel" data-testid="http-monitor-panel">
-      <NetworkPanelHeader
-        titleTestId="http-monitor-title"
-        title={
-          repairing ? tf("monitor.repair.title", { name: monitorTitle(repairing) }) : "HTTP monitor"
-        }
-        actions={
-          <Tooltip content="Refresh monitor list" side="bottom">
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<RefreshCw size={ICON_SIZE.sm} />}
-              onClick={loadMonitors}
-              aria-label="Refresh monitor list"
-            />
-          </Tooltip>
-        }
-      />
+    <>
+      <form className="network-panel" data-testid="http-monitor-panel">
+        <NetworkPanelHeader
+          titleTestId="http-monitor-title"
+          title={
+            repairing
+              ? tf("monitor.repair.title", { name: monitorTitle(repairing) })
+              : "HTTP monitor"
+          }
+          actions={
+            <Tooltip content="Refresh monitor list" side="bottom">
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<RefreshCw size={ICON_SIZE.sm} />}
+                onClick={loadMonitors}
+                aria-label="Refresh monitor list"
+              />
+            </Tooltip>
+          }
+        />
 
-      {formOpen || (!activeMonitorId && !showRequest) ? (
-        <HttpMonitorEditor
-          key={editorKey}
-          mode={shownMode}
-          draft={draft}
-          onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
+        {formOpen || (!activeMonitorId && !showRequest) ? (
+          <HttpMonitorEditor
+            key={editorKey}
+            mode={shownMode}
+            draft={draft}
+            onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
+            agents={agents}
+            saved={savedStatusNow(saved, monitors)}
+            urlRef={urlRef}
+            onSaveAndRun={shownMode.kind === "new" ? handleStart : () => handleSaveEdit(true)}
+            onSave={() => handleSaveEdit(false)}
+            onCancel={resetDraft}
+          />
+        ) : (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="network-panel__new-monitor"
+            icon={<Plus size={ICON_SIZE.sm} />}
+            onClick={openForm}
+            data-testid="http-monitor-new"
+          >
+            {t("monitor.form.title")}
+          </Button>
+        )}
+
+        {error && <div className="network-panel__error">{error}</div>}
+
+        {/* Displayed monitor's checks — persisted history plus live (#3462) */}
+        {activeMonitorId && (
+          <HttpMonitorChecks
+            history={history}
+            intervalMs={activeMonitor?.config.intervalMs}
+            onExport={handleExport}
+            title={activeMonitor ? monitorTitle(activeMonitor) : (saved?.name ?? "")}
+            onStop={activeRunning ? handleStop : undefined}
+          />
+        )}
+
+        {/* All monitors (running, paused, and stopped-but-listed) */}
+        <HttpMonitorList
+          monitors={shownMonitors}
           agents={agents}
-          saved={savedStatusNow(saved, monitors)}
-          urlRef={urlRef}
-          onSaveAndRun={shownMode.kind === "new" ? handleStart : () => handleSaveEdit(true)}
-          onSave={() => handleSaveEdit(false)}
-          onCancel={resetDraft}
+          onNextStep={handleNextStep}
+          onShow={(id) => void showMonitor(id)}
+          onEdit={handleEdit}
+          onPause={handlePauseMonitor}
+          onResume={handleResumeMonitor}
+          onStop={handleStopMonitor}
+          onRemove={handleRemoveMonitor}
         />
-      ) : (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="network-panel__new-monitor"
-          icon={<Plus size={ICON_SIZE.sm} />}
-          onClick={openForm}
-          data-testid="http-monitor-new"
-        >
-          {t("monitor.form.title")}
-        </Button>
-      )}
 
-      {error && <div className="network-panel__error">{error}</div>}
-
-      {/* Displayed monitor's checks — persisted history plus live (#3462) */}
-      {activeMonitorId && (
-        <HttpMonitorChecks
-          history={history}
-          intervalMs={activeMonitor?.config.intervalMs}
-          onExport={handleExport}
-          title={activeMonitor ? monitorTitle(activeMonitor) : (saved?.name ?? "")}
-          onStop={activeRunning ? handleStop : undefined}
-        />
-      )}
-
-      {/* All monitors (running, paused, and stopped-but-listed) */}
-      <HttpMonitorList
-        monitors={shownMonitors}
-        agents={agents}
-        onNextStep={handleNextStep}
-        onShow={(id) => void showMonitor(id)}
-        onEdit={handleEdit}
-        onPause={handlePauseMonitor}
-        onResume={handleResumeMonitor}
-        onStop={handleStopMonitor}
-        onRemove={handleRemoveMonitor}
-      />
-
-      {shownMonitors.length === 0 && !activeMonitorId && (
-        <EmptyState
-          variant="panel"
-          title="No monitors yet. Enter a URL above and click “Save and start”."
-          data-testid="http-monitor-empty"
-        />
-      )}
-    </form>
+        {shownMonitors.length === 0 && !activeMonitorId && (
+          <EmptyState
+            variant="panel"
+            title="No monitors yet. Enter a URL above and click “Save and start”."
+            data-testid="http-monitor-empty"
+          />
+        )}
+      </form>
+      {monitorDelete.dialog}
+    </>
   );
 }

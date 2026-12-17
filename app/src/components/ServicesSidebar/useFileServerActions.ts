@@ -1,16 +1,13 @@
 import { useEditorViews } from "@/components/ServiceEditor/editorView";
 import { useCallback } from "react";
 import { toast } from "@/components/ui";
-import { useDeleteConfirm } from "@/hooks/useDeleteConfirm";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import type { ServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
-import {
-  persistUndoableDeleteOptOut,
-  useUndoableDeleteOptOut,
-} from "@/hooks/useUndoableDeleteOptOut";
-import { t, tf } from "@/i18n/catalog";
+import { t } from "@/i18n/catalog";
 import { newId } from "@/services/transport/ids";
 import { useAppStore } from "@/store/appStore";
 import type { EmbeddedServerConfig } from "@/types/embeddedServer";
+import { deleteFailedTitle } from "@/utils/deleteWording";
 import { serviceDeleteEffect } from "@/utils/serviceDelete";
 import type { ServiceModel } from "@/utils/serviceModel";
 import { isServiceActive, serverServiceState } from "@/utils/serviceState";
@@ -28,7 +25,6 @@ export function useFileServerActions(
   requestLifecycle: ServiceLifecycleConfirm["request"]
 ) {
   const servers = useAppStore((s) => s.embeddedServers);
-  const states = useAppStore((s) => s.embeddedServerStates);
   const saveEmbeddedServer = useAppStore((s) => s.saveEmbeddedServer);
   const deleteEmbeddedServer = useAppStore((s) => s.deleteEmbeddedServer);
   const start = useAppStore((s) => s.startEmbeddedServer);
@@ -99,43 +95,30 @@ export function useFileServerActions(
     [requestLifecycle, modelOf, restartEmbeddedServer]
   );
 
-  // Delete is destructive (and stops a running server), so it asks first (#1393).
-  // Like a tunnel (#6076): it can be undone, so one that holds nothing open may be
-  // deleted without asking.
-  const optOut = useUndoableDeleteOptOut();
-  const { take: takeOptOut, reset: resetOptOut, shouldConfirm } = optOut;
-  const deleteNow = useCallback(
-    async (id: string) => {
-      const name = servers.find((server) => server.id === id)?.name ?? "";
-      try {
-        await deleteEmbeddedServer(id);
-      } catch (err) {
-        toast.failure({ title: `Couldn't delete "${name}"`, reason: err });
-      }
+  // Delete stops a running server, so that one always asks (#1393). Like a
+  // tunnel (#6076) it can be undone, so an idle one asks with "Don't ask
+  // again": the one delete flow (#7909).
+  const deletion = useUndoableDelete<string>({
+    entity: "fileServer",
+    describe: (id) => {
+      const { embeddedServers, embeddedServerStates } = useAppStore.getState();
+      const state = serverServiceState(embeddedServerStates[id]?.status);
+      const open = embeddedServerStates[id]?.stats.activeConnections ?? 0;
+      return {
+        name: embeddedServers.find((server) => server.id === id)?.name ?? "",
+        details: [serviceDeleteEffect(state, open), t("service.delete.folder")],
+        alwaysAsk: isServiceActive(state),
+      };
     },
-    [servers, deleteEmbeddedServer]
-  );
-  const stateOf = useCallback((id: string) => serverServiceState(states[id]?.status), [states]);
-  const deletion = useDeleteConfirm<string>((id) => {
-    if (!isServiceActive(stateOf(id)) && takeOptOut()) persistUndoableDeleteOptOut();
-    return deleteNow(id);
+    // The store shows the Undo toast; a failure is reported here.
+    removal: {
+      removeWithUndo: (id) =>
+        deleteEmbeddedServer(id).catch((err: unknown) => {
+          const name = servers.find((server) => server.id === id)?.name ?? "";
+          toast.failure({ title: deleteFailedTitle("fileServer", name), reason: err });
+        }),
+    },
   });
-  const { request: askToDelete, cancel: cancelDelete } = deletion;
-  const remove = useCallback(
-    (id: string) => {
-      if (isServiceActive(stateOf(id)) || shouldConfirm) askToDelete(id);
-      else void deleteNow(id);
-    },
-    [stateOf, shouldConfirm, askToDelete, deleteNow]
-  );
-  const onCancelDelete = useCallback(() => {
-    resetOptOut();
-    cancelDelete();
-  }, [resetOptOut, cancelDelete]);
-
-  const pending = servers.find((server) => server.id === deletion.pending);
-  const pendingState = pending ? stateOf(pending.id) : "stopped";
-  const open = (pending && states[pending.id]?.stats.activeConnections) ?? 0;
 
   return {
     start,
@@ -145,17 +128,7 @@ export function useFileServerActions(
     activity,
     duplicate,
     usePort,
-    remove,
-    deleteDialogProps: {
-      ...deletion.dialogProps,
-      onCancel: onCancelDelete,
-      title: tf("service.delete.title", { name: pending?.name ?? "" }),
-      message: [
-        serviceDeleteEffect(pendingState, open),
-        t("service.delete.folder"),
-        t("service.delete.undo"),
-      ].join(" "),
-      dontAskAgain: isServiceActive(pendingState) ? undefined : optOut.dontAskAgain,
-    },
+    remove: deletion.request,
+    deleteDialog: deletion.dialog,
   };
 }

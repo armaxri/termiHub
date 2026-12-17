@@ -1395,7 +1395,7 @@ const en = {
   "monitor.deleted": "Deleted monitor “{name}”.",
   "monitor.deleted.checks.one": "Deleted monitor “{name}” and its {count} recorded check.",
   "monitor.deleted.checks.other": "Deleted monitor “{name}” and its {count} recorded checks.",
-  "monitor.deleted.already": "Monitor “{name}” was already deleted",
+  "monitor.delete.details": "Its recorded checks are deleted with it.",
   "wol.deleted": "Deleted device “{name}”.",
   "monitor.menu": "Monitor {name}",
   "service.next.keepRunning": "Keep running",

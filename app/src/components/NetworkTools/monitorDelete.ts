@@ -1,32 +1,21 @@
-import { create } from "zustand";
-import { toast } from "@/components/ui";
-import { tf, type MessageId } from "@/i18n/catalog";
+import { useUndoableDelete, type UndoableDelete } from "@/hooks/useUndoableDelete";
+import { t, tf, type MessageId } from "@/i18n/catalog";
 import { networkHttpMonitorRemove } from "@/services/networkApi";
 import { listHttpMonitorChecks } from "@/services/networkHistoryApi";
 import type { HttpMonitorState } from "@/types/network";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
-import { deferDelete, isDeleteUndone, showUndoToast } from "@/utils/undoableDelete";
+import { alreadyDeletedMessage, deleteFailedTitle } from "@/utils/deleteWording";
+import { createHiddenSet, deleteWithUndo } from "@/utils/undoableDelete";
 import { useMonitorDownAlerts } from "./monitorDownAlerts";
 import { monitorRowName } from "./monitorRow";
-
-interface DeletedMonitors {
-  /** Monitors deleted (or inside their undo window): no list shows them. */
-  ids: string[];
-  hide: (id: string) => void;
-  show: (id: string) => void;
-}
 
 /**
  * Monitors the user deleted (#6831). A delete hides the monitor at once and
  * removes it, with its recorded checks, only once the Undo window ends; an
  * Undo shows it again untouched. A removed id stays here: ids are never reused.
  */
-export const useDeletedMonitors = create<DeletedMonitors>((set) => ({
-  ids: [],
-  hide: (id) => set((s) => (s.ids.includes(id) ? s : { ids: [...s.ids, id] })),
-  show: (id) => set((s) => ({ ids: s.ids.filter((d) => d !== id) })),
-}));
+export const useDeletedMonitors = createHiddenSet();
 
 /** `monitors` without the deleted ones. */
 export function withoutDeleted(monitors: HttpMonitorState[], ids: string[]): HttpMonitorState[] {
@@ -61,22 +50,33 @@ export async function deleteMonitorWithUndo(monitor: HttpMonitorState): Promise<
   } catch (err) {
     frontendLog("http_monitor", `Failed to count checks of ${id}: ${errorMessage(err)}`);
   }
-  const deleted = useDeletedMonitors.getState();
-  deleted.hide(id);
   // A deleted monitor needs no attention.
   useMonitorDownAlerts.getState().clear(id);
-  const deferred = deferDelete(() => networkHttpMonitorRemove(id));
-  deferred.promise.catch((err) => {
-    if (isDeleteUndone(err)) return;
-    deleted.show(id);
-    frontendLog("http_monitor", `Failed to delete monitor ${id}: ${errorMessage(err)}`);
-    toast.failure({ title: "Couldn't delete monitor", reason: err });
-  });
-  showUndoToast(deletedMonitorMessage(name, checks), {
+  deleteWithUndo({
+    hidden: useDeletedMonitors,
+    id,
+    commit: () => networkHttpMonitorRemove(id),
+    message: deletedMonitorMessage(name, checks),
+    failureTitle: deleteFailedTitle("monitor", name),
+    alreadyDeleted: alreadyDeletedMessage("monitor", name),
     testId: "monitor-delete-undo-toast",
-    onUndo: () => {
-      if (deferred.cancel()) deleted.show(id);
-      else toast.error(tf("monitor.deleted.already", { name }));
-    },
+  });
+}
+
+/**
+ * The monitor delete flow (#7909): the shared confirmation, then
+ * {@link deleteMonitorWithUndo}. Used by the sidebar row and the monitor page.
+ */
+export function useMonitorDelete(
+  onDeleted?: (monitor: HttpMonitorState) => void
+): UndoableDelete<HttpMonitorState> {
+  return useUndoableDelete<HttpMonitorState>({
+    entity: "monitor",
+    describe: (monitor) => ({
+      name: monitorRowName(monitor),
+      details: [t("monitor.delete.details")],
+    }),
+    removal: { removeWithUndo: (monitor) => deleteMonitorWithUndo(monitor) },
+    onDeleted,
   });
 }
