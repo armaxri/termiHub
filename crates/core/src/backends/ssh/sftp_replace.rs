@@ -320,24 +320,21 @@ impl SftpFileBrowser {
     /// Write `data` as the whole contents of `path` in place: create or
     /// truncate it, then write.
     async fn write_in_place(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
-        use tokio::io::AsyncWriteExt;
-
-        self.ensure_connected().await?;
-        let guard = self.state.lock().await;
-        let state = guard.as_ref().ok_or_else(super::not_connected)?;
-
-        let mut file = match state.sftp.create(sftp_path::wire(path)?).await {
+        // On a channel of its own, so a slow link does not end the save
+        // while writes are still acknowledged (#8002).
+        let channel = self.stream_channel().await?;
+        let sftp = channel.for_requests();
+        let file = match sftp.create(sftp_path::wire(path)?).await {
             Ok(file) => file,
-            Err(e) => return Err(super::open_failed(&state.sftp, path, "create failed", e).await),
+            Err(e) => return Err(super::open_failed(sftp, path, "create failed", e).await),
         };
+        channel.for_streams();
 
-        file.write_all(data)
-            .await
-            .map_err(|e| super::handle_io_error("write", path, e))?;
-        // `write_all` only queues the SFTP writes. Wait for every ack and close
-        // the handle, so a save reports success only once the server has the
-        // bytes, and a rejected write surfaces as an error.
-        file.shutdown()
+        // A save reports success only once the server acknowledged every
+        // write and closed the file, so a rejected write surfaces as an
+        // error.
+        super::stream::Writer::new(file)
+            .write_all_and_close(data)
             .await
             .map_err(|e| super::handle_io_error("write", path, e))?;
 

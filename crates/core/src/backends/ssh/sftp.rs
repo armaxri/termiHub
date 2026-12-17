@@ -120,6 +120,13 @@ pub fn allow_slow_streams(sftp: &RusshSftp) {
     sftp.set_timeout(stream_request_timeout().as_secs());
 }
 
+/// Give the requests sent on `sftp` from now on russh-sftp's short default
+/// timeout again, as before [`allow_slow_streams`]: a channel that streams
+/// one file after another opens each one this way (#8002).
+pub fn keep_requests_short(sftp: &RusshSftp) {
+    sftp.set_timeout(russh_sftp::client::Config::default().request_timeout_secs);
+}
+
 /// Open an SFTP channel on `session` for paged folder listings (#7736).
 ///
 /// `SftpSession::read_dir` reads a whole folder before it returns. The raw

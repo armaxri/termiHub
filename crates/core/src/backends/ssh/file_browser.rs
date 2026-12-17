@@ -235,6 +235,25 @@ impl SftpFileBrowser {
         Ok(SftpTransferChannel { sftp })
     }
 
+    /// A channel of its own to stream one file on (#8002), so its requests
+    /// may wait as long as a slow link needs while the browsing session keeps
+    /// the short timeout listings rely on. A server that refuses another
+    /// channel streams on the browsing session, as before.
+    async fn stream_channel(&self) -> Result<stream::StreamChannel, FileError> {
+        self.ensure_connected().await?;
+        let guard = self.state.lock().await;
+        let state = guard.as_ref().ok_or_else(not_connected)?;
+        Ok(match sftp::open_sftp_subsystem(&state.session).await {
+            Ok(own) => stream::StreamChannel::own(own),
+            Err(e) => {
+                tracing::warn!(
+                    "SFTP stream channel unavailable, streaming on the browsing one: {e}"
+                );
+                stream::StreamChannel::shared(state.sftp.clone())
+            }
+        })
+    }
+
     /// The channels a listing runs on, connecting first: taken out of the
     /// browser lock, so a large folder never stalls the session's other file
     /// operations (#7724).
@@ -645,32 +664,31 @@ impl FileBrowser for SftpFileBrowser {
 
     async fn read_file(&self, path: &str) -> Result<Vec<u8>, FileError> {
         let path = &self.resolve_home(path).await?;
-        self.ensure_connected().await?;
-        let guard = self.state.lock().await;
-        let state = guard.as_ref().ok_or_else(not_connected)?;
+        let (browsing, _) = self.listing_channels().await?;
 
         // Reject an oversized file up front so a multi-GB / hostile file is never
         // streamed into memory. `stat` may not report a size (returns
         // `None`), in which case the bounded read below is the backstop.
-        if let Ok(meta) = state.sftp.metadata(wire(path)?).await {
+        if let Ok(meta) = browsing.metadata(wire(path)?).await {
             if let Some(size) = meta.size {
                 crate::files::check_read_size(size)?;
             }
         }
 
-        let file = match state.sftp.open(wire(path)?).await {
+        let channel = self.stream_channel().await?;
+        let sftp = channel.for_requests();
+        let mut file = match sftp.open(wire(path)?).await {
             Ok(file) => file,
-            Err(e) => return Err(open_failed(&state.sftp, path, "open failed", e).await),
+            Err(e) => return Err(open_failed(sftp, path, "open failed", e).await),
         };
+        channel.for_streams();
 
         // Defense-in-depth: cap the streaming read at the limit regardless of what
         // `stat` advertised, so a server that under-reports its size cannot slip a
         // huge file past the up-front check. Read at most `limit + 1` bytes; going
         // past the limit means the file exceeds the cap.
         let limit = crate::files::MAX_REMOTE_READ_BYTES;
-        let mut data = Vec::new();
-        file.take(limit + 1)
-            .read_to_end(&mut data)
+        let data = stream::read_to_end(&mut file, limit)
             .await
             .map_err(|e| handle_io_error("read", path, e))?;
         if data.len() as u64 > limit {
@@ -838,7 +856,8 @@ impl FileBrowser for SftpFileBrowser {
     }
 
     async fn copy(&self, src: &str, dest: &str) -> Result<(), FileError> {
-        self.ensure_connected().await?;
+        // Before the lock below: opening it takes the lock too.
+        let channel = self.stream_channel().await?;
         let guard = self.state.lock().await;
         let state = guard.as_ref().ok_or_else(not_connected)?;
 
@@ -852,7 +871,7 @@ impl FileBrowser for SftpFileBrowser {
             .map(|meta| meta.is_dir())
             .unwrap_or(false);
         ensure_copy_allowed(&state.sftp, src, dest, src_is_dir).await?;
-        sftp_copy_path(&state.sftp, state.lister.as_deref(), src, dest).await
+        sftp_copy_path(&state.sftp, state.lister.as_deref(), &channel, src, dest).await
     }
 
     /// Expose the concrete browser so a session-scoped caller holding only a
@@ -1077,8 +1096,8 @@ fn entry_address(entry: &FileEntry) -> String {
 
 /// Recursively copy `src` → `dest` within a single SFTP session (same-backend).
 ///
-/// Boxed because it recurses across `.await`. Files are streamed server-side via
-/// [`tokio::io::copy`] over this session; directories are recreated and walked;
+/// Boxed because it recurses across `.await`. Files are streamed through the
+/// client on `channel`, under its stall guard; directories are recreated and walked;
 /// nested symlinks are preserved (recreated pointing at their original target
 /// rather than followed), mirroring the local recursive copy in
 /// [`copy_sync`](crate::files::local::copy_sync). A top-level `src` that is itself
@@ -1086,6 +1105,7 @@ fn entry_address(entry: &FileEntry) -> String {
 fn sftp_copy_path<'a>(
     sftp: &'a SftpSession,
     lister: Option<&'a RawSftpSession>,
+    channel: &'a stream::StreamChannel,
     src: &'a str,
     dest: &'a str,
 ) -> Pin<Box<dyn Future<Output = Result<(), FileError>> + Send + 'a>> {
@@ -1143,25 +1163,25 @@ fn sftp_copy_path<'a>(
                                 })?;
                         }
                     } else {
-                        sftp_copy_path(sftp, lister, &child_src, &child_dest).await?;
+                        sftp_copy_path(sftp, lister, channel, &child_src, &child_dest).await?;
                     }
                 }
             }
         } else {
-            let mut reader = match sftp.open(src_bytes).await {
+            // The bytes move on the stream channel, which may wait long for
+            // a reply; the walk stays on the browsing session (#8002).
+            let streams = channel.for_requests();
+            let mut reader = match streams.open(src_bytes).await {
                 Ok(file) => file,
-                Err(e) => return Err(open_failed(sftp, src, "open failed", e).await),
+                Err(e) => return Err(open_failed(streams, src, "open failed", e).await),
             };
-            let mut writer = match sftp.create(wire(dest)?).await {
+            let writer = match streams.create(wire(dest)?).await {
                 Ok(file) => file,
-                Err(e) => return Err(open_failed(sftp, dest, "create failed", e).await),
+                Err(e) => return Err(open_failed(streams, dest, "create failed", e).await),
             };
-            tokio::io::copy(&mut reader, &mut writer)
-                .await
-                .map_err(|e| FileError::OperationFailed(format!("copy failed: {e}")))?;
+            channel.for_streams();
             // The copy is there only once the server has closed it (#6040).
-            writer
-                .shutdown()
+            stream::copy(&mut reader, stream::Writer::new(writer))
                 .await
                 .map_err(|e| FileError::OperationFailed(format!("copy failed: {e}")))?;
         }
@@ -1260,6 +1280,9 @@ impl SftpAdvancedOps for SftpFileBrowser {
 
 #[path = "sftp_replace.rs"]
 mod replace;
+
+#[path = "sftp_stream.rs"]
+mod stream;
 pub use replace::{ReplacePlan, POSIX_RENAME};
 
 #[cfg(test)]
