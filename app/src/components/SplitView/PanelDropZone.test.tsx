@@ -104,4 +104,17 @@ describe("PanelDropZone", () => {
     render(false);
     expect(query(`panel-drop-center-${PANEL_ID}`)?.getAttribute("data-drop-over")).toBe("true");
   });
+
+  // #7936: the preview says what the drop does, not only where it lands.
+  it.each([
+    [`edge-${PANEL_ID}-right`, "Split right"],
+    [`edge-${PANEL_ID}-left`, "Split left"],
+    [`edge-${PANEL_ID}-top`, "Split up"],
+    [`edge-${PANEL_ID}-bottom`, "Split down"],
+    [`center-${PANEL_ID}`, "Move here"],
+  ])("labels the preview over %s as %s", (overId, label) => {
+    dnd.overId = overId;
+    render(false);
+    expect(query("panel-drop-preview")?.textContent).toBe(label);
+  });
 });
