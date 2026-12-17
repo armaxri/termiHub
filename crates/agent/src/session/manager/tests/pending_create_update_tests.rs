@@ -114,8 +114,10 @@ async fn start_held_create(
     f: &mut Fixture,
 ) -> tokio::task::JoinHandle<Result<SessionSnapshot, SessionCreateError>> {
     let mgr = f.mgr.clone();
-    let task =
-        tokio::spawn(async move { mgr.create("ssh", "applier".into(), ssh_settings(), None).await });
+    let task = tokio::spawn(async move {
+        mgr.create("ssh", "applier".into(), ssh_settings(), None)
+            .await
+    });
     f.entered_rx
         .recv()
         .await
