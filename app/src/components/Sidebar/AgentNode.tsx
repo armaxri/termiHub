@@ -326,6 +326,7 @@ export function AgentNode({
           agentName={agent.name}
           sessionNames={sessionNames}
           onSetupAgent={() => openSetupDialog("setup")}
+          onShowRunningSessions={() => setRunningSessionsOpen(true)}
         />
       )}
 

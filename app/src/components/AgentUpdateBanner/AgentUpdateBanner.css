@@ -97,14 +97,31 @@
   white-space: nowrap;
 }
 
-/* A confirmed update waiting for the sessions to close (7126): one line,
-   the note and Cancel, instead of the full offer. */
+/* A confirmed update waiting for the sessions to close (7126): the note,
+   what it waits for (7883), Cancel and the stop-now link, instead of the
+   full offer. */
 .agent-update-banner--waiting {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--spacing-sm);
   padding-block: var(--spacing-xs);
   background: var(--bg-secondary);
+}
+
+/* "Stop sessions and update now…" (7883): a link under the buttons that
+   wraps in the narrow sidebar instead of overflowing it. */
+.agent-update-banner__stop-now {
+  align-self: flex-end;
+  max-width: 100%;
+  white-space: normal;
+  text-align: end;
+  font-size: var(--font-size-sm);
+}
+
+/* The count of the sessions a waiting update waits for opens Running
+   sessions… (7883): a link inside the sentence. */
+.agent-update-banner__link {
+  display: inline;
+  min-height: 0;
+  font-size: inherit;
+  vertical-align: baseline;
 }
 
 .agent-update-banner__note--waiting {

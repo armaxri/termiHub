@@ -13,8 +13,13 @@ import { agentUpdateProgressToastId } from "@/hooks/useAgentUpdateOutcome";
 import { isExpectedApplyDisconnect } from "./expectedApplyDisconnect";
 import { describeRefusedUpdate, isRefusedKind, reportAgentUpdateError } from "./agentUpdateError";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useHostSessions, useStopSessionsAndUpdate } from "./useStopSessionsAndUpdate";
+import { StopNowButton } from "./StopNowButton";
+import { WaitsForLine } from "./WaitsForLine";
 import { t, tf } from "@/i18n/catalog";
 import "./AgentUpdateBanner.css";
+
+export { waitingForDetail } from "./useStopSessionsAndUpdate";
 
 /** Props for {@link AgentUpdateBanner}. */
 export interface AgentUpdateBannerProps {
@@ -34,6 +39,11 @@ export interface AgentUpdateBannerProps {
    * agent refused the offered version for a reason setting it up again fixes.
    */
   onSetupAgent?: () => void;
+  /**
+   * Open the agent's Running sessions… (#7883): the waiting strip links the
+   * count of the sessions the update waits for to it.
+   */
+  onShowRunningSessions?: () => void;
 }
 
 /** Whether the agent has a staged update the user has not closed (#1352). */
@@ -191,6 +201,7 @@ export function AgentUpdateBanner({
   agentName,
   sessionNames = NO_SESSIONS,
   onSetupAgent,
+  onShowRunningSessions,
 }: AgentUpdateBannerProps) {
   const openSessions = sessionNames.length;
   const update = useVisibleUpdate(agentId);
@@ -216,10 +227,13 @@ export function AgentUpdateBanner({
   // The agent restarts into the new version now: a progress toast that the
   // outcome hook resolves in place once it is back (#7126).
   const markApplying = useCallback(
-    (notifiedHosts = 0) => {
+    (
+      notifiedHosts = 0,
+      target: { version: string; fromVersion?: string } | undefined = undefined
+    ) => {
       setWaiting(agentId, {
-        version: targetVersion,
-        fromVersion,
+        version: target?.version ?? targetVersion,
+        fromVersion: target ? target.fromVersion : fromVersion,
         activeSessions: 0,
         phase: "applying",
       });
@@ -316,6 +330,33 @@ export function AgentUpdateBanner({
     }
   }, [agentId, openSessions, setWaiting, waiting]);
 
+  // "Stop sessions and update now…" (#7883). A waiting update is already asked
+  // for: the last session ending runs it, so only say it is running now. An
+  // offered one is applied once the sessions are gone (or waits for the rest).
+  const isWaiting = waiting?.phase === "waiting";
+  const proceedAfterStop = useCallback(
+    async (failed: number): Promise<void> => {
+      if (!isWaiting) {
+        await handleApply();
+      } else if (failed === 0 && waiting) {
+        markApplying(0, waiting);
+      }
+    },
+    [handleApply, isWaiting, markApplying, waiting]
+  );
+  const stopNow = useStopSessionsAndUpdate({
+    agentId,
+    agentName,
+    version: waiting?.version ?? targetVersion,
+    proceed: proceedAfterStop,
+  });
+  // What the waiting update waits for, by who holds each session (#7883).
+  const hostSessions = useHostSessions(
+    agentId,
+    isWaiting,
+    `${openSessions}:${waiting?.activeSessions ?? 0}`
+  );
+
   const handleDismiss = useCallback(() => {
     dismissAgentUpdate(agentId);
   }, [agentId, dismissAgentUpdate]);
@@ -338,7 +379,8 @@ export function AgentUpdateBanner({
   if (waiting?.phase === "applying") return null;
 
   if (waiting?.phase === "waiting") {
-    // A confirmed update stays visible until it runs (#7126): one line, Cancel.
+    // A confirmed update stays visible until it runs (#7126): the note, what
+    // it waits for (#7883), Cancel and the way to stop the sessions now.
     return (
       <div
         className="agent-update-banner agent-update-banner--waiting"
@@ -347,22 +389,34 @@ export function AgentUpdateBanner({
         data-testid={`agent-update-banner-${agentId}`}
         data-state="waiting"
       >
-        <Clock size={ICON_SIZE.sm} className="agent-update-banner__icon" aria-hidden="true" />
-        <span
-          className="agent-update-banner__note agent-update-banner__note--waiting"
-          data-testid={`agent-update-banner-note-${agentId}`}
-        >
-          {waitingStripNote(waiting.version)}
-        </span>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={handleCancelWait}
-          errorToast={false}
-          data-testid={`agent-update-banner-cancel-${agentId}`}
-        >
-          Cancel
-        </Button>
+        <div className="agent-update-banner__head">
+          <Clock size={ICON_SIZE.sm} className="agent-update-banner__icon" aria-hidden="true" />
+          <span
+            className="agent-update-banner__note agent-update-banner__note--waiting"
+            data-testid={`agent-update-banner-note-${agentId}`}
+          >
+            {waitingStripNote(waiting.version)}
+          </span>
+        </div>
+        <WaitsForLine
+          agentId={agentId}
+          hostSessions={hostSessions}
+          activeSessions={waiting.activeSessions}
+          onShowRunningSessions={onShowRunningSessions}
+        />
+        <div className="agent-update-banner__actions">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleCancelWait}
+            errorToast={false}
+            data-testid={`agent-update-banner-cancel-${agentId}`}
+          >
+            Cancel
+          </Button>
+        </div>
+        <StopNowButton agentId={agentId} onClick={stopNow.request} />
+        {stopNow.dialog}
       </div>
     );
   }
@@ -498,6 +552,7 @@ export function AgentUpdateBanner({
           </ul>
         </details>
       )}
+      {openSessions > 0 && <StopNowButton agentId={agentId} onClick={stopNow.request} />}
       <ConfirmDialog
         open={confirming}
         title={`Update "${agentName}"?`}
@@ -514,6 +569,7 @@ export function AgentUpdateBanner({
         testIdBase={`agent-update-confirm-${agentId}`}
         data-testid={`agent-update-confirm-${agentId}`}
       />
+      {stopNow.dialog}
     </div>
   );
 }
