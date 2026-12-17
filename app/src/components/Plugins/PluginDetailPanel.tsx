@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   CircleAlert,
   Info,
@@ -10,10 +9,9 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { withLoggedFallback } from "@/utils/loggedFallback";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { PluginDetailMeta } from "@/types/terminal";
-import { Button, ConfirmDialog, StatusDot, EmptyState } from "@/components/ui";
+import { Button, StatusDot, EmptyState } from "@/components/ui";
 import {
   permissionDescription,
   PERMISSION_LABELS,
@@ -32,12 +30,7 @@ import { pluginPlatformSupport } from "./pluginPlatforms";
 import { PluginPlatformList } from "./PluginPlatformList";
 import { PluginFilesystemPaths } from "./PluginFilesystemPaths";
 import { describeConnectionPolicy } from "./pluginAccessDiff";
-import {
-  openSessionsText,
-  uninstallMessage,
-  usePluginOpenSessions,
-  usePluginSavedConnections,
-} from "./pluginSessionImpact";
+import { usePluginActions } from "./usePluginActions";
 import { autoDisabledReason } from "@/components/Settings/nativePluginSandbox";
 import {
   FRONTEND_PLUGIN_GATE_ANCHOR,
@@ -102,17 +95,12 @@ function gateWaitSection(wait: PluginGateWait, pluginId: string): string {
  */
 export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const plugin = useAppStore((s) => s.plugins.find((p) => p.manifest.id === meta.pluginId));
-  const enablePlugin = useAppStore((s) => s.enablePlugin);
-  const disablePlugin = useAppStore((s) => s.disablePlugin);
-  const uninstallPlugin = useAppStore((s) => s.uninstallPlugin);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const setSidebarView = useAppStore((s) => s.setSidebarView);
   const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
 
-  const [confirmUninstall, setConfirmUninstall] = useState(false);
-  const [confirmDisable, setConfirmDisable] = useState(false);
-  const activeSessions = usePluginOpenSessions(plugin);
-  const savedConnections = usePluginSavedConnections(plugin);
+  // The same questions as the Plugins list's row menu and keys (#7967).
+  const actions = usePluginActions();
   const hostPlatform = usePluginHostPlatform();
   const sandbox = usePluginSandbox();
   const hasIndexOffer = usePluginUpdateStore((s) =>
@@ -178,31 +166,8 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const showConnectionPolicy =
     connectionPolicy !== undefined && connectionPolicy !== "host defaults";
 
-  // The confirm closes first (#7160): the uninstall then closes this tab, and
-  // its confirmation toast must not land in the closing dialog's status line.
-  // The loading toast shows the progress; a failure toasts its reason.
-  const handleUninstall = () => {
-    setConfirmUninstall(false);
-    return withLoggedFallback(
-      uninstallPlugin(manifest.id),
-      undefined,
-      "plugin_detail",
-      "uninstall failed (the store toasted it)",
-      "debug"
-    );
-  };
-  // Disabling a terminal backend ends its open sessions, so ask first (#6924).
-  const requestDisable = (): Promise<void> | void => {
-    if (activeSessions > 0) {
-      setConfirmDisable(true);
-      return;
-    }
-    return disablePlugin(manifest.id);
-  };
-  const handleConfirmDisable = async () => {
-    await disablePlugin(manifest.id);
-    setConfirmDisable(false);
-  };
+  const requestDisable = () => actions.requestDisable(plugin);
+  const enable = () => actions.enable(plugin);
 
   return (
     <div className="plugin-detail" data-testid="plugin-detail">
@@ -385,7 +350,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
           <Button
             variant="primary"
             icon={<Power size={ICON_SIZE.sm} />}
-            onClick={() => enablePlugin(manifest.id)}
+            onClick={enable}
             data-testid="plugin-action-retry"
           >
             Retry
@@ -403,7 +368,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
           <Button
             variant="primary"
             icon={<Power size={ICON_SIZE.sm} />}
-            onClick={() => enablePlugin(manifest.id)}
+            onClick={enable}
             data-testid="plugin-action-enable"
           >
             Enable
@@ -424,36 +389,14 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
         <Button
           variant="danger"
           icon={<Trash2 size={ICON_SIZE.sm} />}
-          onClick={() => setConfirmUninstall(true)}
+          onClick={() => actions.requestUninstall(plugin)}
           data-testid="plugin-action-uninstall"
         >
           Uninstall
         </Button>
       </div>
 
-      <ConfirmDialog
-        open={confirmUninstall}
-        title={`Uninstall ${manifest.name}?`}
-        variant="danger"
-        confirmLabel="Uninstall"
-        message={uninstallMessage(activeSessions, savedConnections)}
-        confirmErrorToast={false}
-        onConfirm={handleUninstall}
-        onCancel={() => setConfirmUninstall(false)}
-        testIdBase="plugin-uninstall"
-      />
-
-      <ConfirmDialog
-        open={confirmDisable}
-        title={`Disable ${manifest.name}?`}
-        variant="warn"
-        confirmLabel="Disable"
-        message={`This ends its ${openSessionsText(activeSessions)}.`}
-        confirmErrorToast={false}
-        onConfirm={handleConfirmDisable}
-        onCancel={() => setConfirmDisable(false)}
-        testIdBase="plugin-disable"
-      />
+      {actions.dialogs}
     </div>
   );
 }

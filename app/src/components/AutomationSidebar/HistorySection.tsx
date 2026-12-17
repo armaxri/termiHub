@@ -16,7 +16,13 @@ import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader"
 import { t, tf } from "@/i18n/catalog";
 import { HistoryGapRow } from "./HistoryGapRow";
 import { HistoryRunRow } from "./HistoryRunRow";
-import { lastHistorySummary, mergeHistory, scheduleGaps, schedulesOfRuns } from "./historyEntries";
+import {
+  lastHistorySummary,
+  mergeHistory,
+  scheduleGaps,
+  schedulesOfRuns,
+  type HistoryEntry,
+} from "./historyEntries";
 import {
   automationFilterOptions,
   automationRunCallerName,
@@ -26,11 +32,26 @@ import {
   runsSharingAMinute,
 } from "./historyFormat";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { hiddenAutomationRuns } from "@/store/hiddenWhileDeleting";
+import type { AutomationRun } from "@/types/generated/AutomationRun";
+import { itemId, useWithoutHidden } from "@/utils/hiddenItems";
 import { useAutomationSections } from "./automationSections";
 import "./HistorySection.css";
 
 /** The select value that shows every automation's runs. */
 const ALL = "__all__";
+
+/** A history entry's id: its run's, or its missed time's. */
+function entryId(entry: HistoryEntry): string {
+  return entry.kind === "run" ? entry.run.id : entry.gap.id;
+}
+
+/** The name type-ahead finds a history entry by. */
+function entryName(entry: HistoryEntry): string {
+  return entry.kind === "run" ? entry.run.automationName : entry.gap.automationName;
+}
 
 /** Props of {@link HistorySection}. */
 export interface HistorySectionProps {
@@ -56,7 +77,12 @@ export interface HistorySectionProps {
 export function HistorySection({ automationId, onFilterChange, collapse }: HistorySectionProps) {
   const contentId = useId();
   const open = collapse?.expanded ?? true;
-  const automationRuns = useAppStore((s) => s.automationRuns);
+  // A run removed from the History is gone at once, and back on Undo (#7967).
+  const automationRuns = useWithoutHidden(
+    hiddenAutomationRuns,
+    useAppStore((s) => s.automationRuns),
+    itemId
+  );
   const automations = useAppStore((s) => s.automations);
   const loadAutomationRuns = useAppStore((s) => s.loadAutomationRuns);
   const clearAutomationRuns = useAppStore((s) => s.clearAutomationRuns);
@@ -187,6 +213,29 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
         automationId,
       }),
     [clear, automationId, runs]
+  );
+
+  // The one delete flow (#7909), without the confirmation: the row going
+  // away is the confirmation (#5859), and the toast offers Undo (#7967).
+  const runRemoval = useUndoableDelete<AutomationRun>({
+    entity: "historyEntry",
+    confirm: false,
+    describe: (r) => ({ name: r.automationName }),
+    removal: {
+      hidden: hiddenAutomationRuns,
+      id: (r) => r.id,
+      commit: (r) => clearAutomationRuns([r.id]),
+      toastTestId: "automation-run-remove-undo-toast",
+    },
+  });
+  const handleRemove = runRemoval.request;
+  // Enter shows or hides an entry's details; Delete removes a run. A missed
+  // time is not a record of its own: nothing removes it (#7967).
+  const nav = useFlatRovingNav<HistoryEntry, HTMLDivElement>(
+    entries,
+    entryName,
+    (entry) => handleToggle(entryId(entry)),
+    { onDelete: (entry) => (entry.kind === "run" ? handleRemove(entry.run) : undefined) }
   );
 
   const selectOptions = useMemo(() => {
@@ -337,14 +386,18 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
           />
         </div>
       ) : (
+        // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
         <div
           id={contentId}
           className="automation-history__list"
-          role="list"
+          role="tree"
+          aria-label="Automation runs"
+          onKeyDown={nav.onKeyDown}
           data-testid="automation-history-list"
         >
-          {entries.map((entry) =>
-            entry.kind === "run" ? (
+          {entries.map((entry, index) => {
+            const { ref, ...rovingProps } = nav.getItemProps(index);
+            return entry.kind === "run" ? (
               <HistoryRunRow
                 key={entry.run.id}
                 run={withCallerName(entry.run)}
@@ -359,6 +412,9 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                     ? handleShowRun
                     : undefined
                 }
+                onRemove={handleRemove}
+                rowRef={ref}
+                rowProps={rovingProps}
               />
             ) : (
               <HistoryGapRow
@@ -366,9 +422,11 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 gap={entry.gap}
                 expanded={expanded.has(entry.gap.id)}
                 onToggle={handleToggle}
+                rowRef={ref}
+                rowProps={rovingProps}
               />
-            )
-          )}
+            );
+          })}
         </div>
       )}
     </section>

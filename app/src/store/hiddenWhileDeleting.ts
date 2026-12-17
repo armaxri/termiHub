@@ -12,4 +12,6 @@ export const hiddenWorkspaces = createHiddenSet();
 export const hiddenAgentConnections = createHiddenSet();
 export const hiddenAgentFolders = createHiddenSet();
 export const hiddenHistoryEntries = createHiddenSet();
+/** Automation runs removed from the History (#7967). */
+export const hiddenAutomationRuns = createHiddenSet();
 export const hiddenAutomationFolders = createHiddenSet();

@@ -6,7 +6,6 @@
  */
 import { useMemo } from "react";
 import { useLayoutRenderTree } from "@/store/layoutSelectors";
-import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { getAllLeaves } from "@/utils/panelTree";
 import { pluginConnectionTypeId } from "@/utils/pluginConnectionTypes";
 import type { InstalledPlugin } from "@/types/plugin";
@@ -54,12 +53,6 @@ export function countPluginSavedConnections(
 export function usePluginOpenSessions(plugin: InstalledPlugin | undefined): number {
   const rootPanel = useLayoutRenderTree();
   return useMemo(() => countPluginSessions(plugin, rootPanel), [plugin, rootPanel]);
-}
-
-/** Saved connections of `plugin`'s connection type — 0 for a non-backend plugin. */
-export function usePluginSavedConnections(plugin: InstalledPlugin | undefined): number {
-  const { connections } = useProjectedConnections();
-  return useMemo(() => countPluginSavedConnections(plugin, connections), [plugin, connections]);
 }
 
 /** "1 open session" / "3 open sessions". */

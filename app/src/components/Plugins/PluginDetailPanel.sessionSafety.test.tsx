@@ -15,8 +15,9 @@ import { PluginDetailPanel } from "./PluginDetailPanel";
 const impact = vi.hoisted(() => ({ sessions: 0, saved: 0 }));
 vi.mock("./pluginSessionImpact", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./pluginSessionImpact")>()),
-  usePluginOpenSessions: () => impact.sessions,
-  usePluginSavedConnections: () => impact.saved,
+  // The shared plugin actions (#7967) count when they ask.
+  countPluginSessions: () => impact.sessions,
+  countPluginSavedConnections: () => impact.saved,
 }));
 
 vi.mock("@/hooks/usePluginHostPlatform", () => ({
