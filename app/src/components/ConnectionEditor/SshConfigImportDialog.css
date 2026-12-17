@@ -63,3 +63,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The host name plus, for a ProxyCommand host, its "Connects directly" tag (#7820). */
+.ssh-config-import__row-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.ssh-config-import__row-head .ui-chip__icon {
+  color: var(--color-warning);
+}

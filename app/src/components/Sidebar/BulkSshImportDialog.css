@@ -112,3 +112,21 @@
   color: var(--text-secondary);
   font-style: italic;
 }
+
+/* Why ProxyCommand hosts start unselected (#7820), under the summary. */
+.bulk-ssh-import__held-back {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-warning);
+  line-height: 1.4;
+}
+
+.bulk-ssh-import__held-back-icon {
+  flex-shrink: 0;
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+  margin-top: var(--spacing-xxs);
+}
