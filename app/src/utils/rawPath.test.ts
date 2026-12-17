@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addressOfBytes,
+  appendToName,
   decodeBytes,
   displayAddress,
   encodeBytes,
@@ -13,7 +14,14 @@ import {
   rawCrumbs,
   rawParentDir,
 } from "./rawPath";
-import { getBasename, joinPath, normalizeDirPath, parentDir, toDisplayPath } from "./paths";
+import {
+  getBasename,
+  joinPath,
+  joinRemotePath,
+  normalizeDirPath,
+  parentDir,
+  toDisplayPath,
+} from "./paths";
 import { splitPathSegments } from "./fileBrowserNav";
 import { isSameOrDescendant } from "./fileDragMove";
 
@@ -104,5 +112,33 @@ describe("rawPath (#7842)", () => {
     expect(isSameOrDescendant(FOLDER, "/srv")).toBe(false);
     const sibling = addressOfBytes(bytes("/srv/caf", [0xe9], "x"));
     expect(isSameOrDescendant(FOLDER, sibling)).toBe(false);
+  });
+});
+
+describe("session path joins below a raw folder (#7865)", () => {
+  it("joinRemotePath joins a raw folder on its bytes", () => {
+    expect(joinRemotePath(FOLDER, "new.txt")).toBe(
+      addressOfBytes(bytes("/srv/caf", [0xe9], "/new.txt"))
+    );
+    expect(rawBytes(joinRemotePath(FOLDER, "new.txt"))).not.toBeNull();
+  });
+
+  it("joinRemotePath joins a text folder as text, keeping a backslash in a name", () => {
+    expect(joinRemotePath("/", "a")).toBe("/a");
+    expect(joinRemotePath("/srv", "a")).toBe("/srv/a");
+    expect(joinRemotePath("/srv/", "a")).toBe("/srv/a");
+    expect(joinRemotePath("/srv/a\\b", "c")).toBe("/srv/a\\b/c");
+  });
+
+  it("appendToName appends to a raw address's bytes, decodably", () => {
+    const file = addressOfBytes(bytes("/srv/caf", [0xe9], "/b.txt"));
+    expect(appendToName(file, ".old")).toBe(
+      addressOfBytes(bytes("/srv/caf", [0xe9], "/b.txt.old"))
+    );
+    expect(appendToName(FOLDER, "-1")).toBe(addressOfBytes(bytes("/srv/caf", [0xe9], "-1")));
+  });
+
+  it("appendToName appends to a text path as text", () => {
+    expect(appendToName("/srv/b.txt", ".old")).toBe("/srv/b.txt.old");
   });
 });

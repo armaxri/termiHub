@@ -48,8 +48,8 @@ import {
 } from "./sessionFolderPaste";
 import { downloadToLocal, probeKeepsRawNames, uploadLocalFile } from "@/services/paneTransfer";
 import { localKeepsRawNames, RemoteNameGuard } from "@/services/remoteNameGuard";
-import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
-import { isRawAddress, joinEntryName } from "@/utils/rawPath";
+import { getBasename, joinPath, joinRemotePath, normalizeDirPath, parentDir } from "@/utils/paths";
+import { appendToName, isRawAddress, joinEntryName } from "@/utils/rawPath";
 import { clock } from "@/utils/clock";
 
 /** No attribute op offered — before the capability probe resolves, or on error. */
@@ -443,7 +443,7 @@ export function useSessionFileSystem() {
   const createDirectory = useCallback(
     async (name: string) => {
       if (!sessionFileBrowserId) return;
-      const dirPath = sessionCurrentPath === "/" ? `/${name}` : `${sessionCurrentPath}/${name}`;
+      const dirPath = joinRemotePath(sessionCurrentPath, name);
       await sessionMkdir(sessionFileBrowserId, dirPath);
       refreshSession();
     },
@@ -457,7 +457,7 @@ export function useSessionFileSystem() {
   const createFile = useCallback(
     async (name: string, options?: WriteTargetOptions) => {
       if (!sessionFileBrowserId) return;
-      const filePath = sessionCurrentPath === "/" ? `/${name}` : `${sessionCurrentPath}/${name}`;
+      const filePath = joinRemotePath(sessionCurrentPath, name);
       await sessionWriteFile(sessionFileBrowserId, filePath, [], !!options?.overwrite);
       refreshSession();
     },
@@ -499,7 +499,8 @@ export function useSessionFileSystem() {
           "session_file_browser",
           `rename onto ${newPath} failed (${errorMessage(err)}); replacing the existing file`
         );
-        const aside = `${newPath}.termihub-replaced-${clock.now()}`;
+        // On the bytes in a folder whose path is not valid UTF-8 (#7865).
+        const aside = appendToName(newPath, `.termihub-replaced-${clock.now()}`);
         await sessionRenameFile(sessionId, newPath, aside);
         try {
           await sessionRenameFile(sessionId, source, newPath);
@@ -540,8 +541,7 @@ export function useSessionFileSystem() {
   const createSymlink = useCallback(
     async (target: string, linkName: string) => {
       if (!sessionFileBrowserId) return;
-      const linkPath =
-        sessionCurrentPath === "/" ? `/${linkName}` : `${sessionCurrentPath}/${linkName}`;
+      const linkPath = joinRemotePath(sessionCurrentPath, linkName);
       await sessionCreateSymlink(sessionFileBrowserId, target, linkPath);
       refreshSession();
     },
