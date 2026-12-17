@@ -115,7 +115,7 @@ pub struct NetworkManager {
     tool_registry: Arc<ToolRegistry>,
     /// The user's order of the HTTP monitors (#7977): the ids of the persisted
     /// configs, in the order `http-monitors.json` stores them. The list is
-    /// shown in this order; see [`monitor_order`].
+    /// shown in this order; see `monitor_order`.
     monitor_order: Mutex<Vec<String>>,
     /// Saved Wake-on-LAN devices (persisted to disk).
     wol_devices: Mutex<Vec<WolDevice>>,
