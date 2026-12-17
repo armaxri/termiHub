@@ -129,15 +129,16 @@ class TestScheduledRuns(
         checkbox = f"schedule-editor-connection-{connection_id}"
         self.wait(lambda: self.driver.exists(checkbox), what="the target connection checkbox")
         self.driver.click(checkbox)
-        # Nothing is preselected (#6024): Save refuses until it is chosen.
-        missing = self.driver.get_text("schedule-editor-summary")
+        # Nothing is preselected (#6024): Save refuses until it is chosen, and the
+        # shared still-needed line names it (#8085).
+        missing = self.driver.get_text("schedule-editor-still-needed")
         assert "if a connection is closed" in missing, f"the choice is preset: {missing!r}"
         self.driver.click("schedule-editor-closed-skip")
         self.driver.select("schedule-editor-rule-kind", "interval")  # it starts as daily (#6050)
         self.wait(lambda: self.driver.exists("schedule-editor-every"), what="the minutes")
         self.driver.type("schedule-editor-every", "1")
         self.wait(
-            lambda: "To save:" not in self.driver.get_text("schedule-editor-summary"),
+            lambda: "Still needed:" not in self.driver.get_text("schedule-editor-summary"),
             what="nothing to be missing",
         )
         self.driver.click("schedule-editor-save")
