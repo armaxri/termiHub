@@ -2,10 +2,11 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { AlertTriangle, Server, TriangleAlert } from "lucide-react";
 import { Button, Checkbox, Modal, Select, EmptyState } from "@/components/ui";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
-import type { JumpHostConfig, SshConfigImportConnection } from "@/types/connection";
+import type { SshConfigImportConnection } from "@/types/connection";
 import { importSshConfigConnections } from "@/services/api";
 import {
   buildBulkSshConnections,
+  importRouteSuffix,
   importFolderOptions,
   presentSshConfigHosts,
   resolveImportFolderId,
@@ -41,12 +42,6 @@ function targetSummary(conn: SshConfigImportConnection): string {
   return conn.username ? `${conn.username}@${conn.host}${port}` : `${conn.host}${port}`;
 }
 
-/** One-line `via` suffix summarising the jump-host chain, or "" when direct. */
-function chainSuffix(hops: JumpHostConfig[]): string {
-  if (hops.length === 0) return "";
-  return ` · via ${hops.map((h) => h.host).join(" → ")}`;
-}
-
 /**
  * The line under the selection that says what Import does (#6698): why it is
  * disabled when nothing is selected or every selected host is already there,
@@ -77,9 +72,9 @@ function plural(n: number): string {
  */
 function heldBackSummary(heldBack: number): string {
   if (heldBack === 0) return "";
-  const subject = heldBack === 1 ? "1 host uses" : `${heldBack} hosts use`;
+  const subject = heldBack === 1 ? "1 host uses a" : `${heldBack} hosts use a`;
   const object = heldBack === 1 ? "it" : "them";
-  return `${subject} ProxyCommand and ${heldBack === 1 ? "is" : "are"} not selected: termiHub would connect to ${object} directly, not through the proxy. Tick ${object} one at a time to import anyway.`;
+  return `${subject} ProxyCommand termiHub can't run and ${heldBack === 1 ? "is" : "are"} not selected: termiHub would connect to ${object} directly, not through the proxy. Tick ${object} one at a time to import anyway.`;
 }
 
 /**
@@ -90,7 +85,8 @@ function heldBackSummary(heldBack: number): string {
  * saved SSH connection per selection in one action (via the store's bulk-add).
  *
  * Every host starts selected (#6698), like the other importers, except hosts
- * with a `ProxyCommand` (#7756): a line under the summary says why, and
+ * with a `ProxyCommand` termiHub can't run (#7756; `ssh -W` and `nc -X` are
+ * translated, #7857): a line under the summary says why, and
  * "Select all" leaves them out too, so each is ticked on purpose (#7820). Each host lists the directives the import
  * cannot carry ({@link SshConfigImportWarnings}). Hosts already
  * in the chosen folder (same `Host` alias, or the same user, host, port and
@@ -329,7 +325,7 @@ export function BulkSshImportDialog({
                       <span className="ssh-config-import__row-name">{conn.name}</span>
                       <span id={`${rowId}-target`} className="ssh-config-import__row-chain">
                         {targetSummary(conn)}
-                        {chainSuffix(conn.proxyJump)}
+                        {importRouteSuffix(conn)}
                       </span>
                       <SshConfigImportWarnings connection={conn} id={`${rowId}-warnings`} />
                       {isPresent && (

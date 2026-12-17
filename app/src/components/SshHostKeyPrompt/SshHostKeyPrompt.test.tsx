@@ -527,8 +527,12 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
     expect(dialog).toContain("Keys of a different type are already known for this host");
     expect(dialog).not.toContain("a different host key than the one you trusted");
     const changes = q("ssh-hostkey-changes")?.textContent ?? "";
-    expect(changes).toContain("Recorded: ssh-rsa.");
-    expect(changes).toContain("The server now presents ssh-ed25519.");
+    // The old key's type shows once, in its fingerprint label, not again in
+    // the changes list (#7860).
+    expect(changes).toBe("The server now presents ssh-ed25519.");
+    expect(changes).not.toContain("Recorded");
+    expect(q("ssh-hostkey-prev-fingerprint-type")?.textContent).toBe("ssh-rsa");
+    expect(dialog.split("ssh-rsa").length - 1).toBe(1);
     expect(changes).not.toContain("The fingerprint is different");
     // The lead says it; the changes list does not repeat it (#7819).
     expect(dialog.split("Keys of a different type are already known").length - 1).toBe(1);
@@ -555,6 +559,7 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
       const dialog = q("ssh-hostkey-prompt")?.textContent ?? "";
       expect(dialog).toContain("so you are not asked again");
       expect(q("ssh-hostkey-known-hosts-command")).toBeNull();
+      expect(q("ssh-hostkey-known-hosts-note")).toBeNull();
     });
 
     it.each(["knownHosts", "both"] as const)(
@@ -566,8 +571,19 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
         const dialog = q("ssh-hostkey-prompt")?.textContent ?? "";
         expect(dialog).not.toContain("so you are not asked again");
         expect(dialog).not.toContain("Replace trusted key");
-        expect(dialog).toContain("termiHub will ask again until that entry is updated");
         expect(dialog).toContain("termiHub does not change known_hosts");
+        // The consequence and the fix sit in the footer, above the verdicts,
+        // not in the scrolling body (#7860).
+        const note = q("ssh-hostkey-known-hosts-note");
+        expect(note?.textContent).toContain("termiHub will ask again until you remove it");
+        expect(note?.closest(".ui-modal__foot")).not.toBeNull();
+        expect(note?.closest(".ui-modal__body")).toBeNull();
+        expect(note?.contains(q("ssh-hostkey-known-hosts-command"))).toBe(true);
+        // The note comes before the buttons it explains.
+        const remember = q("ssh-hostkey-accept-remember")!;
+        expect(
+          note!.compareDocumentPosition(remember) & Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
         expect(q("ssh-hostkey-known-hosts-command")?.textContent).toBe(
           "ssh-keygen -R '[server.example]:2222'"
         );
@@ -593,8 +609,12 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
       render(<SshHostKeyPrompt />);
       await fire(withSource("knownHosts"));
       const btn = q("ssh-hostkey-accept-remember");
-      const hint = document.getElementById(btn?.getAttribute("aria-describedby") ?? "");
-      expect(hint?.textContent).toContain("Your ~/.ssh/known_hosts records the old key");
+      const ids = (btn?.getAttribute("aria-describedby") ?? "").split(" ");
+      const text = ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+      // The pinned note first (#7860), then the body hint.
+      expect(document.getElementById(ids[0])).toBe(q("ssh-hostkey-known-hosts-note"));
+      expect(text).toContain("termiHub will ask again until you remove it");
+      expect(text).toContain("keeps the new key in termiHub only");
     });
 
     it("still remembers the key for the host when chosen", async () => {

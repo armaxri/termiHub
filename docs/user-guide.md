@@ -32,7 +32,7 @@ termiHub uses a VS Code-inspired three-column layout:
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
-**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). The **Import connections…** icon in the Connections header opens that page. To move all app data to a new machine, use **Settings → Backup & restore**. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Both list, under each host, the settings termiHub cannot take over: a `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
+**Import & Export** — Imports are one-time steps, so they all live on **Settings → Import & migration**: import hosts from your `~/.ssh/config`, onboard hosts from a CSV / host inventory, import or export connections as a JSON file, and migrate from **MobaXterm** or **PuTTY** (described in [Importing from MobaXterm](#importing-from-mobaxterm) and [Importing from PuTTY](#importing-from-putty) below). The **Import connections…** icon in the Connections header opens that page. To move all app data to a new machine, use **Settings → Backup & restore**. In the connection editor, **Fill from ~/.ssh/config…** fills in the SSH connection you are editing from one host of your OpenSSH config. Two common `ProxyCommand` forms are taken over: `ssh -W %h:%p bastion` (also with `-q`, `-p`, `-l`, `-i`, `-J` or `user@bastion`) becomes a jump host, resolved through the same config like a `ProxyJump`, and `nc -X 5|4|connect -x proxy:port %h %p` (or `ncat --proxy proxy:port --proxy-type socks5|socks4|http %h %p`) fills in the connection's **Proxy** settings; the host's row shows the route (`via bastion`, `via SOCKS5 proxy proxy:1080`). Both list, under each host, the settings termiHub cannot take over: any other `ProxyCommand` (the connection then goes directly to the host: such hosts start unselected and **Select all** leaves them out, and **Fill from ~/.ssh/config…** asks before taking one), a `HostKeyAlias` or a separate known-hosts file (you may be asked to trust the host key again), and any `IdentityFile` after the first.
 
 **External connection files** — Load shared connection configs from external JSON files (e.g., from a git repo). Add them under **Settings → External files → External connection files**. External connections appear read-only with a git-folder icon.
 
@@ -551,8 +551,10 @@ system's file manager and **Open folder in VS Code**.
 **Right-click** a file or folder for its actions (see **Editing** above).
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
-sign. termiHub can only show such a name approximately, so it cannot open, copy, move, rename or
-delete the item; rename it in a terminal first.
+sign. termiHub can only show such a name approximately. On this computer and through an agent it
+still opens, edits, downloads, copies, moves, renames and deletes the item by its exact name, also
+inside such a folder; only copying its path, opening it in another app and sharing it need a name
+that is valid text. Over SFTP and on Windows, rename it in a terminal first.
 
 **Drag and drop:** drop files from your system's file manager onto the browser to upload them into
 the folder shown; drag rows out of the window onto your file manager to copy them there.

@@ -112,7 +112,8 @@ impl FileWatchManager {
     where
         F: Fn(String, String) + Send + 'static,
     {
-        let target = PathBuf::from(&path);
+        // A raw address (#7842) watches the path it names.
+        let target = termihub_core::files::raw_path::fs_path(&path).map_err(TerminalError::Io)?;
         // Watch the containing directory so atomic rename-replace writes (which
         // swap the inode) are still observed; events are filtered to the target
         // file name in the callback below.
@@ -193,7 +194,8 @@ impl FileWatchManager {
         // The directory itself is the watch root (non-recursive), so events for
         // its direct children are reported; a filter keeps out deeper events that
         // the platform's recursive backend (e.g. FSEvents) may still surface.
-        let watch_dir = PathBuf::from(&path);
+        let watch_dir =
+            termihub_core::files::raw_path::fs_path(&path).map_err(TerminalError::Io)?;
 
         // Match against the canonical form: macOS FSEvents reports canonical
         // `/private/var/...` paths even for a `/var/...` (symlinked) watch, so a

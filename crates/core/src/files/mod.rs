@@ -8,6 +8,7 @@ pub mod local;
 pub mod partial;
 pub mod paste_guard;
 pub mod ranged;
+pub mod raw_path;
 pub mod replace;
 #[cfg(any(feature = "docker", all(feature = "wsl", windows), test))]
 pub(crate) mod replace_sh;
@@ -175,6 +176,16 @@ pub struct FileEntry {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub undecodable_name: bool,
+    /// The entry's full path as raw bytes, when it is not valid UTF-8 (#7824):
+    /// unpadded base64url of the Unix path bytes. Set by the local listing
+    /// and stat on Unix (the desktop and the agent), never on Windows, whose
+    /// names are UTF-16, nor by a remote backend. A request addresses the
+    /// entry by [`raw_path::raw_address`] of it, in place of the lossy
+    /// `path`. Omitted from the wire when `None`; older agents never send it,
+    /// so the UI keeps such an entry's actions disabled there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub raw_path: Option<String>,
 }
 
 #[cfg(test)]

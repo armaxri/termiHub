@@ -477,6 +477,16 @@ describe("useLocalFileSystem — action wiring", () => {
     );
   });
 
+  it("renameEntry renames a raw-addressed entry into its shown folder (#7824)", async () => {
+    const api = await mountHook();
+    await act(async () => {
+      await api.renameEntry("/home/user/caf\uFFFD.txt", "cafe.txt", { source: "\u0000raw:abc" });
+    });
+    expect(vi.mocked(localRename)).toHaveBeenCalledWith("\u0000raw:abc", "/home/user/cafe.txt", {
+      overwrite: false,
+    });
+  });
+
   it("setPermissions forwards path and mode", async () => {
     const api = await mountHook();
     await act(async () => {
@@ -594,6 +604,43 @@ describe("useLocalFileSystem — action wiring", () => {
     expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
       "/src/a.txt",
       "/dest/a.txt",
+      false,
+      expect.any(Function),
+      expect.any(Function)
+    );
+  });
+
+  it("pasteEntry copies a name that is not valid UTF-8 under its own bytes (#7842)", async () => {
+    // `/src/caf\xE9.txt`, as the listing addresses it.
+    const address = "\u0000raw:L3NyYy9jYWbpLnR4dA";
+    const api = await mountHook("/dest");
+    act(() => {
+      useAppStore.getState().setFileClipboard({
+        entries: [
+          {
+            name: "caf\uFFFD.txt",
+            path: address,
+            isDirectory: false,
+            size: 1,
+            modified: "",
+            permissions: null,
+            writable: null,
+            undecodableName: true,
+            rawPath: "L3NyYy9jYWbpLnR4dA",
+          },
+        ],
+        operation: "copy",
+        sourceMode: "local",
+        sourcePath: "/src",
+      });
+    });
+    await act(async () => {
+      await api.pasteEntry();
+    });
+    // `/dest/caf\xE9.txt`: never `/dest/caf\uFFFD.txt`, its lossy twin.
+    expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
+      address,
+      "\u0000raw:L2Rlc3QvY2Fm6S50eHQ",
       false,
       expect.any(Function),
       expect.any(Function)

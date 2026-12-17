@@ -1294,6 +1294,12 @@ async fn a_full_disk_reaches_the_desktop_typed() {
 #[path = "files_replace_tests.rs"]
 mod replace_tests;
 
+/// Names that are not valid UTF-8, addressed by their raw bytes (#7824).
+/// Linux only: APFS refuses such a name.
+#[cfg(target_os = "linux")]
+#[path = "files_raw_path_tests.rs"]
+mod raw_path_tests;
+
 // ── whole-file size contract (#7663) ───────────────────────────────
 
 /// The whole-file read cap: its base64 reply must fit one desktop line.

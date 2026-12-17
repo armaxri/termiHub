@@ -2403,6 +2403,7 @@ Otherwise a saved local/shell connection id browses the agent host, and any othe
 | `entries[].modified`        | `string`      | ISO 8601 last-modified timestamp                                                                                   |
 | `entries[].permissions`     | `string?`     | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`), or `null` when unavailable |
 | `entries[].undecodableName` | `boolean?`    | `true` when the name is not valid UTF-8; `name` and `path` are then a lossy decode. Absent when `false`            |
+| `entries[].rawPath`         | `string?`     | The path's raw bytes as unpadded base64url, when it is not valid UTF-8 (see **Raw paths**). Absent otherwise       |
 | `next_cursor`               | `string?`     | The cursor of the next page of a paged request. Absent when this reply ends the folder                             |
 
 **Size limit.** The listing goes back in one reply line, and the desktop drops the whole agent
@@ -2428,6 +2429,28 @@ The session daemon's `FileOp::List` takes the same optional `cursor` and `limit`
 `next_cursor` in `FileOutcome::Listed`, so a daemon-hosted session pages the same way. Over SFTP,
 a page is read one `readdir` batch at a time on a second SFTP channel, and reading stops once the
 page is full. A server that refuses that channel lists only folders within the bound.
+
+**Raw paths.** A Unix file name is a byte string, so a name that is not valid UTF-8 can only be
+sent lossily: each undecodable byte of `name` and `path` becomes U+FFFD, and that `path` names
+nothing, or another file whose name really is the lossy string. The agent's local filesystem (the
+agent host and an agent-hosted local session) therefore also sends `rawPath`: the full path's
+bytes in unpadded base64url (RFC 4648 §5, alphabet `A–Z a–z 0–9 - _`). To act on that entry, a
+request gives its **raw address** wherever it takes a path: the five characters `"\u0000raw:"`
+(a NUL, then `raw:`) followed by the `rawPath`. No real path holds a NUL, so a raw address never
+names another file. Every `connection.files.*` path takes it (`list`, `stat`, `read`,
+`read_range`, `write`, `write_range`, `create`, `truncate`, `delete`, `rename` with or without
+`replace`, `copy`, `mkdir`, `set_permissions`, `set_owner` and the link path of
+`create_symlink`); `stat` of a raw address answers with `undecodableName` and `rawPath` set.
+Listing a raw address lists that folder: every child's path is then not valid UTF-8 either, so
+each child carries `rawPath` (`undecodableName` only when its own name does not decode). A client
+builds a path below such a folder on its bytes: the folder's bytes, `/`, and the name's UTF-8
+bytes, given as plain text when the result is valid UTF-8 and as a raw address otherwise. The new path of a rename is an ordinary path, so a rename to a valid UTF-8 name fixes the
+entry. A malformed raw address is refused with `-32012`.
+
+`rawPath` is never sent on Windows, whose names are UTF-16 (a name with an unpaired surrogate is
+flagged `undecodableName` only), nor by a session backend on another host (SSH, Docker, FTP, WSL).
+An agent that predates raw paths sends neither field and fails a raw address on its NUL instead of
+acting on another file; a client sends a raw address only for an entry that carried `rawPath`.
 
 Any reply line the agent would write over the desktop's 16 MiB cap, for any method, is replaced by
 a `-32603` error to the same request id, with `data.file_failure` `"too_large"`. A single
@@ -2764,14 +2787,16 @@ Get metadata for a single file or directory.
 | `connection_id` | `string?` | Connection to scope the operation to. Omit for local filesystem |
 | `path`          | `string`  | Path to stat                                                    |
 
-| Result Field  | Type      | Description                                                                                                        |
-| ------------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| `name`        | `string`  | File or directory name                                                                                             |
-| `path`        | `string`  | Full path                                                                                                          |
-| `isDirectory` | `boolean` | Whether entry is a directory                                                                                       |
-| `size`        | `integer` | Size in bytes                                                                                                      |
-| `modified`    | `string`  | ISO 8601 last-modified timestamp                                                                                   |
-| `permissions` | `string?` | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`), or `null` when unavailable |
+| Result Field      | Type       | Description                                                                                                        |
+| ----------------- | ---------- | ------------------------------------------------------------------------------------------------------------------ |
+| `name`            | `string`   | File or directory name                                                                                             |
+| `path`            | `string`   | Full path                                                                                                          |
+| `isDirectory`     | `boolean`  | Whether entry is a directory                                                                                       |
+| `size`            | `integer`  | Size in bytes                                                                                                      |
+| `modified`        | `string`   | ISO 8601 last-modified timestamp                                                                                   |
+| `permissions`     | `string?`  | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`), or `null` when unavailable |
+| `undecodableName` | `boolean?` | `true` when the name is not valid UTF-8 (only for a raw address `path`). Absent when `false`                       |
+| `rawPath`         | `string?`  | The path's raw bytes when it is not valid UTF-8, as in [`connection.files.list`](#connectionfileslist)             |
 
 **Errors:**
 

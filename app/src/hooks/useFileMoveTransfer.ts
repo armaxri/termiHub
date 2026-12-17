@@ -18,6 +18,7 @@ import {
 } from "@/utils/fileDragMove";
 import { errorMessage } from "@/utils/errorMessage";
 import { parentDir } from "@/utils/paths";
+import { entryNameKey } from "@/utils/rawPath";
 
 /** A move/copy waiting on the user's overwrite confirmation. */
 export interface PendingFileMoveConflict {
@@ -299,7 +300,8 @@ export function useFileMoveTransfer({
 
   const listDestinationNames = useCallback(
     async (destDir: string): Promise<string[] | null> =>
-      (await listDestination(destDir))?.map((e) => e.name) ?? null,
+      // A name that is not valid UTF-8 is keyed by its bytes (#7842).
+      (await listDestination(destDir))?.map(entryNameKey) ?? null,
     [listDestination]
   );
 

@@ -34,9 +34,11 @@ import {
   pasteVerbLabels,
   type PasteOptions,
   type UploadTargetOptions,
+  type RenameOptions,
   type WriteTargetOptions,
 } from "@/utils/fileDragMove";
 import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
+import { joinEntryName } from "@/utils/rawPath";
 
 /** How many skipped paths a toast names before summarising the rest. */
 const SKIPPED_NAMED = 3;
@@ -142,8 +144,8 @@ export function useLocalFileSystem() {
   // A no-replace rename (atomic where the OS supports it) unless the user
   // confirmed replacing the existing entry (#5157).
   const renameEntry = useCallback(
-    async (oldPath: string, newName: string, options?: WriteTargetOptions) => {
-      await localRename(oldPath, joinPath(parentDir(oldPath), newName), {
+    async (oldPath: string, newName: string, options?: RenameOptions) => {
+      await localRename(options?.source ?? oldPath, joinPath(parentDir(oldPath), newName), {
         overwrite: options?.overwrite ?? false,
       });
       refreshLocal();
@@ -307,7 +309,10 @@ export function useLocalFileSystem() {
             // A confirmed replacement of an entry spelled differently writes
             // over that entry, under its own name (#7728).
             const destName = options?.destNames?.[clipEntry.path];
-            const destPath = joinPath(destDir, destName ?? clipEntry.name);
+            // A name that is not valid UTF-8 keeps its bytes (#7842).
+            const destPath = destName
+              ? joinPath(destDir, destName)
+              : joinEntryName(destDir, clipEntry, joinPath);
             if (remote) {
               // Session → local: queued download or byte round-trip. A folder
               // is recreated and copied file by file, recorded in the

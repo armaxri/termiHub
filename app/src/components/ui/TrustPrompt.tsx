@@ -114,6 +114,15 @@ export interface TrustPromptProps {
    * does to the old identity (#5627). Defaults to the first-contact hint.
    */
   changedHint?: ReactNode;
+  /**
+   * For a *changed* identity: a short note pinned above the verdict buttons, in
+   * the footer, so it is in view whatever the body scrolls (#7860). For what the
+   * user must know before "accept for host", e.g. that it will not stop the
+   * prompt. It also describes that button. Nothing when absent.
+   */
+  changedDecisionNote?: ReactNode;
+  /** `data-testid` for the {@link changedDecisionNote}. */
+  decisionNoteTestId?: string;
   /** `data-testid` for the modal content node. */
   modalTestId: string;
   /** `data-testid` for the Reject button. */
@@ -175,6 +184,8 @@ export function TrustPrompt({
   onAcceptForHost,
   changedAcceptForHostLabel = "Accept for host",
   changedHint,
+  changedDecisionNote,
+  decisionNoteTestId,
   modalTestId,
   rejectTestId,
   acceptOnceTestId,
@@ -185,6 +196,8 @@ export function TrustPrompt({
   // Enter on it rejects, and an Enter that reaches the dialog from anywhere that
   // is not itself a control rejects too.
   const hintId = useId();
+  const noteId = useId();
+  const decisionNote = changed && changedDecisionNote ? changedDecisionNote : null;
   const rejectRef = useRef<HTMLButtonElement>(null);
   const rejectOnEnter = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Enter" || e.defaultPrevented) return;
@@ -234,37 +247,48 @@ export function TrustPrompt({
       onKeyDown={rejectOnEnter}
       footer={
         changed ? (
-          <div className="ui-trust-prompt__actions">
-            {/* The accepting verdicts sit together at the left, away from the
+          <>
+            {decisionNote && (
+              <div
+                className="ui-trust-prompt__decision-note"
+                id={noteId}
+                data-testid={decisionNoteTestId}
+              >
+                {decisionNote}
+              </div>
+            )}
+            <div className="ui-trust-prompt__actions">
+              {/* The accepting verdicts sit together at the left, away from the
                 safe Reject at the right end (#5826). */}
-            <div className="ui-trust-prompt__accepts">
+              <div className="ui-trust-prompt__accepts">
+                <Button
+                  variant="danger"
+                  className="ui-trust-prompt__link"
+                  onClick={onAcceptOnce}
+                  data-testid={acceptOnceTestId}
+                >
+                  Accept once
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={onAcceptForHost}
+                  aria-describedby={decisionNote ? `${noteId} ${hintId}` : hintId}
+                  data-testid={acceptForHostTestId}
+                >
+                  {changedAcceptForHostLabel}
+                </Button>
+              </div>
               <Button
-                variant="danger"
-                className="ui-trust-prompt__link"
-                onClick={onAcceptOnce}
-                data-testid={acceptOnceTestId}
+                ref={rejectRef}
+                variant="primary"
+                className="ui-trust-prompt__reject"
+                onClick={onReject}
+                data-testid={rejectTestId}
               >
-                Accept once
-              </Button>
-              <Button
-                variant="danger"
-                onClick={onAcceptForHost}
-                aria-describedby={hintId}
-                data-testid={acceptForHostTestId}
-              >
-                {changedAcceptForHostLabel}
+                Reject
               </Button>
             </div>
-            <Button
-              ref={rejectRef}
-              variant="primary"
-              className="ui-trust-prompt__reject"
-              onClick={onReject}
-              data-testid={rejectTestId}
-            >
-              Reject
-            </Button>
-          </div>
+          </>
         ) : (
           <div className="ui-trust-prompt__actions">
             {/* Reject stands apart at the left, a group gap away from the

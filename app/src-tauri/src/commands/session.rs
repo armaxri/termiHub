@@ -1064,9 +1064,10 @@ pub async fn session_download_to_local_file(
 /// Refuse a download onto a local file that is there (#7734): the user did
 /// not confirm replacing it.
 pub(crate) async fn ensure_local_destination_free(local_path: &str) -> Result<(), TerminalError> {
-    termihub_core::files::partial::ensure_absent(std::path::Path::new(local_path))
+    let path = termihub_core::files::raw_path::fs_path(local_path).map_err(TerminalError::Io)?;
+    termihub_core::files::partial::ensure_absent(&path)
         .await
-        .map_err(|e| no_clobber_error(local_path, e))
+        .map_err(|e| no_clobber_error(&termihub_core::files::raw_path::display_path(local_path), e))
 }
 
 /// Refuse an upload onto a session file that is there (#7734): the user did

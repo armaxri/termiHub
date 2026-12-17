@@ -41,9 +41,11 @@ pub fn is_nonempty_file(path: &Path) -> bool {
 /// Shared by the SFTP (`commands/files.rs`) and FTP (`commands/transfer.rs`)
 /// transfer commands, which name a Transfer Queue row from the basename of the
 /// path it displays so the name always agrees with the `path` cell beside it
-/// (#1573, #1594).
+/// (#1573, #1594). A raw address (#7824) is named by its lossy decode, as
+/// the listing shows it.
 pub fn file_name_of(path: &str) -> String {
-    std::path::Path::new(path)
+    let path = termihub_core::files::raw_path::display_path(path);
+    std::path::Path::new(path.as_ref())
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| path.to_string())
@@ -61,6 +63,17 @@ mod tests {
         let path = dir.path().join("data.json");
         write_atomic(&path, "{\"hello\":true}").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"hello\":true}");
+    }
+
+    /// A Transfer Queue row names a raw address by its lossy name (#7824),
+    /// never by the encoding. Unix only: elsewhere a raw address is refused.
+    #[cfg(unix)]
+    #[test]
+    fn file_name_of_a_raw_address_is_its_lossy_name() {
+        use termihub_core::files::raw_path::{encode_bytes, raw_address};
+        let address = raw_address(&encode_bytes(b"/home/me/caf\xE9.txt"));
+        assert_eq!(file_name_of(&address), "caf\u{FFFD}.txt");
+        assert_eq!(file_name_of("/home/me/plain.txt"), "plain.txt");
     }
 
     #[test]

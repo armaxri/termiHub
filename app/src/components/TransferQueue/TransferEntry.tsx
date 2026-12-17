@@ -1,3 +1,4 @@
+import { displayAddress } from "@/utils/rawPath";
 import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowDown, Clock } from "lucide-react";
 import { Progress, Tooltip } from "@/components/ui";
@@ -251,7 +252,9 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   const status = statusLabel(entry);
   const indeterminate = entry.percent == null && entry.state === "active";
   const state: TransferQueueState = entry.state;
-  const location = entry.path ? splitTransferLocation(entry.path, entry.name) : null;
+  // A path that is not valid UTF-8 shows as its lossy text (#7842).
+  const shownPath = entry.path ? displayAddress(entry.path) : entry.path;
+  const location = shownPath ? splitTransferLocation(shownPath, entry.name) : null;
   const revealPath = revealableDownloadPath(entry);
   const reasonId = useId();
   const hintId = useId();
@@ -347,7 +350,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       </span>
 
       {location && (
-        <span className="transfer-row__path" title={entry.path} data-testid="transfer-row-path">
+        <span className="transfer-row__path" title={shownPath} data-testid="transfer-row-path">
           {location.head && <span className="transfer-row__path-head">{location.head}</span>}
           <span className="transfer-row__path-tail">{location.tail}</span>
         </span>

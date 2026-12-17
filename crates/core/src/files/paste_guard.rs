@@ -272,6 +272,14 @@ where
 /// the same way as on every other backend ([`copy_conflict`]).
 pub async fn local_realpath(path: &str) -> Result<String, FileError> {
     let expanded = crate::config::expand_tilde_only(path);
+    if super::raw_path::is_raw_address(&expanded) {
+        return raw_realpath(expanded).await.ok_or_else(|| {
+            FileError::NotFound(format!(
+                "cannot resolve {}",
+                super::raw_path::display_path(path)
+            ))
+        });
+    }
     let resolved = resolve_through_parent(&expanded, |p| async move {
         tokio::task::spawn_blocking(move || std::fs::canonicalize(Path::new(&p)).ok())
             .await
@@ -281,6 +289,23 @@ pub async fn local_realpath(path: &str) -> Result<String, FileError> {
     })
     .await;
     resolved.ok_or_else(|| FileError::NotFound(format!("cannot resolve {path}")))
+}
+
+/// [`local_realpath`] of a raw address (#7842): the path it names, or its
+/// parent when it does not exist yet, canonicalised and given back as an
+/// address, so it compares with the other side of the paste byte for byte.
+async fn raw_realpath(address: String) -> Option<String> {
+    tokio::task::spawn_blocking(move || {
+        let path = super::raw_path::fs_path(&address).ok()?;
+        let real = std::fs::canonicalize(&path).ok().or_else(|| {
+            let parent = std::fs::canonicalize(path.parent()?).ok()?;
+            Some(parent.join(path.file_name()?))
+        })?;
+        Some(super::raw_path::address_of(&real))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// A canonical local path with `/` separators. On Windows the verbatim

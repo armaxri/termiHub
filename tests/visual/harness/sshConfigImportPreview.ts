@@ -1,9 +1,10 @@
 /**
  * The `sshConfigImport` scenario of the rendered visual checks (#7820):
- * `~/.ssh/config` lists direct hosts, a host behind a `ProxyJump`, and two
- * `ProxyCommand` hosts with the warnings the import shows for them, so the
- * bulk preview renders the held-back line and per-row warnings. All data is
- * synthetic.
+ * `~/.ssh/config` lists direct hosts, a host behind a `ProxyJump`, a host
+ * whose `nc -X` ProxyCommand was translated into a SOCKS5 proxy (#7857), and
+ * two `ProxyCommand` hosts termiHub can't run, with the warnings the import
+ * shows for them, so the bulk preview renders the held-back line and per-row
+ * warnings. All data is synthetic.
  */
 
 const PROXY_WARNING = (cmd: string) => ({
@@ -48,14 +49,25 @@ export const SSH_CONFIG_CONNECTIONS = [
     authMethod: "key",
     keyPath: "/home/visual/.ssh/id_legacy",
     proxyJump: [],
-    proxyCommand: "nc -X 5 -x proxy.example.test:1080 %h %p",
+    // `ProxyCommand nc -X 5 -x proxy.example.test:1080 %h %p`, translated into
+    // the connection's Proxy settings (#7857): selected, no ProxyCommand warning.
+    proxy: { proxyType: "socks5", host: "proxy.example.test", port: 1080 },
     warnings: [
-      PROXY_WARNING("nc -X 5 -x proxy.example.test:1080 %h %p"),
       {
         directive: "HostKeyAlias",
         message:
           "HostKeyAlias legacy-key isn't used. termiHub looks up the host key under the host name, so you may be asked to trust it again.",
       },
     ],
+  },
+  {
+    name: "tunnel",
+    host: "tunnel.example.test",
+    port: 22,
+    username: "ops",
+    authMethod: "agent",
+    proxyJump: [],
+    proxyCommand: "cloudflared access ssh --hostname %h",
+    warnings: [PROXY_WARNING("cloudflared access ssh --hostname %h")],
   },
 ];

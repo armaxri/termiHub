@@ -16,6 +16,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use super::raw_path::{display_path, fs_path};
 use crate::errors::FileError;
 
 /// The refusal reason when the destination is the source itself.
@@ -76,10 +77,20 @@ pub fn local_copy_conflict(src: &Path, dest: &Path, src_is_dir: bool) -> Option<
         .then_some(INSIDE_SOURCE)
 }
 
+/// The local path `path` stands for: a raw address (#7824) decoded. One that
+/// does not decode stays as it is; the copy then fails on it by itself.
+fn local(path: &str) -> PathBuf {
+    fs_path(path).unwrap_or_else(|_| PathBuf::from(path))
+}
+
 /// Refuse a local copy of `src` onto itself or of a folder into itself.
 pub fn ensure_local_copy_allowed(src: &str, dest: &str, src_is_dir: bool) -> Result<(), FileError> {
-    match local_copy_conflict(Path::new(src), Path::new(dest), src_is_dir) {
-        Some(reason) => Err(copy_refused(src, dest, reason)),
+    match local_copy_conflict(&local(src), &local(dest), src_is_dir) {
+        Some(reason) => Err(copy_refused(
+            &display_path(src),
+            &display_path(dest),
+            reason,
+        )),
         None => Ok(()),
     }
 }
@@ -92,10 +103,10 @@ pub fn ensure_local_copy_allowed_io(
     dest: &str,
     src_is_dir: bool,
 ) -> std::io::Result<()> {
-    match local_copy_conflict(Path::new(src), Path::new(dest), src_is_dir) {
+    match local_copy_conflict(&local(src), &local(dest), src_is_dir) {
         Some(reason) => Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            refusal_message(src, dest, reason),
+            refusal_message(&display_path(src), &display_path(dest), reason),
         )),
         None => Ok(()),
     }

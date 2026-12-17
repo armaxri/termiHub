@@ -102,6 +102,11 @@ pub struct FileEntry {
     /// `FileEntry`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub undecodable_name: bool,
+    /// The path's raw bytes when it is not valid UTF-8 (#7824), carried
+    /// through so the pane can act on the entry; omitted when `None`, like the
+    /// core `FileEntry`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_path: Option<String>,
 }
 
 /// The copy/cut clipboard, mirroring the frontend `FileClipboard`.

@@ -35,6 +35,7 @@ import {
   pasteVerbLabels,
   type PasteOptions,
   type UploadTargetOptions,
+  type RenameOptions,
   type WriteTargetOptions,
 } from "@/utils/fileDragMove";
 import {
@@ -48,6 +49,7 @@ import {
 import { downloadToLocal, uploadLocalFile } from "@/services/paneTransfer";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
+import { joinEntryName } from "@/utils/rawPath";
 import { clock } from "@/utils/clock";
 
 /** No attribute op offered — before the capability probe resolves, or on error. */
@@ -463,13 +465,15 @@ export function useSessionFileSystem() {
   // confirmation an entry created remotely between the check and the rename
   // may still be replaced on the clobbering transports (TOCTOU).
   const renameEntry = useCallback(
-    async (oldPath: string, newName: string, options?: WriteTargetOptions) => {
+    async (oldPath: string, newName: string, options?: RenameOptions) => {
       if (!sessionFileBrowserId) return;
       const sessionId = sessionFileBrowserId;
       const dir = parentDir(oldPath);
       const newPath = joinPath(dir, newName);
+      // A name that is not valid UTF-8 is renamed by its raw address (#7824).
+      const source = options?.source ?? oldPath;
       try {
-        await sessionRenameFile(sessionId, oldPath, newPath);
+        await sessionRenameFile(sessionId, source, newPath);
       } catch (err) {
         if (!options?.overwrite) throw err;
         const target = (await sessionListFiles(sessionId, dir)).find((e) => e.name === newName);
@@ -481,7 +485,7 @@ export function useSessionFileSystem() {
         const aside = `${newPath}.termihub-replaced-${clock.now()}`;
         await sessionRenameFile(sessionId, newPath, aside);
         try {
-          await sessionRenameFile(sessionId, oldPath, newPath);
+          await sessionRenameFile(sessionId, source, newPath);
         } catch (retryErr) {
           await sessionRenameFile(sessionId, aside, newPath);
           throw retryErr;
@@ -611,9 +615,10 @@ export function useSessionFileSystem() {
         // A session's name is remote: refuse an unsafe one before it is
         // joined onto the destination (#7293).
         if (transport.sourceMode === "session") {
-          RemoteNameGuard.forRemoteDestination().require(clipEntry);
+          RemoteNameGuard.forRemoteDestination(srcSession === destSession).require(clipEntry);
         }
-        const destPath = joinPath(destDir, clipEntry.name);
+        // A name that is not valid UTF-8 keeps its bytes (#7842).
+        const destPath = joinEntryName(destDir, clipEntry, joinPath);
         // A folder copied file by file is recorded while it runs, so an
         // interrupted paste is reported after a restart (#3630).
         return clipEntry.isDirectory

@@ -23,6 +23,9 @@ use ssh2_config::{ParseRule, SshConfig};
 
 use termihub_core::config::JumpHostConfig;
 
+use super::ssh_config_proxy_command::{
+    translate_proxy_command, ImportedProxy, JumpHop, ProxyCommandRoute,
+};
 use crate::utils::errors::TerminalError;
 
 /// A host stanza from `~/.ssh/config` that declares a `ProxyJump`, offered to
@@ -91,12 +94,20 @@ pub struct ImportableConnection {
     /// See [`ImportableHost::proxy_jump`] for the `import()` type override.
     #[cfg_attr(test, ts(type = "Array<import(\"./JumpHostConfig\").JumpHostConfig>"))]
     pub proxy_jump: Vec<JumpHostConfig>,
-    /// The host's `ProxyCommand`, which termiHub cannot run (#7756). Imported,
+    /// The host's `ProxyCommand` when termiHub cannot run it (#7756). Imported,
     /// the connection dials the host directly, so the preview leaves such a
-    /// host unselected. Omitted when absent or `none`.
+    /// host unselected. Omitted when absent, `none`, or translated (#7857): an
+    /// `ssh -W` command becomes [`proxy_jump`](Self::proxy_jump), an `nc -X` /
+    /// `ncat --proxy` command becomes [`proxy`](Self::proxy).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub proxy_command: Option<String>,
+    /// The outbound proxy translated from an `nc -X` / `ncat --proxy`
+    /// `ProxyCommand` (#7857), for the SSH connection's **Proxy** settings.
+    /// Omitted when the host has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub proxy: Option<ImportedProxy>,
     /// One entry per directive this host uses that the imported connection
     /// cannot carry (#7756), shown on the host's row in the preview. Omitted
     /// when empty.
@@ -207,16 +218,15 @@ fn is_concrete_alias(pattern: &str) -> bool {
 fn extract_importable_hosts(config: &SshConfig) -> Vec<ImportableHost> {
     let mut out = Vec::new();
     for host in config.get_hosts() {
-        let proxy = match host.params.proxy_jump.as_ref() {
-            Some(p) if !p.is_empty() => p,
-            _ => continue,
+        // `ProxyJump` first; without one, an `ssh -W` `ProxyCommand` is the same
+        // chain written the old way (#7857). `ProxyJump none` → nothing.
+        let hops = match command_jump_hops(&host.params) {
+            Some(hops) if jump_specs(&host.params).is_empty() => resolve_jump_hops(config, &hops),
+            _ => resolve_target_proxy_jump(config, &host.params),
         };
-        // `ProxyJump none` explicitly disables jumping — nothing to import.
-        if proxy.len() == 1 && proxy[0].eq_ignore_ascii_case("none") {
+        if hops.is_empty() {
             continue;
         }
-        let hops: Vec<JumpHostConfig> =
-            proxy.iter().map(|spec| resolve_hop(config, spec)).collect();
         for clause in &host.pattern {
             if clause.negated || !is_concrete_alias(&clause.pattern) {
                 continue;
@@ -283,6 +293,30 @@ fn resolve_hop(config: &SshConfig, spec: &str) -> JumpHostConfig {
         key_path: target.key_path,
         connect_timeout_secs: None,
     }
+}
+
+/// The hops of an `ssh -W` `ProxyCommand` in `params` (#7857), or `None` when
+/// it has no `ProxyCommand` or one that isn't the `ssh -W` form.
+fn command_jump_hops(params: &ssh2_config::HostParams) -> Option<Vec<JumpHop>> {
+    match translate_proxy_command(&proxy_command(params)?)? {
+        ProxyCommandRoute::Jump(hops) => Some(hops),
+        ProxyCommandRoute::Proxy(_) => None,
+    }
+}
+
+/// Resolve translated `ssh -W` hops like `ProxyJump` specs; the command's own
+/// `-i` key wins over the hop stanza's `IdentityFile`.
+fn resolve_jump_hops(config: &SshConfig, hops: &[JumpHop]) -> Vec<JumpHostConfig> {
+    hops.iter()
+        .map(|hop| {
+            let mut resolved = resolve_hop(config, &hop.spec);
+            if let Some(key) = &hop.key_path {
+                resolved.auth_method = "key".to_string();
+                resolved.key_path = Some(key.clone());
+            }
+            resolved
+        })
+        .collect()
 }
 
 /// Resolve a target host's own `ProxyJump` chain (empty for a direct
@@ -405,33 +439,96 @@ fn unsupported_directives(
 fn extract_importable_connections(config: &SshConfig) -> Vec<ImportableConnection> {
     let mut out = Vec::new();
     for host in config.get_hosts() {
-        let proxy_jump = resolve_target_proxy_jump(config, &host.params);
         for clause in &host.pattern {
             if clause.negated || !is_concrete_alias(&clause.pattern) {
                 continue;
             }
-            let target = resolve_target(config, &clause.pattern);
-            let params = config.query(&clause.pattern);
-            let proxy_command = proxy_command(&params);
-            let mut warnings = unsupported_directives(&params, None);
-            for spec in jump_specs(&host.params) {
-                let alias = hop_alias(spec);
-                warnings.extend(unsupported_directives(&config.query(alias), Some(alias)));
-            }
-            out.push(ImportableConnection {
-                name: clause.pattern.clone(),
-                host: target.host,
-                port: target.port,
-                username: target.username,
-                auth_method: target.auth_method,
-                key_path: target.key_path,
-                proxy_jump: proxy_jump.clone(),
-                proxy_command,
-                warnings,
-            });
+            out.push(importable_connection(config, &host.params, &clause.pattern));
         }
     }
     out
+}
+
+/// How a host is reached: its jump chain (with the config aliases of the hops,
+/// for their warnings), its outbound proxy, and the `ProxyCommand` left
+/// untranslated, if any.
+struct Route {
+    proxy_jump: Vec<JumpHostConfig>,
+    hop_aliases: Vec<String>,
+    proxy: Option<ImportedProxy>,
+    proxy_command: Option<String>,
+}
+
+/// Resolve how `params` (the merged params of the target) reach the host. A
+/// `ProxyJump` in the host's own stanza (`stanza`) wins; otherwise an `ssh -W`
+/// or `nc -X` / `ncat --proxy` `ProxyCommand` is translated (#7857). Any other
+/// `ProxyCommand` stays untranslated.
+fn resolve_route(
+    config: &SshConfig,
+    stanza: &ssh2_config::HostParams,
+    params: &ssh2_config::HostParams,
+) -> Route {
+    let command = proxy_command(params);
+    let specs = jump_specs(stanza);
+    let translated = if specs.is_empty() {
+        command.as_deref().and_then(translate_proxy_command)
+    } else {
+        None
+    };
+    match translated {
+        Some(ProxyCommandRoute::Jump(hops)) => Route {
+            proxy_jump: resolve_jump_hops(config, &hops),
+            hop_aliases: hops
+                .iter()
+                .map(|h| hop_alias(&h.spec).to_string())
+                .collect(),
+            proxy: None,
+            proxy_command: None,
+        },
+        Some(ProxyCommandRoute::Proxy(proxy)) => Route {
+            proxy_jump: Vec::new(),
+            hop_aliases: Vec::new(),
+            proxy: Some(proxy),
+            proxy_command: None,
+        },
+        None => Route {
+            proxy_jump: resolve_target_proxy_jump(config, stanza),
+            hop_aliases: specs.iter().map(|s| hop_alias(s).to_string()).collect(),
+            proxy: None,
+            proxy_command: command,
+        },
+    }
+}
+
+/// Build the importable connection for the concrete `alias` of a stanza.
+fn importable_connection(
+    config: &SshConfig,
+    stanza: &ssh2_config::HostParams,
+    alias: &str,
+) -> ImportableConnection {
+    let target = resolve_target(config, alias);
+    let params = config.query(alias);
+    let route = resolve_route(config, stanza, &params);
+    let mut warnings = unsupported_directives(&params, None);
+    if route.proxy_command.is_none() {
+        // Translated (or none): the connection does what the command did.
+        warnings.retain(|w| w.directive != "ProxyCommand");
+    }
+    for hop in &route.hop_aliases {
+        warnings.extend(unsupported_directives(&config.query(hop), Some(hop)));
+    }
+    ImportableConnection {
+        name: alias.to_string(),
+        host: target.host,
+        port: target.port,
+        username: target.username,
+        auth_method: target.auth_method,
+        key_path: target.key_path,
+        proxy_jump: route.proxy_jump,
+        proxy_command: route.proxy_command,
+        proxy: route.proxy,
+        warnings,
+    }
 }
 
 /// Read the default `~/.ssh/config` and return its importable jump-host chains.
@@ -943,26 +1040,154 @@ Host web
     }
 
     #[test]
-    fn proxy_command_is_surfaced_and_warned() {
+    fn untranslatable_proxy_command_is_surfaced_and_warned() {
         let conn = connection(
             "\
 Host corp
     HostName corp.internal
-    ProxyCommand ssh -W %h:%p gateway.example.com
+    ProxyCommand cloudflared access ssh --hostname %h
 ",
             "corp",
         );
         assert_eq!(
             conn.proxy_command.as_deref(),
-            Some("ssh -W %h:%p gateway.example.com")
+            Some("cloudflared access ssh --hostname %h")
         );
+        assert!(conn.proxy_jump.is_empty());
+        assert!(conn.proxy.is_none());
         assert_eq!(directives(&conn), vec!["ProxyCommand"]);
         let message = &conn.warnings[0].message;
-        assert!(
-            message.contains("ssh -W %h:%p gateway.example.com"),
-            "{message}"
-        );
+        assert!(message.contains("cloudflared access ssh"), "{message}");
         assert!(message.contains("directly"), "{message}");
+    }
+
+    // ── Translated ProxyCommands (#7857) ─────────────────────────────────────
+
+    #[test]
+    fn ssh_w_proxy_command_becomes_a_jump_host_resolved_through_the_config() {
+        let conn = connection(
+            "\
+Host prod
+    HostName prod.internal
+    ProxyCommand ssh -W %h:%p bastion
+
+Host bastion
+    HostName bastion.example.com
+    User bob
+    Port 2222
+    IdentityFile /home/me/.ssh/id_bastion
+",
+            "prod",
+        );
+        assert!(conn.proxy_command.is_none());
+        assert!(conn.proxy.is_none());
+        assert!(conn.warnings.is_empty(), "{:?}", conn.warnings);
+        assert_eq!(conn.proxy_jump.len(), 1);
+        let hop = &conn.proxy_jump[0];
+        assert_eq!(hop.host, "bastion.example.com");
+        assert_eq!(hop.username, "bob");
+        assert_eq!(hop.port, 2222);
+        assert_eq!(hop.auth_method, "key");
+        assert_eq!(hop.key_path.as_deref(), Some("/home/me/.ssh/id_bastion"));
+    }
+
+    #[test]
+    fn ssh_w_options_override_the_hop_stanza_and_prepend_dash_j_hops() {
+        let conn = connection(
+            "\
+Host prod
+    ProxyCommand ssh -q -J edge -p 2201 -i /keys/inner -W [%h]:%p carol@bastion
+
+Host bastion
+    HostName bastion.example.com
+    User bob
+
+Host edge
+    HostName edge.example.com
+",
+            "prod",
+        );
+        assert!(conn.proxy_command.is_none());
+        let hosts: Vec<&str> = conn.proxy_jump.iter().map(|h| h.host.as_str()).collect();
+        assert_eq!(hosts, vec!["edge.example.com", "bastion.example.com"]);
+        let inner = &conn.proxy_jump[1];
+        assert_eq!(inner.username, "carol");
+        assert_eq!(inner.port, 2201);
+        assert_eq!(inner.key_path.as_deref(), Some("/keys/inner"));
+        assert_eq!(inner.auth_method, "key");
+    }
+
+    #[test]
+    fn ssh_w_hop_directives_are_warned_on_the_target() {
+        let conn = connection(
+            "\
+Host prod
+    ProxyCommand ssh -W %h:%p bastion
+
+Host bastion
+    HostKeyAlias bastion-key
+",
+            "prod",
+        );
+        assert_eq!(directives(&conn), vec!["HostKeyAlias"]);
+        assert!(conn.warnings[0].message.starts_with("Jump host bastion: "));
+    }
+
+    #[test]
+    fn nc_x_proxy_command_becomes_the_proxy_settings() {
+        let conn = connection(
+            "\
+Host legacy
+    HostName legacy.internal
+    ProxyCommand nc -X 5 -x proxy.example.test:1080 %h %p
+",
+            "legacy",
+        );
+        assert!(conn.proxy_command.is_none());
+        assert!(conn.proxy_jump.is_empty());
+        assert!(conn.warnings.is_empty(), "{:?}", conn.warnings);
+        let proxy = conn.proxy.expect("translated proxy");
+        assert_eq!(proxy.proxy_type, "socks5");
+        assert_eq!(proxy.host, "proxy.example.test");
+        assert_eq!(proxy.port, 1080);
+    }
+
+    #[test]
+    fn proxy_jump_wins_over_a_proxy_command_in_the_same_stanza() {
+        let conn = connection(
+            "\
+Host both
+    ProxyJump bastion
+    ProxyCommand nc -X 5 -x proxy:1080 %h %p
+",
+            "both",
+        );
+        assert_eq!(conn.proxy_jump.len(), 1);
+        assert!(conn.proxy.is_none());
+        assert_eq!(directives(&conn), vec!["ProxyCommand"]);
+    }
+
+    #[test]
+    fn ssh_w_host_is_offered_by_the_jump_chain_importer() {
+        let dir = TempDir::new().unwrap();
+        let path = write_file(
+            &dir,
+            "config",
+            "\
+Host prod
+    ProxyCommand ssh -W %h:%p bastion
+
+Host socks
+    ProxyCommand nc -X 5 -x proxy:1080 %h %p
+
+Host bastion
+    HostName bastion.example.com
+",
+        );
+        let hosts = parse_ssh_config_hosts(&path).unwrap();
+        assert_eq!(hosts.len(), 1, "only the ssh -W host has a chain");
+        assert_eq!(hosts[0].name, "prod");
+        assert_eq!(hosts[0].proxy_jump[0].host, "bastion.example.com");
     }
 
     #[test]
