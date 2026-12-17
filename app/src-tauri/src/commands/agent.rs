@@ -1403,6 +1403,7 @@ mod tests {
             success,
             installed_version: None,
             installed_path: None,
+            legacy_service_command: None,
         };
         let coordinated = |applied| AgentDeployResult::Coordinated {
             applied,
