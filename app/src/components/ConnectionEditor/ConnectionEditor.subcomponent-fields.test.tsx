@@ -504,7 +504,7 @@ describe("ConnectionEditor sub-component fields — agent payloads", () => {
   it("carries terminal options and icon into the agent-definition update payload", async () => {
     const agent = makeAgent({ id: "agent-d" });
     const updateAgentDef = vi.fn((_agentId: string, _def: Record<string, unknown>) =>
-      Promise.resolve()
+      Promise.resolve(true)
     );
     seedAgentsRegion({
       remoteAgents: [agent],
@@ -552,7 +552,7 @@ describe("ConnectionEditor sub-component fields — agent payloads", () => {
   it("sends null terminal options and icon for a new agent definition left at defaults", async () => {
     const agent = makeAgent({ id: "agent-n" });
     const saveAgentDef = vi.fn((_agentId: string, _def: Record<string, unknown>) =>
-      Promise.resolve()
+      Promise.resolve<string | null>("def-new")
     );
     seedAgentsRegion({ remoteAgents: [agent], agentDefinitions: { [agent.id]: [] } });
     useAppStore.setState({ saveAgentDef });

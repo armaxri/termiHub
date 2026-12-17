@@ -19,6 +19,8 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { useInlineRename } from "@/hooks/useInlineRename";
+import { useIsJustSavedRow } from "@/hooks/useJustSavedRow";
+import { agentDefinitionRowKey } from "@/store/savedRows";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { agentDefinitionRenameError } from "@/utils/connectionRename";
 import { TreeItemRenameRow, TreeRowMenu } from "../TreeRowMenu";
@@ -122,6 +124,8 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
 }: AgentConnectionItemProps) {
   // Starred in this agent's favorites (#7230): a boolean, so other rows don't re-render.
   const starred = useAgentDefinitionStarred(agentId, definition.id);
+  // Just saved from the editor: the shared mark (#8029).
+  const justSaved = useIsJustSavedRow(agentDefinitionRowKey(agentId, definition.id));
   // Why the row matched the filter (#6848).
   const hit = useMemo(
     () => agentDefinitionHighlight(definition, highlightQuery),
@@ -331,7 +335,11 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
         buttonTestId={`agent-definition-more-${definition.id}`}
       >
         {(more) => (
-          <div className={treeItemRowClassName({ selected: isSelected })} role="none">
+          <div
+            className={treeItemRowClassName({ selected: isSelected, justSaved })}
+            data-just-saved={justSaved ? "true" : undefined}
+            role="none"
+          >
             <TreeItemRow
               buttonRef={setRowNode}
               indentPx={indentPx}

@@ -37,6 +37,8 @@ interface Props {
   onRename?: () => void;
   /** The inline rename field while the row is being renamed. */
   rename?: InlineRenameInputProps;
+  /** It was just saved from its editor: the shared just-saved mark (#8029). */
+  justSaved?: boolean;
 }
 
 /** "Runs on …" for the row's tooltip. */
@@ -71,6 +73,7 @@ export function EmbeddedServerItem({
   rowProps,
   onRename,
   rename,
+  justSaved = false,
 }: Props) {
   const own = fileServerModel(config, state, context);
   const model = underAgent ? withoutAgent(own) : own;
@@ -118,6 +121,7 @@ export function EmbeddedServerItem({
       rowProps={rowProps}
       onRename={onRename}
       rename={rename}
+      justSaved={justSaved}
     />
   );
 }

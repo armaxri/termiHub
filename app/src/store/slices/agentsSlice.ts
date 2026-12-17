@@ -195,9 +195,11 @@ export interface AgentsSlice {
   clearAgentSessions: (agentId: string) => void;
   updateAgentSettings: (agentId: string, settings: AgentSettings) => Promise<void>;
   refreshAgentSessions: (agentId: string) => Promise<void>;
-  saveAgentDef: (agentId: string, definition: ConnectionCreateParams) => Promise<void>;
+  /** Save a new definition; resolves its id, or `null` when it failed (toasted). */
+  saveAgentDef: (agentId: string, definition: ConnectionCreateParams) => Promise<string | null>;
   duplicateAgentDef: (agentId: string, definitionId: string) => Promise<void>;
-  updateAgentDef: (agentId: string, params: ConnectionUpdateParams) => Promise<void>;
+  /** Update a definition; resolves whether it saved (a failure is toasted). */
+  updateAgentDef: (agentId: string, params: ConnectionUpdateParams) => Promise<boolean>;
   moveAgentDefToFolder: (agentId: string, defId: string, folderId: string | null) => Promise<void>;
   bulkMoveAgentDefsToFolder: (
     agentId: string,
@@ -735,12 +737,14 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       // Optimistically upsert the saved definition in the region (#2409).
       mirrorAgentIntent("agent.saveDefinition", { id: agentId, definition: saved });
       syncFavorites(get, agentId, withDefinition(agentId, saved));
+      return saved.id;
     } catch (err) {
       frontendLog(
         "app_store",
         `Failed to save agent definition on ${agentId}: ${errorMessage(err)}`
       );
       toast.failure({ title: `Couldn't save connection`, reason: err });
+      return null;
     }
   },
 
@@ -793,12 +797,14 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       // Optimistically replace the definition by id in the region (#2409).
       mirrorAgentIntent("agent.updateDefinition", { id: agentId, definition: updated });
       syncFavorites(get, agentId, withDefinition(agentId, updated));
+      return true;
     } catch (err) {
       frontendLog(
         "app_store",
         `Failed to update agent definition on ${agentId}: ${errorMessage(err)}`
       );
       toast.failure({ title: `Couldn't update connection`, reason: err });
+      return false;
     }
   },
 
