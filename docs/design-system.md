@@ -105,6 +105,11 @@ color alone.
 | `ErrorBoundary`, `CrashFallback`                                      | Containing a render crash to one region, with Retry                                                                                                                                                                                        |
 | `toast`, `ToastProvider`                                              | Toasts and the notification history, see below                                                                                                                                                                                             |
 
+Every button of a `ContentOverlay` goes in its `actions` row, primary first; the body holds only
+text, hints, details and forms. On a session-end strip (`DisconnectStrip`) that row sits at the right
+edge, every button at its natural width. A control that opens a form in place, such as "Update
+credentials" (`useCredentialReentry`), puts its button in the row and its opened form in the body.
+
 An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner, optional
 `pendingLabel`), then a success flash (`successFlash`), or an error toast on rejection
 (`errorToast`, on by default). Under reduced motion the spinner is still and the button reads
@@ -318,6 +323,17 @@ confirmation of its own.
   shortcuts, with the same drop indicators and the same screen-reader announcement everywhere
   (#7906). This covers connections, agent connections, automations, workspaces, schedules,
   monitors and favorites. New items append at the end, and search keeps the user's order.
+- **Reorder is implemented once.** `useListReorder` (`app/src/hooks/`) holds the moves, the
+  keys (Ctrl/Cmd+Shift+ArrowUp/Down), the announcement ("Moved … to position 2 of 5") and
+  `useReorderRow`, which makes a row draggable and a drop target; `ReorderList`
+  (`app/src/components/ui/`) is a flat list's drag context; `MoveMenuItems` gives the row menu
+  **Move up** / **Move down**; `ui/row.css` draws the one look (`.ui-row--reorder-over`, a solid
+  accent line at the top of the row the dragged one lands on, `.ui-row--dragging`, and the
+  drag preview `.ui-drag-preview`). A flat
+  list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
+  through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`. Connections,
+  folders, remote agents, automations, workspaces and schedules use them; a guard test fails when
+  a list reorders another way.
 - **Folders exist where the collection grows**: connections, agent connections and automations
   (#7907). They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder

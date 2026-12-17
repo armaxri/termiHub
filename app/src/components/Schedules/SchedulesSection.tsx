@@ -17,7 +17,9 @@ import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import type { ScheduleView } from "@/types/schedule";
 import { t } from "@/i18n/catalog";
-import { ScheduleRow } from "./ScheduleRow";
+import { SCHEDULE_REORDER_TYPE, ScheduleRow } from "./ScheduleRow";
+import { useListMoves } from "@/hooks/useListReorder";
+import { ReorderList } from "@/components/ui/ReorderList";
 import { ScheduleSwitchOn } from "./ScheduleSwitchOn";
 import { concernText, lastRunAttention } from "./scheduleStatus";
 import { useScheduleLabels } from "./useScheduleLabels";
@@ -31,6 +33,9 @@ import { clock } from "@/utils/clock";
  * label, the toggle and the "+" no longer fit on one line under it.
  */
 export const SCHEDULES_HEADER_COMPACT_WIDTH = 220;
+
+/** A schedule's name, for the move announcement. */
+const scheduleName = (schedule: ScheduleView) => schedule.name;
 
 /**
  * The schedules list: one {@link ScheduleRow} per schedule, with its
@@ -112,6 +117,16 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
     rename: renameSchedule,
     focusRow: (id) => nav.focusRow(schedules.findIndex((s) => s.id === id)),
   });
+  // The user's order (#7906): drag, the move keys and the menu's Move up /
+  // down, the same as in Connections.
+  const allSchedules = useAppStore((s) => s.schedules);
+  const reorderSchedules = useAppStore((s) => s.reorderSchedules);
+  const moves = useListMoves({
+    visible: schedules,
+    all: allSchedules,
+    reorder: reorderSchedules,
+    nameOf: scheduleName,
+  });
   const nav = useFlatRovingNav<ScheduleView, HTMLDivElement>(
     schedules,
     (s) => s.name,
@@ -119,6 +134,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
     {
       onRename: (s) => renaming.start(s.id),
       onDelete: (s) => scheduleDelete.request({ id: s.id, name: s.name }),
+      onMove: (s, delta) => moves.moveBy(s.id, delta),
     }
   );
 
@@ -325,32 +341,43 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
           aria-label="Schedules"
           onKeyDown={nav.onKeyDown}
         >
-          {schedules.map((s, index) => {
-            const { ref, ...rovingProps } = nav.getItemProps(index);
-            return (
-              <ScheduleRow
-                key={s.id}
-                ref={ref}
-                rovingProps={rovingProps}
-                rename={renaming.fieldFor(s.id, s.name)}
-                onRename={() => renaming.start(s.id)}
-                schedule={s}
-                paused={paused}
-                action={labels.actionLabel(s.action)}
-                targets={labels.targets(s.targets).label}
-                actionSiblings={actionNames}
-                siblingNames={scheduleNames}
-                blocked={labels.blockedReason(s)}
-                repairable={labels.targets(s.targets).gone !== null}
-                onRepair={() => openScheduleEditor({ scheduleId: s.id, startAtConnections: true })}
-                justSaved={justSaved?.id === s.id}
-                onToggle={(next) => handleToggle(s, next)}
-                onEdit={() => openScheduleEditor({ scheduleId: s.id })}
-                onShowHistory={() => showHistoryInSidebar(s.action.automationId)}
-                onDelete={() => scheduleDelete.request({ id: s.id, name: s.name })}
-              />
-            );
-          })}
+          <ReorderList
+            type={SCHEDULE_REORDER_TYPE}
+            items={allSchedules}
+            onReorder={moves.onReorder}
+            nameOf={(id) => allSchedules.find((s) => s.id === id)?.name ?? id}
+          >
+            {schedules.map((s, index) => {
+              const { ref, ...rovingProps } = nav.getItemProps(index);
+              return (
+                <ScheduleRow
+                  key={s.id}
+                  ref={ref}
+                  rovingProps={rovingProps}
+                  rename={renaming.fieldFor(s.id, s.name)}
+                  onRename={() => renaming.start(s.id)}
+                  schedule={s}
+                  paused={paused}
+                  action={labels.actionLabel(s.action)}
+                  targets={labels.targets(s.targets).label}
+                  actionSiblings={actionNames}
+                  siblingNames={scheduleNames}
+                  blocked={labels.blockedReason(s)}
+                  repairable={labels.targets(s.targets).gone !== null}
+                  onRepair={() =>
+                    openScheduleEditor({ scheduleId: s.id, startAtConnections: true })
+                  }
+                  justSaved={justSaved?.id === s.id}
+                  onToggle={(next) => handleToggle(s, next)}
+                  onEdit={() => openScheduleEditor({ scheduleId: s.id })}
+                  onShowHistory={() => showHistoryInSidebar(s.action.automationId)}
+                  onDelete={() => scheduleDelete.request({ id: s.id, name: s.name })}
+                  onMove={(delta) => moves.moveBy(s.id, delta)}
+                  canMove={(delta) => moves.canMoveBy(s.id, delta)}
+                />
+              );
+            })}
+          </ReorderList>
         </div>
       )}
       <ScheduleSwitchOn schedule={confirming} onDone={() => setConfirming(null)} />

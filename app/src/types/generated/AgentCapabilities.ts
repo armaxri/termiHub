@@ -131,6 +131,14 @@ fileReplace?: boolean,
  */
 requestCancel?: boolean, 
 /**
+ * Whether the agent's SSH sessions take a raw address (a path that is
+ * not valid UTF-8, by its bytes) and send its bytes to the server
+ * (`sshRawPaths`, protocol 0.63.0, #7946), so a name that is not valid
+ * UTF-8 may be copied onto such a session from another one. `false` for
+ * older agents, which would send the raw address on as text.
+ */
+sshRawPaths?: boolean, 
+/**
  * Whether the agent lists its host's network addresses (`host.addresses`,
  * protocol 0.46.0, #6086), which the file server editor offers to choose
  * from. `false` for older agents, for which the address is typed.

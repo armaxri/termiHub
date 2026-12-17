@@ -741,3 +741,8 @@ mod replace;
 /// Copies the user did not confirm as a Replace (#7743).
 #[path = "remote_copy_no_clobber_tests.rs"]
 mod no_clobber;
+
+/// Names that are not valid UTF-8 copied between two sessions (#7946).
+#[cfg(all(feature = "ssh", feature = "docker"))]
+#[path = "remote_copy_raw_name_tests.rs"]
+mod raw_names;

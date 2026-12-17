@@ -24,6 +24,11 @@ export async function saveSchedule(schedule: ScheduleInput): Promise<ScheduleVie
   return await invoke<ScheduleView>("save_schedule", { schedule });
 }
 
+/** Store the schedules in this id order, the user's order (#7906). */
+export async function reorderSchedules(scheduleIds: string[]): Promise<void> {
+  await invoke("reorder_schedules", { scheduleIds });
+}
+
 /** Delete a schedule. */
 export async function deleteSchedule(scheduleId: string): Promise<void> {
   await invoke("delete_schedule", { scheduleId });

@@ -882,8 +882,11 @@ export interface Commands {
   remove_history_entry: { args: { dedupKey: string }; result: Array<SessionHistoryEntry> };
   rename_file_browser_bookmark: { args: { id: string; name: string }; result: FileBookmark };
   rename_named_credential: { args: { id: string; name: string }; result: NamedCredential };
+  reorder_automations: { args: { automationIds: Array<string> }; result: unknown };
   reorder_connections: { args: { connectionIds: Array<string> }; result: unknown };
   reorder_remote_agents: { args: { agentIds: Array<string> }; result: unknown };
+  reorder_schedules: { args: { scheduleIds: Array<string> }; result: unknown };
+  reorder_workspaces: { args: { workspaceIds: Array<string> }; result: unknown };
   replay_session_scrollback: { args: { sessionId: string }; result: ScrollbackReplay };
   report_schedule_run: { args: { token: string; report: WindowRunReport }; result: unknown };
   report_window_layout: {

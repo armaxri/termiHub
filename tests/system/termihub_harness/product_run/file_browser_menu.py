@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from termihub_harness.product_run.breadcrumb import same_path
+
 MORE_ACTIONS = "file-browser-more-actions"
 MORE_MENU = "file-browser-more-menu"
 MENU_FOLDER = "file-browser-more-menu-folder"
@@ -89,6 +91,11 @@ def read_header(driver: Any) -> dict[str, Any]:
     }
 
 
+def folder_leaf(folder: str) -> str:
+    """The last segment of ``folder``, split on ``/`` and ``\\`` alike; ``/`` for the root."""
+    return folder.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "/"
+
+
 def menu_state_problems(m: dict[str, Any], *, folder: str, hidden_on: bool) -> list[str]:
     """Why the open "…" menu fails the toggle / folder grade; empty when it passes.
 
@@ -96,15 +103,19 @@ def menu_state_problems(m: dict[str, Any], *, folder: str, hidden_on: bool) -> l
     the tooltip); "Show hidden files" is a checkbox entry whose
     ``aria-checked`` matches ``hidden_on``; the cwd entry is a plain command
     that does not read like a toggle ("Follow …").
+
+    ``folder`` may be a native Windows path (``D:\\a\\…``) while the app
+    shows it with forward slashes (``D:/a/…``): the leaf and the tooltip are
+    compared separator-blind (#7996).
     """
     problems: list[str] = []
-    leaf = folder.rstrip("/").rsplit("/", 1)[-1] or "/"
+    leaf = folder_leaf(folder)
     if m.get("folder_text") is None:
         problems.append("the menu does not say which folder it acts on")
     else:
         if m["folder_text"] != leaf:
             problems.append(f"the menu's folder line reads {m['folder_text']!r}, not {leaf!r}")
-        if (m.get("folder_title") or "").rstrip("/") != folder.rstrip("/"):
+        if not same_path(m.get("folder_title") or "", folder):
             problems.append(f"the folder line's tooltip is {m.get('folder_title')!r}, not {folder!r}")
     if m.get("hidden_role") != "menuitemcheckbox":
         problems.append(f"'Show hidden files' is a {m.get('hidden_role')!r}, not a checkbox entry")

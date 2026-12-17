@@ -109,6 +109,16 @@ pub fn delete_workspace(
     Ok(())
 }
 
+/// Put the workspaces in the given id order, the user's order in the sidebar
+/// (#7906).
+#[tauri::command]
+pub fn reorder_workspaces(
+    workspace_ids: Vec<String>,
+    manager: State<'_, WorkspaceManager>,
+) -> Result<(), TerminalError> {
+    manager.reorder_workspaces(&workspace_ids)
+}
+
 /// Duplicate a workspace by ID, returning the new workspace's ID.
 #[tauri::command]
 pub fn duplicate_workspace(

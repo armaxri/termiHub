@@ -14,7 +14,8 @@
  * A name that is not valid UTF-8 is copied by its bytes instead (#7842,
  * #7853) when its entry carries them (`rawPath`) and the destination holds
  * names as bytes: the same session, this computer on Linux, an agent host or
- * an SFTP server (`sessionKeepsRawNames`, #7825).
+ * an SFTP server (`sessionKeepsRawNames`, #7825), also from another session
+ * (#7946).
  *
  * On macOS and Windows, this computer can't hold such a name at all. A copy
  * onto it says so, and points to Download (Save as… under a valid name) or
@@ -134,11 +135,13 @@ export class RemoteNameGuard {
 
   /**
    * A guard for a copy onto a remote session (the base rules only).
-   * `sameSession`: the names come from that session, so one that is not
-   * valid UTF-8 is copied by its bytes when its entry carries them (#7842).
+   * `rawNamesKept`: the names come from that session (#7842), or the
+   * destination holds names as bytes (an SFTP server or an agent host,
+   * `sessionKeepsRawNames`, #7946), so one that is not valid UTF-8 is copied
+   * by its bytes when its entry carries them.
    */
-  static forRemoteDestination(sameSession = false): RemoteNameGuard {
-    return new RemoteNameGuard(false, false, true, sameSession);
+  static forRemoteDestination(rawNamesKept = false): RemoteNameGuard {
+    return new RemoteNameGuard(false, false, true, rawNamesKept);
   }
 
   /**

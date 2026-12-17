@@ -21,7 +21,9 @@ import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { exportImportActions } from "@/components/Sidebar/ExportImportButtons";
 import type { WorkspaceSummary } from "@/types/workspace";
-import { WorkspaceListItem } from "./WorkspaceListItem";
+import { WORKSPACE_REORDER_TYPE, WorkspaceListItem } from "./WorkspaceListItem";
+import { useListMoves } from "@/hooks/useListReorder";
+import { ReorderList } from "@/components/ui/ReorderList";
 import { WorkspacesEmptyState } from "./WorkspacesEmptyState";
 import { updateDropsTabs, useActiveWorkspaceSummary } from "./activeWorkspace";
 import { SaveWorkspaceDialog, SaveWorkspaceScope } from "./SaveWorkspaceDialog";
@@ -35,6 +37,9 @@ interface UpdateEdits {
   scope: SaveWorkspaceScope;
   description?: string;
 }
+
+/** A workspace's name, for the move announcement. */
+const workspaceName = (workspace: WorkspaceSummary) => workspace.name;
 
 export function WorkspaceSidebar() {
   // A deleted workspace is hidden while its delete can be undone (#7909).
@@ -301,6 +306,16 @@ export function WorkspaceSidebar() {
     },
     focusRow: (id) => nav.focusRow(workspaces.findIndex((w) => w.id === id)),
   });
+  // The user's order (#7906): drag, the move keys and the menu's Move up /
+  // down, the same as in Connections.
+  const allWorkspaces = useAppStore((s) => s.workspaces);
+  const reorderWorkspaces = useAppStore((s) => s.reorderWorkspaces);
+  const moves = useListMoves({
+    visible: workspaces,
+    all: allWorkspaces,
+    reorder: reorderWorkspaces,
+    nameOf: workspaceName,
+  });
   const nav = useFlatRovingNav<WorkspaceSummary, HTMLDivElement>(
     workspaces,
     (workspace) => workspace.name,
@@ -308,6 +323,7 @@ export function WorkspaceSidebar() {
     {
       onRename: (workspace) => renaming.start(workspace.id),
       onDelete: (workspace) => handleDelete(workspace.id),
+      onMove: (workspace, delta) => moves.moveBy(workspace.id, delta),
     }
   );
 
@@ -372,25 +388,34 @@ export function WorkspaceSidebar() {
           aria-label="Workspaces"
           onKeyDown={nav.onKeyDown}
         >
-          {workspaces.map((workspace, index) => {
-            const { ref, ...itemProps } = nav.getItemProps(index);
-            return (
-              <WorkspaceListItem
-                key={workspace.id}
-                workspace={workspace}
-                onLaunch={handleLaunch}
-                onEdit={handleEdit}
-                onRename={renaming.start}
-                rename={renaming.fieldFor(workspace.id, workspace.name)}
-                onDuplicate={handleDuplicate}
-                onDelete={handleDelete}
-                launchDisabled={launchingWorkspaceId !== null}
-                active={workspace.id === activeWorkspace?.id}
-                rowRef={ref}
-                rowProps={itemProps}
-              />
-            );
-          })}
+          <ReorderList
+            type={WORKSPACE_REORDER_TYPE}
+            items={allWorkspaces}
+            onReorder={moves.onReorder}
+            nameOf={(id) => allWorkspaces.find((w) => w.id === id)?.name ?? id}
+          >
+            {workspaces.map((workspace, index) => {
+              const { ref, ...itemProps } = nav.getItemProps(index);
+              return (
+                <WorkspaceListItem
+                  key={workspace.id}
+                  workspace={workspace}
+                  onLaunch={handleLaunch}
+                  onEdit={handleEdit}
+                  onRename={renaming.start}
+                  rename={renaming.fieldFor(workspace.id, workspace.name)}
+                  onDuplicate={handleDuplicate}
+                  onDelete={handleDelete}
+                  launchDisabled={launchingWorkspaceId !== null}
+                  active={workspace.id === activeWorkspace?.id}
+                  rowRef={ref}
+                  rowProps={itemProps}
+                  onMove={moves.moveBy}
+                  canMove={moves.canMoveBy}
+                />
+              );
+            })}
+          </ReorderList>
         </div>
       )}
       {showSaveDialog && (

@@ -1675,6 +1675,15 @@ class SshServerControl:
         """Remove ``path`` (file or directory tree) inside the container, if present."""
         self._exec(["rm", "-rf", "--", path])
 
+    def run_sh(self, script: str, *args: str, user: Optional[str] = None) -> bytes:
+        """Run POSIX ``sh`` ``script`` inside the container; return its raw stdout.
+
+        ``args`` are ``$1``, ``$2``, … of the script; ``user`` runs it as that
+        container user (default: root). Raw bytes, so a test can create, list
+        and read names that are not valid UTF-8 (#7947).
+        """
+        return self._exec(["sh", "-c", script, "sh", *args], text=False, user=user)
+
     def _exec(
         self,
         argv: Sequence[str],

@@ -42,6 +42,39 @@
   background-color: var(--selected-row-secondary-hover-bg);
 }
 
+/* Reorder (#7906): one look for every list with a user order (Connections,
+   Remote agents, Automations, Workspaces, Schedules), given by
+   useListReorder's reorderRowClassName(). The dragged row dims; the row it
+   would land on shows a solid accent line at its top (#2594), unlike the
+   dashed move-into-folder outline. */
+.ui-row--dragging,
+.ui-row.ui-row--dragging {
+  opacity: 0.4;
+}
+
+.ui-row--reorder-over,
+.ui-row.ui-row--reorder-over {
+  background-color: color-mix(in srgb, var(--bg-hover) 50%, transparent);
+  box-shadow: inset 0 2px 0 0 var(--accent-color);
+}
+
+/* The drag preview under the pointer: the dragged row's icon and name, the
+   same in every reorderable list (#7906). */
+.ui-drag-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  background-color: var(--bg-dropdown);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-dropdown);
+  white-space: nowrap;
+  flex-wrap: wrap;
+}
+
 /* "Active" (the open workspace) is a marker the row shows in words and an
    icon, on top of these states: never a second selection style. */
 

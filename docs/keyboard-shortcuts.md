@@ -542,16 +542,20 @@ Network monitors and Plugins) act on the focused row. Every row has one menu: th
 right-click menu, the row's **…** button and <kbd>Shift</kbd>+<kbd>F10</kbd> open
 the same items, in the same words in every list.
 
-| Key                                                            | Action                                                                        |
-| -------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row                                                           |
-| <kbd>Enter</kbd>                                               | Open the item's editor, or launch it where launching is its main action       |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                 | Open the row's menu (the same menu as right-click and its … button)           |
-| <kbd>F2</kbd>                                                  | Rename the item in place                                                      |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                       | Delete the item, after the same confirmation (and Undo) as the menu's Delete… |
+| Key                                                                         | Action                                                                        |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>              | Move to another row                                                           |
+| <kbd>Enter</kbd>                                                            | Open the item's editor, or launch it where launching is its main action       |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's menu (the same menu as right-click and its … button)           |
+| <kbd>F2</kbd>                                                               | Rename the item in place                                                      |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the item, after the same confirmation (and Undo) as the menu's Delete… |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the item up / down, where the list keeps your order                      |
 
 <kbd>F2</kbd> works wherever the item has a name you can change; <kbd>Delete</kbd> and
 the menu's **Delete…** ask first (unless you chose not to be asked) and offer Undo.
+Automations, Schedules and Workspaces keep the order you give them: drag a row onto
+another, or use the move keys or the menu's **Move up** / **Move down**, as in the
+Connections tree. The order is saved.
 
 ## Command palette keys
 

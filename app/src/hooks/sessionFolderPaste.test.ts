@@ -48,6 +48,7 @@ import {
   sessionCopyRemote,
   sessionDeleteFile,
   sessionDownload,
+  sessionKeepsRawNames,
   sessionSupportsTransferQueue,
   sessionListFiles,
   sessionMkdir,
@@ -854,5 +855,108 @@ describe("pasteFolderTree — local names that are not valid UTF-8 (#7853)", () 
     await pasteFolderTree(t, "/src/f", "/dst/f");
     expect(vi.mocked(sessionUpload).mock.calls.map((c) => c[2])).toEqual(["/dst/f/ok.txt"]);
     expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * A name that is not valid UTF-8, listed with its bytes by one session, is
+ * copied by those bytes onto ANOTHER session that holds names as bytes (an
+ * SFTP server or an agent host), and skipped and reported onto one that
+ * does not (FTP, Docker) (#7946).
+ */
+describe("pasteFolderTree — session names that are not valid UTF-8 across sessions (#7946)", () => {
+  /** `/src/f/caf\xE9.txt` and `/dst/f/caf\xE9.txt` as raw addresses. */
+  const SRC_RAW = "\u0000raw:L3NyYy9mL2NhZukudHh0";
+  const DST_RAW = "\u0000raw:L2RzdC9mL2NhZukudHh0";
+  const rawEntry: FileEntry = {
+    ...entry("caf�.txt", SRC_RAW, 5),
+    rawPath: SRC_RAW.slice("\u0000raw:".length),
+    undecodableName: true,
+  };
+  /** SFTP → SFTP on two different sessions: both ends stream. */
+  const streamed: PasteTransport = {
+    operation: "copy",
+    sourceMode: "session",
+    srcSession: "sftp-src",
+    destSession: "sftp-dst",
+    srcRemoteCopy: true,
+    destRemoteCopy: true,
+    destSftp: true,
+    destQueueCapable: true,
+  };
+  /** An agent without ranged slices → SFTP: the byte round trip. */
+  const byteCopy: PasteTransport = {
+    ...streamed,
+    srcSession: "agent-src",
+    srcRemoteCopy: false,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(sessionKeepsRawNames).mockResolvedValue(false);
+    vi.mocked(sessionListFiles).mockResolvedValue([rawEntry, entry("ok.txt", "/src/f/ok.txt", 5)]);
+  });
+
+  it("streams it by its bytes onto another session that keeps raw names", async () => {
+    await pasteFolderTree({ ...streamed, destRawNames: true }, "/src/f", "/dst/f");
+    expect(vi.mocked(sessionCopyRemote).mock.calls.map((c) => c.slice(0, 4))).toEqual([
+      ["sftp-src", SRC_RAW, "sftp-dst", DST_RAW],
+      ["sftp-src", "/src/f/ok.txt", "sftp-dst", "/dst/f/ok.txt"],
+    ]);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("reads and writes it by its bytes when an end cannot stream", async () => {
+    await pasteFolderTree({ ...byteCopy, destRawNames: true }, "/src/f", "/dst/f");
+    expect(vi.mocked(sessionReadFile).mock.calls.map((c) => c.slice(0, 2))).toEqual([
+      ["agent-src", SRC_RAW],
+      ["agent-src", "/src/f/ok.txt"],
+    ]);
+    expect(vi.mocked(sessionWriteFile).mock.calls.map((c) => c.slice(0, 2))).toEqual([
+      ["sftp-dst", DST_RAW],
+      ["sftp-dst", "/dst/f/ok.txt"],
+    ]);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("skips and reports it onto a session that does not keep raw names", async () => {
+    await pasteFolderTree(
+      { ...streamed, destSession: "ftp-dst", destRemoteCopy: false, destSftp: false },
+      "/src/f",
+      "/dst/f"
+    );
+    expect(vi.mocked(sessionWriteFile).mock.calls.map((c) => c[1])).toEqual(["/dst/f/ok.txt"]);
+    expect(vi.mocked(sessionCopyRemote)).not.toHaveBeenCalled();
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(ui.toast.failure).mock.calls[0][0].title).toContain("caf�.txt");
+  });
+
+  it("keeps a cut's source when the name was skipped", async () => {
+    await pasteFolderTree({ ...byteCopy, operation: "cut" }, "/src/f", "/dst/f");
+    expect(vi.mocked(sessionDeleteFile)).not.toHaveBeenCalled();
+    expect(ui.toast.failure).toHaveBeenCalledTimes(1);
+  });
+
+  it("probes the destination when continuing an interrupted cross-session paste", async () => {
+    vi.mocked(getAllTabsAcrossGroupTrees).mockReturnValue([
+      { id: "t1", sessionId: "sftp-src", connectionId: "c-src" } as unknown as TerminalTab,
+      { id: "t2", sessionId: "sftp-dst", connectionId: "c-dst" } as unknown as TerminalTab,
+    ]);
+    vi.mocked(sessionKeepsRawNames).mockResolvedValue(true);
+    vi.mocked(sessionSupportsRemoteCopy).mockResolvedValue(false);
+    // The destination holds nothing yet: every file is copied again.
+    vi.mocked(sessionListFiles).mockImplementation(async (_s, path) =>
+      path === "/src/f" ? [rawEntry, entry("ok.txt", "/src/f/ok.txt", 5)] : []
+    );
+    await retryInterruptedFolderPaste({
+      id: "p1",
+      operation: "copy",
+      source: { sessionId: "sftp-src", connectionId: "c-src", label: "src", path: "/src/f" },
+      destination: { sessionId: "sftp-dst", connectionId: "c-dst", label: "dst", path: "/dst/f" },
+      startedAtMs: 1,
+    });
+    expect(vi.mocked(sessionKeepsRawNames)).toHaveBeenCalledWith("sftp-dst");
+    expect(vi.mocked(sessionWriteFile).mock.calls.map((c) => c[1])).toContain(DST_RAW);
+    expect(ui.toast.failure).not.toHaveBeenCalled();
   });
 });

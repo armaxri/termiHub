@@ -133,6 +133,14 @@ pub trait RangedTransferTarget: RangedFileAccess {
     fn filesystem_hint(&self) -> Option<crate::files::shared_fs::FilesystemHint> {
         None
     }
+
+    /// Whether this end takes a raw address for a name that is not valid
+    /// UTF-8 (#7946): see
+    /// [`FileBrowser::keeps_raw_names`](crate::files::FileBrowser::keeps_raw_names).
+    /// The default asks [`filesystem_id`](Self::filesystem_id).
+    fn keeps_raw_names(&self) -> bool {
+        self.filesystem_id().is_some_and(|fs| fs.keeps_raw_names())
+    }
 }
 
 /// Core-internal error type for the ranged executor. It never escapes (the

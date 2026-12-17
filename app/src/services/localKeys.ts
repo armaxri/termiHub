@@ -133,6 +133,11 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         keys: ["Delete", "Backspace"],
         action: "Delete the item, after the same confirmation (and Undo) as the menu's Delete…",
       },
+      {
+        id: "reorder",
+        keys: ["Mod+Shift+ArrowUp", "Mod+Shift+ArrowDown"],
+        action: "Move the item up / down, where the list keeps your order",
+      },
     ],
   },
   {

@@ -1749,10 +1749,12 @@ pub async fn session_supports_transfer_queue(
 
 /// Report whether a session's files take a name that is not valid UTF-8 by its
 /// bytes (#7853): `true` for an agent-hosted local session (the agent host's own
-/// filesystem, whose agent decodes raw addresses), `false` for SFTP, FTP,
-/// Docker and WSL, which decode names lossily or as text, and for an unknown
-/// session. The copy engines keep such a name on an upload only when this is
-/// `true`, and skip and report it otherwise.
+/// filesystem, whose agent decodes raw addresses), an SFTP session (#7825) and
+/// an agent-hosted SSH session on an agent that advertises `sshRawPaths`
+/// (#7946); `false` for FTP, Docker and WSL, which decode names lossily or as
+/// text, and for an unknown session. The copy engines keep such a name on an
+/// upload or a copy from another session only when this is `true`, and skip
+/// and report it otherwise.
 #[tauri::command]
 pub async fn session_keeps_raw_names(
     session_id: String,

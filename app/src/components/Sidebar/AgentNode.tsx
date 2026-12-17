@@ -8,8 +8,7 @@
  */
 
 import { useState, useCallback, useMemo, useRef } from "react";
-import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { useReorderRow } from "@/hooks/useListReorder";
 import { moveShortcutDelta } from "@/utils/connectionKeyboardMove";
 import { useAppStore } from "@/store/appStore";
 import { useAgentListLoad } from "@/store/agentListLoad";
@@ -92,24 +91,10 @@ export function AgentNode({
   onMoveBy,
 }: AgentNodeProps) {
   const highlightQuery = (highlightQueryProp ?? filterQuery).trim().toLowerCase();
-  const {
-    attributes,
-    listeners,
-    setNodeRef: setSortableRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
-    id: agent.id,
-    data: { type: "agent" },
-  });
-
-  const sortableStyle: React.CSSProperties = {
-    ...style,
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
+  // The shared reorder row (#7906): the agent node drags, and an agent
+  // dragged onto it takes its place, like a connection on a connection.
+  const reorder = useReorderRow({ id: agent.id, type: "agent" });
+  const { attributes, listeners, setNodeRef: setSortableRef } = reorder;
 
   const toggleRemoteAgent = useAppStore((s) => s.toggleRemoteAgent);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -258,13 +243,14 @@ export function AgentNode({
     <div
       ref={combinedRef}
       className={`connection-list__group${agent.isExpanded ? " connection-list__group--expanded" : ""}`}
-      style={sortableStyle}
+      style={style}
       data-testid={`agent-node-${agent.id}`}
     >
       <AgentHeader
         agent={agent}
         dragAttributes={attributes}
         dragListeners={listeners}
+        reorderClassName={reorder.className}
         onKeyDown={handleHeaderKeyDown}
         headerTooltipLines={headerTooltipLines}
         agentNameHighlight={agentNameHighlight}
