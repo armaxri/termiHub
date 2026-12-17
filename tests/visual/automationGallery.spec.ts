@@ -1040,10 +1040,12 @@ for (const viewport of WINDOWS) {
           .soft((await name.boundingBox())!.width, "selected, hovered")
           .toBeCloseTo(selected, 0);
         expect.soft(await page.evaluate(roomyRowProblems), "selected, hovered").toEqual([]);
-        // Still selected while the keys are elsewhere: "…" hides, its room stays.
+        // Still selected while the keys are elsewhere: the shared reveal keeps a
+        // selected row's actions shown (#7915, #8008), and the name's room stays.
         await away();
         await page.locator(id("automation-search")).focus();
-        await expect(page.locator(id("automation-more-group-roomy"))).toHaveCSS("opacity", "0");
+        await expect(page.locator(id("automation-more-group-roomy"))).toHaveCSS("opacity", "1");
+        await expect(page.locator(id("automation-edit-roomy"))).toHaveCSS("opacity", "1");
         expect
           .soft((await name.boundingBox())!.width, "selected, focus elsewhere")
           .toBeCloseTo(selected, 0);
