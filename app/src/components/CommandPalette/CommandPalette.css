@@ -128,6 +128,25 @@
   white-space: nowrap;
 }
 
+/*
+ * Alt+Enter on a connection that is open (#7930): said on the highlighted or
+ * hovered row only, so a list of open connections does not repeat it.
+ */
+.command-palette__another {
+  display: none;
+}
+
+.command-palette__item--active .command-palette__another,
+.command-palette__item:hover .command-palette__another {
+  display: inline;
+}
+
+/* An open tab's status mark, between where it is and "Tab" (#7930). */
+.command-palette__tab-status {
+  flex-shrink: 0;
+  margin: 0 var(--spacing-sm);
+}
+
 .command-palette__type {
   flex-shrink: 0;
   font-size: var(--font-size-xs);

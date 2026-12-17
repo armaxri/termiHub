@@ -23,8 +23,15 @@ export interface CommandPaletteSlice {
 
   /** Whether the Cmd/Ctrl+P command palette is open (runtime-only). */
   commandPaletteOpen: boolean;
-  /** Open or close the command palette. */
+  /** Open (on its root list) or close the command palette. */
   setCommandPaletteOpen: (open: boolean) => void;
+  /**
+   * The sub-picker the palette opens on, `null` for the root list: "Go to
+   * tab…" opens it on the open tabs (#7930).
+   */
+  commandPalettePicker: "tabs" | null;
+  /** Open the palette on its open tabs ("Go to tab…", #7930). */
+  openGoToTab: () => void;
 
   /** The active standalone overlay view (updates / about), or null when none. */
   overlayView: "updates" | "about" | null;
@@ -41,7 +48,9 @@ export const createCommandPaletteSlice: StateCreator<AppState, [], [], CommandPa
   setShortcutsOverlayOpen: (open) => set({ shortcutsOverlayOpen: open }),
 
   commandPaletteOpen: false,
-  setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+  setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open, commandPalettePicker: null }),
+  commandPalettePicker: null,
+  openGoToTab: () => set({ commandPaletteOpen: true, commandPalettePicker: "tabs" }),
 
   overlayView: null,
   openOverlayView: (view) => set({ overlayView: view }),
