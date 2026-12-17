@@ -98,6 +98,11 @@ class _UndecodableWorkspace(
         self.wait_for_path_contains(self._workspace.name)
         self.wait_for_file_row(LOSSY)
         self.wait(lambda: self.driver.exists(FLAGGED), what="the marked row")
+        # wait_for_file_row leaves its filter on, which hides the folders and
+        # ``dest``. The workspace is a handful of entries, so the full listing
+        # mounts every row.
+        self.clear_entry_filter()
+        self.wait(lambda: self.driver.exists(FLAGGED), what="the marked row unfiltered")
 
     def _open_flagged_menu(self) -> None:
         self.driver.context_menu(FLAGGED)
