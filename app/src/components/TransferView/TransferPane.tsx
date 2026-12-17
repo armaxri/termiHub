@@ -56,7 +56,7 @@ const PANE_FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select, [
  * cursor row, which each pane keeps, or — while that pane shows no rows (no
  * remote picked yet) — its first control. Returns whether focus moved.
  */
-export function focusTransferPane(from: HTMLElement, side: PaneSide): boolean {
+function focusTransferPane(from: HTMLElement, side: PaneSide): boolean {
   const panes = from.closest(".transfer-view__panes") ?? from.ownerDocument;
   const pane = panes.querySelector<HTMLElement>(`[data-testid="transfer-pane-${side}"]`);
   const list = pane?.querySelector<HTMLElement>(`[data-testid="transfer-pane-${side}-list"]`);

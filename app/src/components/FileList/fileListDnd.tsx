@@ -73,11 +73,6 @@ const FileDragSourceContext = createContext<FileDragSource>({
   judge: acceptEverything,
 });
 
-/** The file drag being made in the enclosing list, or `null`. */
-export function useFileDragSource(): FileDragData | null {
-  return useContext(FileDragSourceContext).drag;
-}
-
 /**
  * Tracks the file drag in the enclosing `DndContext` for the rows and drop
  * targets below, and says where it may land (`judge`). Render it inside the
