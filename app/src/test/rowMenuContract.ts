@@ -34,9 +34,14 @@ export function closeMenus(): void {
   }
 }
 
-/** The row's "…" button. */
+/**
+ * The row's "…" button: inside the row, or beside the row button in its row
+ * wrapper (a tree row's button cannot hold another, #7966).
+ */
 export function moreButtonOf(row: Element): HTMLElement {
-  const button = row.querySelector<HTMLElement>("[data-row-menu-button]");
+  const button =
+    row.querySelector<HTMLElement>("[data-row-menu-button]") ??
+    row.closest(".ui-row-reveal")?.querySelector<HTMLElement>("[data-row-menu-button]");
   if (!button) throw new Error("the row has no row-menu … button");
   return button;
 }
