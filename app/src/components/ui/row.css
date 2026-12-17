@@ -58,8 +58,41 @@
   box-shadow: inset 0 2px 0 0 var(--accent-color);
 }
 
+/* Move into (#7993): one look for every drag that lands in a folder: a
+   connection or folder dragged onto a tree folder, files dragged onto a file
+   list folder row or a breadcrumb. Given by useListReorder's
+   dropTargetClassName(). The target the drop would land in shows a dashed
+   accent outline; one that refuses it (a folder into itself, a read-only
+   folder) shows a dashed error outline and the no-drop cursor. #5249: the
+   secondary text inside sits on --bg-hover. */
+.ui-row--drop-over,
+.ui-row.ui-row--drop-over,
+.ui-row.ui-row--drop-over:hover,
+.ui-row.ui-row--selected.ui-row--drop-over {
+  --text-secondary: var(--text-secondary-on-selection);
+  --text-muted: var(--text-muted-on-selection);
+  background-color: var(--bg-hover);
+  outline: 1px dashed var(--accent-color);
+  outline-offset: -1px;
+}
+
+.ui-row--drop-refused,
+.ui-row.ui-row--drop-refused {
+  cursor: not-allowed;
+  outline: 1px dashed var(--color-error);
+  outline-offset: -1px;
+}
+
+/* A whole list or pane the drop would land in (the connection tree's root,
+   a Transfer pane's folder): the same dashed outline on a lighter band. */
+.ui-row-list--drop-over {
+  background-color: color-mix(in srgb, var(--bg-hover) 50%, transparent);
+  outline: 1px dashed var(--accent-color);
+  outline-offset: -1px;
+}
+
 /* The drag preview under the pointer: the dragged row's icon and name, the
-   same in every reorderable list (#7906). */
+   same in every reorderable list (#7906) and every file drag (#7993). */
 .ui-drag-preview {
   display: flex;
   align-items: center;

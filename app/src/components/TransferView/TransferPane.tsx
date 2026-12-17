@@ -17,6 +17,7 @@ import {
   useFileList,
   type FileListKeyContext,
 } from "@/components/FileList";
+import { DROP_LIST_OVER_CLASS } from "@/hooks/useListReorder";
 import { FileBookmarksMenu } from "@/components/Sidebar/FileBookmarksMenu";
 import { FileBrowserHistoryButtons } from "@/components/Sidebar/FileBrowserHistoryButtons";
 import {
@@ -263,7 +264,7 @@ export function TransferPane({
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the pane's region catches Cmd/Ctrl+L and Back/Forward (keys and mouse buttons) bubbling up from its controls; it is not a control itself
     <section
       ref={setDropRef}
-      className={`transfer-pane${dropHighlight === "valid" ? " transfer-pane--drop-target" : ""}`}
+      className={`transfer-pane${dropHighlight === "valid" ? ` ${DROP_LIST_OVER_CLASS}` : ""}`}
       aria-label={`${title} files`}
       onKeyDown={(e) => {
         const step = historyShortcut(e);

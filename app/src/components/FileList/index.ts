@@ -9,6 +9,7 @@ export {
   FileDragSourceProvider,
   asFileDragData,
   asFileDropData,
+  fileDropClassName,
   fileListCollisionDetection,
   useFileDropTarget,
   useFileRowDnd,
