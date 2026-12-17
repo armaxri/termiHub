@@ -1,0 +1,123 @@
+import { describe, it, expect } from "vitest";
+import { readdirSync, readFileSync, statSync } from "fs";
+import { join, dirname, relative, sep } from "path";
+import { fileURLToPath } from "url";
+
+/**
+ * One reorder implementation (#7906, design-system Rule 7: same look, one
+ * implementation). Every sidebar list with a user order reorders through the
+ * shared pieces (`hooks/useListReorder.ts`, `components/ui/ReorderList.tsx`),
+ * and nothing in the sidebars draws or wires its own:
+ *
+ * - each reorderable list uses `useReorderRow` for its rows and the shared
+ *   moves (`useListMoves`, or the tree's `dropReorderMove` /
+ *   `neighbourReorderMove`), never its own index arithmetic;
+ * - no sidebar uses dnd-kit's `useSortable` (the second mechanism the agents
+ *   had) — the sortable strategies stay in the tab strip and editors;
+ * - the drop line and the dragged row's dimming are styled only in
+ *   `ui/row.css` (`.ui-row--reorder-over`, `.ui-row--dragging`).
+ *
+ * A new list with a user order joins {@link REORDERABLE_LISTS}.
+ */
+
+const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (path: string) => readFileSync(join(SRC_DIR, path), "utf8");
+
+/** Each reorderable list: the file of its rows and the file of the list. */
+const REORDERABLE_LISTS: { name: string; row: string; list: string }[] = [
+  {
+    name: "Connections",
+    row: "components/Sidebar/ConnectionList.tsx",
+    list: "components/Sidebar/ConnectionList.tsx",
+  },
+  {
+    name: "Remote agents",
+    row: "components/Sidebar/AgentNode.tsx",
+    list: "components/Sidebar/ConnectionList.tsx",
+  },
+  {
+    name: "Automations",
+    row: "components/AutomationSidebar/AutomationRow.tsx",
+    list: "components/AutomationSidebar/AutomationSidebar.tsx",
+  },
+  {
+    name: "Workspaces",
+    row: "components/WorkspaceSidebar/WorkspaceListItem.tsx",
+    list: "components/WorkspaceSidebar/WorkspaceSidebar.tsx",
+  },
+  {
+    name: "Schedules",
+    row: "components/Schedules/ScheduleRow.tsx",
+    list: "components/Schedules/SchedulesSection.tsx",
+  },
+];
+
+/** The sidebar areas: no `useSortable` there. */
+const SIDEBAR_DIRS = [
+  "components/Sidebar",
+  "components/AutomationSidebar",
+  "components/WorkspaceSidebar",
+  "components/Schedules",
+  "components/NetworkTools",
+  "components/ServicesSidebar",
+  "components/SidebarListItem",
+];
+
+function productionSources(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) out.push(...productionSources(full));
+    else if (/\.(tsx?|css)$/.test(entry) && !/\.test\.tsx?$/.test(entry)) out.push(full);
+  }
+  return out;
+}
+
+const rel = (full: string) => relative(SRC_DIR, full).split(sep).join("/");
+
+describe("one reorder implementation (#7906)", () => {
+  it.each(REORDERABLE_LISTS)("$name rows use the shared reorder row", ({ row }) => {
+    const source = read(row);
+    expect(source).toMatch(/from "@\/hooks\/useListReorder"/);
+    expect(source).toMatch(/\buseReorderRow\(/);
+  });
+
+  it.each(REORDERABLE_LISTS.filter((l) => l.list !== "components/Sidebar/ConnectionList.tsx"))(
+    "$name list moves through the shared list pieces",
+    ({ list }) => {
+      const source = read(list);
+      expect(source).toMatch(/\buseListMoves\(/);
+      expect(source).toMatch(/<ReorderList\b/);
+      expect(source).toMatch(/onMove:/);
+    }
+  );
+
+  it("the connection tree computes its moves with the shared helpers", () => {
+    const tree = read("components/Sidebar/ConnectionList.tsx");
+    expect(tree).toMatch(/\bdropReorderMove\(/);
+    expect(read("utils/connectionDropTarget.ts")).toMatch(/\bdropReorderMove\(/);
+    expect(read("utils/connectionKeyboardMove.ts")).toMatch(/\bneighbourReorderMove\(/);
+  });
+
+  it("no sidebar uses dnd-kit's useSortable", () => {
+    const offenders = SIDEBAR_DIRS.flatMap((dir) => productionSources(join(SRC_DIR, dir)))
+      .filter((file) => /\buseSortable\b/.test(readFileSync(file, "utf8")))
+      .map(rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it("only ui/row.css styles the reorder look", () => {
+    const offenders = productionSources(SRC_DIR)
+      .filter((file) => file.endsWith(".css") && rel(file) !== "components/ui/row.css")
+      .filter((file) => /--reorder-over|ui-row--dragging/.test(readFileSync(file, "utf8")))
+      .map(rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it("every move menu is the shared MoveMenuItems", () => {
+    const offenders = SIDEBAR_DIRS.flatMap((dir) => productionSources(join(SRC_DIR, dir)))
+      .filter((file) => /moveShortcutHint|reorderShortcutHint/.test(readFileSync(file, "utf8")))
+      .map(rel);
+    expect(offenders).toEqual([]);
+  });
+});
