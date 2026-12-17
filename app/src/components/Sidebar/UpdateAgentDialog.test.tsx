@@ -537,7 +537,7 @@ describe("UpdateAgentDialog", () => {
 
     it.each([
       ["update_signature_rejected", /^Couldn't verify the update — .*signature check/],
-      ["update_downgrade_refused", /^Couldn't update the agent on prod-server-1 — .*older version/],
+      ["update_downgrade_refused", /^Couldn't update the agent on prod-server-1 — .*is newer than/],
       ["update_unauthorized", /^Couldn't update the agent on prod-server-1 — .*isn't allowed/],
     ])("words a %s refusal and keeps the dialog open (#7126)", async (code, pattern) => {
       mockedUpdateAgent.mockRejectedValue({

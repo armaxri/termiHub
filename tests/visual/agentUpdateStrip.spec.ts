@@ -4,7 +4,9 @@
  * counts the sessions and their names sit in a collapsed list under the
  * buttons; with none open it reads "Restart agent and update". In the 200px
  * sidebar at 800x600 the primary stays in view, collapsed and expanded.
- * 800x600 and 1280x800, dark and light. Screenshots and `index.json` land in
+ * The agent's row beside its update marker keeps a readable name in that
+ * sidebar (#7884): a head of at least four characters and a drawn "…", never
+ * `Rfirewall`. 800x600 and 1280x800, dark and light. Screenshots and `index.json` land in
  * screens/agent-update-strip/ for review.
  */
 
@@ -107,6 +109,35 @@ async function boot(page: Page, theme: string, withSessions: boolean): Promise<v
   await settle(page);
 }
 
+/** How many characters of a cut name's head stay readable before its "…" (#7884). */
+const MIN_HEAD_CHARS = 4;
+
+/**
+ * Whether the agent's name keeps a readable start (#7884): the box that draws
+ * its first characters (a cut head, a name cut at its end, or its first line)
+ * is wide enough for `MIN_HEAD_CHARS` of them and a "…".
+ */
+async function nameHasReadableHead(page: Page): Promise<{ ok: boolean; detail: string }> {
+  return page.locator(id(`agent-name-${AGENT}`)).evaluate((label, minChars) => {
+    const start =
+      label.querySelector<HTMLElement>(".ui-truncate__head") ??
+      label.querySelector<HTMLElement>(".ui-two-lines__line");
+    if (!start) return { ok: false, detail: "no line" };
+    const text = start.textContent ?? "";
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+    probe.textContent = `${Array.from(text).slice(0, minChars).join("")}…`;
+    start.appendChild(probe);
+    const needed = probe.getBoundingClientRect().width;
+    probe.remove();
+    const given = start.getBoundingClientRect().width;
+    const cut = start.scrollWidth > start.clientWidth;
+    const ellipsis = getComputedStyle(start).textOverflow === "ellipsis";
+    const ok = given + 0.5 >= needed && (!cut || ellipsis);
+    return { ok, detail: `${start.className}: ${given}px for ${needed}px, cut=${cut}` };
+  }, MIN_HEAD_CHARS);
+}
+
 /** Whether `el` shows whole inside the window and every clipping ancestor. */
 async function fullyInView(el: Locator): Promise<boolean> {
   return el.evaluate((node) => {
@@ -163,6 +194,8 @@ for (const viewport of WINDOWS) {
           styledClasses: STYLED_CLASSES,
         });
         expect.soft(issues, state).toEqual([]);
+        const name = await nameHasReadableHead(page);
+        expect.soft(name.ok, `the agent's name keeps a readable head: ${name.detail}`).toBe(true);
       }
 
       test("waiting", async ({ page }) => {

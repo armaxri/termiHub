@@ -1,32 +1,12 @@
 import { toast } from "@/components/ui";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 import { backendErrorMessage, parseBackendError } from "@/utils/backendErrorCode";
+import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
+import { t, tf } from "@/i18n/catalog";
+import type { AgentUpdateFailureKind } from "./agentUpdateFailureKind";
 
-/**
- * Why an agent update did not happen (#7126). The first three are the agent's
- * own refusals, carried as typed IPC error codes; `rolledBack`, `notStarting`
- * and `versionMismatch` (#7668) are the outcomes the Update agent dialog reads
- * from the deploy result; `failed` is everything else.
- */
-export type AgentUpdateFailureKind =
-  | "signature"
-  | "downgrade"
-  | "unauthorized"
-  | "rolledBack"
-  | "notStarting"
-  | "versionMismatch"
-  | "failed";
-
-/** Every kind, for the copy-table tests. */
-export const AGENT_UPDATE_FAILURE_KINDS: readonly AgentUpdateFailureKind[] = [
-  "signature",
-  "downgrade",
-  "unauthorized",
-  "rolledBack",
-  "notStarting",
-  "versionMismatch",
-  "failed",
-];
+export type { AgentUpdateFailureKind } from "./agentUpdateFailureKind";
+export { AGENT_UPDATE_FAILURE_KINDS } from "./agentUpdateFailureKind";
 
 /** The refusal codes the backend tags an agent update failure with. */
 const REFUSAL_KINDS: Partial<Record<IpcErrorCode, AgentUpdateFailureKind>> = {
@@ -35,10 +15,30 @@ const REFUSAL_KINDS: Partial<Record<IpcErrorCode, AgentUpdateFailureKind>> = {
   update_unauthorized: "unauthorized",
 };
 
-/** Read a rejected update call's kind from its typed IPC error code. */
+/** Host-side apply failures by typed IPC error code (#7882). */
+const HOST_KINDS: Partial<Record<IpcErrorCode, AgentUpdateFailureKind>> = {
+  disk_full: "diskFull",
+  permission_denied: "noWriteAccess",
+};
+
+/**
+ * Read a rejected update call's kind. The agent's refusals come only from
+ * their typed IPC code, never from text. A full disk or a missing write access
+ * comes from its code too; the agent relays an uncoded OS error for a failed
+ * apply, so its fixed strerror text ("No space left on device", "Permission
+ * denied") is the fallback, as setup's transfer failures read it (#7882).
+ */
 export function agentUpdateFailureKind(err: unknown): AgentUpdateFailureKind {
   const { code } = parseBackendError(err);
-  return (code !== undefined && REFUSAL_KINDS[code as IpcErrorCode]) || "failed";
+  const typed = code !== undefined ? (code as IpcErrorCode) : undefined;
+  const coded = typed !== undefined && (REFUSAL_KINDS[typed] ?? HOST_KINDS[typed]);
+  if (coded) return coded;
+  const text = backendErrorMessage(err).toLowerCase();
+  if (/no space left|disk quota|quota exceeded|disk full|os error 28\b/.test(text)) {
+    return "diskFull";
+  }
+  if (/permission denied|os error 13\b/.test(text)) return "noWriteAccess";
+  return "failed";
 }
 
 /** What the user is told about a failed agent update. */
@@ -72,6 +72,10 @@ export interface AgentUpdateFailureContext {
   installedVersion?: string;
   /** The version the update was meant to install (`versionMismatch`). */
   expectedVersion?: string;
+  /** The version the agent runs now (`downgrade`). */
+  currentVersion?: string;
+  /** The version the update offered (`downgrade`). */
+  targetVersion?: string;
 }
 
 /** The copy for each kind of agent update failure (#7126). */
@@ -83,6 +87,8 @@ export function describeAgentUpdateFailure(
     reason,
     installedVersion,
     expectedVersion,
+    currentVersion,
+    targetVersion,
   }: AgentUpdateFailureContext
 ): AgentUpdateFailureCopy {
   const title = `Couldn't update the agent on ${agentName}`;
@@ -95,17 +101,33 @@ export function describeAgentUpdateFailure(
         retryable: false,
       };
     case "downgrade":
+      // Reconnecting changes nothing: the agent already runs the newer one (#7882).
       return {
         title,
-        summary: "The agent refuses to go back to an older version. Nothing was changed.",
-        nextStep: "Reconnect to the agent and try again.",
+        summary: newerAgent(currentVersion, targetVersion),
+        nextStep: t("agent.update.next.nothingToDo"),
         retryable: false,
       };
     case "unauthorized":
       return {
         title,
         summary: "termiHub isn't allowed to update this agent over this connection.",
-        nextStep: "Reconnect to the agent and try again.",
+        nextStep: t("agent.update.next.setUpAgain"),
+        retryable: false,
+      };
+    case "noWriteAccess":
+      return {
+        title,
+        summary: t("agent.update.noWriteAccess.summary"),
+        nextStep: t("agent.update.noWriteAccess.next"),
+        retryable: false,
+      };
+    case "diskFull":
+      // Retrying at once cannot help (#7882): space has to be freed first.
+      return {
+        title,
+        summary: t("agent.update.diskFull.summary"),
+        nextStep: t("agent.update.diskFull.next"),
         retryable: false,
       };
     case "rolledBack":
@@ -114,14 +136,15 @@ export function describeAgentUpdateFailure(
         summary: restoredVersion
           ? `The new version did not start; v${restoredVersion} is running again.`
           : "The new version did not start; the previous version is running again.",
-        nextStep: "Try again later, or check the agent's log.",
+        nextStep: t("agent.update.next.exportLog"),
         retryable: false,
       };
     case "notStarting":
+      // The agent does not run, so it cannot send its log: name where it is.
       return {
         title,
         summary: "The new version was installed but does not start.",
-        nextStep: "Check the agent's log, or set the agent up again.",
+        nextStep: t("agent.update.next.readLogPath"),
         retryable: false,
       };
     case "versionMismatch":
@@ -131,7 +154,7 @@ export function describeAgentUpdateFailure(
           installedVersion && expectedVersion
             ? `The agent now reports v${installedVersion} instead of v${expectedVersion}.`
             : "The agent now reports a different version than the update installs.",
-        nextStep: "Check the agent's log, or set the agent up again.",
+        nextStep: t("agent.update.next.exportLog"),
         retryable: false,
       };
     case "failed": {
@@ -144,6 +167,105 @@ export function describeAgentUpdateFailure(
       };
     }
   }
+}
+
+/**
+ * "The agent runs v0.7.0, newer than v0.6.0." — or, when the versions this
+ * desktop knows do not show that (stale or missing), without them.
+ */
+function newerAgent(currentVersion?: string, targetVersion?: string): string {
+  return currentVersion && targetVersion && isNewerVersion(currentVersion, targetVersion)
+    ? tf("agent.update.downgrade.versions", { current: currentVersion, target: targetVersion })
+    : t("agent.update.downgrade.plain");
+}
+
+/** Whether dotted version `a` is newer than `b` (numeric parts; a suffix is ignored). */
+function isNewerVersion(a: string, b: string): boolean {
+  const parts = (v: string) =>
+    v
+      .split(/[-+]/)[0]
+      .split(".")
+      .map((p) => Number.parseInt(p, 10) || 0);
+  const [pa, pb] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d > 0;
+  }
+  return false;
+}
+
+/** Kinds whose next step reads the agent's log from the diagnostics bundle (#4519). */
+const LOG_KINDS: ReadonlySet<AgentUpdateFailureKind> = new Set(["rolledBack", "versionMismatch"]);
+
+/**
+ * Whether a failure of `kind` leaves the offered version refused (#7882):
+ * applying the same version again cannot work, so the update strip stops
+ * offering it until another version is offered. A full disk is not one: once
+ * space is freed, updating again can work.
+ */
+export function isRefusedKind(kind: AgentUpdateFailureKind): boolean {
+  return REFUSED_STRIP[kind] !== undefined;
+}
+
+/** What the update strip shows for a refused version (#7882). */
+export interface RefusedUpdateCopy {
+  /** "v0.6.0 was refused: signature check failed". */
+  title: string;
+  /** The one next step, which can succeed. */
+  note: string;
+  /** The strip's one action: set the agent up again, or nothing but Dismiss. */
+  action: "setup" | "dismiss";
+}
+
+/** The refused kinds' strip copy: catalog ids for the title and note. */
+const REFUSED_STRIP: Partial<
+  Record<
+    AgentUpdateFailureKind,
+    {
+      title: Parameters<typeof tf>[0];
+      note: Parameters<typeof tf>[0];
+      action: RefusedUpdateCopy["action"];
+    }
+  >
+> = {
+  signature: {
+    title: "agent.update.refused.signature.title",
+    note: "agent.update.refused.signature.note",
+    action: "setup",
+  },
+  downgrade: {
+    title: "agent.update.refused.downgrade.title",
+    note: "agent.update.next.nothingToDo",
+    action: "dismiss",
+  },
+  unauthorized: {
+    title: "agent.update.refused.unauthorized.title",
+    note: "agent.update.next.setUpAgain",
+    action: "setup",
+  },
+  noWriteAccess: {
+    title: "agent.update.refused.noWriteAccess.title",
+    note: "agent.update.noWriteAccess.next",
+    action: "setup",
+  },
+  rolledBack: {
+    title: "agent.update.refused.rolledBack.title",
+    note: "agent.update.refused.rolledBack.note",
+    action: "setup",
+  },
+};
+
+/** The strip copy for a version refused with `kind` (see {@link isRefusedKind}). */
+export function describeRefusedUpdate(
+  kind: AgentUpdateFailureKind,
+  { version, currentVersion }: { version: string; currentVersion?: string }
+): RefusedUpdateCopy {
+  const entry = REFUSED_STRIP[kind] ?? REFUSED_STRIP.signature!;
+  const note =
+    kind === "downgrade"
+      ? `${newerAgent(currentVersion, version)} ${t("agent.update.next.nothingToDo")}`
+      : t(entry.note);
+  return { title: tf(entry.title, { version }), note, action: entry.action };
 }
 
 /**
@@ -164,8 +286,9 @@ function plainReason(reason: string | undefined): string | undefined {
 /**
  * Raise a failed agent update as a {@link toast.failure} (#7126): the kind's
  * "Couldn't …" title, its sentence and next step as the reason, and "Retry"
- * (calling `onRetry`) only where the kind allows it. Never the async Button's
- * generic "Couldn't complete that action".
+ * (calling `onRetry`) only where the kind allows it. A kind whose next step
+ * reads the agent's log offers "Export diagnostics…", which bundles it
+ * (#7882). Never the async Button's generic "Couldn't complete that action".
  */
 export function reportAgentUpdateFailure(
   kind: AgentUpdateFailureKind,
@@ -180,18 +303,23 @@ export function reportAgentUpdateFailure(
     testId: `${options.testId}-${kind}`,
     retry: copy.retryable ? options.onRetry : undefined,
     retryTestId: `${options.testId}-retry`,
+    action: LOG_KINDS.has(kind)
+      ? {
+          label: t("agent.update.exportDiagnostics"),
+          onClick: () => useDiagnosticsDialogStore.getState().setExportOpen(true),
+          testId: `${options.testId}-diagnostics`,
+        }
+      : undefined,
   });
 }
 
 /** {@link reportAgentUpdateFailure} for a rejected update call. */
 export function reportAgentUpdateError(
   err: unknown,
-  agentName: string,
+  context: AgentUpdateFailureContext,
   options: { testId: string; id?: string; onRetry?: () => void }
-): void {
-  reportAgentUpdateFailure(
-    agentUpdateFailureKind(err),
-    { agentName, reason: backendErrorMessage(err) },
-    options
-  );
+): AgentUpdateFailureKind {
+  const kind = agentUpdateFailureKind(err);
+  reportAgentUpdateFailure(kind, { ...context, reason: backendErrorMessage(err) }, options);
+  return kind;
 }

@@ -322,7 +322,12 @@ export function AgentNode({
           (it self-gates on the store's staged/dismissed state, #1352). Full width
           under the row, never inside it (#5821). */}
       {isConnected && (
-        <AgentUpdateBanner agentId={agent.id} agentName={agent.name} sessionNames={sessionNames} />
+        <AgentUpdateBanner
+          agentId={agent.id}
+          agentName={agent.name}
+          sessionNames={sessionNames}
+          onSetupAgent={() => openSetupDialog("setup")}
+        />
       )}
 
       {/* A root service an earlier setup left on the host (#7858): an agent

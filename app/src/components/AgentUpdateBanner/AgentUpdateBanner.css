@@ -115,3 +115,13 @@
 .agent-update-marker--waiting {
   color: var(--text-secondary);
 }
+
+/* A version the agent refused (7882): why, and the one next step that can
+   work, instead of the offer. Neutral background, a warning icon. */
+.agent-update-banner--refused {
+  background: var(--bg-secondary);
+}
+
+.agent-update-banner__icon--refused {
+  color: var(--color-warning);
+}

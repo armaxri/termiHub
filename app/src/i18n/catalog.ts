@@ -2064,6 +2064,35 @@ const en = {
     "{count} other termiHubs connected since this opened. Check the list and confirm again.",
   "agent.update.notifyOthers": "Tell other termiHubs and update",
   "agent.update.byOther": "{agent} is being updated by another termiHub…",
+  // A refused or failed agent update (#7882): every next step can succeed.
+  "agent.update.next.nothingToDo": "Nothing to do.",
+  "agent.update.next.setUpAgain": "Set the agent up again from this termiHub.",
+  "agent.update.next.exportLog":
+    "Export diagnostics to read the agent's log, or set the agent up again.",
+  "agent.update.next.readLogPath":
+    "Read its log in ~/.config/termihub-agent/logs on the host, or set the agent up again.",
+  "agent.update.downgrade.versions": "The agent runs v{current}, newer than v{target}.",
+  "agent.update.downgrade.plain": "The agent is newer than this update.",
+  "agent.update.diskFull.summary": "The host's disk is full.",
+  "agent.update.diskFull.next": "Free some space on the host, then update again.",
+  "agent.update.noWriteAccess.summary":
+    "termiHub can't write to the agent's install folder on the host.",
+  "agent.update.noWriteAccess.next":
+    "Set the agent up again with an install path in your home folder, such as ~/.local/bin/termihub-agent.",
+  "agent.update.exportDiagnostics": "Export diagnostics…",
+  // The update strip once a version was refused (#7882).
+  "agent.update.refused.signature.title": "v{version} was refused: signature check failed",
+  "agent.update.refused.signature.note":
+    "Set the agent up again from this termiHub to install a verified copy.",
+  "agent.update.refused.downgrade.title": "v{version} was not installed",
+  "agent.update.refused.unauthorized.title": "v{version} was refused: not allowed",
+  "agent.update.refused.noWriteAccess.title": "v{version} could not be installed: no write access",
+  "agent.update.refused.rolledBack.title": "v{version} did not start",
+  "agent.update.refused.rolledBack.note":
+    "The previous version runs again. Set the agent up again, or export diagnostics to read its log.",
+  "agent.update.refused.setup": "Set up agent…",
+  "agent.update.refused.dismiss": "Dismiss",
+  "agent.update.refused.region": "Refused update for {agent}",
   // A root service from the removed "Install as service" option that the
   // update could not remove (#7774).
   // The title names the risk: info is the strongest non-error toast tone (#7821).
