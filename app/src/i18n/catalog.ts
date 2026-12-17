@@ -2404,6 +2404,7 @@ const en = {
   "rowMenu.delete": "Delete…",
   "rowMenu.deleteFolder": "Delete folder…",
   "rowMenu.removeFromHistory": "Remove from history",
+  "rowMenu.uninstall": "Uninstall…",
   "rowMenu.showInHistory": "Show in History",
   "rowMenu.moveUp": "Move up",
   "rowMenu.moveDown": "Move down",

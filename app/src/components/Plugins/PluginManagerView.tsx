@@ -1,31 +1,15 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { FileUp, Puzzle, RefreshCw, Store } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { InstalledPlugin } from "@/types/plugin";
-import {
-  BreakableToken,
-  SidebarEmptyState,
-  SidebarNoResults,
-  SidebarSearch,
-  StatusDot,
-  Tooltip,
-  toast,
-} from "@/components/ui";
+import { SidebarEmptyState, SidebarNoResults, SidebarSearch, toast } from "@/components/ui";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
-import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
-import {
-  pluginDisplayState,
-  pluginDotLabel,
-  pluginDotState,
-  pluginDotTone,
-  pluginRowMarker,
-  pluginRowTooltip,
-  pluginTypeIcon,
-  pluginTypeName,
-} from "./pluginPresentation";
+import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { PluginRow } from "./PluginRow";
+import { usePluginActions } from "./usePluginActions";
 import { PluginInstallDialog } from "./PluginInstallDialog";
 import { usePluginFileInstall } from "./usePluginFileInstall";
 import "./Plugins.css";
@@ -38,8 +22,6 @@ import {
 } from "@/plugins/pluginUpdateStore";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { CutName } from "@/components/ui/TruncatedText";
-import { rowClassName } from "@/components/ui/rowState";
 /**
  * Searchable text of a plugin: its manifest name and short description
  * (#5789). Module-level so the {@link useListFilter} memo stays stable.
@@ -145,6 +127,34 @@ export function PluginManagerView() {
   const { query, setQuery, filtered } = useListFilter(plugins, pluginNameFields);
   const empty = plugins.length === 0;
 
+  const names = useMemo(() => filtered.map((p) => p.manifest.name), [filtered]);
+  // Enable, disable and uninstall ask what the detail panel asks (#7967).
+  const pluginActions = usePluginActions();
+  const handleSelect = useCallback(
+    (plugin: InstalledPlugin) => selectPlugin(plugin.manifest.id),
+    [selectPlugin]
+  );
+  // The detail panel says how the check went: it opens and checks (#7967).
+  const handleCheckUpdate = useCallback(
+    (plugin: InstalledPlugin) => {
+      selectPlugin(plugin.manifest.id);
+      const { checkForUpdates, checkIndexForUpdates } = usePluginUpdateStore.getState();
+      void Promise.all([
+        hasUpdateSource(plugin) ? checkForUpdates([plugin.manifest.id]) : null,
+        checkIndexForUpdates(),
+      ]);
+    },
+    [selectPlugin]
+  );
+  // Enter shows the plugin; Delete uninstalls it, after asking. A plugin's
+  // name is its manifest's, so there is no F2 (#7967).
+  const nav = useFlatRovingNav<InstalledPlugin, HTMLDivElement>(
+    filtered,
+    (plugin) => plugin.manifest.name,
+    handleSelect,
+    { onDelete: (plugin) => pluginActions.requestUninstall(plugin) }
+  );
+
   // The plugin index lives in Settings ▸ Plugins (#6476); land on its section.
   const handleBrowse = useCallback(
     () => openSettingsTab({ category: "plugins", section: PLUGIN_BROWSE_ANCHOR }),
@@ -239,125 +249,42 @@ export function PluginManagerView() {
                 data-testid="plugin-list-no-results"
               />
             ) : (
-              filtered.map((plugin, _index, rows) => {
-                const { manifest } = plugin;
-                // A switched-on plugin held back by a switch or trust step
-                // reads "Not running", not Error or Enabled (#6922).
-                const state = pluginDisplayState(plugin, frontendPluginsEnabled);
-                const dot = pluginDotState(state);
-                const TypeIcon = pluginTypeIcon(manifest.extensions);
-                const typeName = pluginTypeName(manifest.extensions);
-                const dotLabel = pluginDotLabel(state);
-                const isSelected = manifest.id === selectedPluginId;
-                const marker = pluginRowMarker(state);
-                const tooltip = pluginRowTooltip(manifest);
-                const description = manifest.description.trim();
-                return (
-                  <Tooltip
-                    key={manifest.id}
-                    side="right"
-                    align="start"
-                    data-testid={`plugin-tooltip-${manifest.id}`}
-                    content={
-                      <span className="plugin-row__tooltip">
-                        <span className="plugin-row__tooltip-name">{manifest.name}</span>
-                        {/* In full: the row shows two lines of it (#6342). */}
-                        {description && <span>{description}</span>}
-                        {tooltip.map((line) => (
-                          <span key={line}>{line}</span>
-                        ))}
-                      </span>
-                    }
-                  >
-                    {/* eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet; it carries the tooltip lines like every sidebar row (rowTooltipDescription) */}
-                    <button
-                      type="button"
-                      className={`${rowClassName({ selected: isSelected })} plugin-row${
-                        isSelected ? " plugin-row--selected" : ""
-                      }${dot === "disabled" ? " plugin-row--disabled" : ""}`}
-                      onClick={() => selectPlugin(manifest.id)}
-                      aria-description={rowTooltipDescription(tooltip)}
-                      data-testid={`plugin-row-${manifest.id}`}
-                    >
-                      {/* #5931: the dot and the type icon say what they mean on
-                          hover and to a screen reader. */}
-                      <StatusDot
-                        tone={pluginDotTone(dot)}
-                        hollow={dot === "waiting"}
-                        label={dotLabel}
-                        title={dotLabel}
-                        testId={`plugin-state-dot-${manifest.id}`}
-                      />
-                      <span
-                        className="plugin-row__icon"
-                        role="img"
-                        aria-label={typeName}
-                        title={typeName}
-                        data-testid={`plugin-type-icon-${manifest.id}`}
-                      >
-                        <TypeIcon aria-hidden="true" />
-                      </span>
-                      <span className="plugin-row__text">
-                        <span
-                          className="plugin-row__name"
-                          // The row's tooltip leads with the full name (#6462).
-                          data-full-text-tooltip=""
-                        >
-                          <CutName
-                            text={manifest.name}
-                            siblings={rows.map((row) => row.manifest.name)}
-                          />
-                        </span>
-                        {description && (
-                          <span
-                            className="plugin-row__description"
-                            data-testid={`plugin-description-${manifest.id}`}
-                          >
-                            <BreakableToken text={description} />
-                          </span>
-                        )}
-                      </span>
-                      {hasAvailableUpdate(updateEntries, plugin, indexOffers) && (
-                        // The same amber dot as every other update (#6901).
-                        <StatusDot
-                          tone="notice"
-                          size="sm"
-                          className="plugin-row__update"
-                          label="Update available"
-                          testId={`plugin-update-badge-${manifest.id}`}
-                        />
-                      )}
-                      {updateCheckFailed(updateEntries, plugin) &&
-                        !hasAvailableUpdate(updateEntries, plugin, indexOffers) && (
-                          // A failed check is red, like every failure (#6901, #7160).
-                          <StatusDot
-                            tone="error"
-                            size="sm"
-                            className="plugin-row__update"
-                            label="Update check failed"
-                            title="Update check failed"
-                            testId={`plugin-update-failed-${manifest.id}`}
-                          />
-                        )}
-                      {marker && (
-                        <span
-                          className={`plugin-row__marker${
-                            dot === "error" ? " plugin-row__marker--error" : ""
-                          }`}
-                          data-testid={`plugin-marker-${manifest.id}`}
-                        >
-                          {marker}
-                        </span>
-                      )}
-                    </button>
-                  </Tooltip>
-                );
-              })
+              // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
+              <div
+                className="plugin-manager__rows"
+                role="tree"
+                aria-label="Installed plugins"
+                onKeyDown={nav.onKeyDown}
+                data-testid="plugin-rows"
+              >
+                {filtered.map((plugin, index) => {
+                  const { ref, ...rovingProps } = nav.getItemProps(index);
+                  return (
+                    <PluginRow
+                      key={plugin.manifest.id}
+                      plugin={plugin}
+                      frontendPluginsEnabled={frontendPluginsEnabled}
+                      selected={plugin.manifest.id === selectedPluginId}
+                      siblings={names}
+                      updateAvailable={hasAvailableUpdate(updateEntries, plugin, indexOffers)}
+                      updateCheckFailed={updateCheckFailed(updateEntries, plugin)}
+                      onSelect={handleSelect}
+                      onEnable={pluginActions.enable}
+                      onDisable={pluginActions.requestDisable}
+                      onCheckUpdate={handleCheckUpdate}
+                      onUninstall={pluginActions.requestUninstall}
+                      rowRef={ref}
+                      rowProps={rovingProps}
+                    />
+                  );
+                })}
+              </div>
             )}
           </>
         )}
       </div>
 
+      {pluginActions.dialogs}
       {pending && (
         <PluginInstallDialog
           filePath={pending.filePath}
