@@ -124,7 +124,7 @@ for (const theme of ["dark", "light"] as const) {
     await page.mouse.move(a.x + 24, a.y + a.height / 2 + 12, { steps: 4 });
     await page.mouse.move(b.x + 40, b.y + b.height / 2, { steps: 12 });
     await settle(page);
-    await expect(autoFolder).toHaveClass(/connection-tree__folder--drop-over/);
+    await expect(autoFolder).toHaveClass(/ui-row--drop-over/);
     await shoot(page, "automation-drag-into-folder", theme, testInfo);
     await page.mouse.up();
     await settle(page);
