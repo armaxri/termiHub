@@ -1,16 +1,6 @@
-import { AlertTriangle, Ban, Hand, MoreHorizontal, Pencil, Play, Square } from "lucide-react";
+import { AlertTriangle, Ban, Hand, Pencil, Play, Square } from "lucide-react";
 import { blockedByMissingCallee, missingCalleeStep } from "@/utils/runBlocked";
-import {
-  Button,
-  ContextMenuContent,
-  ContextMenuRoot,
-  ContextMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
-  Spinner,
-  Tooltip,
-} from "@/components/ui";
+import { Button, RowMenu, Spinner, Tooltip, type InlineRenameInputProps } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import type { FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import { t, tf } from "@/i18n/catalog";
@@ -78,6 +68,8 @@ export interface AutomationRowProps {
   rowProps: FlatRovingItemProps<HTMLDivElement>;
   /** The list's automation names, for the name's sibling-aware cut (#6461). */
   siblingNames?: readonly string[];
+  /** The inline rename field while the row is being renamed (#7908). */
+  rename?: InlineRenameInputProps;
 }
 
 /**
@@ -108,6 +100,7 @@ export function AutomationRow({
   justSaved = false,
   rowProps,
   siblingNames,
+  rename,
 }: AutomationRowProps) {
   const { id, name } = automation;
   const { ref, ...rovingProps } = rowProps;
@@ -333,11 +326,17 @@ export function AutomationRow({
   );
 
   return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger asChild>
+    <RowMenu
+      items={menu}
+      label={tf("automation.more.label", { name })}
+      buttonTestId={`automation-more-${id}`}
+      disabled={rename !== undefined}
+    >
+      {(more) => (
         <SidebarListItem
           ref={ref}
           {...rovingProps}
+          rename={rename}
           aria-label={rowLabel}
           selected={selected}
           className={[
@@ -375,33 +374,11 @@ export function AutomationRow({
           }
           moreActionsLabel={tf("automation.more.label", { name })}
           moreActionsTestId={`automation-more-group-${id}`}
-          actions={
-            <>
-              <DropdownMenuRoot>
-                <Tooltip content="More actions" side="top">
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      aria-label={tf("automation.more.label", { name })}
-                      data-testid={`automation-more-${id}`}
-                      icon={<MoreHorizontal size={ICON_SIZE.xs} />}
-                      onClick={(e) => e.stopPropagation()}
-                    />
-                  </DropdownMenuTrigger>
-                </Tooltip>
-                <DropdownMenuContent align="end" sideOffset={4}>
-                  {menu}
-                </DropdownMenuContent>
-              </DropdownMenuRoot>
-            </>
-          }
+          actions={<>{more}</>}
           stateLine={lineMarkers}
           details={details}
         />
-      </ContextMenuTrigger>
-      <ContextMenuContent>{menu}</ContextMenuContent>
-    </ContextMenuRoot>
+      )}
+    </RowMenu>
   );
 }
