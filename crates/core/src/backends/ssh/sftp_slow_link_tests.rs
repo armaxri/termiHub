@@ -129,3 +129,121 @@ async fn a_request_outside_a_stream_still_gives_up_on_a_silent_server() {
         started.elapsed()
     );
 }
+
+// The browsing session streams files too (#8002): the editor's open and save
+// and the copy within one session. Their streams run on a channel of their
+// own, so the browsing session keeps its short timeout for listings.
+
+#[tokio::test(start_paused = true)]
+async fn the_editor_opens_a_file_over_a_slow_link() {
+    // More reads than a 10 s timeout lets queue behind each other.
+    let data = content(24 * 256 * 1024);
+    let disk = disk(LAG, Duration::ZERO);
+    disk.lock()
+        .expect("disk")
+        .files
+        .insert(REMOTE.to_string(), data.clone());
+    let browser = browser(&disk).await;
+
+    let read = browser
+        .read_file(REMOTE)
+        .await
+        .expect("the editor keeps reading while data arrives");
+    assert!(read == data, "read {} of {} bytes", read.len(), data.len());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_editor_saves_a_file_over_a_slow_link() {
+    let data = content(40 * 32 * 1024);
+    let disk = disk(Duration::ZERO, LAG);
+    let browser = browser(&disk).await;
+
+    browser
+        .write_file(REMOTE, &data)
+        .await
+        .expect("the save keeps going while writes are acknowledged");
+    let landed = disk.lock().expect("disk").files.get(REMOTE).cloned();
+    assert!(landed.as_deref() == Some(&data[..]), "the save landed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_copy_in_the_session_over_a_slow_link_copies_the_whole_file() {
+    let data = content(12 * 256 * 1024);
+    let disk = disk(LAG, LAG);
+    disk.lock()
+        .expect("disk")
+        .files
+        .insert(REMOTE.to_string(), data.clone());
+    let browser = browser(&disk).await;
+
+    browser
+        .copy(REMOTE, "/srv/copy.bin")
+        .await
+        .expect("the copy keeps going while data moves");
+    let landed = disk
+        .lock()
+        .expect("disk")
+        .files
+        .get("/srv/copy.bin")
+        .cloned();
+    assert!(landed.as_deref() == Some(&data[..]), "the copy landed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_editor_gives_up_on_a_read_that_never_answers() {
+    // The stream's requests may wait long, so its own guard ends a stream
+    // that stops moving.
+    let disk = disk(Duration::from_secs(24 * 3600), Duration::ZERO);
+    disk.lock()
+        .expect("disk")
+        .files
+        .insert(REMOTE.to_string(), content(1024));
+    let browser = browser(&disk).await;
+
+    let started = tokio::time::Instant::now();
+    let read = browser.read_file(REMOTE).await;
+    assert!(read.is_err(), "the stalled read fails");
+    assert!(
+        started.elapsed() <= sftp::STREAM_STALL_BOUND * 2,
+        "gave up after {:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_editor_gives_up_on_a_save_that_is_never_acknowledged() {
+    let disk = disk(Duration::ZERO, Duration::from_secs(24 * 3600));
+    let browser = browser(&disk).await;
+
+    let started = tokio::time::Instant::now();
+    let saved = browser.write_file(REMOTE, &content(1024)).await;
+    assert!(saved.is_err(), "the stalled save fails");
+    assert!(
+        started.elapsed() <= sftp::STREAM_STALL_BOUND * 2,
+        "gave up after {:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_listing_on_a_silent_server_still_gives_up_fast() {
+    let disk = disk(Duration::ZERO, Duration::ZERO);
+    disk.lock()
+        .expect("disk")
+        .files
+        .insert(REMOTE.to_string(), content(16));
+    let browser = browser(&disk).await;
+    // Stream a file first: the browsing session must not have taken on the
+    // stream's long timeout.
+    browser.read_file(REMOTE).await.expect("read");
+    disk.lock().expect("disk").listing_lag = Duration::from_secs(3600);
+
+    let started = tokio::time::Instant::now();
+    assert!(browser.list_dir("/srv").await.is_err(), "the listing fails");
+    assert!(browser.stat(REMOTE).await.is_err(), "the stat fails");
+    assert!(
+        started.elapsed() < Duration::from_secs(60),
+        "gave up after {:?}",
+        started.elapsed()
+    );
+}

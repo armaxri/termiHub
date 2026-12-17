@@ -47,6 +47,8 @@ pub struct Disk {
     pub read_lag: Duration,
     /// How long each write takes to acknowledge, queued like [`Self::read_lag`].
     pub write_lag: Duration,
+    /// How long a `stat` or `readdir` takes to answer.
+    pub listing_lag: Duration,
     /// How many closes of a written file fail (the handle is closed then, as
     /// POSIX `close` does, but the data may not have landed).
     pub failing_closes: usize,
@@ -229,6 +231,8 @@ impl russh_sftp::server::Handler for Subsystem {
         id: u32,
         handle: russh_sftp::protocol::SftpHandle,
     ) -> Result<Name, Self::Error> {
+        let lag = self.disk.lock().expect("disk").listing_lag;
+        tokio::time::sleep(lag).await;
         let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         let dir = self
             .dirs
@@ -381,6 +385,8 @@ impl russh_sftp::server::Handler for Subsystem {
         id: u32,
         path: russh_sftp::protocol::SftpString,
     ) -> Result<Attrs, Self::Error> {
+        let lag = self.disk.lock().expect("disk").listing_lag;
+        tokio::time::sleep(lag).await;
         let path = key(&path);
         let disk = self.disk.lock().expect("disk");
         let path = disk.link_targets.get(&path).cloned().unwrap_or(path);
