@@ -47,7 +47,6 @@ export function ConnectionsNewMenu({
             size="sm"
             icon={<Plus size={ICON_SIZE.sm} />}
             aria-label="New"
-            className="connection-list__new-menu"
             data-testid="connection-list-new-menu"
           >
             New
