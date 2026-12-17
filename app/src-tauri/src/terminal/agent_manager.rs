@@ -1975,6 +1975,14 @@ impl<R: Runtime> AgentConnectionManager<R> {
         // off the connect path, never delays or fails this connect.
         crate::utils::agent_crash_notice::spawn_check(&self.app_handle, agent_id);
 
+        // An agent now running the verified update it staged (a deferred push or
+        // its own self-update) clears the unverified-agent mark (#7810).
+        crate::terminal::agent_update_trust::on_agent_connected(
+            &self.app_handle,
+            agent_id,
+            &result.agent_version,
+        );
+
         Ok(result)
     }
 
