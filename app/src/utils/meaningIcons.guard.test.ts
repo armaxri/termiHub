@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * One glyph, one meaning (#8078). A connection type's glyph is how a user
+ * One glyph, one meaning (#8078, #8089). A connection type's glyph is how a user
  * tells an SSH row from a local one at a glance, so it must not also mean
  * "terminal", "command" or "checking" elsewhere. This guard scans the app's
  * production sources for lucide imports that resolve to a guarded
@@ -36,6 +36,26 @@ const ALLOWED: Record<string, string[]> = {
   docker: [path.join("components", "Spawn", "SpawnPicker.tsx")],
   vnc: [],
   rdp: [],
+  // The shell `>_` is the local-shell type and also an agent shell session
+  // (`remote-session` shares it in the type-icon map), so it marks shells only:
+  // the spawn picker's local shells, the open-connections local and agent
+  // shell sessions, and an agent's "Running sessions…" / "New shell session".
+  local: [
+    path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
+    path.join("components", "Sidebar", "AgentMoreMenu.tsx"),
+    path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenu.tsx"),
+    path.join("components", "Spawn", "SpawnPicker.tsx"),
+  ],
+  // The server glyph is a remote agent: its sidebar row, empty section and drag
+  // preview, its open-connections rows, and a tunnel hosted on an agent.
+  // Services and SSH hosts take MEANING_ICONS.service / .host (#8089).
+  remote: [
+    path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
+    path.join("components", "Sidebar", "AgentNode", "AgentHeader.tsx"),
+    path.join("components", "Sidebar", "ConnectionList.tsx"),
+    path.join("components", "TunnelEditor", "TunnelChainPreviewDialog.tsx"),
+    path.join("components", "TunnelEditor", "TunnelEditor.tsx"),
+  ],
 };
 
 /** Production `.ts`/`.tsx` files under app/src, relative to it. */
