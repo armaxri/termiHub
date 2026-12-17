@@ -1,10 +1,20 @@
 /* Settings → Import & Migration (#4850). */
 
+/* A row's hint (#8064) holds several lines: what was found on this computer
+   leads, then the explanation. Each is its own block. */
+.import-migration__line,
 .import-migration__hint {
-  margin: 0 0 var(--spacing-sm);
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  overflow-wrap: break-word;
+  display: block;
+}
+
+.import-migration__line + .import-migration__line,
+.import-migration__hint + .import-migration__line {
+  margin-top: var(--spacing-xs);
+}
+
+/* What was found, or why a source is unavailable, reads first. */
+.import-migration__hint {
+  color: var(--text-primary);
 }
 
 .import-migration__path {
@@ -25,13 +35,6 @@
    from there; the group is not a control, so it draws no focus ring. */
 .import-migration__category:focus {
   outline: none;
-}
-
-/* A section inside a group keeps the shared heading size (#5634, #6702): the
-   group reads above it from its hint and the wider gap between groups, not
-   from a smaller font. */
-.import-migration__group > h4.settings-section__heading {
-  margin-bottom: var(--spacing-sm);
 }
 
 .import-migration__category > .settings-panel__description + .import-migration__group {

@@ -501,7 +501,17 @@ const running = {
     automation({
       id: "program",
       name: "Announce a release",
-      steps: [{ kind: "run-local-process", program: "notify-send", args: ["released"] }],
+      // A long command line: the failure toast names the program only (#8082).
+      steps: [
+        {
+          kind: "run-local-process",
+          program: "/usr/bin/notify-send",
+          args: [
+            "/var/folders/b0/5k7z8ghx265gvbt_xph1trvh0000gn/T/termihub-app-config/released",
+            "one",
+          ],
+        },
+      ],
     }),
     automation({
       id: "missing",
@@ -1367,7 +1377,10 @@ for (const viewport of WINDOWS) {
         await page.locator("[role=dialog]").waitFor();
         await shot(page, "run--program", "[role=dialog]");
         await page.locator(id("local-process-auth-cancel")).click();
-        await expect(page.locator(id("toast-region"))).toContainText("failed at step 1");
+        const region = page.locator(id("toast-region"));
+        await expect(region).toContainText("failed at step 1 (Run local process: notify-send)");
+        // The arguments are behind Details, not in the title (#8082).
+        await expect(region.locator(".th-toast__details")).toContainText("termihub-app-config");
         await shot(page, "run--program-refused", SIDEBAR);
       });
 
