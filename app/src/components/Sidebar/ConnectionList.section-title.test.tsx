@@ -84,7 +84,9 @@ describe("Connections sidebar — no duplicate heading (#5559)", () => {
       const panelTitle = container.querySelector(".sidebar__title")?.textContent;
       expect(panelTitle).toBe("Connections");
       const sections = Array.from(
-        container.querySelectorAll(".connection-list__group-title"),
+        container.querySelectorAll(
+          '[data-testid^="sidebar-group-header-"] .sidebar-section-header__text'
+        ),
         (el) => el.textContent
       );
       expect(sections[0]).toBe("Saved");
@@ -92,16 +94,16 @@ describe("Connections sidebar — no duplicate heading (#5559)", () => {
     });
   }
 
-  it("keeps the section's actions in one New menu on the renamed header row", async () => {
+  it("keeps the view's actions in one New menu, first in the toolbar (#7904)", async () => {
     seedSettings({ ...baseSettings });
     await render();
-    const header = container.querySelector("[data-testid='sidebar-group-header-connections']")!;
-    // One "New ▾" trigger, no bare icons (#5848); the one other button
+    const header = container.querySelector("[data-testid='connections-toolbar']")!;
+    // One "New ▾" trigger first, no bare icons (#5848); the one other button
     // is the "⋯" overflow of tree actions (#6842), named for screen readers.
-    const buttons = header.querySelectorAll("button:not(.connection-list__group-toggle)");
+    const buttons = header.querySelectorAll("button");
     expect([...buttons].map((b) => b.getAttribute("aria-label"))).toEqual([
-      "More tree actions",
       "New",
+      "More tree actions",
     ]);
     expect(header.querySelector("[data-testid='connection-list-new-menu']")).not.toBeNull();
     await openConnectionsNewMenu();

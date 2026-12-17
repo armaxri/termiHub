@@ -215,9 +215,14 @@ describe("ConnectionList — Remote Agents search by agent name (#2485)", () => 
     expect(container.querySelector('[data-testid="agent-node-agent-dev0"]')).toBeNull();
     expect(container.querySelector('[data-testid="agent-node-agent-prod"]')).toBeNull();
     // Said once, for the whole view.
-    expect(container.querySelector('[data-testid="connections-filter-empty"]')?.textContent).toBe(
+    // The one no-results state (#7904): the line, then Clear search.
+    const empty = container.querySelector('[data-testid="connections-filter-empty"]');
+    expect(empty?.querySelector(".ui-empty__title")?.textContent).toBe(
       "No connections match “zzz-nothing”."
     );
+    expect(
+      empty?.querySelector('[data-testid="connections-filter-empty-clear"]')?.textContent
+    ).toBe("Clear search");
   });
 
   it("does not say nothing matches while an agent's connection matches", async () => {

@@ -144,7 +144,9 @@ describe("PluginManagerView (#1997)", () => {
     );
     expect(container.querySelector('[data-testid="plugin-marker-aws"]')?.textContent).toBe("Error");
     // Installed count header reflects total.
-    expect(container.querySelector(".plugin-manager__sep")?.textContent).toBe("Installed (3)");
+    expect(container.querySelector('[data-testid="plugin-installed-header"] h3')?.textContent).toBe(
+      "Installed (3)"
+    );
   });
 
   describe("nothing installed (#6476)", () => {
@@ -161,10 +163,10 @@ describe("PluginManagerView (#1997)", () => {
       );
     });
 
-    it("shows no search box and no footer over the empty list", () => {
+    it("shows no search box and no toolbar over the empty list", () => {
       render();
       expect(container.querySelector('[data-testid="plugin-search"]')).toBeNull();
-      expect(container.querySelector(".plugin-manager__footer")).toBeNull();
+      expect(container.querySelector(".sidebar-toolbar")).toBeNull();
       // Each action exists once.
       expect(container.querySelectorAll('[data-testid="plugin-browse"]')).toHaveLength(1);
       expect(container.querySelectorAll('[data-testid="plugin-install-from-file"]')).toHaveLength(
@@ -188,13 +190,39 @@ describe("PluginManagerView (#1997)", () => {
     });
   });
 
-  it("keeps both install routes in the footer once plugins are installed (#6476)", () => {
+  it("keeps both install routes in the toolbar above the search once plugins are installed (#6476, #7904)", () => {
     useAppStore.setState({ plugins: [plugin("k8s", "Kubernetes Exec", "1.2.0", "active")] });
     render();
-    const footer = container.querySelector(".plugin-manager__footer")!;
-    expect(footer.querySelector('[data-testid="plugin-browse"]')).not.toBeNull();
-    expect(footer.querySelector('[data-testid="plugin-install-from-file"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="plugin-search"]')).not.toBeNull();
+    const toolbar = container.querySelector(".sidebar-toolbar")!;
+    expect(toolbar.querySelector('[data-testid="plugin-browse"]')).not.toBeNull();
+    expect(toolbar.querySelector('[data-testid="plugin-install-from-file"]')).not.toBeNull();
+    expect(toolbar.querySelector('[data-testid="plugin-check-updates"]')).not.toBeNull();
+    const search = container.querySelector('[data-testid="plugin-search"]')!;
+    expect(toolbar.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.getAttribute("placeholder")).toBe("Search plugins");
+  });
+
+  it("says no plugin matches, with its own test id and Clear search (#7904)", () => {
+    useAppStore.setState({ plugins: [plugin("k8s", "Kubernetes Exec", "1.2.0", "active")] });
+    render();
+    const search = container.querySelector<HTMLInputElement>('[data-testid="plugin-search"]')!;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    )!.set!;
+    act(() => {
+      setter.call(search, "zzz");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="plugin-list-empty"]')).toBeNull();
+    const none = container.querySelector('[data-testid="plugin-list-no-results"]')!;
+    expect(none.querySelector(".ui-empty__title")?.textContent).toBe("No plugins match “zzz”.");
+    act(() => {
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="plugin-clear-search"]')!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.querySelector('[data-testid="plugin-row-k8s"]')).not.toBeNull();
   });
 
   it("filters the list by the search query", async () => {
@@ -219,7 +247,9 @@ describe("PluginManagerView (#1997)", () => {
     expect(container.querySelector('[data-testid="plugin-row-logcol"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="plugin-row-k8s"]')).toBeNull();
     // Header still shows the full installed count, not the filtered count.
-    expect(container.querySelector(".plugin-manager__sep")?.textContent).toBe("Installed (2)");
+    expect(container.querySelector('[data-testid="plugin-installed-header"] h3')?.textContent).toBe(
+      "Installed (2)"
+    );
   });
 
   it("finds a plugin by its description (#5789)", () => {

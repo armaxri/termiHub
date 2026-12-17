@@ -3,6 +3,7 @@ import "./bufferPool";
 import { afterEach, expect, vi } from "vitest";
 import { cancelDebouncedWrites } from "@/utils/debouncedWrites";
 import { resetHiddenSets } from "@/utils/hiddenItems";
+import { useSidebarSections } from "@/components/Sidebar/sidebarSections";
 import { toHaveNoViolations } from "jest-axe";
 import { installConsoleGuard } from "./consoleGuard";
 import { installLazyImportGuard } from "./lazyImportGuard";
@@ -47,6 +48,8 @@ installLazyImportGuard();
 afterEach(() => cancelDebouncedWrites());
 // A delete a test left inside its Undo window must not hide items in the next.
 afterEach(() => resetHiddenSets());
+// A section a test opened or closed must not stay so in the next (#7904).
+afterEach(() => useSidebarSections.setState({ choices: {} }));
 
 declare module "vitest" {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- must mirror Vitest's own `Assertion<T = any>` signature for declaration merging.

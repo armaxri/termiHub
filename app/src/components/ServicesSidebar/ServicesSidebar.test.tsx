@@ -288,8 +288,12 @@ describe("both kinds in one list", () => {
     await search("5432");
     expect(shown()).toEqual(["service-group-tunnels", "tunnel-item-a"]);
     await search("zzz");
+    // The one no-results state (#7904), with what the search looks at.
+    expect(q("services-none")?.querySelector(".ui-empty__title")?.textContent).toBe(
+      "No services match “zzz”."
+    );
     expect(q("services-none")?.textContent).toContain(
-      'No service matches "zzz". Search finds names, types, machines, folders and ports.'
+      "Search finds names, types, machines, folders and ports."
     );
     await click("services-search-clear");
     expect(items()).toHaveLength(4);
