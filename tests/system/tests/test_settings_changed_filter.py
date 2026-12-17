@@ -12,7 +12,9 @@ The harness seeds two settings away from their default in every profile
 (``profile_defaults.hermetic_defaults``: no automatic update check, never
 restore the last session). The test resets them from the "changed" list first,
 which is the reset path under test as well, so the list it grades holds only
-what the test changed.
+what the test changed. Resetting the update check turns it back on, so the
+suite points the update client at a loopback feed: the frontend's startup
+check, a few seconds after launch, must not reach GitHub.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from __future__ import annotations
 import pytest
 
 from termihub_harness import SettingsUi, SystemTest
+from termihub_harness.release_feed import HTTP_BASE_ENV, ReleaseFeed
 from termihub_harness.ui.settings import SETTINGS_REGION
 
 pytestmark = pytest.mark.integration
@@ -54,6 +57,12 @@ EVERY_DEFAULT = "Every setting is at its default."
 
 
 class TestSettingsChangedFilter(SettingsUi, SystemTest):
+    @classmethod
+    def extra_app_env(cls, request: pytest.FixtureRequest) -> dict[str, str]:
+        feed = ReleaseFeed()
+        request.addfinalizer(feed.close)
+        return {**super().extra_app_env(request), HTTP_BASE_ENV: feed.base}
+
     def reset_before_rerun(self) -> None:
         self.dismiss_modals()
         if self.driver.exists(SEARCH):
