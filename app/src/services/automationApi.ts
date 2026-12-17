@@ -7,6 +7,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { Automation } from "@/types/generated/Automation";
+import type { AutomationFolder } from "@/types/generated/AutomationFolder";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 
 /** List all stored automations. */
@@ -44,6 +45,33 @@ export async function importAutomation(
 /** Store the automations in this id order, the user's order (#7906). */
 export async function reorderAutomations(automationIds: string[]): Promise<void> {
   await invoke("reorder_automations", { automationIds });
+}
+
+/** The Automations list's folders, in sibling order (#7907). */
+export async function listAutomationFolders(): Promise<AutomationFolder[]> {
+  return await invoke<AutomationFolder[]>("list_automation_folders");
+}
+
+/**
+ * Store the whole folder list (#7907): a created, renamed, moved or sorted
+ * folder, and every folder's collapse state. Rejects a list that does not hold
+ * together (a cycle, a missing parent, two siblings of one name).
+ */
+export async function saveAutomationFolders(folders: AutomationFolder[]): Promise<void> {
+  await invoke("save_automation_folders", { folders });
+}
+
+/** Delete a folder; its automations and subfolders move to its parent (#7907). */
+export async function deleteAutomationFolder(folderId: string): Promise<void> {
+  await invoke("delete_automation_folder", { folderId });
+}
+
+/** Put automations into a folder; `null` is the top level (#7907). */
+export async function moveAutomationsToFolder(
+  automationIds: string[],
+  folderId: string | null
+): Promise<void> {
+  await invoke("move_automations_to_folder", { automationIds, folderId });
 }
 
 /** Delete an automation by id. */

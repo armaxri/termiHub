@@ -58,4 +58,9 @@ legacy?: AutomationLegacy,
  * What an import left out, in words, until the user has saved the
  * automation once (#6045). Empty for every other automation.
  */
-importedInPart?: Array<string>, };
+importedInPart?: Array<string>, 
+/**
+ * The folder the automation is in (#7907); absent at the top level. Only
+ * the folder commands change it: a save keeps the stored one.
+ */
+folderId?: string, };

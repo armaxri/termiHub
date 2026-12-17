@@ -12,3 +12,4 @@ export const hiddenWorkspaces = createHiddenSet();
 export const hiddenAgentConnections = createHiddenSet();
 export const hiddenAgentFolders = createHiddenSet();
 export const hiddenHistoryEntries = createHiddenSet();
+export const hiddenAutomationFolders = createHiddenSet();

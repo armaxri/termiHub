@@ -114,9 +114,7 @@ describe("every sidebar view has the one header layout (#7904)", () => {
       source.indexOf("</SidebarToolbar>")
     );
     expect(toolbar.indexOf("<ConnectionsNewMenu")).toBeGreaterThan(-1);
-    expect(toolbar.indexOf("<ConnectionsNewMenu")).toBeLessThan(
-      toolbar.indexOf("<ConnectionsTreeMenu")
-    );
+    expect(toolbar.indexOf("<ConnectionsNewMenu")).toBeLessThan(toolbar.indexOf("<FolderTreeMenu"));
   });
 
   it("there is one section header: the old group header is gone", () => {

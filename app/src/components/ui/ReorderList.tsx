@@ -37,6 +37,14 @@ export interface ReorderListProps {
   nameOf: (id: string) => string;
   /** The item's icon in the drag preview, as the row shows it. */
   iconOf?: (id: string) => React.ReactNode;
+  /**
+   * The other drags of a foldered list (#7907): folder rows are dragged too,
+   * and a row dropped on a folder goes into it. Called first with every drop;
+   * `true` means it was handled and is no reorder.
+   */
+  onDrop?: (event: DragEndEvent) => boolean;
+  /** More drag types the preview shows (a folder row's), named by `nameOf` with the drag id. */
+  previewTypes?: readonly string[];
   children: React.ReactNode;
 }
 
@@ -50,6 +58,8 @@ export function ReorderList({
   onReorder,
   nameOf,
   iconOf,
+  onDrop,
+  previewTypes,
   children,
 }: ReorderListProps) {
   const sensors = useReorderSensors();
@@ -57,22 +67,26 @@ export function ReorderList({
   // `.ui-drag-preview`, as the connection tree shows it).
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const handleDragStart = useCallback(
-    (event: DragStartEvent) =>
-      setDraggingId(event.active.data.current?.type === type ? String(event.active.id) : null),
-    [type]
+    (event: DragStartEvent) => {
+      const dragType = event.active.data.current?.type as string | undefined;
+      const shown = dragType === type || (!!dragType && !!previewTypes?.includes(dragType));
+      setDraggingId(shown ? String(event.active.id) : null);
+    },
+    [type, previewTypes]
   );
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       setDraggingId(null);
       const { active, over } = event;
       if (!over) return;
+      if (onDrop?.(event)) return;
       if (active.data.current?.type !== type || over.data.current?.type !== type) return;
       const move = dropReorderMove(items, String(active.id), String(over.id));
       if (!move) return;
       onReorder(move);
       announceReorder(nameOf(String(active.id)), move.newIndex + 1, items.length);
     },
-    [type, items, onReorder, nameOf]
+    [type, items, onReorder, nameOf, onDrop]
   );
   return (
     <DndContext

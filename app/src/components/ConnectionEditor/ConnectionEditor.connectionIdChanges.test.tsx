@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { fakeBackend, type FakeBackend } from "@/test/fakeBackend";
+import { AUTOMATIONS_LOAD } from "@/test/automationsBackend";
 import { CONNECTION_EDITOR_MOUNT } from "@/test/connectionEditorBackend";
 import { useAppStore } from "@/store/appStore";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
@@ -230,8 +231,9 @@ describe("ConnectionEditor — follows its own connection's id change (#3622)", 
     resetRuntimeCache();
     backend = fakeBackend({
       ...CONNECTION_EDITOR_MOUNT,
+      // A rename re-points automations, which reloads them and their folders.
+      ...AUTOMATIONS_LOAD,
       save_connection: ({ connection }) => connection.id,
-      list_automations: () => [],
     });
     useAppStore.setState({
       ...useAppStore.getInitialState(),

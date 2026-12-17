@@ -14,7 +14,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::config::{Automation, LegacySource};
+use super::config::{Automation, AutomationFolder, LegacySource};
 
 /// Fingerprint of one legacy entry as it was when the migration last synced.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -119,6 +119,10 @@ pub struct AutomationStore {
     pub automations: Vec<Automation>,
     /// The ones it cannot read, kept for the next write.
     pub unreadable: Vec<UnreadableAutomation>,
+    /// The Automations list's folders (#7907), in sibling order. A store
+    /// written before folders existed has none: every automation is then at
+    /// the top level.
+    pub folders: Vec<AutomationFolder>,
     /// What the boot migration last synced from the legacy files. Absent on a
     /// store that was never migrated or that was restored from a backup.
     pub migrated_from: Option<LegacyProvenance>,
@@ -141,6 +145,9 @@ struct StoreDocument {
     version: String,
     /// All stored automations.
     automations: Vec<Value>,
+    /// The list's folders (#7907); omitted while there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    folders: Vec<AutomationFolder>,
     /// What the boot migration last synced from the legacy files. Absent on a
     /// store that was never migrated or that was restored from a backup.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -209,6 +216,7 @@ impl TryFrom<StoreDocument> for AutomationStore {
             version: doc.version,
             automations,
             unreadable,
+            folders: doc.folders,
             migrated_from: doc.migrated_from,
             id_remaps: doc.id_remaps,
             legacy_frozen_at: doc.legacy_frozen_at,
@@ -232,6 +240,7 @@ impl From<AutomationStore> for StoreDocument {
         Self {
             version: store.version,
             automations,
+            folders: store.folders,
             migrated_from: store.migrated_from,
             id_remaps: store.id_remaps,
             legacy_frozen_at: store.legacy_frozen_at,
@@ -253,6 +262,7 @@ impl Default for AutomationStore {
             version: Self::CURRENT_VERSION.to_string(),
             automations: Vec::new(),
             unreadable: Vec::new(),
+            folders: Vec::new(),
             migrated_from: None,
             id_remaps: Vec::new(),
             legacy_frozen_at: None,
