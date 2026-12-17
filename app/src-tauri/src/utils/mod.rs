@@ -55,6 +55,8 @@ pub mod program_path;
 /// Self-relaunch that keeps the instance's environment and identity (#5647).
 pub mod relaunch;
 pub mod remote_exec;
+/// The one reorder of every user-ordered list (#7906).
+pub mod reorder;
 pub mod shell_detect;
 /// Single-instance enforcement (per user) for installed release builds.
 /// Prevents two copies clobbering shared config/session

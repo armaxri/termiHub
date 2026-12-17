@@ -62,6 +62,16 @@ pub fn import_automation(
     manager.save_from(automation, origin)
 }
 
+/// Put the automations in the given id order, the user's order in the
+/// sidebar (#7906). New automations are added at the end.
+#[tauri::command]
+pub fn reorder_automations(
+    automation_ids: Vec<String>,
+    manager: State<'_, AutomationManager>,
+) -> Result<(), TerminalError> {
+    manager.reorder(&automation_ids)
+}
+
 /// Delete an automation by id.
 #[tauri::command]
 pub fn delete_automation(

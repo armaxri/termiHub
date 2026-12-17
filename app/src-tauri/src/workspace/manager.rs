@@ -15,6 +15,7 @@ use super::storage::WorkspaceStorage;
 use crate::connection::id_changes::ConnectionIdRemap;
 use crate::connection::recovery::RecoveryWarning;
 use crate::utils::errors::TerminalError;
+use crate::utils::reorder::reorder_by_ids;
 
 /// Central workspace manager: CRUD for workspace definitions.
 pub struct WorkspaceManager {
@@ -219,6 +220,24 @@ impl WorkspaceManager {
             .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
         *store = next;
         Ok(true)
+    }
+
+    /// Put the workspaces in the order of `ids`, the order the user gave them
+    /// in the sidebar (#7906), and persist it; see [`reorder_by_ids`].
+    pub fn reorder_workspaces(&self, ids: &[String]) -> Result<(), TerminalError> {
+        let mut store = self
+            .store
+            .lock()
+            .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
+        let mut next = store.clone();
+        if !reorder_by_ids(&mut next.workspaces, ids, |ws| ws.id.as_str()) {
+            return Ok(());
+        }
+        self.storage
+            .save(&next)
+            .map_err(|e| TerminalError::WorkspaceError(e.to_string()))?;
+        *store = next;
+        Ok(())
     }
 
     /// Delete a workspace by ID.
@@ -686,6 +705,33 @@ mod tests {
             key: key.to_string(),
             value: value.to_string(),
         }
+    }
+
+    #[test]
+    fn reorder_persists_the_users_order() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+        for (id, name) in [("w1", "One"), ("w2", "Two"), ("w3", "Three")] {
+            mgr.save_workspace(sample_definition(id, name)).unwrap();
+        }
+        mgr.reorder_workspaces(&["w3".to_string(), "w1".to_string(), "w2".to_string()])
+            .unwrap();
+        mgr.save_workspace(sample_definition("w4", "Four")).unwrap();
+
+        let ids: Vec<String> = mgr
+            .get_workspaces()
+            .unwrap()
+            .into_iter()
+            .map(|w| w.id)
+            .collect();
+        assert_eq!(ids, ["w3", "w1", "w2", "w4"]);
+        // Stored on disk in that order, so it survives a restart.
+        let stored = WorkspaceStorage::new_test(dir.path())
+            .load_with_recovery()
+            .unwrap()
+            .data;
+        let stored: Vec<&str> = stored.workspaces.iter().map(|w| w.id.as_str()).collect();
+        assert_eq!(stored, ["w3", "w1", "w2", "w4"]);
     }
 
     #[test]
