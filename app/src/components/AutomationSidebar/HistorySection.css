@@ -70,6 +70,8 @@
 
 /* A row is one disclosure button: the name, and under it outcome, time, place. */
 .automation-history__row {
+  /* Holds the row menu's "…" overlay (#7967). */
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--spacing-xs-sm);
@@ -89,17 +91,33 @@
 
 /* Hover and focus: the shared row states (ui/row.css, #7905). */
 
-/* The row menu's "…" (#7967): shown while the row is hovered or has focus, or
-   while its menu is open, like every sidebar row's. */
+/* The row menu's "…" (#7967): revealed while the row is hovered or has focus,
+   or while its menu is open, like every sidebar row's. It overlays the row's
+   end, painted with the row's surface, so it takes no room at rest; while it
+   shows, the row's text gives way to it, so it never lies over a word. */
 .automation-history__more {
+  position: absolute;
+  top: 50%;
+  right: var(--spacing-xs);
+  transform: translateY(-50%);
   display: inline-flex;
-  flex-shrink: 0;
+  background: var(--sidebar-bg);
   opacity: 0;
+  pointer-events: none;
+}
+
+.automation-history__row:hover > .automation-history__more {
+  background: linear-gradient(var(--bg-hover), var(--bg-hover)), var(--sidebar-bg);
 }
 
 .automation-history__row:is(:hover, :focus-within) > .automation-history__more,
 .automation-history__more:has([data-state="open"]) {
   opacity: 1;
+  pointer-events: auto;
+}
+
+.automation-history__row:is(:hover, :focus-within) > .automation-history__main {
+  padding-right: var(--control-height-sm);
 }
 
 .automation-history__chevron {

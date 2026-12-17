@@ -420,8 +420,9 @@ test("the plugin list cuts a long plugin name in its middle", async ({ page }) =
     },
   });
   await showSidebar(page, "plugins");
-  await page.locator(".plugin-row__name").first().waitFor();
-  await check(page, "plugins", ".plugin-row__name", "[data-testid=sidebar]");
+  // A plugin row is a SidebarListItem (#7967).
+  await page.locator(".plugin-row .sidebar-list-item__name").first().waitFor();
+  await check(page, "plugins", ".plugin-row .sidebar-list-item__name", "[data-testid=sidebar]");
 });
 
 test("transfer pane rows keep the end of a long file name", async ({ page }) => {
