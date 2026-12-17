@@ -177,6 +177,9 @@ pub(super) fn dispatch_agent_notification<R: Runtime>(
         return;
     }
     if method == termihub_core::protocol::methods::AGENT_UPDATE_AVAILABLE {
+        // A staged self-update was verified by the agent: the unverified-agent
+        // mark clears once the agent runs it (#7810).
+        crate::terminal::agent_update_trust::note_update_available(agent_id, params);
         emit_agent_update_available(app_handle, agent_id, params);
     }
     if method == termihub_core::protocol::methods::AGENT_UPDATE_PENDING {

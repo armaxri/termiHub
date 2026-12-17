@@ -935,6 +935,8 @@ fn record_setup_install_path<R: Runtime>(
 /// Mark the agent row as running an unverified agent, or clear the mark,
 /// after a setup installed bytes of `trust` (#7776).
 fn record_install_trust<R: Runtime>(app_handle: &AppHandle<R>, agent_id: &str, trust: BinaryTrust) {
+    // The setup replaced the agent; a staged update no longer applies (#7810).
+    crate::terminal::agent_update_trust::after_install(agent_id);
     crate::commands::connection::record_agent_install_trust(
         app_handle,
         agent_id,

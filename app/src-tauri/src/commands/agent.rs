@@ -1101,7 +1101,7 @@ async fn run_immediate_update(
     let complete_token = token.clone();
     let record_app = app_handle.clone();
     let record_id = agent_id.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
         let result = crate::terminal::agent_deploy::update_agent(
             &agent_id,
             &config,
@@ -1117,12 +1117,18 @@ async fn run_immediate_update(
     })
     .await
     .unwrap_or_else(|e| Err(blocking_join_error(e)))?;
+    let result = outcome.result;
     // A Windows install lands outside the POSIX default the next connect would
     // run, so store where it went before reporting the result (#5522).
     if let Some(path) = result.launchable_install_path() {
         crate::commands::connection::record_installed_agent_path(&record_app, &record_id, path);
     }
-    clear_unverified_after_update(&record_app, &record_id, &result);
+    crate::terminal::agent_update_trust::after_desktop_update(
+        &record_app,
+        &record_id,
+        &result,
+        outcome.signature_verified,
+    );
     Ok(result)
 }
 
@@ -1204,6 +1210,7 @@ async fn run_coordinated_update(
     let version = env!("CARGO_PKG_VERSION").to_string();
     let expected_sha256 = staged.expected_sha256;
     let signature = staged.signature;
+    let signature_verified = staged.signature_verified;
     let rpc_result = tauri::async_runtime::spawn_blocking(move || {
         let params = serde_json::to_value(coordinated_push_params(
             binary_path,
@@ -1250,35 +1257,17 @@ async fn run_coordinated_update(
             }
         }
     };
+    // A verified push clears the unverified-agent mark now, or once the agent
+    // runs it when it deferred the update (#7776, #7810).
     if let Ok(result) = &result {
-        clear_unverified_after_update(&app_handle, &agent_id, result);
+        crate::terminal::agent_update_trust::after_desktop_update(
+            &app_handle,
+            &agent_id,
+            result,
+            signature_verified,
+        );
     }
     result
-}
-
-/// Whether a desktop update installed a new agent binary: a deploy whose
-/// binary runs, or a coordinated push the agent applied.
-fn update_replaced_agent(result: &AgentDeployResult) -> bool {
-    matches!(
-        result,
-        AgentDeployResult::Deployed { success: true, .. }
-            | AgentDeployResult::Coordinated { applied: true, .. }
-    )
-}
-
-/// Clear the "unverified agent" mark (#7776) once a desktop update replaced
-/// the agent. Only in a release build: its update path refuses any binary a
-/// release key did not sign, so the new agent is verified. A dev build may
-/// push an unsigned dev agent, so its mark stays until a verified setup.
-fn clear_unverified_after_update<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    agent_id: &str,
-    result: &AgentDeployResult,
-) {
-    let policy = crate::terminal::agent_binary::deploy_signature_policy(env!("CARGO_PKG_VERSION"));
-    if update_replaced_agent(result) && !policy.allows_unsigned() {
-        crate::commands::connection::record_agent_install_trust(app, agent_id, false);
-    }
 }
 
 /// The `agent.request_update` params of a coordinated desktop push (#1616).
@@ -1393,32 +1382,6 @@ mod tests {
         assert_eq!(disconnect_reason(None), AgentEndReason::User);
         assert_eq!(disconnect_reason(Some(true)), AgentEndReason::User);
         assert_eq!(disconnect_reason(Some(false)), AgentEndReason::Suspend);
-    }
-
-    // ── unverified agent mark after an update (#7776) ─────────────────────
-
-    #[test]
-    fn only_an_update_that_installed_a_running_agent_replaces_it() {
-        let deployed = |success| AgentDeployResult::Deployed {
-            success,
-            installed_version: None,
-            installed_path: None,
-            legacy_service_command: None,
-        };
-        let coordinated = |applied| AgentDeployResult::Coordinated {
-            applied,
-            active_sessions: 0,
-            notified_clients: 0,
-            all_acked: true,
-            remaining_clients: Vec::new(),
-        };
-        assert!(update_replaced_agent(&deployed(true)));
-        assert!(update_replaced_agent(&coordinated(true)));
-        assert!(!update_replaced_agent(&deployed(false)));
-        assert!(!update_replaced_agent(&coordinated(false)));
-        assert!(!update_replaced_agent(
-            &AgentDeployResult::OtherHostsConnected { hosts: Vec::new() }
-        ));
     }
 
     // ── cancel a waiting update (#7126) ─────────────────────────────────
