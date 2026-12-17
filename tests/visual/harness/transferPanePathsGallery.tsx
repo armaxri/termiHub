@@ -143,8 +143,8 @@ function Pane({ cell }: { cell: PaneCell }) {
           side={cell.side}
           title={cell.side === "local" ? "Local" : "web-01"}
           listing={listing(cell.path)}
-          selected={new Set(cell.selected)}
-          onSelectedChange={noop}
+          initialSelected={cell.selected}
+          onSelectionChange={noop}
           onCopy={noop}
           canCopy
           bookmarkScope={null}

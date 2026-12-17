@@ -4,6 +4,7 @@ import { useInlineRename, type InlineRename } from "@/hooks/useInlineRename";
 import { useRovingListNav } from "@/hooks/useRovingListNav";
 import { useTreeSelection, type TreeSelectionResult } from "@/hooks/useTreeSelection";
 import type { FileEntry } from "@/types/connection";
+import { eventKeyMatches } from "@/services/keybindings";
 import { clock } from "@/utils/clock";
 import { typeAheadActive, typeAheadAppend, type TypeAheadState } from "@/utils/fileBrowserNav";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -44,7 +45,7 @@ export interface FileListOptions {
 /** What {@link useFileList} gives a surface. */
 export interface FileList {
   /** The scroll container's ref. */
-  listRef: React.RefObject<HTMLDivElement | null>;
+  listRef: React.RefObject<HTMLDivElement>;
   virtualizer: Virtualizer<HTMLDivElement, Element>;
   /** The roving cursor's row index. */
   activeIndex: number;
@@ -187,6 +188,14 @@ export function useFileList({
     if (isTextFieldTarget(e.target) || isImeComposing(e) || e.defaultPrevented) return;
     const cursor = entries[activeIndex];
     if (onKey?.(e, { cursor, targets: actionTargets() })) return;
+    // Select all by the physical A key, on any layout (#4374).
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.length === 1 || e.code === "KeyA")) {
+      if (eventKeyMatches(e, "a")) {
+        e.preventDefault();
+        selectAll();
+      }
+      if (e.key.toLowerCase() === "a" || e.code === "KeyA") return;
+    }
     const next = e.altKey ? null : nextFileListCursor(e.key, activeIndex, entries.length);
     if (next !== null) {
       e.preventDefault();
