@@ -1,26 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, Search, Plus } from "lucide-react";
-import { collectLiveTabs, useAppStore } from "@/store/appStore";
-import { Modal, Input, EmptyState, Button } from "@/components/ui";
+import { ChevronLeft } from "lucide-react";
+import { useAppStore } from "@/store/appStore";
+import { Modal, Input } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./CommandPalette.css";
-import { useOpenTabStatus } from "./useOpenTabStatus";
 import { paletteRecents } from "./paletteRecents";
 import { usePaletteEntries } from "./usePaletteEntries";
 import { usePaletteActivate } from "./usePaletteActivate";
 import { usePaletteFallbacks } from "./usePaletteFallbacks";
 import { usePaletteKeyboard } from "./usePaletteKeyboard";
+import { PaletteList } from "./PaletteList";
+import { PaletteNoMatch } from "./PaletteNoMatch";
 import { emptyQuerySections, searchSections } from "./paletteRanking";
-import { PaletteOption } from "./PaletteOption";
-import type { PaletteTrailContext } from "./PaletteOptionTrail";
-import {
-  LIST_ID,
-  PICKERS,
-  disabledReason,
-  type PaletteEntry,
-  type PaletteMode,
-  type PaletteSection,
-} from "./paletteEntry";
+import { PICKERS, disabledReason, type PaletteMode, type PaletteSection } from "./paletteEntry";
 
 /**
  * Command palette (Cmd/Ctrl+P): a keyboard-first modal that fuzzy-matches both
@@ -46,12 +38,6 @@ import {
 export function CommandPalette(): React.ReactElement {
   const open = useAppStore((s) => s.commandPaletteOpen);
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
-  const connectionTypes = useAppStore((s) => s.connectionTypes);
-  // "asks where" needs something to choose from.
-  const anyTerminal = useAppStore((s) =>
-    collectLiveTabs(s).some((tab) => tab.contentType === "terminal")
-  );
-  const tabStatusOf = useOpenTabStatus();
   const startPicker = useAppStore((s) => s.commandPalettePicker);
 
   const [query, setQuery] = useState("");
@@ -89,7 +75,6 @@ export function CommandPalette(): React.ReactElement {
   }, [open, startPicker]);
 
   const fallbacks = usePaletteFallbacks(mode, query);
-  const { offerSettingsSearch, offerNewConnection, searchSettings, newConnection } = fallbacks;
   const { nav, handleInputKeyDown } = usePaletteKeyboard({
     open,
     mode,
@@ -103,24 +88,6 @@ export function CommandPalette(): React.ReactElement {
   // Arrowing onto an entry that does nothing says why (#6478).
   const activeEntry = nav.activeIndex >= 0 ? results[nav.activeIndex] : undefined;
   const activeReason = activeEntry ? disabledReason(activeEntry) : undefined;
-
-  const trailContext: PaletteTrailContext = {
-    mode,
-    runTarget,
-    anyTerminal,
-    connectionTypes,
-    tabStatusOf,
-  };
-  const renderOption = (entry: PaletteEntry, index: number) => (
-    <PaletteOption
-      key={entry.key}
-      entry={entry}
-      optionProps={nav.getOptionProps(index)}
-      active={index === nav.activeIndex}
-      context={trailContext}
-      activate={activate}
-    />
-  );
 
   return (
     <>
@@ -184,65 +151,15 @@ export function CommandPalette(): React.ReactElement {
             {activeEntry && activeReason ? `${activeEntry.label}: ${activeReason}` : ""}
           </span>
           {results.length === 0 ? (
-            <EmptyState
-              title={mode === "root" ? `Nothing matches “${query.trim()}”.` : PICKERS[mode].empty}
-              action={
-                offerSettingsSearch ? (
-                  <>
-                    {offerNewConnection && (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        icon={<Plus size={ICON_SIZE.sm} aria-hidden="true" />}
-                        onClick={newConnection}
-                        data-testid="command-palette-new-connection"
-                      >
-                        {`New connection to ${query.trim()}…`}
-                      </Button>
-                    )}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={<Search size={ICON_SIZE.sm} aria-hidden="true" />}
-                      onClick={searchSettings}
-                      data-testid="command-palette-search-settings"
-                    >
-                      {`Search settings for “${query.trim()}”`}
-                    </Button>
-                  </>
-                ) : undefined
-              }
-              data-testid="command-palette-empty"
-            />
+            <PaletteNoMatch mode={mode} query={query} fallbacks={fallbacks} />
           ) : (
-            <ul
-              {...nav.listboxProps}
-              className="command-palette__list"
-              aria-label="Commands and connections"
-            >
-              {sections.map((section, sectionIndex) => {
-                const offset = sections
-                  .slice(0, sectionIndex)
-                  .reduce((sum, previous) => sum + previous.entries.length, 0);
-                const options = section.entries.map((entry, i) => renderOption(entry, offset + i));
-                if (section.label === null) return options;
-                const labelId = `${LIST_ID}-section-${section.id}`;
-                return (
-                  <li key={section.id} role="none" className="command-palette__section">
-                    <div
-                      id={labelId}
-                      className="ui-section-label command-palette__section-label"
-                      data-testid={`command-palette-section-${section.id}`}
-                    >
-                      {section.label}
-                    </div>
-                    <ul role="group" aria-labelledby={labelId} className="command-palette__group">
-                      {options}
-                    </ul>
-                  </li>
-                );
-              })}
-            </ul>
+            <PaletteList
+              sections={sections}
+              nav={nav}
+              mode={mode}
+              runTarget={runTarget}
+              activate={activate}
+            />
           )}
         </div>
       </Modal>
