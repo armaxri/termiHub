@@ -1,22 +1,27 @@
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, useRef } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Pencil, Trash2, Play, Square, Copy, Link, Activity, Star } from "lucide-react";
+import { Play, Square, Link, Activity, Star } from "lucide-react";
 import { CONNECTION_NETWORK_TOOLS, connectionNetworkTarget } from "@/utils/networkToolActions";
 import type { NetworkTool } from "@/types/terminal";
 import { type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import {
   Button,
-  Tooltip,
-  ContextMenuContent,
-  ContextMenuRoot,
-  ContextMenuTrigger,
+  DeleteMenuItem,
+  DuplicateMenuItem,
+  EditMenuItem,
   MenuItem,
   MenuSeparator,
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
+  RenameMenuItem,
+  Tooltip,
 } from "@/components/ui";
+import { useInlineRename } from "@/hooks/useInlineRename";
+import { currentAgentsView } from "@/store/agentsBridge";
+import { connectionRenameError } from "@/utils/connectionRename";
+import { TreeItemRenameRow, TreeRowMenu } from "../TreeRowMenu";
 import { useAppStore } from "@/store/appStore";
 import { AgentDefinitionInfo } from "@/services/api";
 import { AgentDefFileMenuItems } from "../AgentDefFileMenuItems";
@@ -161,298 +166,337 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
   const changesBlocked = useAgentChangesBlocked();
 
   const rowRef = getRowRef(rowIndex);
+  const rowElRef = useRef<HTMLButtonElement | null>(null);
   // Merge the draggable ref with the roving-nav row ref so the definition button
   // is both draggable and a focusable roving-tabindex row.
   const setRowNode = useCallback(
     (el: HTMLButtonElement | null) => {
       setDragRef(el);
       rowRef(el);
+      rowElRef.current = el;
     },
     [setDragRef, rowRef]
   );
 
   const isRunning = runState === "running" || runState === "attached";
 
-  return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger asChild>
-        <div className={treeItemRowClassName({ selected: isSelected })} role="none">
-          <TreeItemRow
-            buttonRef={setRowNode}
-            indentPx={atRoot ? treeRowPaddingLeft(depth) : treeItemPaddingLeft(depth)}
-            ariaLevel={depth}
-            tabIndex={tabStop ? 0 : -1}
-            ariaSelected={isSelected}
-            dragging={isDragging}
-            selected={isSelected}
-            persistent={definition.persistent}
-            described={!!definition.description}
-            testId={`agent-definition-${definition.id}`}
-            title={`${definition.name} (${definition.sessionType}${definition.persistent ? ", background session" : ""})`}
-            dragAttributes={attributes}
-            dragListeners={listeners}
-            onClick={(e) => onConnectionClick(definition.id, e)}
-            onDoubleClick={() => {
-              if (definition.persistent) {
-                // Persistent shells must always go through the persistent-session
-                // machinery so the sidebar state dot reflects the real state.
-                // Routing a stopped shell through onOpen would create an unmanaged
-                // tab via createTerminal and leave the dot grey.
-                onAttachPersistent(agentId, definition);
-              } else {
-                onOpen(definition);
-              }
-            }}
-            onKeyDown={(e) => {
-              // Row-action keys (#5181): Shift+F10 menu, F2 edit, Delete confirm.
-              const handled = handleTreeRowActionKey(e, {
-                onRename: () => {
-                  if (!refuseAgentChangeWhileReconnecting(changesBlocked)) onEdit(definition);
-                },
-                onDelete: (row) => {
-                  if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
-                  deletion.focusAfter.current = captureNeighborFocus(
-                    row,
-                    undefined,
-                    agentTreeScope(agentId)
-                  );
-                  requestDelete();
-                },
-              });
-              if (!handled) onTreeKeyDown(e, definition.id);
-            }}
-            onFocus={() => onRowFocus(rowIndex)}
-            aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
+  // Inline rename (#7966): F2 and the menu's Rename, the shared field and
+  // hook of every saved-item list. An agent definition keeps its id, so focus
+  // goes back to the same row.
+  const renaming = useInlineRename({
+    rename: (id, name) => useAppStore.getState().updateAgentDef(agentId, { id, name }),
+    validate: (id, name) =>
+      connectionRenameError(
+        name,
+        (currentAgentsView().agentDefinitions[agentId] ?? [])
+          .filter((d) => d.id !== id)
+          .map((d) => d.name),
+        "agentDefinition"
+      ),
+    focusRow: () => rowElRef.current?.focus(),
+  });
+  const startRename = () => {
+    if (!refuseAgentChangeWhileReconnecting(changesBlocked)) renaming.start(definition.id);
+  };
+  const rename = renaming.fieldFor(definition.id, definition.name);
+  const indentPx = atRoot ? treeRowPaddingLeft(depth) : treeItemPaddingLeft(depth);
+  const icon = (
+    <ConnectionIcon
+      config={{
+        type: "remote-session",
+        config: {
+          sessionType: definition.sessionType,
+          shell: (definition.config as Record<string, unknown>).shell as string | undefined,
+        },
+      }}
+      customIcon={definition.icon}
+      iconColor={definition.iconColor}
+      iconEmoji={definition.iconEmoji}
+      size={ICON_SIZE.sm}
+    />
+  );
+
+  // The row's one item list (#7966): right-click, "…" and Shift+F10.
+  const menu = (
+    <>
+      <AgentReconnectingMenuNote blocked={changesBlocked} />
+      {definition.persistent && (!runState || runState === "stopped" || runState === "error") && (
+        <>
+          <MenuItem
+            onSelect={() => onStartPersistent(agentId, definition)}
+            data-testid="context-agent-def-start-persistent"
           >
-            <ConnectionIcon
-              config={{
-                type: "remote-session",
-                config: {
-                  sessionType: definition.sessionType,
-                  shell: (definition.config as Record<string, unknown>).shell as string | undefined,
-                },
+            <Play size={ICON_SIZE.sm} />
+            Start session
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
+      {definition.persistent && isRunning && (
+        <>
+          <MenuItem
+            onSelect={() => onAttachPersistent(agentId, definition)}
+            data-testid="context-agent-def-attach-persistent"
+          >
+            <Link size={ICON_SIZE.sm} />
+            Attach new tab
+          </MenuItem>
+          <MenuItem
+            danger
+            onSelect={() => onStopPersistent(agentId, definition)}
+            data-testid="context-agent-def-stop-persistent"
+          >
+            <Square size={ICON_SIZE.sm} />
+            Stop session
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      )}
+      {!definition.persistent && (
+        <MenuItem
+          onSelect={() => onOpen(definition)}
+          shortcut={localKeyShortcut("treeRow", "activate")}
+        >
+          <Play size={ICON_SIZE.sm} />
+          Connect
+        </MenuItem>
+      )}
+      {/* The tools run on this agent, where the connection connects from (#6878). */}
+      {hasNetworkTarget && (
+        <MenuSub>
+          <MenuSubTrigger data-testid="context-agent-def-network-tools">
+            <Activity size={ICON_SIZE.sm} /> Network tools
+          </MenuSubTrigger>
+          <MenuSubContent data-testid="context-agent-def-network-tools-submenu">
+            {CONNECTION_NETWORK_TOOLS.map(({ tool, label, testId }) => (
+              <MenuItem
+                key={tool}
+                onSelect={() => onNetworkTool(definition, tool)}
+                data-testid={`context-agent-def-${testId}`}
+              >
+                {label}
+              </MenuItem>
+            ))}
+          </MenuSubContent>
+        </MenuSub>
+      )}
+      <AgentDefFileMenuItems agentId={agentId} definition={definition} onOpen={onOpen} />
+      <EditMenuItem
+        disabled={changesBlocked}
+        onSelect={() => onEdit(definition)}
+        testId="context-agent-def-edit"
+      />
+      <RenameMenuItem
+        disabled={changesBlocked}
+        onSelect={startRename}
+        testId="context-agent-def-rename"
+      />
+      <MenuItem
+        onSelect={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
+        data-testid="context-agent-def-favorite"
+      >
+        <Star size={ICON_SIZE.sm} />
+        {favoriteToggleLabel(starred)}
+      </MenuItem>
+      <DuplicateMenuItem
+        disabled={changesBlocked}
+        onSelect={() => onDuplicate(definition)}
+        testId="context-agent-def-duplicate"
+      />
+      <MenuSeparator />
+      <AgentDefMoveToFolder
+        definition={definition}
+        folderTargets={folderTargets}
+        onMoveToFolder={onMoveToFolder}
+        disabled={changesBlocked}
+      />
+      <DeleteMenuItem
+        disabled={changesBlocked}
+        onSelect={requestDelete}
+        testId="context-agent-def-delete"
+      />
+    </>
+  );
+
+  if (rename) {
+    return (
+      <TreeItemRenameRow
+        indentPx={indentPx}
+        icon={icon}
+        rename={rename}
+        testId={`agent-definition-rename-${definition.id}`}
+      />
+    );
+  }
+
+  return (
+    <>
+      <TreeRowMenu
+        items={menu}
+        name={definition.name}
+        buttonTestId={`agent-definition-more-${definition.id}`}
+      >
+        {(more) => (
+          <div className={treeItemRowClassName({ selected: isSelected })} role="none">
+            <TreeItemRow
+              buttonRef={setRowNode}
+              indentPx={indentPx}
+              ariaLevel={depth}
+              tabIndex={tabStop ? 0 : -1}
+              ariaSelected={isSelected}
+              dragging={isDragging}
+              selected={isSelected}
+              persistent={definition.persistent}
+              described={!!definition.description}
+              testId={`agent-definition-${definition.id}`}
+              title={`${definition.name} (${definition.sessionType}${definition.persistent ? ", background session" : ""})`}
+              dragAttributes={attributes}
+              dragListeners={listeners}
+              onClick={(e) => onConnectionClick(definition.id, e)}
+              onDoubleClick={() => {
+                if (definition.persistent) {
+                  // Persistent shells must always go through the persistent-session
+                  // machinery so the sidebar state dot reflects the real state.
+                  // Routing a stopped shell through onOpen would create an unmanaged
+                  // tab via createTerminal and leave the dot grey.
+                  onAttachPersistent(agentId, definition);
+                } else {
+                  onOpen(definition);
+                }
               }}
-              customIcon={definition.icon}
-              iconColor={definition.iconColor}
-              iconEmoji={definition.iconEmoji}
-              size={ICON_SIZE.sm}
-            />
-            {definition.persistent && (
-              <PersistentStateDot
-                runState={runState}
-                connectionId={`${agentId}:${definition.id}`}
-                dotTestId={`persistent-state-dot-${definition.id}`}
-              />
-            )}
-            {/* The user's description (#5769), muted under the name — the same
+              onKeyDown={(e) => {
+                // Row-action keys (#5181): Shift+F10 menu, F2 rename in place
+                // (#7966), Delete confirm.
+                const handled = handleTreeRowActionKey(e, {
+                  onRename: startRename,
+                  onDelete: (row) => {
+                    if (refuseAgentChangeWhileReconnecting(changesBlocked)) return;
+                    deletion.focusAfter.current = captureNeighborFocus(
+                      row,
+                      undefined,
+                      agentTreeScope(agentId)
+                    );
+                    requestDelete();
+                  },
+                });
+                if (!handled) onTreeKeyDown(e, definition.id);
+              }}
+              onFocus={() => onRowFocus(rowIndex)}
+              aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
+            >
+              {icon}
+              {definition.persistent && (
+                <PersistentStateDot
+                  runState={runState}
+                  connectionId={`${agentId}:${definition.id}`}
+                  dotTestId={`persistent-state-dot-${definition.id}`}
+                />
+              )}
+              {/* The user's description (#5769), muted under the name — the same
               two-line row a local saved connection uses (#5757). */}
-            {definition.description ? (
-              <span className="connection-tree__text">
+              {definition.description ? (
+                <span className="connection-tree__text">
+                  <TreeLabel siblings={siblingNames} highlight={hit.name}>
+                    {definition.name}
+                  </TreeLabel>
+                  <span
+                    className="connection-tree__description"
+                    data-testid={`agent-definition-description-${definition.id}`}
+                  >
+                    <MarkedText text={definition.description} match={hit.description} />
+                  </span>
+                </span>
+              ) : (
                 <TreeLabel siblings={siblingNames} highlight={hit.name}>
                   {definition.name}
                 </TreeLabel>
-                <span
-                  className="connection-tree__description"
-                  data-testid={`agent-definition-description-${definition.id}`}
-                >
-                  <MarkedText text={definition.description} match={hit.description} />
-                </span>
-              </span>
-            ) : (
-              <TreeLabel siblings={siblingNames} highlight={hit.name}>
-                {definition.name}
-              </TreeLabel>
-            )}
-            {/* Agent-backed persistence (#2086): the ∞ is reserved for sessions
+              )}
+              {/* Agent-backed persistence (#2086): the ∞ is reserved for sessions
               that live on the remote agent and survive closing termiHub AND
               powering off / restarting this machine. The tooltip states exactly
               that so the strong claim is never confused with the desktop-local
               (app-open-only) tier. */}
-            {definition.persistent && (
-              <span
-                className="connection-tree__persistent-badge"
-                title="Background session — lives on the agent and survives closing termiHub and restarting this machine."
-                data-testid={`persistent-badge-${definition.id}`}
-              >
-                ∞
-              </span>
-            )}
-          </TreeItemRow>
-          {/* Beside the row button, not in it (#7270): a button holds no other.
-                Left of the star, in the row's flow; Tab reaches each one. */}
-          {definition.persistent ? (
-            <span className={`connection-tree__persistent-actions ${rowActionsClassName()}`}>
-              {!runState || runState === "stopped" || runState === "error" ? (
-                <Tooltip content="Start session" side="top">
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    iconOnly
-                    icon={<Play size={ICON_SIZE.xs} />}
-                    aria-label="Start session"
-                    // Tab reaches only the current row's actions (#7915).
-                    tabIndex={tabStop ? undefined : -1}
-                    data-testid={`persistent-start-${definition.id}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onStartPersistent(agentId, definition);
-                    }}
-                  />
-                </Tooltip>
-              ) : isRunning ? (
-                <>
-                  <Tooltip content="Attach new tab" side="top">
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      iconOnly
-                      icon={<Link size={ICON_SIZE.xs} />}
-                      aria-label="Attach new tab"
-                      // Tab reaches only the current row's actions (#7915).
-                      tabIndex={tabStop ? undefined : -1}
-                      data-testid={`persistent-attach-${definition.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onAttachPersistent(agentId, definition);
-                      }}
-                    />
-                  </Tooltip>
-                  <Tooltip content="Stop session" side="top">
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      iconOnly
-                      icon={<Square size={ICON_SIZE.xs} />}
-                      aria-label="Stop session"
-                      // Tab reaches only the current row's actions (#7915).
-                      tabIndex={tabStop ? undefined : -1}
-                      data-testid={`persistent-stop-${definition.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onStopPersistent(agentId, definition);
-                      }}
-                    />
-                  </Tooltip>
-                </>
-              ) : null}
-            </span>
-          ) : null}
-          {/* Beside the row button, not in it: a button holds no other. */}
-          <FavoriteToggleButton
-            starred={starred}
-            pinned={starred}
-            onToggle={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
-            testId={`agent-definition-favorite-${definition.id}`}
-          />
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <AgentReconnectingMenuNote blocked={changesBlocked} />
-        {definition.persistent && (!runState || runState === "stopped" || runState === "error") && (
-          <>
-            <MenuItem
-              onSelect={() => onStartPersistent(agentId, definition)}
-              data-testid="context-agent-def-start-persistent"
-            >
-              <Play size={ICON_SIZE.sm} />
-              Start session
-            </MenuItem>
-            <MenuSeparator />
-          </>
-        )}
-        {definition.persistent && isRunning && (
-          <>
-            <MenuItem
-              onSelect={() => onAttachPersistent(agentId, definition)}
-              data-testid="context-agent-def-attach-persistent"
-            >
-              <Link size={ICON_SIZE.sm} />
-              Attach new tab
-            </MenuItem>
-            <MenuItem
-              danger
-              onSelect={() => onStopPersistent(agentId, definition)}
-              data-testid="context-agent-def-stop-persistent"
-            >
-              <Square size={ICON_SIZE.sm} />
-              Stop session
-            </MenuItem>
-            <MenuSeparator />
-          </>
-        )}
-        {!definition.persistent && (
-          <MenuItem
-            onSelect={() => onOpen(definition)}
-            shortcut={localKeyShortcut("treeRow", "activate")}
-          >
-            <Play size={ICON_SIZE.sm} />
-            Connect
-          </MenuItem>
-        )}
-        {/* The tools run on this agent, where the connection connects from (#6878). */}
-        {hasNetworkTarget && (
-          <MenuSub>
-            <MenuSubTrigger data-testid="context-agent-def-network-tools">
-              <Activity size={ICON_SIZE.sm} /> Network tools
-            </MenuSubTrigger>
-            <MenuSubContent data-testid="context-agent-def-network-tools-submenu">
-              {CONNECTION_NETWORK_TOOLS.map(({ tool, label, testId }) => (
-                <MenuItem
-                  key={tool}
-                  onSelect={() => onNetworkTool(definition, tool)}
-                  data-testid={`context-agent-def-${testId}`}
+              {definition.persistent && (
+                <span
+                  className="connection-tree__persistent-badge"
+                  title="Background session — lives on the agent and survives closing termiHub and restarting this machine."
+                  data-testid={`persistent-badge-${definition.id}`}
                 >
-                  {label}
-                </MenuItem>
-              ))}
-            </MenuSubContent>
-          </MenuSub>
+                  ∞
+                </span>
+              )}
+            </TreeItemRow>
+            {/* Beside the row button, not in it (#7270): a button holds no other.
+                Left of the star, in the row's flow; Tab reaches each one. */}
+            {definition.persistent ? (
+              <span className={`connection-tree__persistent-actions ${rowActionsClassName()}`}>
+                {!runState || runState === "stopped" || runState === "error" ? (
+                  <Tooltip content="Start session" side="top">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      iconOnly
+                      icon={<Play size={ICON_SIZE.xs} />}
+                      aria-label="Start session"
+                      // Tab reaches only the current row's actions (#7915).
+                      tabIndex={tabStop ? undefined : -1}
+                      data-testid={`persistent-start-${definition.id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStartPersistent(agentId, definition);
+                      }}
+                    />
+                  </Tooltip>
+                ) : isRunning ? (
+                  <>
+                    <Tooltip content="Attach new tab" side="top">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        iconOnly
+                        icon={<Link size={ICON_SIZE.xs} />}
+                        aria-label="Attach new tab"
+                        // Tab reaches only the current row's actions (#7915).
+                        tabIndex={tabStop ? undefined : -1}
+                        data-testid={`persistent-attach-${definition.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAttachPersistent(agentId, definition);
+                        }}
+                      />
+                    </Tooltip>
+                    <Tooltip content="Stop session" side="top">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        iconOnly
+                        icon={<Square size={ICON_SIZE.xs} />}
+                        aria-label="Stop session"
+                        // Tab reaches only the current row's actions (#7915).
+                        tabIndex={tabStop ? undefined : -1}
+                        data-testid={`persistent-stop-${definition.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onStopPersistent(agentId, definition);
+                        }}
+                      />
+                    </Tooltip>
+                  </>
+                ) : null}
+              </span>
+            ) : null}
+            {/* Beside the row button, not in it: a button holds no other. */}
+            <FavoriteToggleButton
+              starred={starred}
+              pinned={starred}
+              onToggle={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
+              testId={`agent-definition-favorite-${definition.id}`}
+            />
+            {more}
+          </div>
         )}
-        <AgentDefFileMenuItems agentId={agentId} definition={definition} onOpen={onOpen} />
-        <MenuItem
-          disabled={changesBlocked}
-          onSelect={() => onEdit(definition)}
-          shortcut={localKeyShortcut("treeRow", "rename")}
-          data-testid="context-agent-def-edit"
-        >
-          <Pencil size={ICON_SIZE.sm} />
-          Edit
-        </MenuItem>
-        <MenuItem
-          onSelect={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
-          data-testid="context-agent-def-favorite"
-        >
-          <Star size={ICON_SIZE.sm} />
-          {favoriteToggleLabel(starred)}
-        </MenuItem>
-        <MenuItem
-          disabled={changesBlocked}
-          onSelect={() => onDuplicate(definition)}
-          data-testid="context-agent-def-duplicate"
-        >
-          <Copy size={ICON_SIZE.sm} />
-          Duplicate
-        </MenuItem>
-        <MenuSeparator />
-        <AgentDefMoveToFolder
-          definition={definition}
-          folderTargets={folderTargets}
-          onMoveToFolder={onMoveToFolder}
-          disabled={changesBlocked}
-        />
-        <MenuSeparator />
-        <MenuItem
-          danger
-          disabled={changesBlocked}
-          onSelect={requestDelete}
-          shortcut={localKeyShortcut("treeRow", "delete")}
-          data-testid="context-agent-def-delete"
-        >
-          <Trash2 size={ICON_SIZE.sm} />
-          Delete
-        </MenuItem>
-      </ContextMenuContent>
+      </TreeRowMenu>
       {deletion.dialog}
-    </ContextMenuRoot>
+    </>
   );
 });
