@@ -19,10 +19,59 @@ import { clock } from "@/utils/clock";
 import { presentInFolder } from "@/services/importPresence";
 
 /**
+ * The SSH connection's **Proxy** settings rows (#4867), every one of which an
+ * import replaces: the editor drops them before applying an imported host.
+ */
+const SSH_PROXY_SETTING_KEYS = [
+  "proxyType",
+  "proxyHost",
+  "proxyPort",
+  "proxyUsername",
+  "proxyPassword",
+] as const;
+
+/** The proxy type labels shown in the import preview. */
+const PROXY_TYPE_LABELS: Record<string, string> = {
+  socks4: "SOCKS4",
+  socks5: "SOCKS5",
+  http: "HTTP",
+};
+
+/**
+ * The Proxy settings rows for a host whose `nc -X` / `ncat --proxy`
+ * `ProxyCommand` was translated (#7857), or `{}` for a host without one.
+ */
+function importedProxySettings(conn: SshConfigImportConnection): Record<string, unknown> {
+  const proxy = conn.proxy;
+  if (!proxy) return {};
+  const settings: Record<string, unknown> = {
+    proxyType: proxy.proxyType,
+    proxyHost: proxy.host,
+    proxyPort: proxy.port,
+  };
+  if (proxy.username) settings.proxyUsername = proxy.username;
+  return settings;
+}
+
+/**
+ * The preview row's ` · via …` suffix (#7857): the jump-host chain
+ * (`via edge → bastion`), the translated proxy (`via SOCKS5 proxy:1080`), or
+ * "" for a direct host.
+ */
+export function importRouteSuffix(conn: SshConfigImportConnection): string {
+  if (conn.proxyJump.length > 0) return ` · via ${conn.proxyJump.map((h) => h.host).join(" → ")}`;
+  const proxy = conn.proxy;
+  if (!proxy) return "";
+  const type = PROXY_TYPE_LABELS[proxy.proxyType] ?? proxy.proxyType.toUpperCase();
+  return ` · via ${type} proxy ${proxy.host}:${proxy.port}`;
+}
+
+/**
  * Build the SSH settings record for a {@link SavedConnection} from an imported
  * host, mirroring the single-host editor mapping (#1722): `IdentityFile` →
- * `keyPath` (key auth only), and a non-empty resolved jump-host chain becomes
- * `proxyJump`. Direct hosts omit both keys, matching a hand-authored connection.
+ * `keyPath` (key auth only), a non-empty resolved jump-host chain becomes
+ * `proxyJump`, and a translated proxy the Proxy rows (#7857). Direct hosts omit
+ * those keys, matching a hand-authored connection.
  */
 function buildSshSettings(conn: SshConfigImportConnection): Record<string, unknown> {
   const settings: Record<string, unknown> = {
@@ -33,7 +82,23 @@ function buildSshSettings(conn: SshConfigImportConnection): Record<string, unkno
   };
   if (conn.authMethod === "key" && conn.keyPath) settings.keyPath = conn.keyPath;
   if (conn.proxyJump.length > 0) settings.proxyJump = conn.proxyJump;
-  return settings;
+  return { ...settings, ...importedProxySettings(conn) };
+}
+
+/**
+ * The connection editor's SSH settings after importing `conn` over `prev`
+ * (#1722): the target host/user/port and auth (`IdentityFile` → key, else
+ * agent), the resolved jump-host chain, and a proxy translated from `nc -X`
+ * (#7857). The key, chain and Proxy rows set before are replaced, never mixed
+ * with the imported host's; other settings are kept.
+ */
+export function applyImportedSshHost(
+  prev: Record<string, unknown>,
+  conn: SshConfigImportConnection
+): Record<string, unknown> {
+  const { keyPath: _prevKey, proxyJump: _prevChain, ...rest } = prev;
+  for (const key of SSH_PROXY_SETTING_KEYS) delete rest[key];
+  return { ...rest, ...buildSshSettings(conn) };
 }
 
 /**

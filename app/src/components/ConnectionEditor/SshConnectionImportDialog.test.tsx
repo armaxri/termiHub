@@ -148,7 +148,7 @@ describe("SshConnectionImportDialog", () => {
       username: "alice",
       authMethod: "agent",
       proxyJump: [],
-      proxyCommand: "ssh -W %h:%p gateway",
+      proxyCommand: "cloudflared access ssh --hostname %h",
       warnings: [
         {
           directive: "ProxyCommand",
@@ -185,7 +185,7 @@ describe("SshConnectionImportDialog", () => {
       expect(onImport).not.toHaveBeenCalled();
       const confirm = byTestId("ssh-connection-import-proxy-confirm");
       expect(confirm?.textContent).toContain("Import anyway");
-      expect(document.body.textContent).toContain("ssh -W %h:%p gateway");
+      expect(document.body.textContent).toContain("cloudflared access ssh --hostname %h");
 
       act(() => confirm!.click());
       await flush();
@@ -211,6 +211,59 @@ describe("SshConnectionImportDialog", () => {
       expect(idText(row, "aria-describedby")).toContain("ProxyCommand isn't supported");
       expect(row?.querySelector("ul, ol, li")).toBeNull();
       expect(await checkA11y()).toHaveNoViolations();
+    });
+  });
+  describe("a translated ProxyCommand host (#7857)", () => {
+    const SOCKS: SshConfigImportConnection = {
+      // `ProxyCommand nc -X 5 -x proxy.example.com:1080 %h %p`.
+      name: "legacy",
+      host: "legacy.internal",
+      port: 22,
+      username: "alice",
+      authMethod: "agent",
+      proxyJump: [],
+      proxy: { proxyType: "socks5", host: "proxy.example.com", port: 1080 },
+    };
+    const JUMP: SshConfigImportConnection = {
+      // `ProxyCommand ssh -W %h:%p bastion`.
+      name: "prod",
+      host: "prod.internal",
+      port: 22,
+      username: "alice",
+      authMethod: "agent",
+      proxyJump: [{ host: "bastion.example.com", port: 22, username: "bob", authMethod: "agent" }],
+    };
+
+    it("shows the route with no Connects directly tag or warning", async () => {
+      mockedImport.mockResolvedValue([SOCKS, JUMP]);
+      render(<SshConnectionImportDialog open onOpenChange={() => {}} onImport={() => {}} />);
+      await flush();
+      const text = (id: string) =>
+        document.querySelector(`[data-testid="${id}"]`)?.textContent ?? "";
+      expect(text("ssh-connection-import-host-legacy")).toContain(
+        "alice@legacy.internal · via SOCKS5 proxy proxy.example.com:1080"
+      );
+      expect(text("ssh-connection-import-host-prod")).toContain(
+        "alice@prod.internal · via bastion.example.com"
+      );
+      expect(document.querySelector('[data-testid^="ssh-connection-import-direct-"]')).toBeNull();
+      expect(document.querySelector('[data-testid^="ssh-config-import-warnings-"]')).toBeNull();
+    });
+
+    it("imports the host straight away, without asking", async () => {
+      mockedImport.mockResolvedValue([SOCKS]);
+      const onImport = vi.fn();
+      render(<SshConnectionImportDialog open onOpenChange={() => {}} onImport={onImport} />);
+      await flush();
+      act(() => {
+        (
+          document.querySelector('[data-testid="ssh-connection-import-host-legacy"]') as HTMLElement
+        ).click();
+      });
+      expect(onImport).toHaveBeenCalledWith(SOCKS);
+      expect(
+        document.querySelector('[data-testid="ssh-connection-import-proxy-confirm"]')
+      ).toBeNull();
     });
   });
 });

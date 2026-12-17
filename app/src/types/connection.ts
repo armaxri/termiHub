@@ -110,6 +110,13 @@ export type { SshConfigImportConnection } from "./generated/SshConfigImportConne
  * Rust `ImportWarning` (`commands/ssh_config_import.rs`) via ts-rs.
  */
 export type { SshConfigImportWarning } from "./generated/SshConfigImportWarning";
+/**
+ * The outbound proxy an imported host's `nc -X` / `ncat --proxy`
+ * `ProxyCommand` translates to (#7857), for the SSH connection's Proxy
+ * settings. Generated from the Rust `ImportedProxy`
+ * (`commands/ssh_config_proxy_command.rs`) via ts-rs.
+ */
+export type { SshConfigImportProxy } from "./generated/SshConfigImportProxy";
 
 /**
  * One host parsed from a CSV / simple inventory file (#1961), offered to the

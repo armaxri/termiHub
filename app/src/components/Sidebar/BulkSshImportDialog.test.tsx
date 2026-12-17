@@ -325,7 +325,7 @@ describe("BulkSshImportDialog", () => {
         username: "alice",
         authMethod: "agent",
         proxyJump: [],
-        proxyCommand: "ssh -W %h:%p gateway",
+        proxyCommand: "cloudflared access ssh --hostname %h",
         warnings: [
           {
             directive: "ProxyCommand",
@@ -388,11 +388,13 @@ describe("BulkSshImportDialog", () => {
       renderWarned();
       await flush();
       expect(text("bulk-ssh-import-held-back")).toContain(
-        "1 host uses ProxyCommand and is not selected: termiHub would connect to it directly, not through the proxy."
+        "1 host uses a ProxyCommand termiHub can't run and is not selected: termiHub would connect to it directly, not through the proxy."
       );
       // The select-all box points at the reason.
       const selectAll = document.querySelector('[data-testid="bulk-ssh-import-select-all"]');
-      expect(description(selectAll)).toContain("uses ProxyCommand and is not selected");
+      expect(description(selectAll)).toContain(
+        "ProxyCommand termiHub can't run and is not selected"
+      );
 
       // Ticked on purpose, the line goes and the summary says it connects directly.
       click("bulk-ssh-import-check-corp");
@@ -470,6 +472,92 @@ describe("BulkSshImportDialog", () => {
       expect(row?.tagName).toBe("LABEL");
       expect(row?.querySelector("ul, ol, li")).toBeNull();
       expect(await checkA11y()).toHaveNoViolations();
+    });
+  });
+  describe("translated ProxyCommands (#7857)", () => {
+    const TRANSLATED: SshConfigImportConnection[] = [
+      ...CONNECTIONS,
+      {
+        // `ProxyCommand ssh -W %h:%p bastion`, imported as a jump host.
+        name: "prod",
+        host: "prod.internal",
+        port: 22,
+        username: "alice",
+        authMethod: "agent",
+        proxyJump: [
+          { host: "bastion.example.com", port: 22, username: "bob", authMethod: "agent" },
+        ],
+      },
+      {
+        // `ProxyCommand nc -X 5 -x proxy.example.com:1080 %h %p`.
+        name: "legacy",
+        host: "legacy.internal",
+        port: 22,
+        username: "alice",
+        authMethod: "agent",
+        proxyJump: [],
+        proxy: { proxyType: "socks5", host: "proxy.example.com", port: 1080, username: "carol" },
+      },
+    ];
+
+    function renderTranslated(onImport = vi.fn()) {
+      mockedImport.mockResolvedValue(TRANSLATED);
+      render(
+        <BulkSshImportDialog
+          open
+          onOpenChange={() => {}}
+          folders={FOLDERS}
+          existingConnections={[]}
+          onImport={onImport}
+        />
+      );
+      return onImport;
+    }
+
+    it("selects translated hosts by default with no held-back line or warning", async () => {
+      renderTranslated();
+      await flush();
+      expect(text("bulk-ssh-import")).toBe("Import 4");
+      expect(text("bulk-ssh-import-summary")).toBe("Adds 4 hosts.");
+      expect(document.querySelector('[data-testid="bulk-ssh-import-held-back"]')).toBeNull();
+      expect(document.querySelector('[data-testid="ssh-config-import-warnings-prod"]')).toBeNull();
+      expect(
+        document.querySelector('[data-testid="ssh-config-import-warnings-legacy"]')
+      ).toBeNull();
+    });
+
+    it("shows the jump host and the proxy on the rows", async () => {
+      renderTranslated();
+      await flush();
+      expect(text("bulk-ssh-import-host-prod")).toContain(
+        "alice@prod.internal · via bastion.example.com"
+      );
+      expect(text("bulk-ssh-import-host-legacy")).toContain(
+        "alice@legacy.internal · via SOCKS5 proxy proxy.example.com:1080"
+      );
+    });
+
+    it("imports the proxy into the connection's Proxy settings", async () => {
+      const onImport = renderTranslated();
+      await flush();
+      click("bulk-ssh-import");
+      const built = onImport.mock.calls[0][0] as SavedConnection[];
+      const legacy = built.find((c) => c.name === "legacy");
+      expect(legacy?.config.config).toEqual({
+        host: "legacy.internal",
+        port: 22,
+        username: "alice",
+        authMethod: "agent",
+        proxyType: "socks5",
+        proxyHost: "proxy.example.com",
+        proxyPort: 1080,
+        proxyUsername: "carol",
+      });
+      const prod = built.find((c) => c.name === "prod");
+      expect(prod?.config.config).toMatchObject({
+        proxyJump: [{ host: "bastion.example.com" }],
+      });
+      expect(prod?.config.config).not.toHaveProperty("proxyType");
     });
   });
 });

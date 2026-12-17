@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from "react";
 import { FileDown, Server, AlertTriangle, TriangleAlert } from "lucide-react";
 import { Chip, ConfirmDialog, Modal, EmptyState } from "@/components/ui";
-import type { JumpHostConfig, SshConfigImportConnection } from "@/types/connection";
+import type { SshConfigImportConnection } from "@/types/connection";
 import { importSshConfigConnections } from "@/services/api";
+import { importRouteSuffix } from "@/services/sshConfigImport";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { hasSshConfigImportWarnings, SshConfigImportWarnings } from "./SshConfigImportWarnings";
 import "./SshConfigImportDialog.css";
@@ -26,13 +27,6 @@ function targetSummary(conn: SshConfigImportConnection): string {
   return base;
 }
 
-/** One-line `via` suffix summarising the jump-host chain, or "" when direct. */
-function chainSuffix(hops: JumpHostConfig[]): string {
-  if (hops.length === 0) return "";
-  const chain = hops.map((h) => h.host).join(" → ");
-  return ` · via ${chain}`;
-}
-
 /**
  * Picker for importing a whole SSH connection from the user's `~/.ssh/config`
  * (#1722). Lists every concrete `Host` alias — direct hosts and hosts behind a
@@ -42,7 +36,8 @@ function chainSuffix(hops: JumpHostConfig[]): string {
  * editor's SSH fields (name, host, user, port, key, and any jump-host chain) for
  * the user to review and edit before saving, then closes.
  *
- * A host with a `ProxyCommand` carries a visible "Connects directly" tag, and
+ * A host with a `ProxyCommand` termiHub can't run carries a visible "Connects
+ * directly" tag (`ssh -W` and `nc -X` are translated, #7857), and
  * picking it asks first (#7820): imported, it connects directly instead of
  * through the command. Each row button is named by the host and its target and
  * described by its warnings (`aria-describedby`).
@@ -171,7 +166,7 @@ export function SshConnectionImportDialog({
                     </span>
                     <span id={`${rowId}-target`} className="ssh-config-import__row-chain">
                       {targetSummary(conn)}
-                      {chainSuffix(conn.proxyJump)}
+                      {importRouteSuffix(conn)}
                     </span>
                     <SshConfigImportWarnings connection={conn} id={`${rowId}-warnings`} />
                   </span>
