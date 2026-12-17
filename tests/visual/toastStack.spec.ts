@@ -56,7 +56,7 @@ const STATES = {
     "toasts still sit one above the other, nothing overlaps and Retry is whole.",
   docked:
     "Three tabs were closed while a tall dialog fills the window: the undo offer sits as one " +
-    "line over the dialog head, 'Closed 3 tabs  zsh, bash, top', clear of the dialog's close " +
+    "line over the dialog head, 'Closed 3 tabs  Zsh, Bash, top', clear of the dialog's close " +
     "and of the head's text: the 'Shift+Esc … to close' hint reads in full.",
   pinned:
     "Three tabs were closed while the connection editor is open: the undo offer is pinned as " +
@@ -139,7 +139,7 @@ async function raiseClosedTabs(page: Page): Promise<void> {
   await page.evaluate(async () => {
     const { toast } = await import("/app/src/components/ui/Toast/toast.ts");
     toast.info("Closed 3 tabs", {
-      description: "zsh, bash, top",
+      description: "Zsh, Bash, top",
       duration: Infinity,
       testId: "visual-toast-closed",
       action: { label: "Reopen all", onClick: () => {} },
@@ -280,7 +280,7 @@ for (const viewport of WINDOWS) {
         const toast = page.locator(`${id("visual-toast-closed")}`);
         await expect(toast).toBeVisible();
         await expect(toast).toContainText("Closed 3 tabs");
-        await expect(toast).toContainText("zsh, bash, top");
+        await expect(toast).toContainText("Zsh, Bash, top");
         const title = (await toast.locator("[data-title]").boundingBox())!;
         const description = (await toast.locator("[data-description]").boundingBox())!;
         const box = (await toast.boundingBox())!;

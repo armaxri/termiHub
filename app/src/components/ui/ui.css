@@ -811,8 +811,8 @@
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
   font-weight: var(--font-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-label);
+  /* Sentence case in every menu ("Terminal", "Pinned"), like the rows (#8044). */
+  letter-spacing: var(--letter-spacing-ui);
   user-select: none;
 }
 
@@ -821,7 +821,6 @@
 .ui-menu__label--note {
   max-width: 260px;
   font-weight: var(--font-weight-normal);
-  text-transform: none;
   letter-spacing: normal;
   white-space: normal;
   line-height: 1.35;
@@ -834,6 +833,23 @@
   justify-content: center;
   flex-shrink: 0;
   width: 14px;
+}
+
+/* The check box of an on/off row (#6698, #8044), drawn only by MenuCheckboxItem:
+   muted and empty while off, accent and ticked while on, so the off state still
+   shows that the row can be ticked. Other rows of a mixed menu take the same
+   empty column (MenuCheckSlot) so the labels line up. */
+.ui-menu__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 14px;
+  color: var(--text-secondary);
+}
+
+.ui-menu__check--on {
+  color: var(--text-accent);
 }
 
 /* Trailing keyboard accelerator (e.g. "Settings  ⌘,"). */

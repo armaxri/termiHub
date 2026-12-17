@@ -1,44 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { agentShellTabTitle, numberedTabTitle, shellTabName } from "./defaultTabTitle";
-
-describe("shellTabName (#5829)", () => {
-  it("names a local shell kind by its program", () => {
-    expect(shellTabName("zsh")).toBe("zsh");
-    expect(shellTabName("bash")).toBe("bash");
-    expect(shellTabName("pwsh")).toBe("pwsh");
-    expect(shellTabName("powershell")).toBe("powershell");
-    expect(shellTabName("cmd")).toBe("cmd");
-  });
-
-  it("spells out the kinds whose id is not a program name", () => {
-    expect(shellTabName("gitbash")).toBe("Git Bash");
-    expect(shellTabName("nushell")).toBe("nu");
-    expect(shellTabName("wsl:Ubuntu-22.04")).toBe("WSL: Ubuntu-22.04");
-  });
-
-  it("reduces an agent's shell path to the program", () => {
-    expect(shellTabName("/bin/bash")).toBe("bash");
-    expect(shellTabName("/usr/local/bin/fish")).toBe("fish");
-    expect(shellTabName("C:\\Windows\\System32\\cmd.exe")).toBe("cmd");
-  });
-
-  it("falls back to 'shell' for an unknown, custom or missing shell", () => {
-    expect(shellTabName(undefined)).toBe("shell");
-    expect(shellTabName(null)).toBe("shell");
-    expect(shellTabName("  ")).toBe("shell");
-    expect(shellTabName("custom")).toBe("shell");
-    expect(shellTabName("/")).toBe("shell");
-  });
-});
+import { agentShellTabTitle, numberedTabTitle } from "./defaultTabTitle";
 
 describe("agentShellTabTitle (#5829)", () => {
   it("names the agent and the shell, never 'Shell:' or 'local'", () => {
-    expect(agentShellTabTitle("pi", "/bin/bash")).toBe("pi · bash");
-    expect(agentShellTabTitle("build box", undefined)).toBe("build box · shell");
+    expect(agentShellTabTitle("pi", "/bin/bash")).toBe("pi · Bash");
+    expect(agentShellTabTitle("pi", "C:\\Windows\\System32\\cmd.exe")).toBe("pi · Command Prompt");
+  });
+
+  it("keeps just the agent when the shell is unknown", () => {
+    expect(agentShellTabTitle("build box", undefined)).toBe("build box");
+    expect(agentShellTabTitle("build box", "  ")).toBe("build box");
   });
 
   it("keeps just the shell when the agent has no name", () => {
-    expect(agentShellTabTitle("  ", "zsh")).toBe("zsh");
+    expect(agentShellTabTitle("  ", "zsh")).toBe("Zsh");
+    expect(agentShellTabTitle("  ", undefined)).toBe("Shell");
   });
 });
 

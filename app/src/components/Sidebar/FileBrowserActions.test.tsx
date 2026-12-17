@@ -401,7 +401,8 @@ describe("file browser menu state and grouping (#5832)", () => {
     const on = el("file-browser-toggle-hidden")!;
     expect(on.getAttribute("role")).toBe("menuitemcheckbox");
     expect(on.getAttribute("aria-checked")).toBe("true");
-    expect(on.querySelector(".file-browser__menu-box")?.getAttribute("data-state")).toBe("checked");
+    // The shared check-box row of ui/Menu (#8044).
+    expect(on.querySelector(".ui-menu__check")?.getAttribute("data-menu-check")).toBe("checked");
 
     act(() => root.unmount());
     root = createRoot(container);
@@ -411,8 +412,8 @@ describe("file browser menu state and grouping (#5832)", () => {
     expect(off.getAttribute("aria-checked")).toBe("false");
     // An empty box shows while off (#6698), so the row still reads as a
     // setting that can be ticked, and the label does not shift.
-    const box = off.querySelector(".file-browser__menu-box");
-    expect(box?.getAttribute("data-state")).toBe("unchecked");
+    const box = off.querySelector(".ui-menu__check");
+    expect(box?.getAttribute("data-menu-check")).toBe("unchecked");
     expect(box?.querySelector("svg")).not.toBeNull();
   });
 

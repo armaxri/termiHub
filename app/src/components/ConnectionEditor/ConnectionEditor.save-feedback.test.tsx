@@ -167,7 +167,7 @@ describe("ConnectionEditor — agent-definition save feedback (#1342)", () => {
   });
 
   it("raises no success toast when the agent-definition save succeeds (#5859)", async () => {
-    const saveAgentDef = vi.fn(() => Promise.resolve());
+    const saveAgentDef = vi.fn(() => Promise.resolve("def-new"));
     useAppStore.setState({ saveAgentDef });
 
     renderAgentDef();

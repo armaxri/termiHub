@@ -28,12 +28,6 @@ import { useReorderRow } from "@/hooks/useListReorder";
 import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
 
-/**
- * How long a row stays marked after it is saved from an editor (#5687). The
- * `.automation-item--just-saved` fade in AutomationSidebar.css runs as long.
- */
-export const AUTOMATION_JUST_SAVED_MS = 3000;
-
 /** One terminal an automation is running on. */
 export interface AutomationRunTarget {
   /** Stable key: the run id, or the tab id of a keystroke playback. */
@@ -371,14 +365,8 @@ export function AutomationRow({
           rename={rename}
           aria-label={rowLabel}
           selected={selected}
-          className={[
-            "automation-item",
-            selected ? "automation-item--selected" : "",
-            justSaved ? "automation-item--just-saved" : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          data-just-saved={justSaved ? "true" : undefined}
+          justSaved={justSaved}
+          className={selected ? "automation-item automation-item--selected" : "automation-item"}
           testId={`automation-item-${id}`}
           name={name}
           nameSiblings={siblingNames}

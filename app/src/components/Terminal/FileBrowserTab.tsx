@@ -418,15 +418,21 @@ function FailureScreen({
       typeIcon={typeIcon}
       startedAt={startedAt}
       // A rejected host key is said once, by the heading and its hint (#5662).
-      error={detailsOnly || selfExplaining ? undefined : failure.message}
+      // An abort is the user's choice, not an error: the heading says it
+      // once, with no error box or announcement repeating it (#8041).
+      error={phase === "aborted" || detailsOnly || selfExplaining ? undefined : failure.message}
       announcement={[
         `${heading}.`,
         `${title}:`,
         // The reason is announced in the words it is shown in.
-        selfExplaining || (authFailure && detailsOnly)
-          ? (hint?.text ?? failure.message)
-          : failure.message,
-      ].join(" ")}
+        phase === "aborted"
+          ? ""
+          : selfExplaining || (authFailure && detailsOnly)
+            ? (hint?.text ?? failure.message)
+            : failure.message,
+      ]
+        .join(" ")
+        .trim()}
       autoFocusPrimaryAction={isVisible}
       // Only the client's own deadline knows how long it waited.
       timeText={

@@ -73,6 +73,8 @@ export interface ServiceListItemProps {
   onRename?: () => void;
   /** The inline rename field while the row is being renamed. */
   rename?: InlineRenameInputProps;
+  /** It was just saved from its editor: the shared just-saved mark (#8029). */
+  justSaved?: boolean;
 }
 
 const ICONS: Record<ServiceActionId, LucideIcon> = {
@@ -153,6 +155,7 @@ export function ServiceListItem({
   rowProps,
   onRename,
   rename,
+  justSaved = false,
 }: ServiceListItemProps) {
   const ids = serviceRowTestIds(model.kind, model.id);
   const { address } = model;
@@ -510,6 +513,7 @@ export function ServiceListItem({
           ref={rowRef}
           {...rowProps}
           rename={rename}
+          justSaved={justSaved}
           aria-keyshortcuts={shortcuts}
           onKeyDown={onKeyDown}
           className={["service-row", className ?? ""].filter(Boolean).join(" ")}

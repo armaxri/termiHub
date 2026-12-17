@@ -14,8 +14,11 @@ export interface FolderRowMenuItemsProps {
   onNewSubfolder: () => void;
   /** Starts the inline rename (F2 does the same). */
   onRename: () => void;
-  /** Sorts the folder's contents by name (one-shot). */
-  onSortByName: () => void;
+  /**
+   * Sorts the folder's contents by name (one-shot). Omitted where the list
+   * keeps name order itself (an agent's, #7496).
+   */
+  onSortByName?: () => void;
   /** Starts the shared delete flow: confirm, then Undo (Delete does the same). */
   onDelete: () => void;
   /** Move to folder ▸, Move up, Move down. */
@@ -24,6 +27,16 @@ export interface FolderRowMenuItemsProps {
   beforeRename?: React.ReactNode;
   /** A list's own items after Sort by name (Connections: Paste). */
   afterSort?: React.ReactNode;
+  /**
+   * The list refuses changes now (an agent reconnecting, #7346): every item
+   * shows, disabled; the list says why above them.
+   */
+  disabled?: boolean;
+  /**
+   * The test hook prefix: `<prefix>-new-subfolder`, `-rename`, `-sort-by-name`,
+   * `-move-folder`, `-move-up`/`-down`, `-delete`. `context-folder` by default.
+   */
+  testIdPrefix?: string;
 }
 
 /**
@@ -43,27 +56,49 @@ export function FolderRowMenuItems({
   move,
   beforeRename,
   afterSort,
+  disabled = false,
+  testIdPrefix = "context-folder",
 }: FolderRowMenuItemsProps) {
   return (
     <>
       {newItem && (
-        <MenuItem onSelect={newItem.onSelect} data-testid={newItem.testId}>
+        <MenuItem disabled={disabled} onSelect={newItem.onSelect} data-testid={newItem.testId}>
           <Plus size={ICON_SIZE.sm} /> {newItem.label}
         </MenuItem>
       )}
-      <MenuItem onSelect={onNewSubfolder} data-testid="context-folder-new-subfolder">
+      <MenuItem
+        disabled={disabled}
+        onSelect={onNewSubfolder}
+        data-testid={`${testIdPrefix}-new-subfolder`}
+      >
         <FolderPlus size={ICON_SIZE.sm} /> New subfolder
       </MenuItem>
       {beforeRename}
-      <RenameMenuItem onSelect={onRename} testId="context-folder-rename" />
-      <MenuItem onSelect={onSortByName} data-testid="context-folder-sort-by-name">
-        <ArrowDownAZ size={ICON_SIZE.sm} /> Sort by name
-      </MenuItem>
+      <RenameMenuItem disabled={disabled} onSelect={onRename} testId={`${testIdPrefix}-rename`} />
+      {onSortByName && (
+        <MenuItem
+          disabled={disabled}
+          onSelect={onSortByName}
+          data-testid={`${testIdPrefix}-sort-by-name`}
+        >
+          <ArrowDownAZ size={ICON_SIZE.sm} /> Sort by name
+        </MenuItem>
+      )}
       {afterSort}
       <MenuSeparator />
-      <FolderMoveMenuItems folder={folder} actions={move} />
+      <FolderMoveMenuItems
+        folder={folder}
+        actions={move}
+        testIdPrefix={testIdPrefix}
+        disabled={disabled}
+      />
       {/* The shared "Delete folder…", after its own separator (#7966). */}
-      <DeleteMenuItem kind="folder" onSelect={onDelete} testId="context-folder-delete" />
+      <DeleteMenuItem
+        kind="folder"
+        disabled={disabled}
+        onSelect={onDelete}
+        testId={`${testIdPrefix}-delete`}
+      />
     </>
   );
 }

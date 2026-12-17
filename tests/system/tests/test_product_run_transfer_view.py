@@ -10,8 +10,9 @@ surface and had never been in a run. Steps, each with a window capture:
 * ``files.transfer-view.paired``: opened for an SSH session on the run's
   native sshd, both panes list their folder side by side;
 * ``files.transfer-view.conflict``: copying a file onto a name that exists on
-  the remote asks first, naming the file; Cancel leaves the remote file as it
-  was (read back from the host's disk);
+  the remote asks the file browser's shared conflict question (#8039), naming
+  the file, with Replace, Keep both and Skip; Skip leaves the remote file as
+  it was (read back from the host's disk);
 * ``files.transfer-view.narrow``: at 800x600 both panes stay inside the window
   and wide enough to read.
 
@@ -60,9 +61,11 @@ CONNECT_LIST = "transfer-view-connect-list"
 NEW_CONNECTION = "transfer-view-new-connection"
 COPY_TO_REMOTE = "transfer-view-copy-to-remote"
 COPY_TO_LOCAL = "transfer-view-copy-to-local"
-REPLACE_DIALOG = "transfer-view-replace-dialog"
-REPLACE_CONFIRM = "transfer-view-replace-confirm"
-REPLACE_CANCEL = "transfer-view-replace-cancel"
+# The file browser's shared conflict dialog (#8039).
+REPLACE_DIALOG = "file-move-conflict-dialog"
+REPLACE_CONFIRM = "file-move-conflict-confirm"
+REPLACE_KEEP_BOTH = "file-move-conflict-alternate"
+REPLACE_SKIP = "file-move-conflict-cancel"
 OPEN_TRANSFER_VIEW = "file-browser-open-transfer-view"
 PALETTE_INPUT = "command-palette-input"
 PALETTE_ITEM = "command-palette-item-command:open-transfer-view"
@@ -131,8 +134,12 @@ def test_grade_idle_copy_arrows_are_off_and_say_why():
 
 
 def test_grade_the_conflict_prompt_names_the_file_and_can_be_cancelled():
-    message = "report.txt already exists in /home/u/pr-transfer. Copying replaces it."
+    message = '"report.txt" already exists in /home/u/pr-transfer. Replace it or keep both?'
     assert conflict_prompt_problems(message, "report.txt", has_replace=True, has_cancel=True) == []
+    # The shared question also keeps both copies (#8039).
+    assert conflict_prompt_problems(
+        message, "report.txt", has_replace=True, has_cancel=True, has_keep_both=False
+    ) == ["the prompt has no Keep both"]
     assert conflict_prompt_problems(None, "report.txt", has_replace=False, has_cancel=False) == [
         "copying 'report.txt' onto an existing file asked nothing"
     ]
@@ -309,7 +316,8 @@ class TestProductRunTransferView(
         with self.step(
             "files.transfer-view.conflict",
             "Copying a file onto a name that exists on the remote asks first and names it",
-            expect="a 'Replace existing items?' prompt naming report.txt, with Cancel and Replace",
+            expect="a 'Copy and replace?' prompt naming report.txt and its whole folder "
+            "(wrapped, no sideways scrollbar), with Skip, Keep both and Copy and replace",
             expect_testid=REPLACE_DIALOG,
         ):
             self.require("files.transfer-view.paired")
@@ -327,14 +335,15 @@ class TestProductRunTransferView(
                 message,
                 CONFLICT_FILE,
                 has_replace=self.driver.exists(REPLACE_CONFIRM),
-                has_cancel=self.driver.exists(REPLACE_CANCEL),
+                has_cancel=self.driver.exists(REPLACE_SKIP),
+                has_keep_both=self.driver.exists(REPLACE_KEEP_BOTH),
             )
-            self.driver.click(REPLACE_CANCEL)
+            self.driver.click(REPLACE_SKIP)
             self.wait(lambda: not self.driver.exists(REPLACE_CONFIRM), what="the prompt to close")
             kept = (self.remote_root / CONFLICT_FILE).read_text(encoding="utf-8")
-            self.evidence(f"remote file after Cancel: {kept!r}")
+            self.evidence(f"remote file after Skip: {kept!r}")
             if kept != "the remote copy\n":
-                problems.append(f"Cancel still replaced the remote file: {kept!r}")
+                problems.append(f"Skip still replaced the remote file: {kept!r}")
             assert not problems, problems
 
     def test_40_narrow(self):

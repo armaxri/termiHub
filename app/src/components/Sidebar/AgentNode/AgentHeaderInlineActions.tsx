@@ -30,6 +30,7 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
     reasonOffersSetup,
     canUpdateAgent,
     canReplaceUnverified,
+    hasFolders,
   } = view;
   const {
     toggleRemoteAgent,
@@ -44,6 +45,7 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
     handleOpenUpdate,
     handleDisconnectFromMenu,
     requestShutdown,
+    setAllFoldersExpanded,
   } = actions;
   return (
     <>
@@ -196,6 +198,8 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
             onDisconnect={handleDisconnectFromMenu}
             onShutdown={requestShutdown}
             onCloseAutoFocus={newFolderMenu.onCloseAutoFocus}
+            hasFolders={hasFolders}
+            onSetAllFoldersExpanded={setAllFoldersExpanded}
           />
         </div>
       )}

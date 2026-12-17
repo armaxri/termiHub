@@ -64,7 +64,8 @@ import { mirrorSessionIntent, mirrorSessionLive } from "@/store/sessionBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { localShellProgram, newTerminalShell } from "@/utils/defaultShellConfig";
 import { createLayoutCommit } from "./layoutCommit";
-import { numberedTabTitle, shellTabName } from "@/utils/defaultTabTitle";
+import { numberedTabTitle } from "@/utils/defaultTabTitle";
+import { shellDisplayName } from "@/utils/shellLabels";
 import { prunedSessionState, prunedTabState, releaseTabFromSharedRegions } from "../tabTeardown";
 import { runsReplacedBy } from "./runningAutomations";
 import { tf } from "@/i18n/catalog";
@@ -693,7 +694,7 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
 
     addLocalShellTab: (options) =>
       get().addTab(
-        shellTabName(
+        shellDisplayName(
           localShellProgram(newTerminalShell(currentSettingsView(), get().defaultShell))
         ),
         "local",

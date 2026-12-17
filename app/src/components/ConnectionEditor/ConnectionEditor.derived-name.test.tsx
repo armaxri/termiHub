@@ -192,8 +192,8 @@ describe("ConnectionEditor — derived name per type (#6646)", () => {
   it("local: names a new local shell after its shell", async () => {
     renderEditor();
     await flush();
-    expect(nameInput().placeholder).toBe("zsh");
-    expect((await save()).name).toBe("zsh");
+    expect(nameInput().placeholder).toBe("Zsh");
+    expect((await save()).name).toBe("Zsh");
   });
 
   it("follows the target live while Name is blank", async () => {

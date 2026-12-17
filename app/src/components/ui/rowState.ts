@@ -86,7 +86,23 @@ export interface RowState {
    * groups carry {@link rowActionsClassName}.
    */
   reveal?: boolean;
+  /**
+   * The row was just saved from an editor (#7954): a short wash that fades
+   * over {@link ROW_JUST_SAVED_MS}, with no leading bar, so it never reads as
+   * a second selected row. On the selected row it lies over the selection.
+   * Mark it through {@link useJustSavedRow}.
+   */
+  justSaved?: boolean;
 }
+
+/** The just-saved modifier (#7954); `row.css` draws it, no list draws its own. */
+export const ROW_JUST_SAVED_CLASS = "ui-row--just-saved";
+
+/**
+ * How long a row stays marked after it is saved from an editor (#5687,
+ * #7954). The `.ui-row--just-saved` fade in `row.css` runs as long.
+ */
+export const ROW_JUST_SAVED_MS = 3000;
 
 /** The class list for a row in the given state: `ui-row` plus its modifiers. */
 export function rowClassName({
@@ -94,6 +110,7 @@ export function rowClassName({
   active = false,
   onSecondary = false,
   reveal = false,
+  justSaved = false,
   density,
 }: RowState = {}): string {
   let className = ROW_CLASS;
@@ -102,5 +119,6 @@ export function rowClassName({
   if (onSecondary) className += ` ${ROW_CLASS}--on-secondary`;
   if (selected) className += ` ${ROW_CLASS}--selected`;
   if (active) className += ` ${ROW_CLASS}--active`;
+  if (justSaved) className += ` ${ROW_JUST_SAVED_CLASS}`;
   return className;
 }

@@ -3,6 +3,7 @@ import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/i
 import { Pencil, Plus, X } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useLayoutRenderTree } from "@/store/layoutSelectors";
+import { markRowSaved } from "@/store/savedRows";
 import { WorkspaceEditorMeta } from "@/types/terminal";
 import {
   WorkspaceDefinition,
@@ -292,6 +293,8 @@ export function WorkspaceEditor({ tabId, meta, isVisible }: WorkspaceEditorProps
 
     try {
       await saveWorkspace(definition);
+      // Its row in the sidebar shows the shared just-saved mark (#8029).
+      markRowSaved("workspaces", definition.id);
       const { findLeafByTab } = await import("@/utils/panelTree");
       const leaf = findLeafByTab(rootPanel, tabId);
       if (leaf) {

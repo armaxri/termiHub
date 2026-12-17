@@ -91,6 +91,11 @@ export function buildAgentConnectionMove(
   return { id, folder_id: folderId };
 }
 
+/** `connections.folders.update` params moving folder `id` into `parentId` (`null` = root). */
+export function buildAgentFolderMove(id: string, parentId: string | null): FolderUpdateParams {
+  return { id, parent_id: parentId };
+}
+
 /** `connections.folders.update` params persisting folder `id`'s expansion state. */
 export function buildAgentFolderExpanded(id: string, isExpanded: boolean): FolderUpdateParams {
   return { id, is_expanded: isExpanded };

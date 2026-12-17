@@ -25,6 +25,7 @@ import { t, tf } from "@/i18n/catalog";
 import { open as openFolderDialog } from "@/services/nativeDialog";
 import { newId } from "@/services/transport/ids";
 import { useAppStore } from "@/store/appStore";
+import { markRowSaved, serviceItemKey } from "@/store/savedRows";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import type { ServerType } from "@/types/embeddedServer";
 import type { ServerEditorMeta } from "@/types/terminal";
@@ -274,6 +275,8 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
     config.description = normalizeItemDescription(values.description);
     try {
       await saveEmbeddedServer(config);
+      // Its row in the sidebar shows the shared just-saved mark (#8029).
+      markRowSaved("services", serviceItemKey("fileServer", config.id));
     } catch (err) {
       frontendLog("embedded_server", `Failed to save file server: ${errorMessage(err)}`);
       throw err instanceof Error ? err : new Error(t("server.editor.saveFailed"));

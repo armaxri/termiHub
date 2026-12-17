@@ -20,12 +20,21 @@ export interface FolderMoveActions {
    * when it can: into itself, a subfolder, or beside a same-named sibling.
    */
   dropRefusal: (folderId: string, overId: string) => string | null;
+  /**
+   * The list keeps its folders in name order itself (an agent's, #7496), so
+   * there is no Move up / Move down (and no Sort by name) to offer.
+   */
+  nameOrdered?: boolean;
 }
 
 /** Props for {@link FolderMoveMenuItems}. */
 export interface FolderMoveMenuItemsProps {
   folder: Pick<TreeFolder, "id" | "parentId">;
   actions: FolderMoveActions;
+  /** The test hook prefix of the items (`context-folder` by default). */
+  testIdPrefix?: string;
+  /** The list refuses changes now (an agent reconnecting, #7346). */
+  disabled?: boolean;
 }
 
 /**
@@ -34,21 +43,29 @@ export interface FolderMoveMenuItemsProps {
  * its subfolders, since a folder cannot go inside itself; its current parent
  * shows as "current".
  */
-export function FolderMoveMenuItems({ folder, actions }: FolderMoveMenuItemsProps) {
+export function FolderMoveMenuItems({
+  folder,
+  actions,
+  testIdPrefix = "context-folder",
+  disabled = false,
+}: FolderMoveMenuItemsProps) {
   return (
     <>
       <MoveToFolderSubmenu
         currentFolderId={folder.parentId}
         targets={actions.targetsFor(folder.id)}
         onMove={(parentId) => actions.moveTo(folder.id, parentId)}
-        testIdPrefix="context-folder-move-folder"
+        disabled={disabled}
+        testIdPrefix={`${testIdPrefix}-move-folder`}
       />
-      <MoveMenuItems
-        onMove={(delta) => actions.moveBy(folder.id, delta)}
-        canMoveUp={actions.canMoveBy(folder.id, -1)}
-        canMoveDown={actions.canMoveBy(folder.id, 1)}
-        testIdOf={(d) => `context-folder-move-${d}`}
-      />
+      {!actions.nameOrdered && (
+        <MoveMenuItems
+          onMove={(delta) => actions.moveBy(folder.id, delta)}
+          canMoveUp={!disabled && actions.canMoveBy(folder.id, -1)}
+          canMoveDown={!disabled && actions.canMoveBy(folder.id, 1)}
+          testIdOf={(d) => `${testIdPrefix}-move-${d}`}
+        />
+      )}
     </>
   );
 }

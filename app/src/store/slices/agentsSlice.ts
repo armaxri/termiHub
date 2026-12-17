@@ -23,6 +23,7 @@ import {
   buildAgentConnectionCreate,
   buildAgentConnectionMove,
   buildAgentFolderExpanded,
+  buildAgentFolderMove,
 } from "@/services/agentConnectionPayloads";
 import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
 import type { ConnectionCreateParams } from "@/types/generated/ConnectionCreateParams";
@@ -30,6 +31,7 @@ import type { ConnectionUpdateParams } from "@/types/generated/ConnectionUpdateP
 import type { FolderUpdateParams } from "@/types/generated/FolderUpdateParams";
 import type { RemoteAgentConfig } from "@/types/terminal";
 import { currentAgentsView, mirrorAgentIntent } from "@/store/agentsBridge";
+import { folderMoveRefusal } from "@/utils/folderMove";
 import { takeAgentConnectTransition } from "@/store/agentConnectTransition";
 import {
   markAgentListFailed,
@@ -195,9 +197,11 @@ export interface AgentsSlice {
   clearAgentSessions: (agentId: string) => void;
   updateAgentSettings: (agentId: string, settings: AgentSettings) => Promise<void>;
   refreshAgentSessions: (agentId: string) => Promise<void>;
-  saveAgentDef: (agentId: string, definition: ConnectionCreateParams) => Promise<void>;
+  /** Save a new definition; resolves its id, or `null` when it failed (toasted). */
+  saveAgentDef: (agentId: string, definition: ConnectionCreateParams) => Promise<string | null>;
   duplicateAgentDef: (agentId: string, definitionId: string) => Promise<void>;
-  updateAgentDef: (agentId: string, params: ConnectionUpdateParams) => Promise<void>;
+  /** Update a definition; resolves whether it saved (a failure is toasted). */
+  updateAgentDef: (agentId: string, params: ConnectionUpdateParams) => Promise<boolean>;
   moveAgentDefToFolder: (agentId: string, defId: string, folderId: string | null) => Promise<void>;
   bulkMoveAgentDefsToFolder: (
     agentId: string,
@@ -209,6 +213,14 @@ export interface AgentsSlice {
   updateAgentFolder: (agentId: string, params: FolderUpdateParams) => Promise<void>;
   deleteAgentFolder: (agentId: string, folderId: string) => Promise<void>;
   toggleAgentFolder: (agentId: string, folderId: string) => void;
+  /**
+   * Move an agent folder into `parentId` (`null` = the agent's top level) by
+   * drag, menu or keys (#7986). Refused, with a toast saying why, into itself,
+   * a subfolder or beside a same-named folder: the agent does not check.
+   */
+  moveAgentFolder: (agentId: string, folderId: string, parentId: string | null) => Promise<void>;
+  /** Open or close the given agent folders at once (Collapse/Expand all, Alt+click, #7986). */
+  setAgentFoldersExpanded: (agentId: string, folderIds: string[], expanded: boolean) => void;
 }
 
 /** The toast id for an agent's coordinated-update notice. */
@@ -735,12 +747,14 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       // Optimistically upsert the saved definition in the region (#2409).
       mirrorAgentIntent("agent.saveDefinition", { id: agentId, definition: saved });
       syncFavorites(get, agentId, withDefinition(agentId, saved));
+      return saved.id;
     } catch (err) {
       frontendLog(
         "app_store",
         `Failed to save agent definition on ${agentId}: ${errorMessage(err)}`
       );
       toast.failure({ title: `Couldn't save connection`, reason: err });
+      return null;
     }
   },
 
@@ -793,12 +807,14 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       // Optimistically replace the definition by id in the region (#2409).
       mirrorAgentIntent("agent.updateDefinition", { id: agentId, definition: updated });
       syncFavorites(get, agentId, withDefinition(agentId, updated));
+      return true;
     } catch (err) {
       frontendLog(
         "app_store",
         `Failed to update agent definition on ${agentId}: ${errorMessage(err)}`
       );
       toast.failure({ title: `Couldn't update connection`, reason: err });
+      return false;
     }
   },
 
@@ -862,5 +878,37 @@ export const createAgentsSlice: StateCreator<AppState, [], [], AgentsSlice> = (s
       apiUpdateAgentFolder(agentId, buildAgentFolderExpanded(folderId, folder.isExpanded)),
       `persist agent folder ${folderId} expansion`
     );
+  },
+
+  moveAgentFolder: async (agentId, folderId, parentId) => {
+    const folders = currentAgentsView().agentFolders[agentId] ?? [];
+    const refusal = folderMoveRefusal(folders, folderId, parentId);
+    if (refusal) {
+      toast.failure({ title: `Couldn't move folder`, reason: refusal });
+      return;
+    }
+    try {
+      const updated = await apiUpdateAgentFolder(agentId, buildAgentFolderMove(folderId, parentId));
+      mirrorAgentIntent("agent.updateFolder", { id: agentId, folder: updated });
+    } catch (err) {
+      frontendLog("app_store", `Failed to move agent folder on ${agentId}: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't move folder`, reason: err });
+    }
+  },
+
+  setAgentFoldersExpanded: (agentId, folderIds, expanded) => {
+    const wanted = new Set(folderIds);
+    for (const existing of currentAgentsView().agentFolders[agentId] ?? []) {
+      if (!wanted.has(existing.id) || existing.isExpanded === expanded) continue;
+      // Like a toggle: the region first, then persist each change.
+      mirrorAgentIntent("agent.updateFolder", {
+        id: agentId,
+        folder: { ...existing, isExpanded: expanded },
+      });
+      fireAndForget(
+        apiUpdateAgentFolder(agentId, buildAgentFolderExpanded(existing.id, expanded)),
+        `persist agent folder ${existing.id} expansion`
+      );
+    }
   },
 });

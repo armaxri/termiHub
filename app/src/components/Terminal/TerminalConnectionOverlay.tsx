@@ -540,13 +540,23 @@ export function TerminalConnectionOverlay({
         // A network failure or a rejected sign-in leads with its hint and keeps
         // the raw detail behind a disclosure below it (#5183, #6485).
         // A rejected host key is said once, by the heading and its hint (#5662).
-        error={detailsOnly || selfExplaining || inTabCopy ? undefined : error}
+        // An abort is the user's choice, not an error: the heading says it
+        // once, with no error box or announcement repeating it (#8041).
+        error={
+          phase === "aborted" || detailsOnly || selfExplaining || inTabCopy ? undefined : error
+        }
         announcement={[
           `${headings[phase]}.`,
           `${tabTitle}:`,
           // The reason is announced in the words it is shown in.
-          selfExplaining || (authFailure && detailsOnly) ? (hint?.text ?? error) : error,
-        ].join(" ")}
+          phase === "aborted"
+            ? ""
+            : selfExplaining || (authFailure && detailsOnly)
+              ? (hint?.text ?? error)
+              : error,
+        ]
+          .join(" ")
+          .trim()}
         autoFocusPrimaryAction={isVisible}
         // Only the client's own deadline knows how long it waited.
         timeText={

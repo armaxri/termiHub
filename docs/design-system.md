@@ -244,12 +244,13 @@ Every sidebar view stacks the same parts in the same order (#7904):
 - Both draw their states from one shared row-state stylesheet (#7905),
   `app/src/components/ui/row.css`, through `rowClassName()`; a list never adds its own rules:
 
-| State    | Look                                                                                  |
-| -------- | ------------------------------------------------------------------------------------- |
-| Hover    | `--bg-hover`, a full-width band, the same text tokens in trees and flat lists         |
-| Selected | `--selected-row-bg` + `--selected-row-shadow`; hovered, `--selected-row-hover-bg`     |
-| Active   | A marker (icon plus label) on top of the other states, never a second selection style |
-| Focus    | The one focus ring (`--focus-border` at `--focus-ring-width`), drawn inside the row   |
+| State      | Look                                                                                   |
+| ---------- | -------------------------------------------------------------------------------------- |
+| Hover      | `--bg-hover`, a full-width band, the same text tokens in trees and flat lists          |
+| Selected   | `--selected-row-bg` + `--selected-row-shadow`; hovered, `--selected-row-hover-bg`      |
+| Active     | A marker (icon plus label) on top of the other states, never a second selection style  |
+| Focus      | The one focus ring (`--focus-border` at `--focus-ring-width`), drawn inside the row    |
+| Just saved | A `--bg-just-saved` wash, no bar, held 2 s then faded over 1 s; over the selection too |
 
 - "Active" means the item is in use, such as the open workspace or a connected session. Selected
   means the keyboard or mouse picked the row. A row can be both.
@@ -276,6 +277,11 @@ Every sidebar view stacks the same parts in the same order (#7904):
   An action group laid over the name paints `--ui-row-surface`, the row's own ground in its
   current state. A tree row's wrapper draws the hover and selected ground under the row button
   and the actions alike, so a list never repaints its action strip itself.
+- "Just saved" marks the row an editor just saved (#7954), so the user sees which one changed.
+  The row takes `rowClassName({ justSaved: true })` (`SidebarListItem` and the tree's
+  `treeItemRowClassName` take a `justSaved` flag), driven by `useJustSavedRow`, which unmarks it
+  after `ROW_JUST_SAVED_MS`. It is a wash only, never a bar, so it never reads as a second
+  selected row; under reduced motion it stays static until the list unmarks it.
 - Status is a `StatusDot`.
 
 ### Row menu and keys
@@ -332,6 +338,18 @@ one item list, `terminalTabMenuItems` (`app/src/components/Terminal/`), with one
 and test id per item. The in-terminal menu adds its selection and split items above the list and
 leaves out what only a tab strip can do. An ended, dropped or failed session offers the
 session-end strip's action ("Reconnect", "Restart" or "Start new shell") first among the tab's items in both menus.
+
+### On/off menu entries
+
+Every on/off entry in every menu is one row (#8044): `MenuCheckboxItem` (`app/src/components/ui/Menu.tsx`).
+It draws its own check box before the icon, empty while off and ticked while on, and carries
+`role="menuitemcheckbox"` and `aria-checked`. Callers pass the label and an optional icon, never a
+tick of their own. A single choice among several (sort order, baud rate, line ending) is a radio row
+with a tick (`MenuRadioItem` + `MenuItemIndicator`). A running action such as recording or
+broadcast is a command whose words say what a click does ("Stop recording"), not a ticked row. In a
+menu that mixes on/off rows and commands, the command rows take the empty check-box column
+(`MenuCheckSlot`) so the labels line up. Menu group labels are in sentence case. A guard test
+(`app/src/components/ui/menuCheckRow.guard.test.ts`) fails when a menu draws its own on/off mark.
 
 ### Delete
 
@@ -390,7 +408,10 @@ confirmation of its own.
   gives ArrowLeft/ArrowRight; `MoveToFolderSubmenu`, `FolderTreeMenu` (Collapse all, Expand all,
   Sort by name), `EmptyFolderHint` and `folderDeleteDetails` (the confirm text) complete it. A
   folder delete goes through `useUndoableDelete`, and its contents move to the parent. A guard
-  test fails when a foldered list builds its own. Agent connection folders move onto it in #7986.
+  test fails when a foldered list builds its own. An agent's folders use it too (#7986); the agent
+  keeps its folders and connections in name order, so they offer no Move up, Move down or Sort by
+  name, a deleted agent folder's contents move to the agent's top level, and Collapse all and
+  Expand all sit in the agent's "…" menu (`FolderTreeMenuItems`).
 - Workspaces, schedules and monitors have no folders.
 - **Services is sorted by state**, not by the user, and its header says so. It has no drag reorder
   and no folders.

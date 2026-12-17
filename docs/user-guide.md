@@ -538,6 +538,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **The File browser** (Activity Bar) **follows the active tab**: it lists the files of the session in front, and opens in the folder the shell is in when the shell reports it. With nothing open it offers **New terminal**, **Browse this computer** (no shell needed) and your most recent connections that have a file system.
 - **From a saved connection:** right-click it and choose **Browse files**, which connects if it is not open yet and shows the File browser on it. In the command palette, **Browse files on…** lets you pick the connection.
 - **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette.
+- **Names that already exist:** copying, moving, pasting or uploading onto a name the folder already holds asks first, the same way everywhere: **Skip**, **Keep both** (the copy gets a free name like `report (1).txt`) or replace it. For several files one question covers them all, or **Choose for each item**.
 - **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Open it with **Show transfers** in the palette or the count in the status bar.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
@@ -833,9 +834,10 @@ passphrase-locked file and restores it on any computer.
 - **Restore…** opens a backup and lets you pick, part by part, whether to restore it and whether
   to merge it with what you have or replace it. Replace removes what is not in the backup.
   Unless you turn it off, a restore first saves a safety copy of what it changes. After the
-  restart a notice offers **Undo restore**. Once that notice is closed, the same page lists the
-  safety copy with its date until it is deleted (at the next restore or after 30 days):
-  **Undo that restore…** puts your previous setup back and restarts termiHub, and **Delete
+  restart a notice says what was restored and until when you can undo it, with **Keep** and
+  **Undo restore**. Once that notice is closed, the same page lists the safety copy with its date
+  until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts your
+  previous setup back and restarts termiHub, **Show safety copy** opens its folder, and **Delete
   safety copy…** removes it.
 
 Imports from other tools, and import or export of single parts such as connections, are on

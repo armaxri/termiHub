@@ -9,6 +9,7 @@ import { useCarriedFormDraft, useFormDraftProvider } from "@/hooks/useFormDraftH
 import { clearDraftSecrets } from "@/utils/formDraftSecrets";
 import { Monitor, Server } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { markRowSaved, serviceItemKey } from "@/store/savedRows";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import type { TunnelConfig, TunnelType } from "@/types/tunnel";
@@ -421,6 +422,8 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
 
     try {
       await saveTunnel(config);
+      // Its row in the sidebar shows the shared just-saved mark (#8029).
+      markRowSaved("services", serviceItemKey("tunnel", config.id));
       if (andStart) {
         (active ? reconnectTunnel : startTunnel)(config.id).catch((err) => {
           frontendLog("tunnel_editor", `Failed to start tunnel after save: ${errorMessage(err)}`);
@@ -531,6 +534,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       // order (the backend's ordered pair lifecycle, #2597).
       await saveTunnel(parent);
       await saveTunnel(companion);
+      markRowSaved("services", serviceItemKey("tunnel", parent.id));
       if (chainStartNow) {
         startTunnel(parent.id).catch((err) => {
           frontendLog("tunnel_editor", `Failed to start chained pair: ${errorMessage(err)}`);

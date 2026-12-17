@@ -14,6 +14,7 @@ import { exportWorkspaces, importWorkspaces, loadWorkspace } from "@/services/wo
 import { formatUntrustedImportNotice } from "@/services/workspaceImportTrust";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
+import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenWorkspaces } from "@/store/hiddenWhileDeleting";
@@ -309,6 +310,8 @@ export function WorkspaceSidebar() {
   // The user's order (#7906): drag, the move keys and the menu's Move up /
   // down, the same as in Connections.
   const allWorkspaces = useAppStore((s) => s.workspaces);
+  // The workspace just saved from its editor shows the shared mark (#8029).
+  const justSaved = useJustSavedRowOf("workspaces", (id) => workspaces.some((w) => w.id === id));
   const reorderWorkspaces = useAppStore((s) => s.reorderWorkspaces);
   const moves = useListMoves({
     visible: workspaces,
@@ -408,6 +411,7 @@ export function WorkspaceSidebar() {
                   onDelete={handleDelete}
                   launchDisabled={launchingWorkspaceId !== null}
                   active={workspace.id === activeWorkspace?.id}
+                  justSaved={workspace.id === justSaved?.id}
                   rowRef={ref}
                   rowProps={itemProps}
                   onMove={moves.moveBy}

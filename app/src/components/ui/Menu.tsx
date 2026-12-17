@@ -1,7 +1,7 @@
 import React, { createContext, useContext } from "react";
 import * as RadixContextMenu from "@radix-ui/react-context-menu";
 import * as RadixDropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Square, SquareCheck } from "lucide-react";
 import { ICON_SIZE } from "./iconSize";
 import { MenuScrollCues } from "./MenuScrollCues";
 import {
@@ -289,13 +289,47 @@ export const MenuItem = React.forwardRef<HTMLDivElement, MenuItemProps>(function
   );
 });
 
+/**
+ * The check box of an on/off menu row: an empty box while off and a ticked box
+ * while on, so the row reads as a setting with two states, not a command, in
+ * every menu (#6698, #8044). Only {@link MenuCheckboxItem} draws it; a menu
+ * never draws its own on/off mark. Decorative: the row carries `aria-checked`.
+ */
+function MenuCheckBox({ checked }: { checked: boolean }): React.ReactElement {
+  const Icon = checked ? SquareCheck : Square;
+  return (
+    <span
+      className={cx("ui-menu__check", checked && "ui-menu__check--on")}
+      data-menu-check={checked ? "checked" : "unchecked"}
+      aria-hidden="true"
+    >
+      <Icon size={ICON_SIZE.sm} />
+    </span>
+  );
+}
+
+/**
+ * The empty column a {@link MenuCheckboxItem}'s box takes, for the other rows
+ * of a menu that mixes on/off rows with commands, so every label starts on one
+ * line (the terminal toolbar's "…" menu).
+ */
+export function MenuCheckSlot(): React.ReactElement {
+  return <span className="ui-menu__check" aria-hidden="true" />;
+}
+
 /** Props for {@link MenuCheckboxItem}. */
 export type MenuCheckboxItemProps = React.ComponentPropsWithoutRef<
   typeof RadixDropdownMenu.CheckboxItem
 > &
   MenuRowExtras;
 
-/** A toggleable menu row; pair with {@link MenuItemIndicator} for the tick. */
+/**
+ * The one on/off menu row (#8044): every on/off entry of every menu (context,
+ * dropdown, row menus) is this row. It draws its own check box before the
+ * icon — empty while off, ticked while on — and Radix gives it
+ * `role="menuitemcheckbox"`, `aria-checked` and Enter/Space toggling. Callers
+ * pass the label (and an optional `icon`), never a tick of their own.
+ */
 export const MenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxItemProps>(
   function MenuCheckboxItem(
     { className, danger, icon, shortcut, hint, description, children, onPointerUp, ...rest },
@@ -312,6 +346,7 @@ export const MenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxIte
         onPointerUp={guardedPointerUp}
         {...rest}
       >
+        <MenuCheckBox checked={rest.checked === true} />
         <RowBody icon={icon} hint={hint} shortcut={shortcut} description={description}>
           {children}
         </RowBody>
@@ -340,7 +375,7 @@ export type MenuRadioItemProps = React.ComponentPropsWithoutRef<
 > &
   MenuRowExtras;
 
-/** One choice inside a {@link MenuRadioGroup}; pair with {@link MenuItemIndicator}. */
+/** One choice inside a {@link MenuRadioGroup}; pair with {@link MenuItemIndicator} for its tick. */
 export const MenuRadioItem = React.forwardRef<HTMLDivElement, MenuRadioItemProps>(
   function MenuRadioItem(
     { className, danger, icon, shortcut, hint, children, onPointerUp, ...rest },
@@ -369,7 +404,11 @@ export type MenuItemIndicatorProps = React.ComponentPropsWithoutRef<
   typeof RadixDropdownMenu.ItemIndicator
 >;
 
-/** Shows its children only while the enclosing checkbox/radio item is checked. */
+/**
+ * Shows its children only while the enclosing radio item is checked: the tick
+ * of a single-choice row. On/off rows use {@link MenuCheckboxItem}, which draws
+ * its own check box.
+ */
 export const MenuItemIndicator = React.forwardRef<HTMLSpanElement, MenuItemIndicatorProps>(
   function MenuItemIndicator({ className, ...rest }, ref) {
     const kind = useMenuKind("MenuItemIndicator");
