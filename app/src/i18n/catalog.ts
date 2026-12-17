@@ -1900,6 +1900,35 @@ const en = {
   "choice.securityMode.tls.how":
     "The server starts a session and shows its own login screen before it knows who you are.",
   "choice.securityMode.tls.example": "A server that has NLA turned off, or refuses it.",
+  "choice.sshAuthMethod.key.summary": "A private key file on this computer; the usual choice",
+  "choice.sshAuthMethod.key.lead":
+    "termiHub signs in with a private key file, such as ~/.ssh/id_ed25519.",
+  "choice.sshAuthMethod.key.how":
+    "The server must list its public key in ~/.ssh/authorized_keys. Leave Key path blank to try your default keys.",
+  "choice.sshAuthMethod.key.example":
+    "Most servers, and any key made with ssh-keygen or Generate new key.",
+  "choice.sshAuthMethod.password.summary":
+    "The account password; the server must allow password login",
+  "choice.sshAuthMethod.password.lead":
+    "You sign in with the password of the account on the server.",
+  "choice.sshAuthMethod.password.how":
+    "Many servers turn password login off; then use an SSH key or Keyboard-interactive.",
+  "choice.sshAuthMethod.password.example": "A new server or device that has no key set up yet.",
+  "choice.sshAuthMethod.agent.summary": "Keys already loaded in your running ssh-agent (ssh-add)",
+  "choice.sshAuthMethod.agent.lead":
+    "termiHub asks the SSH agent running on this computer to sign in with the keys it holds.",
+  "choice.sshAuthMethod.agent.how":
+    "Load a key with ssh-add first; the private key and its passphrase stay with the agent.",
+  "choice.sshAuthMethod.agent.example":
+    "Keys you already use with ssh, or keys a password manager offers as an SSH agent.",
+  "choice.sshAuthMethod.keyboard-interactive.summary":
+    "The server asks questions, such as a one-time code",
+  "choice.sshAuthMethod.keyboard-interactive.lead":
+    "The server asks one or more questions, and termiHub shows each one for you to answer.",
+  "choice.sshAuthMethod.keyboard-interactive.how":
+    "It covers one-time codes, two-factor login and other questions the server's PAM asks.",
+  "choice.sshAuthMethod.keyboard-interactive.example":
+    "A server that asks for a verification code from an authenticator app.",
   "choice.jumpHostSource.saved.summary": "An SSH connection you saved",
   "choice.jumpHostSource.saved.lead":
     "Saved connection: the hop reuses a saved SSH connection, with its host, user and sign-in.",
