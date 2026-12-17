@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
+import { chooseMenuItem, expectOneRowMenu, openMoreMenu, pressOnRow } from "@/test/rowMenuContract";
 import { flushAsync } from "@/test/flushAsync";
 import { createRoot, Root } from "react-dom/client";
 import { RecentSessionsSidebar } from "./RecentSessionsSidebar";
@@ -208,21 +209,30 @@ describe("RecentSessionsSidebar", () => {
     expect(addTab.mock.calls[0][1]).toBe("serial");
   });
 
+  it("opens the same row menu by right-click, … and Shift+F10 (#7908)", async () => {
+    useAppStore.setState({ sessionHistory: entries });
+    await render();
+    const items = expectOneRowMenu(query("recent-session-ssh:admin@prod:22")!);
+    expect(items[items.length - 1]).toMatch(/^Remove from history/);
+  });
+
   it("toggles pin via the row action", async () => {
     useAppStore.setState({ sessionHistory: entries });
     await render();
     // The pinned SSH row's action unpins it.
-    act(() => (query("recent-session-pin-ssh:admin@prod:22") as HTMLButtonElement).click());
+    openMoreMenu(query("recent-session-ssh:admin@prod:22")!);
+    chooseMenuItem("recent-session-menu-pin-ssh:admin@prod:22");
     expect(pinHistoryEntry).toHaveBeenCalledWith("ssh:admin@prod:22", false);
   });
 
   it("removes an entry via the row action without asking, with Undo (#5859, #7909)", async () => {
     useAppStore.setState({ sessionHistory: entries });
     await render();
-    const remove = "recent-session-remove-serial:/dev/ttyUSB0:115200";
-    act(() => (query(remove) as HTMLButtonElement).click());
+    const row = "recent-session-serial:/dev/ttyUSB0:115200";
+    openMoreMenu(query(row)!);
+    chooseMenuItem("recent-session-menu-remove-serial:/dev/ttyUSB0:115200");
     expect(query("confirm-delete-dialog")).toBeNull();
-    expect(query(remove)).toBeNull();
+    expect(query(row)).toBeNull();
     expect(toastInfo).toHaveBeenCalledWith(
       "Removed “/dev/ttyUSB0” from history",
       expect.objectContaining({ testId: "history-remove-undo-toast" })
@@ -234,14 +244,14 @@ describe("RecentSessionsSidebar", () => {
   it("Undo brings a removed entry back (#7909)", async () => {
     useAppStore.setState({ sessionHistory: entries });
     await render();
-    const remove = "recent-session-remove-serial:/dev/ttyUSB0:115200";
-    act(() => (query(remove) as HTMLButtonElement).click());
+    const row = "recent-session-serial:/dev/ttyUSB0:115200";
+    pressOnRow(query(row)!, "Delete");
     const [, opts] = toastInfo.mock.calls[toastInfo.mock.calls.length - 1] as [
       string,
       { action: { onClick(): void } },
     ];
     act(() => opts.action.onClick());
-    expect(query(remove)).not.toBeNull();
+    expect(query(row)).not.toBeNull();
     await act(() => flushPendingDeletes());
     expect(removeHistoryEntry).not.toHaveBeenCalled();
   });

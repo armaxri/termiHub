@@ -10,9 +10,10 @@ import {
 import { toast, ConfirmDialog } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { getAllLeaves } from "@/utils/panelTree";
-import { exportWorkspaces, importWorkspaces } from "@/services/workspaceApi";
+import { exportWorkspaces, importWorkspaces, loadWorkspace } from "@/services/workspaceApi";
 import { formatUntrustedImportNotice } from "@/services/workspaceImportTrust";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenWorkspaces } from "@/store/hiddenWhileDeleting";
@@ -287,10 +288,27 @@ export function WorkspaceSidebar() {
     },
     [launchingWorkspaceId, handleLaunch]
   );
+  // F2 and the row menu's Rename rename a workspace in place (#7908).
+  const saveWorkspace = useAppStore((s) => s.saveWorkspaceToBackend);
+  const renaming = useInlineRename({
+    rename: async (id, name) => {
+      try {
+        const definition = await loadWorkspace(id);
+        await saveWorkspace({ ...definition, name });
+      } catch (err) {
+        toast.failure({ title: `Couldn't rename workspace`, reason: err });
+      }
+    },
+    focusRow: (id) => nav.focusRow(workspaces.findIndex((w) => w.id === id)),
+  });
   const nav = useFlatRovingNav<WorkspaceSummary, HTMLDivElement>(
     workspaces,
     (workspace) => workspace.name,
-    handleActivate
+    handleActivate,
+    {
+      onRename: (workspace) => renaming.start(workspace.id),
+      onDelete: (workspace) => handleDelete(workspace.id),
+    }
   );
 
   return (
@@ -362,6 +380,8 @@ export function WorkspaceSidebar() {
                 workspace={workspace}
                 onLaunch={handleLaunch}
                 onEdit={handleEdit}
+                onRename={renaming.start}
+                rename={renaming.fieldFor(workspace.id, workspace.name)}
                 onDuplicate={handleDuplicate}
                 onDelete={handleDelete}
                 launchDisabled={launchingWorkspaceId !== null}

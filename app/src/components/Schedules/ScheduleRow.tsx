@@ -1,16 +1,20 @@
-import { History, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { forwardRef } from "react";
+import { Pencil } from "lucide-react";
 import {
   Button,
   CutName,
-  DropdownMenuContent,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
-  MenuItem,
+  DeleteMenuItem,
+  EditMenuItem,
   MenuSeparator,
+  RenameMenuItem,
+  RowMenu,
+  ShowInHistoryMenuItem,
   StatusDot,
   Toggle,
   Tooltip,
+  type InlineRenameInputProps,
 } from "@/components/ui";
+import type { FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { MiddleEllipsis } from "@/components/ServiceListItem/MiddleEllipsis";
 import { t, tf } from "@/i18n/catalog";
@@ -44,7 +48,13 @@ export interface ScheduleRowProps {
   onToggle: (enabled: boolean) => void;
   onEdit: () => void;
   onShowHistory: () => void;
+  /** Rename it in place (F2, the menu's Rename). */
+  onRename: () => void;
   onDelete: () => void;
+  /** The list's roving-focus props for this row (without its ref). */
+  rovingProps?: Omit<FlatRovingItemProps<HTMLDivElement>, "ref">;
+  /** The inline rename field while the row is being renamed. */
+  rename?: InlineRenameInputProps;
 }
 
 /**
@@ -54,189 +64,182 @@ export interface ScheduleRowProps {
  * them. None of that text is cut. The switch is the only sign of on and off; a
  * coloured dot always means an outcome.
  */
-export function ScheduleRow({
-  schedule: s,
-  paused,
-  action,
-  targets,
-  actionSiblings,
-  siblingNames,
-  blocked,
-  repairable = false,
-  onRepair,
-  justSaved = false,
-  onToggle,
-  onEdit,
-  onShowHistory,
-  onDelete,
-}: ScheduleRowProps) {
+export const ScheduleRow = forwardRef<HTMLDivElement, ScheduleRowProps>(function ScheduleRow(
+  {
+    schedule: s,
+    paused,
+    action,
+    targets,
+    actionSiblings,
+    siblingNames,
+    blocked,
+    repairable = false,
+    onRepair,
+    justSaved = false,
+    onToggle,
+    onEdit,
+    onShowHistory,
+    onRename,
+    onDelete,
+    rovingProps,
+    rename,
+  },
+  ref
+) {
   const state = scheduleState(s, paused, blocked !== null);
   const last = s.lastResult ? summarizeAttempt(s.lastResult) : null;
   const what = tf("schedule.row.what", { action, targets });
   // The words around the action ("on"): the action itself is cut on its own.
   const [beforeAction, afterAction] = t("schedule.row.whatPrefix").split("{action}");
+  // One item list for the right-click menu, the "…" button and Shift+F10 (#7908).
+  const menu = (
+    <>
+      <ShowInHistoryMenuItem onSelect={onShowHistory} testId={`schedule-menu-history-${s.id}`} />
+      <MenuSeparator />
+      <EditMenuItem onSelect={onEdit} enterOpens testId={`schedule-menu-edit-${s.id}`} />
+      <RenameMenuItem onSelect={onRename} testId={`schedule-menu-rename-${s.id}`} />
+      <DeleteMenuItem onSelect={onDelete} testId={`schedule-menu-delete-${s.id}`} />
+    </>
+  );
   return (
-    <SidebarListItem
-      testId={`schedule-item-${s.id}`}
-      className={justSaved ? "automation-item--just-saved" : undefined}
-      name={s.name}
-      nameSiblings={siblingNames}
-      nameTestId={`schedule-name-${s.id}`}
-      description={s.description}
-      descriptionTestId={`schedule-description-${s.id}`}
-      tooltip={[what]}
-      actionsVisible
-      actions={
-        <>
-          <Tooltip content="Edit" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label={`Edit ${s.name}`}
-              data-testid={`schedule-edit-${s.id}`}
-              icon={<Pencil size={ICON_SIZE.xs} />}
-              onClick={onEdit}
-            />
-          </Tooltip>
-          <DropdownMenuRoot>
-            <Tooltip content="More actions" side="top">
-              <DropdownMenuTrigger asChild>
+    <RowMenu
+      items={menu}
+      label={tf("schedule.menu.label", { name: s.name })}
+      buttonTestId={`schedule-more-${s.id}`}
+      disabled={rename !== undefined}
+    >
+      {(more) => (
+        <SidebarListItem
+          ref={ref}
+          {...rovingProps}
+          rename={rename}
+          testId={`schedule-item-${s.id}`}
+          className={justSaved ? "automation-item--just-saved" : undefined}
+          name={s.name}
+          nameSiblings={siblingNames}
+          nameTestId={`schedule-name-${s.id}`}
+          description={s.description}
+          descriptionTestId={`schedule-description-${s.id}`}
+          tooltip={[what]}
+          actionsVisible
+          actions={
+            <>
+              <Tooltip content="Edit" side="top">
                 <Button
                   variant="ghost"
                   size="sm"
                   iconOnly
-                  aria-label={tf("schedule.menu.label", { name: s.name })}
-                  data-testid={`schedule-more-${s.id}`}
-                  icon={<MoreHorizontal size={ICON_SIZE.xs} />}
+                  aria-label={`Edit ${s.name}`}
+                  data-testid={`schedule-edit-${s.id}`}
+                  icon={<Pencil size={ICON_SIZE.xs} />}
+                  onClick={onEdit}
                 />
-              </DropdownMenuTrigger>
-            </Tooltip>
-            <DropdownMenuContent align="end" sideOffset={4}>
-              <MenuItem
-                icon={<Pencil size={ICON_SIZE.sm} />}
-                onSelect={onEdit}
-                data-testid={`schedule-menu-edit-${s.id}`}
-              >
-                Edit…
-              </MenuItem>
-              <MenuItem
-                icon={<History size={ICON_SIZE.sm} />}
-                onSelect={onShowHistory}
-                data-testid={`schedule-menu-history-${s.id}`}
-              >
-                {t("schedule.menu.history")}
-              </MenuItem>
-              <MenuSeparator />
-              <MenuItem
-                icon={<Trash2 size={ICON_SIZE.sm} />}
-                danger
-                onSelect={onDelete}
-                data-testid={`schedule-menu-delete-${s.id}`}
-              >
-                Delete…
-              </MenuItem>
-            </DropdownMenuContent>
-          </DropdownMenuRoot>
-        </>
-      }
-      details={
-        <>
-          {/* The switch sits on the state line it changes, so the name keeps the
+              </Tooltip>
+              {more}
+            </>
+          }
+          details={
+            <>
+              {/* The switch sits on the state line it changes, so the name keeps the
               header's width beside only Edit and More (#6327, rows-1). */}
-          <span className="schedules__line schedules__line--state">
-            {/* The state and the cadence each wrap whole: never "Every" at a
+              <span className="schedules__line schedules__line--state">
+                {/* The state and the cadence each wrap whole: never "Every" at a
                 line's end and "minute" alone on the next (#6342, rows-3), and
                 never a "·" opening the cadence's line (#6448): each part carries
                 the "·" before it, and the line clips the one leading a line. */}
-            <span className="schedules__parts-line">
-              <span className="schedules__parts">
-                <span
-                  className="schedules__part schedules__state"
-                  data-state={!s.enabled ? "off" : paused ? "paused" : "on"}
-                  data-testid={`schedule-status-${s.id}`}
-                >
-                  {state}
-                </span>{" "}
-                <span className="schedules__part schedules__rule">
-                  <span data-testid={`schedule-rule-${s.id}`}>{describeRule(s.rule)}</span>
+                <span className="schedules__parts-line">
+                  <span className="schedules__parts">
+                    <span
+                      className="schedules__part schedules__state"
+                      data-state={!s.enabled ? "off" : paused ? "paused" : "on"}
+                      data-testid={`schedule-status-${s.id}`}
+                    >
+                      {state}
+                    </span>{" "}
+                    <span className="schedules__part schedules__rule">
+                      <span data-testid={`schedule-rule-${s.id}`}>{describeRule(s.rule)}</span>
+                    </span>
+                  </span>
                 </span>
+                <Toggle
+                  checked={s.enabled}
+                  onCheckedChange={onToggle}
+                  aria-label={tf(s.enabled ? "schedule.toggle.off" : "schedule.toggle.on", {
+                    name: s.name,
+                  })}
+                  data-testid={`schedule-enable-${s.id}`}
+                />
               </span>
-            </span>
-            <Toggle
-              checked={s.enabled}
-              onCheckedChange={onToggle}
-              aria-label={tf(s.enabled ? "schedule.toggle.off" : "schedule.toggle.on", {
-                name: s.name,
-              })}
-              data-testid={`schedule-enable-${s.id}`}
-            />
-          </span>
-          {/* One line: a long automation or connection name is cut in its
+              {/* One line: a long automation or connection name is cut in its
               middle, never wrapped inside it; the whole line is in the row's
               tooltip. The automation is cut against the list's others, so two
               that share their start keep the word they part at (#6494). */}
-          <span
-            className="schedules__line schedules__line--what"
-            data-testid={`schedule-what-${s.id}`}
-          >
-            {beforeAction.trim() && <span>{beforeAction.trim()} </span>}
-            <span className="schedules__what-action" data-testid={`schedule-what-action-${s.id}`}>
-              <CutName text={action} siblings={actionSiblings} tooltip />
-            </span>{" "}
-            {afterAction?.trim() && (
-              <span className="schedules__what-joint">{afterAction.trim()}</span>
-            )}{" "}
-            <MiddleEllipsis text={targets} />
-          </span>
-          {blocked ? (
-            <span
-              className="schedules__line schedules__line--warning"
-              data-testid={`schedule-blocked-${s.id}`}
-            >
-              {blocked}
-              {repairable && (
-                <>
-                  {" "}
-                  <button
-                    type="button"
-                    className="schedules__link"
-                    onClick={onRepair}
-                    data-testid={`schedule-repair-${s.id}`}
-                  >
-                    {t("schedule.repair")}
-                  </button>
-                </>
-              )}
-            </span>
-          ) : null}
-          {last ? (
-            <span
-              className="schedules__line schedules__line--last"
-              data-kind={last.kind}
-              data-testid={`schedule-last-${s.id}`}
-            >
-              <StatusDot tone={attemptTone(last.kind)} size="sm" ariaHidden />
-              <span>
-                {lastRunText(last)}
-                {last.kind !== "completed" && (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      className="schedules__link"
-                      onClick={onShowHistory}
-                      data-testid={`schedule-last-history-${s.id}`}
-                    >
-                      {t("schedule.menu.history")}
-                    </button>
-                  </>
-                )}
+              <span
+                className="schedules__line schedules__line--what"
+                data-testid={`schedule-what-${s.id}`}
+              >
+                {beforeAction.trim() && <span>{beforeAction.trim()} </span>}
+                <span
+                  className="schedules__what-action"
+                  data-testid={`schedule-what-action-${s.id}`}
+                >
+                  <CutName text={action} siblings={actionSiblings} tooltip />
+                </span>{" "}
+                {afterAction?.trim() && (
+                  <span className="schedules__what-joint">{afterAction.trim()}</span>
+                )}{" "}
+                <MiddleEllipsis text={targets} />
               </span>
-            </span>
-          ) : null}
-        </>
-      }
-    />
+              {blocked ? (
+                <span
+                  className="schedules__line schedules__line--warning"
+                  data-testid={`schedule-blocked-${s.id}`}
+                >
+                  {blocked}
+                  {repairable && (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        className="schedules__link"
+                        onClick={onRepair}
+                        data-testid={`schedule-repair-${s.id}`}
+                      >
+                        {t("schedule.repair")}
+                      </button>
+                    </>
+                  )}
+                </span>
+              ) : null}
+              {last ? (
+                <span
+                  className="schedules__line schedules__line--last"
+                  data-kind={last.kind}
+                  data-testid={`schedule-last-${s.id}`}
+                >
+                  <StatusDot tone={attemptTone(last.kind)} size="sm" ariaHidden />
+                  <span>
+                    {lastRunText(last)}
+                    {last.kind !== "completed" && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="schedules__link"
+                          onClick={onShowHistory}
+                          data-testid={`schedule-last-history-${s.id}`}
+                        >
+                          {t("rowMenu.showInHistory")}
+                        </button>
+                      </>
+                    )}
+                  </span>
+                </span>
+              ) : null}
+            </>
+          }
+        />
+      )}
+    </RowMenu>
   );
-}
+});

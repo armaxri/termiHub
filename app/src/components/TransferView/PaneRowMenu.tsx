@@ -1,6 +1,7 @@
 import { FolderOpen, FolderPlus, Pencil, Trash2 } from "lucide-react";
 import { MenuItem, MenuSeparator } from "@/components/ui";
 import { fileListShortcut } from "@/components/Sidebar/fileListShortcut";
+import { localKeyShortcut } from "@/services/localKeys";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
@@ -44,7 +45,7 @@ export function PaneRowMenuItems({
       <MenuItem
         disabled={many}
         onSelect={() => onRename(entry)}
-        shortcut="F2"
+        shortcut={localKeyShortcut("transferList", "rename")}
         data-testid={`${prefix}-rename`}
       >
         <Pencil size={ICON_SIZE.sm} /> Rename

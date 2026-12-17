@@ -6,6 +6,15 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { withTooltip } from "@/test/tooltip";
+import {
+  chooseMenuItem,
+  expectOneRowMenu,
+  keyDown,
+  openMoreMenu,
+  pressOnRow,
+  renameField,
+  typeIn,
+} from "@/test/rowMenuContract";
 import { WorkspaceSummary } from "@/types/workspace";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -37,7 +46,11 @@ vi.mock("@/services/api", async (orig) => ({
 
 const apiExportWorkspaces = vi.fn();
 const apiImportWorkspaces = vi.fn();
+const apiLoadWorkspace = vi.fn((id: string) =>
+  Promise.resolve({ id, name: "Dev Setup", tabGroups: [] })
+);
 vi.mock("@/services/workspaceApi", () => ({
+  loadWorkspace: (id: string) => apiLoadWorkspace(id),
   exportWorkspaces: (...args: unknown[]) => apiExportWorkspaces(...args),
   importWorkspaces: (...args: unknown[]) => apiImportWorkspaces(...args),
 }));
@@ -74,6 +87,12 @@ let root: Root;
 
 function query(testId: string): HTMLElement | null {
   return document.querySelector(`[data-testid="${testId}"]`);
+}
+
+/** Choose Delete… in the first workspace's row menu. */
+function chooseDelete() {
+  openMoreMenu(query("workspace-item-ws-1")!);
+  chooseMenuItem("workspace-delete-ws-1");
 }
 
 /** Flush a microtask queue turn so awaited promises settle inside act(). */
@@ -158,16 +177,49 @@ describe("WorkspaceSidebar", () => {
     expect(query("workspace-new-btn")).not.toBeNull();
   });
 
-  it("renders action buttons for each workspace", () => {
+  it("keeps Launch on the row and the rest in the one row menu (#7908)", () => {
     useAppStore.setState({ workspaces: [sampleWorkspaces[0]] });
 
     act(() => {
       root.render(withTooltip(<WorkspaceSidebar />));
     });
 
-    expect(query("workspace-edit-ws-1")).not.toBeNull();
-    expect(query("workspace-duplicate-ws-1")).not.toBeNull();
-    expect(query("workspace-delete-ws-1")).not.toBeNull();
+    expect(query("workspace-launch-ws-1")).not.toBeNull();
+    const entries = expectOneRowMenu(query("workspace-item-ws-1")!);
+    expect(entries.map((e) => e.replace(/(Enter|F2|Delete)$/, ""))).toEqual([
+      "Launch",
+      "---",
+      "Edit…",
+      "Rename",
+      "Duplicate",
+      "---",
+      "Delete…",
+    ]);
+  });
+
+  it("renames in place with F2 (#7908)", async () => {
+    const saveWorkspaceToBackend = vi.fn().mockResolvedValue(undefined);
+    useAppStore.setState({ workspaces: [sampleWorkspaces[0]], saveWorkspaceToBackend });
+    act(() => {
+      root.render(withTooltip(<WorkspaceSidebar />));
+    });
+    pressOnRow(query("workspace-item-ws-1")!, "F2");
+    typeIn(renameField()!, "Renamed");
+    keyDown(renameField()!, "Enter");
+    await flush();
+    await flush();
+    expect(saveWorkspaceToBackend).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "ws-1", name: "Renamed" })
+    );
+  });
+
+  it("deletes with the Delete key through the shared confirmation (#7908)", () => {
+    useAppStore.setState({ workspaces: [sampleWorkspaces[0]] });
+    act(() => {
+      root.render(withTooltip(<WorkspaceSidebar />));
+    });
+    pressOnRow(query("workspace-item-ws-1")!, "Delete");
+    expect(query("confirm-delete-dialog")).not.toBeNull();
   });
 
   it("keeps the save dialog open and surfaces an error when the save rejects", async () => {
@@ -290,7 +342,7 @@ describe("WorkspaceSidebar", () => {
     // No confirm dialog before the delete button is pressed.
     expect(query("confirm-delete-dialog")).toBeNull();
 
-    act(() => (query("workspace-delete-ws-1") as HTMLButtonElement).click());
+    chooseDelete();
 
     // Confirm dialog appears; the backend delete has NOT been called yet.
     expect(query("confirm-delete-dialog")).not.toBeNull();
@@ -305,7 +357,7 @@ describe("WorkspaceSidebar", () => {
       root.render(withTooltip(<WorkspaceSidebar />));
     });
 
-    act(() => (query("workspace-delete-ws-1") as HTMLButtonElement).click());
+    chooseDelete();
     expect(query("confirm-delete-dialog")!.textContent).toContain(
       `Delete workspace “${sampleWorkspaces[0].name}”?`
     );
@@ -331,7 +383,7 @@ describe("WorkspaceSidebar", () => {
       root.render(withTooltip(<WorkspaceSidebar />));
     });
 
-    act(() => (query("workspace-delete-ws-1") as HTMLButtonElement).click());
+    chooseDelete();
     act(() => (query("confirm-delete-confirm") as HTMLButtonElement).click());
     const [, opts] = toastInfo.mock.calls[toastInfo.mock.calls.length - 1] as [
       string,
@@ -352,7 +404,7 @@ describe("WorkspaceSidebar", () => {
       root.render(withTooltip(<WorkspaceSidebar />));
     });
 
-    act(() => (query("workspace-delete-ws-1") as HTMLButtonElement).click());
+    chooseDelete();
     act(() => (query("confirm-delete-confirm") as HTMLButtonElement).click());
     await act(() => flushPendingDeletes());
     await flush();

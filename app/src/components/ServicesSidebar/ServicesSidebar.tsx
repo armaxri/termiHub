@@ -16,9 +16,10 @@ import {
   toast,
   Tooltip,
 } from "@/components/ui";
-import type { ToolbarMenuEntry } from "@/components/ui";
+import type { InlineRenameInputProps, ToolbarMenuEntry } from "@/components/ui";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useInlineRename } from "@/hooks/useInlineRename";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
@@ -139,7 +140,35 @@ export function ServicesSidebar() {
     },
     [toggleGroup, connectAgent, editService]
   );
-  const nav = useFlatRovingNav<ServiceRow, HTMLDivElement>(rows, rowLabel, activate);
+  // F2 and the row menu's Rename rename a tunnel or file server in place
+  // (#7908). Its name is not part of what runs, so a running one keeps going.
+  const saveTunnel = useAppStore((s) => s.saveTunnel);
+  const saveEmbeddedServer = useAppStore((s) => s.saveEmbeddedServer);
+  const renaming = useInlineRename({
+    rename: async (key, name) => {
+      try {
+        const tunnel = tunnels.find((item) => renameKey("tunnel", item.id) === key);
+        if (tunnel) return await saveTunnel({ ...tunnel, name });
+        const server = servers.find((item) => renameKey("fileServer", item.id) === key);
+        if (server) await saveEmbeddedServer({ ...server, name });
+      } catch (err) {
+        toast.failure({ title: t("service.rename.failed"), reason: err });
+      }
+    },
+    focusRow: (key) =>
+      nav.focusRow(
+        rows.findIndex(
+          (row) =>
+            row.type === "service" && renameKey(row.entry.model.kind, row.entry.model.id) === key
+        )
+      ),
+  });
+  const nav = useFlatRovingNav<ServiceRow, HTMLDivElement>(rows, rowLabel, activate, {
+    onRename: (row) => {
+      if (row.type === "service")
+        renaming.start(renameKey(row.entry.model.kind, row.entry.model.id));
+    },
+  });
 
   const noConnection = !context.connections.some(({ config }) => config.type === "ssh");
   const groups = useMemo(() => newServiceGroups(), []);
@@ -357,7 +386,7 @@ export function ServicesSidebar() {
               {...holdProps}
             >
               {rows.map((row, index) => {
-                const { ref, ...item } = nav.getItemProps(index);
+                const { ref, "aria-keyshortcuts": rowKeys, ...item } = nav.getItemProps(index);
                 const key = serviceRowKey(row);
                 switch (row.type) {
                   case "group":
@@ -386,7 +415,13 @@ export function ServicesSidebar() {
                     );
                   case "service": {
                     const level = row.entry.parentId !== undefined ? 3 : 2;
-                    const props = { rowRef: ref, rowProps: { ...item, "aria-level": level } };
+                    const { kind, id, name } = row.entry.model;
+                    const props = {
+                      rowRef: ref,
+                      rowProps: { ...item, "aria-level": level, "aria-keyshortcuts": rowKeys },
+                      onRename: () => renaming.start(renameKey(kind, id)),
+                      rename: renaming.fieldFor(renameKey(kind, id), name),
+                    };
                     return (
                       <div
                         key={key}
@@ -422,6 +457,14 @@ export function ServicesSidebar() {
 interface RowProps {
   rowRef: (el: HTMLDivElement | null) => void;
   rowProps: React.HTMLAttributes<HTMLDivElement>;
+  /** A service row's inline rename (#7908); headers have none. */
+  onRename?: () => void;
+  rename?: InlineRenameInputProps;
+}
+
+/** The id an inline rename knows a service by: tunnels and file servers apart. */
+function renameKey(kind: ServiceKind, id: string): string {
+  return `${kind}:${id}`;
 }
 
 function rowLabel(row: ServiceRow): string {

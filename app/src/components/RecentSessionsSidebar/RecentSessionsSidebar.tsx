@@ -153,10 +153,12 @@ export function RecentSessionsSidebar() {
     (entry: SessionHistoryEntry) => handleConnect(entry),
     [handleConnect]
   );
+  // A history entry has no name to rename; Delete removes it, with Undo (#7908).
   const nav = useFlatRovingNav<SessionHistoryEntry, HTMLDivElement>(
     filtered,
     (entry) => entry.dedupKey,
-    handleActivate
+    handleActivate,
+    { onDelete: (entry) => handleRemove(entry) }
   );
 
   return (

@@ -89,7 +89,11 @@ describe("EmbeddedServerItem — run control and labelled dot (#5852)", () => {
 
   it("puts activity, edit and the menu in the hover group", () => {
     render("running");
-    expect(labels(".sidebar-list-item__more")).toEqual(["Activity", "Edit", "More"]);
+    expect(labels(".sidebar-list-item__more")).toEqual([
+      "Activity",
+      "Edit",
+      expect.stringMatching(/^More actions for /),
+    ]);
     expect(q('[role="group"]')!.getAttribute("aria-label")).toBe("More actions for Docs share");
   });
 });

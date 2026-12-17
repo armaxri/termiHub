@@ -1,14 +1,7 @@
 import type React from "react";
-import { Pin, PinOff, Plug, Save, Copy, Trash2, SplitSquareHorizontal } from "lucide-react";
-import {
-  Button,
-  Tooltip,
-  ContextMenuContent,
-  ContextMenuRoot,
-  ContextMenuTrigger,
-  MenuItem,
-  MenuSeparator,
-} from "@/components/ui";
+import { Pin, PinOff, Plug, Save, Copy, SplitSquareHorizontal } from "lucide-react";
+import { Button, DeleteMenuItem, MenuItem, MenuSeparator, RowMenu, Tooltip } from "@/components/ui";
+import { localKeyShortcut } from "@/services/localKeys";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { formatRelativeTime } from "@/utils/formatters";
@@ -51,9 +44,8 @@ interface RecentSessionItemProps {
 /**
  * A single recorded-session row: connection-type icon, `user@host` title and
  * a pin marker; the type, last use and use count are in its tooltip (#5770).
- * Single/double click reconnects; a
- * right-click context menu offers connect-in-new-panel, pin,
- * save-as-connection, copy, and remove.
+ * Connect stays on the row; everything else is in the one row menu (#7908),
+ * opened by right-click, "…" and Shift+F10. Double-click and Enter connect.
  */
 export function RecentSessionItem({
   entry,
@@ -67,10 +59,60 @@ export function RecentSessionItem({
   rowProps,
 }: RecentSessionItemProps) {
   const key = entry.dedupKey;
+  const menu = (
+    <>
+      <MenuItem
+        icon={<Plug size={ICON_SIZE.sm} />}
+        shortcut={localKeyShortcut("listRow", "activate")}
+        onSelect={() => onConnect(entry)}
+        data-testid={`recent-session-menu-connect-${key}`}
+      >
+        Connect
+      </MenuItem>
+      <MenuItem
+        icon={<SplitSquareHorizontal size={ICON_SIZE.sm} />}
+        onSelect={() => onConnectInNewPanel(entry)}
+        data-testid={`recent-session-menu-connect-new-panel-${key}`}
+      >
+        Connect in new panel
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem
+        icon={entry.pinned ? <PinOff size={ICON_SIZE.sm} /> : <Pin size={ICON_SIZE.sm} />}
+        onSelect={() => onTogglePin(entry)}
+        data-testid={`recent-session-menu-pin-${key}`}
+      >
+        {entry.pinned ? "Unpin" : "Pin to top"}
+      </MenuItem>
+      <MenuItem
+        icon={<Save size={ICON_SIZE.sm} />}
+        onSelect={() => onSaveAsConnection(entry)}
+        data-testid={`recent-session-menu-save-${key}`}
+      >
+        Save as connection…
+      </MenuItem>
+      <MenuItem
+        icon={<Copy size={ICON_SIZE.sm} />}
+        onSelect={() => onCopyString(entry)}
+        data-testid={`recent-session-menu-copy-${key}`}
+      >
+        Copy connection string
+      </MenuItem>
+      <DeleteMenuItem
+        kind="historyEntry"
+        onSelect={() => onRemove(entry)}
+        testId={`recent-session-menu-remove-${key}`}
+      />
+    </>
+  );
 
   return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger asChild>
+    <RowMenu
+      items={menu}
+      label={tf("rowMenu.more", { name: entry.title })}
+      buttonTestId={`recent-session-more-${key}`}
+    >
+      {(more) => (
         <SidebarListItem
           ref={rowRef}
           {...rowProps}
@@ -85,52 +127,25 @@ export function RecentSessionItem({
               <ConnectionIcon config={entry.config} size={ICON_SIZE.sm} />
             </span>
           }
-          actions={
-            <>
-              <Tooltip content="Connect" side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  aria-label="Connect"
-                  data-testid={`recent-session-connect-${key}`}
-                  icon={<Plug size={ICON_SIZE.xs} />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onConnect(entry);
-                  }}
-                />
-              </Tooltip>
-              <Tooltip content={entry.pinned ? "Unpin" : "Pin to top"} side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  aria-label={entry.pinned ? "Unpin" : "Pin to top"}
-                  data-testid={`recent-session-pin-${key}`}
-                  icon={entry.pinned ? <PinOff size={ICON_SIZE.xs} /> : <Pin size={ICON_SIZE.xs} />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onTogglePin(entry);
-                  }}
-                />
-              </Tooltip>
-              <Tooltip content="Remove from history" side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  aria-label="Remove from history"
-                  data-testid={`recent-session-remove-${key}`}
-                  icon={<Trash2 size={ICON_SIZE.xs} />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemove(entry);
-                  }}
-                />
-              </Tooltip>
-            </>
+          primaryAction={
+            <Tooltip content="Connect" side="top">
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                aria-label="Connect"
+                data-testid={`recent-session-connect-${key}`}
+                icon={<Plug size={ICON_SIZE.xs} />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onConnect(entry);
+                }}
+              />
+            </Tooltip>
           }
+          primaryActionTestId={`recent-session-primary-${key}`}
+          moreActionsLabel={tf("rowMenu.more", { name: entry.title })}
+          actions={more}
           details={
             entry.pinned ? (
               <span
@@ -143,48 +158,7 @@ export function RecentSessionItem({
             ) : undefined
           }
         />
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <MenuItem
-          onSelect={() => onConnect(entry)}
-          data-testid={`recent-session-menu-connect-${key}`}
-        >
-          <Plug size={ICON_SIZE.sm} /> Connect
-        </MenuItem>
-        <MenuItem
-          onSelect={() => onConnectInNewPanel(entry)}
-          data-testid={`recent-session-menu-connect-new-panel-${key}`}
-        >
-          <SplitSquareHorizontal size={ICON_SIZE.sm} /> Connect in new panel
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          onSelect={() => onTogglePin(entry)}
-          data-testid={`recent-session-menu-pin-${key}`}
-        >
-          {entry.pinned ? <PinOff size={ICON_SIZE.sm} /> : <Pin size={ICON_SIZE.sm} />}{" "}
-          {entry.pinned ? "Unpin" : "Pin to top"}
-        </MenuItem>
-        <MenuItem
-          onSelect={() => onSaveAsConnection(entry)}
-          data-testid={`recent-session-menu-save-${key}`}
-        >
-          <Save size={ICON_SIZE.sm} /> Save as connection…
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          onSelect={() => onCopyString(entry)}
-          data-testid={`recent-session-menu-copy-${key}`}
-        >
-          <Copy size={ICON_SIZE.sm} /> Copy connection string
-        </MenuItem>
-        <MenuItem
-          onSelect={() => onRemove(entry)}
-          data-testid={`recent-session-menu-remove-${key}`}
-        >
-          <Trash2 size={ICON_SIZE.sm} /> Remove from history
-        </MenuItem>
-      </ContextMenuContent>
-    </ContextMenuRoot>
+      )}
+    </RowMenu>
   );
 }

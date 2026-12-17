@@ -1,5 +1,6 @@
 import type React from "react";
 import { ServiceListItem, type ServiceRowAction } from "@/components/ServiceListItem";
+import type { InlineRenameInputProps } from "@/components/ui";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { isAgentHost } from "@/utils/runLocation";
@@ -32,6 +33,10 @@ interface Props {
   rowRef?: (el: HTMLDivElement | null) => void;
   /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus) for keyboard nav. */
   rowProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** Rename it in place (F2, the menu's Rename, #7908). */
+  onRename?: () => void;
+  /** The inline rename field while the row is being renamed. */
+  rename?: InlineRenameInputProps;
 }
 
 /** "Runs on …" for the row's tooltip. */
@@ -64,6 +69,8 @@ export function EmbeddedServerItem({
   underAgent = false,
   rowRef,
   rowProps,
+  onRename,
+  rename,
 }: Props) {
   const own = fileServerModel(config, state, context);
   const model = underAgent ? withoutAgent(own) : own;
@@ -109,6 +116,8 @@ export function EmbeddedServerItem({
       onNextStep={onNextStep}
       rowRef={rowRef}
       rowProps={rowProps}
+      onRename={onRename}
+      rename={rename}
     />
   );
 }

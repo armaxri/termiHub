@@ -56,6 +56,7 @@ function renderItem(): void {
           workspace={WORKSPACE}
           onLaunch={noop}
           onEdit={noop}
+          onRename={noop}
           onDuplicate={noop}
           onDelete={noop}
         />
@@ -81,12 +82,8 @@ describe("WorkspaceListItem — tooltip adoption (#1160)", () => {
     renderItem();
     await flush();
 
-    const ids = [
-      "workspace-launch-ws-1",
-      "workspace-edit-ws-1",
-      "workspace-duplicate-ws-1",
-      "workspace-delete-ws-1",
-    ];
+    // Launch and the row menu's "…" are the row's buttons (#7908).
+    const ids = ["workspace-launch-ws-1", "workspace-more-ws-1"];
     for (const id of ids) {
       const btn = container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
       expect(btn).not.toBeNull();
@@ -107,11 +104,13 @@ describe("WorkspaceListItem — tooltip adoption (#1160)", () => {
     expect(name?.getAttribute("aria-label")).toBeNull();
   });
 
-  it("wires the Edit button to its tooltip via aria-describedby on focus", async () => {
+  it("wires the Launch button to its tooltip via aria-describedby on focus", async () => {
     renderItem();
     await flush();
 
-    const edit = container.querySelector<HTMLButtonElement>('[data-testid="workspace-edit-ws-1"]')!;
+    const edit = container.querySelector<HTMLButtonElement>(
+      '[data-testid="workspace-launch-ws-1"]'
+    )!;
     act(() => {
       edit.focus();
       edit.dispatchEvent(new FocusEvent("focus", { bubbles: true }));

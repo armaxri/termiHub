@@ -21,6 +21,7 @@ function render(workspace: WorkspaceSummary) {
           workspace={workspace}
           onLaunch={vi.fn()}
           onEdit={vi.fn()}
+          onRename={vi.fn()}
           onDuplicate={vi.fn()}
           onDelete={vi.fn()}
         />

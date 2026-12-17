@@ -535,6 +535,24 @@ same step as the row's run button, whichever it shows now: **Start**, **Stop** o
 | <kbd>Enter</kbd>                                               | Edit the service                                                      |
 | <kbd>Delete</kbd>                                              | Delete the service                                                    |
 
+## Saved-item list keys
+
+The lists of saved items (Automations, Schedules, Workspaces, Services, Recent,
+Network monitors and Plugins) act on the focused row. Every row has one menu: the
+right-click menu, the row's **…** button and <kbd>Shift</kbd>+<kbd>F10</kbd> open
+the same items, in the same words in every list.
+
+| Key                                                            | Action                                                                        |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row                                                           |
+| <kbd>Enter</kbd>                                               | Open the item's editor, or launch it where launching is its main action       |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                 | Open the row's menu (the same menu as right-click and its … button)           |
+| <kbd>F2</kbd>                                                  | Rename the item in place                                                      |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                       | Delete the item, after the same confirmation (and Undo) as the menu's Delete… |
+
+<kbd>F2</kbd> works wherever the item has a name you can change; <kbd>Delete</kbd> and
+the menu's **Delete…** ask first (unless you chose not to be asked) and offer Undo.
+
 ## Command palette keys
 
 The command palette (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>P</kbd>) keeps focus in its

@@ -3197,3 +3197,39 @@
   height: auto;
   padding: 0;
 }
+
+/* ── Inline rename (#7908): a saved-item row's name turned into a field ── */
+.ui-inline-rename {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ui-inline-rename__line {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.ui-inline-rename__input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--spacing-xs);
+  border: 1px solid var(--accent-color);
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-input, var(--bg-secondary));
+  color: var(--text-primary);
+  font-size: inherit;
+}
+
+.ui-inline-rename__input[aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+
+.ui-inline-rename__error {
+  padding-top: var(--spacing-xs);
+  color: var(--color-error);
+  font-size: var(--font-size-xs);
+}

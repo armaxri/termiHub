@@ -1,16 +1,14 @@
-import {
-  CalendarClock,
-  Copy,
-  History,
-  ListChecks,
-  Pencil,
-  Play,
-  Plus,
-  Square,
-  Trash2,
-} from "lucide-react";
+import { CalendarClock, ListChecks, Play, Plus, Square } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { MenuItem, MenuSeparator } from "@/components/ui";
+import {
+  DeleteMenuItem,
+  DuplicateMenuItem,
+  EditMenuItem,
+  MenuItem,
+  MenuSeparator,
+  RenameMenuItem,
+  ShowInHistoryMenuItem,
+} from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Everything a row's menus can do with one automation. */
@@ -23,6 +21,8 @@ export interface AutomationRowActions {
   onRunOn: (automationId: string) => void;
   /** Open its editor. */
   onEdit: (automationId: string) => void;
+  /** Rename it in place (F2). */
+  onRename: (automationId: string) => void;
   /** Open the schedule editor with it picked. */
   onSchedule: (automationId: string) => void;
   /** Show its runs in the History section. */
@@ -93,28 +93,24 @@ export function AutomationRowMenu({
       >
         Schedule…
       </MenuItem>
-      <MenuItem
-        icon={<History size={ICON_SIZE.sm} />}
+      <ShowInHistoryMenuItem
         onSelect={() => actions.onShowHistory(id)}
-        data-testid={`automation-menu-history-${id}`}
-      >
-        Recent runs
-      </MenuItem>
+        testId={`automation-menu-history-${id}`}
+      />
       <MenuSeparator />
-      <MenuItem
-        icon={<Pencil size={ICON_SIZE.sm} />}
+      <EditMenuItem
         onSelect={() => actions.onEdit(id)}
-        data-testid={`automation-menu-edit-${id}`}
-      >
-        Edit…
-      </MenuItem>
-      <MenuItem
-        icon={<Copy size={ICON_SIZE.sm} />}
+        enterOpens
+        testId={`automation-menu-edit-${id}`}
+      />
+      <RenameMenuItem
+        onSelect={() => actions.onRename(id)}
+        testId={`automation-menu-rename-${id}`}
+      />
+      <DuplicateMenuItem
         onSelect={() => actions.onDuplicate(id)}
-        data-testid={`automation-menu-duplicate-${id}`}
-      >
-        Duplicate
-      </MenuItem>
+        testId={`automation-menu-duplicate-${id}`}
+      />
       {canUseInNew ? (
         <MenuItem
           icon={<Plus size={ICON_SIZE.sm} />}
@@ -131,15 +127,10 @@ export function AutomationRowMenu({
       >
         Export…
       </MenuItem>
-      <MenuSeparator />
-      <MenuItem
-        icon={<Trash2 size={ICON_SIZE.sm} />}
-        danger
+      <DeleteMenuItem
         onSelect={() => actions.onDelete(id)}
-        data-testid={`automation-menu-delete-${id}`}
-      >
-        Delete…
-      </MenuItem>
+        testId={`automation-menu-delete-${id}`}
+      />
     </>
   );
 }

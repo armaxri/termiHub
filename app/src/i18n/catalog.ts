@@ -398,7 +398,6 @@ const en = {
   "schedule.outcome.missed": "Missed",
   "schedule.marker.attention": "A schedule did not run as planned",
   "schedule.menu.label": "More actions for {name}",
-  "schedule.menu.history": "Show in History",
   "schedule.toggle.on": "Switch on {name}",
   "schedule.toggle.off": "Switch off {name}",
   "schedule.summary.next": "Next run: {when} on {targets}.",
@@ -1419,7 +1418,6 @@ const en = {
   "monitor.form.savedNowStopped": "Saved “{name}”. It has stopped since.",
   "monitor.action.edit": "Edit",
   "monitor.action.open": "Open",
-  "monitor.action.delete": "Delete",
   "monitor.deleted": "Deleted monitor “{name}”.",
   "monitor.deleted.checks.one": "Deleted monitor “{name}” and its {count} recorded check.",
   "monitor.deleted.checks.other": "Deleted monitor “{name}” and its {count} recorded checks.",
@@ -1471,6 +1469,7 @@ const en = {
   "service.action.restart": "Restart",
   "service.action.duplicate": "Duplicate",
   "service.action.delete": "Delete",
+  "service.rename.failed": "Couldn't rename the service",
   // Where a service runs (#6028): a stored host this build does not know.
   "service.host.unreadable": "termiHub cannot read where it runs",
   "service.host.moveHint":
@@ -2395,6 +2394,18 @@ const en = {
   "delete.done.historyEntry": "Removed “{name}” from history",
   "delete.failed.historyEntry": "Couldn't remove “{name}” from history",
   "delete.already.historyEntry": "“{name}” was already removed from history",
+  // One row menu for every saved-item list (#7908): the same action has the
+  // same words in every list, and its "…" button the same name.
+  "rowMenu.edit": "Edit…",
+  "rowMenu.rename": "Rename",
+  "rowMenu.duplicate": "Duplicate",
+  "rowMenu.delete": "Delete…",
+  "rowMenu.deleteFolder": "Delete folder…",
+  "rowMenu.removeFromHistory": "Remove from history",
+  "rowMenu.showInHistory": "Show in History",
+  "rowMenu.more": "More actions for {name}",
+  "rowMenu.moreTooltip": "More actions",
+  "rowMenu.renameLabel": "Rename {name}",
 } as const;
 
 /** A stable id naming one catalog message. */

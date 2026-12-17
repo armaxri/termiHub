@@ -17,6 +17,7 @@ import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useInlineRename } from "@/hooks/useInlineRename";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { nameDescriptionTagsFields, useListFilter } from "@/hooks/useListFilter";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -66,6 +67,7 @@ export function AutomationSidebar() {
   const automationRuns = useAppStore((s) => s.automationRuns);
   const runAutomation = useAppStore((s) => s.runAutomation);
   const duplicateAutomation = useAppStore((s) => s.duplicateAutomation);
+  const saveAutomation = useAppStore((s) => s.saveAutomationToBackend);
   const deleteAutomationFromBackend = useAppStore((s) => s.deleteAutomationFromBackend);
   const setWorkflowTriggersEnabled = useAppStore((s) => s.setWorkflowTriggersEnabled);
   const cancelWorkflowRun = useAppStore((s) => s.cancelWorkflowRun);
@@ -202,12 +204,33 @@ export function AutomationSidebar() {
     [automations, setWorkflowTriggersEnabled]
   );
 
+  // F2 and the row menu's Rename rename an automation in place (#7908). Names
+  // stay apart: imports and the run picker tell automations apart by name.
+  const renaming = useInlineRename({
+    rename: async (id, name) => {
+      const automation = automations.find((a) => a.id === id);
+      if (!automation) return;
+      try {
+        await saveAutomation({ ...automation, name });
+      } catch (err) {
+        toast.failure({ title: `Couldn't rename “${automation.name}”`, reason: err });
+      }
+    },
+    validate: (id, name) =>
+      automations.some((a) => a.id !== id && a.name.toLowerCase() === name.toLowerCase())
+        ? `An automation named “${name}” already exists.`
+        : null,
+    focusRow: (id) => nav.focusRow(filtered.findIndex((a) => a.id === id)),
+  });
+  const startRename = renaming.start;
+
   const actions = useMemo<AutomationRowActions>(
     () => ({
       onRun: handleRun,
       onStop: handleStop,
       onRunOn: setRunOnId,
       onEdit: edit,
+      onRename: startRename,
       onSchedule: (id) => openScheduleEditor({ action: { kind: "automation", automationId: id } }),
       onShowHistory: showHistoryOf,
       onDuplicate: (id) => {
@@ -233,6 +256,7 @@ export function AutomationSidebar() {
       newFromAutomation,
       openScheduleEditor,
       requestDelete,
+      startRename,
       showHistoryOf,
     ]
   );
@@ -265,7 +289,11 @@ export function AutomationSidebar() {
   const nav = useFlatRovingNav<Automation, HTMLDivElement>(
     filtered,
     (automation) => automation.name,
-    handleActivate
+    handleActivate,
+    {
+      onRename: (automation) => startRename(automation.id),
+      onDelete: (automation) => actions.onDelete(automation.id),
+    }
   );
   const handleListKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -449,6 +477,7 @@ export function AutomationSidebar() {
               actions={actions}
               justSaved={justSaved?.id === automation.id}
               rowProps={nav.getItemProps(index)}
+              rename={renaming.fieldFor(automation.id, automation.name)}
               siblingNames={automationNames}
             />
           ))}

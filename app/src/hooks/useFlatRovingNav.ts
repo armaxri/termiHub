@@ -1,5 +1,6 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useRovingListNav } from "./useRovingListNav";
+import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 
 /**
  * Roving-tabindex props for a single row, spread-friendly for the row element.
@@ -17,6 +18,25 @@ export interface FlatRovingItemProps<E extends HTMLElement> {
   role: "treeitem";
   /** Flat list, so every row is a top-level tree node. */
   "aria-level": number;
+  /** The row's keys for screen readers: Shift+F10, and F2 / Delete where offered. */
+  "aria-keyshortcuts": string;
+  /** The row's index, so the list's key handler knows which row a key is on. */
+  "data-roving-index": number;
+}
+
+/**
+ * The row keys a flat list offers besides moving and Enter (#7908). They act
+ * only while the row itself has focus (never a button or field inside it):
+ *
+ * - Shift+F10 / the Menu key open the row's menu (always);
+ * - F2 starts the inline rename, where the item has a name to change;
+ * - Delete / Backspace start the shared delete flow (confirm, then Undo).
+ */
+export interface FlatRowKeyActions<T> {
+  /** Start renaming the item in place (F2). Omit where it has no name to change. */
+  onRename?: (item: T, index: number, row: HTMLElement) => void;
+  /** Start the item's delete flow (Delete / Backspace). Omit where it cannot be deleted. */
+  onDelete?: (item: T, index: number, row: HTMLElement) => void;
 }
 
 /** Public surface of {@link useFlatRovingNav}. */
@@ -30,6 +50,8 @@ export interface FlatRovingNav<E extends HTMLElement> {
   onKeyDown: (e: React.KeyboardEvent) => void;
   /** Roving-tabindex props (ref, tabIndex, onFocus) for the row at `index`. */
   getItemProps: (index: number) => FlatRovingItemProps<E>;
+  /** Move roving focus to the row at `index` (e.g. back after a rename). */
+  focusRow: (index: number) => void;
 }
 
 /**
@@ -40,26 +62,36 @@ export interface FlatRovingNav<E extends HTMLElement> {
  *
  * Wire it up by spreading {@link FlatRovingNav.getItemProps} onto each row and
  * attaching {@link FlatRovingNav.onKeyDown} to the row container. Arrow keys move
- * focus, Enter activates, and printable characters type-ahead by label.
+ * focus, Enter activates, and printable characters type-ahead by label. The row
+ * keys every saved-item list shares (#7908) go through `handleTreeRowActionKey`,
+ * as in the trees: Shift+F10 / the Menu key open the row's menu, F2 renames and
+ * Delete / Backspace delete, as `actions` offers.
  *
  * @param items - Rows in display order (the single source of order for both the
  *   rendered rows and keyboard navigation).
  * @param getLabel - Extracts the type-ahead label (usually the display name).
  * @param onActivate - Invoked for Enter on the focused row.
+ * @param actions - The row's F2 and Delete actions, see {@link FlatRowKeyActions}.
  */
 export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
   items: T[],
   getLabel: (item: T) => string,
-  onActivate: (item: T, index: number) => void
+  onActivate: (item: T, index: number) => void,
+  actions: FlatRowKeyActions<T> = {}
 ): FlatRovingNav<E> {
-  const { activeIndex, setActiveIndex, getRowRef, makeKeyDownHandler } = useRovingListNav<T, E>(
-    items,
-    getLabel
-  );
+  const { activeIndex, setActiveIndex, getRowRef, makeKeyDownHandler, focusRow } = useRovingListNav<
+    T,
+    E
+  >(items, getLabel);
+  // Read at key time, so callers need not memoize their actions.
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+  const canRename = actions.onRename !== undefined;
+  const canDelete = actions.onDelete !== undefined;
 
   // A flat single-select list uses none of the tree/multi-select callbacks;
   // only Enter activation is meaningful here.
-  const onKeyDown = useMemo(
+  const navKeyDown = useMemo(
     () =>
       makeKeyDownHandler({
         onActivate,
@@ -74,6 +106,35 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
     [makeKeyDownHandler, onActivate]
   );
 
+  const onKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      // A row's menu is portaled out of the list; its keys are its own.
+      if (!(e.currentTarget as Node).contains(target)) return;
+      const index = Number(target.dataset?.rovingIndex);
+      const item = Number.isInteger(index) ? items[index] : undefined;
+      if (item !== undefined) {
+        const { onRename, onDelete } = actionsRef.current;
+        const handled = handleTreeRowActionKey(
+          e as React.KeyboardEvent<HTMLElement>,
+          {
+            onRename: onRename && ((row) => onRename(item, index, row)),
+            onDelete: onDelete && ((row) => onDelete(item, index, row)),
+          },
+          target
+        );
+        if (handled) return;
+      }
+      // Backspace is a delete key here, never "go up": a flat list has no parent.
+      if (e.key === "Backspace") return;
+      // Enter on a button inside a row (its "…", its Edit) is that button's.
+      if (e.key === "Enter" && item === undefined && target.closest?.("[data-roving-index]"))
+        return;
+      navKeyDown(e);
+    },
+    [items, navKeyDown]
+  );
+
   const getItemProps = useCallback(
     (index: number): FlatRovingItemProps<E> => ({
       ref: getRowRef(index),
@@ -81,9 +142,11 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
       onFocus: () => setActiveIndex(index),
       role: "treeitem",
       "aria-level": 1,
+      "aria-keyshortcuts": treeRowKeyShortcuts({ rename: canRename, delete: canDelete }),
+      "data-roving-index": index,
     }),
-    [getRowRef, activeIndex, setActiveIndex]
+    [getRowRef, activeIndex, setActiveIndex, canRename, canDelete]
   );
 
-  return { activeIndex, onKeyDown, getItemProps };
+  return { activeIndex, onKeyDown, getItemProps, focusRow };
 }

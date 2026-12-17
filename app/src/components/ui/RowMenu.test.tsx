@@ -1,0 +1,223 @@
+import { act, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RowMenu } from "./RowMenu";
+import {
+  DeleteMenuItem,
+  DuplicateMenuItem,
+  EditMenuItem,
+  RenameMenuItem,
+  ShowInHistoryMenuItem,
+} from "./RowMenuItems";
+import { MenuItem } from "./Menu";
+import { TooltipProvider } from "./Tooltip";
+import { SidebarListItem } from "@/components/SidebarListItem";
+import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useInlineRename } from "@/hooks/useInlineRename";
+import { tf } from "@/i18n/catalog";
+import { flushAsync } from "@/test/flushAsync";
+import {
+  chooseMenuItem,
+  expectOneRowMenu,
+  keyDown,
+  openMenuEntries,
+  openMoreMenu,
+  pressOnRow,
+  renameField,
+  rightClick,
+  typeIn,
+} from "@/test/rowMenuContract";
+
+interface Item {
+  id: string;
+  name: string;
+}
+
+interface ListProps {
+  initial: Item[];
+  onEdit?: (id: string) => void;
+  onDelete?: (id: string) => void;
+  onRename?: (id: string, name: string) => void;
+}
+
+/** A saved-item list built the way every list must be (#7908). */
+function List({ initial, onEdit = vi.fn(), onDelete = vi.fn(), onRename = vi.fn() }: ListProps) {
+  const [items, setItems] = useState(initial);
+  const renaming = useInlineRename({
+    rename: (id, name) => {
+      onRename(id, name);
+      setItems((all) => all.map((i) => (i.id === id ? { ...i, name } : i)));
+    },
+    focusRow: (id) => nav.focusRow(items.findIndex((i) => i.id === id)),
+  });
+  const nav = useFlatRovingNav<Item, HTMLDivElement>(
+    items,
+    (i) => i.name,
+    (i) => onEdit(i.id),
+    {
+      onRename: (i) => renaming.start(i.id),
+      onDelete: (i) => onDelete(i.id),
+    }
+  );
+  return (
+    <div role="tree" onKeyDown={nav.onKeyDown}>
+      {items.map((item, index) => {
+        const { ref, ...roving } = nav.getItemProps(index);
+        const menu = (
+          <>
+            <MenuItem onSelect={() => {}}>Run</MenuItem>
+            <EditMenuItem onSelect={() => onEdit(item.id)} enterOpens />
+            <RenameMenuItem onSelect={() => renaming.start(item.id)} testId={`rename-${item.id}`} />
+            <DuplicateMenuItem onSelect={() => {}} />
+            <ShowInHistoryMenuItem onSelect={() => {}} />
+            <DeleteMenuItem onSelect={() => onDelete(item.id)} />
+          </>
+        );
+        return (
+          <RowMenu key={item.id} items={menu} label={tf("rowMenu.more", { name: item.name })}>
+            {(more) => (
+              <SidebarListItem
+                ref={ref}
+                {...roving}
+                testId={`row-${item.id}`}
+                name={item.name}
+                rename={renaming.fieldFor(item.id, item.name)}
+                actions={more}
+              />
+            )}
+          </RowMenu>
+        );
+      })}
+    </div>
+  );
+}
+
+const ITEMS: Item[] = [
+  { id: "a", name: "Alpha" },
+  { id: "b", name: "Beta" },
+];
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  document.body.innerHTML = "";
+});
+
+function render(ui: React.ReactElement) {
+  act(() => root.render(<TooltipProvider>{ui}</TooltipProvider>));
+}
+
+const row = (id: string) => document.querySelector<HTMLElement>(`[data-testid="row-${id}"]`)!;
+
+describe("RowMenu (#7908)", () => {
+  it("shows the same items by right-click, by … and by Shift+F10, in the shared words", () => {
+    render(<List initial={ITEMS} />);
+    const entries = expectOneRowMenu(row("a"));
+    expect(entries.map((e) => e.replace(/(Enter|F2|Delete)$/, "").trim())).toEqual([
+      "Run",
+      "Edit…",
+      "Rename",
+      "Duplicate",
+      "Show in History",
+      "---",
+      "Delete…",
+    ]);
+  });
+
+  it("names the … button after the row", () => {
+    render(<List initial={ITEMS} />);
+    expect(row("b").querySelector("[data-row-menu-button]")?.getAttribute("aria-label")).toBe(
+      "More actions for Beta"
+    );
+  });
+
+  it("shows the key hints from the one keymap", () => {
+    render(<List initial={ITEMS} />);
+    rightClick(row("a"));
+    expect(openMenuEntries()).toEqual(
+      expect.arrayContaining(["Edit…Enter", "RenameF2", "Delete…Delete"])
+    );
+  });
+
+  it("deletes with Delete and Backspace on the focused row", () => {
+    const onDelete = vi.fn();
+    render(<List initial={ITEMS} onDelete={onDelete} />);
+    pressOnRow(row("b"), "Delete");
+    pressOnRow(row("a"), "Backspace");
+    expect(onDelete.mock.calls).toEqual([["b"], ["a"]]);
+  });
+
+  it("announces the row keys", () => {
+    render(<List initial={ITEMS} />);
+    expect(row("a").getAttribute("aria-keyshortcuts")).toBe("Shift+F10 F2 Delete");
+  });
+
+  it("renames in place with F2: Enter saves and focus returns to the row", () => {
+    const onRename = vi.fn();
+    render(<List initial={ITEMS} onRename={onRename} />);
+    pressOnRow(row("a"), "F2");
+    const field = renameField()!;
+    expect(field.getAttribute("aria-label")).toBe("Rename Alpha");
+    expect(document.activeElement).toBe(field);
+    typeIn(field, "Gamma");
+    keyDown(field, "Enter");
+    expect(onRename).toHaveBeenCalledWith("a", "Gamma");
+    expect(row("a").textContent).toContain("Gamma");
+    expect(document.activeElement).toBe(row("a"));
+  });
+
+  it("cancels the rename with Escape, keeping the name", () => {
+    const onRename = vi.fn();
+    render(<List initial={ITEMS} onRename={onRename} />);
+    pressOnRow(row("b"), "F2");
+    const field = renameField()!;
+    typeIn(field, "Other");
+    keyDown(field, "Escape");
+    expect(onRename).not.toHaveBeenCalled();
+    expect(renameField()).toBeNull();
+    expect(document.activeElement).toBe(row("b"));
+  });
+
+  it("refuses an empty name", () => {
+    render(<List initial={ITEMS} />);
+    pressOnRow(row("a"), "F2");
+    const field = renameField()!;
+    typeIn(field, "  ");
+    keyDown(field, "Enter");
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe("Enter a name.");
+  });
+
+  it("starts the same rename from the menu's Rename, once the menu has closed", async () => {
+    render(<List initial={ITEMS} />);
+    for (const open of [() => rightClick(row("a")), () => openMoreMenu(row("a"))]) {
+      open();
+      chooseMenuItem("rename-a");
+      await flushAsync();
+      const field = renameField();
+      expect(field?.getAttribute("aria-label")).toBe("Rename Alpha");
+      expect(document.activeElement).toBe(field);
+      keyDown(field!, "Escape");
+    }
+  });
+
+  it("keeps typing in the field away from the list's keys", () => {
+    const onDelete = vi.fn();
+    const onEdit = vi.fn();
+    render(<List initial={ITEMS} onDelete={onDelete} onEdit={onEdit} />);
+    pressOnRow(row("a"), "F2");
+    const field = renameField()!;
+    keyDown(field, "Backspace");
+    keyDown(field, "b");
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+});

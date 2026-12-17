@@ -454,20 +454,24 @@ describe("what the row offers", () => {
   it("the run control at rest, the rest on hover, all in the model's order", () => {
     render(tunnelIn("connected"));
     expect(q("tunnel-primary-t")?.querySelector("button")?.getAttribute("aria-label")).toBe("Stop");
-    expect(onRow()).toEqual(["Activity", "Edit", "More"]);
+    expect(onRow()).toEqual(["Activity", "Edit", expect.stringMatching(/^More actions for /)]);
     render(serverIn("running"));
-    expect(onRow()).toEqual(["Activity", "Edit", "More"]);
+    expect(onRow()).toEqual(["Activity", "Edit", expect.stringMatching(/^More actions for /)]);
   });
 
   it.each([tunnelIn("connected"), serverIn("running"), serverIn("error"), tunnelIn("waiting")])(
     "both menus offer everything, in the same order and words (%#)",
     async (model) => {
       render(model);
-      const words = model.actions.map((a) => a.label);
-      expect((await openMenu(model)).map((text) => text.trim())).toEqual(words);
+      // Edit… and Delete… are the shared row-menu words (#7908); key hints aside.
+      const shared: Partial<Record<string, string>> = { edit: "Edit…", delete: "Delete…" };
+      const words = model.actions.map((a) => shared[a.id] ?? a.label);
+      const bare = (texts: string[]) =>
+        texts.map((text) => text.trim().replace(/(Space|Enter|Delete)$/, ""));
+      expect(bare(await openMenu(model))).toEqual(words);
       press(document.querySelector<HTMLElement>("[role=menu]")!, "Escape");
       await flush();
-      expect(await openMore(model)).toEqual(words);
+      expect(bare(await openMore(model))).toEqual(words);
     }
   );
 

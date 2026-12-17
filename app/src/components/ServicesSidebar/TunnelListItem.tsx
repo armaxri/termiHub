@@ -2,6 +2,7 @@ import type React from "react";
 import { AlertTriangle, Link2 } from "lucide-react";
 import { useServiceNextStep } from "@/hooks/useServiceNextStep";
 import { ServiceListItem, type ServiceRowAction } from "@/components/ServiceListItem";
+import type { InlineRenameInputProps } from "@/components/ui";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
 import { useByteRate } from "@/hooks/useByteRate";
 import { tunnelModel, withoutAgent, type ServiceContext } from "@/utils/serviceModel";
@@ -42,6 +43,10 @@ interface TunnelListItemProps {
   rowRef?: (el: HTMLDivElement | null) => void;
   /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus) for keyboard nav. */
   rowProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** Rename it in place (F2, the menu's Rename, #7908). */
+  onRename?: () => void;
+  /** The inline rename field while the row is being renamed. */
+  rename?: InlineRenameInputProps;
   /**
    * Render this row as a chained **companion** (#2597) — nested under its parent
    * with a link badge and its own "this computer" host badge.
@@ -82,6 +87,8 @@ export function TunnelListItem({
   onUsePort,
   rowRef,
   rowProps,
+  onRename,
+  rename,
   nested = false,
   underAgent = false,
   pairStatus,
@@ -184,6 +191,8 @@ export function TunnelListItem({
       }
       rowRef={rowRef}
       rowProps={rowProps}
+      onRename={onRename}
+      rename={rename}
     />
   );
 }

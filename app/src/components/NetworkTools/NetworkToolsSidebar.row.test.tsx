@@ -9,7 +9,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { networkHttpMonitorList, networkHttpMonitorPause } from "@/services/networkApi";
+import {
+  networkHttpMonitorList,
+  networkHttpMonitorPause,
+  networkHttpMonitorUpdate,
+} from "@/services/networkApi";
+import { expectOneRowMenu, keyDown, pressOnRow, renameField, typeIn } from "@/test/rowMenuContract";
 import type { HttpMonitorState } from "@/types/network";
 import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
@@ -21,6 +26,7 @@ vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorPause: vi.fn(() => Promise.resolve()),
   networkHttpMonitorResume: vi.fn(() => Promise.resolve()),
   networkHttpMonitorRemove: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorUpdate: vi.fn(() => Promise.resolve()),
   onHttpMonitorCheck: vi.fn(() => Promise.resolve(() => {})),
   onHttpMonitorChanged: vi.fn(() => Promise.resolve(() => {})),
 }));
@@ -199,18 +205,20 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     expect(dot.getAttribute("aria-label")).toBe(label);
   });
 
-  // Delete is in the row's menu only, not beside Stop (#6831).
+  // Delete is in the row's menu only, not beside Stop (#6831); "…" opens it (#7908).
   it("offers Open, Pause and Stop on a running monitor, Resume when paused", async () => {
     await render([monitor("run"), monitor("halt", { paused: true })]);
     expect(actionLabels("run")).toEqual([
       "Open monitor https://run.example.com/health",
       "Pause monitor",
       "Stop monitor",
+      "More actions for https://run.example.com/health",
     ]);
     expect(actionLabels("halt")).toEqual([
       "Open monitor https://halt.example.com/health",
       "Resume monitor",
       "Stop monitor",
+      "More actions for https://halt.example.com/health",
     ]);
   });
 
@@ -246,5 +254,48 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     expect(q('[data-testid="monitor-row-dn"]')?.getAttribute("aria-description")).toContain(
       "Last check failed just now: connection refused"
     );
+  });
+
+  describe("one row menu (#7908)", () => {
+    const row = (id: string) => q<HTMLElement>(`[data-testid="monitor-row-${id}"]`)!;
+
+    it("opens the same menu by right-click, … and Shift+F10, in the shared words", async () => {
+      await render([monitor("run")]);
+      expect(expectOneRowMenu(row("run")).map((e) => e.replace(/(Enter|F2|Delete)$/, ""))).toEqual([
+        "Open",
+        "---",
+        "Edit…",
+        "Rename",
+        "---",
+        "Delete…",
+      ]);
+    });
+
+    it("renames in place with F2, keeping its settings", async () => {
+      const m = monitor("run");
+      await render([m]);
+      pressOnRow(row("run"), "F2");
+      typeIn(renameField()!, "Health");
+      keyDown(renameField()!, "Enter");
+      await act(async () => await Promise.resolve());
+      expect(networkHttpMonitorUpdate).toHaveBeenCalledWith(
+        "run",
+        m.config.url,
+        m.config.intervalMs,
+        m.config.method,
+        m.config.expectedStatus,
+        m.config.timeoutMs,
+        m.config.host,
+        m.config.allowPrivateNetwork,
+        "Health",
+        m.config.description
+      );
+    });
+
+    it("deletes with the Delete key through the shared confirmation", async () => {
+      await render([monitor("run")]);
+      pressOnRow(row("run"), "Delete");
+      expect(document.querySelector('[data-testid="confirm-delete-dialog"]')).not.toBeNull();
+    });
   });
 });

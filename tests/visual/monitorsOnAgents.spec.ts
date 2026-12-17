@@ -211,9 +211,9 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("monitor-step-connectAgent-edge"))).toBeVisible();
         await expect(page.locator(id("monitor-step-setUpAgain-cloud"))).toBeVisible();
         const owedActions = page.locator(
-          `${id("monitor-row-owed")} .sidebar-list-item__actions button`
+          `${id("monitor-row-owed")} .sidebar-list-item__actions button:not([data-row-menu-button])`
         );
-        // Open only: Delete is in the row's menu, not beside Stop (#6831).
+        // Open only: Delete is in the row's menu, not beside Stop (#6831); "…" opens it (#7908).
         await expect(owedActions).toHaveCount(1);
         // The whole reason is there, on as many lines as it needs.
         const reason = page.locator(id("monitor-reason-edge"));
@@ -380,6 +380,8 @@ for (const viewport of WINDOWS) {
         await expect(row.locator('[aria-label="Delete monitor"]')).toHaveCount(0);
         await row.click({ button: "right" });
         await page.locator(id("monitor-menu-delete-down")).click();
+        // The shared delete flow asks first (#7909).
+        await page.locator(id("confirm-delete-confirm")).click();
         const toast = page.locator(id("monitor-delete-undo-toast"));
         await expect(toast).toContainText("Deleted monitor “Shop” and its 6 recorded checks.");
         await expect(row).toHaveCount(0);

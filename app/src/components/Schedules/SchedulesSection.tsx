@@ -10,6 +10,8 @@ import {
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useInlineRename } from "@/hooks/useInlineRename";
 import { hiddenSchedules } from "@/store/hiddenWhileDeleting";
 import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
@@ -65,6 +67,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const setSchedulesPaused = useAppStore((s) => s.setSchedulesPaused);
   const deleteSchedule = useAppStore((s) => s.deleteSchedule);
   const openScheduleEditor = useAppStore((s) => s.openScheduleEditor);
+  const saveSchedule = useAppStore((s) => s.saveSchedule);
   const labels = useScheduleLabels();
   // The automations the rows run, side by side on their sublines (#6494).
   const actionNames = useSiblingNames(schedules.map((s) => labels.actionLabel(s.action)));
@@ -82,6 +85,42 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
       toastTestId: "schedule-delete-undo-toast",
     },
   });
+
+  // F2 and the row menu's Rename rename a schedule in place (#7908).
+  const renameSchedule = useCallback(
+    async (id: string, name: string) => {
+      const s = schedules.find((x) => x.id === id);
+      if (!s) return;
+      try {
+        await saveSchedule({
+          id,
+          name,
+          description: s.description,
+          action: s.action,
+          targets: s.targets,
+          rule: s.rule,
+          missedRuns: s.missedRuns,
+          connectIfNeeded: s.connectIfNeeded,
+        });
+      } catch (err) {
+        toast.failure({ title: `Couldn't rename schedule`, reason: err });
+      }
+    },
+    [schedules, saveSchedule]
+  );
+  const renaming = useInlineRename({
+    rename: renameSchedule,
+    focusRow: (id) => nav.focusRow(schedules.findIndex((s) => s.id === id)),
+  });
+  const nav = useFlatRovingNav<ScheduleView, HTMLDivElement>(
+    schedules,
+    (s) => s.name,
+    (s) => openScheduleEditor({ scheduleId: s.id }),
+    {
+      onRename: (s) => renaming.start(s.id),
+      onDelete: (s) => scheduleDelete.request({ id: s.id, name: s.name }),
+    }
+  );
 
   const enable = useCallback(
     async (s: ScheduleView, enabled: boolean) => {
@@ -276,26 +315,42 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
           />
         </div>
       ) : (
-        <div ref={listRef} id={contentId} className="schedules__list" data-testid="schedules-list">
-          {schedules.map((s) => (
-            <ScheduleRow
-              key={s.id}
-              schedule={s}
-              paused={paused}
-              action={labels.actionLabel(s.action)}
-              targets={labels.targets(s.targets).label}
-              actionSiblings={actionNames}
-              siblingNames={scheduleNames}
-              blocked={labels.blockedReason(s)}
-              repairable={labels.targets(s.targets).gone !== null}
-              onRepair={() => openScheduleEditor({ scheduleId: s.id, startAtConnections: true })}
-              justSaved={justSaved?.id === s.id}
-              onToggle={(next) => handleToggle(s, next)}
-              onEdit={() => openScheduleEditor({ scheduleId: s.id })}
-              onShowHistory={() => showHistoryInSidebar(s.action.automationId)}
-              onDelete={() => scheduleDelete.request({ id: s.id, name: s.name })}
-            />
-          ))}
+        // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
+        <div
+          ref={listRef}
+          id={contentId}
+          className="schedules__list"
+          data-testid="schedules-list"
+          role="tree"
+          aria-label="Schedules"
+          onKeyDown={nav.onKeyDown}
+        >
+          {schedules.map((s, index) => {
+            const { ref, ...rovingProps } = nav.getItemProps(index);
+            return (
+              <ScheduleRow
+                key={s.id}
+                ref={ref}
+                rovingProps={rovingProps}
+                rename={renaming.fieldFor(s.id, s.name)}
+                onRename={() => renaming.start(s.id)}
+                schedule={s}
+                paused={paused}
+                action={labels.actionLabel(s.action)}
+                targets={labels.targets(s.targets).label}
+                actionSiblings={actionNames}
+                siblingNames={scheduleNames}
+                blocked={labels.blockedReason(s)}
+                repairable={labels.targets(s.targets).gone !== null}
+                onRepair={() => openScheduleEditor({ scheduleId: s.id, startAtConnections: true })}
+                justSaved={justSaved?.id === s.id}
+                onToggle={(next) => handleToggle(s, next)}
+                onEdit={() => openScheduleEditor({ scheduleId: s.id })}
+                onShowHistory={() => showHistoryInSidebar(s.action.automationId)}
+                onDelete={() => scheduleDelete.request({ id: s.id, name: s.name })}
+              />
+            );
+          })}
         </div>
       )}
       <ScheduleSwitchOn schedule={confirming} onDone={() => setConfirming(null)} />

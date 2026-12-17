@@ -12,6 +12,7 @@ import { withTooltip } from "@/test/tooltip";
 import { checkA11y } from "@/test/axe";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
 import { openAutomationRowMenu, openMenu } from "@/test/automationRowMenu";
+import { expectOneRowMenu, keyDown, pressOnRow, renameField, typeIn } from "@/test/rowMenuContract";
 import { seedLayoutState } from "@/test/layoutState";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import type { Automation } from "@/types/generated/Automation";
@@ -861,27 +862,46 @@ describe("row actions", () => {
     expect(query("automation-item-macro-1")).not.toBeNull();
   });
 
-  it("opens the same menu on right-click", async () => {
+  it("opens the same menu by right-click, … and Shift+F10, in the shared words (#7908)", async () => {
     await render();
-    act(() => {
-      query("automation-item-macro-1")!.dispatchEvent(
-        new MouseEvent("contextmenu", { bubbles: true, cancelable: true })
-      );
-    });
-    const entries = Array.from(document.querySelectorAll('[role="menuitem"]')).map(
-      (el) => el.textContent
-    );
-    expect(entries).toEqual([
+    const entries = expectOneRowMenu(query("automation-item-macro-1")!);
+    expect(entries.map((e) => e.replace(/(Enter|F2|Delete)$/, ""))).toEqual([
       "Run",
       "Run on…",
       "Schedule…",
-      "Recent runs",
+      "Show in History",
+      "---",
       "Edit…",
+      "Rename",
       "Duplicate",
       "New automation from this…",
       "Export…",
+      "---",
       "Delete…",
     ]);
+  });
+
+  it("renames in place with F2, refusing a name another automation has (#7908)", async () => {
+    storeFns.saveAutomationToBackend.mockResolvedValue(undefined);
+    await render();
+    pressOnRow(query("automation-item-macro-1")!, "F2");
+    typeIn(renameField()!, "deploy PREP");
+    keyDown(renameField()!, "Enter");
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("already exists");
+    typeIn(renameField()!, "Sudo login (prod)");
+    keyDown(renameField()!, "Enter");
+    await flushAsync();
+    expect(storeFns.saveAutomationToBackend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "macro-1", name: "Sudo login (prod)" })
+    );
+    expect(document.activeElement).toBe(query("automation-item-macro-1"));
+  });
+
+  it("deletes with the Delete key through the shared confirmation (#7908)", async () => {
+    await render();
+    pressOnRow(query("automation-item-workflow-1")!, "Delete");
+    await flushAsync();
+    expect(query("confirm-delete-dialog")!.textContent).toContain("Deploy prep");
   });
 });
 

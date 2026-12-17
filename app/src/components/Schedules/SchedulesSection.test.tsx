@@ -7,6 +7,7 @@ import { fileURLToPath } from "url";
 import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
 import { chooseFrom } from "@/test/automationEditorHarness";
 import { flushAsync } from "@/test/flushAsync";
+import { expectOneRowMenu, keyDown, pressOnRow, renameField, typeIn } from "@/test/rowMenuContract";
 import { LOCAL_PROCESS_REASON } from "@/utils/localProcessGate";
 import { useAppStore } from "@/store/appStore";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
@@ -567,5 +568,46 @@ describe("SchedulesSection", () => {
     expect(query("schedule-more-s1")).not.toBeNull();
     await act(() => flushPendingDeletes());
     expect(deleteSchedule).not.toHaveBeenCalled();
+  });
+
+  describe("one row menu (#7908)", () => {
+    it("opens the same menu by right-click, … and Shift+F10, in the shared words", async () => {
+      await render([view()]);
+      const entries = expectOneRowMenu(query("schedule-item-s1")!);
+      expect(entries.map((e) => e.replace(/(Enter|F2|Delete)$/, ""))).toEqual([
+        "Show in History",
+        "---",
+        "Edit…",
+        "Rename",
+        "---",
+        "Delete…",
+      ]);
+    });
+
+    it("renames in place with F2", async () => {
+      const saveSchedule = vi.fn((input: { id: string }) => Promise.resolve(input));
+      await render([view()]);
+      act(() => useAppStore.setState({ saveSchedule } as never));
+      pressOnRow(query("schedule-item-s1")!, "F2");
+      typeIn(renameField()!, "Nightly health");
+      keyDown(renameField()!, "Enter");
+      await flushAsync();
+      expect(saveSchedule).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "s1", name: "Nightly health", missedRuns: "skip" })
+      );
+    });
+
+    it("deletes with the Delete key through the shared confirmation", async () => {
+      await render([view()]);
+      pressOnRow(query("schedule-item-s1")!, "Delete");
+      await flushAsync();
+      expect(query("confirm-delete-dialog")!.textContent).toContain("Delete schedule “Health”?");
+    });
+
+    it("opens the editor with Enter", async () => {
+      await render([view()]);
+      pressOnRow(query("schedule-item-s1")!, "Enter");
+      expect(openScheduleEditor).toHaveBeenCalledWith({ scheduleId: "s1" });
+    });
   });
 });

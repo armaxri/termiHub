@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   Copy,
   CopyPlus,
-  Ellipsis,
   ExternalLink,
   HardDrive,
   Pencil,
@@ -20,20 +19,21 @@ import { openExternalUrl } from "@/services/openExternalUrl";
 import {
   BreakableToken,
   Button,
-  ContextMenuContent,
-  ContextMenuRoot,
-  ContextMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
+  DeleteMenuItem,
+  DuplicateMenuItem,
+  EditMenuItem,
   MenuItem,
   MenuSeparator,
+  RenameMenuItem,
+  RowMenu,
   StatusDot,
+  type InlineRenameInputProps,
   toast,
   Tooltip,
   TwoLineName,
 } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
+import { localKeyShortcut } from "@/services/localKeys";
 import { fireAndForget } from "@/utils/frontendLog";
 import { t, tf } from "@/i18n/catalog";
 import {
@@ -45,7 +45,7 @@ import {
 } from "@/utils/serviceModel";
 import { MiddleEllipsis } from "./MiddleEllipsis";
 import { AddressText } from "./AddressText";
-import { serviceRowTestIds, type ServiceActionTestIds } from "./serviceRowTestIds";
+import { serviceRowTestIds } from "./serviceRowTestIds";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./ServiceListItem.css";
 
@@ -69,6 +69,10 @@ export interface ServiceListItemProps {
   rowRef?: (el: HTMLDivElement | null) => void;
   /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus). */
   rowProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** Rename it in place (F2, the menu's Rename, #7908). */
+  onRename?: () => void;
+  /** The inline rename field while the row is being renamed. */
+  rename?: InlineRenameInputProps;
 }
 
 const ICONS: Record<ServiceActionId, LucideIcon> = {
@@ -147,6 +151,8 @@ export function ServiceListItem({
   className,
   rowRef,
   rowProps,
+  onRename,
+  rename,
 }: ServiceListItemProps) {
   const ids = serviceRowTestIds(model.kind, model.id);
   const { address } = model;
@@ -333,42 +339,52 @@ export function ServiceListItem({
   const copy = model.actions.find((action) => action.id === "copyAddress");
   const shortcuts = [...new Set(model.actions.flatMap((a) => a.shortcut ?? []))].join(" ");
 
-  /** Every action, in the model's order. */
-  const menuItems = (testIds: ServiceActionTestIds) =>
-    model.actions.map((action, index) => {
-      return (
-        <MenuEntry key={action.id} separated={index > 0 && GROUP_STARTS.has(action.id)}>
-          <MenuItem
-            danger={action.id === "delete"}
-            onSelect={() => performFromMenu(action.id)}
-            {...testIds[action.id]}
-          >
-            <ActionIcon id={action.id} size={ICON_SIZE.sm} /> {action.label}
-          </MenuItem>
-        </MenuEntry>
-      );
+  /**
+   * Every action, in the model's order (#7908): the one item list of the
+   * right-click menu and "…", built for either menu only for its test ids.
+   * Edit…, Rename, Duplicate and Delete… are the shared row-menu items.
+   */
+  const menuItems = (menu: "context" | "dropdown") => {
+    const testIds = menu === "context" ? ids.menuTestIds : ids.moreItemTestIds;
+    const testId = (id: ServiceActionId) => testIds[id]["data-testid"];
+    return model.actions.map((action, index) => {
+      const separated = index > 0 && GROUP_STARTS.has(action.id);
+      const select = () => performFromMenu(action.id);
+      switch (action.id) {
+        case "edit":
+          return (
+            <MenuEntry key={action.id} separated={separated}>
+              <EditMenuItem onSelect={select} enterOpens testId={testId("edit")} />
+              {onRename && (
+                <RenameMenuItem
+                  onSelect={onRename}
+                  testId={menu === "context" ? ids.renameTestIds.menu : ids.renameTestIds.more}
+                />
+              )}
+            </MenuEntry>
+          );
+        case "duplicate":
+          return (
+            <DuplicateMenuItem key={action.id} onSelect={select} testId={testId("duplicate")} />
+          );
+        case "delete":
+          return <DeleteMenuItem key={action.id} onSelect={select} testId={testId("delete")} />;
+        default:
+          return (
+            <MenuEntry key={action.id} separated={separated}>
+              <MenuItem
+                icon={<ActionIcon id={action.id} size={ICON_SIZE.sm} />}
+                shortcut={RUN.has(action.id) ? localKeyShortcut("serviceRow", "run") : undefined}
+                onSelect={select}
+                {...testIds[action.id]}
+              >
+                {action.label}
+              </MenuItem>
+            </MenuEntry>
+          );
+      }
     });
-
-  const moreMenu = (
-    <DropdownMenuRoot>
-      <Tooltip content={t("service.more")} side="top">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="xs"
-            iconOnly
-            aria-label={t("service.more")}
-            data-testid={ids.moreTestId}
-            icon={<Ellipsis size={ICON_SIZE.xs} />}
-            onClick={(e) => e.stopPropagation()}
-          />
-        </DropdownMenuTrigger>
-      </Tooltip>
-      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-        {menuItems(ids.moreItemTestIds)}
-      </DropdownMenuContent>
-    </DropdownMenuRoot>
-  );
+  };
 
   // What it is for has its own line under the name; the state line says only
   // the state and why (#6320).
@@ -481,11 +497,19 @@ export function ServiceListItem({
   );
 
   return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger asChild>
+    <RowMenu
+      items={menuItems}
+      label={tf("rowMenu.more", { name: model.name })}
+      buttonTestId={ids.moreTestId}
+      buttonSize="xs"
+      contextLabel={t("service.menu")}
+      disabled={rename !== undefined}
+    >
+      {(more) => (
         <SidebarListItem
           ref={rowRef}
           {...rowProps}
+          rename={rename}
           aria-keyshortcuts={shortcuts}
           onKeyDown={onKeyDown}
           className={["service-row", className ?? ""].filter(Boolean).join(" ")}
@@ -524,22 +548,15 @@ export function ServiceListItem({
           actions={
             <>
               {onRow.map((action) => button(action))}
-              {moreMenu}
+              {more}
             </>
           }
           description={purpose}
           descriptionTestId={description ? ids.descriptionTestId : ids.purposeTestId}
           details={details}
         />
-      </ContextMenuTrigger>
-      <ContextMenuContent
-        aria-label={t("service.menu")}
-        // Its keys are its own, not the list's.
-        onKeyDown={(e) => e.stopPropagation()}
-      >
-        {menuItems(ids.menuTestIds)}
-      </ContextMenuContent>
-    </ContextMenuRoot>
+      )}
+    </RowMenu>
   );
 }
 

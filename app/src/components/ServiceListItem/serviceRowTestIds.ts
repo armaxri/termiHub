@@ -36,6 +36,8 @@ export interface ServiceRowTestIds {
   moreItemTestIds: ServiceActionTestIds;
   /** Items of the context menu. */
   menuTestIds: ServiceActionTestIds;
+  /** "Rename" in the "…" menu and in the context menu (#7908). */
+  renameTestIds: { more: string; menu: string };
 }
 
 function tunnelTestIds(id: string): ServiceRowTestIds {
@@ -73,6 +75,7 @@ function tunnelTestIds(id: string): ServiceRowTestIds {
       restart: { "data-testid": `tunnel-restart-to-apply-${id}` },
     },
     moreTestId: `tunnel-more-${id}`,
+    renameTestIds: { more: `tunnel-more-rename-${id}`, menu: `tunnel-ctx-rename-${id}` },
     actionTestIds: {
       start: { "data-testid": `tunnel-start-${id}` },
       stop: { "data-testid": `tunnel-stop-${id}` },
@@ -150,6 +153,7 @@ function serverTestIds(id: string): ServiceRowTestIds {
       restart: { "data-testid": `server-restart-to-apply-${id}` },
     },
     moreTestId: `server-more-${id}`,
+    renameTestIds: { more: `server-more-rename-${id}`, menu: `ctx-rename-${id}` },
     actionTestIds: {
       start: { "data-testid": `server-start-${id}` },
       stop: { "data-testid": `server-stop-${id}` },
