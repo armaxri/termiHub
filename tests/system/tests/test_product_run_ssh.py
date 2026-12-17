@@ -302,7 +302,7 @@ class TestProductRunSsh(
                 assert "SHA256:" in shown["fingerprint"], shown["fingerprint"]
                 assert wrong_fp not in shown["fingerprint"], "the presented key is the recorded one"
                 assert "ed25519" in shown["type"].lower(), shown["type"]
-                # The old key is in known_hosts, which termiHub never writes, so the
+                # The old key is in known_hosts, which termiHub checks first, so the
                 # button must not promise a permanent replace (#7819).
                 assert shown["remember"] == "Remember in termiHub", shown["remember"]
                 self._measure_hostkey_emphasis(

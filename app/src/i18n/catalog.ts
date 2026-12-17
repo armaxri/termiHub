@@ -529,8 +529,8 @@ const en = {
   // changes list names only the presented one (#7819, #7860).
   "sshHostKey.otherType.presented": "The server now presents {type}.",
   // ── SSH host-key prompt: the old key is in ~/.ssh/known_hosts (#7819) ────
-  // termiHub checks known_hosts first and never writes it, so remembering the
-  // new key in termiHub does not stop the prompt. Say so, and how to fix it.
+  // termiHub checks known_hosts first, so remembering the new key in termiHub
+  // does not stop the prompt. Say so, and how to fix it.
   "sshHostKey.knownHosts.acceptForHost": "Remember in termiHub",
   "sshHostKey.knownHosts.hint":
     "Verify the new fingerprint matches the one your server administrator reports. “Remember in termiHub” keeps the new key in termiHub only; it does not change known_hosts.",
