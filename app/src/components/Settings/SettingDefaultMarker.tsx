@@ -1,6 +1,7 @@
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { t, tf } from "@/i18n/catalog";
 import "./SettingDefaultMarker.css";
 
 export interface SettingDefaultMarkerProps {
@@ -42,11 +43,17 @@ export function SettingDefaultMarker({
   if (isDefault) {
     return (
       <span className="settings-default-marker__tag" data-testid={defaultId}>
-        Default
+        {t("settings.default.tag")}
       </span>
     );
   }
-  const suffix = defaultText !== undefined ? ` (${defaultText})` : "";
+  const resetLabel =
+    defaultText !== undefined
+      ? tf("settings.default.resetLabelWithValue", {
+          name: name.toLowerCase(),
+          value: defaultText,
+        })
+      : tf("settings.default.resetLabel", { name: name.toLowerCase() });
   return (
     <Button
       variant="ghost"
@@ -54,10 +61,10 @@ export function SettingDefaultMarker({
       className="settings-default-marker__reset"
       icon={<RotateCcw size={ICON_SIZE.xs} aria-hidden="true" />}
       onClick={onReset}
-      aria-label={`Reset ${name.toLowerCase()} to the default${suffix}`}
+      aria-label={resetLabel}
       data-testid={resetId}
     >
-      Reset to default
+      {t("settings.default.reset")}
     </Button>
   );
 }
