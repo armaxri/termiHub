@@ -16,6 +16,7 @@ import type { AgentSessionActions } from "./useAgentSessionActions";
 import type { AgentTree } from "./useAgentTree";
 import type { AgentSessionGroups as SessionGroups } from "../splitAgentSessions";
 import { AgentSessionGroups } from "./AgentSessionGroups";
+import { AgentSectionLabel } from "./AgentSectionLabel";
 
 /** Props of {@link AgentNodeTree}. */
 export interface AgentNodeTreeProps {
@@ -142,9 +143,7 @@ export function AgentNodeTree({
 
       {/* Saved connections section label (only when sessions also exist) */}
       {agentSessions.length > 0 && (agentDefinitions.length > 0 || agentFolders.length > 0) && (
-        <div className="agent-node__section-label" style={{ paddingLeft: 24 }}>
-          Saved connections
-        </div>
+        <AgentSectionLabel>Saved connections</AgentSectionLabel>
       )}
 
       {/* Inline folder creation at root */}
