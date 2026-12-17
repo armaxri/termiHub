@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useAppStore } from "@/store/appStore";
 import { FileBrowserTab } from "./FileBrowserTab";
 import { cancelConnecting, createTerminal, closeTerminal } from "@/services/api";
@@ -355,6 +356,26 @@ describe("FileBrowserTab", () => {
       expect(q("file-browser-tab-retry")).toBeNull();
       expect(q("file-browser-tab-edit")).not.toBeNull();
       expect(q("terminal-connection-review-key-btn")).toBeNull();
+    });
+
+    // #7859: the refused key is shown and copied; Edit connection is secondary.
+    it("a revoked host key shows the refused key to copy and keeps Edit secondary", async () => {
+      vi.useRealTimers();
+      const key = { keyType: "ssh-ed25519", fingerprint: "SHA256:abcdEFGH1234" };
+      mockedCreateTerminal.mockRejectedValueOnce({
+        code: "host_key_revoked",
+        message: "The host key of h:22 is marked as revoked in known_hosts",
+        details: { refusedHostKey: key },
+      });
+      await mount("Work/ftp");
+      expect(q("file-browser-tab-refused-key-type")?.textContent).toBe("ssh-ed25519");
+      expect(q("file-browser-tab-refused-key-fingerprint")?.textContent).toBe(key.fingerprint);
+      const copy = q("file-browser-tab-refused-key-copy");
+      expect(document.activeElement).toBe(copy);
+      expect(q("file-browser-tab-edit")?.className).toContain("ui-btn--secondary");
+      expect(q("file-browser-tab-edit")?.className).not.toContain("ui-btn--primary");
+      await act(async () => copy!.click());
+      expect(writeText).toHaveBeenCalledWith(key.fingerprint);
     });
 
     // #6485: a rejected sign-in leads to a new password, not a blind retry.

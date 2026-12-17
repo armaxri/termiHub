@@ -113,7 +113,13 @@ const en = {
   // (#7818): nothing to review, nothing a retry changes.
   "connection.heading.hostKeyRevoked": "This server's host key has been revoked",
   "connection.hint.hostKeyRevoked":
-    "Your ~/.ssh/known_hosts marks this key as revoked, so termiHub will not connect. Ask the server's administrator for the server's current key. Do not remove the revoked entry unless they confirm the key was replaced.",
+    "Your ~/.ssh/known_hosts marks this key as revoked, so termiHub does not connect. Ask the server's administrator which key the server uses now.",
+  // The refused key on that screen, to send to the administrator (#7859).
+  "connection.refusedKey.type": "Key",
+  "connection.refusedKey.fingerprint": "Fingerprint",
+  "connection.refusedKey.copy": "Copy fingerprint",
+  "connection.refusedKey.copied": "Fingerprint copied to clipboard",
+  "connection.refusedKey.copyFailed": "Couldn't copy the fingerprint",
   // The user rejected an RDP server's certificate in the trust prompt (#6590).
   "connection.heading.certificateRejected": "You rejected the certificate",
   "connection.hint.certificateRejected":

@@ -44,6 +44,7 @@ import { t } from "@/i18n/catalog";
 import { formatElapsed } from "@/utils/formatters";
 import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
+import { RefusedHostKeyFacts } from "./RefusedHostKeyFacts";
 import { CopyPublicKeyAction } from "./CopyPublicKeyAction";
 import { SerialPortQuickPicks } from "./SerialPortQuickPicks";
 import { useSerialPortHolder, useSwitchToHolderTab } from "./useSerialPortHolder";
@@ -170,6 +171,7 @@ export function TerminalConnectionOverlay({
   // Typed failure kind from the backend's locale-independent error code
   // — the only input, with the backend family, to hint selection.
   const errorKind = useAppStore((s) => s.terminalSpawnErrorKinds[tabId] ?? "other");
+  const refusedHostKey = useAppStore((s) => s.terminalRefusedHostKeys[tabId]);
   // Where a Ping host / Look up host step runs (#6878); `null`: none can.
   const stepRunLocation = failureStepRunLocation(viaAgent, agentId);
   // The latest backend stage report for this tab's attempt (#5068).
@@ -485,8 +487,9 @@ export function TerminalConnectionOverlay({
       : "";
   const hostKeyRejected = phase === "failed" && errorKind === "host-key-rejected";
   // A host key revoked in known_hosts is refused on every attempt and has no
-  // prompt to review (#7818): no Review key and no Retry; Edit connection,
-  // for a wrong host or port, is the primary action.
+  // prompt to review (#7818): no Review key and no Retry. The refused key is
+  // shown with a copy button, the lead action; Edit connection stays a
+  // secondary one, for a wrong host or port (#7859).
   const hostKeyRevoked = phase === "failed" && errorKind === "host-key-revoked";
   const selfExplaining = phase === "failed" && isSelfExplainingErrorKind(errorKind);
   const showSteps = failedAt !== undefined || steps.length === 1;
@@ -629,7 +632,7 @@ export function TerminalConnectionOverlay({
             {connectionId && !viaAgent && phase !== "aborted" && (
               <Button
                 size="sm"
-                variant={hostKeyRevoked ? "primary" : "secondary"}
+                variant="secondary"
                 icon={<Pencil size={ICON_SIZE.sm} />}
                 onClick={handleEdit}
                 data-testid="terminal-connection-edit-btn"
@@ -650,6 +653,9 @@ export function TerminalConnectionOverlay({
         }
       >
         <ConnectFailureHint hint={hint} copyTestId={hintCopyTestId} />
+        {hostKeyRevoked && refusedHostKey && (
+          <RefusedHostKeyFacts refusedKey={refusedHostKey} testIdPrefix="terminal-connection" />
+        )}
         {copyKeyPath !== "" && (
           <CopyPublicKeyAction keyPath={copyKeyPath} testIdPrefix="terminal-connection" />
         )}

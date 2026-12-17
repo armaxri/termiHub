@@ -22,6 +22,7 @@ import { AlertTriangle, Info } from "lucide-react";
 import { Modal, Button } from "@/components/ui";
 import { ClassifiedAgentError } from "@/utils/classifyAgentError";
 import { CommandBlock } from "@/components/Terminal/ConnectFailure";
+import { RefusedHostKeyFacts } from "@/components/Terminal/RefusedHostKeyFacts";
 import { agentFailureStepLabel, agentFailureSteps } from "./agentFailureReason";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./ConnectionErrorDialog.css";
@@ -83,8 +84,13 @@ export function ConnectionErrorDialog({
   const networkStep = onNetworkStep
     ? steps.find((id): id is "ping" | "dns-lookup" => id === "ping" || id === "dns-lookup")
     : undefined;
+  // A revoked host key (#7859): its fingerprint, to copy for the server's
+  // administrator, is the next step, so Edit connection is not emphasised.
+  const refusedKey = error.category === "host-key-revoked" ? error.refusedHostKey : undefined;
+  const hostKeyRevoked = error.category === "host-key-revoked";
   // Edit connection is the primary action unless another one is.
-  const editPrimary = showEdit && !showSetupAgent && !showForceReconnect && !showReviewKey;
+  const editPrimary =
+    showEdit && !showSetupAgent && !showForceReconnect && !showReviewKey && !hostKeyRevoked;
   // A hint's command (the ssh-agent start command) shows to copy, as on a tab.
   const command = error.hint?.command;
 
@@ -183,6 +189,9 @@ export function ConnectionErrorDialog({
         {copy.message}
       </p>
       {command && <CommandBlock command={command} testId="connection-error-copy-command" />}
+      {refusedKey && (
+        <RefusedHostKeyFacts refusedKey={refusedKey} testIdPrefix="connection-error" />
+      )}
       {error.rawError !== copy.message && (
         <details
           className="connection-error-dialog__details"
