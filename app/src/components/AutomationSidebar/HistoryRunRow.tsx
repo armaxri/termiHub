@@ -22,6 +22,7 @@ import type { RunSchedule } from "./historyEntries";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { formatAbsoluteTime } from "@/utils/formatters";
 import { useRevealWhenOpened } from "./useRevealWhenOpened";
+import { historyTagMin, historyTargetMin, useHistoryLineFit } from "./historyLineFit";
 import { HistoryRunDetails } from "./HistoryRunDetails";
 import {
   automationRunRowOutcome,
@@ -59,6 +60,11 @@ export interface HistoryRunRowProps {
    * so the two rows can be told apart (#6214).
    */
   showSeconds?: boolean;
+  /**
+   * Another run of its automation ended in the same minute on another
+   * terminal: line 2 keeps the terminal before the trigger (#7246, #8076).
+   */
+  targetFirst?: boolean;
   /** How deep it sits under the run that started it (#6342); `0` = a top-level run. */
   depth?: number;
   /** Remove the run from the history, with Undo (Delete, the menu's last item). */
@@ -68,6 +74,11 @@ export interface HistoryRunRowProps {
   /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus). */
   rowProps?: HTMLAttributes<HTMLDivElement>;
 }
+
+/** The order in which line 2's parts give way when it is short of room (#8076). */
+const GIVE_WAY = ["target", "tag", "time", "outcome"];
+/** A twin run's (#7246): its terminal is what tells it apart, so it goes later. */
+const TWIN_GIVE_WAY = ["tag", "target", "time", "outcome"];
 
 /** The icon beside a run's outcome word: its shape, not only its colour, differs (#6214). */
 const OUTCOME_ICON: Record<AutomationRun["status"], typeof Zap> = {
@@ -126,6 +137,7 @@ export function HistoryRunRow({
   onToggle,
   onShowRun,
   showSeconds = false,
+  targetFirst = false,
   depth = 0,
   nameKeepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
   onRemove,
@@ -134,6 +146,7 @@ export function HistoryRunRow({
 }: HistoryRunRowProps) {
   const detailsId = `automation-run-details-${run.id}`;
   const row = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLSpanElement>(null);
   useRevealWhenOpened(row, expanded);
   const mark = originMark(run.origin);
   // How it started, on every row, filtered or not: one row model (#6318).
@@ -238,6 +251,24 @@ export function HistoryRunRow({
     (part) => part.text
   );
 
+  // Line 2 never wraps (#8076): the terminal goes first, whole (a twin run's,
+  // #7246, last but the time, cut in its middle); the trigger is cut in its
+  // name, then goes; then the time. The outcome word stays.
+  const fit = useHistoryLineFit(
+    line,
+    lineParts.map((part) => ({
+      key: part.key,
+      text: part.text ?? "",
+      min:
+        part.key === "tag"
+          ? historyTagMin(triggerParts)
+          : part.key === "target" && target && targetFirst
+            ? historyTargetMin(target, MIDDLE_TRUNCATION_TAIL_CHARS)
+            : undefined,
+    })),
+    targetFirst ? TWIN_GIVE_WAY : GIVE_WAY
+  );
+
   return (
     <div
       ref={row}
@@ -320,12 +351,19 @@ export function HistoryRunRow({
               separator; the line clips the one that would lead it (#6318). All of it
               is in the tooltip, however much is cut (#6326). */}
               <span
+                ref={line}
                 className="automation-history__line"
                 title={lineParts.map((part) => part.text).join(" · ")}
               >
                 <span className="automation-history__parts">
                   {lineParts.map((part) => (
-                    <span key={part.key} className="automation-history__part" data-part={part.key}>
+                    <span
+                      key={part.key}
+                      className="automation-history__part"
+                      data-part={part.key}
+                      data-fit={fit?.[part.key]}
+                      hidden={fit?.[part.key] === "hidden"}
+                    >
                       <span className="automation-history__sep" aria-hidden="true">
                         ·
                       </span>

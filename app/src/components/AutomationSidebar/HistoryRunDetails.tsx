@@ -93,34 +93,42 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
         <dt>Started by</dt>
         <dd data-testid={`automation-run-origin-${run.id}`}>
           <span className="automation-history__value">
-            {run.origin === "run-by-automation" && run.startedByName ? (
-              // The automation that started it, by name; its run is a link (#6183).
-              run.startedByRunId && onShowRun ? (
-                <button
-                  type="button"
-                  className="automation-history__link"
-                  onClick={() => onShowRun(run.startedByRunId!)}
-                  data-testid={`automation-run-caller-${run.id}`}
-                >
+            <span className="automation-history__piece">
+              {run.origin === "run-by-automation" && run.startedByName ? (
+                // The automation that started it, by name; its run is a link (#6183).
+                run.startedByRunId && onShowRun ? (
+                  <button
+                    type="button"
+                    className="automation-history__link"
+                    onClick={() => onShowRun(run.startedByRunId!)}
+                    data-testid={`automation-run-caller-${run.id}`}
+                  >
+                    <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>
+                      {run.startedByName}
+                    </TruncatedText>
+                  </button>
+                ) : (
                   <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>
                     {run.startedByName}
                   </TruncatedText>
-                </button>
+                )
               ) : (
-                <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>
-                  {run.startedByName}
-                </TruncatedText>
-              )
-            ) : (
-              <TruncatedText>{automationRunStarter(run.origin, schedule?.name)}</TruncatedText>
-            )}
+                <TruncatedText>{automationRunStarter(run.origin, schedule?.name)}</TruncatedText>
+              )}
+            </span>
             {via ? (
-              <TruncatedText className="automation-history__via">{` · ${via}`}</TruncatedText>
+              <span className="automation-history__piece automation-history__via">
+                <span className="automation-history__value-sep">{" · "}</span>
+                <TruncatedText>{via}</TruncatedText>
+              </span>
             ) : null}
             {schedule?.leftOut ? (
-              <TruncatedText data-testid={`automation-run-schedule-${run.id}`}>
-                {` · ${schedule.leftOut}`}
-              </TruncatedText>
+              <span className="automation-history__piece">
+                <span className="automation-history__value-sep">{" · "}</span>
+                <TruncatedText data-testid={`automation-run-schedule-${run.id}`}>
+                  {schedule.leftOut}
+                </TruncatedText>
+              </span>
             ) : null}
           </span>
         </dd>
@@ -135,10 +143,17 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
         <dt>Started</dt>
         <dd data-testid={`automation-run-when-${run.id}`}>
           <span className="automation-history__value">
-            <TruncatedText>
-              {formatDayTime(run.startedAt, undefined, { seconds: true }) +
-                (took ? ` · ${took}` : "")}
-            </TruncatedText>
+            <span className="automation-history__piece">
+              <TruncatedText>
+                {formatDayTime(run.startedAt, undefined, { seconds: true })}
+              </TruncatedText>
+            </span>
+            {took ? (
+              <span className="automation-history__piece">
+                <span className="automation-history__value-sep">{" · "}</span>
+                <TruncatedText>{took}</TruncatedText>
+              </span>
+            ) : null}
           </span>
         </dd>
         {targets.length > 0 ? (
@@ -146,9 +161,11 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
             <dt>{targets.length === 1 ? "Terminal" : "Terminals"}</dt>
             <dd data-testid={`automation-run-target-${run.id}`}>
               <span className="automation-history__value">
-                <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>
-                  {targets.join(", ")}
-                </TruncatedText>
+                <span className="automation-history__piece">
+                  <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>
+                    {targets.join(", ")}
+                  </TruncatedText>
+                </span>
               </span>
             </dd>
           </>

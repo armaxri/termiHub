@@ -245,6 +245,35 @@ export function runsSharingAMinute(
   return new Set([...byMinute.values()].filter((ids) => ids.length > 1).flat());
 }
 
+/**
+ * The runs told apart from another run of their automation only by their
+ * terminal (#7246, #8076): one automation, started the same way, that ended
+ * in the same minute on two terminals. Their rows keep the terminal before the trigger when line 2
+ * is short of room.
+ */
+export function runsToldApartByTarget(
+  runs: readonly Pick<
+    AutomationRun,
+    "id" | "automationId" | "endedAt" | "origin" | "startedByName" | "targetLabel" | "targetLabels"
+  >[],
+  now?: Date
+): ReadonlySet<string> {
+  const groups = new Map<string, { id: string; target: string }[]>();
+  for (const run of runs) {
+    const minute = formatDayTime(run.endedAt, now);
+    if (!minute) continue;
+    // Same automation, same minute, same trigger: only the terminal differs.
+    const key = [run.automationId, minute, run.origin, run.startedByName ?? ""].join("\u0000");
+    const target = automationRunTargets(run).join(", ");
+    groups.set(key, [...(groups.get(key) ?? []), { id: run.id, target }]);
+  }
+  return new Set(
+    [...groups.values()]
+      .filter((group) => new Set(group.map((r) => r.target)).size > 1)
+      .flatMap((group) => group.map((r) => r.id))
+  );
+}
+
 /** The run's duration as a compact string (`2s`, `1m 5s`); empty when unknown. */
 export function automationRunDuration(run: Pick<AutomationRun, "startedAt" | "endedAt">): string {
   const ms = Date.parse(run.endedAt) - Date.parse(run.startedAt);

@@ -163,15 +163,17 @@
 }
 
 /* The second line, filtered or not (#6318): how it started · terminal · time
-   · outcome, on one line that never wraps (#8076). Each part carries the
-   separator before it; the parts sit one separator's width to the left and
-   the line clips that strip, so the line never opens with a "·". When the
-   line is too long, the names in the trigger and the terminal give way, cut
-   with their "…"; the time and the outcome word stay whole. The whole line is
-   in its tooltip. */
+   · outcome, on one line that never wraps (#8076). When the parts do not all
+   fit, the row leaves out the terminal, whole, then cuts the trigger in its
+   name, then leaves it out, then the time (historyLineFit.ts); the outcome
+   word stays, cut only when it alone is too long. What is left out or cut is
+   in the line's tooltip. Each part carries the separator before it; the parts sit
+   one separator's width to the left and the line clips that strip, so the
+   line never opens with a "·". */
 .automation-history__line {
   --automation-history-sep: 1.25em;
   display: block;
+  height: 1lh;
   overflow: hidden;
   min-width: 0;
   color: var(--text-secondary);
@@ -188,14 +190,26 @@
 
 .automation-history__part {
   display: inline-flex;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   align-items: center;
   min-width: 0;
   max-width: 100%;
 }
 
-.automation-history__part:is([data-part="time"], [data-part="outcome"]) {
-  flex: 0 0 auto;
+.automation-history__part[hidden] {
+  display: none;
+}
+
+/* The one part being cut (historyLineFit.ts) takes what room is left: a
+   trigger or a terminal in its name (#6326), the outcome word with its "…". */
+.automation-history__part[data-fit="cut"] {
+  flex-shrink: 1;
+}
+
+.automation-history__part[data-fit="cut"] > .automation-history__outcome {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .automation-history__part .automation-history__sep {
@@ -304,30 +318,54 @@
   color: var(--text-primary);
 }
 
-/* A value that names something (who started it, when, its terminal): one
-   line, its names cut by the shared TruncatedText with the whole value in its
-   tooltip (#8076). The first piece gives way first; what follows ("· from
-   palette") shrinks only once it is cut to its "…". */
+/* A value that names something (who started it, when, its terminal) is a row
+   of pieces (#8076): the name, then "from palette", "took 1s". A piece never
+   breaks: one that does not fit beside the one before goes to the next line
+   whole, and only a piece wider than the column is cut, by the shared
+   TruncatedText with the whole piece in its tooltip (a name keeps its end).
+   Each piece has the " · " before it; the value sits one separator to the left
+   and the cell clips that strip, so no line opens with a "·" (as the row's
+   second line). */
+.automation-history__facts dd:has(> .automation-history__value) {
+  overflow: hidden;
+}
+
 .automation-history__value {
+  --automation-history-sep: 1.25em;
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
-  max-width: 100%;
+  margin-left: calc(-1 * var(--automation-history-sep));
   white-space: nowrap;
 }
 
-.automation-history__value > * {
+.automation-history__piece {
+  display: inline-flex;
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
+}
+
+/* The first piece's strip, where the others have their separator. */
+.automation-history__piece:first-child::before {
+  content: "";
+  flex-shrink: 0;
+  width: var(--automation-history-sep);
+}
+
+/* The separator before a later piece: " · " in the text, so the value reads
+   whole. */
+.automation-history__value-sep {
+  flex-shrink: 0;
+  width: var(--automation-history-sep);
+  color: var(--text-secondary);
+  text-align: center;
   white-space: pre;
 }
 
-.automation-history__value > :not(:first-child) {
-  flex-shrink: 100;
-}
-
-/* The caller's link holds its cut name. */
-.automation-history__value > .automation-history__link {
+.automation-history__piece > .automation-history__link {
   display: inline-flex;
+  min-width: 0;
   overflow: hidden;
 }
 
