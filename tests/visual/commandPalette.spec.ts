@@ -158,6 +158,34 @@ for (const viewport of [
         await shoot(page, "no-match");
       });
 
+      test("every row joins its target and its kind the same way", async ({ page }) => {
+        // #8083: "Run in zsh  Automation" read as one phrase; every row with
+        // both now has the same " · " between them, kept when the target is cut.
+        await boot(page, theme);
+        await openWith(page, "setCommandPaletteOpen");
+        const input = page.locator(id("command-palette-input"));
+        for (const [query, row, kind] of [
+          ["deploy staging", "command-palette-item-automation:m-1", "Automation"],
+          ["scrollback", "command-palette-item-setting:scrollbackBuffer", "Setting"],
+        ] as const) {
+          await input.fill(query);
+          const item = page.locator(id(row));
+          await expect(item).toBeVisible();
+          const joint = item.locator(".command-palette__joint");
+          await expect(joint).toBeVisible();
+          await expect(joint).toContainText("·");
+          await expect(item.locator(".command-palette__type")).toHaveText(kind);
+          // The joint sits between the target and the kind, never under either.
+          const target = (await item.locator(".command-palette__target").boundingBox())!;
+          const jointBox = (await joint.boundingBox())!;
+          const kindBox = (await item.locator(".command-palette__type").boundingBox())!;
+          expect.soft(jointBox.x).toBeGreaterThanOrEqual(target.x + target.width - 1);
+          expect.soft(kindBox.x).toBeGreaterThanOrEqual(jointBox.x + jointBox.width - 1);
+          await audit(page, PALETTE, `joint-${kind}`);
+          await shoot(page, `row-joint-${kind.toLowerCase()}`);
+        }
+      });
+
       test("a miss that reads as a host offers a new connection to it", async ({ page }) => {
         await boot(page, theme);
         await openWith(page, "setCommandPaletteOpen");
