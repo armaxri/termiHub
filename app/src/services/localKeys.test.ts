@@ -26,6 +26,8 @@ const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/Sidebar/AgentNode/AgentHeader.tsx": ["treeRow"],
   "components/Sidebar/ConnectionList.tsx": ["treeRow"],
   "components/Sidebar/FileBrowser.tsx": ["fileList"],
+  // The one file list passes each surface's keys through (#7911).
+  "components/FileList/FileListRow.tsx": ["fileList", "transferList"],
   "components/Sidebar/FavoritesGroup.tsx": ["treeRow"],
   "components/ServiceListItem/ServiceListItem.tsx": ["serviceRow"],
   "components/Terminal/Tab.tsx": ["tab"],
@@ -48,6 +50,8 @@ const DYNAMIC_VALUES: Record<string, () => string[]> = {
     treeRowKeyShortcuts({ rename: true, delete: true }),
   ],
   shortcuts: () => Object.values(SERVICE_ROW_SHORTCUTS),
+  // Checked where each surface passes its keys in as `ariaKeyShortcuts=`.
+  ariaKeyShortcuts: () => [],
 };
 
 interface Declaration {
@@ -80,7 +84,8 @@ function declarations(): Declaration[] {
     const text = readFileSync(path, "utf8");
     const file = relative(SRC, path).split("\\").join("/");
     const found: Declaration[] = [];
-    const attr = /aria-keyshortcuts=/g;
+    // The one file list's rows take their keys as a prop (#7911).
+    const attr = /(?:aria-keyshortcuts|ariaKeyShortcuts)=/g;
     for (let m = attr.exec(text); m; m = attr.exec(text)) {
       found.push({ file, source: attributeSource(text, m.index + m[0].length) });
     }

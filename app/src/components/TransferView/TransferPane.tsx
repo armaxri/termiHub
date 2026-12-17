@@ -51,11 +51,6 @@ import { usePaneFileActions } from "./usePaneFileActions";
 /** Focusable controls a pane offers when it has no list (the remote picker, Connect). */
 const PANE_FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select, [tabindex="0"]';
 
-/** A row's keys, from the shared table in services/localKeys.ts. */
-const ROW_KEYS = isMac()
-  ? "Space Enter Backspace F5 F2 Delete Meta+Backspace Shift+F10 ArrowLeft ArrowRight"
-  : "Space Enter Backspace F5 F2 Delete Control+Backspace Shift+F10 ArrowLeft ArrowRight";
-
 /**
  * Move focus to the other pane of the same transfer view (#7175): its list's
  * cursor row, which each pane keeps, or — while that pane shows no rows (no
@@ -230,7 +225,11 @@ export function TransferPane({
           onSecondary
           className="transfer-pane__row"
           testId={`transfer-pane-${side}-row-${entry.name}`}
-          ariaKeyShortcuts={ROW_KEYS}
+          ariaKeyShortcuts={
+            isMac()
+              ? "Space Enter Backspace F5 F2 Delete Meta+Backspace Shift+F10 ArrowLeft ArrowRight"
+              : "Space Enter Backspace F5 F2 Delete Control+Backspace Shift+F10 ArrowLeft ArrowRight"
+          }
           onClick={(e) => list.onRowClick(index, e)}
           onContextMenu={() => list.onRowContextMenu(index)}
           onDoubleClick={() => open(entry)}

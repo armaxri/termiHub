@@ -237,9 +237,10 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
     keys: [
       {
         id: "move-focus",
-        keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+        keys: ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"],
         action: "Move to another row (add Shift to extend the selection)",
       },
+      { id: "toggle", keys: ["Space"], action: "Select or unselect the row" },
       { id: "select-all", keys: ["Mod+A"], action: "Select all rows" },
       { id: "open", keys: ["Enter"], action: "Open the folder, or open the file for editing" },
       { id: "rename", keys: ["F2"], action: "Rename the row" },
@@ -253,6 +254,11 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         action: "Delete the selected rows, after the same confirmation as the menu's Delete",
       },
       menuKey("Open the row's actions menu (the right-click menu)"),
+      {
+        id: "type-ahead",
+        keys: ["A–Z", "0–9"],
+        action: "Type a name to jump to the next row that starts with it",
+      },
       { id: "clear", keys: ["Escape"], action: "Clear the selection" },
     ],
   },
@@ -263,7 +269,7 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
     keys: [
       {
         id: "move-focus",
-        keys: ["ArrowUp", "ArrowDown", "Home", "End"],
+        keys: ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"],
         action: "Move to another row (add Shift to extend the selection)",
       },
       { id: "toggle", keys: ["Space"], action: "Select or unselect the row" },
@@ -288,6 +294,7 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
         action: "Delete the selected rows, after the same confirmation as the menu's Delete",
       },
       menuKey("Open the row's actions menu (the right-click menu)"),
+      { id: "clear", keys: ["Escape"], action: "Clear the selection" },
     ],
   },
   {

@@ -601,7 +601,11 @@ function FileRow({
       rowRef={rowRef}
       testId={`file-row-${entry.name}`}
       ariaLabel={fileRowAccessibleName(entry)}
-      ariaKeyShortcuts={ROW_KEYS}
+      ariaKeyShortcuts={
+        isMac()
+          ? "Space Enter F2 Backspace Delete Meta+Backspace Meta+C Meta+X Meta+V Shift+F10"
+          : "Space Enter F2 Backspace Delete Control+C Control+X Control+V Shift+F10"
+      }
       className="file-browser__row-wrapper"
       optionClassName="file-browser__row"
       onClick={onClick}
@@ -697,11 +701,6 @@ function FileRow({
     </FileListRow>
   );
 }
-
-/** A row's keys, from the shared table in services/localKeys.ts (#6597). */
-const ROW_KEYS = isMac()
-  ? "Enter F2 Backspace Delete Meta+Backspace Meta+C Meta+X Meta+V Shift+F10"
-  : "Enter F2 Backspace Delete Control+C Control+X Control+V Shift+F10";
 
 /**
  * Sync file browser mode and content based on the active terminal tab.

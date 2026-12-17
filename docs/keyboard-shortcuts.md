@@ -586,21 +586,23 @@ above it. Right-click a row to open, rename or delete it or to create a folder; 
 rows from the other pane onto a folder row to copy them into that folder. When a
 pane's list has focus:
 
-| Key                                                                     | Action                                                                     |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>          | Move to another row (add Shift to extend the selection)                    |
-| <kbd>Space</kbd>                                                        | Select or unselect the row                                                 |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                             | Select all rows                                                            |
-| <kbd>Enter</kbd>                                                        | Open the folder                                                            |
-| <kbd>Backspace</kbd>                                                    | Go up one folder                                                           |
-| <kbd>F5</kbd>                                                           | Copy the selection to the other pane                                       |
-| <kbd>←</kbd> / <kbd>→</kbd>                                             | Move to the left / right pane's list; each pane keeps its cursor           |
-| <kbd>A–Z</kbd> / <kbd>0–9</kbd>                                         | Type a name to jump to the next row that starts with it                    |
-| <kbd>F2</kbd>                                                           | Rename the row                                                             |
-| <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd> | Delete the selected rows, after the same confirmation as the menu's Delete |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                          | Open the row's actions menu (the right-click menu)                         |
+| Key                                                                                                      | Action                                                                     |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>PageUp</kbd> / <kbd>PageDown</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row (add Shift to extend the selection)                    |
+| <kbd>Space</kbd>                                                                                         | Select or unselect the row                                                 |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                                                              | Select all rows                                                            |
+| <kbd>Enter</kbd>                                                                                         | Open the folder                                                            |
+| <kbd>Backspace</kbd>                                                                                     | Go up one folder                                                           |
+| <kbd>F5</kbd>                                                                                            | Copy the selection to the other pane                                       |
+| <kbd>←</kbd> / <kbd>→</kbd>                                                                              | Move to the left / right pane's list; each pane keeps its cursor           |
+| <kbd>A–Z</kbd> / <kbd>0–9</kbd>                                                                          | Type a name to jump to the next row that starts with it                    |
+| <kbd>F2</kbd>                                                                                            | Rename the row                                                             |
+| <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd>                                  | Delete the selected rows, after the same confirmation as the menu's Delete |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                                                           | Open the row's actions menu (the right-click menu)                         |
+| <kbd>Esc</kbd>                                                                                           | Clear the selection                                                        |
 
-Type-ahead works as in the Files sidebar: type the first letters of a name quickly to
+The Files sidebar and the transfer panes share one file list, so selection, type-ahead,
+inline rename and drag work the same in both. Type-ahead works as in the Files sidebar: type the first letters of a name quickly to
 jump to the next row that starts with them, or press one letter again to step to the
 next match. A short pause starts a new search. <kbd>Space</kbd> toggles the
 row, except while you are typing a name that contains a space.
@@ -708,26 +710,29 @@ connection next to it already uses, is refused with a message under the field.
 
 The file list in the Files sidebar is a multi-selectable list. When a row has focus:
 
-| Key                                                                     | Action                                                                     |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd>          | Move to another row (add Shift to extend the selection)                    |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                             | Select all rows                                                            |
-| <kbd>Enter</kbd>                                                        | Open the folder, or open the file for editing                              |
-| <kbd>F2</kbd>                                                           | Rename the row                                                             |
-| <kbd>Backspace</kbd>                                                    | Go up one folder                                                           |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>C</kbd>                             | Copy the selected rows                                                     |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>X</kbd>                             | Cut the selected rows                                                      |
-| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>                             | Paste into the current folder                                              |
-| <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd> | Delete the selected rows, after the same confirmation as the menu's Delete |
-| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                          | Open the row's actions menu (the right-click menu)                         |
-| <kbd>Esc</kbd>                                                          | Clear the selection                                                        |
+| Key                                                                                                      | Action                                                                     |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>PageUp</kbd> / <kbd>PageDown</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row (add Shift to extend the selection)                    |
+| <kbd>Space</kbd>                                                                                         | Select or unselect the row                                                 |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>A</kbd>                                                              | Select all rows                                                            |
+| <kbd>Enter</kbd>                                                                                         | Open the folder, or open the file for editing                              |
+| <kbd>F2</kbd>                                                                                            | Rename the row                                                             |
+| <kbd>Backspace</kbd>                                                                                     | Go up one folder                                                           |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>C</kbd>                                                              | Copy the selected rows                                                     |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>X</kbd>                                                              | Cut the selected rows                                                      |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>V</kbd>                                                              | Paste into the current folder                                              |
+| <kbd>Delete</kbd> / <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Backspace</kbd>                                  | Delete the selected rows, after the same confirmation as the menu's Delete |
+| <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                                                           | Open the row's actions menu (the right-click menu)                         |
+| <kbd>A–Z</kbd> / <kbd>0–9</kbd>                                                                          | Type a name to jump to the next row that starts with it                    |
+| <kbd>Esc</kbd>                                                                                           | Clear the selection                                                        |
 
 <kbd>Shift</kbd>+<kbd>F10</kbd> works on every platform, including macOS keyboards
 without a Menu key. When the focused row is part of a multi-selection, the menu offers
 the actions for the whole selection. With the mouse, the **⋯** button that appears when
 you hover over a row opens the same actions; it is not a Tab stop.
 
-Copy, cut and delete act on the selected rows; paste puts the copied or cut files into
+Copy, cut and delete act on the selected rows, or on the focused row when none is
+selected; paste puts the copied or cut files into
 the folder you are browsing. On macOS, <kbd>Cmd</kbd>+<kbd>Backspace</kbd> deletes, as in
 Finder; a plain <kbd>Backspace</kbd> still goes up one folder. While you rename a row or
 type in the filter or path bar, these keys edit the text instead. The row menus show
