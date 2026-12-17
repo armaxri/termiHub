@@ -126,10 +126,10 @@ describe("AppearanceSettings — font preview and warnings (#6525)", () => {
     );
   });
 
-  it("says a workspace can override the previewed settings", () => {
+  it("says a workspace or a connection can override the previewed settings", () => {
     render(base);
     expect(q("appearance-font-preview-caption")?.textContent).toContain(
-      "A workspace can override them."
+      "A workspace or a connection can override them."
     );
   });
 

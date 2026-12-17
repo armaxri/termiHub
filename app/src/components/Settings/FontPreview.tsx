@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { ThemeColors, ThemeDefinition } from "@/themes/types";
 import { terminalFontFamily, terminalLineHeight } from "@/components/Terminal/terminalDefaults";
+import { t } from "@/i18n/catalog";
 import "./FontPreview.css";
 
 export interface FontPreviewProps {
@@ -85,7 +86,7 @@ export function FontPreview({
       <figcaption className="font-preview__caption" data-testid="appearance-font-preview-caption">
         {workspaceName
           ? `Preview of terminal text in workspace ${workspaceName}, including its overrides`
-          : "Preview of terminal text with these settings. A workspace can override them."}
+          : t("settings.fontPreview.caption")}
       </figcaption>
     </figure>
   );
