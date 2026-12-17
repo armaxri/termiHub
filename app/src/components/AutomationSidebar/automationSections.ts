@@ -1,24 +1,56 @@
 import { create } from "zustand";
 import { useAppStore } from "@/store/appStore";
+import {
+  sectionOpen,
+  useSidebarSection,
+  useSidebarSections,
+} from "@/components/Sidebar/sidebarSections";
+
+/** The Automations view's collapsible sections. */
+export type AutomationSection = "list" | "history" | "schedules";
 
 /**
- * Which sections under the automation list are open, and what the history is
- * narrowed to (#5818, slice 6). Kept in memory for the app session only
- * (termiHub keeps no UI state in browser storage). Both start closed, so the
- * list of automations gets the sidebar's height; whatever leads the user to a
- * section (a row's "Recent runs", the status bar's schedules, a saved schedule)
- * opens it. The list itself can be closed too (#6418), and opens again on a save.
+ * Each section's id in the one sidebar sections store (#7945) and its default.
+ * History and Schedules start closed, so the list of automations gets the
+ * sidebar's height; whatever leads the user to a section (a row's "Recent
+ * runs", the status bar's schedules, a saved schedule) opens it. The list
+ * itself can be closed too (#6418), and opens again on a save.
+ */
+export const AUTOMATION_SECTIONS: Readonly<
+  Record<AutomationSection, { id: string; defaultOpen: boolean }>
+> = {
+  list: { id: "automations.list", defaultOpen: true },
+  history: { id: "automations.history", defaultOpen: false },
+  schedules: { id: "automations.schedules", defaultOpen: false },
+};
+
+/** Whether `section` is open now, from the one sidebar sections store. */
+export function automationSectionOpen(section: AutomationSection): boolean {
+  const { id, defaultOpen } = AUTOMATION_SECTIONS[section];
+  return sectionOpen(useSidebarSections.getState().choices, id, defaultOpen);
+}
+
+/** Whether `section` is open, as a hook that re-renders when it changes. */
+export function useAutomationSectionOpen(section: AutomationSection): boolean {
+  const { id, defaultOpen } = AUTOMATION_SECTIONS[section];
+  return useSidebarSection(id, defaultOpen).open;
+}
+
+/** Store a choice for `section` in the one sidebar sections store. */
+function storeOpen(section: AutomationSection, open: boolean): void {
+  useSidebarSections.getState().setOpen(AUTOMATION_SECTIONS[section].id, open);
+}
+
+/**
+ * The Automations sidebar's own session state (#5818, slice 6): what the
+ * history is narrowed to, what was saved last, and the rules for opening its
+ * sections. Kept in memory for the app session only (termiHub keeps no UI
+ * state in browser storage). Whether a section is open lives in the one
+ * sidebar sections store like every other sidebar's (#7945); the actions here
+ * add the Automations rules on top of it: History and Schedules open one at a
+ * time, closing History marks its runs seen, and a save opens the list.
  */
 export interface AutomationSectionsState {
-  /**
-   * Whether the list of automations is open (#6418). Closed, it leaves its room
-   * to the sections below; its header still counts the automations.
-   */
-  listOpen: boolean;
-  /** Whether the Schedules section is open. */
-  schedulesOpen: boolean;
-  /** Whether the History section is open. */
-  historyOpen: boolean;
   /** The automation the history is narrowed to; `null` shows every run. */
   historyAutomationId: string | null;
   /**
@@ -55,38 +87,43 @@ export interface AutomationSectionsState {
   showHistoryOf: (automationId: string) => void;
 }
 
-/** The session-only state of the Automations sidebar's sections. */
+/** The session-only state of the Automations sidebar, beside its sections. */
 export const useAutomationSections = create<AutomationSectionsState>((set) => ({
-  listOpen: true,
-  schedulesOpen: false,
-  historyOpen: false,
   historyAutomationId: null,
   historySeenAt: null,
   saved: null,
-  // The saved row shows: a closed list opens on it.
-  markSaved: (id) => set((s) => ({ listOpen: true, saved: { id, seq: (s.saved?.seq ?? 0) + 1 } })),
+  markSaved: (id) => {
+    // The saved row shows: a closed list opens on it.
+    storeOpen("list", true);
+    set((s) => ({ saved: { id, seq: (s.saved?.seq ?? 0) + 1 } }));
+  },
   savedSchedule: null,
   schedulesRevealed: 0,
   markScheduleSaved: (id) =>
     set((s) => ({ savedSchedule: { id, seq: (s.savedSchedule?.seq ?? 0) + 1 } })),
-  setListOpen: (listOpen) => set({ listOpen }),
+  setListOpen: (open) => storeOpen("list", open),
   // One at a time: the open one needs the room.
-  setSchedulesOpen: (schedulesOpen) =>
-    set((s) =>
-      schedulesOpen ? { schedulesOpen, historyOpen: false, ...seenOnClose(s) } : { schedulesOpen }
-    ),
-  setHistoryOpen: (historyOpen) =>
-    set((s) =>
-      historyOpen ? { historyOpen, schedulesOpen: false } : { historyOpen, ...seenOnClose(s) }
-    ),
+  setSchedulesOpen: (open) => {
+    if (open) closeHistory(set);
+    storeOpen("schedules", open);
+  },
+  setHistoryOpen: (open) => {
+    if (open) storeOpen("schedules", false);
+    else closeHistory(set);
+    storeOpen("history", open);
+  },
   setHistoryAutomationId: (historyAutomationId) => set({ historyAutomationId }),
-  showHistoryOf: (historyAutomationId) =>
-    set({ historyOpen: true, schedulesOpen: false, historyAutomationId }),
+  showHistoryOf: (historyAutomationId) => {
+    storeOpen("schedules", false);
+    storeOpen("history", true);
+    set({ historyAutomationId });
+  },
 }));
 
-/** Closing an open History: what it showed until now has been seen (#6448). */
-function seenOnClose(s: AutomationSectionsState): Partial<AutomationSectionsState> {
-  return s.historyOpen ? { historySeenAt: new Date().toISOString() } : {};
+/** Close the History; if it was open, what it showed has been seen (#6448). */
+function closeHistory(set: (partial: Partial<AutomationSectionsState>) => void): void {
+  if (automationSectionOpen("history")) set({ historySeenAt: new Date().toISOString() });
+  storeOpen("history", false);
 }
 
 /** Show the Automations view with its Schedules section open. */
