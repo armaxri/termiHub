@@ -471,6 +471,9 @@ async fn upload_bytes_async(
             .map_err(|e| TerminalError::SshError(format!("create remote file failed: {e}")))
     })
     .await?;
+    // Its pipelined writes queue on a slow link; every step is bounded by
+    // `stall`, so they need not give up after the library's 10 s (#7995).
+    sftp::allow_slow_streams(&sftp);
 
     write_and_close(&mut remote, data, stall, cancel, progress).await?;
     Ok(data.len() as u64)
@@ -686,6 +689,13 @@ pub fn expected_arch_for_uname(uname_arch: &str) -> Option<ElfArch> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A deploy upload's writes may wait as long as a slow link needs, since
+    /// its own stall bound ends one that stops moving first (#7995).
+    #[test]
+    fn the_upload_stall_bound_fits_the_slow_stream_timeout() {
+        assert!(DEFAULT_SFTP_STALL_TIMEOUT <= sftp::STREAM_STALL_BOUND);
+    }
 
     fn make_elf_header(e_machine: u16, little_endian: bool) -> Vec<u8> {
         let mut h = vec![0u8; 20];

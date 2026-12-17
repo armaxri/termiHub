@@ -70,6 +70,11 @@ impl Running {
 
     /// Wait for `task`, failing instead of hanging when it never ends.
     async fn end(self, task: impl std::future::Future<Output = ()>) -> Ran {
+        self.end_within(task, Duration::from_secs(30)).await
+    }
+
+    /// [`Self::end`], failing once `bound` has passed.
+    async fn end_within(self, task: impl std::future::Future<Output = ()>, bound: Duration) -> Ran {
         // Boxed: the futures of a transfer are large for a test thread's stack.
         let mut task = Box::pin(task);
         let ended = async {
@@ -85,7 +90,7 @@ impl Running {
                 }
             }
         };
-        tokio::time::timeout(Duration::from_secs(30), ended)
+        tokio::time::timeout(bound, ended)
             .await
             .expect("the transfer ends");
         let messages = self.messages.lock().expect("messages").clone();
@@ -104,6 +109,26 @@ async fn run(
     total: usize,
     start_offset: u64,
 ) -> Ran {
+    run_within(
+        browser,
+        direction,
+        local,
+        total,
+        start_offset,
+        Duration::from_secs(30),
+    )
+    .await
+}
+
+/// [`run`], failing once `bound` has passed.
+async fn run_within(
+    browser: &Arc<SftpFileBrowser>,
+    direction: TransferDirection,
+    local: &std::path::Path,
+    total: usize,
+    start_offset: u64,
+    bound: Duration,
+) -> Ran {
     let running = Running::new(direction, total);
     if let Some(fp) = local_fingerprint(&local.to_string_lossy()).await {
         running.handle.set_source_mtime(fp.mtime);
@@ -119,7 +144,7 @@ async fn run(
         DEFAULT_RESUME_MODE,
         start_offset,
     ));
-    running.end(task).await
+    running.end_within(task, bound).await
 }
 
 #[tokio::test]
@@ -436,4 +461,85 @@ async fn a_file_that_is_still_open_elsewhere_is_named_as_the_likely_reason() {
     let e = browser.read_file("/srv/none").await.expect_err("missing");
     assert!(!e.to_string().contains("still be open"), "{e}");
     drop(held);
+}
+
+/// A download over a slow link completes (#7995): a full window of pipelined
+/// reads waits longer than russh-sftp's 10 s request timeout for its last
+/// reply, which once failed every attempt while data still arrived.
+#[tokio::test(start_paused = true)]
+async fn a_download_over_a_slow_link_completes() {
+    let data = content(20 * 256 * 1024);
+    let disk = disk(Duration::ZERO);
+    {
+        let mut disk = disk.lock().expect("disk");
+        disk.read_lag = Duration::from_secs(1);
+        disk.files.insert(REMOTE.to_string(), data.clone());
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let local = dir.path().join("data.bin");
+
+    // Paused time: the bound is virtual.
+    let ran = run_within(
+        &browser(&disk).await,
+        TransferDirection::Download,
+        &local,
+        data.len(),
+        0,
+        Duration::from_secs(600),
+    )
+    .await;
+
+    assert_eq!(
+        ran.state(),
+        TransferStateTag::Completed,
+        "{:?}",
+        ran.messages
+    );
+    assert!(std::fs::read(&local).expect("read") == data);
+    assert!(ran.messages.is_empty(), "{:?}", ran.messages);
+}
+
+/// An upload over a slow link completes: its pipelined writes queue the same
+/// way.
+#[tokio::test(start_paused = true)]
+async fn an_upload_over_a_slow_link_completes() {
+    let data = content(40 * 32 * 1024);
+    let disk = disk(Duration::ZERO);
+    disk.lock().expect("disk").write_lag = Duration::from_secs(1);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let local = dir.path().join("data.bin");
+    std::fs::write(&local, &data).expect("write");
+
+    let ran = run_within(
+        &browser(&disk).await,
+        TransferDirection::Upload,
+        &local,
+        data.len(),
+        0,
+        Duration::from_secs(600),
+    )
+    .await;
+
+    assert_eq!(
+        ran.state(),
+        TransferStateTag::Completed,
+        "{:?}",
+        ran.messages
+    );
+    let landed = disk.lock().expect("disk").files.get(REMOTE).cloned();
+    assert!(landed.as_deref() == Some(&data[..]), "the upload landed");
+}
+
+/// No queued request of a stream times out before the stall watchdog would
+/// end the transfer: the watchdog sees each reply within [`STALL_TIMEOUT`],
+/// so the last of a full window arrives within the window's depth times it.
+#[test]
+fn a_stream_request_outlasts_a_full_window_at_the_stall_timeout() {
+    use crate::backends::ssh::sftp::{stream_request_timeout, STREAM_STALL_BOUND};
+    assert!(STALL_TIMEOUT <= STREAM_STALL_BOUND);
+    let config = russh_sftp::client::Config::default();
+    let depth = config
+        .max_concurrent_reads
+        .max(config.max_concurrent_writes) as u32;
+    assert!(stream_request_timeout() >= STALL_TIMEOUT * depth);
 }

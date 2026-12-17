@@ -102,7 +102,9 @@ async fn a_resumed_upload_over_a_slow_link_writes_the_rest() {
         .open_write_at(REMOTE, offset as u64)
         .await
         .expect("open");
-    file.write_all(&data[offset..]).await.expect("write the rest");
+    file.write_all(&data[offset..])
+        .await
+        .expect("write the rest");
     file.shutdown().await.expect("close");
     let landed = disk.lock().expect("disk").files.get(REMOTE).cloned();
     assert!(landed.as_deref() == Some(&data[..]), "the upload landed");
