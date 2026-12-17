@@ -36,11 +36,12 @@ import {
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { fireAndForget } from "@/utils/frontendLog";
 import { t, tf } from "@/i18n/catalog";
-import type {
-  ServiceAction,
-  ServiceActionId,
-  ServiceModel,
-  ServiceNextStep,
+import {
+  serviceFix,
+  type ServiceAction,
+  type ServiceActionId,
+  type ServiceModel,
+  type ServiceNextStep,
 } from "@/utils/serviceModel";
 import { MiddleEllipsis } from "./MiddleEllipsis";
 import { AddressText } from "./AddressText";
@@ -190,7 +191,8 @@ export function ServiceListItem({
     fireAndForget(copied, `copy the address of service ${model.id}`);
   };
 
-  const button = (action: ServiceAction): React.ReactNode => {
+  /** `quiet`: Retry after the fix, a word in the link style (#7874). */
+  const button = (action: ServiceAction, quiet = false): React.ReactNode => {
     const copies = action.id === "copyAddress";
     // Copied from an agent's row, it works there, not here (#6320).
     const label =
@@ -205,12 +207,12 @@ export function ServiceListItem({
       <Tooltip key={action.id} content={help} side="top">
         <Button
           // A word control looks like a button, as "Keep running" does (#6342).
-          variant={worded ? "secondary" : "ghost"}
+          variant={quiet ? "link" : worded ? "secondary" : "ghost"}
           size="xs"
           iconOnly={!worded}
           aria-label={label}
           {...ids.actionTestIds[action.id]}
-          icon={gives ? undefined : <ActionIcon id={action.id} size={ICON_SIZE.xs} />}
+          icon={gives || quiet ? undefined : <ActionIcon id={action.id} size={ICON_SIZE.xs} />}
           // Whoever acts shows its own failure.
           errorToast={false}
           // Only Copy changes nothing else on screen.
@@ -273,7 +275,19 @@ export function ServiceListItem({
 
   // While a stop waits for its agent, giving it up is the row's control (#6320).
   const keepRunning = run ? undefined : model.nextSteps.find((s) => s.id === "keepRunning");
-  const inlineSteps = onNextStep ? model.nextSteps.filter((step) => step !== keepRunning) : [];
+  // A control in words ("Don't start", "Cancel", "Retry", "Keep running") ends
+  // the state line; the one-icon run slot keeps every name the same width (#6326).
+  const wordRun = run && inWords(run, model.state) ? run : undefined;
+  const slotRun = wordRun ? undefined : run;
+  // The step that clears the reason is the button, in Retry's place, and Retry
+  // a quiet word after it (#7874). Giving up keeps its button; the fix stays a step.
+  const fix =
+    onNextStep && !keepRunning && (!wordRun || wordRun.id === "retry")
+      ? serviceFix(model)
+      : undefined;
+  const inlineSteps = onNextStep
+    ? model.nextSteps.filter((step) => step !== keepRunning && step !== fix)
+    : [];
   const keepRunningButton = keepRunning && onNextStep && (
     <Button
       variant="secondary"
@@ -288,12 +302,26 @@ export function ServiceListItem({
     </Button>
   );
 
-  // The run slot holds one icon, so every name has the same width and a long one
-  // is not broken at a hyphen by a wider word (#6326). A control in words
-  // ("Don't start", "Cancel", "Retry", "Keep running") ends the state line instead.
-  const wordRun = run && inWords(run, model.state) ? run : undefined;
-  const slotRun = wordRun ? undefined : run;
-  const stateControl = wordRun ? (
+  const fixButton = fix && onNextStep && (
+    <Button
+      variant="secondary"
+      size="xs"
+      {...ids.nextStepTestIds[fix.id]}
+      onClick={(e) => {
+        e.stopPropagation();
+        return onNextStep(fix);
+      }}
+    >
+      {fix.label}
+    </Button>
+  );
+
+  const stateControl = fixButton ? (
+    <span className="service-row__control" data-testid={wordRun ? ids.primaryTestId : undefined}>
+      {fixButton}
+      {wordRun && button(wordRun, true)}
+    </span>
+  ) : wordRun ? (
     <span className="service-row__control" data-testid={ids.primaryTestId}>
       {button(wordRun)}
     </span>
@@ -495,7 +523,7 @@ export function ServiceListItem({
           moreActionsLabel={tf("service.moreActions", { name: model.name })}
           actions={
             <>
-              {onRow.map(button)}
+              {onRow.map((action) => button(action))}
               {moreMenu}
             </>
           }
