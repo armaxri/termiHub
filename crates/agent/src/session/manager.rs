@@ -6426,6 +6426,9 @@ mod tests {
     /// A release whose binary did not start is not applied again (#7702).
     mod rolled_back_update_tests;
 
+    /// A session still being created keeps a deferred update waiting (#7961).
+    mod pending_create_update_tests;
+
     /// Daemon reattach / buffer I/O runs outside the sessions lock (#4286).
     #[cfg(unix)]
     mod lock_scope_tests;
