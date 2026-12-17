@@ -360,10 +360,11 @@ impl russh_sftp::server::Handler for MemorySftp {
     async fn open(
         &mut self,
         id: u32,
-        filename: String,
+        filename: russh_sftp::protocol::SftpString,
         pflags: OpenFlags,
         _attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
+        let filename = filename.to_string_lossy().into_owned();
         {
             let mut obs = self.observed.lock().expect("observed");
             let exists = obs.files.contains_key(&filename);
@@ -378,10 +379,18 @@ impl russh_sftp::server::Handler for MemorySftp {
         self.next_handle += 1;
         let handle = format!("h{}", self.next_handle);
         self.handles.insert(handle.clone(), filename);
-        Ok(Handle { id, handle })
+        Ok(Handle {
+            id,
+            handle: handle.into(),
+        })
     }
 
-    async fn close(&mut self, id: u32, handle: String) -> Result<Status, Self::Error> {
+    async fn close(
+        &mut self,
+        id: u32,
+        handle: russh_sftp::protocol::SftpHandle,
+    ) -> Result<Status, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         self.handles.remove(&handle);
         Ok(ok_status(id))
     }
@@ -389,10 +398,11 @@ impl russh_sftp::server::Handler for MemorySftp {
     async fn write(
         &mut self,
         id: u32,
-        handle: String,
+        handle: russh_sftp::protocol::SftpHandle,
         offset: u64,
         data: Vec<u8>,
     ) -> Result<Status, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         // A real host's `sftp-server` is a separate process from the exec
         // channel's shell, so a write lands on disk some time after the client
         // queued it. Lag every write so a client that runs `sudo` before its
@@ -412,10 +422,11 @@ impl russh_sftp::server::Handler for MemorySftp {
     async fn read(
         &mut self,
         id: u32,
-        handle: String,
+        handle: russh_sftp::protocol::SftpHandle,
         offset: u64,
         len: u32,
     ) -> Result<Data, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         let path = self.handles.get(&handle).ok_or(StatusCode::Failure)?;
         let obs = self.observed.lock().expect("observed");
         let file = obs.files.get(path).ok_or(StatusCode::NoSuchFile)?;
@@ -430,7 +441,12 @@ impl russh_sftp::server::Handler for MemorySftp {
         })
     }
 
-    async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+    async fn stat(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Attrs, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let obs = self.observed.lock().expect("observed");
         let file = obs.files.get(&path).ok_or(StatusCode::NoSuchFile)?;
         let attrs = FileAttributes {
@@ -440,11 +456,20 @@ impl russh_sftp::server::Handler for MemorySftp {
         Ok(Attrs { id, attrs })
     }
 
-    async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+    async fn lstat(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Attrs, Self::Error> {
         self.stat(id, path).await
     }
 
-    async fn remove(&mut self, id: u32, filename: String) -> Result<Status, Self::Error> {
+    async fn remove(
+        &mut self,
+        id: u32,
+        filename: russh_sftp::protocol::SftpString,
+    ) -> Result<Status, Self::Error> {
+        let filename = filename.to_string_lossy().into_owned();
         let mut obs = self.observed.lock().expect("observed");
         obs.files
             .remove(&filename)
@@ -452,7 +477,12 @@ impl russh_sftp::server::Handler for MemorySftp {
             .ok_or(StatusCode::NoSuchFile)
     }
 
-    async fn realpath(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
+    async fn realpath(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Name, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let resolved = if path == "." || path.is_empty() {
             "/home/sudo-user".to_string()
         } else {

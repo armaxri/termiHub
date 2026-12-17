@@ -91,7 +91,7 @@ impl RawChannel {
         let mut found = None;
         // Bounded, so a huge or endless listing cannot hold the upload.
         for _ in 0..4096 {
-            match self.sftp.readdir(handle.as_str()).await {
+            match self.sftp.readdir(&handle).await {
                 Ok(batch) => {
                     if let Some(file) = batch.files.iter().find(|f| f.filename == name) {
                         found = link_count(&file.longname);

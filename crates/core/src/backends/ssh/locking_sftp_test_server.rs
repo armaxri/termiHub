@@ -184,14 +184,27 @@ impl russh_sftp::server::Handler for Subsystem {
         Ok(Packet::Status(status(id)))
     }
 
-    async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, Self::Error> {
+    async fn opendir(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Handle, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         self.next += 1;
         let handle = format!("d{}", self.next);
         self.dirs.insert(handle.clone(), Some(path));
-        Ok(Handle { id, handle })
+        Ok(Handle {
+            id,
+            handle: handle.into(),
+        })
     }
 
-    async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
+    async fn readdir(
+        &mut self,
+        id: u32,
+        handle: russh_sftp::protocol::SftpHandle,
+    ) -> Result<Name, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         let dir = self
             .dirs
             .get_mut(&handle)
@@ -212,7 +225,7 @@ impl russh_sftp::server::Handler for Subsystem {
             .map(|(path, name)| {
                 let links = disk.links.get(path).copied().unwrap_or(1);
                 File {
-                    filename: name.to_string(),
+                    filename: name.into(),
                     longname: format!("-rw-r--r-- {links} u g 0 Jan 01 2025 {name}"),
                     attrs: FileAttributes::default(),
                 }
@@ -224,10 +237,11 @@ impl russh_sftp::server::Handler for Subsystem {
     async fn open(
         &mut self,
         id: u32,
-        path: String,
+        path: russh_sftp::protocol::SftpString,
         flags: OpenFlags,
         _attrs: FileAttributes,
     ) -> Result<Handle, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let writes = flags.contains(OpenFlags::WRITE);
         let mut disk = self.disk.lock().expect("disk");
         let (readers, writers) = disk.open(&path);
@@ -251,10 +265,18 @@ impl russh_sftp::server::Handler for Subsystem {
         self.next += 1;
         let handle = format!("h{}", self.next);
         self.handles.insert(handle.clone(), Open { path, writes });
-        Ok(Handle { id, handle })
+        Ok(Handle {
+            id,
+            handle: handle.into(),
+        })
     }
 
-    async fn close(&mut self, id: u32, handle: String) -> Result<Status, Self::Error> {
+    async fn close(
+        &mut self,
+        id: u32,
+        handle: russh_sftp::protocol::SftpHandle,
+    ) -> Result<Status, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         if self.dirs.remove(&handle).is_some() {
             return Ok(status(id));
         }
@@ -273,10 +295,11 @@ impl russh_sftp::server::Handler for Subsystem {
     async fn write(
         &mut self,
         id: u32,
-        handle: String,
+        handle: russh_sftp::protocol::SftpHandle,
         offset: u64,
         bytes: Vec<u8>,
     ) -> Result<Status, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         self.disk.lock().expect("disk").writes += 1;
         while self.disk.lock().expect("disk").hold_writes {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -299,10 +322,11 @@ impl russh_sftp::server::Handler for Subsystem {
     async fn read(
         &mut self,
         id: u32,
-        handle: String,
+        handle: russh_sftp::protocol::SftpHandle,
         offset: u64,
         len: u32,
     ) -> Result<Data, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         let path = &self.handles.get(&handle).ok_or(StatusCode::Failure)?.path;
         let disk = self.disk.lock().expect("disk");
         let file = disk.files.get(path).ok_or(StatusCode::NoSuchFile)?;
@@ -317,7 +341,12 @@ impl russh_sftp::server::Handler for Subsystem {
         })
     }
 
-    async fn stat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+    async fn stat(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Attrs, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let disk = self.disk.lock().expect("disk");
         let path = disk.link_targets.get(&path).cloned().unwrap_or(path);
         if disk.folders.contains(&path) {
@@ -344,7 +373,12 @@ impl russh_sftp::server::Handler for Subsystem {
         })
     }
 
-    async fn lstat(&mut self, id: u32, path: String) -> Result<Attrs, Self::Error> {
+    async fn lstat(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Attrs, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         if self
             .disk
             .lock()
@@ -362,7 +396,7 @@ impl russh_sftp::server::Handler for Subsystem {
             });
         }
         let link = self.disk.lock().expect("disk").symlinks.contains(&path);
-        let mut attrs = self.stat(id, path).await?;
+        let mut attrs = self.stat(id, path.into()).await?;
         if link {
             attrs.attrs.permissions = Some(0o120_777);
         }
@@ -372,9 +406,10 @@ impl russh_sftp::server::Handler for Subsystem {
     async fn setstat(
         &mut self,
         id: u32,
-        path: String,
+        path: russh_sftp::protocol::SftpString,
         attrs: FileAttributes,
     ) -> Result<Status, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let mut disk = self.disk.lock().expect("disk");
         if disk.open(&path).1 > 0 {
             return Err(StatusCode::Failure);
@@ -389,7 +424,12 @@ impl russh_sftp::server::Handler for Subsystem {
         Ok(status(id))
     }
 
-    async fn remove(&mut self, id: u32, path: String) -> Result<Status, Self::Error> {
+    async fn remove(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Status, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let mut disk = self.disk.lock().expect("disk");
         if disk.open(&path) != (0, 0) {
             return Err(StatusCode::Failure);
@@ -406,7 +446,12 @@ impl russh_sftp::server::Handler for Subsystem {
             .ok_or(StatusCode::NoSuchFile)
     }
 
-    async fn rmdir(&mut self, id: u32, path: String) -> Result<Status, Self::Error> {
+    async fn rmdir(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Status, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let mut disk = self.disk.lock().expect("disk");
         // A link is not a folder, whatever it points at (POSIX `ENOTDIR`).
         if !disk.folders.contains(&path) {
@@ -423,7 +468,12 @@ impl russh_sftp::server::Handler for Subsystem {
         Ok(status(id))
     }
 
-    async fn realpath(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
+    async fn realpath(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Name, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         let home = self.disk.lock().expect("disk").home.clone();
         let path = match home {
             Some(home) if path == "." => home,

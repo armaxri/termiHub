@@ -179,7 +179,12 @@ pub async fn list_dir(sftp: &RusshSftp, path: &str) -> Result<Vec<FileEntry>, Li
         .read_dir(path)
         .await
         .map_err(ListDirError::Sftp)?
-        .map(|entry| (entry.file_name(), entry.metadata()))
+        .map(|entry| {
+            (
+                entry.file_name().to_string_lossy().into_owned(),
+                entry.metadata(),
+            )
+        })
         // `.`, `..` and any name that is not one path component (`../../x`, a
         // NUL) name no real entry; a hostile server could send them (#7293).
         .filter(|(name, _)| crate::files::entry_name::is_listable_name(name))
@@ -191,7 +196,10 @@ pub async fn list_dir(sftp: &RusshSftp, path: &str) -> Result<Vec<FileEntry>, Li
         .map(|(name, meta)| async move {
             let full_path = format!("{parent}/{name}");
             let symlink_target = if meta.is_symlink() {
-                sftp.read_link(full_path.clone()).await.ok()
+                sftp.read_link(full_path.clone())
+                    .await
+                    .ok()
+                    .map(|t| t.to_string_lossy().into_owned())
             } else {
                 None
             };
@@ -232,7 +240,7 @@ pub async fn list_dir_page(
                     .await
                     .ok()
                     .and_then(|name| name.files.into_iter().next())
-                    .map(|file| file.filename)
+                    .map(|file| file.filename.to_string_lossy().into_owned())
             } else {
                 None
             };
@@ -248,7 +256,7 @@ pub async fn list_dir_page(
 /// listable row follows them.
 async fn read_page_rows(
     raw: &RawSftp,
-    handle: &str,
+    handle: &russh_sftp::protocol::SftpHandle,
     page: PageRequest,
 ) -> Result<(Vec<(String, FileAttributes)>, bool), ListDirError> {
     let mut skipped = 0;
@@ -264,7 +272,7 @@ async fn read_page_rows(
         for file in batch {
             // `.`, `..` and any name that is not one path component name no
             // real entry (#7293).
-            if !crate::files::entry_name::is_listable_name(&file.filename) {
+            if !crate::files::entry_name::is_listable_name(&file.filename.to_string_lossy()) {
                 continue;
             }
             if skipped < page.offset {
@@ -274,7 +282,7 @@ async fn read_page_rows(
             if rows.len() == page.limit {
                 return Ok((rows, true));
             }
-            rows.push((file.filename, file.attrs));
+            rows.push((file.filename.to_string_lossy().into_owned(), file.attrs));
         }
     }
 }

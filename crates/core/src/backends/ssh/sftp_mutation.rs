@@ -133,13 +133,18 @@ fn split_parent(path: &str) -> (&str, &str) {
 /// error).
 async fn canonical_dest(sftp: &SftpSession, dest: &str) -> Option<String> {
     if let Ok(path) = sftp.canonicalize(dest).await {
-        return Some(path);
+        return Some(path.to_string_lossy().into_owned());
     }
     let (parent, name) = split_parent(dest);
     if name.is_empty() || name == "." || name == ".." {
         return None;
     }
-    let parent = sftp.canonicalize(parent).await.ok()?;
+    let parent = sftp
+        .canonicalize(parent)
+        .await
+        .ok()?
+        .to_string_lossy()
+        .into_owned();
     Some(if parent.ends_with('/') {
         format!("{parent}{name}")
     } else {
@@ -159,6 +164,7 @@ pub(super) async fn ensure_copy_allowed(
     let Ok(src_canon) = sftp.canonicalize(src).await else {
         return Ok(());
     };
+    let src_canon = src_canon.to_string_lossy();
     let Some(dest_canon) = canonical_dest(sftp, dest).await else {
         return Ok(());
     };

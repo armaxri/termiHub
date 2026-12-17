@@ -77,14 +77,27 @@ impl russh_sftp::server::Handler for Handler {
         Ok(Version::new())
     }
 
-    async fn opendir(&mut self, id: u32, path: String) -> Result<Handle, Self::Error> {
+    async fn opendir(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Handle, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         self.next += 1;
         let handle = self.next.to_string();
         self.open.insert(handle.clone(), rows(&path));
-        Ok(Handle { id, handle })
+        Ok(Handle {
+            id,
+            handle: handle.into(),
+        })
     }
 
-    async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, Self::Error> {
+    async fn readdir(
+        &mut self,
+        id: u32,
+        handle: russh_sftp::protocol::SftpHandle,
+    ) -> Result<Name, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         self.readdirs.fetch_add(1, Ordering::SeqCst);
         let left = self.open.get_mut(&handle).ok_or(StatusCode::Failure)?;
         if left.is_empty() {
@@ -95,7 +108,12 @@ impl russh_sftp::server::Handler for Handler {
         Ok(Name { id, files })
     }
 
-    async fn readlink(&mut self, id: u32, path: String) -> Result<Name, Self::Error> {
+    async fn readlink(
+        &mut self,
+        id: u32,
+        path: russh_sftp::protocol::SftpString,
+    ) -> Result<Name, Self::Error> {
+        let path = path.to_string_lossy().into_owned();
         self.readlinks.fetch_add(1, Ordering::SeqCst);
         let n = path.rsplit('l').next().unwrap_or_default().to_string();
         Ok(Name {
@@ -107,8 +125,9 @@ impl russh_sftp::server::Handler for Handler {
     async fn close(
         &mut self,
         id: u32,
-        handle: String,
+        handle: russh_sftp::protocol::SftpHandle,
     ) -> Result<russh_sftp::protocol::Status, Self::Error> {
+        let handle = String::from_utf8_lossy(handle.as_bytes()).into_owned();
         self.open.remove(&handle);
         Ok(russh_sftp::protocol::Status {
             id,

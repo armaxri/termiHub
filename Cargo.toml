@@ -131,7 +131,7 @@ thiserror = "2"
 serial2 = "0.2.41"
 serial2-tokio = "0.1.28"
 russh = "0.65"
-russh-sftp = "2.3"
+russh-sftp = { version = "4.0", features = ["raw-string"] }
 bollard = "0.18"
 # zip 9 (#4846; every 2.x release is yanked). Default features off so the set
 # stays what zip 2's defaults gave us (deflate, deflate64, lzma, xz, zstd, AES

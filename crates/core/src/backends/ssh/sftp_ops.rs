@@ -108,6 +108,7 @@ pub async fn check_writable(sftp: &RusshSftp, remote_path: &str) -> Writability 
 pub async fn realpath(sftp: &RusshSftp, path: &str) -> Result<String, FileError> {
     sftp.canonicalize(path)
         .await
+        .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| FileError::OperationFailed(format!("realpath failed: {e}")))
 }
 
