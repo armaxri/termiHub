@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { monitorServiceState, serviceStateDot } from "@/utils/serviceState";
 import { t, tf } from "@/i18n/catalog";
 import { hostChoice, type HostChoice } from "@/utils/hostChoice";
@@ -14,10 +22,8 @@ import {
   RefreshCw,
   Plus,
   StopCircle,
-  Trash2,
   AlertTriangle,
   HardDrive,
-  Pencil,
 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import {
@@ -25,6 +31,7 @@ import {
   networkHttpMonitorStop,
   networkHttpMonitorPause,
   networkHttpMonitorResume,
+  networkHttpMonitorUpdate,
   onHttpMonitorChanged,
   onHttpMonitorCheck,
 } from "@/services/networkApi";
@@ -34,17 +41,23 @@ import { frontendLog } from "@/utils/frontendLog";
 import {
   BreakableToken,
   Button,
-  ContextMenuContent,
-  ContextMenuRoot,
-  ContextMenuTrigger,
-  SidebarEmptyState,
+  DeleteMenuItem,
+  EditMenuItem,
   MenuItem,
+  MenuSeparator,
+  RenameMenuItem,
+  RowMenu,
+  SidebarEmptyState,
   StatusDot,
+  type InlineRenameInputProps,
   toast,
   Tooltip,
 } from "@/components/ui";
 import type { StatusTone } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
+import { useFlatRovingNav, type FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
+import { useInlineRename } from "@/hooks/useInlineRename";
+import { localKeyShortcut } from "@/services/localKeys";
 import { UrlCut } from "@/components/ui/UrlCut";
 import { isMonitorStale } from "./monitorStaleness";
 import { NETWORK_TOOL_ICON } from "./networkToolIcon";
@@ -117,6 +130,12 @@ interface MonitorRowProps {
   onNextStep: (step: MonitorNextStep["id"], id: string) => void;
   /** The list's monitor names, for a named row's sibling-aware cut (#6461). */
   siblingNames?: readonly string[];
+  /** Rename it in place (F2, the menu's Rename, #7908). */
+  onRename: (id: string) => void;
+  /** The list's roving-focus props for this row (without its ref). */
+  rovingProps?: Omit<FlatRovingItemProps<HTMLDivElement>, "ref">;
+  /** The inline rename field while the row is being renamed. */
+  rename?: InlineRenameInputProps;
 }
 
 /** Tone and accessible name of a monitor's status dot. */
@@ -160,21 +179,27 @@ function monitorStatus(
  * Services row says them. The URL, method, interval and the latest reading are
  * in the row's tooltip.
  */
-function MonitorRow({
-  monitor,
-  now,
-  onStop,
-  onPause,
-  onResume,
-  onRemove,
-  onOpen,
-  onEdit,
-  runsOn,
-  siblingNames,
-  host,
-  agentConnected,
-  onNextStep,
-}: MonitorRowProps) {
+const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorRow(
+  {
+    monitor,
+    now,
+    onStop,
+    onPause,
+    onResume,
+    onRemove,
+    onOpen,
+    onEdit,
+    runsOn,
+    siblingNames,
+    host,
+    agentConnected,
+    onNextStep,
+    onRename,
+    rovingProps,
+    rename,
+  },
+  ref
+) {
   const { config, lastResult } = monitor;
   // Only what can be done now, and what helps with why it does not check.
   const runs = monitorRunActions(monitor, host);
@@ -229,10 +254,38 @@ function MonitorRow({
       </span>
     );
 
+  // One item list for the right-click menu, "…" and Shift+F10 (#7908).
+  const id = config.id;
+  const menu = (
+    <>
+      <MenuItem
+        icon={<Activity size={ICON_SIZE.sm} />}
+        shortcut={localKeyShortcut("listRow", "activate")}
+        onSelect={() => onOpen(id)}
+        data-testid={`monitor-menu-open-${id}`}
+      >
+        {t("monitor.action.open")}
+      </MenuItem>
+      <MenuSeparator />
+      <EditMenuItem onSelect={() => onEdit(id)} testId={`monitor-menu-edit-${id}`} />
+      <RenameMenuItem onSelect={() => onRename(id)} testId={`monitor-menu-rename-${id}`} />
+      <DeleteMenuItem onSelect={() => onRemove(id)} testId={`monitor-menu-delete-${id}`} />
+    </>
+  );
+
   return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger asChild>
+    <RowMenu
+      items={menu}
+      label={tf("rowMenu.more", { name: label })}
+      buttonTestId={`monitor-more-${id}`}
+      contextLabel={tf("monitor.menu", { name: label })}
+      disabled={rename !== undefined}
+    >
+      {(more) => (
         <SidebarListItem
+          ref={ref}
+          {...rovingProps}
+          rename={rename}
           testId={`monitor-row-${config.id}`}
           nameTestId={`monitor-url-${config.id}`}
           // A URL as its name keeps its domain and last segment (#6439).
@@ -309,6 +362,7 @@ function MonitorRow({
                   />
                 </Tooltip>
               )}
+              {more}
             </>
           }
           details={
@@ -366,29 +420,10 @@ function MonitorRow({
             </>
           }
         />
-      </ContextMenuTrigger>
-      <ContextMenuContent
-        aria-label={tf("monitor.menu", { name: label })}
-        // Its keys are its own, not the list's.
-        onKeyDown={(e) => e.stopPropagation()}
-      >
-        <MenuItem onSelect={() => onOpen(config.id)} data-testid={`monitor-menu-open-${config.id}`}>
-          <Activity size={ICON_SIZE.sm} /> {t("monitor.action.open")}
-        </MenuItem>
-        <MenuItem onSelect={() => onEdit(config.id)} data-testid={`monitor-menu-edit-${config.id}`}>
-          <Pencil size={ICON_SIZE.sm} /> {t("monitor.action.edit")}
-        </MenuItem>
-        <MenuItem
-          danger
-          onSelect={() => onRemove(config.id)}
-          data-testid={`monitor-menu-delete-${config.id}`}
-        >
-          <Trash2 size={ICON_SIZE.sm} /> {t("monitor.action.delete")}
-        </MenuItem>
-      </ContextMenuContent>
-    </ContextMenuRoot>
+      )}
+    </RowMenu>
   );
-}
+});
 
 /**
  * Sidebar panel for the Network Tools activity bar entry.
@@ -569,6 +604,43 @@ export function NetworkToolsSidebar() {
     [openNetworkDiagnosticTab]
   );
 
+  // F2 and the row menu's Rename rename a monitor in place (#7908): the same
+  // update its form makes, with only the name changed.
+  const monitorRename = useInlineRename({
+    rename: async (id, name) => {
+      const c = httpMonitors.find((m) => m.config.id === id)?.config;
+      if (!c) return;
+      try {
+        await networkHttpMonitorUpdate(
+          id,
+          c.url,
+          c.intervalMs,
+          c.method,
+          c.expectedStatus,
+          c.timeoutMs,
+          c.host,
+          c.allowPrivateNetwork,
+          name,
+          c.description
+        );
+        await refreshMonitors();
+      } catch (err) {
+        toast.failure({ title: "Couldn't rename monitor", reason: err });
+      }
+    },
+    focusRow: (id) => monitorNav.focusRow(httpMonitors.findIndex((m) => m.config.id === id)),
+  });
+  // Roving keys over the monitors (#7908): Enter opens, F2 renames, Delete deletes.
+  const monitorNav = useFlatRovingNav<HttpMonitorState, HTMLDivElement>(
+    httpMonitors,
+    monitorRowName,
+    (m) => handleOpenMonitor(m.config.id),
+    {
+      onRename: (m) => monitorRename.start(m.config.id),
+      onDelete: (m) => handleRemoveMonitor(m.config.id),
+    }
+  );
+
   return (
     <div className="network-sidebar" data-testid="network-tools-sidebar">
       {/* Quick Actions */}
@@ -625,24 +697,42 @@ export function NetworkToolsSidebar() {
             data-testid="network-monitors-empty"
           />
         )}
-        {httpMonitors.map((m) => (
-          <MonitorRow
-            key={m.config.id}
-            monitor={m}
-            host={hostChoice(m.config.host)}
-            agentConnected={agentConnected(m)}
-            onNextStep={handleNextStep}
-            now={now}
-            onStop={handleStopMonitor}
-            onPause={handlePauseMonitor}
-            onResume={handleResumeMonitor}
-            onRemove={handleRemoveMonitor}
-            onOpen={handleOpenMonitor}
-            onEdit={handleEditMonitor}
-            runsOn={runsOnOf(m)}
-            siblingNames={monitorNames}
-          />
-        ))}
+        {httpMonitors.length > 0 && (
+          // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
+          <div
+            role="tree"
+            aria-label="Monitors"
+            className="network-sidebar__monitors"
+            data-testid="network-monitors-list"
+            onKeyDown={monitorNav.onKeyDown}
+          >
+            {httpMonitors.map((m, index) => {
+              const { ref, ...rovingProps } = monitorNav.getItemProps(index);
+              return (
+                <MonitorRow
+                  key={m.config.id}
+                  ref={ref}
+                  rovingProps={rovingProps}
+                  rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
+                  onRename={monitorRename.start}
+                  monitor={m}
+                  host={hostChoice(m.config.host)}
+                  agentConnected={agentConnected(m)}
+                  onNextStep={handleNextStep}
+                  now={now}
+                  onStop={handleStopMonitor}
+                  onPause={handlePauseMonitor}
+                  onResume={handleResumeMonitor}
+                  onRemove={handleRemoveMonitor}
+                  onOpen={handleOpenMonitor}
+                  onEdit={handleEditMonitor}
+                  runsOn={runsOnOf(m)}
+                  siblingNames={monitorNames}
+                />
+              );
+            })}
+          </div>
+        )}
         {httpMonitors.length > 0 && (
           <Button
             variant="ghost"

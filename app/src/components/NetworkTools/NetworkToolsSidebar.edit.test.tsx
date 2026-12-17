@@ -72,7 +72,7 @@ describe("NetworkToolsSidebar — Edit from a monitor row (#6343)", () => {
     const items = [...document.querySelectorAll("[role=menuitem]")].map((i) =>
       (i.textContent ?? "").trim()
     );
-    expect(items).toContain("Edit");
+    expect(items).toContain("Edit…");
     const edit = document.querySelector<HTMLElement>('[data-testid="monitor-menu-edit-mon-1"]')!;
     act(() => edit.click());
     await flush();

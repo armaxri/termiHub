@@ -229,7 +229,7 @@ export const ScheduleRow = forwardRef<HTMLDivElement, ScheduleRowProps>(function
                           onClick={onShowHistory}
                           data-testid={`schedule-last-history-${s.id}`}
                         >
-                          {t("schedule.menu.history")}
+                          {t("rowMenu.showInHistory")}
                         </button>
                       </>
                     )}
