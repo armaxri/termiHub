@@ -195,3 +195,37 @@ describe("agentSetupStatus install clock (#6692)", () => {
     expect(state.tabs["tab-b"].progress).toEqual({ kind: "running" });
   });
 });
+
+describe("agentSetupStatus failure kind (#7881)", () => {
+  beforeEach(() => useAgentSetupStatus.setState({ phases: {}, tabs: {}, lastFailureKind: {} }));
+
+  it("a failed tab keeps the backend's failure kind", () => {
+    const s = useAgentSetupStatus.getState();
+    s.registerSetupTab("t1", { agentId: "a", agentName: "a", reportsExit: true });
+    s.applyProgress("a", "error", "HTTP 404", undefined, "notPublished");
+    expect(useAgentSetupStatus.getState().tabs.t1.progress).toEqual({
+      kind: "failed",
+      message: "HTTP 404",
+      failureKind: "notPublished",
+    });
+  });
+
+  it("remembers the agent's last failure kind until its next setup starts", () => {
+    const s = useAgentSetupStatus.getState();
+    s.markInstalling("a");
+    s.applyProgress("a", "error", "HTTP 404", undefined, "downloadFailed");
+    expect(useAgentSetupStatus.getState().lastFailureKind).toEqual({ a: "downloadFailed" });
+    // An in-flight step or another agent's failure leaves it alone.
+    s.applyProgress("b", "error", "no", undefined, "unreachable");
+    expect(useAgentSetupStatus.getState().lastFailureKind.a).toBe("downloadFailed");
+    s.markInstalling("a");
+    expect(useAgentSetupStatus.getState().lastFailureKind.a).toBeUndefined();
+  });
+
+  it("a failure without a kind forgets the earlier one", () => {
+    const s = useAgentSetupStatus.getState();
+    s.applyProgress("a", "error", "HTTP 404", undefined, "notPublished");
+    s.applyProgress("a", "failed", "the agent does not run");
+    expect(useAgentSetupStatus.getState().lastFailureKind.a).toBeUndefined();
+  });
+});

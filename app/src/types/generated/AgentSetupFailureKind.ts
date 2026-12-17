@@ -4,4 +4,4 @@
  * The plain kind of an agent setup failure (#6647). Chosen from the error's
  * code or the step that failed, never from localized text.
  */
-export type AgentSetupFailureKind = "unreachable" | "signInRejected" | "noWriteAccess" | "diskFull" | "unsupportedArchitecture" | "downloadFailed" | "invalidInstallPath" | "other";
+export type AgentSetupFailureKind = "unreachable" | "signInRejected" | "noWriteAccess" | "diskFull" | "unsupportedArchitecture" | "downloadFailed" | "notPublished" | "invalidInstallPath" | "other";

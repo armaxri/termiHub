@@ -49,6 +49,7 @@ import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./AgentSetupDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import {
+  isDownloadFailure,
   setupFailureKindOfError,
   setupFailureView,
   setupStepView,
@@ -195,6 +196,9 @@ export function AgentSetupDialog({
   // dialog on that source (#6793).
   const localPathRef = useRef<HTMLInputElement>(null);
   const [focusLocalPath, setFocusLocalPath] = useState(false);
+  // The last setup of this agent failed to get the binary: the dialog leads
+  // with the local file instead of the source that just failed (#7881).
+  const [lastDownloadFailed, setLastDownloadFailed] = useState(false);
   // The progress listener is registered from the Start Setup click; the group
   // unlistens it on unmount, including one still registering (#4576).
   const progressListener = useListenerGroup();
@@ -290,6 +294,16 @@ export function AgentSetupDialog({
         if (previous.branchName) setBranchName(previous.branchName);
         setLocalBinaryPath(previous.localBinaryPath);
       }
+      // A download that failed (not published, or not reachable) fails the
+      // same way again: lead with the local file instead (#7881).
+      const lastFailure = useAgentSetupStatus.getState().lastFailureKind[agent.id];
+      const downloadFailed =
+        (previous?.binarySource ?? "github") !== "local" && isDownloadFailure(lastFailure);
+      setLastDownloadFailed(downloadFailed);
+      if (downloadFailed) {
+        setBinarySource("local");
+        setFocusLocalPath(true);
+      }
     } catch (err) {
       setPhase({
         kind: "error",
@@ -329,6 +343,7 @@ export function AgentSetupDialog({
     setBinarySource("github");
     setBranchName("");
     setLocalBinaryPath("");
+    setLastDownloadFailed(false);
     setLoading(false);
     setSubmitError(null);
     configRef.current = null;
@@ -395,7 +410,9 @@ export function AgentSetupDialog({
           if (agentId !== agent.id) return;
           // The agent row follows the setup (#5906); the app-wide listener
           // does the same once this dialog is closed.
-          useAgentSetupStatus.getState().applyProgress(agentId, step, message, sessionId);
+          useAgentSetupStatus
+            .getState()
+            .applyProgress(agentId, step, message, sessionId, detail?.failureKind);
 
           if (step === "sent") {
             // The commands run in the setup tab, and the app-wide listener
@@ -504,7 +521,7 @@ export function AgentSetupDialog({
       setLoading(false);
       // The open dialog shows the failure; one closed meanwhile handed the
       // report to its toast, which settles here (#6721).
-      settleBackgroundSetupToast(agent.id, "error", message);
+      settleBackgroundSetupToast(agent.id, "error", message, setupFailureKindOfError(err));
     }
   }, [
     phase,
@@ -570,7 +587,9 @@ export function AgentSetupDialog({
       : null;
 
   // The local file is the one source that can work on an unsupported host:
-  // it leads the list there, so it sits right under the warning (#6793).
+  // it leads the list there, so it sits right under the warning (#6793). It
+  // leads too after a download failed (#7881).
+  const localFirst = hostUnsupported || lastDownloadFailed;
   const localOption = (
     <SourceOption value="local" selected={binarySource === "local"} label="Use local file">
       {binarySource === "local" && (
@@ -747,13 +766,22 @@ export function AgentSetupDialog({
               <span className="agent-setup-dialog__label" id="agent-setup-binary-source-label">
                 Binary source
               </span>
+              {lastDownloadFailed && (
+                <span
+                  className="agent-setup-dialog__arch-hint"
+                  role="status"
+                  data-testid="agent-setup-last-download-failed"
+                >
+                  The last download failed. Pick another source, such as a local file.
+                </span>
+              )}
               <RadioGroup
                 className="agent-setup-dialog__source-selector"
                 value={binarySource}
                 onValueChange={(v) => setBinarySource(v as "github" | "branch" | "local")}
                 aria-labelledby="agent-setup-binary-source-label"
               >
-                {hostUnsupported && localOption}
+                {localFirst && localOption}
                 <SourceOption
                   value="github"
                   selected={binarySource === "github"}
@@ -784,7 +812,7 @@ export function AgentSetupDialog({
                   </SourceOption>
                 )}
 
-                {!hostUnsupported && localOption}
+                {!localFirst && localOption}
               </RadioGroup>
             </div>
 

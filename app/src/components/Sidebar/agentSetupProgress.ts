@@ -89,7 +89,14 @@ const FAILURE_COPY: Record<AgentSetupFailureKind, { title: string; nextStep: str
   },
   downloadFailed: {
     title: "Could not download the agent",
-    nextStep: "Check this computer's internet connection, or use a local binary.",
+    nextStep: "Check this computer's internet connection, or use a local file.",
+  },
+  // The server answered, but has no build for this version, channel and
+  // processor (HTTP 404/410): the connection is fine (#7881).
+  notPublished: {
+    title: "No agent build is published for this version",
+    nextStep:
+      "Use a local file built for this host. On a dev build, check that its branch has a build.",
   },
   invalidInstallPath: {
     title: "The install path cannot be used",
@@ -128,4 +135,39 @@ export function setupFailureKindOfError(error: unknown): AgentSetupFailureKind {
     default:
       return "other";
   }
+}
+
+/** Whether a setup failed while getting the agent binary (#7881). */
+export function isDownloadFailure(kind: AgentSetupFailureKind | null | undefined): boolean {
+  return kind === "downloadFailed" || kind === "notPublished";
+}
+
+/** The fields of the failure toast a setup reports once its dialog closed. */
+export interface SetupFailureToast {
+  title: string;
+  reason: string;
+  next?: string;
+  details?: string[];
+}
+
+/**
+ * The failure toast of a setup on `agentName` (#7881): a known failure kind
+ * says what went wrong and the one next step, like the dialog, with the raw
+ * backend text behind Details. Without a kind (or `other`) the raw text is the
+ * only thing that says what happened, so it stays the reason.
+ */
+export function setupFailureToast(
+  agentName: string,
+  kind: AgentSetupFailureKind | null | undefined,
+  message: string
+): SetupFailureToast {
+  const title = `Couldn't set up the agent on ${agentName}`;
+  if (!kind || kind === "other") return { title, reason: message };
+  const view = setupFailureView(kind, message);
+  return {
+    title,
+    reason: view.title,
+    next: view.nextStep,
+    ...(message ? { details: [message] } : {}),
+  };
 }

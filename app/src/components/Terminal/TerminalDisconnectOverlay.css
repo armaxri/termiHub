@@ -210,6 +210,28 @@
   white-space: pre-wrap;
 }
 
+/* The raw failure text behind a plain-words failure (#7881). */
+.terminal-disconnect-overlay__details {
+  width: 100%;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.terminal-disconnect-overlay__details summary {
+  cursor: pointer;
+}
+
+.terminal-disconnect-overlay__details-text {
+  max-height: 120px;
+  overflow-y: auto;
+  margin: var(--spacing-xs) 0 0;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* Files-only "no shell" panel (#4078): informational, not a warning. */
 .terminal-files-only-panel__icon {
   color: var(--text-accent);
