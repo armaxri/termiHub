@@ -968,15 +968,42 @@
   }
 }
 
-/* Narrow, the star steps back while Connect shows (above): Connect and the
-   "…" take the row's end, and a background session's actions end before
-   the "…" alone. */
+/* Narrow, the row keeps one action beside its name (#6721), as above: with
+   Connect shown, the "…" steps back like the star, so Connect keeps the
+   row's end and the name its one-slot reserve. Right-click and Shift+F10
+   still open the same menu. Connect and the "…" both beside it left a cut
+   name at the minimum width only "P…datacenter" (#8026). A background
+   session's actions end before the "…" alone. */
 @container tree-row (max-width: 239px) {
+  .connection-tree__item-row:has(> .connection-tree__connect):is(
+      :hover,
+      :focus-within,
+      .ui-row--selected
+    )
+    .connection-tree__more {
+    display: none;
+  }
+
+  .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__connect):is(
+      :hover,
+      :focus-within,
+      .ui-row--selected
+    )
+    > .connection-tree__connect {
+    right: var(--spacing-sm);
+  }
+
+  .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__connect):is(
+      :hover,
+      :focus-within,
+      .ui-row--selected
+    )
+    > .connection-tree__item,
   .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__connect):has(
       > .connection-tree__favorite-toggle
     ):is(:hover, :focus-within, .ui-row--selected)
     > .connection-tree__item {
-    --row-hover-reserve: calc(2 * var(--tree-row-slot));
+    --row-hover-reserve: var(--tree-row-slot);
   }
 
   .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__favorite-toggle)
