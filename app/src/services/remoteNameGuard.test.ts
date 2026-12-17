@@ -106,3 +106,63 @@ describe("RemoteNameGuard — raw names between this computer and an agent", () 
     vi.restoreAllMocks();
   });
 });
+
+/**
+ * A name that is not valid UTF-8 copied onto this computer on macOS or
+ * Windows (#7868): the refusal blames this computer, not the name's own
+ * system, drops the "outside the folder" reason, and points to Download.
+ */
+describe("RemoteNameGuard — a raw name copied onto this Mac (#7868)", () => {
+  const raw = {
+    ...named("caf\uFFFD.txt"),
+    path: "\u0000raw:L3IvY2Fm6S50eHQ",
+    rawPath: "L3IvY2Fm6S50eHQ",
+    undecodableName: true,
+  };
+  const onMac = () =>
+    vi
+      .spyOn(window.navigator, "userAgent", "get")
+      .mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+
+  it("says this computer can't hold the name and offers Download or Rename", () => {
+    onMac();
+    const guard = RemoteNameGuard.forLocalDestination();
+    expect(guard.accept(raw)).toBe(false);
+    guard.report();
+    const shown = ui.toast.failure.mock.calls[0][0];
+    expect(shown.title).toBe("Couldn't copy “caf\uFFFD.txt”");
+    expect(shown.reason).toContain("This computer can't hold a name that isn't valid text (UTF-8)");
+    expect(shown.reason).not.toContain("outside the folder");
+    expect(shown.reason).not.toContain("its system");
+    expect(shown.next).toContain("Download");
+    expect(shown.next).toContain("rename");
+    vi.restoreAllMocks();
+  });
+
+  it("keeps the source-kept note after the way out", () => {
+    onMac();
+    const guard = RemoteNameGuard.forLocalDestination();
+    guard.accept(raw);
+    guard.accept({ ...raw, name: "b\uFFFD", path: "/r/b\uFFFD" });
+    guard.report(true);
+    const shown = ui.toast.failure.mock.calls[0][0];
+    expect(shown.reason).toContain("This computer can't hold names that aren't valid text");
+    expect(shown.next).toContain("Download");
+    expect(shown.next).toContain("The source folder was kept.");
+    vi.restoreAllMocks();
+  });
+
+  it("refuses a picked entry with the same reason and way out", () => {
+    onMac();
+    let message = "";
+    try {
+      RemoteNameGuard.forLocalDestination().require(raw);
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain("This computer can't hold a name that isn't valid text (UTF-8)");
+    expect(message).toContain("Download");
+    expect(message).not.toContain("its system");
+    vi.restoreAllMocks();
+  });
+});

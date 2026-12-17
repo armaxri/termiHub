@@ -322,4 +322,84 @@ describe("FileBrowser — inline rename (#1348)", () => {
     });
     expect(mockedInvoke).not.toHaveBeenCalledWith("local_list_dir", { path: "/home/mydir" });
   });
+  /**
+   * A name that is not valid UTF-8 (#7868): the editor suggests a valid
+   * name, and the shown name, which is not its real name, never closes the
+   * editor silently.
+   */
+  describe("a name that is not valid UTF-8 (#7868)", () => {
+    /** `/home/caf\xe9.txt`, as a local listing sends it (#7824). */
+    const RAW = "L2hvbWUvY2Fm6S50eHQ";
+    const rawEntry = {
+      name: "caf\uFFFD.txt",
+      path: "/home/caf\uFFFD.txt",
+      rawPath: RAW,
+      undecodableName: true,
+      isDirectory: false,
+      size: 1,
+      modified: "",
+    };
+
+    async function startRenameOnRaw() {
+      mockedInvoke.mockImplementation((cmd: string) => {
+        if (cmd === "local_list_dir") return Promise.resolve([...entries, rawEntry]);
+        return Promise.resolve(undefined);
+      });
+      await renderLocal();
+      const row = container.querySelector('[data-testid="file-row-caf\uFFFD.txt"]') as HTMLElement;
+      await act(async () => {
+        row.click();
+      });
+      const list = container.querySelector('[data-testid="file-browser-list"]') as HTMLElement;
+      await act(async () => {
+        list.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true }));
+      });
+      await flushAsync();
+    }
+
+    const hint = () => container.querySelector('[data-testid="file-row-rename-hint"]');
+
+    it("suggests a valid name with the replaced characters selected, and says why", async () => {
+      await startRenameOnRaw();
+      const input = renameInput();
+      expect(input.value).toBe("caf_.txt");
+      expect(input.selectionStart).toBe(3);
+      expect(input.selectionEnd).toBe(4);
+      expect(hint()?.textContent).toContain("not valid text (UTF-8)");
+      expect(input.getAttribute("aria-describedby")).toBe(hint()?.id);
+    });
+
+    it("renames by the raw address when the suggestion is accepted", async () => {
+      await startRenameOnRaw();
+      await act(async () => {
+        renameInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flushAsync();
+      expect(mockedInvoke).toHaveBeenCalledWith(
+        "local_rename",
+        expect.objectContaining({ newPath: "/home/caf_.txt" })
+      );
+    });
+
+    it("keeps the editor open and explains when the shown name is submitted", async () => {
+      await startRenameOnRaw();
+      const input = renameInput();
+      await act(async () => {
+        setInputValue(input, "caf\uFFFD.txt");
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await flushAsync();
+      expect(mockedInvoke).not.toHaveBeenCalledWith("local_rename", expect.anything());
+      expect(renameInput()).toBe(input);
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(hint()?.textContent).toContain("only how the name is shown");
+    });
+
+    it("shows no hint for a name that is valid text", async () => {
+      await renderLocal();
+      await startRenameOnReport();
+      expect(hint()).toBeNull();
+      expect(renameInput().getAttribute("aria-describedby")).toBeNull();
+    });
+  });
 });
