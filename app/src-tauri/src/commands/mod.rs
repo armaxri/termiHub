@@ -47,6 +47,7 @@ pub mod session_history;
 pub mod shell_integration;
 pub mod spawn;
 pub mod ssh_config_import;
+pub mod ssh_config_proxy_command;
 pub mod ssh_host_key;
 pub mod ssh_keygen;
 // Test-bridge-only fs grant for stubbed native dialogs (#4122). Gated
