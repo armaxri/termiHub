@@ -26,13 +26,21 @@ without an app and run in the normal lane.
 
 from __future__ import annotations
 
+import sys
 import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from termihub_harness import FilesUi, SidebarUi, SystemTest, TabsUi, TerminalUi
+from termihub_harness import (
+    ConnectionsUi,
+    FilesUi,
+    SidebarUi,
+    SystemTest,
+    TabsUi,
+    TerminalUi,
+)
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.file_browser_menu import (
     MORE_ACTIONS,
@@ -155,7 +163,7 @@ def test_grade_new_menu_passes_and_fails():
 @pytest.mark.product_run
 @pytest.mark.integration
 class TestProductRunFileBrowserMenu(ProductRunUi, FilesUi, TerminalUi, TabsUi, SidebarUi,
-                                    SystemTest):
+                                    ConnectionsUi, SystemTest):
     phase = "File browser menu"
     request_timeout = 90.0
     folder: Path | None = None
@@ -198,12 +206,18 @@ class TestProductRunFileBrowserMenu(ProductRunUi, FilesUi, TerminalUi, TabsUi, S
             (folder / "a-small.txt").write_text("a\n", encoding="utf-8")
             (folder / "b-larger.txt").write_text("b" * 4096, encoding="utf-8")
             type(self).folder = folder
-            before = self.tab_ids()
             self.switch_to_connections_sidebar()
-            self.open_new_terminal()
-            self.wait(lambda: len(self.tab_ids()) == len(before) + 1, what="a local terminal")
-            tab = next(t for t in self.tab_ids() if t not in before)
-            self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the local prompt")
+            if sys.platform.startswith("win"):
+                # PowerShell's cd is followed only with Command Marks on (#5017).
+                self.open_cwd_following_terminal()
+            else:
+                before = self.tab_ids()
+                self.open_new_terminal()
+                self.wait(
+                    lambda: len(self.tab_ids()) == len(before) + 1, what="a local terminal"
+                )
+                tab = next(t for t in self.tab_ids() if t not in before)
+                self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the local prompt")
             self.run_command(f"cd '{folder}'")
             self.switch_to_files_sidebar()
             self.wait_for_path_contains(FOLDER)

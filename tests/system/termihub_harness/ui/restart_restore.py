@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
 
@@ -89,9 +90,17 @@ class RestartRestoreUi(HarnessMixin):
 
     # ── Files ────────────────────────────────────────────────────────────────
     def app_home(self) -> Path:
-        """The home directory of the app's shells (a scratch one in a product run)."""
+        """The home directory of the app's shells (a scratch one in a product run).
+
+        The folder the browser opens: ``USERPROFILE`` on Windows, ``HOME``
+        elsewhere, as ``FilesUi.shell_home`` reads it. A product run sets a
+        scratch ``HOME`` on Windows too, which the Windows app does not use.
+        """
         env = self.app.launch_env()
-        home = env.get("HOME") or env.get("USERPROFILE")
+        if sys.platform == "win32":
+            home = env.get("USERPROFILE") or env.get("HOME")
+        else:
+            home = env.get("HOME") or env.get("USERPROFILE")
         return Path(home) if home else Path.home()
 
     def saved_session(self) -> Any:

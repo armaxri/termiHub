@@ -36,6 +36,15 @@ def menu_item_testid(label: str) -> str:
     return f"file-browser-crumb-menu-{label}"
 
 
+def same_path(a: str, b: str) -> bool:
+    """Whether two displayed paths name the same folder.
+
+    Ignores the separator (a Windows bar shows ``C:\\Users`` or ``C:/Users``)
+    and a trailing one.
+    """
+    return a.replace("\\", "/").rstrip("/") == b.replace("\\", "/").rstrip("/")
+
+
 def _shown(item: dict[str, Any]) -> bool:
     """Rendered and bigger than a screen-reader-only 1 px box."""
     return bool(item.get("visible", True)) and item["rect"]["width"] > 2 and item["rect"]["height"] > 2
@@ -97,7 +106,7 @@ def breadcrumb_problems(
     overflow = m.get("overflow")
     if expect_fold and not (overflow and overflow["rect"]["width"] > 2):
         problems.append("a long path does not fold its middle into a '…' button")
-    if (nav.get("title") or "").rstrip("/") != full.rstrip("/"):
+    if not same_path(nav.get("title") or "", full):
         problems.append(f"the bar's tooltip is {nav.get('title')!r}, not the full path")
     copy = m.get("copy")
     if not copy:

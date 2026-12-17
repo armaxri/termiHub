@@ -26,13 +26,21 @@ in the normal lane.
 
 from __future__ import annotations
 
+import sys
 import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from termihub_harness import FilesUi, SidebarUi, SystemTest, TabsUi, TerminalUi
+from termihub_harness import (
+    ConnectionsUi,
+    FilesUi,
+    SidebarUi,
+    SystemTest,
+    TabsUi,
+    TerminalUi,
+)
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.breadcrumb import (
     CRUMB_MENU,
@@ -42,6 +50,7 @@ from termihub_harness.product_run.breadcrumb import (
     fold_menu_problems,
     measure_breadcrumb,
     menu_item_testid,
+    same_path,
 )
 
 #: The run's deep path: five long folders, then a current folder short enough
@@ -131,6 +140,14 @@ def test_grade_no_fold_no_copy_wrong_tooltip_fail():
     assert any("tooltip" in p for p in problems)
 
 
+def test_grade_windows_tooltip_matches_either_separator():
+    # A Windows bar may show the path with backslashes (#7960).
+    bar = _bar(leaf=_wrapped_leaf(), title="C:\\deep\\" + LEAF)
+    assert breadcrumb_problems(bar, full="C:/deep/" + LEAF, leaf=LEAF) == []
+    assert same_path("C:\\deep\\", "C:/deep")
+    assert not same_path("C:/deep", "C:/other")
+
+
 def test_grade_short_path_needs_no_fold():
     bar = _bar(leaf=_measured(34.0, 40.0, text="home"), overflow=False, title="/home")
     assert breadcrumb_problems(bar, full="/home", leaf="home", expect_fold=False) == []
@@ -148,7 +165,7 @@ def test_grade_fold_menu_lists_hidden_in_order():
 @pytest.mark.product_run
 @pytest.mark.integration
 class TestProductRunFileBreadcrumb(ProductRunUi, FilesUi, TerminalUi, TabsUi, SidebarUi,
-                                   SystemTest):
+                                   ConnectionsUi, SystemTest):
     phase = "File breadcrumb"
     request_timeout = 90.0
     deep: Path | None = None
@@ -166,7 +183,8 @@ class TestProductRunFileBreadcrumb(ProductRunUi, FilesUi, TerminalUi, TabsUi, Si
             time.sleep(0.5)
 
     def _labels(self, path: Path) -> list[str]:
-        return ["/", *path.parts[1:]]
+        # The root crumb reads "/" or, on Windows, the drive ("C:").
+        return [path.drive or "/", *path.parts[1:]]
 
     def _grade(self, where: str, full: Path) -> None:
         m = measure_breadcrumb(self.driver, LEAF)
@@ -194,12 +212,18 @@ class TestProductRunFileBreadcrumb(ProductRunUi, FilesUi, TerminalUi, TabsUi, Si
             deep = self.recorder.run_dir.joinpath("breadcrumb-deep", *SEGMENTS)
             deep.mkdir(parents=True, exist_ok=True)
             type(self).deep = deep
-            before = self.tab_ids()
             self.switch_to_connections_sidebar()
-            self.open_new_terminal()
-            self.wait(lambda: len(self.tab_ids()) == len(before) + 1, what="a local terminal")
-            tab = next(t for t in self.tab_ids() if t not in before)
-            self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the local prompt")
+            if sys.platform.startswith("win"):
+                # PowerShell's cd is followed only with Command Marks on (#5017).
+                self.open_cwd_following_terminal()
+            else:
+                before = self.tab_ids()
+                self.open_new_terminal()
+                self.wait(
+                    lambda: len(self.tab_ids()) == len(before) + 1, what="a local terminal"
+                )
+                tab = next(t for t in self.tab_ids() if t not in before)
+                self.wait(lambda: self.driver.read_terminal(tab).strip(), what="the local prompt")
             self.run_command(f"cd '{deep}'")
             self.switch_to_files_sidebar()
             self.wait_for_path_contains(LEAF)
@@ -244,7 +268,7 @@ class TestProductRunFileBreadcrumb(ProductRunUi, FilesUi, TerminalUi, TabsUi, Si
             target_path = str(Path(*deep.parts[: self._labels(deep).index(target) + 1]))
             self.driver.click(menu_item_testid(target))
             self.wait(
-                lambda: self.file_browser_path().rstrip("/") == target_path.rstrip("/"),
+                lambda: same_path(self.file_browser_path(), target_path),
                 what=f"the browser at {target_path}",
             )
             self.evidence(f"navigated to {target_path}")
