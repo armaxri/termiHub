@@ -8,7 +8,7 @@
  * no extra rule.
  */
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
-import { itemCountsByFolder } from "@/utils/folderTree";
+import { itemCountsByFolder, type FolderedItem, type TreeFolder } from "@/utils/folderTree";
 
 const nameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -36,7 +36,7 @@ export function connectionCountLabel(count: number): string {
 
 /** The ids of the folders directly under `parentId` (`null` = top level), in order. */
 export function siblingFolderIds(
-  folders: readonly ConnectionFolder[],
+  folders: readonly Pick<TreeFolder, "id" | "parentId">[],
   parentId: string | null
 ): string[] {
   return folders.filter((f) => (f.parentId ?? null) === parentId).map((f) => f.id);
@@ -85,8 +85,8 @@ export interface TreeLevelOrder {
  * order. Deeper levels are left as they are.
  */
 export function sortedLevelOrder(
-  folders: readonly ConnectionFolder[],
-  connections: readonly SavedConnection[],
+  folders: readonly Pick<TreeFolder, "id" | "name" | "parentId">[],
+  connections: readonly (FolderedItem & { name: string })[],
   parentId: string | null
 ): TreeLevelOrder {
   const byName = <T extends { name: string }>(a: T, b: T) => naturalNameCompare(a.name, b.name);
@@ -119,18 +119,18 @@ export function currentLevelOrder(
  * `folderIds` (into the slots they already hold); other folders, and siblings
  * not named, are left alone. Never mutates its input.
  */
-export function orderSiblingFolders(
-  folders: readonly ConnectionFolder[],
+export function orderSiblingFolders<F extends Pick<TreeFolder, "id" | "parentId">>(
+  folders: readonly F[],
   parentId: string | null,
   folderIds: readonly string[]
-): ConnectionFolder[] {
+): F[] {
   const byId = new Map(folders.map((f) => [f.id, f]));
   const siblings = new Set(siblingFolderIds(folders, parentId));
   const ordered = reorderWithinSlots(
     folders.map((f) => f.id),
     folderIds.filter((id) => siblings.has(id))
   );
-  return ordered.map((id) => byId.get(id) as ConnectionFolder);
+  return ordered.map((id) => byId.get(id) as F);
 }
 
 /**
