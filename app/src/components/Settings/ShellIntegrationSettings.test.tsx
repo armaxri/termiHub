@@ -434,7 +434,7 @@ describe("ShellIntegrationSettings", () => {
       await act(async () => {
         byTestId(`${id}-reset`)!.click();
       });
-      const saved = mockedApi.saveShellIntegrationSettings.mock.calls.at(-1)![0];
+      const saved = mockedApi.saveShellIntegrationSettings.mock.lastCall![0];
       expect(saved[key]).toBe(value);
     });
   });

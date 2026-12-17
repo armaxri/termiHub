@@ -2,6 +2,7 @@ import { AppSettings } from "@/types/connection";
 import { getPlatform, type Platform } from "@/utils/platform";
 import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
+import { switchDefault } from "./settingDefault";
 import type { SettingsUpdate } from "./GeneralSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
@@ -30,7 +31,7 @@ export const STOP_X_SERVER_INACTIVE_HINT =
 /**
  * Whether "Provide X server automatically" is on. Unset follows the platform
  * default the backend uses (`resolve_provide_automatically`): on for Windows,
- * off elsewhere.
+ * off elsewhere. The switch's default marker names the same default (#7897).
  */
 export function providesXServer(settings: AppSettings, platform: Platform): boolean {
   return settings.provideXServerAutomatically ?? platform === "windows";
@@ -45,6 +46,7 @@ export function providesXServer(settings: AppSettings, platform: Platform): bool
  * sits nested under "Provide X server automatically" and, while that is off,
  * is disabled and shows its effective state — off — instead of a stored "on"
  * that does nothing (#5844). The stored value is kept for when it applies again.
+ * For the same reason it carries no default marker while disabled (#7897).
  */
 export function XServerSettings({
   settings,
@@ -70,6 +72,11 @@ export function XServerSettings({
           label="Provide X server automatically"
           hint={PROVIDE_X_SERVER_HINTS[platform]}
           hintTestId="settings-provide-x-server-hint"
+          defaultState={switchDefault(
+            settings.provideXServerAutomatically,
+            platform === "windows",
+            () => onChange((prev) => ({ ...prev, provideXServerAutomatically: undefined }))
+          )}
         >
           <Toggle
             checked={provides}
@@ -91,6 +98,15 @@ export function XServerSettings({
                 : STOP_X_SERVER_INACTIVE_HINT
             }
             hintTestId="settings-stop-x-server-idle-hint"
+            // While it does not apply the switch shows off, so a "Default"
+            // beside it would contradict what is shown.
+            defaultState={
+              provides
+                ? switchDefault(settings.stopXServerWhenIdle, true, () =>
+                    onChange((prev) => ({ ...prev, stopXServerWhenIdle: undefined }))
+                  )
+                : undefined
+            }
           >
             <Toggle
               checked={provides && stopWhenIdle}
