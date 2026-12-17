@@ -52,6 +52,7 @@ const RESTORED = {
   },
   folder: "/Users/me/Library/Application Support/termiHub/restore-safety",
   path: "/Users/me/Library/Application Support/termiHub/restore-safety/x.json",
+  expiresAt: "2027-01-06T12:00:00Z",
 };
 
 test.use({ viewport: { width: 1280, height: 800 } });

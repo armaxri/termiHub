@@ -6,6 +6,7 @@ import { RestoredOffDialog } from "@/components/RestoredOff/RestoredOffDialog";
 import { useRestoredOff } from "@/components/RestoredOff/useRestoredOff";
 import { BackupExportDialog } from "./BackupExportDialog";
 import { BackupRestoreDialog } from "./BackupRestoreDialog";
+import { KeptSafetyCopy } from "./KeptSafetyCopy";
 import { OlderPasswordImport } from "./OlderPasswordImport";
 import "./CredentialVault.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -75,6 +76,7 @@ export function BackupRestoreSettings() {
           Open import &amp; migration
         </Button>
       </p>
+      <KeptSafetyCopy />
       {entries.length > 0 && (
         <div className="backup-restore__still-off" data-testid="backup-restored-off">
           <span>{restoredOffText(entries.length)}</span>

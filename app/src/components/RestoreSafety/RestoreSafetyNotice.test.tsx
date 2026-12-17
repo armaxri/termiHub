@@ -37,7 +37,9 @@ import {
   noticeText,
   partsText,
   undoConfirmText,
+  undoLaterText,
 } from "./RestoreSafetyNotice";
+import { formatCalendarDate } from "@/utils/formatters";
 
 const RESTORED: RestoreSafetyNotice = {
   kind: "restored",
@@ -51,6 +53,7 @@ const RESTORED: RestoreSafetyNotice = {
   },
   folder: "/cfg/restore-safety",
   path: "/cfg/restore-safety/termihub-before-restore-2026-12-07-120000-6f1c9d2e.json",
+  expiresAt: "2027-01-06T12:00:00Z",
 };
 
 let container: HTMLDivElement;
@@ -96,7 +99,11 @@ describe("restore safety notice texts", () => {
 
   it("says what was restored, from where, and that it can be undone", () => {
     expect(noticeText(RESTORED)).toBe(
-      "Restored connections and settings from old-laptop.json. A safety copy of your previous setup was saved, so you can undo this restore. Undo is only offered here."
+      `Restored connections and settings from old-laptop.json. A safety copy of your previous setup was saved, so you can undo this restore. You can also undo it later under Settings ▸ Backup & restore until ${formatCalendarDate("2027-01-06T12:00:00Z")}.`
+    );
+    expect(noticeText(RESTORED)).not.toMatch(/only offered here/);
+    expect(undoLaterText({ ...RESTORED, expiresAt: "" })).toBe(
+      "You can also undo it later under Settings ▸ Backup & restore."
     );
     expect(noticeText({ ...RESTORED, kind: "undone" })).toMatch(/was undone/);
     expect(undoConfirmText(RESTORED)).toMatch(/credentials included.*restarts termiHub/);

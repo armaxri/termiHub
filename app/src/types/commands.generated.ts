@@ -453,6 +453,7 @@ export interface Commands {
     result: null | ServerActivity;
   };
   get_home_dir: { args: undefined; result: string };
+  get_kept_restore_safety_copy: { args: undefined; result: null | RestoreSafetyNotice };
   get_log_file_path: { args: undefined; result: null | string };
   get_logs: { args: { count: number }; result: Array<LogEntry> };
   get_native_plugin_trust: { args: undefined; result: NativePluginTrust };
