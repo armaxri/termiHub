@@ -11,6 +11,7 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { createRoot, Root } from "react-dom/client";
 import type { MetricBlock } from "./monitoringHistoryModel";
+import { progressToneClass } from "../ui/Progress";
 
 vi.mock("./MetricSparkline", () => ({
   MetricSparkline: ({ ariaLabel }: { ariaLabel: string }) => (
@@ -58,13 +59,13 @@ describe("MonitoringMetricRows (#6183, states-3)", () => {
     const cpu = q('[data-testid="monitoring-metric-cpu"] [role="meter"]')!;
     expect(cpu.getAttribute("aria-valuenow")).toBe("45");
     expect(cpu.getAttribute("aria-label")).toBe("cpu usage");
-    expect(
-      q('[data-testid="monitoring-metric-cpu"] .monitoring-menu__usage-fill')!.style.width
-    ).toBe("45%");
+    // The shared bar (#8079): its track and fill, not a bar of the menu's own.
+    expect(cpu.classList.contains("ui-progress")).toBe(true);
+    expect(cpu.querySelector<HTMLElement>(".ui-progress__fill")!.style.width).toBe("45%");
     // A high value takes the warning and critical tones of the per-core bars.
-    expect(
-      q('[data-testid="monitoring-metric-swap"] .monitoring-menu__usage-fill')!.className
-    ).toContain("monitoring-menu__core-fill--warning");
+    expect(q('[data-testid="monitoring-metric-swap"] [role="meter"]')!.className).toContain(
+      progressToneClass("warning")
+    );
     expect(q('[data-testid="monitoring-metric-cpu"] [data-testid="sparkline"]')).toBeNull();
   });
 
@@ -79,8 +80,8 @@ describe("MonitoringMetricRows (#6183, states-3)", () => {
     const legend = q('[data-testid="monitoring-thresholds"]')!;
     expect(legend.textContent).toBe("Amber from 70%Red from 90%");
     // The legend's swatches are the bars' own tones.
-    expect(legend.querySelector(".monitoring-menu__core-fill--warning")).not.toBeNull();
-    expect(legend.querySelector(".monitoring-menu__core-fill--critical")).not.toBeNull();
+    expect(legend.querySelector(`.${progressToneClass("warning")}`)).not.toBeNull();
+    expect(legend.querySelector(`.${progressToneClass("critical")}`)).not.toBeNull();
     // Its numbers are where the bars actually change colour.
     act(() =>
       root.render(
