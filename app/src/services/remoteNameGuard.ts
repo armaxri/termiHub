@@ -17,7 +17,8 @@ import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { FileEntry } from "@/types/connection";
 import { foldFileName } from "@/utils/fileDragMove";
 import { isMac, isWindows } from "@/utils/platform";
-import { isUndecodableEntry } from "@/utils/undecodableName";
+import { displayAddress } from "@/utils/rawPath";
+import { isRawAddressed, isUndecodableEntry } from "@/utils/undecodableName";
 import { entryNameProblem, type EntryNameProblem } from "@/utils/remoteEntryName";
 
 /**
@@ -69,6 +70,12 @@ interface NameRules {
   windows: boolean;
   /** The destination compares names without case (macOS, Windows). */
   ignoreCase: boolean;
+  /**
+   * The copy stays on the filesystem it was listed on (one session), so a
+   * name that is not valid UTF-8 is copied by its bytes (#7842) instead of
+   * skipped, when its entry carries them.
+   */
+  rawNamesKept: boolean;
 }
 
 /**
@@ -80,8 +87,8 @@ export class RemoteNameGuard {
   readonly rejected: RejectedEntry[] = [];
   private readonly rules: NameRules;
 
-  constructor(windows: boolean, ignoreCase = false, pathComponent = true) {
-    this.rules = { pathComponent, windows, ignoreCase };
+  constructor(windows: boolean, ignoreCase = false, pathComponent = true, rawNamesKept = false) {
+    this.rules = { pathComponent, windows, ignoreCase, rawNamesKept };
   }
 
   /** A guard for a copy onto this computer. */
@@ -89,9 +96,13 @@ export class RemoteNameGuard {
     return new RemoteNameGuard(isWindows(), isWindows() || isMac());
   }
 
-  /** A guard for a copy onto a remote session (the base rules only). */
-  static forRemoteDestination(): RemoteNameGuard {
-    return new RemoteNameGuard(false);
+  /**
+   * A guard for a copy onto a remote session (the base rules only).
+   * `sameSession`: the names come from that session, so one that is not
+   * valid UTF-8 is copied by its bytes when its entry carries them (#7842).
+   */
+  static forRemoteDestination(sameSession = false): RemoteNameGuard {
+    return new RemoteNameGuard(false, false, true, sameSession);
   }
 
   /**
@@ -109,7 +120,11 @@ export class RemoteNameGuard {
    */
   private problemOf(entry: FileEntry): GuardProblem | null {
     const { name } = entry;
-    if (isUndecodableEntry(entry)) return "undecodable";
+    if (isUndecodableEntry(entry)) {
+      // Copied by its bytes on the filesystem it came from (#7842): those
+      // bytes are one name, never a separator or `.`/`..`.
+      return this.rules.rawNamesKept && isRawAddressed(entry) ? null : "undecodable";
+    }
     if (this.rules.pathComponent) {
       const problem = entryNameProblem(name, this.rules.windows);
       if (problem !== null) return problem;
@@ -174,7 +189,7 @@ export class RemoteNameGuard {
       ...(sourceKept ? { next: t("transfer.unsafeName.sourceKept") } : {}),
       details: this.rejected.map((r) =>
         tf("transfer.unsafeName.detail", {
-          path: printable(r.path),
+          path: printable(displayAddress(r.path)),
           problem: describeEntryNameProblem(r.problem),
         })
       ),

@@ -110,3 +110,79 @@ async fn a_raw_address_deletes_the_file_not_its_twin() {
         .collect();
     assert_eq!(left, vec![std::ffi::OsString::from(LOSSY)]);
 }
+
+/// Browsing into a folder whose name is not valid UTF-8 (#7842): its listing
+/// addresses each child by its bytes, a folder made there lands in it, and a
+/// copy of the folder takes the real one, never its lossy twin.
+#[tokio::test]
+async fn a_raw_folder_lists_makes_and_copies_by_its_bytes() {
+    use termihub_core::files::raw_path::{address_of_bytes, raw_bytes};
+    let handler = make_handler();
+    init_handler(&handler).await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let raw = dir.path().join(std::ffi::OsStr::from_bytes(b"caf\xE9"));
+    std::fs::create_dir(&raw).expect("a Linux filesystem holds the name");
+    std::fs::write(raw.join("notes.txt"), b"real").expect("write");
+    let twin = dir.path().join("caf\u{FFFD}");
+    std::fs::create_dir(&twin).expect("twin");
+    std::fs::write(twin.join("notes.txt"), b"decoy").expect("decoy");
+
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_LIST,
+        json!({"path": dir.path().to_str().expect("utf-8")}),
+        2,
+    )
+    .await;
+    let entries = r["result"]["entries"].as_array().expect("entries").clone();
+    let folder = entries
+        .iter()
+        .find(|e| e["undecodableName"] == true)
+        .and_then(|e| e["rawPath"].as_str())
+        .map(raw_address)
+        .expect("the raw folder");
+
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_LIST,
+        json!({"path": folder}),
+        3,
+    )
+    .await;
+    let child = &r["result"]["entries"][0];
+    assert_eq!(child["name"], "notes.txt", "{r}");
+    assert!(child.get("undecodableName").is_none(), "{r}");
+    let child_bytes = raw_bytes(&raw_address(child["rawPath"].as_str().expect("rawPath")));
+    let expected = [raw.as_os_str().as_bytes(), b"/notes.txt"].concat();
+    assert_eq!(child_bytes.as_deref(), Some(expected.as_slice()));
+
+    let mut sub = raw.as_os_str().as_bytes().to_vec();
+    sub.extend_from_slice(b"/sub");
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_MKDIR,
+        json!({"path": address_of_bytes(&sub)}),
+        4,
+    )
+    .await;
+    assert!(r.get("error").is_none(), "{r}");
+    assert!(raw.join("sub").is_dir());
+
+    let copy = dir.path().join("copy");
+    let r = dispatch(
+        &handler,
+        pm::CONNECTION_FILES_COPY,
+        json!({"src": folder, "dest": copy.to_str().expect("utf-8")}),
+        5,
+    )
+    .await;
+    assert!(r.get("error").is_none(), "{r}");
+    assert_eq!(
+        std::fs::read(copy.join("notes.txt")).expect("copied"),
+        b"real"
+    );
+    assert_eq!(
+        std::fs::read(twin.join("notes.txt")).expect("twin"),
+        b"decoy"
+    );
+}

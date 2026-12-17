@@ -338,7 +338,7 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
 /// deliberately distinct from [`mkdir_all_sync`], the
 /// [`FileBrowser::mkdir`](super::browser::FileBrowser::mkdir) behaviour.
 pub fn mkdir_sync(path: &str) -> std::io::Result<()> {
-    std::fs::create_dir(path)
+    std::fs::create_dir(fs_path(path)?)
 }
 
 /// Create a directory and any missing parent directories.
@@ -347,7 +347,7 @@ pub fn mkdir_sync(path: &str) -> std::io::Result<()> {
 /// [`FileBrowser::mkdir`](super::browser::FileBrowser::mkdir) contract, which
 /// succeeds when the directory already exists.
 pub fn mkdir_all_sync(path: &str) -> std::io::Result<()> {
-    std::fs::create_dir_all(path)
+    std::fs::create_dir_all(fs_path(path)?)
 }
 
 /// Delete a file or directory.
@@ -540,7 +540,7 @@ pub fn create_new_file_sync(path: &str, content: &[u8]) -> std::io::Result<()> {
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(path)?;
+        .open(fs_path(path)?)?;
     file.write_all(content)
 }
 
@@ -553,7 +553,10 @@ pub fn create_new_file_sync(path: &str, content: &[u8]) -> std::io::Result<()> {
 #[cfg(unix)]
 pub fn set_permissions_sync(path: &str, mode: u32) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode & 0o7777))
+    std::fs::set_permissions(
+        fs_path(path)?,
+        std::fs::Permissions::from_mode(mode & 0o7777),
+    )
 }
 
 /// Change the owner (`uid`) and/or group (`gid`) of a path (chown, Unix only).
@@ -567,7 +570,7 @@ pub fn set_owner_sync(path: &str, uid: Option<u32>, gid: Option<u32>) -> std::io
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
 
-    let c_path = CString::new(std::ffi::OsStr::new(path).as_bytes())
+    let c_path = CString::new(fs_path(path)?.as_os_str().as_bytes())
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
     // `(uid_t)-1` / `(gid_t)-1` (i.e. u32::MAX) tells chown(2) to leave that id
     // unchanged, so an unspecified side is preserved.
@@ -590,7 +593,8 @@ pub fn set_owner_sync(path: &str, uid: Option<u32>, gid: Option<u32>) -> std::io
 /// and a file-vs-dir choice this portable op does not carry, so it is Unix-only.
 #[cfg(unix)]
 pub fn create_symlink_sync(target: &str, link_path: &str) -> std::io::Result<()> {
-    std::os::unix::fs::symlink(target, link_path)
+    // The link may go into a folder whose name is not valid UTF-8 (#7842).
+    std::os::unix::fs::symlink(target, fs_path(link_path)?)
 }
 
 /// Copy a file or directory tree to a new location.
@@ -915,7 +919,8 @@ impl super::RangedFileAccess for LocalFileBrowser {
     /// host-level exclusive create, used to claim an upload's name, runs on.
     async fn create_new(&self, path: &str, data: &[u8]) -> Result<(), FileError> {
         let path = expand_tilde_only(path);
-        super::ranged::fs_create_new(path.clone().into(), path, data.to_vec()).await
+        let fs = fs_path(&path).map_err(|e| map_io_error(e, &path))?;
+        super::ranged::fs_create_new(fs, display_path(&path).into_owned(), data.to_vec()).await
     }
 
     /// Shorten a regular file without following a symlink (#5736): what the
@@ -923,7 +928,8 @@ impl super::RangedFileAccess for LocalFileBrowser {
     /// agent-hosted local session.
     async fn shorten(&self, path: &str, len: u64) -> Result<u64, FileError> {
         let path = expand_tilde_only(path);
-        super::ranged::fs_shorten(path.clone().into(), path, len).await
+        let fs = fs_path(&path).map_err(|e| map_io_error(e, &path))?;
+        super::ranged::fs_shorten(fs, display_path(&path).into_owned(), len).await
     }
 
     /// Whether `dest` can be replaced by a rename, creating `partial` to
@@ -936,14 +942,18 @@ impl super::RangedFileAccess for LocalFileBrowser {
     ) -> Result<super::ReplacePlan, FileError> {
         let dest = expand_tilde_only(dest);
         let partial = expand_tilde_only(partial);
-        Ok(super::replace::fs_replace_plan(dest.into(), partial.into()).await)
+        let dest = fs_path(&dest).map_err(|e| map_io_error(e, &dest))?;
+        let partial = fs_path(&partial).map_err(|e| map_io_error(e, &partial))?;
+        Ok(super::replace::fs_replace_plan(dest, partial).await)
     }
 
     /// `rename(2)` over `dest`, keeping its mode (#7361).
     async fn replace_file(&self, partial: &str, dest: &str) -> Result<(), FileError> {
         let dest = expand_tilde_only(dest);
         let partial = expand_tilde_only(partial);
-        super::replace::fs_replace_file(partial.into(), dest.clone().into(), dest).await
+        let dest_fs = fs_path(&dest).map_err(|e| map_io_error(e, &dest))?;
+        let partial = fs_path(&partial).map_err(|e| map_io_error(e, &partial))?;
+        super::replace::fs_replace_file(partial, dest_fs, display_path(&dest).into_owned()).await
     }
 }
 
@@ -1829,6 +1839,12 @@ mod copy_self_tests;
 #[cfg(test)]
 #[path = "local_read_bound_tests.rs"]
 mod read_bound_tests;
+
+/// Folders whose name is not valid UTF-8, browsed into by their raw
+/// address (#7842). Linux only: APFS refuses such a name.
+#[cfg(all(test, target_os = "linux"))]
+#[path = "local_raw_folder_tests.rs"]
+mod raw_folder_tests;
 
 #[cfg(test)]
 #[path = "local_undecodable_name_tests.rs"]

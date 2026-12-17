@@ -43,7 +43,21 @@ pub fn partial_path(dest: &Path, tag: &str) -> PathBuf {
 
 /// [`partial_path`] for a path on a remote host (an SFTP or FTP server), which
 /// always separates folders with `/` whatever the local OS. Pure.
+///
+/// A raw address (#7842) gets the raw address of its partial, built on the
+/// path's bytes, so a save to a name that is not valid UTF-8 on an agent
+/// stages beside it like any other.
 pub fn remote_partial_path(dest: &str, tag: &str) -> String {
+    if let Some(partial) = super::raw_path::map_raw_bytes(dest, |bytes| {
+        let at = bytes
+            .iter()
+            .rposition(|&b| b == b'/')
+            .map_or(0, |at| at + 1);
+        let name = String::from_utf8_lossy(&bytes[at..]);
+        [&bytes[..at], partial_name(&name, tag).as_bytes()].concat()
+    }) {
+        return partial;
+    }
     match dest.rfind('/') {
         Some(at) => format!("{}{}", &dest[..=at], partial_name(&dest[at + 1..], tag)),
         None => partial_name(dest, tag),
@@ -296,6 +310,24 @@ mod tests {
     fn partial_path_is_a_hidden_tagged_sibling() {
         let p = partial_path(Path::new("/data/out/big.iso"), "3f2a-9b1c-77de-0000");
         assert_eq!(p, Path::new("/data/out/.big.iso.3f2a9b1c.termihub-part"));
+    }
+
+    #[test]
+    fn a_raw_address_gets_the_raw_address_of_its_partial() {
+        use crate::files::raw_path::{address_of_bytes, raw_bytes};
+        let dest = address_of_bytes(b"/srv/caf\xE9/notes.txt");
+        let partial = remote_partial_path(&dest, "t1");
+        assert_eq!(
+            raw_bytes(&partial).as_deref(),
+            Some(&b"/srv/caf\xE9/.notes.txt.t1.termihub-part"[..])
+        );
+        // A name that is not valid UTF-8 stages under its lossy spelling,
+        // beside it in the same folder.
+        let dest = address_of_bytes(b"/srv/caf\xE9.txt");
+        assert_eq!(
+            remote_partial_path(&dest, "t1"),
+            "/srv/.caf\u{FFFD}.txt.t1.termihub-part"
+        );
     }
 
     #[test]

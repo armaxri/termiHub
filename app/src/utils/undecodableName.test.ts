@@ -6,6 +6,7 @@ vi.mock("@/components/ui", () => ui);
 
 import {
   entryAddress,
+  isRawAddressed,
   isUndecodableEntry,
   refuseUndecodable,
   undecodableAllows,
@@ -67,16 +68,42 @@ describe("undecodableName", () => {
     );
   });
 
-  it("lets download, rename and delete act on an entry with a raw path", () => {
+  it("acts on an entry with a raw path by it, except to hand its path on as text (#7842)", () => {
     const flagged = entry("caf�.txt", true, RAW);
-    for (const action of ["download", "rename", "delete", "copyName"]) {
-      expect(undecodableBlocks(flagged, action)).toBe(false);
+    const allowed = [
+      "open",
+      "edit",
+      "download",
+      "copy",
+      "cut",
+      "moveTo",
+      "copyTo",
+      "rename",
+      "delete",
+      "permissions",
+      "owner",
+      "copyName",
+    ];
+    for (const action of allowed) {
+      expect(undecodableBlocks(flagged, action), action).toBe(false);
       expect(refuseUndecodable([flagged], action)).toBe(false);
     }
-    for (const action of ["open", "edit", "copy", "cut", "moveTo", "copyPath", "permissions"]) {
-      expect(undecodableBlocks(flagged, action)).toBe(true);
+    for (const action of ["copyPath", "vscode", "openInExplorer", "share", "symlink"]) {
+      expect(undecodableBlocks(flagged, action), action).toBe(true);
     }
     expect(ui.toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("treats a child of a raw folder like a raw entry, though its own name decodes", () => {
+    const child = { ...entry("notes.txt"), path: `\u0000raw:${RAW}` };
+    expect(isRawAddressed(child)).toBe(true);
+    expect(undecodableBlocks(child, "edit")).toBe(false);
+    expect(undecodableBlocks(child, "copyPath")).toBe(true);
+    expect(refuseUndecodable([child], "vscode")).toBe(true);
+    expect(ui.toast.failure).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: expect.stringContaining("A folder above this item") })
+    );
+    expect(undecodableBlocks(entry("plain.txt"), "copyPath")).toBe(false);
   });
 
   it("keeps every action but Copy name disabled without a raw path (SFTP, older agents)", () => {
@@ -87,10 +114,10 @@ describe("undecodableName", () => {
     expect(undecodableBlocks(flagged, "copyName")).toBe(false);
   });
 
-  it("never downloads a folder by its raw address", () => {
+  it("downloads a folder by its raw address (#7842)", () => {
     const folder = { ...entry("d�", true, RAW), isDirectory: true };
-    expect(undecodableAllows("download", folder)).toBe(false);
-    expect(undecodableAllows("delete", folder)).toBe(true);
+    expect(undecodableAllows("download", folder)).toBe(true);
+    expect(undecodableAllows("download")).toBe(false);
   });
 
   it("addresses an entry by its raw address, else by its path", () => {

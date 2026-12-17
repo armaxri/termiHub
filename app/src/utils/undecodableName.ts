@@ -8,14 +8,19 @@
  * browser marks the row and explains why.
  *
  * The local listing on Unix, on the desktop and on an agent, also sends the
- * path's raw bytes (`rawPath`, #7824). Such an entry can be downloaded,
- * renamed and deleted by its raw address ({@link entryAddress}); every other
- * action stays disabled, as do all of them for an entry without a raw path
- * (an SFTP listing, an older agent, Windows). "Copy name" always works, as it
- * reads nothing but the shown text.
+ * path's raw bytes (`rawPath`, #7824), and the frontend addresses such an
+ * entry by its raw address ({@link entryAddress}, `utils/rawPath.ts`). So is
+ * every entry below a folder of such a name, whose own name is fine but
+ * whose path is not valid UTF-8 either (#7842). Such an entry can be opened,
+ * edited, downloaded, copied, moved, renamed, deleted and have its
+ * permissions changed; what hands its path to another program as text
+ * (Copy path, VS Code, the file manager, sharing, a symlink to it) stays
+ * disabled. Every action but "Copy name" stays disabled for an entry without
+ * a raw path (an SFTP listing, an older agent, Windows).
  */
 
 import { toast } from "@/components/ui";
+import { isRawAddress, rawAddress } from "@/utils/rawPath";
 import { t, tf } from "@/i18n/catalog";
 import type { FileEntry } from "@/types/connection";
 
@@ -27,36 +32,49 @@ export function isUndecodableEntry(entry: Pick<FileEntry, "undecodableName">): b
 /** Row actions that never address the entry on disk, so they stay enabled. */
 const ADDRESS_FREE_ACTIONS: ReadonlySet<string> = new Set(["copyName"]);
 
-/** Actions that work on an entry by its raw address (#7824). */
-const RAW_ADDRESS_ACTIONS: ReadonlySet<string> = new Set(["download", "rename", "delete"]);
+/** Actions that work on an entry by its raw address (#7824, #7842). */
+const RAW_ADDRESS_ACTIONS: ReadonlySet<string> = new Set([
+  "open",
+  "edit",
+  "download",
+  "copy",
+  "cut",
+  "moveTo",
+  "copyTo",
+  "rename",
+  "delete",
+  "permissions",
+  "owner",
+]);
+
+export { RAW_PATH_PREFIX } from "@/utils/rawPath";
+
+/** The fields that tell how an entry is addressed. */
+type AddressFields = Pick<FileEntry, "undecodableName" | "rawPath" | "path">;
 
 /**
- * What a raw address starts with: a NUL, which no real path holds, so the
- * backend can never take it for a path (`crates/core/src/files/raw_path.rs`).
+ * Whether `entry` is addressed by its raw bytes: its own name or a folder
+ * above it is not valid UTF-8 (#7824, #7842).
  */
-export const RAW_PATH_PREFIX = "\u0000raw:";
+export function isRawAddressed(entry: Pick<FileEntry, "rawPath" | "path">): boolean {
+  return !!entry.rawPath || isRawAddress(entry.path);
+}
 
 /**
- * Whether `action` stays enabled for an entry whose name is not valid UTF-8.
- * Without `entry`, only the actions that never address it. A folder is not
- * downloaded by its raw address: its files would be addressed by their
- * lossy paths.
+ * Whether `action` stays enabled for an entry whose name or path is not
+ * valid UTF-8. Without `entry`, only the actions that never address it.
  */
 export function undecodableAllows(
   action: string,
-  entry?: Pick<FileEntry, "rawPath" | "isDirectory">
+  entry?: Pick<FileEntry, "rawPath" | "path">
 ): boolean {
   if (ADDRESS_FREE_ACTIONS.has(action)) return true;
-  if (!entry?.rawPath || !RAW_ADDRESS_ACTIONS.has(action)) return false;
-  return action !== "download" || !entry.isDirectory;
+  return !!entry && isRawAddressed(entry) && RAW_ADDRESS_ACTIONS.has(action);
 }
 
-/** Whether `action` is disabled for `entry` because of its name (#7735). */
-export function undecodableBlocks(
-  entry: Pick<FileEntry, "undecodableName" | "rawPath" | "isDirectory">,
-  action: string
-): boolean {
-  return isUndecodableEntry(entry) && !undecodableAllows(action, entry);
+/** Whether `action` is disabled for `entry` because of its name or path (#7735). */
+export function undecodableBlocks(entry: AddressFields, action: string): boolean {
+  return (isUndecodableEntry(entry) || isRawAddressed(entry)) && !undecodableAllows(action, entry);
 }
 
 /**
@@ -64,26 +82,35 @@ export function undecodableBlocks(
  * sent its raw bytes (#7824), else its `path`.
  */
 export function entryAddress(entry: Pick<FileEntry, "path" | "rawPath">): string {
-  return entry.rawPath ? `${RAW_PATH_PREFIX}${entry.rawPath}` : entry.path;
+  return entry.rawPath ? rawAddress(entry.rawPath) : entry.path;
 }
 
 /**
- * Why the actions on such an entry are disabled. `actionable`: the entry has
- * a raw path, so download, rename and delete still work (#7824).
+ * Why some actions on `entry` are disabled: all but Copy name for a name
+ * that is not valid UTF-8 without a raw path, only those that hand its path
+ * on as text for one with a raw path (#7824) or in such a folder (#7842).
  */
-export function undecodableNameExplanation(actionable = false): string {
+export function undecodableNameExplanation(
+  entry?: Omit<AddressFields, "path"> & {
+    path?: string;
+  }
+): string {
+  if (!entry || !isRawAddressed({ rawPath: entry.rawPath, path: entry.path ?? "" })) {
+    return t("files.undecodableName.explanation");
+  }
   return t(
-    actionable
+    isUndecodableEntry(entry)
       ? "files.undecodableName.explanation.actionable"
-      : "files.undecodableName.explanation"
+      : "files.undecodableName.explanation.inFolder"
   );
 }
 
 /**
- * Refuse `action` on `entries` when any of them has a name that is not valid
- * UTF-8 and cannot take it by its raw address, with one failure toast that says why. Returns `true` when refused,
- * so the caller stops. Nothing of the selection is acted on: a partial
- * delete or copy would be harder to follow than a clear refusal.
+ * Refuse `action` on `entries` when any of them has a name or path that is
+ * not valid UTF-8 and cannot take it, with one failure toast that says why.
+ * Returns `true` when refused, so the caller stops. Nothing of the selection
+ * is acted on: a partial delete or copy would be harder to follow than a
+ * clear refusal.
  */
 export function refuseUndecodable(entries: readonly FileEntry[], action: string): boolean {
   const flagged = entries.filter((e) => undecodableBlocks(e, action));
@@ -93,7 +120,7 @@ export function refuseUndecodable(entries: readonly FileEntry[], action: string)
       flagged.length === 1
         ? tf("files.undecodableName.refused.title.one", { name: flagged[0].name })
         : tf("files.undecodableName.refused.title", { count: flagged.length }),
-    reason: undecodableNameExplanation(flagged.every((e) => !!e.rawPath)),
+    reason: undecodableNameExplanation(flagged.find((e) => !isRawAddressed(e)) ?? flagged[0]),
   });
   return true;
 }

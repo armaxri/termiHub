@@ -610,6 +610,43 @@ describe("useLocalFileSystem — action wiring", () => {
     );
   });
 
+  it("pasteEntry copies a name that is not valid UTF-8 under its own bytes (#7842)", async () => {
+    // `/src/caf\xE9.txt`, as the listing addresses it.
+    const address = "\u0000raw:L3NyYy9jYWbpLnR4dA";
+    const api = await mountHook("/dest");
+    act(() => {
+      useAppStore.getState().setFileClipboard({
+        entries: [
+          {
+            name: "caf\uFFFD.txt",
+            path: address,
+            isDirectory: false,
+            size: 1,
+            modified: "",
+            permissions: null,
+            writable: null,
+            undecodableName: true,
+            rawPath: "L3NyYy9jYWbpLnR4dA",
+          },
+        ],
+        operation: "copy",
+        sourceMode: "local",
+        sourcePath: "/src",
+      });
+    });
+    await act(async () => {
+      await api.pasteEntry();
+    });
+    // `/dest/caf\xE9.txt`: never `/dest/caf\uFFFD.txt`, its lossy twin.
+    expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
+      address,
+      "\u0000raw:L2Rlc3QvY2Fm6S50eHQ",
+      false,
+      expect.any(Function),
+      expect.any(Function)
+    );
+  });
+
   it("pasteEntry passes a confirmed Replace through to localCopyStart (#7743)", async () => {
     const api = await mountHook("/dest");
     act(() => {

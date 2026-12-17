@@ -1,6 +1,7 @@
 import type { FileEntry } from "@/types/connection";
 import { compareNames } from "@/utils/locale";
-import { parentDir } from "@/utils/paths";
+import { joinPath, parentDir } from "@/utils/paths";
+import { isRawAddress, rawCrumbs } from "@/utils/rawPath";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
 
 /** Column a file list can be sorted by. */
@@ -27,6 +28,10 @@ export interface PathCrumb {
  */
 export function splitPathSegments(path: string): PathCrumb[] {
   if (!path) return [];
+  // A folder whose path is not valid UTF-8 (#7842): each segment is shown
+  // lossily and navigates by its bytes.
+  const raw = rawCrumbs(path);
+  if (raw) return raw;
   const norm = path.replace(/\\/g, "/");
 
   let rootPath: string;
@@ -432,7 +437,10 @@ export function resolveSymlinkTarget(entry: FileEntry): string {
   if (!target) return entry.path;
   const isAbsolute = target.startsWith("/") || /^[A-Za-z]:/.test(target);
   if (isAbsolute) return normalizePosixPath(target);
-  return normalizePosixPath(`${parentDir(entry.path)}/${target}`);
+  const parent = parentDir(entry.path);
+  // In a folder whose path is not valid UTF-8 the target joins its bytes (#7842).
+  if (isRawAddress(parent)) return joinPath(parent, target);
+  return normalizePosixPath(`${parent}/${target}`);
 }
 
 /** How many folders a browser's Back list keeps (#7101). */

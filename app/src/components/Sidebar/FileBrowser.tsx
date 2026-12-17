@@ -246,19 +246,18 @@ export function FileMenuItems({
   // and the menu's first line says why (#7346).
   const changesBlocked = useAgentChangesBlocked();
   // A name that is not valid UTF-8 is shown lossily, so every action that
-  // addresses the entry is disabled and the first line says why (#7735),
-  // except those that act on it by its raw bytes (#7824).
-  const undecodable = isUndecodableEntry(entry);
+  // addresses the entry by text is disabled and the first line says why
+  // (#7735); the rest act on it by its raw bytes (#7824, #7842).
   const blocked = (action: string) => undecodableBlocks(entry, action);
   // "Share via …" switches to the Services sidebar, which is always available
   // since Services graduated from the experimental switch (#5858).
   return (
     <>
       <AgentReconnectingMenuNote blocked={changesBlocked} />
-      <UndecodableNameMenuNote undecodable={undecodable} actionable={!!entry.rawPath} />
+      <UndecodableNameMenuNote entry={entry} />
       {entry.isDirectory && (
         <MenuItem
-          disabled={undecodable}
+          disabled={blocked("open")}
           onSelect={() => onNavigate(entry)}
           data-testid={`${testIdPrefix}-open`}
         >
@@ -269,21 +268,21 @@ export function FileMenuItems({
         <>
           <MenuSeparator />
           <MenuItem
-            disabled={undecodable}
+            disabled={blocked("share")}
             onSelect={() => onShareVia(entry.path, "http")}
             data-testid={`${testIdPrefix}-share-http`}
           >
             <Globe size={ICON_SIZE.sm} /> Share this folder in a browser…
           </MenuItem>
           <MenuItem
-            disabled={undecodable}
+            disabled={blocked("share")}
             onSelect={() => onShareVia(entry.path, "ftp")}
             data-testid={`${testIdPrefix}-share-ftp`}
           >
             <Globe size={ICON_SIZE.sm} /> Share this folder by FTP…
           </MenuItem>
           <MenuItem
-            disabled={undecodable}
+            disabled={blocked("share")}
             onSelect={() => onShareVia(entry.path, "tftp")}
             data-testid={`${testIdPrefix}-share-tftp`}
           >
@@ -295,7 +294,7 @@ export function FileMenuItems({
       {entry.isDirectory && onShareVia && (
         <>
           <MenuItem
-            disabled={undecodable}
+            disabled={blocked("openInExplorer")}
             onSelect={() => onContextAction(entry, "openInExplorer")}
             data-testid={`${testIdPrefix}-open-in-explorer`}
           >
@@ -303,7 +302,7 @@ export function FileMenuItems({
           </MenuItem>
           {vscodeAvailable && (
             <MenuItem
-              disabled={undecodable}
+              disabled={blocked("openFolderVscode")}
               onSelect={() => onContextAction(entry, "openFolderVscode")}
               data-testid={`${testIdPrefix}-open-folder-vscode`}
             >
@@ -324,7 +323,7 @@ export function FileMenuItems({
       )}
       {!entry.isDirectory && (
         <MenuItem
-          disabled={undecodable}
+          disabled={blocked("edit")}
           onSelect={() => onContextAction(entry, "edit")}
           data-testid={`${testIdPrefix}-edit`}
         >
@@ -333,7 +332,7 @@ export function FileMenuItems({
       )}
       {!entry.isDirectory && vscodeAvailable && (
         <MenuItem
-          disabled={undecodable}
+          disabled={blocked("vscode")}
           onSelect={() => onContextAction(entry, "vscode")}
           data-testid={`${testIdPrefix}-vscode`}
         >
@@ -342,7 +341,7 @@ export function FileMenuItems({
       )}
       <MenuSeparator />
       <MenuItem
-        disabled={undecodable}
+        disabled={blocked("copy")}
         onSelect={() => onContextAction(entry, "copy")}
         shortcut={fileListShortcut("copy")}
         data-testid={`${testIdPrefix}-copy`}
@@ -350,7 +349,7 @@ export function FileMenuItems({
         <Copy size={ICON_SIZE.sm} /> Copy
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked || undecodable}
+        disabled={changesBlocked || blocked("cut")}
         onSelect={() => onContextAction(entry, "cut")}
         shortcut={fileListShortcut("cut")}
         data-testid={`${testIdPrefix}-cut`}
@@ -366,14 +365,14 @@ export function FileMenuItems({
         <ClipboardPaste size={ICON_SIZE.sm} /> Paste
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked || undecodable}
+        disabled={changesBlocked || blocked("moveTo")}
         onSelect={() => onContextAction(entry, "moveTo")}
         data-testid={`${testIdPrefix}-move-to`}
       >
         <FolderInput size={ICON_SIZE.sm} /> Move to…
       </MenuItem>
       <MenuItem
-        disabled={changesBlocked || undecodable}
+        disabled={changesBlocked || blocked("copyTo")}
         onSelect={() => onContextAction(entry, "copyTo")}
         data-testid={`${testIdPrefix}-copy-to`}
       >
@@ -386,7 +385,7 @@ export function FileMenuItems({
         <Copy size={ICON_SIZE.sm} /> Copy name
       </MenuItem>
       <MenuItem
-        disabled={undecodable}
+        disabled={blocked("copyPath")}
         onSelect={() => onContextAction(entry, "copyPath")}
         data-testid={`${testIdPrefix}-copy-path`}
       >
@@ -402,7 +401,7 @@ export function FileMenuItems({
       </MenuItem>
       {canChangePermissions && (
         <MenuItem
-          disabled={changesBlocked || undecodable}
+          disabled={changesBlocked || blocked("permissions")}
           onSelect={() => onContextAction(entry, "permissions")}
           data-testid={`${testIdPrefix}-permissions`}
         >
@@ -411,7 +410,7 @@ export function FileMenuItems({
       )}
       {canChangeOwner && (
         <MenuItem
-          disabled={changesBlocked || undecodable}
+          disabled={changesBlocked || blocked("owner")}
           onSelect={() => onContextAction(entry, "owner")}
           data-testid={`${testIdPrefix}-owner`}
         >
@@ -420,7 +419,7 @@ export function FileMenuItems({
       )}
       {canCreateSymlink && (
         <MenuItem
-          disabled={changesBlocked || undecodable}
+          disabled={changesBlocked || blocked("symlink")}
           onSelect={() => onContextAction(entry, "symlink")}
           data-testid={`${testIdPrefix}-symlink`}
         >
@@ -737,7 +736,7 @@ function FileRow({
                     text={entry.name}
                     tooltip={
                       undecodable
-                        ? `${entry.name} — ${undecodableNameExplanation(!!entry.rawPath)}`
+                        ? `${entry.name} — ${undecodableNameExplanation(entry)}`
                         : entry.isSymlink
                           ? entry.symlinkTarget
                             ? `${entry.name} — symbolic link → ${entry.symlinkTarget}`

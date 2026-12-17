@@ -7,6 +7,7 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { eventMatchesSingleBinding } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { fromDisplayPath, toDisplayPath } from "@/utils/paths";
+import { displayAddress } from "@/utils/rawPath";
 import type { Platform } from "@/utils/platform";
 import "./FileBrowserPathBar.css";
 
@@ -139,7 +140,8 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
     ref
   ) {
     const show = useCallback(
-      (path: string) => (localPlatform ? toDisplayPath(path, localPlatform) : path),
+      // A raw address (#7842) shows as its lossy text on any side.
+      (path: string) => (localPlatform ? toDisplayPath(path, localPlatform) : displayAddress(path)),
       [localPlatform]
     );
     const [editing, setEditing] = useState(false);
@@ -174,6 +176,9 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
       const typed = draft.trim();
       const next = localPlatform ? fromDisplayPath(typed, localPlatform) : typed;
       setEditing(false);
+      // The shown text of a raw folder (#7842) is not its address: left
+      // unchanged it stays where it is instead of opening its lossy twin.
+      if (typed === show(currentPath).trim()) return;
       if (next && next !== currentPath) onNavigate(next);
     };
 

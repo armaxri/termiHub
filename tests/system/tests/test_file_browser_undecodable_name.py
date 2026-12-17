@@ -1,4 +1,4 @@
-"""Local file browser: a name that is not valid UTF-8 (#7735, #7824).
+"""Local file browser: a name that is not valid UTF-8 (#7735, #7824, #7842).
 
 The folder holds ``caf\\xE9.txt`` (a Latin-1 name, not valid UTF-8) and a decoy
 whose name really is the lossy spelling ``caf\\uFFFD.txt``. Both list under the
@@ -10,6 +10,10 @@ right-clicks (the event bubbles to the row's menu).
 - A rename through the browser acts on the Latin-1 file by its raw bytes and
   gives it a valid name; the decoy keeps its content.
 - A delete through the browser removes the Latin-1 file and not the decoy.
+- A copy and paste of the Latin-1 file lands under its own bytes in another
+  folder (#7842).
+- The Latin-1 folder ``caf\\xE9/`` opens (not its lossy twin ``caf\\uFFFD/``),
+  and a file copied out of it is that folder's, not the twin's (#7842).
 
 Linux only: ext4 and tmpfs hold any byte string as a name, while APFS refuses
 a name that is not valid UTF-8 and Windows names are UTF-16. Everything is
@@ -49,6 +53,12 @@ LOSSY = "caf�.txt"
 FLAGGED = f"file-row-undecodable-{LOSSY}"
 CTX_RENAME = "context-file-rename"
 CTX_DELETE = "context-file-delete"
+CTX_COPY = "context-file-copy"
+CTX_OPEN = "context-file-open"
+#: The Latin-1 folder, as bytes, and how the listing shows it.
+RAW_FOLDER = b"caf\xe9"
+LOSSY_FOLDER = "caf�"
+FLAGGED_FOLDER = f"file-row-undecodable-{LOSSY_FOLDER}"
 RENAME_INPUT = "file-row-rename-input"
 
 
@@ -70,9 +80,11 @@ def workspace(request):
         shutil.rmtree(os.fsencode(folder), ignore_errors=True)
 
 
-class TestFileBrowserUndecodableName(
+class _UndecodableWorkspace(
     TerminalUi, TabsUi, SidebarUi, FilesUi, ConnectionsUi, SystemTest
 ):
+    """Shared steps: browse the workspace and open the marked file's menu."""
+
     def _browse_workspace(self) -> None:
         """Point the local browser at the workspace and wait for the marked row."""
         self.restart_app()
@@ -88,6 +100,8 @@ class TestFileBrowserUndecodableName(
         self.driver.context_menu(FLAGGED)
         self.wait(lambda: self.driver.exists(CTX_DELETE), what="the marked row's menu")
 
+
+class TestFileBrowserUndecodableName(_UndecodableWorkspace):
     def test_rename_acts_on_the_file_by_its_bytes(self):
         self._browse_workspace()
         self._open_flagged_menu()
@@ -121,3 +135,64 @@ class TestFileBrowserUndecodableName(
         )
         assert (self._workspace / LOSSY).read_bytes() == b"decoy"
         self.wait(lambda: not self.driver.exists(FLAGGED), what="the marked row gone")
+
+
+class TestFileBrowserUndecodableFolder(_UndecodableWorkspace):
+    """Open, browse into and copy by raw address (#7842)."""
+
+    @pytest.fixture(autouse=True)
+    def folders(self, workspace):
+        """Add the Latin-1 folder, its lossy twin and an empty ``dest``."""
+        raw = os.path.join(os.fsencode(workspace), RAW_FOLDER)
+        os.mkdir(raw)
+        with open(os.path.join(raw, b"notes.txt"), "wb") as f:
+            f.write(b"real")
+        (workspace / LOSSY_FOLDER).mkdir()
+        (workspace / LOSSY_FOLDER / "notes.txt").write_bytes(b"decoy")
+        (workspace / "dest").mkdir()
+
+    def _paste_here(self) -> None:
+        self.wait(
+            lambda: self.driver.get_attribute(self.PASTE, "disabled") is None,
+            what="Paste enabled",
+        )
+        self.driver.click(self.PASTE)
+
+    def test_a_copied_file_keeps_its_bytes(self):
+        self._browse_workspace()
+        self._open_flagged_menu()
+        self.driver.click(CTX_COPY)
+        self.driver.context_menu("file-row-dest")
+        self.wait(lambda: self.driver.exists(CTX_OPEN), what="the dest row's menu")
+        self.driver.click(CTX_OPEN)
+        self.wait_for_path_contains("dest")
+        self._paste_here()
+        dest = self._workspace / "dest"
+        self.wait(
+            lambda: _names(dest) == {RAW_NAME}, what="the copy under its own bytes"
+        )
+        with open(os.path.join(os.fsencode(dest), RAW_NAME), "rb") as f:
+            assert f.read() == b"latin-1"
+        assert (self._workspace / LOSSY).read_bytes() == b"decoy"
+
+    def test_a_raw_folder_opens_and_its_file_copies_out(self):
+        self._browse_workspace()
+        self.wait(lambda: self.driver.exists(FLAGGED_FOLDER), what="the marked folder")
+        self.driver.context_menu(FLAGGED_FOLDER)
+        self.wait(lambda: self.driver.exists(CTX_OPEN), what="the folder's menu")
+        self.driver.click(CTX_OPEN)
+        self.wait_for_path_contains(LOSSY_FOLDER)
+        self.wait_for_file_row("notes.txt")
+        self.driver.context_menu("file-row-notes.txt")
+        self.wait(lambda: self.driver.exists(CTX_COPY), what="the notes.txt menu")
+        self.driver.click(CTX_COPY)
+        self.driver.click(self.UP)
+        self.wait_for_file_row("dest")
+        self._paste_here()
+        self.wait(
+            lambda: (self._workspace / "notes.txt").exists(),
+            what="notes.txt pasted into the workspace",
+        )
+        # The Latin-1 folder's file, never the twin's.
+        assert (self._workspace / "notes.txt").read_bytes() == b"real"
+        assert (self._workspace / LOSSY_FOLDER / "notes.txt").read_bytes() == b"decoy"

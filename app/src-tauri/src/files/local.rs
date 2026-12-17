@@ -1,6 +1,12 @@
 use crate::utils::errors::TerminalError;
 use termihub_core::files::FileEntry;
 
+/// The filesystem path `path` stands for: a raw address (#7824, #7842) of a
+/// path that is not valid UTF-8 decoded, any other path as it is.
+fn fs_path(path: &str) -> Result<std::path::PathBuf, TerminalError> {
+    termihub_core::files::raw_path::fs_path(path).map_err(TerminalError::Io)
+}
+
 /// List directory contents, filtering out `.` and `..`.
 ///
 /// Delegates to `termihub_core::files::local::list_dir_sync()` which also
@@ -127,7 +133,7 @@ pub fn home_dir() -> Result<String, TerminalError> {
 
 /// Read a file's contents as a UTF-8 string.
 pub fn read_file_content(path: &str) -> Result<String, TerminalError> {
-    std::fs::read_to_string(path).map_err(TerminalError::Io)
+    std::fs::read_to_string(fs_path(path)?).map_err(TerminalError::Io)
 }
 
 /// Get metadata (including size) for a single local file or directory.
@@ -154,7 +160,7 @@ pub fn write_file_content(path: &str, content: &str, exclusive: bool) -> Result<
         return termihub_core::files::local::create_new_file_sync(path, content.as_bytes())
             .map_err(TerminalError::Io);
     }
-    std::fs::write(path, content).map_err(TerminalError::Io)
+    std::fs::write(fs_path(path)?, content).map_err(TerminalError::Io)
 }
 
 /// Read a local file's raw bytes (any encoding).
@@ -162,7 +168,7 @@ pub fn write_file_content(path: &str, content: &str, exclusive: bool) -> Result<
 /// Backs the byte-based (remote agent) upload leg, which used to read the file
 /// in the webview through the fs plugin (#3115).
 pub fn read_file_bytes(path: &str) -> Result<Vec<u8>, TerminalError> {
-    std::fs::read(path).map_err(TerminalError::Io)
+    std::fs::read(fs_path(path)?).map_err(TerminalError::Io)
 }
 
 /// Write raw bytes to a local file, creating or overwriting it.
@@ -170,7 +176,7 @@ pub fn read_file_bytes(path: &str) -> Result<Vec<u8>, TerminalError> {
 /// Backs the byte-based (remote agent) download leg, which used to write the
 /// file in the webview through the fs plugin (#3115).
 pub fn write_file_bytes(path: &str, bytes: &[u8]) -> Result<(), TerminalError> {
-    std::fs::write(path, bytes).map_err(TerminalError::Io)
+    std::fs::write(fs_path(path)?, bytes).map_err(TerminalError::Io)
 }
 
 /// Write raw bytes to a local file that must not exist yet (#7734): it is

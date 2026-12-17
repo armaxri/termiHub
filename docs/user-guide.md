@@ -549,9 +549,10 @@ system's file manager and **Open folder in VS Code**.
 **Right-click** a file or folder for its actions (see **Editing** above).
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
-sign. termiHub can only show such a name approximately. On this computer and through an agent you
-can still download, rename and delete the item; rename it to valid text to open, copy or move it.
-Over SFTP and on Windows, rename it in a terminal first.
+sign. termiHub can only show such a name approximately. On this computer and through an agent it
+still opens, edits, downloads, copies, moves, renames and deletes the item by its exact name, also
+inside such a folder; only copying its path, opening it in another app and sharing it need a name
+that is valid text. Over SFTP and on Windows, rename it in a terminal first.
 
 **Drag and drop:** drop files from your system's file manager onto the browser to upload them into
 the folder shown; drag rows out of the window onto your file manager to copy them there.

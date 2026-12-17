@@ -49,6 +49,7 @@ import {
 import { downloadToLocal, uploadLocalFile } from "@/services/paneTransfer";
 import { RemoteNameGuard } from "@/services/remoteNameGuard";
 import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
+import { joinEntryName } from "@/utils/rawPath";
 import { clock } from "@/utils/clock";
 
 /** No attribute op offered — before the capability probe resolves, or on error. */
@@ -614,9 +615,10 @@ export function useSessionFileSystem() {
         // A session's name is remote: refuse an unsafe one before it is
         // joined onto the destination (#7293).
         if (transport.sourceMode === "session") {
-          RemoteNameGuard.forRemoteDestination().require(clipEntry);
+          RemoteNameGuard.forRemoteDestination(srcSession === destSession).require(clipEntry);
         }
-        const destPath = joinPath(destDir, clipEntry.name);
+        // A name that is not valid UTF-8 keeps its bytes (#7842).
+        const destPath = joinEntryName(destDir, clipEntry, joinPath);
         // A folder copied file by file is recorded while it runs, so an
         // interrupted paste is reported after a restart (#3630).
         return clipEntry.isDirectory

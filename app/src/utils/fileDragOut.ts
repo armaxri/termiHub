@@ -1,3 +1,4 @@
+import { isRawAddress } from "@/utils/rawPath";
 import type { FileEntry } from "@/types/connection";
 import type { DragOutStagingEntry } from "@/services/api";
 import { clock } from "@/utils/clock";
@@ -56,7 +57,16 @@ export type DragOutPlan =
  */
 export function planDragOut(entries: FileEntry[], source: DragOutSource): DragOutPlan {
   if (entries.length === 0) return { kind: "refuse", message: "Nothing to drag" };
-  if (source.mode === "local") return { kind: "local", paths: entries.map((e) => e.path) };
+  if (source.mode === "local") {
+    // The OS drag takes text paths; one that is not valid UTF-8 (#7842) has none.
+    if (entries.some((e) => isRawAddress(e.path))) {
+      return {
+        kind: "refuse",
+        message: "A name that is not valid text can't be dragged out; use Download instead",
+      };
+    }
+    return { kind: "local", paths: entries.map((e) => e.path) };
+  }
   if (source.mode === "none" || !source.sessionId) {
     return { kind: "refuse", message: "No file browser is connected" };
   }

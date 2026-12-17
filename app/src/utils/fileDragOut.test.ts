@@ -39,6 +39,11 @@ describe("planDragOut", () => {
     expect(plan).toEqual({ kind: "local", paths: ["/a.txt", "/dir"] });
   });
 
+  it("refuses a local path that is not valid UTF-8, which the OS drag cannot take (#7842)", () => {
+    const plan = planDragOut([entry("/a.txt"), entry("\u0000raw:L2NhZuk")], { mode: "local" });
+    expect(plan.kind).toBe("refuse");
+  });
+
   it("stages remote files on a queue-capable session", () => {
     const files = [entry("/srv/a.txt"), entry("/srv/b.bin")];
     expect(planDragOut(files, sftp)).toEqual({ kind: "remote", sessionId: "s1", entries: files });

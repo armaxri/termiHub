@@ -25,7 +25,7 @@
 //! so they cannot drift.
 
 use std::fmt;
-use std::path::{Component, Path};
+use std::path::Component;
 
 use super::FileEntry;
 
@@ -258,7 +258,10 @@ impl fmt::Display for DestinationRefusal {
 /// can only come from a name that slipped past them. Components are parsed with
 /// this platform's separators, so on Windows a `\` inside a joined name counts.
 pub fn check_download_destination(local_path: &str) -> Result<(), DestinationRefusal> {
-    let path = Path::new(local_path);
+    // A raw address (#7842) is checked as the path it names.
+    let decoded =
+        super::raw_path::fs_path(local_path).map_err(|_| DestinationRefusal::NotContained)?;
+    let path = decoded.as_path();
     if path
         .components()
         .any(|c| matches!(c, Component::ParentDir | Component::CurDir))

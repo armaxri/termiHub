@@ -805,6 +805,26 @@ describe("api service", () => {
       expect(result).toEqual(entries);
     });
 
+    it("localListDir addresses an entry with raw bytes by its raw address (#7842)", async () => {
+      const raw = {
+        name: "caf\uFFFD",
+        path: "/home/caf\uFFFD",
+        isDirectory: true,
+        size: 0,
+        modified: "2024-01-01",
+        permissions: null,
+        undecodableName: true,
+        rawPath: "L2hvbWUvY2Fm6Q",
+      };
+      const twin = { ...raw, undecodableName: undefined, rawPath: undefined };
+      mockedInvoke.mockResolvedValue([raw, twin]);
+
+      const [first, second] = await localListDir("/home");
+
+      expect(first.path).toBe("\u0000raw:L2hvbWUvY2Fm6Q");
+      expect(second.path).toBe("/home/caf\uFFFD");
+    });
+
     it("localMkdir invokes with path", async () => {
       mockedInvoke.mockResolvedValue(undefined);
 

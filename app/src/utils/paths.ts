@@ -17,6 +17,7 @@
  */
 
 import type { Platform } from "./platform";
+import { displayAddress, isRawAddress, rawBasename, rawJoin, rawParentDir } from "./rawPath";
 
 /** Matches a UNC share root (`//server/share`), after separator normalization. */
 const UNC_ROOT = /^\/\/[^/]+\/[^/]+$/;
@@ -35,6 +36,8 @@ function isRoot(slashed: string): boolean {
  * since on Windows a bare `C:` means the drive's current directory.
  */
 export function normalizeDirPath(path: string): string {
+  // A raw address (#7842) holds no separator to normalise.
+  if (isRawAddress(path)) return path;
   const slashed = path.replace(/\\/g, "/");
   if (/^[A-Za-z]:\/*$/.test(slashed)) return `${slashed.slice(0, 2)}/`;
   if (/^\/+$/.test(slashed)) return "/";
@@ -55,6 +58,9 @@ export function isRootDir(path: string): boolean {
  * unchanged because it has no name segment.
  */
 export function getBasename(path: string): string {
+  // A raw address (#7842) shows its last name lossily, as the listing does.
+  const raw = rawBasename(path);
+  if (raw !== null) return raw;
   const trimmed = path.replace(/[/\\]+$/, "");
   const idx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
   const name = trimmed.slice(idx + 1);
@@ -70,6 +76,9 @@ export function getBasename(path: string): string {
  * parent, and a bare name with no separator resolves to `/`.
  */
 export function parentDir(path: string): string {
+  // A raw address's parent is its bytes up to the last `/` (#7842).
+  const raw = rawParentDir(path);
+  if (raw !== null) return raw;
   const normalized = normalizeDirPath(path);
   if (isRoot(normalized)) return normalized;
   const idx = normalized.lastIndexOf("/");
@@ -83,6 +92,9 @@ export function parentDir(path: string): string {
 
 /** Join a directory and an entry name with a single `/` (an empty dir is `/`). */
 export function joinPath(dir: string, name: string): string {
+  // A name joined onto a raw folder is joined onto its bytes (#7842).
+  const raw = rawJoin(dir, name);
+  if (raw !== null) return raw;
   const base = normalizeDirPath(dir);
   return base.endsWith("/") ? `${base}${name}` : `${base}/${name}`;
 }
@@ -107,6 +119,8 @@ export type PathSide = "local" | "remote";
  * Display only: never store, compare or send the result to the backend.
  */
 export function toDisplayPath(path: string, platform: Platform, side: PathSide = "local"): string {
+  // A raw address (#7842) shows as the lossy text of its bytes.
+  if (isRawAddress(path)) return displayAddress(path);
   if (platform !== "windows" || side !== "local" || !WINDOWS_ABSOLUTE.test(path)) return path;
   const native = path.replace(/\//g, "\\");
   return /^[A-Za-z]:$/.test(native) ? `${native}\\` : native;

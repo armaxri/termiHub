@@ -2,6 +2,7 @@
  * Tauri command wrappers.
  */
 
+import { rawAddress } from "@/utils/rawPath";
 import { invoke } from "@tauri-apps/api/core";
 import {
   SessionId,
@@ -2221,9 +2222,25 @@ export async function getHomeDir(): Promise<string> {
   return await invoke<string>("get_home_dir");
 }
 
+/**
+ * An entry as the frontend addresses it (#7842): one the backend sent its
+ * raw bytes for (`rawPath`, a path that is not valid UTF-8, #7824) has its
+ * raw address as `path`, so every action, the clipboard, the editor and
+ * navigation reach that entry and never one named by its lossy text. Shown
+ * paths decode it again (`toDisplayPath`, `displayAddress`).
+ */
+export function addressedEntry(entry: FileEntry): FileEntry {
+  return entry.rawPath ? { ...entry, path: rawAddress(entry.rawPath) } : entry;
+}
+
+/** {@link addressedEntry} of every entry of a listing. */
+function addressedEntries(entries: FileEntry[]): FileEntry[] {
+  return entries.some((e) => e.rawPath) ? entries.map(addressedEntry) : entries;
+}
+
 /** List directory contents on the local filesystem. */
 export async function localListDir(path: string): Promise<FileEntry[]> {
-  return await invoke<FileEntry[]>("local_list_dir", { path });
+  return addressedEntries(await invoke<FileEntry[]>("local_list_dir", { path }));
 }
 
 /**
@@ -2448,7 +2465,7 @@ export async function localReadFile(path: string): Promise<string> {
  * Mirrors {@link sessionStat} so local and remote share one guard path.
  */
 export async function localStat(path: string): Promise<FileEntry> {
-  return await invoke<FileEntry>("local_stat", { path });
+  return addressedEntry(await invoke<FileEntry>("local_stat", { path }));
 }
 
 /**
@@ -2537,7 +2554,8 @@ export async function sessionListFilesPage(
   path: string,
   cursor: string | null = null
 ): Promise<FileListPage> {
-  return await invoke<FileListPage>("session_list_files_page", { sessionId, path, cursor });
+  const page = await invoke<FileListPage>("session_list_files_page", { sessionId, path, cursor });
+  return { ...page, entries: addressedEntries(page.entries) };
 }
 
 /**
@@ -2587,7 +2605,9 @@ export async function sessionListFiles(
 ): Promise<FileEntry[]> {
   let entries: FileEntry[];
   try {
-    entries = await invoke<FileEntry[]>("session_list_files", { sessionId, path });
+    entries = addressedEntries(
+      await invoke<FileEntry[]>("session_list_files", { sessionId, path })
+    );
   } catch (err) {
     if (!isListingTooLarge(err)) throw err;
     return await sessionListAllPages(sessionId, path, onPage);
@@ -2604,7 +2624,7 @@ export async function sessionListFiles(
 export async function sessionListFirstPage(sessionId: string, path: string): Promise<FileListPage> {
   try {
     const entries = await invoke<FileEntry[]>("session_list_files", { sessionId, path });
-    return { entries, nextCursor: null };
+    return { entries: addressedEntries(entries), nextCursor: null };
   } catch (err) {
     if (!isListingTooLarge(err)) throw err;
     return await sessionListFilesPage(sessionId, path);
@@ -2630,7 +2650,7 @@ export async function sessionReadFile(sessionId: string, path: string): Promise<
  * re-stats the open file on an interval and compares `modified`/`size`.
  */
 export async function sessionStat(sessionId: string, path: string): Promise<FileEntry> {
-  return await invoke<FileEntry>("session_stat", { sessionId, path });
+  return addressedEntry(await invoke<FileEntry>("session_stat", { sessionId, path }));
 }
 
 /**
