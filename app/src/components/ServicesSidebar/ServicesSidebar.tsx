@@ -1,14 +1,16 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { Activity, ChevronDown, ChevronRight, HardDrive, Plus, Server, Square } from "lucide-react";
+import { Activity, HardDrive, Plus, Server, Square } from "lucide-react";
 import { MiddleEllipsis, ServiceCounts } from "@/components/ServiceListItem";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
+import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
+import { useSidebarSections } from "@/components/Sidebar/sidebarSections";
 import {
   Button,
   ConfirmDialog,
-  EmptyState,
-  SearchInput,
   SidebarEmptyState,
+  SidebarNoResults,
+  SidebarSearch,
   StatusDot,
   rowClassName,
   toast,
@@ -51,6 +53,9 @@ import { useTunnelActions } from "./useTunnelActions";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./ServicesSidebar.css";
 
+/** Prefix of a Services group's id in the sidebar sections store. */
+const GROUP_SECTION = "services.group.";
+
 /**
  * The Services sidebar (#6028): every SSH tunnel and file server in one list, to
  * find, run, change and make one. It replaces the SSH tunnels and the file
@@ -80,8 +85,22 @@ export function ServicesSidebar() {
   const tunnelActions = useTunnelActions(modelOf, lifecycle.request);
   const serverActions = useFileServerActions(modelOf, lifecycle.request);
 
-  const closed = useServicesView((s) => s.closed);
-  const toggleGroup = useServicesView((s) => s.toggleGroup);
+  // Which groups are closed lives in the one sidebar sections store (#7904).
+  const choices = useSidebarSections((s) => s.choices);
+  const setSectionOpen = useSidebarSections((s) => s.setOpen);
+  const closed = useMemo(
+    () =>
+      new Set(
+        Object.entries(choices)
+          .filter(([key, choice]) => key.startsWith(GROUP_SECTION) && !choice.open)
+          .map(([key]) => key.slice(GROUP_SECTION.length))
+      ),
+    [choices]
+  );
+  const toggleGroup = useCallback(
+    (id: string) => setSectionOpen(`${GROUP_SECTION}${id}`, closed.has(id)),
+    [closed, setSectionOpen]
+  );
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState<ServiceHealth | null>(null);
 
@@ -276,16 +295,13 @@ export function ServicesSidebar() {
         />
       ) : (
         <>
-          <div className="services-sidebar__search">
-            <SearchInput
-              value={query}
-              onValueChange={setQuery}
-              placeholder={t("service.search")}
-              aria-label={t("service.search")}
-              clearLabel={t("service.search.clear")}
-              data-testid="services-search"
-            />
-          </div>
+          <SidebarSearch
+            things="services"
+            hasItems
+            value={query}
+            onValueChange={setQuery}
+            data-testid="services-search"
+          />
           {showCounts && (
             <ServiceCounts
               counts={counts}
@@ -318,22 +334,16 @@ export function ServicesSidebar() {
             </div>
           )}
           {rows.length === 0 ? (
-            <EmptyState
+            <SidebarNoResults
+              things="services"
+              query={query}
+              description={t("service.search.hint")}
+              onClear={() => {
+                setQuery("");
+                setOnly(null);
+              }}
               className="service-empty"
-              title={tf("service.search.none", { query: query.trim() })}
-              action={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setQuery("");
-                    setOnly(null);
-                  }}
-                  data-testid="services-search-clear"
-                >
-                  {t("service.search.clear")}
-                </Button>
-              }
+              clearTestId="services-search-clear"
               data-testid="services-none"
             />
           ) : (
@@ -474,32 +484,22 @@ const NAMED_PROBLEMS = 2;
  * not when the counts above the list already say it for the same services.
  */
 function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: GroupHeaderProps) {
-  const Chevron = row.open ? ChevronDown : ChevronRight;
-  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const toggles =
-      e.key === " " || (e.key === "ArrowLeft" && row.open) || (e.key === "ArrowRight" && !row.open);
-    if (toggles && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!e.repeat) onToggle();
-    }
-  };
   const running = serviceRunningLabel(row.models);
   const problems = serviceProblems(row.models);
+  const testId = `service-group-${row.kind === "tunnel" ? "tunnels" : "file-servers"}`;
   return (
-    <Tooltip content={[running, ...problems.map(({ label }) => label)].join(" · ")} side="right">
-      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- rowProps (the roving nav) make this a focusable treeitem; the lint cannot see through the spread */}
-      <div
-        ref={rowRef}
-        {...rowProps}
-        className={`${rowClassName()} services-sidebar__group`}
-        aria-expanded={row.open}
-        onClick={onToggle}
-        onKeyDown={onKeyDown}
-        data-testid={`service-group-${row.kind === "tunnel" ? "tunnels" : "file-servers"}`}
-      >
-        <Chevron size={ICON_SIZE.sm} aria-hidden="true" />
-        <span className="services-sidebar__group-name">{t(GROUP_LABEL[row.kind])}</span>
+    <SidebarSectionHeader
+      title={t(GROUP_LABEL[row.kind])}
+      hint={[running, ...problems.map(({ label }) => label)].join(" · ")}
+      collapse={{
+        expanded: row.open,
+        onToggle,
+        controls: `services-group-${row.kind}`,
+        testId,
+      }}
+      treeItem={{ ref: rowRef, props: rowProps }}
+      className={`${rowClassName()} services-sidebar__group`}
+      actions={
         <span className="services-sidebar__group-count">
           {row.shown !== undefined
             ? tf("service.counts.shown", {
@@ -527,8 +527,8 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
                   </Fragment>
                 ))}
         </span>
-      </div>
-    </Tooltip>
+      }
+    />
   );
 }
 

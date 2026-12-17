@@ -1,12 +1,28 @@
-/* Shared in-sidebar section header (#4709): History / Schedules. Tokens only.
-   The title truncates; the controls never shrink, wrap or clip. */
+/* The one sidebar section header (#4709, #7904): every section of every
+   sidebar view. Tokens only. The title truncates; the controls never shrink,
+   wrap or clip (or fold into "…" when they are responsive actions). */
 .sidebar-section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--spacing-xs);
   min-width: 0;
+  min-height: var(--control-height-sm);
   padding: var(--spacing-xxs) var(--spacing-sm);
+}
+
+/* Responsive actions: the toolbar carries the heading as its leading part. */
+.sidebar-section-header__toolbar {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--spacing-xs);
+}
+
+/* A header that is a row of a roving tree (Services' groups): the row is the
+   disclosure, with the shared row states (ui/row.css). */
+.sidebar-section-header--tree-item {
+  cursor: pointer;
+  user-select: none;
 }
 
 /* The h3 around the title (#6598): it takes the title's place in the row and

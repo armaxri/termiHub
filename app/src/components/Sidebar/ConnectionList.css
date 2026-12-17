@@ -1030,3 +1030,9 @@
   align-items: center;
   gap: var(--spacing-xs);
 }
+
+/* The Saved section's content wrapper (#7904): it only carries the id the
+   header's aria-controls names, and lays out as if it were not there. */
+.connection-list__group-content {
+  display: contents;
+}

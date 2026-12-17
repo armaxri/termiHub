@@ -29,7 +29,7 @@ function sectionOf(testId: string): HTMLElement | null {
 }
 
 function headingOf(section: HTMLElement | null): string | undefined {
-  return section?.querySelector(".network-sidebar__section-title")?.textContent ?? undefined;
+  return section?.querySelector(".sidebar-section-header__text")?.textContent ?? undefined;
 }
 
 describe("NetworkToolsSidebar — traceroute placement (#6835)", () => {

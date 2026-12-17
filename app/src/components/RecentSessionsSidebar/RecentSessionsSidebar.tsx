@@ -4,7 +4,7 @@ import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manage
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { SearchInput, toast, EmptyState, SidebarEmptyState } from "@/components/ui";
+import { toast, SidebarEmptyState, SidebarNoResults, SidebarSearch } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -161,7 +161,6 @@ export function RecentSessionsSidebar() {
 
   return (
     <div className="recent-sessions" data-testid="recent-sessions-sidebar">
-      <QuickConnectBar history={history} defaultUser={defaultUser} onConnect={openConnection} />
       <SidebarToolbar
         justify="end"
         aria-label="Recent session actions"
@@ -177,18 +176,16 @@ export function RecentSessionsSidebar() {
           },
         ]}
       />
-      {history.length > 0 && (
-        <div className="recent-sessions__search">
-          <SearchInput
-            value={query}
-            onValueChange={setQuery}
-            placeholder="Search history"
-            aria-label="Search history"
-            clearLabel="Clear history search"
-            data-testid="recent-sessions-search"
-          />
-        </div>
-      )}
+      {/* Quick connect is part of the toolbar row's job: it sits directly
+          under it, above the one search (#7904). */}
+      <QuickConnectBar history={history} defaultUser={defaultUser} onConnect={openConnection} />
+      <SidebarSearch
+        things="sessions"
+        hasItems={history.length > 0}
+        value={query}
+        onValueChange={setQuery}
+        data-testid="recent-sessions-search"
+      />
       {history.length === 0 ? (
         <SidebarEmptyState
           icon={History}
@@ -203,8 +200,11 @@ export function RecentSessionsSidebar() {
           data-testid="recent-sessions-empty"
         />
       ) : filtered.length === 0 ? (
-        <EmptyState
-          title={<>No sessions match &quot;{query}&quot;.</>}
+        <SidebarNoResults
+          things="sessions"
+          query={query}
+          onClear={() => setQuery("")}
+          clearTestId="recent-sessions-clear-search"
           data-testid="recent-sessions-no-results"
         />
       ) : (

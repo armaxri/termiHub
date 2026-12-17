@@ -3,12 +3,10 @@ import { useAppStore } from "@/store/appStore";
 
 /**
  * What the Services sidebar (#6028) remembers while the app runs (termiHub keeps
- * no UI state in browser storage).
+ * no UI state in browser storage). Which groups are closed is in the one sidebar
+ * sections store (#7904).
  */
 export interface ServicesView {
-  /** The groups the user closed, by id. */
-  closed: ReadonlySet<string>;
-  toggleGroup: (id: string) => void;
   /** Whether the Open connections window shows (#6028, slice 6). */
   openConnections: boolean;
   setOpenConnections: (open: boolean) => void;
@@ -24,13 +22,6 @@ export const useServicesView = create<ServicesView>((set) => ({
   stopAllRequested: false,
   requestStopAll: () => set({ stopAllRequested: true }),
   takeStopAll: () => set({ stopAllRequested: false }),
-  closed: new Set(),
-  toggleGroup: (id) =>
-    set((s) => {
-      const closed = new Set(s.closed);
-      if (!closed.delete(id)) closed.add(id);
-      return { closed };
-    }),
 }));
 
 /**

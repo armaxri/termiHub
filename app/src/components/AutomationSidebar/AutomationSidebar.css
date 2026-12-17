@@ -8,13 +8,6 @@
   overflow: hidden;
 }
 
-.automation-sidebar__search {
-  display: flex;
-  align-items: center;
-  padding: var(--spacing-xs-sm) var(--spacing-sm);
-  border-bottom: 1px solid var(--border-primary);
-}
-
 /* The list keeps a few rows however many sections are open below it. */
 .automation-sidebar__list {
   flex: 1 1 auto;

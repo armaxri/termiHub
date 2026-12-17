@@ -5,14 +5,15 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { InstalledPlugin } from "@/types/plugin";
 import {
   BreakableToken,
-  Button,
-  SearchInput,
+  SidebarEmptyState,
+  SidebarNoResults,
+  SidebarSearch,
   StatusDot,
   Tooltip,
   toast,
-  EmptyState,
-  SidebarEmptyState,
 } from "@/components/ui";
+import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
+import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import {
@@ -139,10 +140,6 @@ export function PluginManagerView() {
 
   const { pickFile: handlePickFile, pending, setPending } = usePluginFileInstall();
 
-  // Every installed plugin can be checked: its own `updateUrl` and/or the
-  // plugin index.
-  const updatable = plugins.length > 0;
-
   const handleCheckUpdates = useCallback(() => checkAllPluginUpdates(), []);
 
   const { query, setQuery, filtered } = useListFilter(plugins, pluginNameFields);
@@ -154,47 +151,53 @@ export function PluginManagerView() {
     [openSettingsTab]
   );
 
-  const browseButton = (
-    <Button
-      variant="secondary"
-      size="sm"
-      fullWidth
-      icon={<Store size={ICON_SIZE.sm} />}
-      onClick={handleBrowse}
-      data-testid="plugin-browse"
-    >
-      Browse plugins…
-    </Button>
-  );
-  const installButton = (
-    <Button
-      variant="secondary"
-      size="sm"
-      fullWidth
-      icon={<FileUp size={ICON_SIZE.sm} />}
-      onClick={handlePickFile}
-      data-testid="plugin-install-from-file"
-    >
-      Install from file…
-    </Button>
-  );
-
   return (
     <div className="plugin-manager" data-testid="plugin-manager">
-      {/* A search box over an empty list adds nothing (#6476). */}
+      {/* The one header order (#7904): toolbar, then search. Over an empty
+          list the first-use state offers both ways in instead (#6476). */}
       {!empty && (
-        <div className="plugin-manager__search">
-          <SearchInput
-            size="sm"
-            placeholder="Search plugins…"
-            aria-label="Search plugins"
-            value={query}
-            onValueChange={setQuery}
-            clearLabel="Clear plugin search"
-            data-testid="plugin-search"
-          />
-        </div>
+        <SidebarToolbar
+          align="center"
+          aria-label="Plugin actions"
+          overflowLabel="More plugin actions"
+          overflowTestId="plugin-toolbar-overflow"
+          actions={[
+            {
+              id: "browse",
+              label: "Browse plugins…",
+              shortLabel: "Browse…",
+              icon: <Store size={ICON_SIZE.sm} />,
+              primary: true,
+              onClick: handleBrowse,
+              testId: "plugin-browse",
+            },
+            {
+              id: "install",
+              label: "Install from file…",
+              icon: <FileUp size={ICON_SIZE.sm} />,
+              onClick: () => void handlePickFile(),
+              testId: "plugin-install-from-file",
+            },
+            // Every installed plugin can be checked: its own `updateUrl`
+            // and/or the plugin index.
+            {
+              id: "updates",
+              label: "Check for updates",
+              icon: <RefreshCw size={ICON_SIZE.sm} />,
+              disabled: checkingAll,
+              onClick: () => void handleCheckUpdates(),
+              testId: "plugin-check-updates",
+            },
+          ]}
+        />
       )}
+      <SidebarSearch
+        things="plugins"
+        hasItems={!empty}
+        value={query}
+        onValueChange={setQuery}
+        data-testid="plugin-search"
+      />
 
       <div className="plugin-manager__list" data-testid="plugin-list">
         {empty ? (
@@ -218,9 +221,19 @@ export function PluginManagerView() {
           />
         ) : (
           <>
-            <h3 className="ui-section-label plugin-manager__sep">Installed ({plugins.length})</h3>
+            <SidebarSectionHeader
+              title="Installed"
+              count={plugins.length}
+              data-testid="plugin-installed-header"
+            />
             {filtered.length === 0 ? (
-              <EmptyState title="No plugins match your search" data-testid="plugin-list-empty" />
+              <SidebarNoResults
+                things="plugins"
+                query={query}
+                onClear={() => setQuery("")}
+                clearTestId="plugin-clear-search"
+                data-testid="plugin-list-no-results"
+              />
             ) : (
               filtered.map((plugin, _index, rows) => {
                 const { manifest } = plugin;
@@ -340,27 +353,6 @@ export function PluginManagerView() {
           </>
         )}
       </div>
-
-      {!empty && (
-        <div className="plugin-manager__footer">
-          {updatable && (
-            <Button
-              variant="ghost"
-              size="sm"
-              fullWidth
-              icon={<RefreshCw size={ICON_SIZE.sm} />}
-              onClick={handleCheckUpdates}
-              disabled={checkingAll}
-              errorToast={false}
-              data-testid="plugin-check-updates"
-            >
-              Check for updates
-            </Button>
-          )}
-          {browseButton}
-          {installButton}
-        </div>
-      )}
 
       {pending && (
         <PluginInstallDialog
