@@ -179,7 +179,9 @@ fn moving_into_an_unknown_folder_is_refused() {
     let dir = TempDir::new().unwrap();
     let mgr = manager(&dir);
     mgr.save(automation("a", "A")).unwrap();
-    assert!(mgr.move_to_folder(&["a".to_string()], Some("nope")).is_err());
+    assert!(mgr
+        .move_to_folder(&["a".to_string()], Some("nope"))
+        .is_err());
     mgr.move_to_folder(&["a".to_string()], None).unwrap();
     assert_eq!(folder_of(&mgr, "a"), None);
 }

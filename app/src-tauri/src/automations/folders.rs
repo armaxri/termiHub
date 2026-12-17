@@ -121,9 +121,7 @@ pub fn move_to_folder(
     let wanted: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let mut changed = false;
     for automation in &mut store.automations {
-        if wanted.contains(automation.id.as_str())
-            && automation.folder_id.as_deref() != folder_id
-        {
+        if wanted.contains(automation.id.as_str()) && automation.folder_id.as_deref() != folder_id {
             automation.folder_id = folder_id.map(str::to_string);
             changed = true;
         }

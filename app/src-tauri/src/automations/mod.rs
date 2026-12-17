@@ -15,9 +15,9 @@
 
 pub mod config;
 pub mod convert;
+pub mod folders;
 pub mod history;
 pub mod history_manager;
-pub mod folders;
 pub mod legacy;
 pub mod manager;
 pub mod migrate;
