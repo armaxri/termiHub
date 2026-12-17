@@ -135,7 +135,9 @@ for (const viewport of [
       await page.locator(id("automation-new-keys")).click();
       await page.locator(DIALOG).waitFor();
       await check(page, "new-keys");
-      await expect(page.locator(id("automation-editor-footer-note"))).toContainText("To save:");
+      await expect(page.locator(id("automation-editor-still-needed"))).toContainText(
+        "Still needed:"
+      );
       // Save is aria-disabled while the editor is incomplete, yet a click still
       // runs and lists every reason. Playwright reads aria-disabled as "not
       // enabled", so the click skips that actionability wait.
