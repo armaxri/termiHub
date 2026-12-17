@@ -10,3 +10,5 @@
 - Command palette: choosing a saved connection that already has an open tab goes to that tab
   instead of opening a second session, and its row says where the tab is (#7930). `Alt+Enter` (or
   `Alt`+click) opens another session.
+
+<!-- system-test-gap: #7942 needs a real-app palette run across panels and tab groups; covered by vitest and the commandPaletteOpenTabs visual spec -->
