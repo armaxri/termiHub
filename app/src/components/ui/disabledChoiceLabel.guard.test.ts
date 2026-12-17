@@ -84,11 +84,12 @@ describe("a disabled choice's label looks disabled (#8061)", () => {
     }
     // Not vacuous: the backup export dialog alone pairs two.
     expect(paired.length).toBeGreaterThanOrEqual(2);
-    expect(
-      offenders,
-      "Give the label of a disabled Checkbox `data-disabled={<same condition> || undefined}` " +
-        "so the shared ui.css rule dims it:\n" +
-        offenders.join("\n")
-    ).toEqual([]);
+    if (offenders.length > 0) {
+      throw new Error(
+        "Give the label of a disabled Checkbox `data-disabled={<same condition> || undefined}` " +
+          "so the shared ui.css rule dims it:\n" +
+          offenders.join("\n")
+      );
+    }
   });
 });
