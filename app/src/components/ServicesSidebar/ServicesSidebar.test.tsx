@@ -336,17 +336,32 @@ describe("Stop all (#6028, slice 11)", () => {
     await render();
     await click("services-stop-all");
     expect(stopTunnel).not.toHaveBeenCalled();
-    expect(q("confirm-service-lifecycle-dialog")?.textContent).toContain("Stop all services?");
-    // It names the service in use and who it cuts off (#6117).
-    expect(q("confirm-service-lifecycle-dialog")?.textContent).toContain(
-      "Tunnel a (2 connected) is in use. Stopping cuts off who is connected."
-    );
+    // It says how many stop, and lists who it cuts off (#6117, #7875).
+    const dialog = q("confirm-service-lifecycle-dialog");
+    expect(dialog?.textContent).toContain("Stop 3 running services?");
+    expect(dialog?.textContent).toContain("1 is in use. Stopping cuts off who is connected:");
+    expect(Array.from(dialog?.querySelectorAll("li") ?? []).map((li) => li.textContent)).toEqual([
+      "Tunnel a (2 connected)",
+    ]);
     await click("confirm-service-lifecycle-confirm");
     expect(stopTunnel.mock.calls).toEqual([["a"], ["b"]]);
     expect(stopEmbeddedServer).toHaveBeenCalledWith("s");
   });
 
-  it("stops at once when nothing is open, and is off when nothing runs", async () => {
+  it("asks even when nobody is connected, once two or more run (#7875)", async () => {
+    seed([[tunnel("a"), "connected"]], [[server("s"), "running"]]);
+    await render();
+    await click("services-stop-all");
+    expect(stopTunnel).not.toHaveBeenCalled();
+    const dialog = q("confirm-service-lifecycle-dialog");
+    expect(dialog?.textContent).toContain("Stop 2 running services?");
+    expect(dialog?.textContent).toContain("Nobody is connected to them now.");
+    await click("confirm-service-lifecycle-confirm");
+    expect(stopTunnel).toHaveBeenCalledWith("a");
+    expect(stopEmbeddedServer).toHaveBeenCalledWith("s");
+  });
+
+  it("stops one idle service at once, and is off when nothing runs", async () => {
     seed([[tunnel("a"), "connected"]]);
     await render();
     await click("services-stop-all");
