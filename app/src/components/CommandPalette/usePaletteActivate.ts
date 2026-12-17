@@ -1,0 +1,154 @@
+import { useCallback, type ReactNode } from "react";
+import { useAppStore } from "@/store/appStore";
+import { showTerminal } from "@/utils/showTerminal";
+import { openRunPicker } from "@/services/contextCommands";
+import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
+import { useGuardedConnect } from "@/hooks/useGuardedConnect";
+import { browseFilesOf, openTabOfConnection } from "@/utils/connectionFileActions";
+import {
+  toggleAgentDefinitionFavorite,
+  toggleConnectionFavorite,
+} from "@/utils/connectionFavorites";
+import type { SavedConnection } from "@/types/connection";
+import { rememberPaletteEntry } from "./paletteRecents";
+import { isGoneTarget } from "./paletteRanking";
+import { isDisabled, type PaletteEntry, type PaletteMode } from "./paletteEntry";
+import type { PaletteActivate } from "./PaletteOption";
+
+/** What {@link usePaletteActivate} needs of the palette. */
+interface PaletteActivateOptions {
+  mode: PaletteMode;
+  /** The mode's entries, to prune recents whose target is gone. */
+  entries: readonly PaletteEntry[];
+  /** Where an automation would type, or null without a terminal tab. */
+  runTarget: string | null;
+  setMode: (mode: PaletteMode) => void;
+  setQuery: (query: string) => void;
+}
+
+type AppState = ReturnType<typeof useAppStore.getState>;
+
+/** What runs an entry once the palette has closed. */
+interface PaletteRunners {
+  mode: PaletteMode;
+  runTarget: string | null;
+  runAutomation: AppState["runAutomation"];
+  getBroadcastTargetTabIds: AppState["getBroadcastTargetTabIds"];
+  requestLaunchWorkspace: AppState["requestLaunchWorkspace"];
+  openSettingsTab: AppState["openSettingsTab"];
+  connect: (connection: SavedConnection) => unknown;
+  guardedConnect: ReturnType<typeof useGuardedConnect>["connect"];
+}
+
+/** Run an entry that is not a sub-picker, the palette already closed. */
+function runPaletteEntry(
+  entry: Exclude<PaletteEntry, { kind: "broadcast" }>,
+  newSession: boolean,
+  run: PaletteRunners
+): void {
+  if (entry.kind === "command") {
+    entry.run();
+  } else if (entry.kind === "tab") {
+    // Its group, panel and tab come to the front, and a terminal takes focus.
+    showTerminal(entry.place.tab.id);
+  } else if (entry.kind === "automation") {
+    // Without a terminal there is nothing to type into: ask where.
+    if (run.runTarget === null) openRunPicker(entry.automationId);
+    else void run.runAutomation(entry.automationId, { origin: "palette" });
+  } else if (entry.kind === "broadcast-pick") {
+    // Resolve the group at run time so it reflects the latest connections.
+    void run.runAutomation(entry.automationId, {
+      targetTabIds: run.getBroadcastTargetTabIds(),
+      origin: "palette",
+    });
+  } else if (entry.kind === "workspace") {
+    // The shared entry point confirms first when live sessions would end.
+    run.requestLaunchWorkspace(entry.workspaceId);
+  } else if (entry.kind === "setting") {
+    run.openSettingsTab({ category: entry.category });
+  } else if (entry.kind === "agent-favorite") {
+    toggleAgentDefinitionFavorite(entry.agentId, entry.definitionId);
+  } else if (run.mode === "favorite") {
+    void toggleConnectionFavorite(entry.connection.id);
+  } else if (run.mode === "browse-files") {
+    const conn = entry.connection;
+    browseFilesOf(openTabOfConnection(conn.id), (then) => void run.guardedConnect(conn, then));
+  } else if (entry.openTab && !newSession) {
+    // Already open: go there rather than opening a second session (#7930).
+    showTerminal(entry.openTab.tab.id);
+  } else {
+    void run.connect(entry.connection);
+  }
+}
+
+/**
+ * What Enter (or a click) on an entry does: remember it, enter its sub-picker,
+ * or close the palette and run it. Also returns the plain-FTP warning
+ * "Browse files on…" may show (#7099).
+ */
+export function usePaletteActivate({
+  mode,
+  entries,
+  runTarget,
+  setMode,
+  setQuery,
+}: PaletteActivateOptions): { activate: PaletteActivate; insecureFtpDialog: ReactNode } {
+  const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
+  const runAutomation = useAppStore((s) => s.runAutomation);
+  const requestLaunchWorkspace = useAppStore((s) => s.requestLaunchWorkspace);
+  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const getBroadcastTargetTabIds = useAppStore((s) => s.getBroadcastTargetTabIds);
+  const { connect } = useConnectSavedConnection();
+  // "Browse files on…" connects like the sidebar: plain FTP asks first (#7099).
+  const { connect: guardedConnect, dialog: insecureFtpDialog } = useGuardedConnect();
+
+  const activate = useCallback<PaletteActivate>(
+    (entry, { newSession = false } = {}) => {
+      if (!entry) return;
+      // A context-bound command with no applicable target is inert: leave the
+      // palette open so the user sees it did nothing (and why, via the disabled
+      // affordance) rather than silently dismissing.
+      if (isDisabled(entry)) return;
+      // A sub-picker's pick is not a root entry, so it is not remembered.
+      // Nor is an open tab: its key ends with the tab.
+      if (mode === "root" && entry.kind !== "tab") {
+        const liveKeys = new Set(entries.map((e) => e.key));
+        rememberPaletteEntry(entry.key, (key) => isGoneTarget(key, liveKeys));
+      }
+      // Entering a sub-picker keeps the palette open with a fresh query.
+      if (entry.kind === "broadcast" || (entry.kind === "command" && entry.picker)) {
+        setMode(entry.kind === "broadcast" ? "broadcast" : (entry.picker ?? "root"));
+        setQuery("");
+        return;
+      }
+      // Close first so the palette never stacks over a follow-on dialog (e.g.
+      // the password prompt a connect may trigger).
+      setOpen(false);
+      runPaletteEntry(entry, newSession, {
+        mode,
+        runTarget,
+        runAutomation,
+        getBroadcastTargetTabIds,
+        requestLaunchWorkspace,
+        openSettingsTab,
+        connect,
+        guardedConnect,
+      });
+    },
+    [
+      connect,
+      guardedConnect,
+      mode,
+      entries,
+      runAutomation,
+      runTarget,
+      requestLaunchWorkspace,
+      openSettingsTab,
+      getBroadcastTargetTabIds,
+      setOpen,
+      setMode,
+      setQuery,
+    ]
+  );
+  return { activate, insecureFtpDialog };
+}

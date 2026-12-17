@@ -1,32 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, Search, Plus } from "lucide-react";
 import { collectLiveTabs, useAppStore } from "@/store/appStore";
-import { showTerminal } from "@/utils/showTerminal";
-import { openRunPicker } from "@/services/contextCommands";
-import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
-import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useComboboxListNav } from "@/hooks/useComboboxListNav";
-import { browseFilesOf, openTabOfConnection } from "@/utils/connectionFileActions";
 import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
 import { isImeComposing } from "@/utils/imeComposition";
-import {
-  toggleAgentDefinitionFavorite,
-  toggleConnectionFavorite,
-} from "@/utils/connectionFavorites";
 import { Modal, Input, EmptyState, Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./CommandPalette.css";
 import { useOpenTabStatus } from "./useOpenTabStatus";
-import { paletteRecents, rememberPaletteEntry } from "./paletteRecents";
+import { paletteRecents } from "./paletteRecents";
 import { usePaletteEntries } from "./usePaletteEntries";
-import { emptyQuerySections, isGoneTarget, searchSections } from "./paletteRanking";
+import { usePaletteActivate } from "./usePaletteActivate";
+import { emptyQuerySections, searchSections } from "./paletteRanking";
 import { PaletteOption } from "./PaletteOption";
 import type { PaletteTrailContext } from "./PaletteOptionTrail";
 import {
   LIST_ID,
   PICKERS,
   disabledReason,
-  isDisabled,
   opensAnotherSession,
   type PaletteEntry,
   type PaletteMode,
@@ -58,18 +49,12 @@ export function CommandPalette(): React.ReactElement {
   const open = useAppStore((s) => s.commandPaletteOpen);
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const connectionTypes = useAppStore((s) => s.connectionTypes);
-  const runAutomation = useAppStore((s) => s.runAutomation);
   // "asks where" needs something to choose from.
   const anyTerminal = useAppStore((s) =>
     collectLiveTabs(s).some((tab) => tab.contentType === "terminal")
   );
-  const requestLaunchWorkspace = useAppStore((s) => s.requestLaunchWorkspace);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
-  const getBroadcastTargetTabIds = useAppStore((s) => s.getBroadcastTargetTabIds);
-  const { connect } = useConnectSavedConnection();
-  // "Browse files on…" connects like the sidebar: plain FTP asks first (#7099).
-  const { connect: guardedConnect, dialog: insecureFtpDialog } = useGuardedConnect();
   const tabStatusOf = useOpenTabStatus();
   const startPicker = useAppStore((s) => s.commandPalettePicker);
 
@@ -79,6 +64,13 @@ export function CommandPalette(): React.ReactElement {
   // (#6676); read each time the palette opens.
   const [recentKeys, setRecentKeys] = useState<readonly string[]>(paletteRecents);
   const { entries, runTarget } = usePaletteEntries(mode, open);
+  const { activate, insecureFtpDialog } = usePaletteActivate({
+    mode,
+    entries,
+    runTarget,
+    setMode,
+    setQuery,
+  });
 
   // Ranked results. An empty root query lists every entry in labelled parts,
   // what was picked lately first (#6478); a sub-picker lists its own in order.
@@ -99,76 +91,6 @@ export function CommandPalette(): React.ReactElement {
       setRecentKeys(paletteRecents());
     }
   }, [open, startPicker]);
-
-  const activate = useCallback(
-    (entry: PaletteEntry | undefined, { newSession = false }: { newSession?: boolean } = {}) => {
-      if (!entry) return;
-      // A context-bound command with no applicable target is inert: leave the
-      // palette open so the user sees it did nothing (and why, via the disabled
-      // affordance) rather than silently dismissing.
-      if (isDisabled(entry)) return;
-      // A sub-picker's pick is not a root entry, so it is not remembered.
-      // Nor is an open tab: its key ends with the tab.
-      if (mode === "root" && entry.kind !== "tab") {
-        const liveKeys = new Set(entries.map((e) => e.key));
-        rememberPaletteEntry(entry.key, (key) => isGoneTarget(key, liveKeys));
-      }
-      // Entering a sub-picker keeps the palette open with a fresh query.
-      if (entry.kind === "broadcast" || (entry.kind === "command" && entry.picker)) {
-        setMode(entry.kind === "broadcast" ? "broadcast" : (entry.picker ?? "root"));
-        setQuery("");
-        return;
-      }
-      // Close first so the palette never stacks over a follow-on dialog (e.g.
-      // the password prompt a connect may trigger).
-      setOpen(false);
-      if (entry.kind === "command") {
-        entry.run();
-      } else if (entry.kind === "tab") {
-        // Its group, panel and tab come to the front, and a terminal takes focus.
-        showTerminal(entry.place.tab.id);
-      } else if (entry.kind === "automation") {
-        // Without a terminal there is nothing to type into: ask where.
-        if (runTarget === null) openRunPicker(entry.automationId);
-        else void runAutomation(entry.automationId, { origin: "palette" });
-      } else if (entry.kind === "broadcast-pick") {
-        // Resolve the group at run time so it reflects the latest connections.
-        void runAutomation(entry.automationId, {
-          targetTabIds: getBroadcastTargetTabIds(),
-          origin: "palette",
-        });
-      } else if (entry.kind === "workspace") {
-        // The shared entry point confirms first when live sessions would end.
-        requestLaunchWorkspace(entry.workspaceId);
-      } else if (entry.kind === "setting") {
-        openSettingsTab({ category: entry.category });
-      } else if (entry.kind === "agent-favorite") {
-        toggleAgentDefinitionFavorite(entry.agentId, entry.definitionId);
-      } else if (mode === "favorite") {
-        void toggleConnectionFavorite(entry.connection.id);
-      } else if (mode === "browse-files") {
-        const conn = entry.connection;
-        browseFilesOf(openTabOfConnection(conn.id), (then) => void guardedConnect(conn, then));
-      } else if (entry.openTab && !newSession) {
-        // Already open: go there rather than opening a second session (#7930).
-        showTerminal(entry.openTab.tab.id);
-      } else {
-        void connect(entry.connection);
-      }
-    },
-    [
-      connect,
-      guardedConnect,
-      mode,
-      entries,
-      runAutomation,
-      runTarget,
-      requestLaunchWorkspace,
-      openSettingsTab,
-      getBroadcastTargetTabIds,
-      setOpen,
-    ]
-  );
 
   // Nothing matches: offer the Settings search for what was typed (#6675).
   const searchSettings = useCallback(() => {
