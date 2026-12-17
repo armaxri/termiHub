@@ -1,6 +1,7 @@
 import { AppSettings } from "@/types/connection";
 import { Toggle } from "@/components/ui";
 import { SettingsField } from "./SettingsField";
+import { switchDefault } from "./settingDefault";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 interface EditorOpeningSettingsProps {
@@ -34,6 +35,9 @@ export function EditorOpeningSettings({
         help="This is the question shown after Save to file. When off, the file is saved without asking and is not opened."
         hintTestId="settings-ask-open-saved-file-in-tab-hint"
         helpTestId="settings-ask-open-saved-file-in-tab-help"
+        defaultState={switchDefault(settings.askOpenSavedFileInTab, true, () =>
+          onChange({ ...settings, askOpenSavedFileInTab: undefined })
+        )}
       >
         <Toggle
           checked={settings.askOpenSavedFileInTab ?? true}
