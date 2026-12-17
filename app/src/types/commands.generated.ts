@@ -167,6 +167,8 @@ import type { SshConfigImportHost } from "@/types/generated/SshConfigImportHost"
 import type { SshKeygenDefaults } from "@/types/generated/SshKeygenDefaults";
 import type { SshKeyInstallOutcome } from "@/types/generated/SshKeyInstallOutcome";
 import type { SshKeyValidation } from "@/types/generated/SshKeyValidation";
+import type { SshKnownHostsRemoval } from "@/types/generated/SshKnownHostsRemoval";
+import type { SshKnownHostsRemovalPreview } from "@/types/generated/SshKnownHostsRemovalPreview";
 import type { SshNegotiatedAlgorithms } from "@/types/generated/SshNegotiatedAlgorithms";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
 import type { StoredConnectionSecrets } from "@/types/generated/StoredConnectionSecrets";
@@ -1147,6 +1149,14 @@ export interface Commands {
     result: boolean;
   };
   ssh_keygen_defaults: { args: undefined; result: SshKeygenDefaults };
+  ssh_known_hosts_removal_preview: {
+    args: { host: string; port: number };
+    result: SshKnownHostsRemovalPreview;
+  };
+  ssh_known_hosts_remove: {
+    args: { host: string; port: number; fingerprints: Array<string> };
+    result: SshKnownHostsRemoval;
+  };
   ssh_trust_forget: { args: { host: string; fingerprint: null | string }; result: boolean };
   ssh_trust_list: { args: undefined; result: Array<SshTrustedHost> };
   start_embedded_server: { args: { serverId: string }; result: unknown };
