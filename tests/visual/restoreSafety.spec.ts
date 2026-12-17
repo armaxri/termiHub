@@ -32,18 +32,23 @@ const THEMES = ["dark", "light"];
 const id = (testId: string) => `[data-testid="${testId}"]`;
 const STAMP = "2026-12-07T12:00:00Z";
 const NOTICE = id("restore-safety-notice");
+/** The one undo-restore confirm, asked by the notice and by Backup & restore (#8049). */
+const UNDO_DIALOG = "undo-restore-dialog";
+const UNDO_BUTTONS = ["Cancel", "Undo and restart"];
 
 const STATES = {
   restored:
     "After the restart: the restore is done; can I go back, and until when? One sentence, Keep or Undo restore.",
   "delete-confirm":
     "Delete safety copy was chosen on Backup & restore: does it say that Undo restore is no longer possible?",
-  "undo-confirm": "Undo restore was chosen: what exactly happens now?",
+  "undo-confirm":
+    "Undo restore was chosen on the notice: what exactly happens now? The same question as on Backup & restore.",
   undone: "After undoing: is my previous setup back?",
   "preview-replace": "Before restoring with Replace: is my current setup safe?",
   "preview-no-copy": "The safety copy is turned off: the restore cannot be undone.",
   kept: "Days later, the notice is closed: can I still undo that restore, and until when?",
-  "kept-undo-confirm": "Undo that restore was chosen on Backup & restore: what happens now?",
+  "kept-undo-confirm":
+    "Undo that restore was chosen on Backup & restore: what happens now? The same question as on the notice.",
 } as const;
 type State = keyof typeof STATES;
 
@@ -167,8 +172,15 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(`${NOTICE} button`)).toHaveText(["Keep", "Undo restore"]);
         await shot(page, "restored", NOTICE);
         await page.locator(id("restore-safety-undo")).click();
-        await expect(page.locator(id("restore-safety-message"))).toContainText("restarts termiHub");
-        await shot(page, "undo-confirm", NOTICE);
+        // The one shared undo-restore confirm, also asked on Backup & restore (#8049).
+        const dialog = page.locator(id(UNDO_DIALOG));
+        await expect(dialog).toContainText("Undo restore?");
+        await expect(dialog).toContainText("restarts termiHub");
+        await expect(dialog.locator(".ui-btn")).toHaveText(UNDO_BUTTONS);
+        await shot(page, "undo-confirm", id(UNDO_DIALOG));
+        await page.locator(id("undo-restore-cancel")).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(page.locator(NOTICE)).toBeVisible();
       });
 
       test("kept safety copy on Backup & restore, then undo", async ({ page }) => {
@@ -184,10 +196,12 @@ for (const viewport of WINDOWS) {
         await expect(row).toContainText("kept until Jan 6, 2027");
         await shot(page, "kept", id("backup-kept-safety-copy"));
         await page.locator(id("backup-kept-safety-copy-undo")).click();
-        const dialog = page.locator(id("backup-kept-undo-dialog"));
+        const dialog = page.locator(id(UNDO_DIALOG));
+        await expect(dialog).toContainText("Undo restore?");
         await expect(dialog).toContainText("restarts termiHub");
-        await shot(page, "kept-undo-confirm", id("backup-kept-undo-dialog"));
-        await page.locator(id("backup-kept-undo-cancel")).click();
+        await expect(dialog.locator(".ui-btn")).toHaveText(UNDO_BUTTONS);
+        await shot(page, "kept-undo-confirm", id(UNDO_DIALOG));
+        await page.locator(id("undo-restore-cancel")).click();
         await expect(dialog).toHaveCount(0);
         await expect(row).toBeVisible();
       });
