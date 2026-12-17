@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "fs";
 import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 import { toast } from "@/components/ui";
-import { connectCanceledToastId, toastConnectCanceled } from "./connectCanceledToast";
+import { CONNECT_CANCELED_TOAST_ID, toastConnectCanceled } from "./connectCanceledToast";
 
 type Call = [string, { testId: string; action: { label: string; onClick: () => void } }];
 
@@ -37,19 +37,19 @@ describe("toastConnectCanceled (#5838, #5881)", () => {
     expect(typePasswordInstead).toHaveBeenCalledTimes(1);
   });
 
-  it("gives each connection one toast id, so a repeated cancel replaces it (#6693)", () => {
+  it("shows one cancel toast at a time, whichever connect was canceled (#8058)", () => {
     const info = vi.spyOn(toast, "info").mockImplementation(() => "id");
-    toastConnectCanceled("prod-db", "prompt", { retry: vi.fn() }, "conn-1");
-    toastConnectCanceled("prod-db", "unlock", { retry: vi.fn() }, "conn-1");
-    toastConnectCanceled("prod-db", "prompt", { retry: vi.fn() }, "conn-2");
-    toastConnectCanceled("desk", "prompt", { retry: vi.fn() });
+    toastConnectCanceled("prod-db", "prompt", { retry: vi.fn() });
+    toastConnectCanceled("prod-db", "unlock", { retry: vi.fn() });
+    toastConnectCanceled("web-1", "prompt", { retry: vi.fn() });
 
+    // A later cancel replaces the earlier toast instead of stacking beside it.
     const ids = info.mock.calls.map(([, opts]) => (opts as { id: string }).id);
-    expect(ids[0]).toBe(connectCanceledToastId("conn-1"));
-    expect(ids[1]).toBe(ids[0]);
-    expect(ids[2]).not.toBe(ids[0]);
-    // Without a key the name stands in for it.
-    expect(ids[3]).toBe(connectCanceledToastId("desk"));
+    expect(ids).toEqual([
+      CONNECT_CANCELED_TOAST_ID,
+      CONNECT_CANCELED_TOAST_ID,
+      CONNECT_CANCELED_TOAST_ID,
+    ]);
   });
 
   it("offers Retry after an unlock when the path cannot skip the store", () => {
