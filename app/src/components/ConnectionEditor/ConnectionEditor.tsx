@@ -56,6 +56,7 @@ import type { ConnectionTypeInfo } from "@/services/api";
 import type { SettingsSchema } from "@/types/schema";
 import { normalizeAgentTypeId } from "@/utils/agentSessionType";
 import { newId } from "@/services/transport/ids";
+import { applyImportedSshHost } from "@/services/sshConfigImport";
 import {
   buildAgentConnectionCreate,
   buildAgentConnectionUpdate,
@@ -629,25 +630,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   /**
    * Populate the editor from an imported `~/.ssh/config` host: name, target
-   * host/user/port, auth (`IdentityFile` → key, else agent), and any resolved
-   * jump-host chain. The user reviews and edits before saving.
+   * host/user/port, auth (`IdentityFile` → key, else agent), any resolved
+   * jump-host chain, and a proxy translated from `nc -X` (#7857). The user
+   * reviews and edits before saving.
    */
   const handleImportConnection = useCallback(
     (conn: SshConfigImportConnection) => {
       if (conn.name) setTopLevelValue("name", conn.name);
-      setConnSettings((prev) => {
-        const { keyPath: _prevKey, proxyJump: _prevChain, ...rest } = prev;
-        const next: Record<string, unknown> = {
-          ...rest,
-          host: conn.host,
-          port: conn.port,
-          username: conn.username,
-          authMethod: conn.authMethod,
-        };
-        if (conn.authMethod === "key" && conn.keyPath) next.keyPath = conn.keyPath;
-        if (conn.proxyJump.length > 0) next.proxyJump = conn.proxyJump;
-        return next;
-      });
+      setConnSettings((prev) => applyImportedSshHost(prev, conn));
     },
     [setTopLevelValue]
   );

@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import type { SavedConnection, SshConfigImportConnection } from "@/types/connection";
 import {
   buildBulkSshConnections,
+  applyImportedSshHost,
   importFolderOptions,
+  importRouteSuffix,
   presentSshConfigHosts,
   resolveImportFolderId,
   ROOT_FOLDER_VALUE,
@@ -159,5 +161,51 @@ describe("presentSshConfigHosts (#6698)", () => {
   it("ignores connections of other types", () => {
     const existing = [saved({ name: "web", config: { type: "telnet", config: {} } })];
     expect(presentSshConfigHosts([importConn({ name: "web" })], null, existing).size).toBe(0);
+  });
+});
+
+describe("translated ProxyCommand routes (#7857)", () => {
+  const socks = importConn({
+    proxy: { proxyType: "socks5", host: "proxy.corp", port: 1080, username: "carol" },
+  });
+
+  it("maps a translated proxy onto the editor's SSH Proxy settings rows", () => {
+    const prev = { shell: "zsh", keyPath: "/old/key", proxyJump: [{ host: "old" }] };
+    expect(applyImportedSshHost(prev, socks)).toEqual({
+      shell: "zsh",
+      host: "host.internal",
+      port: 22,
+      username: "me",
+      authMethod: "agent",
+      proxyType: "socks5",
+      proxyHost: "proxy.corp",
+      proxyPort: 1080,
+      proxyUsername: "carol",
+    });
+  });
+
+  it("drops a proxy set before when the imported host has none", () => {
+    const prev = { proxyType: "http", proxyHost: "old", proxyPort: 8080, proxyPassword: "x" };
+    const next = applyImportedSshHost(prev, importConn({}));
+    for (const key of ["proxyType", "proxyHost", "proxyPort", "proxyPassword"]) {
+      expect(next).not.toHaveProperty(key);
+    }
+  });
+
+  it("carries the proxy into the bulk-imported connection", () => {
+    const [conn] = buildBulkSshConnections([socks], null, []);
+    expect(conn.config.config).toMatchObject({ proxyType: "socks5", proxyHost: "proxy.corp" });
+  });
+
+  it("summarises the route as a jump chain, a proxy, or nothing", () => {
+    const hop = { host: "bastion", port: 22, username: "bob", authMethod: "agent" };
+    expect(importRouteSuffix(importConn({}))).toBe("");
+    expect(importRouteSuffix(importConn({ proxyJump: [hop, { ...hop, host: "inner" }] }))).toBe(
+      " · via bastion → inner"
+    );
+    expect(importRouteSuffix(socks)).toBe(" · via SOCKS5 proxy proxy.corp:1080");
+    expect(
+      importRouteSuffix(importConn({ proxy: { proxyType: "http", host: "web", port: 3128 } }))
+    ).toBe(" · via HTTP proxy web:3128");
   });
 });
