@@ -376,6 +376,37 @@ describe("TabBar overflow (#6393)", () => {
   });
 });
 
+describe("TabBar overflow button, hidden tabs' state (#7935)", () => {
+  it("carries the worst state of the tabs it hides, named in its label", () => {
+    const tabs = makeTabs(10, 0);
+    tabs[8] = { ...tabs[8], contentType: "remote-desktop" };
+    act(() =>
+      useAppStore.setState({
+        terminalSpawnErrors: { t9: "Connection refused" },
+        remoteDesktopStates: { t8: "serverClosed" },
+      })
+    );
+    render(tabs);
+    const more = q("tab-bar-more")!;
+    // The strip's own mark: the failed tab wins over the ended desktop.
+    const mark = q("tab-bar-more-state");
+    expect(mark?.classList.contains("tab__state-dot--failed")).toBe(true);
+    expect(more.getAttribute("data-state")).toBe("failed");
+    expect(more.getAttribute("aria-label")).toBe("7 more tabs, 1 failed, 1 ended");
+    expect(more.getAttribute("title")).toBe("7 more tabs, 1 failed, 1 ended");
+    act(() => useAppStore.setState({ terminalSpawnErrors: {}, remoteDesktopStates: {} }));
+  });
+
+  it("ignores a tab in view: only the hidden ones count", () => {
+    act(() => useAppStore.setState({ terminalSpawnErrors: { t0: "Connection refused" } }));
+    render(makeTabs(10, 0));
+    expect(q("tab-bar-more-state")).toBeNull();
+    expect(q("tab-bar-more")!.getAttribute("aria-label")).toBe("7 more tabs");
+    // The tab itself shows the mark the button would.
+    expect(q("tab-state-dot-t0")?.classList.contains("tab__state-dot--failed")).toBe(true);
+  });
+});
+
 describe("TabBar tab list, network tool tabs (#7088)", () => {
   afterEach(() => {
     act(() => useNetworkToolRunStates.setState({ states: {} }));
