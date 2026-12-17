@@ -138,7 +138,7 @@ for (const theme of THEMES) {
       const notes = page.locator("[data-testid='file-row-notes.md']");
       await notes.waitFor();
       await notes.click();
-      const selected = page.locator(".file-browser__row-wrapper--selected");
+      const selected = page.locator(".file-browser__row-wrapper.ui-row--selected");
       await expect(selected).toHaveCount(1);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await settle(page);
