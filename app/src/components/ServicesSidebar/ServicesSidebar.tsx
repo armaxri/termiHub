@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import type React from "react";
 import { Activity, ChevronDown, ChevronRight, HardDrive, Plus, Server, Square } from "lucide-react";
 import { MiddleEllipsis, ServiceCounts } from "@/components/ServiceListItem";
-import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import {
   Button,

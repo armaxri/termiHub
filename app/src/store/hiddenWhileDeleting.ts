@@ -1,0 +1,14 @@
+/**
+ * The items each list hides while their delete waits out the Undo window
+ * (#7909). `useUndoableDelete` hides an item here; the list renders through
+ * `useWithoutHidden` so it disappears at once and comes back on Undo.
+ */
+
+import { createHiddenSet } from "@/utils/undoableDelete";
+
+export const hiddenAutomations = createHiddenSet();
+export const hiddenSchedules = createHiddenSet();
+export const hiddenWorkspaces = createHiddenSet();
+export const hiddenAgentConnections = createHiddenSet();
+export const hiddenAgentFolders = createHiddenSet();
+export const hiddenHistoryEntries = createHiddenSet();

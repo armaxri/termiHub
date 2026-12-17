@@ -2309,6 +2309,37 @@ const en = {
     "The copy stopped at “{path}”: it is nested deeper than {max} folders. A folder that contains itself through a link can cause this.",
   "transfer.folderWalk.tooMany": "The copy stopped: the folder holds more than {max} items.",
   "transfer.folderWalk.progress": "Copying a large folder: {count} items found so far…",
+  // ── Deleting a saved item (#7909): one wording for every list ──────────
+  // The confirmation names the item in curly quotes, says what goes with it
+  // and whether it can be undone; the Undo toast names what went.
+  "delete.title": "Delete {noun} “{name}”?",
+  "delete.title.many": "Delete {count} {nouns}?",
+  "delete.undoable": "You can undo it right after.",
+  "delete.permanent": "This cannot be undone.",
+  "delete.done": "Deleted {noun} “{name}”",
+  "delete.done.many": "Deleted {count} {nouns}",
+  "delete.failed": "Couldn't delete {noun} “{name}”",
+  "delete.already": "“{name}” was already deleted",
+  "delete.noun.connection": "connection",
+  "delete.nouns.connection": "connections",
+  "delete.noun.folder": "folder",
+  "delete.nouns.folder": "folders",
+  "delete.noun.automation": "automation",
+  "delete.nouns.automation": "automations",
+  "delete.noun.schedule": "schedule",
+  "delete.nouns.schedule": "schedules",
+  "delete.noun.workspace": "workspace",
+  "delete.nouns.workspace": "workspaces",
+  "delete.noun.tunnel": "tunnel",
+  "delete.nouns.tunnel": "tunnels",
+  "delete.noun.fileServer": "file server",
+  "delete.nouns.fileServer": "file servers",
+  "delete.noun.monitor": "monitor",
+  "delete.nouns.monitor": "monitors",
+  // Removing a history entry needs no confirmation (#5859); it offers Undo.
+  "delete.done.historyEntry": "Removed “{name}” from history",
+  "delete.failed.historyEntry": "Couldn't remove “{name}” from history",
+  "delete.already.historyEntry": "“{name}” was already removed from history",
 } as const;
 
 /** A stable id naming one catalog message. */

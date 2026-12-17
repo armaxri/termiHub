@@ -1,0 +1,171 @@
+import { useCallback, useRef, useState, type ReactElement } from "react";
+import { ConfirmDeleteDialog, toast } from "@/components/ui";
+import {
+  persistUndoableDeleteOptOut,
+  useUndoableDeleteOptOut,
+} from "@/hooks/useUndoableDeleteOptOut";
+import {
+  alreadyDeletedMessage,
+  deletedMessage,
+  deleteFailedTitle,
+  deleteMessage,
+  deleteTitle,
+  type DeleteEntity,
+} from "@/utils/deleteWording";
+import { deleteWithUndo, type HiddenSet } from "@/utils/undoableDelete";
+
+/** What the confirmation says about one delete. */
+export interface DeleteDescription {
+  /** The item's name: the title and the Undo toast quote it. */
+  name: string;
+  /** Replaces the title, e.g. `Delete 3 connections?` for a bulk delete. */
+  title?: string;
+  /** What goes with it, as sentences; the undo sentence follows them. */
+  details?: ReadonlyArray<string | false | null | undefined>;
+  /**
+   * Always ask, without "Don't ask again": a bulk delete, one other items
+   * use, or one that stops something running.
+   */
+  alwaysAsk?: boolean;
+}
+
+/**
+ * How the item goes. Every delete offers Undo; only who holds the Undo
+ * differs.
+ */
+export type UndoableRemoval<T> =
+  | {
+      /**
+       * The hook hides the item in `hidden`, commits `commit` once the Undo
+       * window ends, and shows the Undo toast.
+       */
+      hidden: HiddenSet;
+      id: (target: T) => string;
+      commit: (target: T) => Promise<void>;
+      /** `data-testid` of the Undo toast. */
+      toastTestId?: string;
+    }
+  | {
+      /**
+       * The store already hides the item and shows the Undo toast (saved
+       * connections and folders, tunnels, file servers, monitors). A rejection
+       * is reported as a failed delete.
+       */
+      removeWithUndo: (target: T) => void | Promise<void>;
+    };
+
+/** Options of {@link useUndoableDelete}. */
+export interface UndoableDeleteSpec<T> {
+  /** What kind of item: picks the wording. */
+  entity: DeleteEntity;
+  describe: (target: T) => DeleteDescription;
+  removal: UndoableRemoval<T>;
+  /**
+   * Ask first. On by default; off only for removing a history entry, whose
+   * row going away is the confirmation (#5859).
+   */
+  confirm?: boolean;
+  /** Runs when the delete starts, e.g. to move focus off the removed row. */
+  onDeleted?: (target: T) => void;
+  /** Runs when the user cancels the confirmation. */
+  onCancelled?: (target: T) => void;
+}
+
+/** What {@link useUndoableDelete} returns. */
+export interface UndoableDelete<T> {
+  /** Delete `target`: asks first unless the user opted out, then offers Undo. */
+  request: (target: T) => void;
+  /** The target awaiting confirmation, or `null`. */
+  pending: T | null;
+  /** The confirmation. Render it once, anywhere in the list. */
+  dialog: ReactElement;
+}
+
+/**
+ * The one delete flow for every list of saved items (#7909): the shared
+ * confirmation (with "Don't ask again" — the `confirmUndoableDelete` setting —
+ * unless the delete must always ask), then an Undo toast that restores the
+ * item. Remote file deletes are the exception: they cannot be undone, so they
+ * use the confirmation alone.
+ */
+export function useUndoableDelete<T>(spec: UndoableDeleteSpec<T>): UndoableDelete<T> {
+  const [pending, setPending] = useState<{ target: T; description: DeleteDescription } | null>(
+    null
+  );
+  const optOut = useUndoableDeleteOptOut();
+  // The latest spec, so `request` stays stable while callers pass inline specs.
+  const specRef = useRef(spec);
+  specRef.current = spec;
+
+  const run = useCallback((target: T, description: DeleteDescription) => {
+    const { entity, removal, onDeleted } = specRef.current;
+    const name = description.name;
+    if ("hidden" in removal) {
+      deleteWithUndo({
+        hidden: removal.hidden,
+        id: removal.id(target),
+        commit: () => removal.commit(target),
+        message: deletedMessage(entity, name),
+        failureTitle: deleteFailedTitle(entity, name),
+        alreadyDeleted: alreadyDeletedMessage(entity, name),
+        testId: removal.toastTestId,
+      });
+    } else {
+      void Promise.resolve()
+        .then(() => removal.removeWithUndo(target))
+        .catch((err: unknown) =>
+          toast.failure({ title: deleteFailedTitle(entity, name), reason: err })
+        );
+    }
+    onDeleted?.(target);
+  }, []);
+
+  const shouldConfirm = optOut.shouldConfirm;
+  const request = useCallback(
+    (target: T) => {
+      const description = specRef.current.describe(target);
+      const asks = specRef.current.confirm !== false;
+      if (!asks || (!description.alwaysAsk && !shouldConfirm)) {
+        run(target, description);
+        return;
+      }
+      setPending({ target, description });
+    },
+    [run, shouldConfirm]
+  );
+
+  const takeOptOut = optOut.take;
+  const onConfirm = useCallback(() => {
+    if (!pending) return;
+    setPending(null);
+    if (!pending.description.alwaysAsk && takeOptOut()) persistUndoableDeleteOptOut();
+    run(pending.target, pending.description);
+  }, [pending, takeOptOut, run]);
+
+  const resetOptOut = optOut.reset;
+  const onCancel = useCallback(() => {
+    resetOptOut();
+    setPending(null);
+    if (pending) specRef.current.onCancelled?.(pending.target);
+  }, [pending, resetOptOut]);
+
+  const description = pending?.description;
+  const entity = spec.entity;
+  const dialog = (
+    <ConfirmDeleteDialog
+      open={pending !== null}
+      title={
+        description
+          ? (description.title ??
+            (entity === "historyEntry" ? description.name : deleteTitle(entity, description.name)))
+          : ""
+      }
+      message={description ? deleteMessage(description.details ?? [], true) : ""}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+      dontAskAgain={description && !description.alwaysAsk ? optOut.dontAskAgain : undefined}
+    />
+  );
+
+  return { request, pending: pending?.target ?? null, dialog };
+}

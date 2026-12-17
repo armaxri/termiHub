@@ -139,7 +139,7 @@ import {
   findAutomationDependents,
   hasAutomationDependents,
 } from "@/utils/automationDependents";
-import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
+import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
 import {
   captureNeighborFocus,
   handleTreeRowActionKey,

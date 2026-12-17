@@ -20,7 +20,6 @@ import {
   Tooltip,
   toast,
 } from "@/components/ui";
-import { ConfirmDeleteDialog } from "@/components/Sidebar/ConfirmDeleteDialog";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { RunTargetsDialog } from "@/components/Automations/RunTargetsDialog";
@@ -28,7 +27,9 @@ import { usedBy } from "@/utils/automationUses";
 import { useScheduleLabels } from "@/components/Schedules/useScheduleLabels";
 import { SchedulesSection } from "@/components/Schedules";
 import { WorkflowRunOutput } from "@/components/WorkflowSidebar/WorkflowRunOutput";
-import { useDeleteConfirm } from "@/hooks/useDeleteConfirm";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { hiddenAutomations } from "@/store/hiddenWhileDeleting";
+import { useWithoutHidden } from "@/utils/undoableDelete";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -71,8 +72,17 @@ const NO_TARGETS: never[] = [];
  * state, never settings. Below it, the collapsible Schedules and History
  * sections and the output of a running local process.
  */
+function automationId(automation: { id: string }): string {
+  return automation.id;
+}
+
 export function AutomationSidebar() {
-  const automations = useAppStore((s) => s.automations);
+  // A deleted automation is hidden while its delete can be undone (#7909).
+  const automations = useWithoutHidden(
+    hiddenAutomations,
+    useAppStore((s) => s.automations),
+    automationId
+  );
   const automationRuns = useAppStore((s) => s.automationRuns);
   const runAutomation = useAppStore((s) => s.runAutomation);
   const duplicateAutomation = useAppStore((s) => s.duplicateAutomation);
@@ -154,12 +164,18 @@ export function AutomationSidebar() {
 
   const { exportOne } = useAutomationFiles();
 
-  const deletion = useDeleteConfirm<{ id: string; name: string }>(async ({ id }) => {
-    try {
-      await deleteAutomationFromBackend(id);
-    } catch (err) {
-      toast.failure({ title: `Couldn't delete automation`, reason: err });
-    }
+  const deletion = useUndoableDelete<{ id: string; name: string }>({
+    entity: "automation",
+    describe: ({ id, name }) => {
+      const uses = usedBy(id, automations, schedules);
+      return { name, details: [uses], alwaysAsk: uses !== "" };
+    },
+    removal: {
+      hidden: hiddenAutomations,
+      id: ({ id }) => id,
+      commit: ({ id }) => deleteAutomationFromBackend(id),
+      toastTestId: "automation-delete-undo-toast",
+    },
   });
   const requestDelete = deletion.request;
 
@@ -506,19 +522,7 @@ export function AutomationSidebar() {
           void runAutomation(id, { targetTabIds, parallel })
         }
       />
-      <ConfirmDeleteDialog
-        {...deletion.dialogProps}
-        message={
-          deletion.pending
-            ? [
-                `Delete automation “${deletion.pending.name}”? This cannot be undone.`,
-                usedBy(deletion.pending.id, automations, schedules),
-              ]
-                .filter(Boolean)
-                .join(" ")
-            : ""
-        }
-      />
+      {deletion.dialog}
     </div>
   );
 }

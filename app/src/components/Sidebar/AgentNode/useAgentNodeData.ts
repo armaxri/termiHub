@@ -8,10 +8,38 @@ import { exitedAgentSessions } from "../exitedAgentSessions";
 import { useExitedPersistentConnections } from "@/components/Terminal/processExitedTabs";
 import { useTerminalTabStatusMaps } from "@/components/Terminal/useTerminalTabStatusMaps";
 import { deriveTabStatus, type TabStatus } from "@/utils/tabStatus";
+import { hiddenAgentConnections, hiddenAgentFolders } from "@/store/hiddenWhileDeleting";
+import { withoutHidden } from "@/utils/undoableDelete";
 
 const EMPTY_SESSIONS: AgentSessionInfo[] = [];
 const EMPTY_DEFINITIONS: AgentDefinitionInfo[] = [];
 const EMPTY_FOLDERS: AgentFolderInfo[] = [];
+
+/**
+ * `definitions` without the hidden ones; one in a hidden folder moves to the
+ * top level.
+ */
+export function definitionsWithoutHidden(
+  definitions: AgentDefinitionInfo[],
+  hiddenIds: readonly string[],
+  hiddenFolderIds: readonly string[]
+): AgentDefinitionInfo[] {
+  if (hiddenIds.length === 0 && hiddenFolderIds.length === 0) return definitions;
+  return withoutHidden(definitions, hiddenIds, (d) => d.id).map((d) =>
+    d.folderId !== null && hiddenFolderIds.includes(d.folderId) ? { ...d, folderId: null } : d
+  );
+}
+
+/** `folders` without the hidden ones; a subfolder of one moves to the top level. */
+export function foldersWithoutHidden(
+  folders: AgentFolderInfo[],
+  hiddenIds: readonly string[]
+): AgentFolderInfo[] {
+  if (hiddenIds.length === 0) return folders;
+  return withoutHidden(folders, hiddenIds, (f) => f.id).map((f) =>
+    f.parentId !== null && hiddenIds.includes(f.parentId) ? { ...f, parentId: null } : f
+  );
+}
 
 /**
  * An agent's listed sessions (labelled, with their open tabs, split into live
@@ -65,8 +93,21 @@ export function useAgentNodeData(agentId: string) {
       statuses.set(sessionId, deriveTabStatus(statusMaps, tabId));
     return statuses;
   }, [openSessionTabs, statusMaps]);
-  const agentDefinitions = projectedDefinitions[agentId] ?? EMPTY_DEFINITIONS;
-  const agentFolders = projectedFolders[agentId] ?? EMPTY_FOLDERS;
+  // A deleted connection or folder is hidden while its delete can be undone
+  // (#7909); what was in a hidden folder shows at the top level, where the
+  // agent moves it once the delete is committed.
+  const hiddenDefinitionIds = hiddenAgentConnections((s) => s.ids);
+  const hiddenFolderIds = hiddenAgentFolders((s) => s.ids);
+  const savedDefinitions = projectedDefinitions[agentId] ?? EMPTY_DEFINITIONS;
+  const savedFolders = projectedFolders[agentId] ?? EMPTY_FOLDERS;
+  const agentDefinitions = useMemo(
+    () => definitionsWithoutHidden(savedDefinitions, hiddenDefinitionIds, hiddenFolderIds),
+    [savedDefinitions, hiddenDefinitionIds, hiddenFolderIds]
+  );
+  const agentFolders = useMemo(
+    () => foldersWithoutHidden(savedFolders, hiddenFolderIds),
+    [savedFolders, hiddenFolderIds]
+  );
 
   return {
     agentSessions,
