@@ -1,8 +1,10 @@
 /**
  * A connected agent's "+" and "…" showed only on hover, though they are its
  * main actions (#7548). At rest they are muted, never transparent or hidden,
- * and brighten on hover or focus. jsdom does not paint, so the stylesheet
- * contract is checked.
+ * and brighten on hover or focus. The "+" alone has since joined the shared
+ * row-action reveal (#8042, ui/row.css), and a narrow row gives its room to
+ * the agent's name at rest. jsdom does not paint, so the stylesheet contract
+ * is checked.
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
@@ -42,5 +44,17 @@ describe("a connected agent's + and … (#7548)", () => {
       expect(rule).not.toMatch(/visibility:\s*hidden/u);
     }
     expect(css).not.toContain("connection-list__group-actions--reveal");
+  });
+});
+
+describe("a connected agent's + in a narrow row (#8042)", () => {
+  it("gives its room to the name at rest, never while hovered or focused", () => {
+    const narrow = css.match(
+      /@container agent-row \(max-width: 299px\)\s*\{\s*([^{}]*)\{([^}]*)\}/u
+    );
+    expect(narrow?.[1]).toMatch(
+      /\.connection-list__group-header--agent:not\(:hover, :focus-within\) \.connection-list__group-new/u
+    );
+    expect(narrow?.[2]).toMatch(/display:\s*none/u);
   });
 });

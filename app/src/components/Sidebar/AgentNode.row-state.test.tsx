@@ -219,6 +219,16 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
     expect(group.contains(byTestId(`agent-more-${AGENT_ID}`))).toBe(true);
   });
 
+  it("reveals a connected agent's + like other rows' actions, the … stays at rest (#8042)", () => {
+    renderAgent(makeAgent({ connectionState: "connected" }));
+    const header = byTestId(`agent-header-${AGENT_ID}`)!;
+    expect(header.classList.contains("ui-row-reveal")).toBe(true);
+    const plus = byTestId(`agent-new-connection-${AGENT_ID}`)!.closest(".ui-row-actions");
+    expect(plus).not.toBeNull();
+    expect(plus!.classList.contains("ui-row-actions--pinned")).toBe(false);
+    expect(byTestId(`agent-more-${AGENT_ID}`)!.closest(".ui-row-actions")).toBeNull();
+  });
+
   it("shows a never-connected agent as neutral with a Connect action", () => {
     renderAgent(makeAgent());
     expectNeutral();

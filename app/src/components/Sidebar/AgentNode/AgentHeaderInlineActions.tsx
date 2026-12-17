@@ -4,6 +4,7 @@ import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentMoreMenu } from "../AgentMoreMenu";
 import { connectionVerb } from "@/utils/connectionStateCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { rowActionsClassName } from "@/components/ui/rowState";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 
 /** Props of {@link AgentHeaderInlineActions}. */
@@ -159,20 +160,25 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
       {isConnected && (
         // A connected agent's actions: "+" and one "…" menu, on the
         // name row, so four bare icons no longer take a row of their
-        // own (#5851). Muted at rest, not hidden until a hover,
-        // so they are there to find, as Connect is (#7548).
+        // own (#5851). The "…" is muted at rest, not hidden until a
+        // hover, so the agent's menu is there to find (#7548); the "+"
+        // shows on hover and focus through the shared row-action reveal,
+        // like every other row's inline action, and a narrow row gives
+        // its room to the name at rest (#8042).
         <div className="connection-list__group-actions connection-list__group-actions--inline connection-list__group-actions--muted">
-          <Tooltip content="New connection" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon={<Plus size={ICON_SIZE.md} />}
-              onClick={() => handleNewConnection(null)}
-              aria-label="New connection"
-              data-testid={`agent-new-connection-${agent.id}`}
-            />
-          </Tooltip>
+          <span className={`${rowActionsClassName()} connection-list__group-new`}>
+            <Tooltip content="New connection" side="top">
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                icon={<Plus size={ICON_SIZE.md} />}
+                onClick={() => handleNewConnection(null)}
+                aria-label="New connection"
+                data-testid={`agent-new-connection-${agent.id}`}
+              />
+            </Tooltip>
+          </span>
           <AgentMoreMenu
             agentId={agent.id}
             agentName={agent.name}
