@@ -77,7 +77,7 @@ async fn a_raw_address_reads_renames_and_keeps_the_twin() {
     let r = dispatch(
         &handler,
         pm::CONNECTION_FILES_RENAME,
-        json!({"old_path": address, "new_path": fixed.to_str().expect("utf-8")}),
+        json!({"oldPath": address, "newPath": fixed.to_str().expect("utf-8")}),
         5,
     )
     .await;
@@ -99,7 +99,7 @@ async fn a_raw_address_deletes_the_file_not_its_twin() {
     let r = dispatch(
         &handler,
         pm::CONNECTION_FILES_DELETE,
-        json!({"path": address, "is_directory": false}),
+        json!({"path": address, "isDirectory": false}),
         3,
     )
     .await;
