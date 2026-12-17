@@ -12,6 +12,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
+use termihub_core::agent_update_signature::SignatureVerdict;
 use termihub_core::backends::ssh::handler::SshSession;
 use termihub_core::protocol::errors::UpdateRefusal;
 use tokio_util::sync::CancellationToken;
@@ -307,6 +308,20 @@ pub struct StagedBinary {
     /// unsigned (local/dev builds) — a release-built agent then refuses the
     /// update with `UPDATE_SIGNATURE_REJECTED`.
     pub signature: Option<String>,
+    /// A trusted key verified the staged bytes (#7810); `false` for an
+    /// unsigned dev build and on the Windows no-upload path.
+    pub signature_verified: bool,
+}
+
+/// What [`update_agent`] did, plus whether a trusted key verified the bytes it
+/// installed (#7810): a dev build may push an unsigned agent, which must keep
+/// the unverified-agent mark.
+#[derive(Debug)]
+pub struct AgentUpdateOutcome {
+    /// The update's result, as the dialog shows it.
+    pub result: AgentDeployResult,
+    /// A trusted key verified the binary the update resolved.
+    pub signature_verified: bool,
 }
 
 /// Whether a coordinated desktop-push update can use the agent's self-swap path
@@ -375,6 +390,8 @@ struct PreparedDeploy<'a> {
     /// The verified bytes [`PreparedDeploy::install`] uploads, exactly as
     /// verified.
     binary_bytes: Vec<u8>,
+    /// The signature verdict over `binary_bytes` (#7810).
+    verdict: SignatureVerdict,
     cancel: Option<&'a CancellationToken>,
 }
 
@@ -425,13 +442,14 @@ where
 
     // 5. Read + re-verify the bytes to upload.
     bail_if_cancelled(cancel)?;
-    let binary_bytes = read_verified_binary(&binary_path, version)?;
+    let (binary_bytes, verdict) = read_verified_binary(&binary_path, version)?;
     Ok(PreparedDeploy {
         agent_id,
         session,
         remote_os,
         remote_path,
         binary_bytes,
+        verdict,
         cancel,
     })
 }
@@ -597,7 +615,7 @@ fn verify_and_install(
     progress: &dyn Fn(&str, &str, f64),
     cancel: Option<&CancellationToken>,
 ) -> Result<AgentDeployResult, TerminalError> {
-    let binary_bytes = read_verified_binary(binary_path, version)?;
+    let (binary_bytes, _verdict) = read_verified_binary(binary_path, version)?;
     install_agent_bytes(
         session,
         remote_os,
@@ -609,16 +627,17 @@ fn verify_and_install(
 }
 
 /// Read the resolved binary and verify its release signature over exactly the
-/// bytes returned, which are the bytes to upload (#3330).
+/// bytes returned, which are the bytes to upload (#3330), with the verdict
+/// (#7810).
 fn read_verified_binary(
     binary_path: &std::path::Path,
     version: &str,
-) -> Result<Vec<u8>, TerminalError> {
+) -> Result<(Vec<u8>, SignatureVerdict), TerminalError> {
     let binary_bytes = std::fs::read(binary_path)
         .map_err(|e| TerminalError::RemoteError(format!("Failed to read binary: {e}")))?;
-    agent_binary::verify_deploy_bytes(binary_path, &binary_bytes, version)
+    let verdict = agent_binary::verify_deploy_bytes(binary_path, &binary_bytes, version)
         .map_err(|e| TerminalError::update_refused(UpdateRefusal::SignatureRejected, e))?;
-    Ok(binary_bytes)
+    Ok((binary_bytes, verdict))
 }
 
 /// Upload already-resolved agent bytes over an authenticated `session` and
@@ -1053,12 +1072,12 @@ pub fn update_agent<L, F>(
     force: bool,
     list_other_hosts_fn: L,
     shutdown_fn: F,
-) -> Result<AgentDeployResult, TerminalError>
+) -> Result<AgentUpdateOutcome, TerminalError>
 where
     L: FnOnce() -> Result<Vec<ConnectedHost>, TerminalError>,
     F: FnOnce() -> Result<u32, TerminalError>,
 {
-    update_agent_with(
+    update_agent_reporting_verdict(
         agent_id,
         force,
         env!("CARGO_PKG_VERSION"),
@@ -1074,6 +1093,40 @@ where
             )
         },
     )
+}
+
+/// [`update_agent_with`], also reporting whether a trusted key verified the
+/// binary it installed (#7810).
+fn update_agent_reporting_verdict<'a, L, F, P>(
+    agent_id: &str,
+    force: bool,
+    expected_version: &str,
+    list_other_hosts_fn: L,
+    shutdown_fn: F,
+    prepare_fn: P,
+) -> Result<AgentUpdateOutcome, TerminalError>
+where
+    L: FnOnce() -> Result<Vec<ConnectedHost>, TerminalError>,
+    F: FnOnce() -> Result<u32, TerminalError>,
+    P: FnOnce() -> Result<PreparedDeploy<'a>, TerminalError>,
+{
+    let verdict = std::cell::Cell::new(None);
+    let result = update_agent_with(
+        agent_id,
+        force,
+        expected_version,
+        list_other_hosts_fn,
+        shutdown_fn,
+        || {
+            let prepared = prepare_fn()?;
+            verdict.set(Some(prepared.verdict));
+            Ok(prepared)
+        },
+    )?;
+    Ok(AgentUpdateOutcome {
+        result,
+        signature_verified: verdict.get() == Some(SignatureVerdict::Verified),
+    })
 }
 
 /// [`update_agent`] with the version the install must report as
@@ -1216,6 +1269,7 @@ where
             upload_path: None,
             expected_sha256: String::new(),
             signature: None,
+            signature_verified: false,
         });
     }
 
@@ -1271,7 +1325,7 @@ fn stage_verified_binary(
     // staging them (#3330 — a release desktop never pushes an unsigned or
     // tampered binary), then forward it; the agent re-verifies it against its
     // compiled-in release key before the swap.
-    agent_binary::verify_signature_for_digest(
+    let verdict = agent_binary::verify_signature_for_digest(
         binary_path,
         &expected_sha256,
         &agent_binary::deploy_signature_policy(version),
@@ -1305,6 +1359,7 @@ fn stage_verified_binary(
         expected_sha256,
         signature,
         upload_path: Some(plan.upload_path),
+        signature_verified: verdict == SignatureVerdict::Verified,
     })
 }
 

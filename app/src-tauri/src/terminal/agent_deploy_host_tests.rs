@@ -749,6 +749,10 @@ async fn staging_uploads_without_installing() {
         crate::terminal::agent_binary::sha256_hex_of_bytes(&bytes)
     );
     assert_eq!(staged.signature, None, "an unsigned dev binary has no sig");
+    assert!(
+        !staged.signature_verified,
+        "an unsigned dev binary is not verified"
+    );
     let upload_path = staged.upload_path.expect("a Unix stage has a path");
     let st = state.lock().expect("host");
     assert_eq!(st.files.get(&upload_path), Some(&bytes), "staged as is");
