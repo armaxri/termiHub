@@ -185,6 +185,9 @@ pub struct Observed {
     /// The keys a [`LOGIN_QUESTION`] took as its answer (#7451): typed input
     /// a login shell's startup question swallowed before its prompt.
     pub question_answers: Vec<u8>,
+    /// The algorithm of every public key the client signed in with, in
+    /// order, accepted or not (`ssh-ed25519`, `rsa-sha2-512`, ...).
+    pub offered_keys: Vec<String>,
 }
 
 /// Something a client sent to its shell.
@@ -223,6 +226,9 @@ struct KiServer {
     /// yields partial success with keyboard-interactive remaining (sshd
     /// `AuthenticationMethods publickey,keyboard-interactive`, #7753).
     key_first_factor: bool,
+    /// Public keys accepted as the sole factor, as in an `authorized_keys`
+    /// file; any other key is refused.
+    accepted_keys: Vec<russh::keys::PublicKey>,
 }
 
 fn partial(round: &Round) -> Auth {
@@ -272,8 +278,21 @@ impl russh::server::Handler for KiServer {
     async fn auth_publickey(
         &mut self,
         _user: &str,
-        _key: russh::server::VerifiedPublicKey<'_>,
+        key: russh::server::VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
+        let mut observed = self.observed.lock().expect("observed");
+        observed
+            .offered_keys
+            .push(key.algorithm.as_str().to_string());
+        let accepted = self
+            .accepted_keys
+            .iter()
+            .any(|k| k.key_data() == key.public_key.key_data());
+        if accepted {
+            observed.authenticated += 1;
+            return Ok(Auth::Accept);
+        }
+        drop(observed);
         Ok(if self.key_first_factor {
             Auth::Reject {
                 proceed_with_methods: Some(only_keyboard_interactive()),
@@ -571,9 +590,26 @@ pub fn serve_key_first_factor(script: Script) -> (tokio::io::DuplexStream, Arc<M
     serve_with(script, true)
 }
 
+/// [`serve`] whose server accepts exactly `accepted` public keys as the sole
+/// factor, as an `authorized_keys` file does (#7899).
+pub fn serve_accepting_keys(
+    script: Script,
+    accepted: Vec<russh::keys::PublicKey>,
+) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) {
+    serve_with_keys(script, false, accepted)
+}
+
 fn serve_with(
     script: Script,
     key_first_factor: bool,
+) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) {
+    serve_with_keys(script, key_first_factor, Vec::new())
+}
+
+fn serve_with_keys(
+    script: Script,
+    key_first_factor: bool,
+    accepted_keys: Vec<russh::keys::PublicKey>,
 ) -> (tokio::io::DuplexStream, Arc<Mutex<Observed>>) {
     let server_config = server_config();
     let observed = Arc::new(Mutex::new(Observed::default()));
@@ -588,6 +624,7 @@ fn serve_with(
         asking: Default::default(),
         posix_login: false,
         key_first_factor,
+        accepted_keys,
     };
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
@@ -731,6 +768,7 @@ async fn serve_tcp_with(
                 asking: Default::default(),
                 posix_login,
                 key_first_factor: false,
+                accepted_keys: Vec::new(),
             };
             let config = server_config.clone();
             let stream = reading_client(stream);
@@ -754,6 +792,14 @@ pub async fn connect(
     script: Script,
 ) -> (russh::client::Handle<AcceptAnyKey>, Arc<Mutex<Observed>>) {
     connect_stream(serve(script)).await
+}
+
+/// [`connect`] to a [`serve_accepting_keys`] server (#7899).
+pub async fn connect_accepting_keys(
+    script: Script,
+    accepted: Vec<russh::keys::PublicKey>,
+) -> (russh::client::Handle<AcceptAnyKey>, Arc<Mutex<Observed>>) {
+    connect_stream(serve_accepting_keys(script, accepted)).await
 }
 
 /// [`connect`] to a [`serve_key_first_factor`] server (#7753).

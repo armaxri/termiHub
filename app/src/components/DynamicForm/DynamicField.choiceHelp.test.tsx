@@ -26,6 +26,36 @@ const PARITY: SettingsField = {
   required: true,
 };
 
+/** The SSH sign-in method, as the SSH backend's schema sends it (#7899). */
+const SSH_AUTH: SettingsField = {
+  key: "authMethod",
+  label: "Method",
+  fieldType: {
+    type: "select",
+    options: [
+      { value: "key", label: "SSH key" },
+      { value: "password", label: "Password" },
+      { value: "agent", label: "SSH agent" },
+      { value: "keyboard-interactive", label: "Keyboard-interactive (OTP / 2FA)" },
+    ],
+  },
+  required: true,
+};
+
+/** Telnet's Login choice: the same key, other meanings. */
+const TELNET_LOGIN: SettingsField = {
+  key: "authMethod",
+  label: "Login",
+  fieldType: {
+    type: "select",
+    options: [
+      { value: "none", label: "Manual" },
+      { value: "password", label: "Auto-login (username & password)" },
+    ],
+  },
+  required: true,
+};
+
 function render(field: SettingsField, value: string) {
   act(() =>
     root.render(withTooltip(<DynamicField field={field} value={value} onChange={vi.fn()} />))
@@ -132,5 +162,22 @@ describe("the local Shell select (#6327)", () => {
   it("opens the list as wide as the field", () => {
     render(SHELL, "zsh");
     expect(open().hasAttribute("data-match-trigger-width")).toBe(true);
+  });
+});
+
+describe("the SSH sign-in method (#7899)", () => {
+  it("says what the chosen method means, with More about it", () => {
+    render(SSH_AUTH, "agent");
+    expect(byTestId("field-authMethod-choice")?.textContent).toBe(
+      "Keys already loaded in your running ssh-agent (ssh-add)."
+    );
+    expect(byTestId("field-authMethod-choice-about")?.textContent).toBe("More about SSH agent");
+    render(SSH_AUTH, "key");
+    expect(description(byTestId("field-authMethod")!)).toContain("Leave Key path blank");
+  });
+
+  it("leaves telnet's Login choice without SSH words", () => {
+    render(TELNET_LOGIN, "password");
+    expect(byTestId("field-authMethod-choice")).toBeNull();
   });
 });
