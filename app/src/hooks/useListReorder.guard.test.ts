@@ -60,6 +60,11 @@ const REORDERABLE_LISTS: { name: string; row: string; list: string }[] = [
     row: "components/NetworkTools/NetworkToolsSidebar.tsx",
     list: "components/NetworkTools/NetworkToolsSidebar.tsx",
   },
+  {
+    name: "Favorites",
+    row: "components/Sidebar/FavoriteRow.tsx",
+    list: "components/Sidebar/FavoritesGroup.tsx",
+  },
 ];
 
 /**

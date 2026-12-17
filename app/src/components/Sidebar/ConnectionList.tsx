@@ -1681,14 +1681,15 @@ export function ConnectionList() {
   const stableToggleFolder = useStableCallback(handleToggleFolder);
   const stableConnect = useStableCallback(handleConnect);
   const stableEdit = useStableCallback(handleEdit);
-  // The pinned Favorites group (#7230). Hidden while filtering: the tree shows
-  // the matches then.
+  // The pinned Favorites group (#7230), in the user's order (#7977). Hidden
+  // while filtering: the tree shows the matches then.
+  const favoritesOrder = useProjectedSettings().favoritesOrder;
   const favorites = useMemo(
     () =>
       filterQuery.trim() === ""
-        ? favoriteEntries(connections, remoteAgents, agentDefinitions, experimental)
+        ? favoriteEntries(connections, remoteAgents, agentDefinitions, experimental, favoritesOrder)
         : [],
-    [filterQuery, connections, remoteAgents, agentDefinitions, experimental]
+    [filterQuery, connections, remoteAgents, agentDefinitions, experimental, favoritesOrder]
   );
   const stableDelete = useStableCallback(handleDelete);
   const stableDuplicate = useStableCallback(handleDuplicate);

@@ -19,6 +19,9 @@ import type {
 } from "@/types/connection";
 import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
 import { favoriteDetailsOf, type FavoriteDetailsMap } from "@/utils/agentFavoriteDetails";
+import { reorderFavorites as storeFavoritesOrder } from "@/services/api";
+import { reorderAndPersist } from "@/store/listReorder";
+import { mirrorSettingsIntent } from "@/store/settingsBridge";
 
 export {
   favoriteDetailsOf,
@@ -81,17 +84,42 @@ export function isAgentDefinitionFavorite(
 }
 
 /**
- * The Favorites group's rows: starred saved connections in tree order, then
- * each agent's starred definitions in agent order and the order they were
- * starred. Once an agent has reported its definitions, a starred one is listed
- * from them (and one it no longer has is not); before that, from the look kept
- * with the saved agent (#7237), so it shows while the agent is offline.
+ * The Favorites group's rows in the user's order (#7977): the keys `order`
+ * names first, in its order, then the rest — starred saved connections in tree
+ * order, then each agent's starred definitions in agent order and the order
+ * they were starred — so a new favorite goes last. Once an agent has reported
+ * its definitions, a starred one is listed from them (and one it no longer has
+ * is not); before that, from the look kept with the saved agent (#7237), so it
+ * shows while the agent is offline.
  */
 export function favoriteEntries(
   connections: readonly SavedConnection[],
   remoteAgents: readonly RemoteAgentDefinition[],
   agentDefinitions: Readonly<Record<string, readonly AgentDefinitionInfo[]>>,
-  includeAgents = true
+  includeAgents = true,
+  order: readonly string[] = []
+): FavoriteEntry[] {
+  return inFavoritesOrder(
+    unorderedFavoriteEntries(connections, remoteAgents, agentDefinitions, includeAgents),
+    order
+  );
+}
+
+/** `entries` with the keys `order` names first, in its order; the rest keep theirs. */
+function inFavoritesOrder(entries: FavoriteEntry[], order: readonly string[]): FavoriteEntry[] {
+  if (order.length === 0) return entries;
+  const rank = new Map(order.map((key, index) => [key, index]));
+  const rankOf = (entry: FavoriteEntry) => rank.get(entry.key) ?? order.length;
+  // Array sort is stable: the unnamed rows keep their own order at the end.
+  return [...entries].sort((a, b) => rankOf(a) - rankOf(b));
+}
+
+/** The Favorites group's rows in their own order: saved ones, then each agent's. */
+function unorderedFavoriteEntries(
+  connections: readonly SavedConnection[],
+  remoteAgents: readonly RemoteAgentDefinition[],
+  agentDefinitions: Readonly<Record<string, readonly AgentDefinitionInfo[]>>,
+  includeAgents: boolean
 ): FavoriteEntry[] {
   const entries: FavoriteEntry[] = connections
     .filter((connection) => connection.favorite === true)
@@ -221,4 +249,28 @@ export function toggleAgentDefinitionFavorite(agentId: string, definitionId: str
   useAppStore
     .getState()
     .updateRemoteAgent({ ...agent, favoriteConnections, favoriteConnectionDetails: details });
+}
+
+/**
+ * Move a row of the Favorites group in the user's order (#7977), as every
+ * list with a user order does (#7906): the new order shows at once (a patch
+ * of the settings' `favoritesOrder`), then is stored; on failure the old one
+ * comes back and a toast says why. `entries` are the rows as shown.
+ */
+export function reorderFavoriteEntries(
+  entries: readonly FavoriteEntry[],
+  oldIndex: number,
+  newIndex: number
+): Promise<void> {
+  const showOrder = (keys: string[]) =>
+    mirrorSettingsIntent("settings.patch", { patch: { favoritesOrder: keys } });
+  return reorderAndPersist(
+    {
+      current: () => entries.map((entry) => ({ id: entry.key })),
+      apply: (items) => showOrder(items.map((item) => item.id)),
+      persist: storeFavoritesOrder,
+      thing: "favorite",
+    },
+    { oldIndex, newIndex }
+  );
 }

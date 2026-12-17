@@ -3409,6 +3409,14 @@ export async function reorderRemoteAgents(agentIds: string[]): Promise<void> {
   await invoke("reorder_remote_agents", { agentIds });
 }
 
+/**
+ * Store the user's order of the Favorites group (#7977): its row keys
+ * (`saved:<id>`, `agent:<agentId>:<definitionId>`) in the order shown.
+ */
+export async function reorderFavorites(keys: string[]): Promise<void> {
+  await invoke("reorder_favorites", { keys });
+}
+
 /** Reorder saved connections by providing connection IDs in the desired order. */
 export async function reorderConnections(connectionIds: string[]): Promise<void> {
   await invoke("reorder_connections", { connectionIds });

@@ -892,6 +892,7 @@ export interface Commands {
   rename_named_credential: { args: { id: string; name: string }; result: NamedCredential };
   reorder_automations: { args: { automationIds: Array<string> }; result: unknown };
   reorder_connections: { args: { connectionIds: Array<string> }; result: unknown };
+  reorder_favorites: { args: { keys: Array<string> }; result: unknown };
   reorder_remote_agents: { args: { agentIds: Array<string> }; result: unknown };
   reorder_schedules: { args: { scheduleIds: Array<string> }; result: unknown };
   reorder_workspaces: { args: { workspaceIds: Array<string> }; result: unknown };
