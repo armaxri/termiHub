@@ -134,7 +134,7 @@
   background-color: var(--accent-color);
   color: var(--text-on-accent);
   font-size: var(--font-size-sm);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   white-space: nowrap;
   box-shadow: var(--shadow-sm);
 }
