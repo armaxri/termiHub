@@ -138,6 +138,15 @@ for (const viewport of [
       await expect(page.locator(id("automation-editor-still-needed"))).toContainText(
         "Still needed:"
       );
+      // The line has its own row above the actions; the actions stay one row (#8080).
+      const line = (await page.locator(id("automation-editor-still-needed")).boundingBox())!;
+      const tops = await Promise.all(
+        ["automation-editor-cancel", "automation-editor-save-run", "automation-editor-save"].map(
+          async (testId) => (await page.locator(id(testId)).boundingBox())!
+        )
+      );
+      expect(new Set(tops.map((b) => Math.round(b.y))).size).toBe(1);
+      expect(line.y + line.height).toBeLessThanOrEqual(tops[0].y);
       // Save is aria-disabled while the editor is incomplete, yet a click still
       // runs and lists every reason. Playwright reads aria-disabled as "not
       // enabled", so the click skips that actionability wait.
