@@ -15,8 +15,8 @@ asserts the history is shown again, then clears it:
   Automation history panel (#5818); restart, the playback row is back; Clear history empties it.
 * **HTTP monitor check history (#3462)** — monitor a local stdlib HTTP server
   (the per-monitor "Private network" opt-in allows the loopback target, #4021),
-  stop, restart; "Show checks" restores the chart and table, Resume appends a
-  check, Remove drops the monitor and its stored checks.
+  stop, restart; opening it from its sidebar row restores the chart and table,
+  Start appends a check, Delete drops the monitor and its stored checks.
 
 Every history is written by the backend when it is recorded (the monitor's
 checks are flushed on Stop), so each test waits for the file on disk before the
@@ -342,11 +342,12 @@ class TestHistoryRestart(
             lambda: self._stored_monitor_id(url), what=f"the monitor in {HTTP_MONITORS_FILE}"
         )
 
-        # Stop keeps the monitor listed (stopped) and flushes its checks to disk.
+        # Stop keeps the monitor listed (stopped) and flushes its checks to disk;
+        # the open monitor's header then offers Start (#7955).
         self.stop_http_monitor()
         self.wait(
-            lambda: self.driver.exists(f"monitor-resume-{monitor_id}"),
-            what="the monitor to list as stopped",
+            lambda: self.driver.exists("http-monitor-resume"),
+            what="the monitor to show as stopped",
         )
         self.wait(
             lambda: self._stored_monitor_checks(monitor_id),
@@ -356,20 +357,16 @@ class TestHistoryRestart(
         self.close_all_tabs()
         self.restart_app()
 
-        # "Show checks" rehydrates the chart and table from the stored history.
-        self.open_http_monitor()
-        self.wait(
-            lambda: self.driver.exists(f"monitor-show-{monitor_id}"),
-            what="the stopped monitor after restart",
-        )
-        self.driver.click(f"monitor-show-{monitor_id}")
+        # Opening it from its sidebar row rehydrates the chart and table from
+        # the stored history.
+        self.open_http_monitor_entry(monitor_id)
         self.wait(lambda: self.driver.exists("http-monitor-entry-0"), what="the restored checks")
         self.wait(lambda: self.driver.exists("http-monitor-chart"), what="the restored chart")
         assert "200" in (self.driver.get_text("http-monitor-history") or "")
 
         # Resume appends: the immediate first check lands beneath the restored ones.
         shown = self._shown_check_rows()
-        self.driver.click(f"monitor-resume-{monitor_id}")
+        self.driver.click("http-monitor-resume")
         if shown < MONITOR_TABLE_ROWS:
             self.wait(
                 lambda: self.driver.exists(f"http-monitor-entry-{shown}"),
@@ -378,19 +375,18 @@ class TestHistoryRestart(
         self.wait(lambda: self.driver.exists("http-monitor-stop"), what="the resumed monitor to run")
         self.stop_http_monitor()
         self.wait(
-            lambda: self.driver.exists(f"monitor-resume-{monitor_id}"),
+            lambda: self.driver.exists("http-monitor-resume"),
             what="the resumed monitor to stop",
         )
 
         # Remove drops the monitor and its recorded checks. It asks through the
         # shared delete confirmation first (#7909); left open, its overlay
         # blocks the cleanup's clicks (#7970).
-        self.driver.click(f"monitor-remove-{monitor_id}")
+        self.driver.click("http-monitor-delete")
         self.confirm_delete("the delete-monitor confirm dialog")
-        # (The sidebar's Monitors section reuses ``monitor-row-<id>``, so wait on the
-        # panel-only Show button instead.)
         self.wait(
-            lambda: not self.driver.exists(f"monitor-show-{monitor_id}"),
+            lambda: not self.driver.exists(f"monitor-row-{monitor_id}")
+            and not self.driver.exists("http-monitor-displayed-title"),
             what="the monitor to be removed",
         )
         assert not self.driver.exists("http-monitor-history")

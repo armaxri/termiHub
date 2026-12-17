@@ -6,8 +6,8 @@
  * Gap #5: "Pause" suspends polling (running stays true, paused:true) and
  * "Resume" restarts it with the same config.
  *
- * These pin the panel's per-monitor controls to the correct backend calls and
- * feedback.
+ * These pin the open monitor's header controls (#7955) to the correct backend
+ * calls and feedback.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -25,6 +25,7 @@ import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { useDeletedMonitors } from "./monitorDelete";
 import { withTooltip } from "@/test/tooltip";
+import { useMonitorShowRequest } from "./monitorShowRequest";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorStart: vi.fn(() => Promise.resolve("mon-1")),
@@ -74,7 +75,9 @@ async function flush() {
   });
 }
 
+/** Render the page with mon-1 open, as its sidebar row's Open does. */
 async function renderPanel() {
+  useMonitorShowRequest.getState().request("mon-1");
   await act(async () => {
     root.render(withTooltip(<HttpMonitorPanel />));
   });
@@ -143,7 +146,7 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-1", { running: false })]);
     await renderPanel();
 
-    expect(container.querySelector('[data-testid="monitor-row-mon-1"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="http-monitor-displayed-title"]')).not.toBeNull();
     expect(
       container.querySelector('[aria-label="Resume monitoring https://example.com"]')
     ).not.toBeNull();
@@ -154,10 +157,10 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     await renderPanel();
 
     const resumeBtn = container.querySelector<HTMLButtonElement>(
-      '[data-testid="monitor-resume-mon-1"]'
+      '[data-testid="http-monitor-resume"]'
     );
     const removeBtn = container.querySelector<HTMLButtonElement>(
-      '[data-testid="monitor-remove-mon-1"]'
+      '[data-testid="http-monitor-delete"]'
     );
     expect(resumeBtn?.getAttribute("aria-label")).toBe("Resume monitoring https://example.com");
     expect(removeBtn?.getAttribute("aria-label")).toBe("Delete monitor https://example.com");
@@ -177,7 +180,7 @@ describe("HttpMonitorPanel — pause/resume + stop vs remove (#1147 gaps #5, #6)
     });
     await flush();
     // Gone from the list at once; removed once the Undo window ends (#6831).
-    expect(container.querySelector('[data-testid="monitor-row-mon-1"]')).toBeNull();
+    expect(container.querySelector('[data-testid="http-monitor-displayed-title"]')).toBeNull();
     await act(() => flushPendingDeletes());
     expect(networkHttpMonitorRemove).toHaveBeenCalledWith("mon-1");
   });

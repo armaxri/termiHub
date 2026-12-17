@@ -45,6 +45,21 @@ class NetworkToolsUi(HarnessMixin):
             what="the HTTP monitor panel",
         )
 
+    def open_http_monitor_entry(self, monitor_id: str) -> None:
+        """Open a saved monitor from its sidebar row, the one list of monitors
+        (#7955): the HTTP monitor page shows its checks, with its actions (Edit,
+        Pause, Start, Stop, Delete) on the open monitor's header."""
+        self.open_network_tools_sidebar()
+        self.wait(
+            lambda: self.driver.exists(f"monitor-open-{monitor_id}"),
+            what=f"the sidebar row of monitor {monitor_id}",
+        )
+        self.driver.click(f"monitor-open-{monitor_id}")
+        self.wait(
+            lambda: self.driver.exists("http-monitor-displayed-title"),
+            what=f"the checks of monitor {monitor_id}",
+        )
+
     # ── live diagnostic flows (issue #946) ──────────────────────────────────────
     # Each opens the tool's panel, fills its input(s), and triggers the run. The
     # ``type`` bridge verb replaces the field value, so no clearing is needed.

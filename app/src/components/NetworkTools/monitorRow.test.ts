@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { HttpMonitorState } from "@/types/network";
 import { monitorServiceState } from "@/utils/serviceState";
 import {
-  monitorLastResult,
+  monitorFailure,
+  monitorFailureSteps,
   monitorNextSteps,
   monitorRowMarker,
   monitorRowTooltip,
@@ -151,25 +152,38 @@ describe("the next step a reason comes with", () => {
   });
 });
 
-describe("the last check, in a few words (round 2)", () => {
-  it("a good one: its status and age", () => {
-    expect(monitorLastResult(monitor(), NOW)).toBe("last check HTTP 200, just now");
+describe("why the last check failed (#7955)", () => {
+  const at = { monitorId: "m", ok: false, timestampMs: NOW };
+
+  it("says the check's error, or the status that came back and the one expected", () => {
+    expect(monitorFailure(monitor({ lastResult: { ...at, error: "timed out" } }))).toBe(
+      "timed out"
+    );
+    expect(monitorFailure(monitor({ lastResult: { ...at, statusCode: 503 } }))).toBe(
+      "HTTP 503, expected 200"
+    );
   });
 
-  it("an unexpected status says what was expected; a failed one why", () => {
-    const at = { monitorId: "m", ok: false, timestampMs: NOW };
-    expect(monitorLastResult(monitor({ lastResult: { ...at, statusCode: 503 } }), NOW)).toBe(
-      "last check HTTP 503, expected 200, just now"
-    );
-    expect(monitorLastResult(monitor({ lastResult: { ...at, error: "timed out" } }), NOW)).toBe(
-      "last check failed: timed out, just now"
-    );
-    expect(monitorLastResult(monitor({ lastResult: undefined }), NOW)).toBeUndefined();
-    const odd = monitor({ lastResult: { ...at, statusCode: 200 } });
-    odd.config.expectedStatus = 204;
-    expect(monitorLastResult(odd, NOW)).toBe("last check HTTP 200, expected 204, just now");
+  it("says nothing for a good check, none yet, or a reason of its own", () => {
+    expect(monitorFailure(monitor())).toBeUndefined();
+    expect(monitorFailure(monitor({ lastResult: undefined }))).toBeUndefined();
+    const offline = monitor({ lastResult: { ...at, error: "timed out" }, reason: "Agent offline" });
+    expect(monitorFailure(offline)).toBeUndefined();
   });
 
+  it("offers Edit… always and Start only while it is stopped", () => {
+    const failed = { lastResult: { ...at, error: "timed out" } };
+    const runs = { pause: false, resume: true, stop: false };
+    expect(monitorFailureSteps(monitor({ ...failed, running: false }), runs)).toEqual({
+      edit: true,
+      start: true,
+    });
+    expect(monitorFailureSteps(monitor({ ...failed, running: true }), runs)).toEqual({
+      edit: true,
+      start: false,
+    });
+    expect(monitorFailureSteps(monitor(), runs)).toEqual({ edit: false, start: false });
+  });
   it("a failing one reads Down", () => {
     const down = monitor({
       lastResult: { monitorId: "m", ok: false, statusCode: 503, timestampMs: NOW },

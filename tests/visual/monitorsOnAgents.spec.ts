@@ -1,7 +1,8 @@
 /**
- * HTTP monitors on agents (#6039, #6052): the sidebar rows and the panel's list
- * say where each checks from and, on an agent, what is known there: running,
- * not reachable, stopping, or not started with why. 800x600 and 1280x800, dark
+ * HTTP monitors on agents (#6039, #6052): the sidebar rows (the one list of
+ * monitors, #7955) and the open monitor's header say where each checks from
+ * and, on an agent, what is known there: running, not reachable, stopping, or
+ * not started with why. 800x600 and 1280x800, dark
  * and light. Screenshots and `index.json` land in screens/monitors/ for review.
  */
 
@@ -34,7 +35,9 @@ const id = (testId: string) => `[data-testid="${testId}"]`;
 
 const STATES = {
   sidebar: "Which monitors check, from where, and which do not right now?",
-  panel: "The monitor panel: where each runs and why one does not check.",
+  "sidebar--failed":
+    "A monitor stopped after its check failed: the reason on its row, with Edit… and Start.",
+  panel: "The monitor page with one open: its actions on its header, and why it does not check.",
   "panel--new":
     "A new monitor's draft: its own heading and Save and start, the URL on a row of its own.",
   "panel--edit":
@@ -47,6 +50,8 @@ const STATES = {
     "A monitor deleted from its row's menu: gone from the list, a toast naming its checks with Undo.",
   "panel--open-down":
     "A Down monitor opened from the sidebar: its checks on top, the New monitor form folded.",
+  "panel--edit-saved":
+    "An edit saved: the form folded behind New monitor, the edited monitor's checks in view.",
 } as const;
 type State = keyof typeof STATES;
 
@@ -111,6 +116,20 @@ const MONITORS = [
     reason: "Not started: termiHub cannot read where it runs.",
   },
 ];
+
+/** Stopped after its check found nothing listening (#7955). */
+const FAILED = {
+  config: { ...config("failed", "http://127.0.0.1:65381/health"), name: "Shop health" },
+  running: false,
+  paused: false,
+  lastResult: {
+    monitorId: "failed",
+    ok: false,
+    timestampMs: AT,
+    error: "Connection refused: nothing is listening on 127.0.0.1:65381",
+  },
+  status: "stopped",
+};
 
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
@@ -228,36 +247,53 @@ for (const viewport of WINDOWS) {
           };
           store.openNetworkDiagnosticTab("http-monitor");
         });
-        await page.locator(".http-monitor-row").first().waitFor();
+        await page.locator(id("http-monitor-panel")).waitFor();
       }
+
+      /** Open a monitor from its sidebar row, as the user does (#6830). */
+      async function openMonitor(page: Page, monitorId: string): Promise<void> {
+        await page
+          .locator(`${id("network-monitors-section")} ${id(`monitor-row-${monitorId}`)}`)
+          .click();
+        await page.locator(id("http-monitor-displayed-title")).waitFor();
+      }
+
+      test("sidebar--failed", async ({ page }) => {
+        await boot(page, theme, { network_http_monitor_list: [FAILED, ...MONITORS] });
+        // Why it failed and what to do, as a failed Services row says it (#7955).
+        await expect(page.locator(id("monitor-marker-failed"))).toHaveText(
+          "Stopped, last check failed"
+        );
+        await expect(page.locator(id("monitor-reason-failed"))).toContainText(
+          "Connection refused: nothing is listening on 127.0.0.1:65381"
+        );
+        await expect(page.locator(id("monitor-step-edit-failed"))).toHaveText("Edit…");
+        await expect(page.locator(id("monitor-step-start-failed"))).toHaveText("Start");
+        await shot(page, "sidebar--failed", id("sidebar"));
+      });
 
       test("panel", async ({ page }) => {
         await boot(page, theme);
-        await openPanel(page);
-        // No tab-level Run on, and no URL error before typing.
+        await openMonitor(page, "lab");
+        // No tab-level Run on, and no second list of monitors (#7955).
         await expect(page.locator(".network-panel__runbar")).toHaveCount(0);
-        await expect(page.locator(".network-panel")).not.toContainText("Enter a valid");
-        const lab = page.locator(`.http-monitor-row${id("monitor-row-lab")}`);
-        await lab.scrollIntoViewIfNeeded();
-        await expect(lab).toContainText("on Raspberry Pi in the lab");
-        await expect(page.locator(id("monitor-actions-lab"))).toHaveText(
-          /Show checks\s*Edit\s*Pause\s*Stop\s*Delete/
+        await expect(page.locator(`.network-panel ${id("monitor-row-lab")}`)).toHaveCount(0);
+        await expect(page.locator(id("http-monitor-actions"))).toHaveText(
+          /^Edit\s*Pause\s*Stop\s*Delete$/
         );
-        await expect(page.locator(id("monitor-actions-owed"))).toHaveText(
-          /^Show checks\s*Edit\s*Delete$/
-        );
-        await expect(page.locator(id("monitor-resume-edge"))).toHaveCount(0);
-        // Every action line stays one line: nothing wraps between two rows.
-        for (const monitorId of ["here", "lab", "edge", "owed", "cloud"]) {
-          const actions = page.locator(id(`monitor-actions-${monitorId}`));
-          const height = (await actions.boundingBox())!.height;
-          const button = (await actions.locator("button").first().boundingBox())!.height;
-          expect.soft(height, monitorId).toBeLessThan(button * 1.5);
-        }
-        await expect(page.locator(`.network-panel ${id("monitor-reason-edge")}`)).toContainText(
-          "not connected"
-        );
-        await page.locator(`.network-panel ${id("monitor-reason-cloud")}`).scrollIntoViewIfNeeded();
+        // A stop owed to its agent: nothing to run, only Edit and Delete.
+        await openMonitor(page, "owed");
+        await expect(page.locator(id("http-monitor-actions"))).toHaveText(/^Edit\s*Delete$/);
+        // Its agent gone: why, with its next step, and Stop, never Start.
+        await openMonitor(page, "edge");
+        await expect(page.locator(id("http-monitor-resume"))).toHaveCount(0);
+        await expect(page.locator(id("http-monitor-reason"))).toContainText("not connected");
+        await expect(page.locator(id("http-monitor-step-connectAgent"))).toBeVisible();
+        // The actions stay on one line beside the title.
+        const actions = (await page.locator(id("http-monitor-actions")).boundingBox())!;
+        const button = (await page.locator(id("http-monitor-edit")).boundingBox())!;
+        expect.soft(actions.height).toBeLessThan(button.height * 1.5);
+        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel", ".network-panel");
       });
 
@@ -277,11 +313,9 @@ for (const viewport of WINDOWS) {
 
       test("panel--edit", async ({ page }) => {
         await boot(page, theme);
-        await openPanel(page);
-        // Edited in place (#6343): its settings in the form, its name on top.
-        const edit = page.locator(id("monitor-edit-here"));
-        await edit.scrollIntoViewIfNeeded();
-        await edit.click();
+        await openMonitor(page, "here");
+        // Edited in place (#6343) from the open monitor's header (#7955).
+        await page.locator(id("http-monitor-edit")).click();
         await expect(page.locator(id("http-monitor-form-title"))).toHaveText(
           "Edit api.example.com/health"
         );
@@ -295,12 +329,31 @@ for (const viewport of WINDOWS) {
         await shot(page, "panel--edit", ".network-panel");
       });
 
+      test("panel--edit-saved", async ({ page }) => {
+        await boot(page, theme, {
+          network_http_monitor_list: [FAILED, ...MONITORS],
+          network_http_monitor_update: null,
+        });
+        // Edit… on the failed row's reason line opens its form (#7955).
+        await page.locator(id("monitor-step-edit-failed")).click();
+        await expect(page.locator(id("http-monitor-form-title"))).toHaveText("Edit Shop health");
+        await page.locator(id("http-monitor-save")).click();
+        // Saved: the form folds and the edited monitor stays in view.
+        await expect(page.locator(id("http-monitor-editor"))).toHaveCount(0);
+        await expect(page.locator(id("http-monitor-saved"))).toContainText("Saved “Shop health”.");
+        await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop health");
+        await expect(page.locator(id("http-monitor-reason"))).toContainText("Connection refused");
+        await expect(page.locator(id("http-monitor-actions"))).toHaveText(
+          /^Edit\s*Start\s*Delete$/
+        );
+        await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
+        await shot(page, "panel--edit-saved", ".network-panel");
+      });
+
       test("panel--set-up-again", async ({ page }) => {
         await boot(page, theme);
-        await openPanel(page);
-        const step = page.locator(`.network-panel ${id("monitor-step-setUpAgain-cloud")}`);
-        await step.scrollIntoViewIfNeeded();
-        await step.click();
+        // Set it up again on its sidebar row opens the form (#7955).
+        await page.locator(id("monitor-step-setUpAgain-cloud")).click();
         await expect(page.locator(id("http-monitor-url"))).toHaveValue("https://status.cloud/");
         // A repair screen: what it repairs, where it runs still to choose (round 2).
         await expect(page.locator(id("http-monitor-title"))).toHaveText(
@@ -325,7 +378,7 @@ for (const viewport of WINDOWS) {
         const row = (monitorId: string) =>
           page.locator(`${id("network-monitors-section")} ${id(`monitor-row-${monitorId}`)}`);
         await row("down").click();
-        await page.locator(".http-monitor-row").first().waitFor();
+        await page.locator(id("http-monitor-displayed-title")).waitFor();
         await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
         await expect(page.locator(id("http-monitor-editor"))).toHaveCount(0);
         await expect(page.locator(id("http-monitor-new"))).toBeVisible();

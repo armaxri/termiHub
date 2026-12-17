@@ -513,18 +513,19 @@ class TestProductRunRowsNames(
         with self.step(
             "rows-names.monitor",
             "A monitor row shows its name, its description muted under it and, stopped after "
-            "its check failed, 'Stopped, last check failed' on a line of its own; the URL, "
-            "method, interval and the reason are in the tooltip",
+            "its check failed, 'Stopped, last check failed' on a line of its own with why it "
+            "failed, Edit… and Start; the URL, method and interval are in the tooltip",
             expect="the Network Tools sidebar: 'Rows monitor …' with a grey dot, 'Shop health' "
-            "muted under it and 'Stopped, last check failed' on its own line below; the page "
-            "titled 'HTTP monitor' lists it by its name; its summary shows only the counts "
-            "('Checks: 1 · Success: 0 · Loss: 100.0%'), so 'Connection refused' is said by the "
-            "check's row and the monitor's entry, not a third time; no '127.0.0.1:…' URL, no "
-            "status code, latency or 'checked … ago' on the row; the page's form is a blank "
-            "'New monitor' draft with one 'Save and start', the chart says 'No successful "
-            "checks yet'; Edit on its entry titles the form 'Edit Rows monitor …' and Save "
-            "renames its row in place, still stopped (#5789, #6215, #6249, #6327, #6341, "
-            "#6343)",
+            "muted under it, 'Stopped, last check failed' on its own line below and under it "
+            "the reason ('Connection refused …') with an 'Edit…' button and a 'Start' link, as "
+            "a failed Services row; the page titled 'HTTP monitor' shows its checks by its "
+            "name with Edit, Start and Delete on that header and no second list of monitors; "
+            "its summary shows only the counts ('Checks: 1 · Success: 0 · Loss: 100.0%'); no "
+            "'127.0.0.1:…' URL, no status code, latency or 'checked … ago' on the row; the "
+            "chart says 'No successful checks yet'; Edit… on the row titles the form 'Edit "
+            "Rows monitor …', and Save renames its row in place, still stopped, folds the form "
+            "behind 'New monitor' and keeps the renamed monitor's checks in view (#5789, "
+            "#6215, #6249, #6327, #6341, #6343, #7955)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -568,10 +569,17 @@ class TestProductRunRowsNames(
             )
             marker = self.driver.get_text(f"monitor-marker-{mid}").strip()
             assert marker == "Stopped, last check failed", f"the marker reads {marker!r}"
+            # Why it failed, with Edit… and Start, as a failed Services row (#7955).
+            failure = (monitor["lastResult"].get("error") or "").strip()
+            reason = self.driver.get_text(f"monitor-reason-{mid}") or ""
+            assert failure and failure in reason, f"the row's reason reads {reason!r}"
+            edit_step = self.driver.get_text(f"monitor-step-edit-{mid}").strip()
+            start_step = self.driver.get_text(f"monitor-step-start-{mid}").strip()
+            assert (edit_step, start_step) == ("Edit…", "Start"), (edit_step, start_step)
             # Every monitor row says where it runs (monitors on agents, #6052).
             self._grade_row(
                 row,
-                [name, "Shop health", "This computer", marker],
+                [name, "Shop health", "This computer", marker, failure, edit_step, start_step],
                 [
                     url,
                     "Stopped. It checks again once you start it.",
@@ -588,26 +596,35 @@ class TestProductRunRowsNames(
             assert meta_box["y"] >= desc_box["y"] + desc_box["height"] - 1, (
                 f"the state {meta_box} is not under the description {desc_box}"
             )
-            # The page: sentence-case title, the monitor by its name, the failure once.
-            if self.driver.exists(f"monitor-title-{mid}"):
-                page = self.driver.get_text("http-monitor-title").strip()
-                title = self.driver.get_text(f"monitor-title-{mid}").strip()
-                state = self.driver.get_text(f"monitor-state-{mid}").strip()
-                self.evidence(f"page {page!r}; entry {title!r}; state {state!r}")
-                assert page == "HTTP monitor", f"the page title reads {page!r}"
-                assert title == name, f"the page lists the monitor as {title!r}"
-                assert state == "Stopped", f"the page's state word reads {state!r}"
-                # The summary says counts; the reason is the check row's (#6327, rows-4).
-                if self.driver.exists("http-monitor-stats"):
-                    stats = self.driver.get_text("http-monitor-stats")
-                    assert "refused" not in stats.lower(), f"the summary repeats it: {stats!r}"
+            # The page: sentence-case title, the open monitor by its name with its
+            # actions on its header, and no second list of monitors (#7955).
+            self.open_http_monitor_entry(mid)
+            page = self.driver.get_text("http-monitor-title").strip()
+            shown = self.driver.get_text("http-monitor-displayed-title").strip()
+            actions = self.driver.get_text("http-monitor-actions") or ""
+            self.evidence(f"page {page!r}; open {shown!r}; actions {actions!r}")
+            assert page == "HTTP monitor", f"the page title reads {page!r}"
+            assert name in shown, f"the page shows the monitor as {shown!r}"
+            assert self.driver.get_text("http-monitor-resume").strip() == "Start"
+            assert not self.driver.exists("http-monitor-stop"), "a stopped one offers Stop"
+            assert self.driver.exists("http-monitor-edit") and self.driver.exists(
+                "http-monitor-delete"
+            ), f"the header's actions read {actions!r}"
+            assert not self.driver.exists("monitor-show-" + mid), "the page lists it again"
+            # The summary says counts; the reason is the check row's (#6327, rows-4).
+            if self.driver.exists("http-monitor-stats"):
+                stats = self.driver.get_text("http-monitor-stats")
+                assert "refused" not in stats.lower(), f"the summary repeats it: {stats!r}"
+            self.open_network_tools_sidebar()
             self.shot(label="monitor")
 
-            # Edited in place (#6343): Edit on its entry loads it into the form,
-            # Save keeps it stopped, and its row shows the new name under the same id.
-            self.open_http_monitor()
-            self.wait(lambda: self.driver.exists(f"monitor-edit-{mid}"), what="its Edit action")
-            self.driver.click(f"monitor-edit-{mid}")
+            # Edited in place (#6343): Edit… on its row's reason line loads it into
+            # the form, Save keeps it stopped, and its row shows the new name under
+            # the same id.
+            self.driver.click(f"monitor-step-edit-{mid}")
+            self.wait(
+                lambda: self.driver.exists("http-monitor-form-title"), what="the edit form"
+            )
             heading = self.driver.get_text("http-monitor-form-title").strip()
             assert heading == f"Edit {name}", f"the form is titled {heading!r}"
             assert self.driver.get_value("http-monitor-name") == name
@@ -627,6 +644,16 @@ class TestProductRunRowsNames(
             )
             assert edited["config"]["id"] == mid, f"the edit made a new monitor: {edited}"
             assert not edited["running"], f"Save started it: {edited}"
+            # Saved, the form folds behind New monitor and the edited monitor
+            # stays in view, not a blank form whose Save and start adds one (#7955).
+            self.wait(
+                lambda: not self.driver.exists("http-monitor-editor"), what="the form to fold"
+            )
+            assert self.driver.exists("http-monitor-new"), "New monitor is not behind its button"
+            self.wait(
+                lambda: renamed in (self.driver.get_text("http-monitor-displayed-title") or ""),
+                what="the renamed monitor's checks in view",
+            )
             self.open_network_tools_sidebar()
             self.wait(
                 lambda: (self.driver.get_text(f"monitor-url-{mid}") or "").strip() == renamed,

@@ -1,5 +1,5 @@
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { StopCircle } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button, EmptyState } from "@/components/ui";
 import type { HttpCheckResult } from "@/types/network";
 import { resolveUiLocale } from "@/utils/locale";
@@ -19,13 +19,15 @@ interface HttpMonitorChecksProps {
   onExport: () => Promise<void>;
   /** The displayed monitor's name (or URL), heading its checks (#6341). */
   title: string;
-  /** Stop the displayed monitor; offered only while it runs (#6341). */
-  onStop?: () => Promise<void>;
+  /** What can be done with the displayed monitor, on its header (#7955). */
+  actions?: ReactNode;
+  /** Why it does not check, or why its last check failed, under its header. */
+  reason?: ReactNode;
 }
 
 /**
- * The HTTP monitor panel's check view of one saved monitor: its name with Stop
- * while it runs, the response-time chart, summary stats and the most recent
+ * The HTTP monitor panel's check view of one saved monitor: its name with what
+ * can be done with it (#7955), the response-time chart, summary stats and the most recent
  * checks. The checks come from the persisted history (#3462) plus live ones,
  * so they survive a stop/resume and an app restart. Before any check has a
  * response time the chart area says so instead of drawing an empty axis (#6341).
@@ -35,7 +37,8 @@ export function HttpMonitorChecks({
   intervalMs,
   onExport,
   title,
-  onStop,
+  actions,
+  reason,
 }: HttpMonitorChecksProps) {
   const latencyPoints = history.map((r) => r.latencyMs ?? null);
   const withLatency = history.filter((r) => r.latencyMs != null);
@@ -46,20 +49,9 @@ export function HttpMonitorChecks({
         <span data-testid="http-monitor-displayed-title">
           {tf("monitor.checks.title", { name: title })}
         </span>
-        {onStop && (
-          <Button
-            variant="danger"
-            size="sm"
-            icon={<StopCircle size={ICON_SIZE.sm} />}
-            pendingLabel="Stopping…"
-            errorToast={false}
-            onClick={onStop}
-            data-testid="http-monitor-stop"
-          >
-            Stop
-          </Button>
-        )}
+        {actions}
       </div>
+      {reason}
       <div className="network-panel__chart-section" data-testid="http-monitor-chart">
         <span className="network-panel__chart-title">Response time</span>
         {withLatency.length > 0 ? (
@@ -100,7 +92,7 @@ function HttpMonitorCheckList({ history, onExport }: HttpMonitorCheckListProps) 
         </span>
         {avgMs != null && <span>Avg response: {avgMs.toFixed(0)}ms</span>}
         {/* Counts only: the last check is the first row of Recent checks, and
-            a failure's reason is said by the monitor's entry below (#6327). */}
+            a failure's reason is said under the monitor's header (#6327, #7955). */}
       </div>
 
       <div className="ui-section-label network-panel__section-title network-panel__section-title--with-action">

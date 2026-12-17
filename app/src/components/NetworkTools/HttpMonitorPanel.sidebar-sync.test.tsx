@@ -16,6 +16,7 @@ import {
 import type { HttpMonitorState } from "@/types/network";
 import { useAppStore } from "@/store/appStore";
 import { HttpMonitorPanel } from "./HttpMonitorPanel";
+import { useMonitorShowRequest } from "./monitorShowRequest";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 import { withTooltip } from "@/test/tooltip";
 
@@ -82,6 +83,8 @@ describe("HttpMonitorPanel — keeps the sidebar slice in sync (#5814)", () => {
 
   it("stopping from the panel flips the sidebar row to its stopped state", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor()]);
+    // Opened from its sidebar row: its header holds Stop and Pause (#7955).
+    useMonitorShowRequest.getState().request("mon-2");
     await act(async () => {
       root.render(
         withTooltip(
@@ -117,6 +120,8 @@ describe("HttpMonitorPanel — keeps the sidebar slice in sync (#5814)", () => {
 
   it("pausing from the panel updates the shared slice", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor()]);
+    // Opened from its sidebar row: its header holds Stop and Pause (#7955).
+    useMonitorShowRequest.getState().request("mon-2");
     await act(async () => {
       root.render(withTooltip(<HttpMonitorPanel />));
     });
