@@ -2,6 +2,8 @@ import { StateCreator } from "zustand";
 
 import type { AppState } from "../appStore";
 import type { HttpMonitorState } from "@/types/network";
+import { networkHttpMonitorReorder } from "@/services/networkApi";
+import { reorderAndPersist } from "@/store/listReorder";
 
 /**
  * HTTP monitors domain slice (extracted under #2077 via #2300): the list of
@@ -21,11 +23,33 @@ export interface HttpMonitorsSlice {
   httpMonitors: HttpMonitorState[];
   /** Replace the full list of HTTP monitors. */
   setHttpMonitors: (monitors: HttpMonitorState[]) => void;
+  /**
+   * Move a monitor in the user's order (#7977), as every list with a user
+   * order does (#7906): shown at once, then stored; put back on failure.
+   */
+  reorderHttpMonitors: (oldIndex: number, newIndex: number) => Promise<void>;
+}
+
+/** A monitor as the shared reorder sees it: by its config's id. */
+interface MonitorItem {
+  id: string;
+  monitor: HttpMonitorState;
 }
 
 export const createHttpMonitorsSlice: StateCreator<AppState, [], [], HttpMonitorsSlice> = (
-  set
+  set,
+  get
 ) => ({
   httpMonitors: [],
   setHttpMonitors: (monitors) => set({ httpMonitors: monitors }),
+  reorderHttpMonitors: (oldIndex, newIndex) =>
+    reorderAndPersist<MonitorItem>(
+      {
+        current: () => get().httpMonitors.map((monitor) => ({ id: monitor.config.id, monitor })),
+        apply: (items) => set({ httpMonitors: items.map((item) => item.monitor) }),
+        persist: networkHttpMonitorReorder,
+        thing: "monitor",
+      },
+      { oldIndex, newIndex }
+    ),
 });

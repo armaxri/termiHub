@@ -10,6 +10,7 @@ import type { AutomationRunTarget } from "./AutomationRow";
 import type { TriggerState } from "./automationRowInfo";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { runToneClass } from "@/utils/automationRunTone";
 /** Props of {@link RowLines}. */
 export interface RowLinesProps {
   id: string;
@@ -83,7 +84,7 @@ export function RowLines({
             <li
               key={target.key}
               className={`automation-item__line automation-item__line--target${
-                target.waiting ? " automation-item__line--waiting" : ""
+                target.waiting ? ` automation-item__line--waiting ${runToneClass("waiting")}` : ""
               }`}
               data-testid={`automation-target-${target.key}`}
               {...keepOffRow}
@@ -115,7 +116,7 @@ export function RowLines({
       )}
       {blocked !== null && (
         <div
-          className="automation-item__line automation-item__line--blocked"
+          className={`automation-item__line automation-item__line--blocked ${runToneClass("blocked")}`}
           data-testid={`automation-blocked-reason-${id}`}
         >
           <Ban size={ICON_SIZE.xs} aria-hidden="true" />

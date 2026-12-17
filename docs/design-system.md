@@ -407,8 +407,9 @@ confirmation of its own.
 
 - **A list the user curates keeps the user's order** and reorders by drag and by the keyboard move
   shortcuts, with the same drop indicators and the same screen-reader announcement everywhere
-  (#7906). This covers connections, agent connections, automations, workspaces, schedules,
-  monitors and favorites. New items append at the end, and search keeps the user's order.
+  (#7906). This covers connections, automations, workspaces, schedules, network monitors and
+  favorites (#7977). New items append at the end, and search keeps the user's order. An agent's
+  saved connections are listed by name: the agent keeps no order for them yet (#8034).
 - **Reorder is implemented once.** `useListReorder` (`app/src/hooks/`) holds the moves, the
   keys (Ctrl/Cmd+Shift+ArrowUp/Down), the announcement ("Moved … to position 2 of 5") and
   `useReorderRow`, which makes a row draggable and a drop target; `ReorderList`
@@ -422,9 +423,10 @@ confirmation of its own.
   pane that takes the drop (the connection tree's root, a Transfer pane) shows
   `.ui-row-list--drop-over`. A flat
   list wires them with `useListMoves` and `useFlatRovingNav`'s `onMove`; its store action goes
-  through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`. Connections,
-  folders, remote agents, automations, workspaces and schedules use them; a guard test fails when
-  a list reorders another way.
+  through `reorderAndPersist`, and the backend stores the order with `reorder_by_ids`
+  (`termihub_core::util::reorder`). Connections, folders, remote agents, automations, workspaces,
+  schedules, network monitors and favorites use them; a guard test fails when a list reorders
+  another way.
 - **Folders exist where the collection grows**: connections, agent connections and automations
   (#7907). They share one folder tree and behave identically: create, inline rename, collapse (the
   state persists), nest and move by drag, collapse all, expand all, sort by name, the empty-folder

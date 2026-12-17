@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type MouseEvent,
@@ -45,6 +46,7 @@ import {
   EditMenuItem,
   MenuItem,
   MenuSeparator,
+  MoveMenuItems,
   RenameMenuItem,
   RowMenu,
   SidebarEmptyState,
@@ -57,6 +59,8 @@ import type { StatusTone } from "@/components/ui";
 import { SidebarListItem } from "@/components/SidebarListItem";
 import { useFlatRovingNav, type FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
+import { useListMoves, useReorderRow } from "@/hooks/useListReorder";
+import { ReorderList } from "@/components/ui/ReorderList";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { localKeyShortcut } from "@/services/localKeys";
 import { UrlCut } from "@/components/ui/UrlCut";
@@ -89,6 +93,23 @@ import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
  * polls.
  */
 const STALENESS_TICK_MS = 5_000;
+
+/** The drag type of a monitor row (#7977). */
+const MONITOR_REORDER_TYPE = "http-monitor";
+
+/** A monitor as the shared reorder sees it: by its config's id. */
+interface MonitorItem {
+  id: string;
+  monitor: HttpMonitorState;
+}
+
+/** The monitors as reorder items. */
+function monitorItems(monitors: readonly HttpMonitorState[]): MonitorItem[] {
+  return monitors.map((monitor) => ({ id: monitor.config.id, monitor }));
+}
+
+/** A monitor item's name, for the drag preview and the announcement. */
+const monitorItemName = (item: MonitorItem) => monitorRowName(item.monitor);
 
 interface QuickActionProps {
   label: string;
@@ -139,6 +160,10 @@ interface MonitorRowProps {
   rovingProps?: Omit<FlatRovingItemProps<HTMLDivElement>, "ref">;
   /** The inline rename field while the row is being renamed. */
   rename?: InlineRenameInputProps;
+  /** Move it one place up (`-1`) or down (`1`) in the user's order (#7977). */
+  onMove?: (delta: -1 | 1) => void;
+  /** Whether it can move that way among the shown rows. */
+  canMove?: (delta: -1 | 1) => boolean;
   /** It was just saved from the monitor page: the shared just-saved mark (#8029). */
   justSaved?: boolean;
 }
@@ -202,11 +227,20 @@ const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorR
     onRename,
     rovingProps,
     rename,
+    onMove,
+    canMove,
     justSaved = false,
   },
   ref
 ) {
   const { config, lastResult } = monitor;
+  // The shared reorder row (#7977): drag it onto another monitor to put it
+  // there, as in Connections. Not while its name is being edited.
+  const reorder = useReorderRow({
+    id: config.id,
+    type: MONITOR_REORDER_TYPE,
+    disabled: rename !== undefined,
+  });
   // Only what can be done now, and what helps with why it does not check.
   const runs = monitorRunActions(monitor, host);
   const nextSteps = monitorNextSteps(monitor, host, agentConnected);
@@ -279,6 +313,14 @@ const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorR
       <MenuSeparator />
       <EditMenuItem onSelect={() => onEdit(id)} testId={`monitor-menu-edit-${id}`} />
       <RenameMenuItem onSelect={() => onRename(id)} testId={`monitor-menu-rename-${id}`} />
+      {onMove && (
+        <MoveMenuItems
+          onMove={onMove}
+          canMoveUp={canMove?.(-1) ?? true}
+          canMoveDown={canMove?.(1) ?? true}
+          testIdOf={(d) => `monitor-menu-move-${d}-${id}`}
+        />
+      )}
       <DeleteMenuItem onSelect={() => onRemove(id)} testId={`monitor-menu-delete-${id}`} />
     </>
   );
@@ -295,6 +337,7 @@ const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorR
         <SidebarListItem
           ref={ref}
           {...rovingProps}
+          reorder={reorder}
           rename={rename}
           justSaved={justSaved}
           testId={`monitor-row-${config.id}`}
@@ -678,6 +721,18 @@ export function NetworkToolsSidebar() {
     },
     focusRow: (id) => monitorNav.focusRow(httpMonitors.findIndex((m) => m.config.id === id)),
   });
+  // The user's order (#7977): drag, the move keys and the menu's Move up /
+  // down, the same as in Connections (#7906).
+  const allMonitors = useAppStore((s) => s.httpMonitors);
+  const reorderHttpMonitors = useAppStore((s) => s.reorderHttpMonitors);
+  const shownItems = useMemo(() => monitorItems(httpMonitors), [httpMonitors]);
+  const allItems = useMemo(() => monitorItems(allMonitors), [allMonitors]);
+  const moves = useListMoves({
+    visible: shownItems,
+    all: allItems,
+    reorder: reorderHttpMonitors,
+    nameOf: monitorItemName,
+  });
   // Roving keys over the monitors (#7908): Enter opens, F2 renames, Delete deletes.
   const monitorNav = useFlatRovingNav<HttpMonitorState, HTMLDivElement>(
     httpMonitors,
@@ -686,6 +741,7 @@ export function NetworkToolsSidebar() {
     {
       onRename: (m) => monitorRename.start(m.config.id),
       onDelete: (m) => handleRemoveMonitor(m.config.id),
+      onMove: (m, delta) => moves.moveBy(m.config.id, delta),
     }
   );
 
@@ -754,32 +810,44 @@ export function NetworkToolsSidebar() {
             data-testid="network-monitors-list"
             onKeyDown={monitorNav.onKeyDown}
           >
-            {httpMonitors.map((m, index) => {
-              const { ref, ...rovingProps } = monitorNav.getItemProps(index);
-              return (
-                <MonitorRow
-                  key={m.config.id}
-                  ref={ref}
-                  rovingProps={rovingProps}
-                  rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
-                  onRename={monitorRename.start}
-                  monitor={m}
-                  justSaved={m.config.id === justSaved?.id}
-                  host={hostChoice(m.config.host)}
-                  agentConnected={agentConnected(m)}
-                  onNextStep={handleNextStep}
-                  now={now}
-                  onStop={handleStopMonitor}
-                  onPause={handlePauseMonitor}
-                  onResume={handleResumeMonitor}
-                  onRemove={handleRemoveMonitor}
-                  onOpen={handleOpenMonitor}
-                  onEdit={handleEditMonitor}
-                  runsOn={runsOnOf(m)}
-                  siblingNames={monitorNames}
-                />
-              );
-            })}
+            <ReorderList
+              type={MONITOR_REORDER_TYPE}
+              items={allItems}
+              onReorder={moves.onReorder}
+              nameOf={(id) => {
+                const item = allItems.find((i) => i.id === id);
+                return item ? monitorItemName(item) : id;
+              }}
+            >
+              {httpMonitors.map((m, index) => {
+                const { ref, ...rovingProps } = monitorNav.getItemProps(index);
+                return (
+                  <MonitorRow
+                    onMove={(delta) => moves.moveBy(m.config.id, delta)}
+                    canMove={(delta) => moves.canMoveBy(m.config.id, delta)}
+                    key={m.config.id}
+                    ref={ref}
+                    rovingProps={rovingProps}
+                    rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
+                    onRename={monitorRename.start}
+                    monitor={m}
+                    justSaved={m.config.id === justSaved?.id}
+                    host={hostChoice(m.config.host)}
+                    agentConnected={agentConnected(m)}
+                    onNextStep={handleNextStep}
+                    now={now}
+                    onStop={handleStopMonitor}
+                    onPause={handlePauseMonitor}
+                    onResume={handleResumeMonitor}
+                    onRemove={handleRemoveMonitor}
+                    onOpen={handleOpenMonitor}
+                    onEdit={handleEditMonitor}
+                    runsOn={runsOnOf(m)}
+                    siblingNames={monitorNames}
+                  />
+                );
+              })}
+            </ReorderList>
           </div>
         )}
         {httpMonitors.length > 0 && (

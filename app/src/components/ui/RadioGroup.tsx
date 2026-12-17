@@ -269,7 +269,12 @@ export function RadioGroup({
       ));
     }
     return options?.map((opt) => (
-      <label key={opt.value} className="ui-radio" title={opt.title}>
+      <label
+        key={opt.value}
+        className="ui-radio"
+        title={opt.title}
+        data-disabled={opt.disabled || disabled || undefined}
+      >
         <RadioGroupItem
           value={opt.value}
           disabled={opt.disabled}

@@ -81,7 +81,8 @@ describe("one row menu in every saved-item list (#7908)", () => {
 const TREE_ROW_FILES = [
   "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
   "components/Sidebar/AgentNode/AgentFolderNode.tsx",
-  "components/Sidebar/FavoritesGroup.tsx",
+  // The Favorites group's row (#7977).
+  "components/Sidebar/FavoriteRow.tsx",
   // The Automations list's folders (#8022).
   "components/AutomationSidebar/AutomationFolderRow.tsx",
 ];

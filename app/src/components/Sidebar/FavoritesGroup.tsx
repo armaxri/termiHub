@@ -1,42 +1,29 @@
-import { useCallback, useRef, useState } from "react";
-import { Play, Star } from "lucide-react";
-import {
-  Button,
-  EditMenuItem,
-  MenuItem,
-  MenuSeparator,
-  RenameMenuItem,
-  Tooltip,
-  toast,
-} from "@/components/ui";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { toast } from "@/components/ui";
+import { ReorderList } from "@/components/ui/ReorderList";
 import { useInlineRename } from "@/hooks/useInlineRename";
+import { reorderShortcutDelta, useListMoves } from "@/hooks/useListReorder";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { agentDefinitionRenameError, savedConnectionRenameError } from "@/utils/connectionRename";
-import { TreeItemRenameRow, TreeRowMenu } from "./TreeRowMenu";
-import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
-import { localKeyShortcut } from "@/services/localKeys";
-import type { RemoteAgentDefinition, SavedConnection } from "@/types/connection";
+import type { SavedConnection } from "@/types/connection";
 import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
 import { listAgentConnections } from "@/services/api";
-import { connectionStateWord } from "@/utils/connectionStateCopy";
-import { ConnectionIcon } from "@/utils/connectionIcons";
 import {
-  REMOVE_FROM_FAVORITES,
-  favoriteDetailsIconConfig,
+  reorderFavoriteEntries,
   toggleAgentDefinitionFavorite,
   toggleConnectionFavorite,
   type FavoriteEntry,
 } from "@/utils/connectionFavorites";
 import { openAgentDefinition } from "@/utils/openAgentDefinition";
-import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
-import { FavoriteToggleButton } from "./FavoriteToggleButton";
+import { handleTreeRowActionKey } from "@/utils/treeRowKeys";
+import { FAVORITE_REORDER_TYPE, FavoriteRow, type FavoriteRowMoves } from "./FavoriteRow";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { useSidebarSection } from "./sidebarSections";
-import { TreeItemRow, TreeLabel, treeItemRowClassName, treeRowPaddingLeft } from "./TreeRow";
-import { rowActionsClassName } from "@/components/ui/rowState";
+
+export { agentFavoriteStateWord } from "./FavoriteRow";
 
 /** Props of {@link FavoritesGroup}. */
 export interface FavoritesGroupProps {
@@ -109,22 +96,9 @@ async function editAgentFavorite(entry: AgentFavorite, connectAgent: ConnectAgen
   useAppStore.getState().openAgentDefinitionEditorTab(entry.agent.id, definition.id);
 }
 
-/**
- * The state word an agent favorite shows after its agent's name while the
- * agent is not connected (#7237), or `null` once it is.
- */
-export function agentFavoriteStateWord(
-  connectionState: RemoteAgentDefinition["connectionState"]
-): string | null {
-  switch (connectionState) {
-    case "connected":
-      return null;
-    case "connecting":
-    case "reconnecting":
-      return connectionStateWord(connectionState);
-    default:
-      return connectionStateWord("notConnected");
-  }
+/** The name the entry's row shows. */
+function entryName(entry: FavoriteEntry): string {
+  return entry.kind === "saved" ? entry.connection.name : entry.details.name;
 }
 
 /** Star or unstar the entry's connection. */
@@ -218,8 +192,35 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
       if (index >= 0) focusRow(index);
     },
   });
+  // The user's order (#7977): drag, the move keys and the menu's Move up /
+  // down, through the shared list moves (#7906).
+  const items = useMemo(() => entries.map((entry) => ({ id: entry.key, entry })), [entries]);
+  const reorder = useCallback(
+    (oldIndex: number, newIndex: number) => {
+      setActiveIndex(newIndex);
+      return reorderFavoriteEntries(entries, oldIndex, newIndex);
+    },
+    [entries]
+  );
+  const moves = useListMoves({
+    visible: items,
+    all: items,
+    reorder,
+    nameOf: (item) => entryName(item.entry),
+  });
+  const rowMoves = (entry: FavoriteEntry): FavoriteRowMoves => ({
+    onMove: (delta) => moves.moveBy(entry.key, delta),
+    canMove: (delta) => moves.canMoveBy(entry.key, delta),
+  });
   const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     const entry = entries[index];
+    const delta = e.target === e.currentTarget ? reorderShortcutDelta(e) : null;
+    if (delta !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      rowMoves(entry).onMove(delta);
+      return;
+    }
     if (
       handleTreeRowActionKey(e, {
         onRename: canRename(entry) ? () => renaming.start(entry.key) : undefined,
@@ -277,137 +278,35 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
           role="tree"
           aria-label="Favorites"
         >
-          {entries.map((entry, index) => {
-            const name = entry.kind === "saved" ? entry.connection.name : entry.details.name;
-            const config =
-              entry.kind === "saved"
-                ? entry.connection.config
-                : favoriteDetailsIconConfig(entry.details);
-            const look = entry.kind === "saved" ? entry.connection : entry.details;
-            // An agent favorite while its agent is offline: muted, with the
-            // agent's state after its name (#7237).
-            const stateWord =
-              entry.kind === "agent" ? agentFavoriteStateWord(entry.agent.connectionState) : null;
-            const icon = (
-              <ConnectionIcon
-                config={config}
-                customIcon={look.icon}
-                iconColor={look.iconColor}
-                iconEmoji={look.iconEmoji}
-                size={ICON_SIZE.md}
-              />
-            );
-            const rename = renaming.fieldFor(entry.key, name);
-            if (rename) {
-              return (
-                <TreeItemRenameRow
-                  key={entry.key}
-                  indentPx={treeRowPaddingLeft(0)}
-                  icon={icon}
-                  rename={rename}
-                  testId={`favorite-rename-${entry.key}`}
-                />
-              );
-            }
-            return (
-              <TreeRowMenu
+          <ReorderList
+            type={FAVORITE_REORDER_TYPE}
+            items={items}
+            onReorder={moves.onReorder}
+            nameOf={(key) => {
+              const entry = entries.find((e) => e.key === key);
+              return entry ? entryName(entry) : key;
+            }}
+          >
+            {entries.map((entry, index) => (
+              <FavoriteRow
                 key={entry.key}
-                items={
-                  <>
-                    <MenuItem
-                      onSelect={() => open(entry)}
-                      shortcut={localKeyShortcut("treeRow", "activate")}
-                      data-testid="context-favorite-connect"
-                    >
-                      <Play size={ICON_SIZE.sm} /> Connect
-                    </MenuItem>
-                    <EditMenuItem onSelect={() => edit(entry)} testId="context-favorite-edit" />
-                    <RenameMenuItem
-                      disabled={!canRename(entry)}
-                      onSelect={() => renaming.start(entry.key)}
-                      testId="context-favorite-rename"
-                    />
-                    <MenuSeparator />
-                    <MenuItem
-                      onSelect={() => unstar(entry)}
-                      shortcut={localKeyShortcut("treeRow", "delete")}
-                      data-testid="context-favorite-remove"
-                    >
-                      <Star size={ICON_SIZE.sm} /> {REMOVE_FROM_FAVORITES}
-                    </MenuItem>
-                  </>
-                }
-                name={name}
-                buttonTestId={`favorite-more-${entry.key}`}
-              >
-                {(more) => (
-                  <div className={treeItemRowClassName()} role="none">
-                    <TreeItemRow
-                      buttonRef={(el) => {
-                        rows.current[index] = el;
-                      }}
-                      // Flat, like Saved's root rows (#7500): they start in the
-                      // folder chevron column (favorites-2, #7524).
-                      indentPx={treeRowPaddingLeft(0)}
-                      ariaLevel={1}
-                      tabIndex={index === tabStop ? 0 : -1}
-                      described={entry.kind === "agent"}
-                      unavailable={stateWord !== null}
-                      title={`Double-click to connect: ${name}`}
-                      testId={`favorite-item-${entry.key}`}
-                      onClick={() => setActiveIndex(index)}
-                      onDoubleClick={() => open(entry)}
-                      onKeyDown={(e) => handleKeyDown(e, index)}
-                      onFocus={() => setActiveIndex(index)}
-                      aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
-                    >
-                      {icon}
-                      {entry.kind === "agent" ? (
-                        <span className="connection-tree__text">
-                          <TreeLabel>{name}</TreeLabel>
-                          <span
-                            className="connection-tree__description"
-                            data-testid={`favorite-agent-${entry.key}`}
-                          >
-                            {stateWord === null
-                              ? `On ${entry.agent.name}`
-                              : `On ${entry.agent.name} · ${stateWord}`}
-                          </span>
-                        </span>
-                      ) : (
-                        <TreeLabel>{name}</TreeLabel>
-                      )}
-                    </TreeItemRow>
-                    {/* Beside the row button, not in it: a button holds no other. */}
-                    {/* The tree row's hover Connect, with the star after it (#7307). */}
-                    <Tooltip content="Connect" side="right">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        className={`connection-tree__connect ${rowActionsClassName()}`}
-                        icon={<Play size={ICON_SIZE.sm} />}
-                        aria-label={`Connect to ${name}`}
-                        tabIndex={-1}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          open(entry);
-                        }}
-                        onDoubleClick={(e) => e.stopPropagation()}
-                        data-testid={`favorite-connect-${entry.key}`}
-                      />
-                    </Tooltip>
-                    <FavoriteToggleButton
-                      starred
-                      onToggle={() => unstar(entry)}
-                      testId={`favorite-unstar-${entry.key}`}
-                    />
-                    {more}
-                  </div>
-                )}
-              </TreeRowMenu>
-            );
-          })}
+                entry={entry}
+                tabStop={index === tabStop}
+                buttonRef={(el) => {
+                  rows.current[index] = el;
+                }}
+                rename={renaming.fieldFor(entry.key, entryName(entry))}
+                canRename={canRename(entry)}
+                onOpen={() => open(entry)}
+                onEdit={() => edit(entry)}
+                onRename={() => renaming.start(entry.key)}
+                onUnstar={() => unstar(entry)}
+                onKeyDown={(e) => handleKeyDown(e, index)}
+                onActivate={() => setActiveIndex(index)}
+                moves={rowMoves(entry)}
+              />
+            ))}
+          </ReorderList>
         </div>
       )}
     </div>
