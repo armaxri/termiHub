@@ -266,6 +266,12 @@ Every sidebar view stacks the same parts in the same order (#7904):
   File lists (the File browser and the Transfer panes) are the one dense list, with their own
   height for now (#7911), and they use the same row states.
 
+- A settings row's buttons sit in one place on every Settings page (#8056): `SettingsField`'s
+  `actions` slot, right of the label and hint, moving below them (still right-aligned) when the
+  panel is too narrow. A row's own content (a path, a list) goes in its children, below the label.
+  Never put a `Button` straight into a `SettingsField` or build a button strip by hand;
+  `settingsRowActions.guard.test.ts` enforces it. A settings list's add action sits beside the
+  section title (`settings-panel__section-header`).
 - Inline row actions use one reveal (#7915), drawn by `ui/row.css`: the row takes
   `rowClassName({ reveal: true })`, each action group `rowActionsClassName()`. The actions are
   hidden at rest and fade in while the row is hovered, holds keyboard focus or is selected. This
