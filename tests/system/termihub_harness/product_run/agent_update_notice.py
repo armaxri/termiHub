@@ -16,7 +16,7 @@ under the buttons, so the button stays in view at 800x600.
 from __future__ import annotations
 
 import re
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 #: The apply button's label with no session open: the agent restarts now (#5821).
 APPLY_NOW_LABEL = "Restart agent and update"
@@ -74,6 +74,24 @@ def _inside(inner: dict[str, Any], outer: dict[str, Any]) -> bool:
     )
 
 
+def _shown_marker(
+    measured: Callable[[str], Optional[dict[str, Any]]], agent_id: str
+) -> Optional[dict[str, Any]]:
+    """The update marker the row shows: its own, or the merged status marker.
+
+    An unverified agent in a narrow row shows its unverified badge and update
+    marker as one merged marker (#8042), hiding the two; the update marker then
+    measures an empty box.
+    """
+    own = measured(f"agent-update-marker-{agent_id}")
+    if own is not None and float(own["rect"]["width"]) > 0:
+        return own
+    merged = measured(f"agent-status-marker-{agent_id}")
+    if merged is not None and float(merged["rect"]["width"]) > 0:
+        return merged
+    return own
+
+
 def measure_agent_update_notice(driver: Any, agent_id: str) -> dict[str, Any]:
     """The boxes the grade reads: sidebar, agent row, marker, strip, title, note, button."""
 
@@ -88,7 +106,7 @@ def measure_agent_update_notice(driver: Any, agent_id: str) -> dict[str, Any]:
     return {
         "sidebar": driver.measure_element("sidebar")["rect"],
         "row": driver.measure_element(f"agent-header-{agent_id}"),
-        "marker": measured(f"agent-update-marker-{agent_id}"),
+        "marker": _shown_marker(measured, agent_id),
         "strip": measured(f"agent-update-banner-{agent_id}"),
         "title": title,
         "note": measured(f"agent-update-banner-note-{agent_id}"),
