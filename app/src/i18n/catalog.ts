@@ -1056,6 +1056,8 @@ const en = {
     "Nothing below starts it. You can still run it, and schedules have their own switch.",
   "automation.triggers.toggleOff": "Turn off the triggers of {name}",
   "automation.triggers.toggleOn": "Turn on the triggers of {name}",
+  "automation.menu.triggersOff": "Turn triggers off",
+  "automation.menu.triggersOn": "Turn triggers on",
   "automation.triggers.toggleFailed": "Couldn't change the triggers of “{name}”",
   "automation.importedInPart": "Imported in part: left out {parts}.",
   "automation.importedCheck": "Check it",

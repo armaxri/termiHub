@@ -24,7 +24,6 @@ import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenAutomations } from "@/store/hiddenWhileDeleting";
 import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
-import { useElementWidth } from "@/hooks/useElementWidth";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
@@ -65,13 +64,6 @@ import { useRunningAutomations } from "./useRunningAutomations";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { IMPORT_AUTOMATIONS_ANCHOR } from "@/components/Settings/settingsAnchors";
 import "./AutomationSidebar.css";
-
-/**
- * Sidebar content width (px) below which the rows' markers drop their words and
- * show as icons: the name, a marker, the switch and Run no longer fit on one
- * line with a readable name under it.
- */
-const AUTOMATIONS_COMPACT_WIDTH = 240;
 
 const NO_TARGETS: never[] = [];
 
@@ -169,8 +161,6 @@ export function AutomationSidebar() {
     },
     [setQuery, setListOpen]
   );
-  const [rootRef, width] = useElementWidth<HTMLDivElement>();
-  const compact = width !== null && width < AUTOMATIONS_COMPACT_WIDTH;
 
   // The row just saved (from the editor or a recording), marked briefly so the
   // user sees which one changed (#5687). What was saved before is not marked.
@@ -437,7 +427,6 @@ export function AutomationSidebar() {
         targets={running.get(automation.id) ?? NO_TARGETS}
         runs={runSummaries.get(automation.id)}
         runTarget={runTarget}
-        compact={compact}
         connectionName={connectionName}
         resolve={resolve}
         blocked={runBlockedReason(automation, resolve, localSwitches)}
@@ -449,6 +438,7 @@ export function AutomationSidebar() {
           triggerState(automation, { connectionName, resolve })?.on === false
         )}
         onSetTriggers={(id, on) => void handleSetTriggers(id, on)}
+        onOpenBlockingSetting={() => openSettingsTab({ category: "local-programs" })}
         actions={actions}
         justSaved={justSaved?.id === automation.id}
         rowProps={rowProps}
@@ -459,7 +449,7 @@ export function AutomationSidebar() {
   };
 
   return (
-    <div ref={rootRef} className="automation-sidebar" data-testid="automation-sidebar">
+    <div className="automation-sidebar" data-testid="automation-sidebar">
       <SidebarToolbar
         align="center"
         aria-label="Automation actions"
@@ -566,10 +556,11 @@ export function AutomationSidebar() {
       />
       {hasRows ? (
         // The list closes to leave its room to the History or Schedules (#6418);
-        // its header still says how many there are.
+        // closed, its header says how many there are. Open, it is a plain
+        // header, as Connections' "Saved" (#8097).
         <SidebarSectionHeader
           title={t("automation.list.title")}
-          count={automations.length}
+          count={listOpen ? undefined : automations.length}
           collapse={{
             expanded: listOpen,
             onToggle: () => setListOpen(!listOpen),

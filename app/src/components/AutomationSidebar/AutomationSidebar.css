@@ -1,7 +1,7 @@
 /* The Automations sidebar (#5818, slice 6). Tokens only. */
 .automation-sidebar {
-  /* A row with its one subline: what the list's floor counts in (#6700). */
-  --automation-row-height: calc(2 * var(--control-height-md));
+  /* One tree row (#8097): what the list's floor counts in (#6700). */
+  --automation-row-height: var(--control-height-md);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -52,20 +52,6 @@
   min-height: 72px;
 }
 
-/* Of two rows or more it keeps two (#6431): 1.5 rows cut the second one
-   mid-line and hid its "Cannot run". The room comes from the open section. */
-.automation-sidebar:has(> [data-open="true"])
-  > .automation-sidebar__list:has(> .sidebar-list-item:nth-child(2)) {
-  min-height: 150px;
-}
-
-/* Kept that short, a row is cut mid-line (#6448): the fade below it is two
-   lines tall, so the cut row reads as continuing, not as half a sentence. */
-.automation-sidebar:has(> [data-open="true"])
-  > .automation-sidebar__list:has(> .sidebar-list-item:nth-child(2))::after {
-  height: calc(2 * var(--spacing-lg));
-}
-
 .automation-sidebar > [data-open="true"] {
   flex: 1 1 0;
   max-height: none;
@@ -78,7 +64,9 @@
  * section scrolls its own runs.
  */
 .automation-sidebar:has(> [data-open="true"])
-  > .automation-sidebar__list:has(> .sidebar-list-item:nth-child(4)) {
+  > .automation-sidebar__list:has(
+    .automation-item ~ .automation-item ~ .automation-item ~ .automation-item
+  ) {
   min-height: calc(3.5 * var(--automation-row-height));
 }
 
@@ -107,238 +95,34 @@
 }
 
 /*
- * The row's trailing edge (#6723): markers, the trigger switch and Run, all in
- * the name's line and always visible (#5636). Edit and "…" are
- * the actions and, as on the Services rows, lie on the name's tail just before
- * Run while the row is pointed at or focused: the name's room never changes as
- * they show, so its middle cut does not jump under the pointer. The selected
- * row keeps Edit in its line at the very spot where it showed while
- * pointed at, so a press on Edit that selects the row still ends in a click.
+ * An automation row is a Connections tree row (#8097): its icon, its name and
+ * at most one mark for a live state after the name. The mark is an icon; its
+ * words are the mark's tooltip and the row's accessible name.
  */
-.automation-item {
-  /* Edit: one square `sm` icon button. */
-  --automation-edit-width: var(--control-height-md);
-}
-
-.automation-item .sidebar-list-item__actions {
-  position: relative;
-}
-
-.automation-item .sidebar-list-item__primary {
-  gap: var(--spacing-xs);
-}
-
-/* Off the selected row Edit lies over the name, just before the markers and Run,
-   on the row's own surface. It shows through the shared row-action reveal
-   (ui/row.css, #7915, #8008), pinned on the selected row. */
-.automation-item:not(.automation-item--selected) .automation-item__edit {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: calc(100% + var(--spacing-xs));
-  margin: auto 0;
-  background: var(--ui-row-surface);
-}
-
-.automation-item .sidebar-list-item__more {
-  /* Always first, not only once it shows: a first layout that kept it last put Stop
-     and Run one button further left, and a press there was never a click. */
-  order: -1;
-  /* Just before Edit, which lies on the name too. */
-  right: calc(100% + var(--spacing-xs) + var(--automation-edit-width) + var(--spacing-xxs));
-  max-width: none;
-  flex-wrap: nowrap;
-  height: 100%;
-}
-
-/* The selected row has Edit in its line: "…" lies just before it. */
-.automation-item--selected .sidebar-list-item__more {
-  right: calc(100% + var(--spacing-xxs));
-}
-
-.automation-item__marker {
+.automation-item__mark {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: var(--spacing-xxs);
   color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  white-space: nowrap;
 }
 
 /* Readable on the sidebar in every theme. */
-.automation-item__marker--running {
+.automation-item__mark--running {
   color: var(--text-primary);
 }
 
-/* It waits for the user: not just running (#6026), in the waiting tone (#8062). */
-.automation-item__marker--waiting {
-  color: var(--run-tone);
-  font-weight: var(--font-weight-semibold);
-}
-
-/* The last run nobody watched failed: opens its history. */
-.automation-item__marker--failed,
-.automation-item__marker--blocked {
-  padding: var(--spacing-xxs);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--run-tone);
-  font-size: var(--font-size-xs);
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.automation-item__marker--failed:hover,
-.automation-item__marker--blocked:hover {
-  text-decoration: underline;
-}
-
-.automation-item__marker--failed:focus-visible,
-.automation-item__marker--blocked:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus);
-}
-
-.automation-item__arm-toggle {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-}
-
-/* The row the keys act on takes the shared selected state (ui/row.css, #7905)
-   through SidebarListItem's `selected`, as in every other list. */
-
-/* Off, the track has the row's own tone here; its edge shows it. */
-.automation-item--selected .ui-toggle[data-state="unchecked"] {
-  border-color: var(--text-secondary);
-}
-
-/* Several terminals: "On N terminals" and their "Stop all (N)" head the list,
-   so the controls never squeeze the name beside them (#7548). */
-.automation-item__line--targets-head {
-  align-items: center;
-  padding: 0;
-}
-
-/* Where it runs: one line per terminal (#3418), each a way there. */
-.automation-item__targets {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* A line under the name that says in words what starts it, where it runs, or why
-   it cannot (#6026). It wraps: a cut sentence says nothing. */
-.automation-item__line {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-xxs) 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-
-.automation-item__line > svg {
-  flex-shrink: 0;
-  margin-top: var(--spacing-xxs);
-}
-
-/* A terminal and its Stop on one line, close to the next. */
-.automation-item__line--target {
-  align-items: center;
-  padding: 0;
-}
-
-.automation-item__line--target > svg {
-  margin-top: 0;
-}
-
-.automation-item__line--on > svg {
-  color: var(--text-accent);
-}
-
-.automation-item__line--blocked > svg {
+/* Waiting for the user (#8062), failed, cannot run: the run's own tone. */
+.automation-item__mark--waiting,
+.automation-item__mark--failed,
+.automation-item__mark--blocked {
   color: var(--run-tone);
 }
 
-.automation-item__line--waiting > svg,
-.automation-item__line--waiting .automation-item__where {
-  color: var(--run-tone);
-}
-
-.automation-item__line--warning > svg {
+/* Imported in part, or a step that runs a deleted automation: needs a look. */
+.automation-item__mark--attention {
   color: var(--color-warning);
-}
-
-/* Names, hosts and paths on a line wrap at their joints (BreakableToken,
-   #6392); `break-word` splits a part only when it alone is wider than the row. */
-.automation-item__line-text {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: break-word;
-  white-space: normal;
-}
-
-/* The trigger line reads as prose (#6431): short of room it wraps between
-   words, so "Triggers off · Connecting to Build Box" stays whole on a narrow
-   sidebar instead of being cut twice ("Trigger… Connecting to…"). A hotkey has
-   no space in it, so "Ctrl+Alt+R" never breaks. */
-.automation-item__line-text--one-line {
-  overflow-wrap: break-word;
-}
-
-.automation-item__link {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text-link);
-  font: inherit;
-  cursor: pointer;
-}
-
-.automation-item__link:hover {
-  text-decoration: underline;
-}
-
-.automation-item__link:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus);
-}
-
-.automation-item__where {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text-link);
-  font: inherit;
-  text-align: left;
-  /* The target's tab name wraps at its joints (BreakableToken, #6392). */
-  overflow-wrap: break-word;
-  cursor: pointer;
-}
-
-.automation-item__where:hover {
-  text-decoration: underline;
-}
-
-.automation-item__where:focus-visible {
-  outline: none;
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-focus);
 }
 
 .automation-sidebar__stop-recording {
   color: var(--color-error);
-}
-
-/* Running, Failed, Cannot run in words: their own line under the name (#6413). */
-.automation-item__line--state {
-  align-items: center;
-  padding: 0;
 }
