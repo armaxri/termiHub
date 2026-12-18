@@ -71,7 +71,10 @@ export function settingsFieldIssues(root: string): LayoutIssue[] {
     const f = field.getBoundingClientRect();
     const t = text.getBoundingClientRect();
     const c = control.getBoundingClientRect();
-    if (c.left < t.right - TOL) {
+    // A row's action buttons (#8056) move below its text on a narrow panel,
+    // still right-aligned; only beside the text must they start after it.
+    const below = field.matches(".settings-form__field--actions") && c.top >= t.bottom - TOL;
+    if (!below && c.left < t.right - TOL) {
       issues.push({
         kind: "expectation",
         where: `inline row "${labelOf(field)}"`,
