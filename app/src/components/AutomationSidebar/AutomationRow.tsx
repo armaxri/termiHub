@@ -227,8 +227,7 @@ export function AutomationRow({
   // Everything the row no longer shows, in its tooltip (#8097): the native
   // title a connection row has, which is also the row's accessible description.
   const [launchedBy, ...about] = automationRowTooltip(automation, connectionName, runs?.last);
-  const title = [
-    name,
+  const details = [
     automation.description?.trim() || null,
     ...targets.map((target) => target.progress),
     failed ? t("automation.marker.failed") : null,
@@ -237,9 +236,8 @@ export function AutomationRow({
     triggers ? triggers.text : launchedBy,
     nextRun,
     ...about,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ].filter((line): line is string => Boolean(line));
+  const title = [name, ...details].join("\n");
 
   const indentPx = depth > 0 ? treeItemPaddingLeft(depth) : treeRowPaddingLeft(0);
   const icon = rowIcon(automation, triggers?.effective === true);
@@ -393,6 +391,8 @@ export function AutomationRow({
             dragAttributes={reorder.attributes}
             dragListeners={reorder.listeners}
             title={title}
+            // The lines also as the row's description, as every sidebar row has (#5757).
+            aria-description={details.join("\n")}
             testId={`automation-item-${id}`}
             aria-label={rowLabel}
             aria-keyshortcuts={keyShortcuts}
