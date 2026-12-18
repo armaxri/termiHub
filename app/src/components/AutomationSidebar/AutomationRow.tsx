@@ -302,7 +302,7 @@ export function AutomationRow({
         variant="ghost"
         size="xs"
         iconOnly
-        className={`automation-item__run ${rowActionsClassName()}`}
+        className={`connection-tree__connect automation-item__run ${rowActionsClassName()}`}
         aria-label={tf(targets.length > 1 ? "automation.stop.allLabel" : "automation.stop.label", {
           name,
         })}
@@ -332,7 +332,7 @@ export function AutomationRow({
         variant="ghost"
         size="xs"
         iconOnly
-        className={`automation-item__run ${rowActionsClassName()}`}
+        className={`connection-tree__connect automation-item__run ${rowActionsClassName()}`}
         aria-label={tf(runTarget ? "automation.run.label" : "automation.run.labelPick", { name })}
         // Pointer-only, as the tree's "…": a tree owns only tree items, and the
         // keys reach Run (Ctrl/Cmd+Enter) and Stop (the row menu) without it.

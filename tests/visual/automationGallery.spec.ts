@@ -1077,7 +1077,8 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-editor-dialog")).waitFor({ state: "detached" });
         // Another row selected, so the mark is seen apart from the selection.
         await page.locator(id("automation-name-full")).click();
-        const row = page.locator(id("automation-item-keys"));
+        // The mark is on the row's wrapper, as on a connection row (#8097).
+        const row = page.locator(id("automation-row-keys"));
         await expect(row).toHaveAttribute("data-just-saved", "true");
         // The one shared mark (#7954): a wash over the row, and no leading bar,
         // so it never looks like the selected row beside it.
@@ -1087,7 +1088,7 @@ for (const viewport of WINDOWS) {
         });
         expect(look.wash).toContain("gradient");
         expect(look.bar).toBe("none");
-        const selected = page.locator(id("automation-item-full"));
+        const selected = page.locator(id("automation-row-full"));
         await expect(selected).not.toHaveAttribute("data-just-saved", "true");
         expect(await selected.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
         await shot(page, "sidebar--just-saved", SIDEBAR);
