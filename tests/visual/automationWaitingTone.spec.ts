@@ -127,6 +127,8 @@ for (const theme of THEMES) {
     }
     await page.locator(".xterm").last().waitFor();
 
+    // Run shows on the pointed-at row, as Connect does (#8097).
+    await page.locator(id("automation-row-password")).hover();
     await page.locator(id("automation-start-password")).click();
     await expect(page.locator(id("automation-running-password"))).toHaveAttribute(
       "aria-label",

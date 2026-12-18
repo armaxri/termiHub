@@ -72,46 +72,35 @@ def _middle(rect: Rect) -> float:
     return float(rect["y"]) + float(rect["height"]) / 2
 
 
+#: The tallest a one-line tree row may be, in CSS pixels (a Connections row is 22).
+ONE_LINE_PX = 30.0
+
+
 def row_layout_problems(m: Mapping[str, Any]) -> list[str]:
-    """Run sits on the name's line, the trigger sentence and its switch share the line under it.
+    """An automation row at rest is a Connections row (#8097).
 
-    The sentence needs the row's width (#6026); the point is that one sees which
-    switch belongs to which row and it stays reachable, holds on its own line too.
+    One line: the row is no taller than a tree row, its name keeps its room and
+    lies inside the row and the sidebar, and Run and "…" do not show until the
+    row is pointed at or focused.
 
-    ``m`` holds rects: ``sidebar``, ``name``, ``run`` and, for a triggered
-    automation, ``marker`` and ``switch``; ``moreOpacity`` is the hover group's
-    opacity at rest.
+    ``m`` holds rects ``sidebar``, ``row`` and ``name``, and ``runOpacity`` and
+    ``moreOpacity``, the hover actions' opacity at rest (``None`` for a row
+    without that action).
     """
     problems = []
-    name = m["name"]
+    name, row = m["name"], m["row"]
     if float(name["width"]) < MIN_NAME_PX:
         problems.append(f"the name keeps only {float(name['width']):.0f}px")
-    for part in ("marker", "switch", "run"):
-        rect = m.get(part)
-        if rect is None:
-            if part == "run":
-                problems.append("the row has no run control")
-            continue
-        if float(rect["width"]) <= 0 or float(rect["height"]) <= 0:
-            problems.append(f"the {part} is not laid out")
-            continue
-        if part == "run":
-            if abs(_middle(rect) - _middle(name)) > float(name["height"]):
-                problems.append("the run is not on the name's line")
-            if float(rect["x"]) < _right(name) - EPS:
-                problems.append("the run covers the name")
-        elif float(rect["y"]) < float(name["y"]) + float(name["height"]) - EPS:
-            problems.append(f"the {part} covers the name")
-        if _right(rect) > _right(m["sidebar"]) + EPS:
-            problems.append(f"the {part} runs outside the sidebar")
-    marker, switch = m.get("marker"), m.get("switch")
-    if marker and switch:
-        if not float(marker["y"]) <= _middle(switch) <= float(marker["y"]) + float(marker["height"]):
-            problems.append("the switch is not beside its sentence")
-        if float(switch["x"]) < _right(marker) - EPS:
-            problems.append("the switch covers its sentence")
-    if str(m.get("moreOpacity")) != "0":
-        problems.append("the other actions show at rest and crowd the name")
+    if float(row["height"]) > ONE_LINE_PX:
+        problems.append(f"the row is {float(row['height']):.0f}px tall, more than one line")
+    if not float(row["y"]) - EPS <= _middle(name) <= float(row["y"]) + float(row["height"]) + EPS:
+        problems.append("the name is not on the row's line")
+    if _right(name) > _right(m["sidebar"]) + EPS:
+        problems.append("the name runs outside the sidebar")
+    for part in ("run", "more"):
+        opacity = m.get(f"{part}Opacity")
+        if opacity is not None and str(opacity) != "0":
+            problems.append(f"the row's {part} shows at rest")
     return problems
 
 

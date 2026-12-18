@@ -61,19 +61,27 @@ describe("an automation that was imported in part", () => {
     container.remove();
   });
 
+  /** Open its editor from its row: a double-click, as on a connection row (#8097). */
+  function openFromRow(): void {
+    act(() => {
+      query("automation-item-a")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+  }
+
   it("says so on its row, also one without triggers, with the way to check it", () => {
-    expect(query("automation-imported-part-a")?.textContent).toContain(
-      "Imported in part: left out 1 setting from a newer termiHub (“later”) in step 1."
-    );
-    click("automation-imported-check-a");
+    // The row's one mark says it needs a look; its words are the mark's and the row's tooltip.
+    const words = "Imported in part: left out 1 setting from a newer termiHub (“later”) in step 1.";
+    expect(query("automation-attention-a")?.getAttribute("aria-label")).toContain(words);
+    expect(query("automation-item-a")?.title).toContain(words);
+    openFromRow();
     expect(query("automation-editor-imported-part")?.textContent).toContain("Check what it does");
   });
 
   it("is checked once it is saved, also when nothing else was changed", async () => {
-    click("automation-imported-check-a");
+    openFromRow();
     click("automation-editor-cancel");
     expect(save).not.toHaveBeenCalled();
-    click("automation-imported-check-a");
+    openFromRow();
     click("automation-editor-save");
     await flushAsync();
     const { importedInPart: _importedInPart, ...checked } = automation;

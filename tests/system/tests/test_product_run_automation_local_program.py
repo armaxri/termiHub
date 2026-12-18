@@ -149,7 +149,7 @@ class TestProductRunAutomationLocalProgram(
         if not self.driver.exists(f"automation-start-{aid}") and self.driver.exists(blocked):
             reason = self.driver.get_attribute(blocked, "aria-label") or ""
             raise AssertionError(f"the automation cannot run: {reason!r}")
-        self.driver.click(f"automation-start-{aid}")
+        self.run_automation(aid)
         time.sleep(0.5)  # the picker, if any, mounts on the click's next render
         if self.driver.exists(RUN_TARGETS):
             self.run_picker_on([self.ids["tab"]])

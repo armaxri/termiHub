@@ -86,30 +86,58 @@ class AutomationSidebarUi(HarnessMixin):
 
     # ── rows ─────────────────────────────────────────────────────────────────
     def run_automation(self, automation_id: str) -> None:
-        """The row's Run: run on the active terminal."""
-        self.show_automations()
-        start = f"automation-start-{automation_id}"
-        self.wait(lambda: self.driver.exists(start), what="the automation's Run button")
-        self.driver.click(start)
+        """The row's Run: run on the active terminal.
 
-    def edit_automation(self, automation_id: str) -> None:
-        """Open an automation's editor from its row.
-
-        Edit shows only on the selected, hovered or focused row; on any other
-        row it is in the DOM with no size. Hover the row first, as a user does,
-        so the click never depends on which row is selected or where the OS
-        pointer rests (product run 2026-11-28, automation-editor.schedule).
+        Run shows on the pointed-at, focused or selected row only, as Connect
+        on a connection row (#8097): point at the row first.
         """
         self.show_automations()
         row = f"automation-item-{automation_id}"
-        button = f"automation-edit-{automation_id}"
-        self.wait(lambda: self.driver.exists(button), what="the automation's Edit button")
+        start = f"automation-start-{automation_id}"
+        self.wait(lambda: self.driver.exists(start), what="the automation's Run button")
         self.driver.force_hover(row)
         try:
-            self.driver.click(button)
+            self.driver.click(start)
         finally:
             self.driver.force_hover(None)
+
+    def stop_automation(self, automation_id: str) -> None:
+        """The row's Stop (Run's place while it runs): stop every run of it."""
+        self.show_automations()
+        row = f"automation-item-{automation_id}"
+        stop = f"automation-stop-{automation_id}"
+        self.wait(lambda: self.driver.exists(stop), what="the automation's Stop button")
+        self.driver.force_hover(row)
+        try:
+            self.driver.click(stop)
+        finally:
+            self.driver.force_hover(None)
+
+    def edit_automation(self, automation_id: str) -> None:
+        """Open an automation's editor from its row menu's Edit (#8097)."""
+        self.automation_menu(automation_id, "edit")
         self.wait(lambda: self.driver.exists(EDITOR), what="the automation editor")
+
+    def automation_triggers(self, automation_id: str) -> Optional[str]:
+        """The row's trigger line, from its tooltip; ``None`` when nothing could start it.
+
+        The row shows only its name and one mark (#8097); what starts it
+        ("Triggers on · Hotkey F9", "Triggers off · …") is a tooltip line.
+        """
+        row = f"automation-item-{automation_id}"
+        if self.driver.get_attribute(row, "data-triggers") in (None, "none"):
+            return None
+        lines = self.row_tooltip(row).split("\n")
+        return next((line for line in lines if line.startswith("Triggers ")), None)
+
+    def automation_triggers_on(self, automation_id: str) -> Optional[bool]:
+        """Whether the row's triggers are on; ``None`` when it has none (#8097)."""
+        state = self.driver.get_attribute(f"automation-item-{automation_id}", "data-triggers")
+        return None if state in (None, "none") else state == "on"
+
+    def toggle_automation_triggers(self, automation_id: str) -> None:
+        """Switch the row's triggers from its menu (#8097): Turn triggers on / off."""
+        self.automation_menu(automation_id, "triggers")
 
     def automation_menu(self, automation_id: str, entry: str) -> None:
         """Choose ``entry`` (``run-on``, ``schedule``, ``history``, …) of a row's "…" menu."""

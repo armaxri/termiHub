@@ -661,10 +661,22 @@ async function record(page: Page, keys: [string, string][], hidden = false): Pro
   );
 }
 
+/** Open a row's editor: double-click, as on a connection row (#8097). */
 async function edit(page: Page, automationId: string): Promise<void> {
-  await page.locator(id(`automation-item-${automationId}`)).hover();
-  await page.locator(id(`automation-edit-${automationId}`)).click();
+  await page.locator(id(`automation-item-${automationId}`)).dblclick();
   await page.locator(id("automation-editor-dialog")).waitFor();
+}
+
+/** Press a row's hover action (Run or Stop): point at the row first (#8097). */
+async function rowAction(page: Page, testId: string, automationId: string): Promise<void> {
+  await page.locator(id(`automation-row-${automationId}`)).hover();
+  await page.locator(id(testId)).click();
+}
+
+/** Open a row's menu with a right-click, as a user does. */
+async function openRowMenu(page: Page, automationId: string): Promise<void> {
+  await page.locator(id(`automation-item-${automationId}`)).click({ button: "right" });
+  await page.locator("[role=menu]").waitFor();
 }
 
 async function newAutomation(page: Page, entry: "steps" | "keys"): Promise<void> {
@@ -712,15 +724,39 @@ function wholeInList(selector: string): string | null {
     : `${selector}: ${Math.round(box.top)}..${Math.round(box.bottom)} outside ${Math.round(view.top)}..${Math.round(bottom)}`;
 }
 
-/** #6431: text of the automation rows' lines that is cut. Runs in the page. */
-function cutRowLines(): string[] {
-  return Array.from(
-    document.querySelectorAll<HTMLElement>(
-      ".automation-item__line-text, .automation-item__line-text > span:not(.ui-visually-hidden)"
-    )
-  )
-    .filter((el) => el.scrollWidth > el.clientWidth + 1)
-    .map((el) => `"${el.textContent}" is cut`);
+/**
+ * #8097: what makes an automation row at rest more than a Connections row: a
+ * second line, a height other than a folder row's, or a control that shows
+ * without the row being pointed at, focused or selected. Runs in the page.
+ */
+function busyRestRows(): string[] {
+  const out: string[] = [];
+  const folder = document.querySelector<HTMLElement>(".connection-tree__folder");
+  const lineHeight = folder?.getBoundingClientRect().height;
+  for (const row of Array.from(document.querySelectorAll<HTMLElement>(".automation-item"))) {
+    const item = row.querySelector<HTMLElement>("[role=treeitem]");
+    if (!item) continue;
+    const name = item.getAttribute("aria-label") ?? "";
+    const box = item.getBoundingClientRect();
+    const tops = new Set(
+      Array.from(item.querySelectorAll<HTMLElement>("svg, .connection-tree__label")).map((el) =>
+        Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)
+      )
+    );
+    if ([...tops].some((top) => Math.abs(top - (box.top + box.height / 2)) > 2))
+      out.push(`${name}: more than one line`);
+    if (lineHeight !== undefined && Math.abs(box.height - lineHeight) > 0.5)
+      out.push(`${name}: ${box.height}px tall, a folder row is ${lineHeight}px`);
+    if (item.querySelectorAll(".automation-item__mark").length > 1)
+      out.push(`${name}: more than one mark`);
+    const active = row.matches(":hover, :focus-within, .ui-row--selected");
+    for (const control of Array.from(row.querySelectorAll<HTMLElement>("button, input"))) {
+      if (control === item || active) continue;
+      if (Number(getComputedStyle(control).opacity) > 0)
+        out.push(`${name}: "${control.getAttribute("aria-label")}" shows at rest`);
+    }
+  }
+  return out;
 }
 
 /**
@@ -896,67 +932,13 @@ const ROOMY = automation({
   ],
 });
 
-/**
- * #6723: what is wrong with the `roomy` row: its name is cut, or covered by a
- * button; its trigger line runs under its switch or out of its row. Runs in the page.
- */
+/** #6723: whether the `roomy` row's 20-character name is cut at rest. Runs in the page. */
 function roomyRowProblems(): string[] {
-  const problems: string[] = [];
-  const row = document.querySelector<HTMLElement>('[data-testid="automation-item-roomy"]')!;
-  const name = row.querySelector<HTMLElement>(".sidebar-list-item__name")!;
+  const name = document.querySelector<HTMLElement>('[data-testid="automation-name-roomy"]')!;
   const parts = [name, ...Array.from(name.querySelectorAll<HTMLElement>(".ui-truncate__head"))];
-  if (parts.some((el) => el.scrollWidth > el.clientWidth + 1))
-    problems.push(`the name "${name.textContent}" is cut`);
-  // The text itself, not its box: a button may lie over the box's empty end.
-  const range = document.createRange();
-  range.selectNodeContents(name);
-  const text = range.getBoundingClientRect();
-  for (const button of Array.from(
-    row.querySelectorAll<HTMLElement>(".sidebar-list-item__header button")
-  )) {
-    const box = button.getBoundingClientRect();
-    if (box.width < 1 || getComputedStyle(button).visibility === "hidden") continue;
-    const shown = Number(
-      getComputedStyle(button.closest(".sidebar-list-item__more") ?? button).opacity
-    );
-    if (shown > 0 && box.left < text.right - 0.5 && box.right > text.left + 0.5)
-      problems.push(`"${button.getAttribute("aria-label")}" lies on the name`);
-  }
-  const line = row.querySelector<HTMLElement>('[data-testid="automation-armed-roomy"]')!;
-  const toggle = row.querySelector<HTMLElement>('[data-testid="automation-arm-toggle-roomy"]')!;
-  const lineBox = line.getBoundingClientRect();
-  const toggleBox = toggle.getBoundingClientRect();
-  const rowBox = row.getBoundingClientRect();
-  if (line.scrollWidth > line.clientWidth + 1 || line.scrollHeight > line.clientHeight + 1)
-    problems.push("the trigger line overflows its box");
-  const words = document.createRange();
-  words.selectNodeContents(line);
-  for (const rect of Array.from(words.getClientRects())) {
-    if (rect.width < 1) continue;
-    if (
-      rect.right > toggleBox.left + 0.5 &&
-      rect.bottom > toggleBox.top + 0.5 &&
-      rect.top < toggleBox.bottom - 0.5
-    )
-      problems.push("the trigger line runs under its switch");
-    if (rect.right > rowBox.right + 0.5 || rect.bottom > rowBox.bottom + 0.5)
-      problems.push("the trigger line leaves its row");
-  }
-  if (lineBox.right > toggleBox.left + 0.5)
-    problems.push("the trigger line's box reaches the switch");
-  if (lines(line) < 2) problems.push("the trigger line does not wrap: the check proves nothing");
-  return problems;
-
-  /** How many lines `el`'s text takes. */
-  function lines(el: HTMLElement): number {
-    const r = document.createRange();
-    r.selectNodeContents(el);
-    return new Set(
-      Array.from(r.getClientRects())
-        .filter((rect) => rect.width >= 1)
-        .map((rect) => Math.round(rect.top))
-    ).size;
-  }
+  return parts.some((el) => el.scrollWidth > el.clientWidth + 1)
+    ? [`the name "${name.textContent}" is cut`]
+    : [];
 }
 
 const SAVE = id("recording-save-dialog");
@@ -985,12 +967,12 @@ test.beforeAll(() => {
  */
 function watchedNamesCut(): string[] {
   const rows = document.querySelectorAll<HTMLElement>(
-    ".automation-item--selected, .automation-item:has([data-testid^=automation-running-]), " +
+    ".automation-item.ui-row--selected, .automation-item:has([data-testid^=automation-running-]), " +
       ".automation-item:has([data-testid^=automation-failed-])"
   );
   const cut: string[] = [];
   for (const row of Array.from(rows)) {
-    const name = row.querySelector<HTMLElement>(".sidebar-list-item__name");
+    const name = row.querySelector<HTMLElement>("[data-testid^=automation-name-]");
     const text = (name?.textContent ?? "").trim();
     if (!name || Array.from(text).length > 20) continue;
     const parts = [name, ...Array.from(name.querySelectorAll<HTMLElement>(".ui-truncate__head"))];
@@ -1042,6 +1024,8 @@ for (const viewport of WINDOWS) {
         // #6413: the row the user watches (selected, running, failed) keeps a
         // name of up to 20 characters whole.
         expect.soft(await page.evaluate(watchedNamesCut), state).toEqual([]);
+        // #8097: an automation row at rest is a Connections row: one line, no controls.
+        expect.soft(await page.evaluate(busyRestRows), state).toEqual([]);
         const box = (await page.locator(root).first().boundingBox())!;
         expect.soft(box.x, state).toBeGreaterThanOrEqual(0);
         expect.soft(box.x + box.width, state).toBeLessThanOrEqual(viewport.width);
@@ -1051,21 +1035,34 @@ for (const viewport of WINDOWS) {
         await boot(page, theme);
         await expect(page.locator("[role=treeitem]")).toHaveCount(LIBRARY.length);
         // #6492: the reason ends with a full stop; "Turn it on." is a link.
-        await expect(page.locator(id("automation-blocked-reason-full"))).toContainText(
-          "is off. Turn it on."
+        // #8097: why it cannot run is the row's tooltip and its mark's; the way
+        // to the switch that blocks it is in its menu.
+        await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
+          "title",
+          /Cannot run: .* is off\./
         );
-        await expect(page.locator(id("automation-blocked-turn-on-full"))).toHaveClass(
-          "automation-item__link"
+        await expect(page.locator(id("automation-blocked-full"))).toHaveAttribute(
+          "aria-label",
+          /^Cannot run: /
         );
         await shot(page, "sidebar--filled", SIDEBAR);
+        await openRowMenu(page, "full");
+        await expect(page.locator(id("automation-menu-turn-on-full"))).toBeVisible();
+        await page.keyboard.press("Escape");
+        // The triggers' switch is in the row's menu (#8097).
         for (const automationId of ["full", "off-hotkey"]) {
-          await page.locator(id(`automation-arm-toggle-${automationId}`)).click();
-          await expect(page.locator(id(`automation-armed-${automationId}`))).toHaveAttribute(
-            "data-armed",
-            "false"
+          await openRowMenu(page, automationId);
+          await page.locator(id(`automation-menu-triggers-${automationId}`)).click();
+          await expect(page.locator(id(`automation-item-${automationId}`))).toHaveAttribute(
+            "data-triggers",
+            "off"
           );
         }
-        await page.locator(id("automation-armed-off-hotkey")).scrollIntoViewIfNeeded();
+        await expect(page.locator(id("automation-item-off-hotkey"))).toHaveAttribute(
+          "title",
+          /Triggers off · Hotkey Ctrl\+Alt\+P/
+        );
+        await page.locator(id("automation-item-off-hotkey")).scrollIntoViewIfNeeded();
         await shot(page, "sidebar--switched-off", SIDEBAR);
         await page.locator(id("automation-search")).fill("kubernetes");
         await page.locator(id("automation-no-results")).waitFor();
@@ -1080,7 +1077,8 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-editor-dialog")).waitFor({ state: "detached" });
         // Another row selected, so the mark is seen apart from the selection.
         await page.locator(id("automation-name-full")).click();
-        const row = page.locator(id("automation-item-keys"));
+        // The mark is on the row's wrapper, as on a connection row (#8097).
+        const row = page.locator(id("automation-row-keys"));
         await expect(row).toHaveAttribute("data-just-saved", "true");
         // The one shared mark (#7954): a wash over the row, and no leading bar,
         // so it never looks like the selected row beside it.
@@ -1090,7 +1088,7 @@ for (const viewport of WINDOWS) {
         });
         expect(look.wash).toContain("gradient");
         expect(look.bar).toBe("none");
-        const selected = page.locator(id("automation-item-full"));
+        const selected = page.locator(id("automation-row-full"));
         await expect(selected).not.toHaveAttribute("data-just-saved", "true");
         expect(await selected.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
         await shot(page, "sidebar--just-saved", SIDEBAR);
@@ -1098,8 +1096,10 @@ for (const viewport of WINDOWS) {
 
       test("sidebar, selected", async ({ page }) => {
         await boot(page, theme);
-        await page.locator(id("automation-name-full")).click();
-        await expect(page.locator(id("automation-edit-full"))).toBeVisible();
+        await page.locator(id("automation-name-keys")).click();
+        // Selected, the row shows its actions, as a selected connection does.
+        await expect(page.locator(id("automation-start-keys"))).toHaveCSS("opacity", "1");
+        await expect(page.locator(id("automation-more-keys"))).toHaveCSS("opacity", "1");
         await shot(page, "sidebar--selected", SIDEBAR);
       });
 
@@ -1146,60 +1146,21 @@ for (const viewport of WINDOWS) {
             schedules: SCHEDULES,
           },
         });
-        const row = page.locator(id("automation-item-roomy"));
         const name = page.locator(id("automation-name-roomy"));
         const away = () => page.mouse.move(viewport.width - 2, viewport.height / 2);
         await away();
-        const atRest = (await name.boundingBox())!.width;
-        // Pointed at, the row's actions show: the name keeps its room.
-        await row.hover();
-        await expect(page.locator(id("automation-more-group-roomy"))).toHaveCSS("opacity", "1");
-        expect.soft((await name.boundingBox())!.width, "hovered").toBeCloseTo(atRest, 0);
-        // Selected (and so focused): Edit, "…" and Run show at once.
+        expect.soft(await page.evaluate(roomyRowProblems), "at rest").toEqual([]);
+        // Selected (and so focused): Run and "…" show on the row's end.
         await name.click();
-        await expect(page.locator(id("automation-edit-roomy"))).toBeVisible();
-        await expect(page.locator(id("automation-more-roomy"))).toBeVisible();
-        const selected = (await name.boundingBox())!.width;
+        await expect(page.locator(id("automation-more-roomy"))).toHaveCSS("opacity", "1");
         await away();
-        await expect(page.locator(id("automation-more-group-roomy"))).toHaveCSS("opacity", "1");
-        expect
-          .soft((await name.boundingBox())!.width, "selected, pointer away")
-          .toBeCloseTo(selected, 0);
-        expect.soft(await page.evaluate(roomyRowProblems), "selected").toEqual([]);
         await shot(page, "sidebar--selected-room", SIDEBAR);
-        await row.hover();
-        expect
-          .soft((await name.boundingBox())!.width, "selected, hovered")
-          .toBeCloseTo(selected, 0);
-        expect.soft(await page.evaluate(roomyRowProblems), "selected, hovered").toEqual([]);
-        // Still selected while the keys are elsewhere: the shared reveal keeps a
-        // selected row's actions shown (#7915, #8008), and the name's room stays.
-        await away();
-        await page.locator(id("automation-search")).focus();
-        await expect(page.locator(id("automation-more-group-roomy"))).toHaveCSS("opacity", "1");
-        await expect(page.locator(id("automation-edit-roomy"))).toHaveCSS("opacity", "1");
-        expect
-          .soft((await name.boundingBox())!.width, "selected, focus elsewhere")
-          .toBeCloseTo(selected, 0);
-        // Pressing Edit on another row selects that row: Edit and "…" stay
-        // where they were, or the press would not end in a click.
-        const other = page.locator(id("automation-item-off-hotkey"));
-        await other.hover();
-        const edit = page.locator(id("automation-edit-off-hotkey"));
-        const more = page.locator(id("automation-more-off-hotkey"));
-        const before = [(await edit.boundingBox())!, (await more.boundingBox())!];
-        await page.mouse.move(
-          before[0].x + before[0].width / 2,
-          before[0].y + before[0].height / 2
+        // Its trigger is the row's tooltip, whole (#8097).
+        await expect(page.locator(id("automation-item-roomy"))).toHaveAttribute(
+          "title",
+          /Triggers on · .*Frankfurt datacenter/
         );
-        await page.mouse.down();
-        await expect(other).toHaveClass(/automation-item--selected/);
-        const after = [(await edit.boundingBox())!, (await more.boundingBox())!];
-        await page.mouse.up();
-        for (const [i, label] of ["Edit", "…"].entries()) {
-          expect.soft(after[i].x, `${label} moved on the press`).toBeCloseTo(before[i].x, 0);
-          expect.soft(after[i].y, `${label} moved on the press`).toBeCloseTo(before[i].y, 0);
-        }
+        await page.locator(id("automation-item-roomy")).dblclick();
         await expect(page.locator(EDITOR)).toBeVisible();
       });
 
@@ -1256,9 +1217,18 @@ for (const viewport of WINDOWS) {
           .click();
         await page.locator(id("run-targets-run")).click();
         await page.locator(id("run-targets-run")).click();
-        await expect(page.locator(id("automation-stop-typing"))).toHaveText("Stop all (2)");
-        // It heads the terminals' list, so the name keeps its own line (#7548).
-        await expect(page.locator(id("automation-targets-head-typing"))).toBeVisible();
+        await expect(page.locator(id("automation-running-typing"))).toHaveAttribute(
+          "aria-label",
+          "Running 2"
+        );
+        // Its terminals are in its menu, each to show or stop (#8097).
+        await openRowMenu(page, "typing");
+        await expect(
+          page.locator("[role=menu] [data-testid^=automation-target-show-]")
+        ).toHaveCount(2);
+        await expect(
+          page.locator("[role=menu] [data-testid^=automation-target-stop-]")
+        ).toHaveCount(2);
         await shot(page, "sidebar--two-runs", SIDEBAR);
       });
 
@@ -1274,27 +1244,25 @@ for (const viewport of WINDOWS) {
           };
           state.setSidebarWidth(w);
         }, min);
-        await expect(page.locator(id("automation-failed-failed"))).toHaveText("Failed");
-        // #6431: "Cannot run" in words under the name too, not a bare ⊘ beside it,
-        // and the trigger line wraps as prose instead of "Trigger… Connecting to…".
-        await expect(page.locator(id("automation-blocked-full"))).toHaveText("Cannot run");
-        // #6448: said once; the trigger line names the triggers, its switch shows blocked.
-        await expect(page.locator(id("automation-item-full"))).not.toContainText("it cannot run");
-        await expect(page.locator(id("automation-armed-full"))).toContainText(
-          "Triggers are on but cannot start it"
+        // #8097: one mark each, its words in its name and tooltip.
+        await expect(page.locator(id("automation-failed-failed"))).toHaveAttribute(
+          "aria-label",
+          "Failed"
         );
-        // #6492: a warning mark on the line, and the switch in its usual colour.
-        await expect(page.locator(id("automation-armed-warning-full"))).toBeVisible();
-        await expect(page.locator(id("automation-arm-toggle-wrap-full"))).toHaveAttribute(
-          "data-blocked",
-          "true"
+        await expect(page.locator(id("automation-blocked-full"))).toHaveAttribute(
+          "aria-label",
+          /^Cannot run: /
         );
-        await expect(page.locator(id("automation-armed-off-trigger"))).toHaveText(
-          "Triggers off · Connecting to Build Box"
+        await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
+          "title",
+          /Triggers are on but cannot start it/
+        );
+        await expect(page.locator(id("automation-item-off-trigger"))).toHaveAttribute(
+          "title",
+          /Triggers off · Connecting to Build Box/
         );
         await shot(page, "sidebar--narrow", SIDEBAR);
         expect(await page.evaluate(namesShorterThanFirstWord)).toEqual([]);
-        expect(await page.evaluate(cutRowLines)).toEqual([]);
         // The closed History's newest run, whole however narrow (#6431), and the
         // earlier failure it would hide, on a line of its own without a leading "·" (#6448).
         const last = page.locator(id("automation-history-last"));
@@ -1307,14 +1275,17 @@ for (const viewport of WINDOWS) {
 
       test("waiting, and quit", async ({ page }) => {
         await bootWithTerminals(page, theme, 2, { automationData: running });
-        await page.locator(id("automation-start-password")).click();
+        await rowAction(page, "automation-start-password", "password");
         await page.locator("[role=tab]").first().click();
-        await page.locator(id("automation-start-typing")).click();
+        await rowAction(page, "automation-start-typing", "typing");
         await expect(page.locator(id("automation-running-password"))).toHaveAttribute(
           "aria-label",
           "Waiting for you"
         );
-        await expect(page.locator(id("automation-item-typing"))).toContainText("50 % typed");
+        await expect(page.locator(id("automation-item-typing"))).toHaveAttribute(
+          "title",
+          /50 % typed/
+        );
         await shot(page, "sidebar--waiting", SIDEBAR);
         await requestQuit(page);
         await shot(page, "run--quit", QUIT);
@@ -1322,7 +1293,7 @@ for (const viewport of WINDOWS) {
 
       test("editing while it runs", async ({ page }) => {
         await bootWithTerminals(page, theme, 1, { automationData: running });
-        await page.locator(id("automation-start-health")).click();
+        await rowAction(page, "automation-start-health", "health");
         await expect(page.locator(id("automation-running-health"))).toBeVisible();
         await edit(page, "health");
         await shot(page, "editor--while-running", EDITOR);
@@ -1330,7 +1301,7 @@ for (const viewport of WINDOWS) {
 
       test("running without a terminal", async ({ page }) => {
         await boot(page, theme);
-        await page.locator(id("automation-start-keys")).click();
+        await rowAction(page, "automation-start-keys", "keys");
         await page.locator(id("run-targets-dialog")).waitFor();
         await shot(page, "run--no-terminal", id("run-targets-dialog"));
       });
@@ -1383,13 +1354,13 @@ for (const viewport of WINDOWS) {
 
       test("replacing and stopping a run", async ({ page }) => {
         await bootWithTerminals(page, theme, 1, { automationData: running });
-        await page.locator(id("automation-start-health")).click();
+        await rowAction(page, "automation-start-health", "health");
         await expect(page.locator(id("automation-running-health"))).toBeVisible();
-        await page.locator(id("automation-start-verify")).click();
+        await rowAction(page, "automation-start-verify", "verify");
         await page.locator(id("run-replace-dialog")).waitFor();
         await shot(page, "run--replace", id("run-replace-dialog"));
         await page.locator(id("run-replace-cancel")).click();
-        await page.locator(id("automation-stop-health")).click();
+        await rowAction(page, "automation-stop-health", "health");
         await expect(page.locator(id("toast-region"))).toContainText("stopped");
         await shot(page, "run--stopped", SIDEBAR);
       });
@@ -1399,7 +1370,7 @@ for (const viewport of WINDOWS) {
         const tabs = page.locator("[data-testid^='tab-close-']");
         const first = (await tabs.first().getAttribute("data-testid"))!.replace("tab-close-", "");
         // In the second terminal, then in the first: no question, both run.
-        await page.locator(id("automation-start-health")).click();
+        await rowAction(page, "automation-start-health", "health");
         await expect(page.locator(id("automation-running-health"))).toBeVisible();
         await page.locator(id(`tab-${first}`)).click();
         // Its Run is a Stop while it runs: started as the palette would start it.
@@ -1442,7 +1413,8 @@ for (const viewport of WINDOWS) {
           failure: { kind: "waitTimedOut", minutes: 5 },
         });
         await boot(page, theme, { automationData: { ...running, runs: [ended] } });
-        await page.locator(id("automation-failed-password")).click();
+        await openRowMenu(page, "password");
+        await page.locator(id("automation-menu-history-password")).click();
         await page.locator(id("automation-run-toggle-w1")).click();
         await page.locator(id("automation-run-next-w1")).waitFor();
         await shot(page, "run--wait-ended", SIDEBAR);
@@ -1453,7 +1425,7 @@ for (const viewport of WINDOWS) {
           automationData: running,
           localProcessAsk: true,
         });
-        await page.locator(id("automation-start-program")).click();
+        await rowAction(page, "automation-start-program", "program");
         await page.locator("[role=dialog]").waitFor();
         await shot(page, "run--program", "[role=dialog]");
         await page.locator(id("local-process-auth-cancel")).click();
@@ -1676,7 +1648,7 @@ for (const viewport of WINDOWS) {
 
       test("run, a password", async ({ page }) => {
         await bootWithTerminals(page, theme, 2, { automationData: bodies });
-        await page.locator(id("automation-start-password")).click();
+        await rowAction(page, "automation-start-password", "password");
         const bar = page.locator(id("automation-waits"));
         await bar.waitFor();
         await shot(page, "run--password-wait", id("automation-waits"));
@@ -1705,14 +1677,14 @@ for (const viewport of WINDOWS) {
 
       test("run, values", async ({ page }) => {
         await bootWithTerminals(page, theme, 1, { automationData: bodies });
-        await page.locator(id("automation-start-bodies")).click();
+        await rowAction(page, "automation-start-bodies", "bodies");
         await page.locator("[role=dialog]").waitFor();
         await shot(page, "run--values", "[role=dialog]");
       });
 
       test("run, failed", async ({ page }) => {
         await bootWithTerminals(page, theme, 1, { automationData: running });
-        await page.locator(id("automation-start-verify")).click();
+        await rowAction(page, "automation-start-verify", "verify");
         const region = page.locator(id("toast-region"));
         await expect(region).toContainText("failed at step 2");
         // Product words in the editor's units, and the next step (#7158).
@@ -1747,9 +1719,12 @@ for (const viewport of WINDOWS) {
         await bootWithTerminals(page, theme, 1, { automationData: running });
         // Refused before step 1: "Cannot run" and the step to fix, never Run.
         await expect(page.locator(id("automation-blocked-missing"))).toBeVisible();
-        await expect(page.locator(id("automation-missing-callee-edit-missing"))).toBeVisible();
+        await expect(page.locator(id("automation-item-missing"))).toHaveAttribute(
+          "title",
+          /Step 2 runs an automation that is not in your library\./
+        );
         await expect(page.locator(id("automation-start-missing"))).toHaveCount(0);
-        await page.locator(id("automation-missing-callee-missing")).scrollIntoViewIfNeeded();
+        await page.locator(id("automation-item-missing")).scrollIntoViewIfNeeded();
         await shot(page, "run--missing-refused", SIDEBAR);
         await edit(page, "missing");
         await expect(page.locator(id("automation-editor-footer-note"))).toHaveText(
@@ -1879,16 +1854,23 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-history-toggle")).click();
         await page.locator(id("automation-history-list")).waitFor();
         await shot(page, "run--history-room", SIDEBAR);
-        // #6700: the list keeps about half the room, not a quarter of it.
+        // #6700: the list keeps about half the room, not a quarter of it, or
+        // all it needs when that is less: one-line rows (#8097) need less.
         const listBox = (await page.locator(id("automation-list")).boundingBox())!;
         const historyBox = (await page.locator(id("automation-history")).boundingBox())!;
-        expect(listBox.height).toBeGreaterThanOrEqual(0.45 * (listBox.height + historyBox.height));
+        const whole = await page
+          .locator(id("automation-list"))
+          .evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+        if (!whole)
+          expect(listBox.height).toBeGreaterThanOrEqual(
+            0.45 * (listBox.height + historyBox.height)
+          );
         // #6431: the list keeps two rows: the first whole, the second's name and
         // its "Cannot run" (1.5 rows cut "Release" mid-line and hid its warning).
         for (const part of [
           "automation-item-keys",
           "automation-name-full",
-          "automation-state-full",
+          "automation-blocked-full",
         ])
           expect.soft(await page.evaluate(wholeInList, id(part))).toBeNull();
         // History shares the room half and half with the list (#6700), which keeps
@@ -2090,8 +2072,11 @@ for (const viewport of WINDOWS) {
         // this test is about, not the Security switch as well.
         await bootSchedules(page, blockedSecond, { localProgramsOn: true });
         await page.locator(id("schedule-blocked-s1")).waitFor();
-        const warning = page.locator(id("automation-next-run-full"));
-        await expect(warning).toContainText("will not run");
+        // When it runs next is the row's tooltip (#8097).
+        await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
+          "title",
+          /will not run/
+        );
         // Nothing scrolled: the list as it opens shows both rows whole.
         const list = await page.locator(".automation-sidebar__list").first().boundingBox();
         for (const row of ["automation-item-keys", "automation-item-full"]) {
@@ -2131,7 +2116,7 @@ for (const viewport of WINDOWS) {
         await bootSchedules(page, DELETED);
         await page.locator(id("schedule-blocked-s1")).waitFor();
         // The row of its automation says the same, in view above it.
-        await page.locator(id("automation-next-run-off-trigger")).scrollIntoViewIfNeeded();
+        await page.locator(id("automation-item-off-trigger")).scrollIntoViewIfNeeded();
         await shot(page, "schedules--deleted", SIDEBAR);
         await page.locator(id("schedule-edit-s1")).click();
         await page.locator(id("schedule-editor-connection-deleted-0")).waitFor();
@@ -2222,7 +2207,10 @@ for (const viewport of WINDOWS) {
         await shot(page, "import--notes", id("automation-import-dialog"));
         await page.locator(id("automation-import-show")).click();
         await page.locator(SIDEBAR).waitFor();
-        await page.getByText("Imported in part", { exact: false }).scrollIntoViewIfNeeded();
+        // The one that needs a look carries the mark; its words are its tooltip (#8097).
+        const attention = page.locator("[data-testid^=automation-attention-]").first();
+        await expect(attention).toHaveAttribute("aria-label", /Imported in part/);
+        await attention.scrollIntoViewIfNeeded();
         await shot(page, "import--shown", SIDEBAR);
         await page.locator(id("automation-item-keys")).click({ button: "right" });
         await page.locator(id("automation-menu-export-keys")).waitFor();
@@ -2237,7 +2225,7 @@ for (const viewport of WINDOWS) {
 test("Run and Stop never move under the pointer", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   await bootWithTerminals(page, "light", 1, { automationData: running });
-  await page.locator(id("automation-start-health")).click();
+  await rowAction(page, "automation-start-health", "health");
   const stop = page.locator(id("automation-stop-health"));
   await stop.waitFor();
   const seen = new Set<number>();

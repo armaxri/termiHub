@@ -32,7 +32,11 @@ describe("the list and an open section share the sidebar (#6700)", () => {
 
   it("keeps three and a half rows of a list of four or more", () => {
     const floor = rules.find(([selector]) =>
-      selector.endsWith(".automation-sidebar__list:has(> .sidebar-list-item:nth-child(4))")
+      selector
+        .replace(/\s+/gu, "")
+        .endsWith(
+          ".automation-sidebar__list:has(.automation-item~.automation-item~.automation-item~.automation-item)"
+        )
     );
     expect(floor?.[1]).toMatch(/min-height:\s*calc\(3\.5 \* var\(--automation-row-height\)\)/u);
   });

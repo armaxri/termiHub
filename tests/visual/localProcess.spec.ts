@@ -180,6 +180,8 @@ async function boot(
 
 /** Run an automation until it asks. */
 async function ask(page: Page, automationId: string): Promise<void> {
+  // Run shows on the pointed-at row, as Connect does (#8097).
+  await page.locator(id(`automation-row-${automationId}`)).hover();
   await page.locator(id(`automation-start-${automationId}`)).click();
   await page.locator(DIALOG).waitFor();
 }

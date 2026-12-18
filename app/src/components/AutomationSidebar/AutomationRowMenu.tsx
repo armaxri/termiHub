@@ -1,4 +1,4 @@
-import { CalendarClock, ListChecks, Play, Plus, Square } from "lucide-react";
+import { CalendarClock, ListChecks, Play, Plus, Settings, Square, Zap, ZapOff } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import {
   DeleteMenuItem,
@@ -12,6 +12,9 @@ import {
 } from "@/components/ui";
 import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
 import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
+import { t, tf } from "@/i18n/catalog";
+import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
+import type { AutomationRunTarget } from "./AutomationRow";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Everything a row's menus can do with one automation. */
@@ -48,13 +51,30 @@ export interface AutomationRowActions {
   onMoveToFolder: (automationId: string, folderId: string | null) => void;
 }
 
+/** How far a run is, without the "in <terminal>, " its Show entry already names. */
+function howFar(target: AutomationRunTarget): string {
+  const where = `in ${target.label}, `;
+  return target.progress.startsWith(where) ? target.progress.slice(where.length) : target.progress;
+}
+
 interface AutomationRowMenuProps {
   automationId: string;
+  /** Its name, for the per-terminal entries. */
+  name: string;
   /** The folder it is in; `null` at the top level. */
   folderId: string | null;
-  running: boolean;
-  /** It cannot run; the row says why. */
+  /** The terminals it runs on right now (#8097): each one to show or stop. */
+  targets: readonly AutomationRunTarget[];
+  /** It cannot run; the row's tooltip says why. */
   blocked: boolean;
+  /** A setting keeps it from running, which the menu can open (#6492). */
+  blockingSetting: boolean;
+  onOpenBlockingSetting: () => void;
+  /** Its last run failed: Show in History leads the menu. */
+  failed: boolean;
+  /** Its triggers' switch (#5674); `null` when nothing could start it. */
+  triggersOn: boolean | null;
+  onSetTriggers: (on: boolean) => void;
   /** Whether "New automation from this…" applies (typed keystrokes only). */
   canUseInNew: boolean;
   actions: AutomationRowActions;
@@ -62,25 +82,71 @@ interface AutomationRowMenuProps {
 
 /**
  * The entries of a row's "…" menu and of its right-click menu: every action as
- * text, so nothing depends on recognising an icon.
+ * text, so nothing depends on recognising an icon. What the row used to show
+ * as controls (#8097) is here too: the terminals it runs on, its triggers'
+ * switch and the setting that keeps it from running.
  */
 export function AutomationRowMenu({
   automationId: id,
+  name,
   folderId,
-  running,
+  targets,
   blocked,
+  blockingSetting,
+  onOpenBlockingSetting,
+  failed,
+  triggersOn,
+  onSetTriggers,
   canUseInNew,
   actions,
 }: AutomationRowMenuProps) {
+  const running = targets.length > 0;
   return (
     <>
+      {targets.map((target) => (
+        <MenuItem
+          key={`show-${target.key}`}
+          onSelect={target.onShow}
+          data-testid={`automation-target-show-${target.key}`}
+        >
+          {`${tf("automation.running.show", { tab: target.label })} (${howFar(target)})`}
+        </MenuItem>
+      ))}
+      {targets.length > 1
+        ? targets.map((target) => (
+            <MenuItem
+              key={`stop-${target.key}`}
+              icon={<Square size={ICON_SIZE.sm} />}
+              onSelect={target.onStop}
+              data-testid={`automation-target-stop-${target.key}`}
+            >
+              {tf("automation.stop.target", { target: target.label })}
+            </MenuItem>
+          ))
+        : null}
+      {failed ? (
+        <ShowInHistoryMenuItem
+          onSelect={() => actions.onShowHistory(id)}
+          testId={`automation-menu-history-${id}`}
+        />
+      ) : null}
+      {blockingSetting ? (
+        <MenuItem
+          icon={<Settings size={ICON_SIZE.sm} />}
+          onSelect={onOpenBlockingSetting}
+          data-testid={`automation-menu-turn-on-${id}`}
+        >
+          {tf("automation.blocked.turnOnLabel", { setting: LOCAL_PROGRAMS_SETTING_LABEL })}
+        </MenuItem>
+      ) : null}
+      {running || failed || blockingSetting ? <MenuSeparator /> : null}
       {running ? (
         <MenuItem
           icon={<Square size={ICON_SIZE.sm} />}
           onSelect={() => actions.onStop(id)}
           data-testid={`automation-menu-stop-${id}`}
         >
-          Stop
+          {targets.length > 1 ? tf("automation.stop.allLabel", { name }) : "Stop"}
         </MenuItem>
       ) : (
         <MenuItem
@@ -107,10 +173,22 @@ export function AutomationRowMenu({
       >
         Schedule…
       </MenuItem>
-      <ShowInHistoryMenuItem
-        onSelect={() => actions.onShowHistory(id)}
-        testId={`automation-menu-history-${id}`}
-      />
+      {triggersOn !== null ? (
+        <MenuItem
+          icon={triggersOn ? <ZapOff size={ICON_SIZE.sm} /> : <Zap size={ICON_SIZE.sm} />}
+          onSelect={() => onSetTriggers(!triggersOn)}
+          data-testid={`automation-menu-triggers-${id}`}
+          data-armed={triggersOn ? "true" : "false"}
+        >
+          {t(triggersOn ? "automation.menu.triggersOff" : "automation.menu.triggersOn")}
+        </MenuItem>
+      ) : null}
+      {failed ? null : (
+        <ShowInHistoryMenuItem
+          onSelect={() => actions.onShowHistory(id)}
+          testId={`automation-menu-history-${id}`}
+        />
+      )}
       <MenuSeparator />
       <EditMenuItem
         onSelect={() => actions.onEdit(id)}

@@ -91,13 +91,14 @@ class TestProductRunWorkflowDisarm(
             self.save_workflow()
             wid = self.ids["workflow"] = self.workflow_id(f"Disarm check {t}")
             self.show_automations()
-            toggle = f"automation-arm-toggle-{wid}"
-            self.wait(lambda: self.driver.exists(toggle), what="the row's arm switch")
-            marker = self.driver.get_text(f"automation-armed-{wid}").strip()
-            checked = self.driver.get_attribute(toggle, "aria-checked")
-            self.evidence(f"marker {marker!r}, switch aria-checked={checked!r}")
+            self.wait(
+                lambda: self.automation_triggers_on(wid) is not None, what="the row's triggers"
+            )
+            marker = self.automation_triggers(wid) or ""
+            on = self.automation_triggers_on(wid)
+            self.evidence(f"marker {marker!r}, triggers on={on!r}")
             assert marker.startswith("Triggers on · "), f"the marker reads {marker!r}"
-            assert checked == "true", f"a fresh armed workflow's switch is {checked!r}"
+            assert on is True, f"a fresh armed workflow's triggers are on={on!r}"
 
     def test_20_disarm_from_row(self):
         t = self.tag
@@ -113,7 +114,7 @@ class TestProductRunWorkflowDisarm(
             self.require("workflow-disarm.armed")
             wid, tab = self.ids["workflow"], self.ids["tab"]
             self.show_automations()
-            self.driver.click(f"automation-arm-toggle-{wid}")
+            self.toggle_automation_triggers(wid)
             saved = self.wait(
                 lambda: (lambda w: w if w and w.get("triggersEnabled") is False else None)(
                     self.workflow(wid)
@@ -127,11 +128,9 @@ class TestProductRunWorkflowDisarm(
             assert trigger and trigger["connectionIds"] == [self.ids["conn"]], (
                 f"disarming changed the trigger bindings: {trigger}"
             )
-            marker = self.driver.get_text(f"automation-armed-{wid}").strip()
+            marker = self.automation_triggers(wid) or ""
             assert marker.startswith("Triggers off · "), f"the disarmed marker reads {marker!r}"
-            assert self.driver.get_attribute(f"automation-arm-toggle-{wid}", "aria-checked") == (
-                "false"
-            )
+            assert self.automation_triggers_on(wid) is False
             self.assert_no_editor_open()
             before = len(self.automation_runs(wid))
             self._fire(tab, "OFF")
@@ -153,14 +152,14 @@ class TestProductRunWorkflowDisarm(
             self.require("workflow-disarm.off")
             wid, tab = self.ids["workflow"], self.ids["tab"]
             self.show_automations()
-            self.driver.click(f"automation-arm-toggle-{wid}")
+            self.toggle_automation_triggers(wid)
             self.wait(
                 lambda: (lambda w: w is not None and w.get("triggersEnabled", True) is True)(
                     self.workflow(wid)
                 ),
                 what="the workflow to be saved armed",
             )
-            marker = self.driver.get_text(f"automation-armed-{wid}").strip()
+            marker = self.automation_triggers(wid) or ""
             assert marker.startswith("Triggers on · "), f"the re-armed marker reads {marker!r}"
             self._fire(tab, "ON")
             self.wait_for_output(f"PR_DISARM_ANSWER_42_{t}", tab_id=tab, timeout=30.0)
