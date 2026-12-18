@@ -7,7 +7,7 @@ the built app through one journey and checks the store, the rendered rows and
 
 1. **New ▸ Folder** creates a folder (the inline name input).
 2. Dragging an automation onto the folder row puts it in; the row shows the
-   drop highlight (``connection-tree__folder--drop-over``) while held.
+   drop highlight (``ui-row--drop-over``) while held.
 3. Clicking the folder row closes it (its rows go, the count shows) and opens it.
 4. **F2** on the folder row renames it in place; Enter commits.
 5. The row menu's **Move to folder ▸ <folder>** puts the second automation in.
@@ -57,8 +57,9 @@ UNDO_TOAST = "folder-delete-undo-toast"
 UNDO = f"{UNDO_TOAST}-undo"
 #: How long a delete stays undoable (``UNDO_WINDOW_MS``, utils/undoableDelete.ts).
 UNDO_WINDOW_S = 10.0
-#: The class a folder row shows while a drag it takes is over it (``TreeRow.tsx``).
-DROP_OVER = "connection-tree__folder--drop-over"
+#: The class a folder row shows while a drag it takes is over it: the shared
+#: move-into look of every row (#7993, ``dropTargetClassName`` in useListReorder.ts).
+DROP_OVER = "ui-row--drop-over"
 #: The row copy that follows the pointer during a drag (``AutomationSidebar.tsx``).
 DRAG_PREVIEW = "automation-drag-preview"
 
