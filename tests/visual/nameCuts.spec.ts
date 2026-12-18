@@ -762,7 +762,21 @@ test("sibling names in automations and schedules keep the word where they part",
   const sublines = "[data-testid^=schedule-what-action-]";
   await expectPartingWords(page, "schedule-sublines-siblings", sublines, parting);
   await expectDistinctCuts(page, "schedule-sublines-siblings", sublines);
-  await check(page, "automations-siblings", automations, "[data-testid=sidebar]");
+  // An automation row is the tree's plain row since #8097 (PR #8099): like a
+  // connection row it names itself in full in its native title, so its label
+  // has no tooltip to hover (#6413). Audit and shoot it at rest.
+  await check(page, "automations-siblings", automations, "[data-testid=sidebar]", false);
+  for (const [id, name] of [
+    ["a-prod", KUBE_PROD_SHORT],
+    ["a-stag", KUBE_STAGE_SHORT],
+  ] as const) {
+    expect
+      .soft(
+        await page.locator(`[data-testid=automation-item-${id}]`).getAttribute("title"),
+        `automations-siblings: ${id}'s row names it in full in its title`
+      )
+      .toContain(name);
+  }
 });
 
 test("a sibling tail never leaves its head without its ellipsis (#6471)", async ({ page }) => {
