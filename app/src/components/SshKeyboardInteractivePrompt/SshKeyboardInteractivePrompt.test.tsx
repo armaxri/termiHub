@@ -169,6 +169,11 @@ describe("SshKeyboardInteractivePrompt", () => {
     const masked = q("kbd-interactive-input-0")!;
     expect(document.querySelector(`label[for="${masked.id}"]`)?.textContent).toBe("Password");
     expect(masked.hasAttribute("placeholder")).toBe(false);
+    // Each label has its own hook, masked or not (the system tests read it, #8103).
+    expect(q("kbd-interactive-label-0")?.textContent).toBe("Password");
+    expect(q("kbd-interactive-label-1")?.textContent).toBe(
+      q("kbd-interactive-input-1")?.getAttribute("aria-label")
+    );
   });
 
   it("renders the target, instructions and fields as separate blocks in one stack (#7910)", async () => {
