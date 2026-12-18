@@ -52,11 +52,24 @@ describe("fitHistoryLine (#8076)", () => {
 });
 
 describe("historyTagMin (#8076)", () => {
-  it("keeps the fixed words, three letters of the name and '…'", () => {
-    expect(historyTagMin({ before: "by ", name: "History caller", after: "" })).toBe("by His…");
+  it("keeps the fixed words, a readable start of the name (four letters) and '…'", () => {
+    expect(historyTagMin({ before: "by ", name: "History caller", after: "" })).toBe("by Hist…");
     expect(historyTagMin({ before: "by schedule “", name: "Nightly", after: "”" })).toBe(
-      "by schedule “Nig…”"
+      "by schedule “Nigh…”"
     );
+  });
+
+  it("keeps the end a caller's name is cut to in its middle", () => {
+    expect(
+      historyTagMin(
+        { before: "by ", name: "Nightly backup of the Frankfurt replica", after: "" },
+        8
+      )
+    ).toBe("by Nigh…replica");
+  });
+
+  it("never cuts a name too short to gain from the cut", () => {
+    expect(historyTagMin({ before: "by ", name: "hotkey", after: "" })).toBe("by hotkey");
   });
 
   it("is the whole trigger when it has no name to cut", () => {
@@ -65,9 +78,9 @@ describe("historyTagMin (#8076)", () => {
 });
 
 describe("historyTargetMin (#7246, #8076)", () => {
-  it("keeps 'on', '…' and the end that tells terminals apart", () => {
+  it("keeps 'on', a readable start, '…' and the end that tells terminals apart", () => {
     expect(historyTargetMin({ before: "on ", name: "pr-auto-local", after: "" }, 8)).toBe(
-      "on …to-local"
+      "on pr-a…local"
     );
     expect(historyTargetMin({ before: "on ", name: "web", after: "" }, 8)).toBe("on web");
   });

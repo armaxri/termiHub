@@ -1,5 +1,10 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 
+import {
+  minCutHead,
+  nameSplitLadder,
+  splitNameForMiddleTruncation,
+} from "@/utils/middleTruncation";
 import { textMeasurer } from "@/utils/textMeasure";
 
 /** How a part of a history row's second line shows: whole, cut, or left out. */
@@ -54,26 +59,51 @@ export function fitHistoryLine<K extends string>(
 }
 
 /**
- * The least of a trigger worth showing (#8076): its fixed words ("by",
- * "by schedule “…”"), the first three letters of its name and "…". A trigger
- * without a name is shown whole or not at all.
+ * A name this short is not cut: its readable start and "…" take about its
+ * whole width (`hotkey`), so it shows whole or not at all (#8076).
  */
-export function historyTagMin(parts: { before: string; name: string; after: string }): string {
-  if (!parts.name) return `${parts.before}${parts.after}`;
-  return `${parts.before}${Array.from(parts.name).slice(0, 3).join("")}…${parts.after}`;
+const MIN_WHOLE_CHARS = 6;
+
+/**
+ * The least of a name the row's `TruncatedText` shows when cut: the readable
+ * start every cut name keeps (`minCutHead`, four letters and "…", #6861) and,
+ * cut in its middle (`keepEnd`), the shortest end its split ladder keeps
+ * (`Nigh…replica`). Measuring less lets the line squeeze the name to a stub
+ * or to its end alone (#8100).
+ */
+function cutNameMin(name: string, keepEnd: number): string {
+  const { head, tail } =
+    keepEnd > 0
+      ? nameSplitLadder(name, splitNameForMiddleTruncation(name, keepEnd), keepEnd).at(-1)!
+      : { head: name, tail: "" };
+  if (!head || (!tail && Array.from(head).length <= MIN_WHOLE_CHARS)) return name;
+  return `${minCutHead(head)}${tail}`;
 }
 
 /**
- * The least of a terminal worth showing (#7246, #8076): "on", "…" and the end
- * of its name that tells it apart (`on …auto-ssh`).
+ * The least of a trigger worth showing (#8076): its fixed words ("by",
+ * "by schedule “…”") and its name cut as the row cuts it ({@link cutNameMin};
+ * a calling automation's name keeps its end, `keepEnd`). A trigger without a
+ * name is shown whole or not at all.
+ */
+export function historyTagMin(
+  parts: { before: string; name: string; after: string },
+  keepEnd = 0
+): string {
+  if (!parts.name) return `${parts.before}${parts.after}`;
+  return `${parts.before}${cutNameMin(parts.name, keepEnd)}${parts.after}`;
+}
+
+/**
+ * The least of a terminal worth showing (#7246, #8076): "on" and its name cut
+ * in its middle as the row cuts it, keeping the end that tells terminals apart
+ * ({@link cutNameMin}).
  */
 export function historyTargetMin(
   parts: { before: string; name: string; after: string },
   keepEnd: number
 ): string {
-  const chars = Array.from(parts.name);
-  if (chars.length <= keepEnd) return `${parts.before}${parts.name}${parts.after}`;
-  return `${parts.before}…${chars.slice(-keepEnd).join("")}${parts.after}`;
+  return `${parts.before}${cutNameMin(parts.name, keepEnd)}${parts.after}`;
 }
 
 /** A part to measure: its key, its whole text, and the least of it when cut. */
