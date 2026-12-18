@@ -173,6 +173,12 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rowActionsClassName } from "@/components/ui/rowState";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { useWindowEmpty } from "@/store/layoutSelectors";
+import { clock } from "@/utils/clock";
+import {
+  RENAMED_FOCUS_WINDOW_MS,
+  renamedConnectionTarget,
+  type RenamedConnectionFocus,
+} from "./renamedConnectionFocus";
 
 /** Whether the saved connections hold a match for `filter` (a folder name counts, #6840). */
 function savedMatch(filter: ConnectionTreeFilter): boolean {
@@ -1583,13 +1589,22 @@ function ConnectionListView() {
   // saved-item list; Edit… opens the editor. A desktop connection's id comes
   // from its name, so a rename re-ids it and focus follows the new id.
   const updateConnection = useAppStore((s) => s.updateConnection);
-  const [renamedFocus, setRenamedFocus] = useState<{ from: string; to: string } | null>(null);
+  const [renamedFocus, setRenamedFocus] = useState<RenamedConnectionFocus | null>(null);
   const connectionRename = useInlineRename({
     rename: async (id, name) => {
       const connection = allConnections.find((c) => c.id === id);
       if (!connection) return;
+      // Follow the row from the start, by its folder and new name: the
+      // re-keyed row shows (and the old one goes) before the save resolves,
+      // and focus lost on the old row would otherwise be recovered to the
+      // activity bar before the new id is known (#8103).
+      setRenamedFocus({ from: id, folderId: connection.folderId, name });
       const persistedId = await updateConnection({ ...connection, name });
-      if (persistedId && persistedId !== id) setRenamedFocus({ from: id, to: persistedId });
+      if (persistedId && persistedId !== id) {
+        setRenamedFocus((current) =>
+          current && current.from === id ? { ...current, to: persistedId } : current
+        );
+      }
     },
     validate: (id, name) => savedConnectionRenameError(allConnections, id, name),
     focusRow: (id) => {
@@ -1598,16 +1613,24 @@ function ConnectionListView() {
     },
   });
   // The re-keyed row takes focus back once it shows, unless the user put
-  // focus somewhere else meanwhile.
+  // focus somewhere else meanwhile. The watch ends after a short window, so a
+  // rename that kept its id never grabs focus from a later change.
   useEffect(() => {
     if (!renamedFocus) return;
-    const index = getNodeIndex(renamedFocus.to);
+    const timer = clock.setTimeout(() => setRenamedFocus(null), RENAMED_FOCUS_WINDOW_MS);
+    return () => clock.clearTimeout(timer);
+  }, [renamedFocus]);
+  useEffect(() => {
+    if (!renamedFocus) return;
+    const targetId = renamedConnectionTarget(renamedFocus, allConnections);
+    if (targetId === null) return;
+    const index = getNodeIndex(targetId);
     if (index < 0) return;
     setRenamedFocus(null);
     const active = document.activeElement;
     const onOldRow = active?.getAttribute("data-testid") === `connection-item-${renamedFocus.from}`;
     if (!active || active === document.body || onOldRow) focusRow(index);
-  }, [renamedFocus, getNodeIndex, focusRow]);
+  }, [renamedFocus, allConnections, getNodeIndex, focusRow]);
 
   // Row-action keys on a focused tree row (#5181): Shift+F10 / the Menu key
   // open its context menu, F2 renames a connection (#7966) or a folder (#5233)
