@@ -179,12 +179,15 @@ export function SshKeyboardInteractivePrompt() {
                 autoFocus: i === 0,
                 "data-testid": `kbd-interactive-input-${i}`,
               };
+              // The label's own hook, so a test reads the prompt text of a
+              // masked field too (labelled by its <label>, not aria-label).
+              const labelTestId = `kbd-interactive-label-${i}`;
               return p.echo ? (
-                <Field key={key} label={label}>
+                <Field key={key} label={label} labelTestId={labelTestId}>
                   <Input {...common} aria-label={label} autoComplete="off" />
                 </Field>
               ) : (
-                <SecretField key={key} label={label} {...common} />
+                <SecretField key={key} label={label} labelTestId={labelTestId} {...common} />
               );
             })}
           </div>

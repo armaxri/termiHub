@@ -38,8 +38,27 @@ def test_ignores_constants_quoted_in_comments():
     assert store_versions_in(_SOURCE)["connections.json"] == 6
 
 
+def test_reads_a_store_name_given_by_a_file_constant():
+    source = """
+const HTTP_MONITORS_FILE: &str = "http-monitors.json";
+const OTHER: &'static str = "other.json";
+
+impl VersionedStore for HttpMonitorsFile {
+    const STORE_NAME: &'static str = HTTP_MONITORS_FILE;
+    const CURRENT_VERSION: u32 = 1;
+}
+
+impl VersionedStore for Unknown {
+    const STORE_NAME: &'static str = NOT_DECLARED_HERE;
+    const CURRENT_VERSION: u32 = 4;
+}
+"""
+    assert store_versions_in(source) == {"http-monitors.json": 1}
+
+
 def test_real_tree_declares_the_stores_system_tests_assert_on():
-    for store in ("connections.json", "settings.json"):
+    # http-monitors.json names its file through a constant (#8103).
+    for store in ("connections.json", "settings.json", "http-monitors.json"):
         assert current_store_version(store) >= 1
 
 

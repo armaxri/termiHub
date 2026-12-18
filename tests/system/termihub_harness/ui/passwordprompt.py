@@ -154,12 +154,15 @@ class PasswordPromptUi(HarnessMixin):
     # ── SSH keyboard-interactive (OTP / 2FA) dialog (#3371, #4005) ──────────────
     #: The global "SSH authentication" dialog's controls
     #: (``SshKeyboardInteractivePrompt``). One ``kbd-interactive-input-<i>`` per
-    #: server prompt, labelled (``aria-label``) by the prompt text.
+    #: server prompt, with its visible label ``kbd-interactive-label-<i>``: the
+    #: prompt text. A masked field is labelled by that ``<label>`` (the shared
+    #: secret field, #8081), not by ``aria-label``, so the label is read there.
     KBD_INTERACTIVE_TARGET = "kbd-interactive-target"
     KBD_INTERACTIVE_VIA = "kbd-interactive-via"
     KBD_INTERACTIVE_SUBMIT = "kbd-interactive-submit"
     KBD_INTERACTIVE_CANCEL = "kbd-interactive-cancel"
     KBD_INTERACTIVE_INPUT_PREFIX = "kbd-interactive-input-"
+    KBD_INTERACTIVE_LABEL_PREFIX = "kbd-interactive-label-"
 
     def kbd_interactive_prompt_open(self) -> bool:
         """Whether the keyboard-interactive dialog is showing a prompt."""
@@ -189,10 +192,7 @@ class PasswordPromptUi(HarnessMixin):
             index = 0
             while self.driver.exists(f"{self.KBD_INTERACTIVE_INPUT_PREFIX}{index}"):
                 labels.append(
-                    self.driver.get_attribute(
-                        f"{self.KBD_INTERACTIVE_INPUT_PREFIX}{index}", "aria-label"
-                    )
-                    or ""
+                    self.driver.get_text(f"{self.KBD_INTERACTIVE_LABEL_PREFIX}{index}")
                 )
                 index += 1
             return {"target": self.driver.get_text(self.KBD_INTERACTIVE_TARGET), "labels": labels}

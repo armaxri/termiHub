@@ -186,10 +186,12 @@ export const SETTING_DEFAULT_RULES = {
   },
   // Sessions
   restoreLastSessionOnStartup: {
-    // The legacy boolean resolves to "always" or "never" while no mode is stored.
+    // While no mode is stored, the legacy boolean decides as `resolveRestoreMode`
+    // does: `false` resolves to "never", anything else to the default "ask". The
+    // backend writes the boolean (`true`) on every save, so `true` is no change.
     isDefault: (settings) =>
       settings.restoreLastSessionMode === undefined
-        ? settings.restoreLastSessionOnStartup === undefined
+        ? settings.restoreLastSessionOnStartup !== false
         : settings.restoreLastSessionMode === DEFAULT_RESTORE_LAST_SESSION_MODE,
     defaultValue: () => DEFAULT_RESTORE_LAST_SESSION_MODE,
   },

@@ -22,13 +22,23 @@ from .dev_local import REPO_ROOT
 TAURI_SRC = REPO_ROOT / "app" / "src-tauri" / "src"
 
 _IMPL_RE = re.compile(r"\bimpl\b[^{;]*\bVersionedStore\s+for\s+\w+\s*\{")
-_STORE_NAME_RE = re.compile(r'const\s+STORE_NAME\s*:\s*&\'static\s+str\s*=\s*"([^"]+)"\s*;')
+_STORE_NAME_RE = re.compile(
+    r'const\s+STORE_NAME\s*:\s*&\'static\s+str\s*=\s*(?:"([^"]+)"|([A-Za-z_]\w*))\s*;'
+)
+#: A file-level string constant (``const HTTP_MONITORS_FILE: &str = "…";``)
+#: that a ``STORE_NAME`` may name instead of a literal.
+_STR_CONST_RE = re.compile(
+    r'const\s+([A-Za-z_]\w*)\s*:\s*&(?:\'static\s+)?str\s*=\s*"([^"]+)"\s*;'
+)
 _VERSION_RE = re.compile(r"const\s+CURRENT_VERSION\s*:\s*u32\s*=\s*([^;]+);")
 _LINE_COMMENT_RE = re.compile(r"//[^\n]*")
 
 
 def store_versions_in(source: str) -> dict[str, int]:
     """Map ``STORE_NAME`` → literal ``CURRENT_VERSION`` for each impl in ``source``.
+
+    ``STORE_NAME`` is a string literal or names a string constant of the same
+    file (``http-monitors.json`` is ``HTTP_MONITORS_FILE``).
 
     An impl whose version is not an integer literal (e.g. it forwards another
     type's constant) is skipped; :func:`current_store_version` reports it as
@@ -37,6 +47,7 @@ def store_versions_in(source: str) -> dict[str, int]:
     found: dict[str, int] = {}
     # Drop line/doc comments so prose quoting a constant cannot shadow the code.
     source = _LINE_COMMENT_RE.sub("", source)
+    constants = {m.group(1): m.group(2) for m in _STR_CONST_RE.finditer(source)}
     starts = [m.end() for m in _IMPL_RE.finditer(source)]
     for i, start in enumerate(starts):
         end = starts[i + 1] if i + 1 < len(starts) else len(source)
@@ -45,9 +56,10 @@ def store_versions_in(source: str) -> dict[str, int]:
         version = _VERSION_RE.search(body)
         if not name or not version:
             continue
+        store_name = name.group(1) or constants.get(name.group(2))
         literal = version.group(1).strip().replace("_", "")
-        if literal.isdigit():
-            found[name.group(1)] = int(literal)
+        if store_name and literal.isdigit():
+            found[store_name] = int(literal)
     return found
 
 
