@@ -85,11 +85,28 @@ describe("settingDefaultRules (#7920)", () => {
     ).toBe(false);
   });
 
-  it("reads a legacy restore boolean as changed", () => {
+  it("reads the legacy restore boolean as the restore mode resolves it (#8103)", () => {
+    // `true` resolves to the default "ask", and the backend writes it on every
+    // save: a reset that a later save echoes back must stay at its default.
     expect(
       isSettingAtDefault(
         "restoreLastSessionOnStartup",
         { ...FRESH, restoreLastSessionOnStartup: true },
+        MAC
+      )
+    ).toBe(true);
+    // `false` resolves to "never": changed.
+    expect(
+      isSettingAtDefault(
+        "restoreLastSessionOnStartup",
+        { ...FRESH, restoreLastSessionOnStartup: false },
+        MAC
+      )
+    ).toBe(false);
+    expect(
+      isSettingAtDefault(
+        "restoreLastSessionOnStartup",
+        { ...FRESH, restoreLastSessionMode: "never", restoreLastSessionOnStartup: true },
         MAC
       )
     ).toBe(false);
