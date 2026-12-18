@@ -502,11 +502,13 @@ and the rule, the automation and the connections, why it will not run, and the l
 whole reason. Those lines wrap and are never cut. Its switch shows on and off; a coloured dot
 always means an outcome. A schedule is **On**, **Off** or **Paused**, never "enabled" or "armed".
 
-**An automation's row is the other exception** (#6026): one decides there whether something may
-type by itself. Under its name it says, in one line, which hotkeys and triggers start it
-("Triggers on · Hotkey F8, connecting to prod") or which do not while they are off ("Triggers off ·
-Hotkey F8"), with their switch, whose tooltip says it can still be run (#6183); when a schedule runs it next; in which terminal it runs and
-at which step; and why it cannot run. An automation is never "off" or "armed": its **triggers** are
+**An automation's row is a Connections row** (#8097): its icon and its name, and at most one mark
+for a run under way, waiting for you, failed, cannot run or needs a look. Its tooltip says, one per
+line, which hotkeys and triggers start it ("Triggers on · Hotkey F8, connecting to prod") or which
+do not while they are off ("Triggers off · Hotkey F8"); when a schedule runs it next; in which
+terminal it runs and at which step; and why it cannot run. Its menu switches the triggers ("Turn
+triggers off", "Turn triggers on"), shows or stops each terminal it runs on, and opens the setting
+that keeps it from running. An automation is never "off" or "armed": its **triggers** are
 **on** or **off**. Progress is the step it is at ("step 2 of 3", "2/3" on a tab) or the share of the keys
 ("50 % typed"), never the steps that are done. The verbs are **Run**, **Record** and **Stop** (a stopped run is "Stopped", not
 "canceled"). What it types, its last run and its tags stay in the tooltip.

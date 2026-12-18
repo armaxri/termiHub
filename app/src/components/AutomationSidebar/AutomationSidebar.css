@@ -1,7 +1,7 @@
 /* The Automations sidebar (#5818, slice 6). Tokens only. */
 .automation-sidebar {
   /* One tree row (#8097): what the list's floor counts in (#6700). */
-  --automation-row-height: var(--control-height-md);
+  --automation-row-height: var(--row-height-tree);
   display: flex;
   flex-direction: column;
   height: 100%;
