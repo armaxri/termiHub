@@ -327,33 +327,32 @@ class TestProductRunAutomations(
             "automations.workflow.rows",
             "Workflow rows show names and the armed state; trigger and target are in the "
             "tooltip; history names each run's terminal",
-            expect="the Automations sidebar: 'Deploy smoke' shows only its name (and its "
-            "description once edited); 'Answer on match' shows its name and 'Triggers on · …' "
-            "with its switch, no 'On output match' text on the row; the two Deploy smoke "
+            expect="the Automations sidebar: 'Deploy smoke' and 'Answer on match' show only an "
+            "icon and their names, one line each (#8097), 'Triggers on · …' in the tooltip; "
+            "the two Deploy smoke "
             "history rows name different terminals (#5635, #5757)",
         ):
             self.require("automations.workflow.run-on", "automations.trigger.output-match")
             self.open_automation_history()
             manual = self.ids["workflow"]
             armed = self.workflow_id(f"Answer on match {t}")
-            self.wait(lambda: self.driver.exists(f"automation-armed-{armed}"),
-                      what="the armed workflow's marker")
+            self.wait(lambda: self.automation_triggers_on(armed) is True,
+                      what="the armed workflow's triggers")
             for wid in (manual, armed):
                 row = f"automation-item-{wid}"
                 data = self.workflow(wid) or {}
-                marker = (self.driver.get_text(f"automation-armed-{wid}")
-                          if self.driver.exists(f"automation-armed-{wid}") else "")
                 text = self.row_text(row)
                 tip = self.row_tooltip(row)
-                left = row_leftover_text(text, [data.get("name", ""),
-                                                data.get("description") or "", marker])
+                # One line: the name only; the description is the tooltip's (#8097).
+                left = row_leftover_text(text, [data.get("name", "")])
                 self.evidence(f"{data.get('name')!r}: row {text!r}; tooltip {tip!r}")
                 assert left == "", f"settings text on the workflow row: {left!r}"
             manual_tip = self.row_tooltip(f"automation-item-{manual}")
             armed_tip = self.row_tooltip(f"automation-item-{armed}")
-            assert manual_tip.startswith("Manual"), f"manual workflow tooltip: {manual_tip!r}"
-            assert not self.driver.exists(f"automation-armed-{manual}"), "a manual workflow is marked armed"
-            assert armed_tip.startswith("On output match"), f"trigger missing: {armed_tip!r}"
+            assert "Manual" in manual_tip.split("\n"), f"manual workflow tooltip: {manual_tip!r}"
+            assert self.automation_triggers_on(manual) is None, "a manual workflow is marked armed"
+            armed_line = self.automation_triggers(armed) or ""
+            assert armed_line.startswith("Triggers on · "), f"trigger missing: {armed_tip!r}"
             assert f"pr-auto-local-{t}" in armed_tip, f"watched connection missing: {armed_tip!r}"  # unbound: the name this step gave its connection
             assert "step" not in armed_tip.lower(), f"step count in the tooltip: {armed_tip!r}"
             fresh = sorted(self.automation_runs(manual), key=lambda r: r["startedAt"])[-2:]
@@ -464,10 +463,10 @@ class TestProductRunAutomations(
     def test_70_macro_row_actions(self):
         with self.step(
             "automations.macro.row-actions",
-            "A macro row offers Play without a hover, and the history header labels and "
-            "separates its actions",
-            expect="the Automations sidebar at rest: the macro row's Play button visible after its "
-            "name; the History filtered to the macro, the filter select and its × on their own "
+            "A macro row offers Play on hover, as Connect on a connection row (#8097), and the "
+            "history header labels and separates its actions",
+            expect="the Automations sidebar with the macro row pointed at: its Play button after "
+            "its name; the History filtered to the macro, the filter select and its × on their own "
             "row below the header, and a labelled 'Clear runs…' action in the header "
             "(#5636, #5818, #6247)",
             screenshot=False,
@@ -476,22 +475,20 @@ class TestProductRunAutomations(
             mid = self.ids["macro"]
             self.show_automations()
             self.driver.force_hover(None)
-            row = self.driver.get_attribute(f"automation-item-{mid}", "class") or ""
-            self.evidence(f"row classes: {row}")
-            assert "sidebar-list-item--actions-visible" in row, f"Play hides behind hover: {row}"
-            name = self.driver.measure_element(f"automation-name-{mid}")["rect"]
-            play = self.driver.measure_element(f"automation-start-{mid}")["rect"]
-            more = self.driver.measure_element(f"automation-more-group-{mid}")["rect"]
-            self.evidence(f"name {name}, play {play}, more {more}")
-            assert play["width"] > 0 and play["height"] > 0, "the Play button is not laid out"
-            assert play["x"] >= name["x"] + name["width"] - 1, f"Play {play} leads the name {name}"
-            inside_more = more["x"] <= play["x"] and play["x"] + play["width"] <= more["x"] + more[
-                "width"
-            ]
-            assert not inside_more, "Play sits in the hover-revealed group"
-            assert self.driver.get_computed_style("opacity", f"automation-more-group-{mid}") == "0", (
-                "the secondary actions show at rest and crowd the name"
-            )
+            rest = self.driver.get_computed_style("opacity", f"automation-start-{mid}")
+            self.evidence(f"Play at rest: opacity {rest}")
+            assert rest == "0", "Play shows at rest and crowds the name (#8097)"
+            self.driver.force_hover(f"automation-item-{mid}")
+            try:
+                name = self.driver.measure_element(f"automation-name-{mid}")["rect"]
+                play = self.driver.measure_element(f"automation-start-{mid}")["rect"]
+                shown = self.driver.get_computed_style("opacity", f"automation-start-{mid}")
+                self.evidence(f"name {name}, play {play}, hovered opacity {shown}")
+                assert play["width"] > 0 and play["height"] > 0, "the Play button is not laid out"
+                assert play["x"] >= name["x"] + name["width"] - 1, f"Play {play} leads the name {name}"
+                assert shown == "1", "Play does not show on hover"
+            finally:
+                self.driver.force_hover(None)
             self.shot(label="row")
 
             self.automation_menu(mid, "history")

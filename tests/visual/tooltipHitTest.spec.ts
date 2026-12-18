@@ -90,7 +90,7 @@ test('a showing tooltip never takes the click meant for the row above\'s "…" (
   // tooltip stays up with the focus.
   await page.mouse.move(target.x, target.y);
   await expect(
-    page.locator(id(`automation-more-group-${ids[0]}`)),
+    page.locator(id(`automation-more-${ids[0]}`)),
     "the row above, not the tooltip, has the pointer"
   ).toHaveCSS("opacity", "1");
   await expect(tooltip).toBeVisible();

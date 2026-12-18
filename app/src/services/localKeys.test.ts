@@ -22,6 +22,8 @@ const DOCS = resolve(SRC, "..", "..", "docs", "keyboard-shortcuts.md");
  */
 const FILE_CONTEXTS: Record<string, LocalKeyContextId[]> = {
   "components/AutomationSidebar/AutomationFolderRow.tsx": ["treeRow"],
+  // An automation row is the connection tree's row (#8097).
+  "components/AutomationSidebar/AutomationRow.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentConnectionItem.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentFolderNode.tsx": ["treeRow"],
   "components/Sidebar/AgentNode/AgentHeader.tsx": ["treeRow"],

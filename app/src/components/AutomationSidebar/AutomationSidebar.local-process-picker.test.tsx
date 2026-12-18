@@ -162,9 +162,7 @@ describe("run picker and the local-process gate (#5988)", () => {
     await flushAsync();
     for (const id of ["w1", "w2"]) {
       expect(q(`automation-start-${id}`)).toBeNull();
-      expect(q(`automation-blocked-reason-${id}`)?.textContent).toContain(
-        "Allow experimental features"
-      );
+      expect(q(`automation-item-${id}`)?.title).toContain("Allow experimental features");
     }
     openAutomationRowMenu("w1");
     for (const entry of ["run", "run-on"]) {
@@ -177,8 +175,11 @@ describe("run picker and the local-process gate (#5988)", () => {
     await act(async () => root.render(withTooltip(<AutomationSidebar />)));
     await flushAsync();
     expect(q("automation-start-w1")).toBeNull();
-    expect(q("automation-blocked-reason-w1")?.textContent).toContain(
-      "Allow automations to run local programs"
+    expect(q("automation-item-w1")?.title).toContain("Allow automations to run local programs");
+    // The switch that blocks it is one menu entry away (#6492, #8097).
+    openAutomationRowMenu("w1");
+    expect(q("automation-menu-turn-on-w1")?.textContent).toBe(
+      "Turn on Allow automations to run local programs in Settings ▸ Local programs"
     );
     await act(async () => useAppStore.getState().runAutomation("w1", { targetTabIds: ["tab-a"] }));
     expect(toast.error).toHaveBeenCalledWith(

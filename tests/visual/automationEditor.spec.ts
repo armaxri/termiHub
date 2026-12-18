@@ -56,8 +56,8 @@ async function openAutomations(page: Page): Promise<void> {
 
 /** Open the editor on a stored automation from its row. */
 async function edit(page: Page, automationId: string): Promise<void> {
-  await page.locator(id(`automation-item-${automationId}`)).hover();
-  await page.locator(id(`automation-edit-${automationId}`)).click();
+  // Double-click, as on a connection row (#8097).
+  await page.locator(id(`automation-item-${automationId}`)).dblclick();
   await page.locator(DIALOG).waitFor();
 }
 

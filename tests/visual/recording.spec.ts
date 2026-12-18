@@ -179,8 +179,7 @@ for (const viewport of [
         };
         if (state.sidebarView !== "automations") state.setSidebarView("automations");
       });
-      await page.locator(id("automation-item-wf-4")).hover();
-      await page.locator(id("automation-edit-wf-4")).click();
+      await page.locator(id("automation-item-wf-4")).dblclick();
       await page.locator(EDITOR).waitFor();
       await check(page, "editor", EDITOR);
       await page.locator(id("automation-editor-record")).click();

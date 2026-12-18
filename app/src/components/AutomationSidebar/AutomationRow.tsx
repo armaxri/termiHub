@@ -1,33 +1,43 @@
-import { AlertTriangle, Ban, Hand, Pencil, Play, Square } from "lucide-react";
-import { blockedByMissingCallee, missingCalleeStep } from "@/utils/runBlocked";
+import { useCallback } from "react";
 import {
-  Button,
-  RowMenu,
-  Spinner,
-  Tooltip,
-  rowActionsClassName,
-  type InlineRenameInputProps,
-} from "@/components/ui";
-import { SidebarListItem } from "@/components/SidebarListItem";
+  AlertTriangle,
+  Ban,
+  Hand,
+  Keyboard,
+  ListOrdered,
+  Play,
+  Square,
+  TriangleAlert,
+  Zap,
+} from "lucide-react";
+import { Button, Spinner, Tooltip, type InlineRenameInputProps } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
+import { rowActionsClassName } from "@/components/ui/rowState";
+import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
+import {
+  TreeItemRow,
+  TreeLabel,
+  treeItemPaddingLeft,
+  treeItemRowClassName,
+  treeRowPaddingLeft,
+} from "@/components/Sidebar/TreeRow";
 import type { FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
+import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
+import { describeLeftOut } from "@/services/automationFileIo";
 import { modKeyAccelerator } from "@/services/keybindings";
 import { isMacroShaped } from "@/store/slices/automationViews";
 import type { Automation } from "@/types/generated/Automation";
+import { runToneClass } from "@/utils/automationRunTone";
+import { blockedReasonParts, missingCalleeStep } from "@/utils/runBlocked";
 import {
   automationRowTooltip,
   triggerState,
   type AutomationRunSummary,
   type ConnectionName,
 } from "./automationRowInfo";
-import { keepOffRow, RowLines } from "./AutomationRowLines";
 import { AutomationRowMenu, type AutomationRowActions } from "./AutomationRowMenu";
-
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import { useReorderRow } from "@/hooks/useListReorder";
-import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
-import { runToneClass } from "@/utils/automationRunTone";
 
 /** One terminal an automation is running on. */
 export interface AutomationRunTarget {
@@ -54,8 +64,6 @@ export interface AutomationRowProps {
   runs?: AutomationRunSummary;
   /** The active terminal's name, which Run types into; `null` without one. */
   runTarget: string | null;
-  /** The sidebar is too narrow for marker words: markers show as icons. */
-  compact?: boolean;
   /** Why it cannot run at all; `null` when it can (#6026). */
   blocked: string | null;
   /** When a schedule runs it next; `null` without one that is on. */
@@ -66,12 +74,14 @@ export interface AutomationRowProps {
   resolve: (id: string) => Automation | undefined;
   /** Turn its triggers, hotkeys included, on or off (#5674). */
   onSetTriggers: (automationId: string, on: boolean) => void;
+  /** Open Settings where the switch that blocks it is (#6492). */
+  onOpenBlockingSetting: () => void;
   /** Every other action. */
   actions: AutomationRowActions;
   /** It was just saved: tint the row briefly (#5687). */
   justSaved?: boolean;
   /** Roving-tabindex props of the row (ref included). */
-  rowProps: FlatRovingItemProps<HTMLDivElement>;
+  rowProps: FlatRovingItemProps<HTMLElement>;
   /** The list's automation names, for the name's sibling-aware cut (#6461). */
   siblingNames?: readonly string[];
   /** The inline rename field while the row is being renamed (#7908). */
@@ -80,30 +90,46 @@ export interface AutomationRowProps {
   depth?: number;
 }
 
+/** The one mark a row may show after its name (#8097), most urgent first. */
+type RowMark = "waiting" | "running" | "failed" | "blocked" | "attention";
+
 /**
- * One automation in the sidebar: the name (what users scan and search for,
- * #5519), the user's description when there is one, and Run, always visible,
- * which becomes Stop while it runs (#5636). Under them the row says, in
- * words, what no icon can (#6026): what starts it by itself, with the triggers'
- * switch, or what does not start it while they are off; when a schedule runs it
- * next; where it runs and at which step; and why it cannot run. What it types and
- * when it last ran are in the name's tooltip (#5757). The selected row shows
- * Edit; Edit and "…" lie on the name's tail while the row is pointed at
- * or focused, as on the Services rows, so the name keeps its room (#6723).
- * Right-click opens the same menu as "…". Double-click
- * opens the editor: only Run types into a terminal.
+ * The icon an automation row leads with (#8097), as a connection row leads
+ * with its type: a bolt for one that starts by itself, else what it is made of
+ * (typed keys or steps).
+ */
+function rowIcon(automation: Automation, startsByItself: boolean) {
+  if (startsByItself) {
+    return <Zap size={ICON_SIZE.md} aria-hidden="true" data-icon="triggers" />;
+  }
+  return isMacroShaped(automation) ? (
+    <Keyboard size={ICON_SIZE.md} aria-hidden="true" data-icon="keys" />
+  ) : (
+    <ListOrdered size={ICON_SIZE.md} aria-hidden="true" data-icon="steps" />
+  );
+}
+
+/**
+ * One automation in the sidebar (#8097): the Connections tree row — its icon,
+ * its name and at most one mark for a live state (waiting, running, failed,
+ * cannot run, needs a look) — at the tree's density. Run (Stop while it runs)
+ * and "…" show on hover and focus, as Connect and "…" do on a connection.
+ * Everything else is said by the row's tooltip and accessible name (what starts
+ * it, its next scheduled run, where it runs, why it cannot), done from its menu
+ * (triggers on or off, the terminals it runs on, the blocking setting) or in its
+ * editor. Double-click and Enter open the editor; Ctrl/Cmd+Enter runs it.
  */
 export function AutomationRow({
   automation,
   targets,
   runs,
   runTarget,
-  compact = false,
   blocked,
   nextRun,
   connectionName,
   resolve,
   onSetTriggers,
+  onOpenBlockingSetting,
   actions,
   justSaved = false,
   rowProps,
@@ -113,11 +139,10 @@ export function AutomationRow({
 }: AutomationRowProps) {
   const { id, name } = automation;
   const folderId = depth > 0 ? (automation.folderId ?? null) : null;
-  const { ref, ...rovingProps } = rowProps;
+  const { ref, role: _role, "aria-level": _level, tabIndex, ...rovingProps } = rowProps;
   // The shared reorder row (#7906): drag it onto another automation to put
-  // it there, as in Connections. Not while its name is being edited.
-  // It reorders among the rows of its own folder; dropped on a row of another
-  // folder it goes into that folder (#7907), as a connection row does.
+  // it there, as in Connections. It reorders among the rows of its own folder;
+  // dropped on a row of another folder it goes into that folder (#7907).
   const reorder = useReorderRow({
     id,
     type: AUTOMATION_REORDER_TYPE,
@@ -125,26 +150,55 @@ export function AutomationRow({
     accepts: (dragged) => ((dragged.folderId as string | null | undefined) ?? null) === folderId,
     disabled: rename !== undefined,
   });
+  const setReorderNode = reorder.setNodeRef;
+  const setRowNode = useCallback(
+    (el: HTMLButtonElement | null) => {
+      setReorderNode(el);
+      ref(el);
+    },
+    [setReorderNode, ref]
+  );
+
   const running = targets.length > 0;
-  const several = targets.length > 1;
   const waiting = targets.some((target) => target.waiting);
-  const selected = rowProps.tabIndex === 0;
+  const selected = tabIndex === 0;
   const triggers = triggerState(automation, {
     connectionName,
     resolve,
     blocked: blocked !== null,
   });
   const failed = !running && runs?.failed === true;
+  const importedInPart = automation.importedInPart ?? [];
+  const calleeStep = missingCalleeStep(automation, resolve);
+  const mark: RowMark | null = waiting
+    ? "waiting"
+    : running
+      ? "running"
+      : failed
+        ? "failed"
+        : blocked !== null
+          ? "blocked"
+          : importedInPart.length > 0 || calleeStep !== null
+            ? "attention"
+            : null;
 
   const runningText = waiting
     ? t("automation.marker.waiting")
-    : several
+    : targets.length > 1
       ? tf("automation.marker.runningCount", { count: targets.length })
       : t("automation.marker.running");
-  // The line under the name says it in words, and the name keeps its room.
-  const iconOnly = compact || several || waiting;
-  // The row's own name says its state too, so moving through the list reads
-  // "Deploy prep, Running" instead of every button inside the row.
+  const attentionText = [
+    importedInPart.length > 0
+      ? tf("automation.importedInPart", { parts: describeLeftOut(importedInPart) })
+      : null,
+    calleeStep !== null ? tf("automation.missingCallee", { step: String(calleeStep) }) : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const blockedText = blocked === null ? null : blockedReasonParts(blocked).text;
+
+  // The row's own name says its state, so moving through the list reads
+  // "Deploy prep, Running" instead of every line the row used to show.
   const rowLabel = [
     name,
     running ? runningText : null,
@@ -163,126 +217,101 @@ export function AutomationRow({
     .filter(Boolean)
     .join(", ");
 
-  const menu = (
-    <AutomationRowMenu
-      automationId={id}
-      folderId={folderId}
-      running={running}
-      blocked={blocked !== null}
-      canUseInNew={isMacroShaped(automation)}
-      actions={actions}
-    />
-  );
+  // Everything the row no longer shows, in its tooltip (#8097): the native
+  // title a connection row has, which is also the row's accessible description.
+  const [launchedBy, ...about] = automationRowTooltip(automation, connectionName, runs?.last);
+  const details = [
+    automation.description?.trim() || null,
+    ...targets.map((target) => target.progress),
+    failed ? t("automation.marker.failed") : null,
+    blockedText ? `${t("automation.marker.blocked")}: ${blockedText}` : null,
+    attentionText || null,
+    triggers ? triggers.text : launchedBy,
+    nextRun,
+    ...about,
+  ].filter((line): line is string => Boolean(line));
+  const title = [name, ...details].join("\n");
 
-  // A state in words (Running, Failed, Cannot run) takes the line under the
-  // name, so the name keeps the header's room (#6413), and above the
-  // description, so a list cut short never hides it (#6431). Only an
-  // icon-only Running marker stays beside the name.
-  const runningMarker = running ? (
-    <Tooltip content={runningText} side="top" disabled={!iconOnly}>
-      <span
-        className={
-          waiting
-            ? `automation-item__marker automation-item__marker--waiting ${runToneClass("waiting")}`
-            : "automation-item__marker automation-item__marker--running"
-        }
-        data-waiting={waiting ? "true" : undefined}
-        data-testid={`automation-running-${id}`}
-        role={iconOnly ? "img" : undefined}
-        aria-label={iconOnly ? runningText : undefined}
-      >
-        {waiting ? (
-          <Hand size={ICON_SIZE.xs} aria-hidden="true" />
-        ) : (
-          <Spinner size={ICON_SIZE.xs} label={null} />
-        )}
-        {iconOnly ? null : runningText}
-      </span>
-    </Tooltip>
-  ) : null;
-  const blockedMarker =
-    blocked && !running ? (
-      <Tooltip content={tf("automation.blocked.label", { name })} side="top">
-        <button
-          type="button"
-          className={`automation-item__marker automation-item__marker--blocked ${runToneClass("blocked")}`}
-          aria-label={tf("automation.blocked.label", { name })}
-          data-testid={`automation-blocked-${id}`}
-          {...keepOffRow}
-          onClick={(e) => {
-            e.stopPropagation();
-            actions.onEdit(id);
-          }}
+  const indentPx = depth > 0 ? treeItemPaddingLeft(depth) : treeRowPaddingLeft(0);
+  const icon = rowIcon(automation, triggers?.effective === true);
+
+  if (rename) {
+    return (
+      <TreeItemRenameRow
+        indentPx={indentPx}
+        icon={icon}
+        rename={rename}
+        testId={`automation-rename-${id}`}
+      />
+    );
+  }
+
+  const markText =
+    mark === "waiting" || mark === "running"
+      ? runningText
+      : mark === "failed"
+        ? t("automation.marker.failed")
+        : mark === "blocked"
+          ? `${t("automation.marker.blocked")}: ${blockedText}`
+          : attentionText;
+  const markNode =
+    mark === null ? null : (
+      <Tooltip content={markText} side="top">
+        <span
+          className={`automation-item__mark automation-item__mark--${mark}${
+            mark === "running" || mark === "attention" ? "" : ` ${runToneClass(mark)}`
+          }`}
+          role="img"
+          aria-label={markText}
+          data-waiting={mark === "waiting" ? "true" : undefined}
+          data-testid={
+            mark === "waiting" || mark === "running"
+              ? `automation-running-${id}`
+              : mark === "attention"
+                ? `automation-attention-${id}`
+                : `automation-${mark}-${id}`
+          }
         >
-          <Ban size={ICON_SIZE.xs} aria-hidden="true" />
-          {/* On its own line it has room for the words, however narrow (#6431):
-              a bare icon beside the name said nothing. The line is there at
-              every width, so the row is as tall wherever the pointer is. */}
-          {t("automation.marker.blocked")}
-        </button>
+          {mark === "waiting" ? (
+            <Hand size={ICON_SIZE.xs} aria-hidden="true" />
+          ) : mark === "running" ? (
+            <Spinner size={ICON_SIZE.xs} label={null} />
+          ) : mark === "failed" ? (
+            <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
+          ) : mark === "blocked" ? (
+            <Ban size={ICON_SIZE.xs} aria-hidden="true" />
+          ) : (
+            <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
+          )}
+        </span>
       </Tooltip>
-    ) : null;
-  const failedMarker = failed ? (
-    <Tooltip content={tf("automation.marker.failedLabel", { name })} side="top">
-      <button
-        type="button"
-        className={`automation-item__marker automation-item__marker--failed ${runToneClass("failed")}`}
-        aria-label={tf("automation.marker.failedLabel", { name })}
-        data-testid={`automation-failed-${id}`}
-        {...keepOffRow}
+    );
+
+  // The row's one hover action, as Connect is on a connection: Run, or Stop
+  // while it runs. One that cannot run has none: its menu says why.
+  const runAction = running ? (
+    <Tooltip content={tf("automation.stop.allLabel", { name })} side="top">
+      <Button
+        variant="ghost"
+        size="xs"
+        iconOnly
+        className={`connection-tree__connect automation-item__run ${rowActionsClassName()}`}
+        aria-label={tf(targets.length > 1 ? "automation.stop.allLabel" : "automation.stop.label", {
+          name,
+        })}
+        // Pointer-only, as the tree's "…": a tree owns only tree items, and the
+        // keys reach Run (Ctrl/Cmd+Enter) and Stop (the row menu) without it.
+        aria-hidden="true"
+        tabIndex={-1}
+        data-testid={`automation-stop-${id}`}
+        icon={<Square size={ICON_SIZE.xs} fill="currentColor" />}
         onClick={(e) => {
           e.stopPropagation();
-          actions.onShowHistory(id);
+          actions.onStop(id);
         }}
-      >
-        <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
-        {/* On its own line it has room for the word, however narrow (#6413). */}
-        {t("automation.marker.failed")}
-      </button>
+        onDoubleClick={(e) => e.stopPropagation()}
+      />
     </Tooltip>
-  ) : null;
-  const runningOnLine = running && !iconOnly;
-  // Failed and Cannot run always take the line under the name: beside it, even
-  // as an icon, they left a narrow sidebar's name only "Nigh…" (#6413), and a
-  // bare ⊘ said nothing (#6431).
-  const lineMarkers =
-    runningOnLine || failed || blockedMarker ? (
-      <div
-        className="automation-item__line automation-item__line--state"
-        data-testid={`automation-state-${id}`}
-      >
-        {runningOnLine ? runningMarker : null}
-        {blockedMarker}
-        {failedMarker}
-      </div>
-    ) : null;
-  const markers = runningOnLine ? null : runningMarker;
-
-  // Several terminals: "Stop all (N)" heads their list under the name, so the
-  // name keeps its own line (#7548). One terminal: Stop stays beside the name.
-  const stopButton = (
-    <Button
-      variant="ghost"
-      size={several ? "xs" : "sm"}
-      iconOnly={!several}
-      aria-label={tf(several ? "automation.stop.allLabel" : "automation.stop.label", { name })}
-      data-testid={`automation-stop-${id}`}
-      icon={<Square size={ICON_SIZE.xs} fill="currentColor" />}
-      onClick={(e) => {
-        e.stopPropagation();
-        actions.onStop(id);
-      }}
-    >
-      {/* It ends every line below, so it says so. */}
-      {several ? tf("automation.stop.all", { count: targets.length }) : null}
-    </Button>
-  );
-  const runControl = running ? (
-    several ? null : (
-      <Tooltip content="Stop" side="top">
-        {stopButton}
-      </Tooltip>
-    )
   ) : blocked ? null : (
     <Tooltip
       content={
@@ -294,112 +323,87 @@ export function AutomationRow({
     >
       <Button
         variant="ghost"
-        size="sm"
+        size="xs"
         iconOnly
+        className={`connection-tree__connect automation-item__run ${rowActionsClassName()}`}
         aria-label={tf(runTarget ? "automation.run.label" : "automation.run.labelPick", { name })}
+        // Pointer-only, as the tree's "…": a tree owns only tree items, and the
+        // keys reach Run (Ctrl/Cmd+Enter) and Stop (the row menu) without it.
+        aria-hidden="true"
+        tabIndex={-1}
         data-testid={`automation-start-${id}`}
-        icon={<Play size={ICON_SIZE.xs} />}
+        icon={<Play size={ICON_SIZE.sm} />}
         onClick={(e) => {
           e.stopPropagation();
           actions.onRun(id);
         }}
+        onDoubleClick={(e) => e.stopPropagation()}
       />
     </Tooltip>
-  );
-
-  // Always in the same place: pressing it focuses and so selects the row, and a
-  // button that moved between press and release would never be clicked. It
-  // leads the row's run control, so it lies just before it on the name's tail
-  // while pointed at and takes the same spot in the row once selected (#6723).
-  const editButton = (
-    <Tooltip content="Edit" side="top">
-      <Button
-        // The shared row-action reveal (#7915, #8008): shown on hover, focus and
-        // selection; pinned on the selected row, where it sits in the line.
-        className={`automation-item__edit ${rowActionsClassName({ pinned: selected })}`}
-        variant="ghost"
-        size="sm"
-        iconOnly
-        aria-label={`Edit ${name}`}
-        data-testid={`automation-edit-${id}`}
-        icon={<Pencil size={ICON_SIZE.xs} />}
-        onClick={(e) => {
-          e.stopPropagation();
-          actions.onEdit(id);
-        }}
-      />
-    </Tooltip>
-  );
-
-  const details = (
-    <>
-      <RowLines
-        id={id}
-        name={name}
-        targets={targets}
-        stopAll={several ? stopButton : null}
-        blocked={running || blockedByMissingCallee(automation, resolve) ? null : blocked}
-        importedInPart={automation.importedInPart ?? []}
-        missingCalleeStep={missingCalleeStep(automation, resolve)}
-        onEdit={() => actions.onEdit(id)}
-        triggers={triggers}
-        nextRun={nextRun}
-        onSetTriggers={(on) => onSetTriggers(id, on)}
-      />
-    </>
   );
 
   return (
-    <RowMenu
-      items={menu}
-      label={tf("automation.more.label", { name })}
+    <TreeRowMenu
+      items={
+        <AutomationRowMenu
+          automationId={id}
+          name={name}
+          folderId={folderId}
+          targets={targets}
+          blocked={blocked !== null}
+          blockingSetting={blocked !== null && blockedReasonParts(blocked).action !== null}
+          onOpenBlockingSetting={onOpenBlockingSetting}
+          failed={failed}
+          triggersOn={triggers === null ? null : triggers.on}
+          onSetTriggers={(on) => onSetTriggers(id, on)}
+          canUseInNew={isMacroShaped(automation)}
+          actions={actions}
+        />
+      }
+      name={name}
       buttonTestId={`automation-more-${id}`}
-      disabled={rename !== undefined}
     >
       {(more) => (
-        <SidebarListItem
-          ref={ref}
-          {...rovingProps}
-          // Inside a folder it is indented like a connection in one (#7907).
-          style={depth > 0 ? { paddingLeft: treeItemPaddingLeft(depth) } : undefined}
-          reorder={reorder}
-          rename={rename}
-          aria-label={rowLabel}
-          selected={selected}
-          justSaved={justSaved}
-          className={selected ? "automation-item automation-item--selected" : "automation-item"}
-          testId={`automation-item-${id}`}
-          name={name}
-          nameSiblings={siblingNames}
-          nameTestId={`automation-name-${id}`}
-          description={automation.description}
-          descriptionTestId={`automation-description-${id}`}
-          tooltip={automationRowTooltip(automation, connectionName, runs?.last)}
-          tooltipTestId={`automation-tooltip-${id}`}
-          onDoubleClick={(e) => {
-            // Only the row itself: not its buttons, and not its "…" menu, whose
-            // events reach here through the React tree.
-            const target = e.target as HTMLElement;
-            if (!e.currentTarget.contains(target) || target.closest("button")) return;
-            actions.onEdit(id);
-          }}
-          primaryActionTestId={`automation-primary-${id}`}
-          // Edit and "…" lie on the name's tail, so its room never changes (#6723).
-          moreOverlaysName
-          primaryAction={
-            <>
-              {editButton}
-              {markers}
-              {runControl}
-            </>
-          }
-          moreActionsLabel={tf("automation.more.label", { name })}
-          moreActionsTestId={`automation-more-group-${id}`}
-          actions={<>{more}</>}
-          stateLine={lineMarkers}
-          details={details}
-        />
+        <div
+          className={`${treeItemRowClassName({ selected, justSaved })} automation-item`}
+          data-just-saved={justSaved ? "true" : undefined}
+          data-testid={`automation-row-${id}`}
+          role="none"
+        >
+          <TreeItemRow
+            {...rovingProps}
+            buttonRef={setRowNode}
+            indentPx={indentPx}
+            ariaLevel={depth + 1}
+            tabIndex={tabIndex}
+            ariaSelected={selected}
+            selected={selected}
+            unavailable={blocked !== null && !running}
+            dragging={reorder.dragging}
+            reorderOver={reorder.reorderOver}
+            dragAttributes={reorder.attributes}
+            dragListeners={reorder.listeners}
+            title={title}
+            // The lines also as the row's description, as every sidebar row has (#5757).
+            aria-description={details.join("\n")}
+            testId={`automation-item-${id}`}
+            aria-label={rowLabel}
+            data-roving-index={rowProps["data-roving-index"]}
+            data-triggers={triggers === null ? "none" : triggers.on ? "on" : "off"}
+            data-mark={mark ?? undefined}
+            onDoubleClick={() => actions.onEdit(id)}
+          >
+            {icon}
+            <TreeLabel siblings={siblingNames} testId={`automation-name-${id}`}>
+              {name}
+            </TreeLabel>
+            {markNode}
+          </TreeItemRow>
+          {/* Beside the row button, not in it: a button holds no other. */}
+          {runAction}
+          {more}
+        </div>
       )}
-    </RowMenu>
+    </TreeRowMenu>
   );
 }

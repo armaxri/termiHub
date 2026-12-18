@@ -317,11 +317,11 @@ Every sidebar view stacks the same parts in the same order (#7904):
   top and bottom padding from the row density tokens, drawn by `ui/row.css`; no list sets its
   own (`styles/rowDensity.test.ts`):
 
-  | Density    | Rows                                                                           | Tokens                                                                                                         |
-  | ---------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-  | `tree`     | Connections tree folders and connections                                       | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-two-line` |
-  | `list`     | `SidebarListItem` rows (Services, Plugins, Automations, Workspaces, Schedules) | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`           |
-  | `two-line` | Automations history runs                                                       | `--row-height-list`, `--row-padding-block-two-line`, so several runs fit (#6418)                               |
+  | Density    | Rows                                                                                  | Tokens                                                                                                         |
+  | ---------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+  | `tree`     | Connections tree folders and connections, Automations folders and automations (#8097) | `--row-height-tree` 22 px, `--row-padding-block-tree`; a described row grows by `--row-padding-block-two-line` |
+  | `list`     | `SidebarListItem` rows (Services, Plugins, Workspaces, Schedules)                     | `--row-height-list` (`--control-height-md`), `--row-padding-block-list`, `--row-padding-inline-list`           |
+  | `two-line` | Automations history runs                                                              | `--row-height-list`, `--row-padding-block-two-line`, so several runs fit (#6418)                               |
 
   A history run is a two-line row (#8076): line 1 is the outcome icon and the automation's name;
   line 2 is how it started · the terminal · the time · the outcome word, on one line that never

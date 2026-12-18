@@ -246,16 +246,13 @@ describe("one list", () => {
     }
   });
 
-  it("shows the name, the description and markers on a row, never settings", async () => {
+  it("shows the name on a row; the description and settings are its tooltip (#8097)", async () => {
     await render();
-    expect(query("automation-item-macro-1")!.textContent).toBe("Sudo loginType the login");
+    expect(query("automation-item-macro-1")!.textContent).toBe("Sudo login");
     expect(query("automation-item-workflow-1")!.textContent).toBe("Deploy prep");
-    expect(query("automation-item-workflow-2")!.textContent).toBe(
-      "Answer on matchTriggers on · Matching output in prod"
-    );
-    expect(query("automation-item-workflow-2")!.getAttribute("aria-description")).toContain(
-      "On output match · prod"
-    );
+    expect(query("automation-item-workflow-2")!.textContent).toBe("Answer on match");
+    expect(query("automation-item-macro-1")!.title).toContain("Type the login");
+    expect(query("automation-item-workflow-2")!.title).toContain("Triggers on");
   });
 
   it.each([
@@ -423,7 +420,6 @@ describe("running", () => {
         query(testId)!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
       });
     dbl("automation-start-macro-1");
-    dbl("automation-arm-toggle-workflow-2");
     expect(query("automation-editor-dialog")).toBeNull();
     dbl("automation-name-macro-1");
     expect(query("automation-editor-dialog")).not.toBeNull();
@@ -443,12 +439,16 @@ describe("running", () => {
       output: null,
     });
     await render();
-    expect(query("automation-running-workflow-1")!.textContent).toBe("Running");
+    // One mark, its words its name (#8097).
+    expect(query("automation-running-workflow-1")!.getAttribute("aria-label")).toBe("Running");
     expect(query("automation-start-workflow-1")).toBeNull();
-    // One terminal has its line too: where, and which step.
-    expect(query("automation-target-r1")!.textContent).toContain("in web-1, step 1 of 1");
-    // One terminal: Stop stays beside the name, and no list head (#7548).
-    expect(query("automation-targets-head-workflow-1")).toBeNull();
+    // Where and which step: the row's tooltip and its menu.
+    expect(query("automation-item-workflow-1")!.title).toContain("in web-1, step 1 of 1");
+    openAutomationRowMenu("workflow-1");
+    expect(query("automation-target-show-r1")!.textContent).toBe("Show web-1 (step 1 of 1)");
+    // One terminal: no per-terminal Stop, the row's Stop ends it.
+    expect(query("automation-target-stop-r1")).toBeNull();
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     click("automation-stop-workflow-1");
     expect(storeFns.cancelWorkflowRun).toHaveBeenCalledWith();
     // The keyboard never starts it a second time.
@@ -457,7 +457,7 @@ describe("running", () => {
     expect(storeFns.runAutomation).not.toHaveBeenCalled();
   });
 
-  it("lists each terminal of a fan-out with its own stop (#3418)", async () => {
+  it("lists each terminal of a fan-out with its own stop in the row menu (#3418, #8097)", async () => {
     const target = (runId: string, label: string, completed: number) => ({
       runId,
       workflowId: "workflow-1",
@@ -474,17 +474,13 @@ describe("running", () => {
     });
     await render();
     expect(query("automation-running-workflow-1")!.getAttribute("aria-label")).toBe("Running 2");
-    // It ends both, so it says so; each line has its own. It heads the
-    // terminals' list, not the name's line, so the name keeps its room (#7548).
-    expect(query("automation-stop-workflow-1")!.textContent).toBe("Stop all (2)");
-    const head = query("automation-targets-head-workflow-1")!;
-    expect(head.textContent).toBe("On 2 terminalsStop all (2)");
-    expect(head.contains(query("automation-stop-workflow-1"))).toBe(true);
-    expect(
-      query("automation-primary-workflow-1")!.contains(query("automation-stop-workflow-1"))
-    ).toBe(false);
-    expect(query("automation-target-r1")!.textContent).toContain("in web-1, step 2 of 3");
-    expect(query("automation-target-r2")!.textContent).toContain("in db-2, step 3 of 3");
+    // The row's Stop ends both, and says so.
+    expect(query("automation-stop-workflow-1")!.getAttribute("aria-label")).toBe(
+      "Stop Deploy prep on every terminal"
+    );
+    openAutomationRowMenu("workflow-1");
+    expect(query("automation-target-show-r1")!.textContent).toBe("Show web-1 (step 2 of 3)");
+    expect(query("automation-target-show-r2")!.textContent).toBe("Show db-2 (step 3 of 3)");
     click("automation-target-stop-r2");
     expect(storeFns.cancelWorkflowRun).toHaveBeenLastCalledWith("r2");
     click("automation-stop-workflow-1");
@@ -501,7 +497,7 @@ describe("running", () => {
       played: 2,
     };
     act(() => useAppStore.setState({ macroPlayback: playback }));
-    expect(query("automation-running-macro-1")!.textContent).toBe("Running");
+    expect(query("automation-running-macro-1")!.getAttribute("aria-label")).toBe("Running");
     click("automation-stop-macro-1");
     expect(storeFns.cancelMacroPlayback).toHaveBeenCalledTimes(1);
     expect(storeFns.cancelWorkflowRun).not.toHaveBeenCalled();
@@ -515,46 +511,93 @@ describe("running", () => {
         },
       })
     );
-    expect(query("automation-target-tab-a")!.textContent).toContain("in web-1, 75 % typed");
-    expect(query("automation-target-tab-b")!.textContent).toContain("in web-2, 25 % typed");
+    const title = query("automation-item-macro-1")!.title;
+    expect(title).toContain("in web-1, 75 % typed");
+    expect(title).toContain("in web-2, 25 % typed");
+    openAutomationRowMenu("macro-1");
     click("automation-target-stop-tab-b");
     expect(storeFns.cancelMacroPlaybackOnTab).toHaveBeenCalledWith("tab-b");
   });
 });
 
-describe("markers", () => {
-  it("switches triggers without running or opening anything", async () => {
+describe("a row at rest (#8097)", () => {
+  it("is one line: its icon and its name, and nothing else", async () => {
     await render();
-    const line = query("automation-armed-workflow-2")!;
-    expect(line.textContent).toBe("Triggers on · Matching output in prod");
-    // The bolt says "Triggers on": the label is for screen readers only (#6327).
-    const head = query("automation-armed-head-workflow-2")!;
-    expect(head.textContent).toBe("Triggers on · ");
-    expect(head.classList.contains("ui-visually-hidden")).toBe(true);
-    const toggle = query("automation-arm-toggle-workflow-2")!;
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
-    click("automation-arm-toggle-workflow-2");
+    for (const id of ["macro-1", "workflow-1", "workflow-2"]) {
+      const item = query(`automation-item-${id}`)!;
+      // The Connections tree row, at its density.
+      expect(item.classList).toContain("connection-tree__item");
+      expect(item.classList).toContain("ui-row--tree");
+      // One icon, the name, no second line, no control inside.
+      expect(item.querySelectorAll("svg")).toHaveLength(1);
+      expect(item.querySelector(".connection-tree__description")).toBeNull();
+      expect(item.querySelectorAll("button, input, [role=switch]")).toHaveLength(0);
+    }
+    expect(query("automation-item-macro-1")!.textContent).toBe("Sudo login");
+    expect(query("automation-item-workflow-2")!.textContent).toBe("Answer on match");
+  });
+
+  it("keeps its actions to the shared reveal, out of the Tab order", async () => {
+    await render();
+    const row = query("automation-row-workflow-1")!;
+    expect(row.classList).toContain("ui-row-reveal");
+    for (const testId of ["automation-start-workflow-1", "automation-more-workflow-1"]) {
+      const button = query(testId)!;
+      expect(button.classList).toContain("ui-row-actions");
+      expect(button.classList).not.toContain("ui-row-actions--pinned");
+      expect(button.tabIndex).toBe(-1);
+    }
+  });
+
+  it("announces the tree row's keys, as a connection row does", async () => {
+    await render();
+    const keys = query("automation-item-workflow-1")!.getAttribute("aria-keyshortcuts") ?? "";
+    expect(keys.split(" ")).toEqual(expect.arrayContaining(["Shift+F10", "F2", "Delete"]));
+  });
+
+  it("leads with a bolt only when something starts it by itself", async () => {
+    await render([typed, steps, triggered, { ...triggered, id: "off", triggersEnabled: false }]);
+    const icon = (id: string) =>
+      query(`automation-item-${id}`)!.querySelector("svg")!.getAttribute("data-icon");
+    expect(icon("macro-1")).toBe("keys");
+    expect(icon("workflow-1")).toBe("steps");
+    expect(icon("workflow-2")).toBe("triggers");
+    expect(icon("off")).toBe("steps");
+  });
+
+  it("says in its tooltip what it no longer shows", async () => {
+    await render();
+    expect(query("automation-item-macro-1")!.title.split("\n").slice(0, 2)).toEqual([
+      "Sudo login",
+      "Type the login",
+    ]);
+    expect(query("automation-item-workflow-2")!.title).toContain(
+      "Triggers on · Matching output in prod"
+    );
+  });
+});
+
+describe("markers", () => {
+  it("switches triggers from the row menu without running or opening anything", async () => {
+    await render();
+    expect(query("automation-item-workflow-2")!.getAttribute("data-triggers")).toBe("on");
+    choose("workflow-2", "triggers");
     expect(storeFns.setWorkflowTriggersEnabled).toHaveBeenCalledWith("workflow-2", false);
-    key(query("automation-arm-toggle-workflow-2")!, "Enter");
     expect(storeFns.runAutomation).not.toHaveBeenCalled();
     expect(query("automation-editor-dialog")).toBeNull();
   });
 
   it("says what no longer happens while they are off, and still offers Run", async () => {
     await render([{ ...triggered, triggersEnabled: false }]);
-    expect(query("automation-armed-workflow-2")!.textContent).toBe(
+    expect(query("automation-item-workflow-2")!.title).toContain(
       "Triggers off · Matching output in prod"
     );
+    expect(query("automation-item-workflow-2")!.getAttribute("data-triggers")).toBe("off");
     expect(query("automation-start-workflow-2")).not.toBeNull();
-    click("automation-arm-toggle-workflow-2");
+    openAutomationRowMenu("workflow-2");
+    expect(query("automation-menu-triggers-workflow-2")!.textContent).toBe("Turn triggers on");
+    click("automation-menu-triggers-workflow-2");
     expect(storeFns.setWorkflowTriggersEnabled).toHaveBeenCalledWith("workflow-2", true);
-  });
-
-  it("says on the switch that it can still be run with its triggers off (#6183, files-3)", async () => {
-    await render([{ ...triggered, triggersEnabled: false }]);
-    act(() => query("automation-arm-toggle-workflow-2")!.focus());
-    await flushAsync();
-    expect(document.body.textContent).toContain("You can still run it yourself.");
   });
 
   it("keeps the switch of an automation with only a hotkey, on and off", async () => {
@@ -564,40 +607,23 @@ describe("markers", () => {
       triggersEnabled: false,
     };
     await render([hotkey]);
-    const toggle = query("automation-arm-toggle-workflow-2")!;
-    expect(query("automation-armed-workflow-2")!.textContent).toContain("Hotkey Ctrl+Alt+D");
-    act(() => toggle.focus());
-    click("automation-arm-toggle-workflow-2");
+    expect(query("automation-item-workflow-2")!.title).toContain("Hotkey Ctrl+Alt+D");
+    choose("workflow-2", "triggers");
     expect(storeFns.setWorkflowTriggersEnabled).toHaveBeenCalledWith("workflow-2", true);
     act(() => setLibrary([{ ...hotkey, triggersEnabled: undefined }]));
-    expect(query("automation-armed-workflow-2")!.textContent).toBe(
-      "Triggers on · Hotkey Ctrl+Alt+D"
-    );
-    expect(document.activeElement).toBe(query("automation-arm-toggle-workflow-2"));
-    // One line, the hotkey kept whole beside its label (#6249).
-    const line = query("automation-armed-workflow-2")!;
-    expect(line.classList).toContain("automation-item__line-text--one-line");
-    expect(line.querySelector(".automation-item__triggers-head")?.textContent).toBe(
-      "Triggers on · "
-    );
-    expect(line.querySelector(".automation-item__triggers-list")?.textContent).toBe(
-      "Hotkey Ctrl+Alt+D"
-    );
+    expect(query("automation-item-workflow-2")!.title).toContain("Triggers on · Hotkey Ctrl+Alt+D");
   });
 
   it("keeps a mark on a row whose step runs an automation that is not there (files-2)", async () => {
     await render([{ ...steps, steps: [{ kind: "run-automation", automationId: "gone" }] }]);
-    const line = query("automation-missing-callee-workflow-1")!;
-    expect(line.textContent).toContain("Step 1 runs an automation that is not in your library");
-    // The run would stop there, so it cannot run (#6925): "Cannot run", no Run, and the
-    // mark with its "Choose one" stands in for the reason.
+    const item = query("automation-item-workflow-1")!;
+    expect(item.title).toContain("Step 1 runs an automation that is not in your library");
+    // The run would stop there, so it cannot run (#6925): "Cannot run", no Run.
     expect(query("automation-start-workflow-1")).toBeNull();
     expect(query("automation-blocked-workflow-1")).not.toBeNull();
-    expect(query("automation-blocked-reason-workflow-1")).toBeNull();
-    const item = query("automation-item-workflow-1")!;
     key(item, "Enter", { ctrlKey: true });
     expect(storeFns.runAutomation).not.toHaveBeenCalled();
-    click("automation-missing-callee-edit-workflow-1");
+    choose("workflow-1", "edit");
     expect(useAutomationEditor.getState().editing).not.toBeNull();
   });
 
@@ -608,7 +634,7 @@ describe("markers", () => {
         steps: [{ kind: "run-automation", automationId: "gone", continueOnError: true }],
       },
     ]);
-    expect(query("automation-missing-callee-workflow-1")).not.toBeNull();
+    expect(query("automation-attention-workflow-1")).not.toBeNull();
     expect(query("automation-start-workflow-1")).not.toBeNull();
     expect(query("automation-blocked-workflow-1")).toBeNull();
   });
@@ -621,10 +647,13 @@ describe("markers", () => {
       },
     ]);
     expect(query("automation-start-workflow-1")).toBeNull();
-    expect(query("automation-blocked-reason-workflow-1")!.textContent).toMatch(
-      /Allow experimental features/
-    );
     const item = query("automation-item-workflow-1")!;
+    expect(item.title).toMatch(/Cannot run: .*Allow experimental features/);
+    expect(query("automation-blocked-workflow-1")!.getAttribute("aria-label")).toMatch(
+      /^Cannot run: /
+    );
+    // Muted, as a connection that cannot be used now.
+    expect(item.classList).toContain("connection-tree__item--unavailable");
     key(item, "Enter", { ctrlKey: true });
     expect(storeFns.runAutomation).not.toHaveBeenCalled();
     expect(item.getAttribute("aria-label")).toContain("Cannot run");
@@ -644,17 +673,16 @@ describe("markers", () => {
     });
     useAppStore.setState({ automationWaits: [{ runId: "r1" }] as never });
     await render();
-    // In words on the line under the name, which keeps its room.
-    expect(query("automation-running-workflow-1")!.getAttribute("aria-label")).toBe(
-      "Waiting for you"
-    );
-    expect(query("automation-target-r1")!.textContent).toContain("step 2 of 2 waits for you");
+    const mark = query("automation-running-workflow-1")!;
+    expect(mark.getAttribute("aria-label")).toBe("Waiting for you");
+    expect(mark.getAttribute("data-waiting")).toBe("true");
+    expect(query("automation-item-workflow-1")!.title).toContain("step 2 of 2 waits for you");
   });
 
   it("reports a failed disarm", async () => {
     storeFns.setWorkflowTriggersEnabled.mockRejectedValue(new Error("disk full"));
     await render();
-    click("automation-arm-toggle-workflow-2");
+    choose("workflow-2", "triggers");
     await flushAsync();
     expect(toastError).toHaveBeenCalledWith(
       "Couldn't change the triggers of “Answer on match” — disk full"
@@ -663,144 +691,51 @@ describe("markers", () => {
 
   it("has no switch without an automatic trigger", async () => {
     await render();
-    expect(query("automation-arm-toggle-workflow-1")).toBeNull();
-    expect(query("automation-armed-macro-1")).toBeNull();
+    openAutomationRowMenu("workflow-1");
+    expect(query("automation-menu-triggers-workflow-1")).toBeNull();
+    expect(query("automation-item-macro-1")!.getAttribute("data-triggers")).toBe("none");
   });
 
-  it("marks a failed automatic run and opens its history from the marker", async () => {
+  it("marks a failed automatic run, and its menu leads to its history", async () => {
     await render();
     act(() => useAppStore.setState({ automationRuns: [failedRun("workflow-1")] }));
-    expect(query("automation-failed-workflow-1")!.textContent).toBe("Failed");
+    expect(query("automation-failed-workflow-1")!.getAttribute("aria-label")).toBe("Failed");
     expect(query("automation-failed-macro-1")).toBeNull();
-    click("automation-failed-workflow-1");
+    choose("workflow-1", "history");
     expect(query("automation-history-list")).not.toBeNull();
     expect(useAutomationSections.getState().historyAutomationId).toBe("workflow-1");
     expect(storeFns.runAutomation).not.toHaveBeenCalled();
   });
 
-  it("keeps Failed in words on its own line in a narrow sidebar (#6413)", async () => {
-    await render();
-    act(() => useAppStore.setState({ automationRuns: [failedRun("workflow-2")] }));
-    ro.resize(200);
-    // Under the name, not beside it: the name keeps the header's room.
-    expect(query("automation-failed-workflow-2")!.textContent).toBe("Failed");
-    expect(
-      query("automation-failed-workflow-2")!.closest(".automation-item__line--state")
-    ).not.toBeNull();
-    expect(query("automation-failed-workflow-2")!.getAttribute("aria-label")).toContain(
-      "Last run failed"
-    );
-    // Run and the switch stay.
-    expect(query("automation-start-workflow-2")).not.toBeNull();
-    expect(query("automation-arm-toggle-workflow-2")).not.toBeNull();
-    ro.resize(320);
-    expect(query("automation-failed-workflow-2")!.textContent).toBe("Failed");
-  });
-
-  it("says Cannot run in words on the line under the name, at every width (#6431)", async () => {
+  it("shows one mark only, the most urgent (#8097)", async () => {
     await render([
       {
         ...steps,
-        description: "Builds it",
+        importedInPart: ["triggers"],
         steps: [{ kind: "run-local-process", program: "make", args: [] }],
       },
     ]);
-    for (const width of [200, 320]) {
-      ro.resize(width);
-      const marker = query("automation-blocked-workflow-1")!;
-      // A bare ⊘ beside a narrow row's name said nothing.
-      expect(marker.textContent).toBe("Cannot run");
-      const line = marker.closest(".automation-item__line--state")!;
-      expect(line).not.toBeNull();
-      // First under the name, above the description: a list cut short shows it.
-      const description = query("automation-description-workflow-1")!;
-      expect(
-        line.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy();
-      expect(
-        query("automation-item-workflow-1")!
-          .querySelector(".sidebar-list-item__header")!
-          .contains(marker)
-      ).toBe(false);
-    }
-    click("automation-blocked-workflow-1");
-    expect(useAutomationEditor.getState().editing).not.toBeNull();
-  });
-
-  it("says that it cannot run once, and warns that its triggers cannot start it (#6448, #6492)", async () => {
-    await render([
-      {
-        ...steps,
-        triggers: [{ kind: "hotkey", binding: "F9" }],
-        steps: [{ kind: "run-local-process", program: "make", args: [] }],
-      },
-    ]);
-    const row = query("automation-item-workflow-1")!;
-    // "Cannot run" and the reason; the trigger line does not say it a third time.
-    expect(row.textContent).not.toMatch(/it cannot run/i);
-    expect(query("automation-armed-workflow-1")!.textContent).toBe(
-      "Triggers are on but cannot start it · Hotkey F9"
-    );
-    // A warning mark, not the muted look of a switch that is off (#6492).
-    expect(query("automation-armed-warning-workflow-1")).not.toBeNull();
-    expect(query("automation-arm-toggle-wrap-workflow-1")!.getAttribute("data-blocked")).toBe(
-      "true"
-    );
-    // It still switches: the state is the user's.
-    expect(query("automation-arm-toggle-workflow-1")!.hasAttribute("disabled")).toBe(false);
+    act(() => useAppStore.setState({ automationRuns: [failedRun("workflow-1")] }));
+    const item = query("automation-item-workflow-1")!;
+    expect(item.querySelectorAll(".automation-item__mark")).toHaveLength(1);
+    expect(item.getAttribute("data-mark")).toBe("failed");
+    // The others are still said: in the tooltip and the accessible name.
+    expect(item.title).toContain("Cannot run");
+    expect(item.title).toContain("Imported in part");
+    expect(item.getAttribute("aria-label")).toContain("Cannot run");
   });
 });
 
 describe("row actions", () => {
-  it("keeps Edit in place when the press selects the row, or no click would follow", async () => {
-    await render();
-    const edit = query("automation-edit-workflow-1")!;
-    act(() => query("automation-item-workflow-1")!.focus());
-    expect(query("automation-item-workflow-1")!.tabIndex).toBe(0);
-    expect(query("automation-edit-workflow-1")).toBe(edit);
-    expect(query("automation-primary-workflow-1")!.contains(edit)).toBe(true);
-  });
-
-  // The shared row-action reveal (#7915, #8008): hidden at rest, shown on
-  // hover, keyboard focus-within and selection. jsdom has no pointer hover, so
-  // the hover arm is row.css's own selector (oneActionReveal.test.ts).
-  describe("Edit's reveal", () => {
-    const SHOWN =
-      ".ui-row-reveal:is(:focus-within, .ui-row--selected) .ui-row-actions, .ui-row-actions--pinned";
-
-    it("is the shared one: hidden at rest", async () => {
-      await render();
-      const row = query("automation-item-workflow-1")!;
-      const edit = query("automation-edit-workflow-1")!;
-      expect(row.classList.contains("ui-row-reveal")).toBe(true);
-      expect(edit.classList.contains("ui-row-actions")).toBe(true);
-      expect(edit.matches(SHOWN)).toBe(false);
-    });
-
-    it("shows while keyboard focus is in the row", async () => {
-      await render();
-      const edit = query("automation-edit-workflow-1")!;
-      act(() => edit.focus());
-      expect(edit.matches(SHOWN)).toBe(true);
-    });
-
-    it("is pinned on the selected row, where it sits in the line", async () => {
-      await render();
-      act(() => query("automation-item-workflow-1")!.focus());
-      act(() => query("automation-item-workflow-1")!.blur());
-      const row = query("automation-item-workflow-1")!;
-      const edit = query("automation-edit-workflow-1")!;
-      expect(row.classList.contains("ui-row--selected")).toBe(true);
-      expect(edit.classList.contains("ui-row-actions--pinned")).toBe(true);
-      expect(edit.matches(SHOWN)).toBe(true);
-    });
-  });
-
   it.each(["macro-1", "workflow-1"])(
-    "opens the editor on %s, from the button and the menu",
+    "opens the editor on %s, from a double-click and the menu",
     async (id) => {
       await render();
-      click(`automation-edit-${id}`);
+      act(() => {
+        query(`automation-item-${id}`)!.dispatchEvent(
+          new MouseEvent("dblclick", { bubbles: true })
+        );
+      });
       expect(query("automation-editor-dialog")).not.toBeNull();
       click("automation-editor-cancel");
       expect(query("automation-editor-dialog")).toBeNull();
@@ -955,7 +890,7 @@ describe("the editor", () => {
   it("stores an edit and keeps the dialog when that fails", async () => {
     storeFns.saveAutomationToBackend.mockRejectedValueOnce(new Error("disk full"));
     await render();
-    click("automation-edit-macro-1");
+    choose("macro-1", "edit");
     set("automation-editor-name", "Sudo prompt");
     click("automation-editor-save");
     await flushAsync();
@@ -973,7 +908,7 @@ describe("the editor", () => {
 
   it("stores nothing when nothing changed", async () => {
     await render();
-    click("automation-edit-macro-1");
+    choose("macro-1", "edit");
     click("automation-editor-save");
     await flushAsync();
     expect(query("automation-editor-dialog")).toBeNull();
@@ -1022,7 +957,7 @@ describe("the editor", () => {
       activeTabId: "tab-a",
     };
     act(() => seedLayoutState({ rootPanel: leaf, activePanelId: "leaf-1" }));
-    click("automation-edit-workflow-2");
+    choose("workflow-2", "edit");
     click("automation-editor-save-run");
     await flushAsync();
     expect(storeFns.runAutomation).toHaveBeenCalledWith("workflow-2", { targetTabIds: ["tab-w"] });
@@ -1032,7 +967,7 @@ describe("the editor", () => {
     await render();
     seedTerminals(null);
     await flushAsync();
-    click("automation-edit-workflow-1");
+    choose("workflow-1", "edit");
     click("automation-editor-save-run");
     await flushAsync();
     expect(storeFns.runAutomation).not.toHaveBeenCalled();
@@ -1076,7 +1011,7 @@ describe("the editor", () => {
           setLibrary(library);
           root.render(withTooltip(<SidebarAndEditor />));
         });
-        click(`automation-edit-${id}`);
+        choose(id, "edit");
         set("automation-editor-name", "Renamed");
         scrolled.length = 0;
         click("automation-editor-save");
@@ -1084,17 +1019,18 @@ describe("the editor", () => {
           await Promise.resolve();
           await Promise.resolve();
         });
-        const row = query(`automation-item-${id}`)!;
+        // The mark is on the row's wrapper, as on a connection row (#8097).
+        const row = query(`automation-row-${id}`)!;
         expect(row.getAttribute("data-just-saved")).toBe("true");
         expect(row.classList.contains("ui-row--just-saved")).toBe(true);
         expect(scrolled.filter((s) => s.testId === `automation-item-${id}`)).toEqual([
           { testId: `automation-item-${id}`, opts: { block: "nearest", behavior: "smooth" } },
         ]);
-        expect(query("automation-item-workflow-1")!.hasAttribute("data-just-saved")).toBe(false);
+        expect(query("automation-row-workflow-1")!.hasAttribute("data-just-saved")).toBe(false);
         act(() => {
           vi.advanceTimersByTime(ROW_JUST_SAVED_MS);
         });
-        expect(query(`automation-item-${id}`)!.hasAttribute("data-just-saved")).toBe(false);
+        expect(query(`automation-row-${id}`)!.hasAttribute("data-just-saved")).toBe(false);
         expect(toastSuccess).not.toHaveBeenCalled();
       }
     );
@@ -1189,7 +1125,8 @@ describe("sections", () => {
     expect(document.getElementById(toggle().getAttribute("aria-controls")!)).toBe(
       query("automation-list")
     );
-    expect(query("automation-list-header")!.textContent).toContain("All automations (3)");
+    // Open, a plain header as Connections' "Saved" (#8097); closed, it counts.
+    expect(query("automation-list-header")!.textContent).not.toContain("(3)");
     click("automation-list-toggle");
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(query("automation-list")).toBeNull();
@@ -1330,7 +1267,6 @@ describe("keyboard and screen reader", () => {
     expect(label("automation-item-macro-1")).toBe("Sudo login");
     expect(label("automation-item-workflow-1")).toBe("Deploy prep, Failed");
     expect(label("automation-item-workflow-2")).toBe("Answer on match, Triggers on");
-    expect(label("automation-edit-macro-1")).toBe("Edit Sudo login");
     expect(label("automation-more-macro-1")).toBe("More actions for Sudo login");
     // Every button in the sidebar has a name.
     for (const button of query("automation-sidebar")!.querySelectorAll("button")) {

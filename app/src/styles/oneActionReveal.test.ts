@@ -51,7 +51,7 @@ function componentSheets(): string[] {
 
 /** A row's inline action groups, by the lists' own class names. */
 const ACTION_SUBJECT =
-  /\.(sidebar-list-item__(actions|more|primary)|connection-tree__(connect|favorite-toggle|persistent-actions)|file-list__menu-reveal|automation-item__edit|automation-history__more)(--[\w-]+)?(:[\w-]+)*$/;
+  /\.(sidebar-list-item__(actions|more|primary)|connection-tree__(connect|favorite-toggle|persistent-actions)|file-list__menu-reveal|automation-item__run|automation-history__more)(--[\w-]+)?(:[\w-]+)*$/;
 
 /**
  * Lists still revealing an action group themselves, with the issue that moves
@@ -130,14 +130,11 @@ describe("one inline-action reveal (#7915)", () => {
     }
   });
 
-  it("the automation row's overlaid Edit paints the row's own surface (#8008)", () => {
+  it("the automation row's Run and Stop take the shared reveal, as Connect does (#8097)", () => {
+    const source = read("components/AutomationSidebar/AutomationRow.tsx");
+    expect(source).toMatch(/automation-item__run \$\{rowActionsClassName\(\)\}/);
     const sheet = rules(read("components/AutomationSidebar/AutomationSidebar.css"));
-    const overlay = sheet.filter(([s]) => /\.automation-item__edit$/.test(s));
-    expect(overlay.length).toBeGreaterThan(0);
-    for (const [sel, body] of overlay.filter(([, b]) => /background/.test(b))) {
-      expect(body, sel).toMatch(/background:\s*var\(--ui-row-surface\)/);
-    }
-    expect(overlay.some(([, b]) => /background:\s*var\(--ui-row-surface\)/.test(b))).toBe(true);
+    expect(sheet.filter(([s]) => /automation-item__run/.test(s))).toEqual([]);
   });
 
   it("no sheet paints through a per-list alias of the row surface", () => {

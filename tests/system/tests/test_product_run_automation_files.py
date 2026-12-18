@@ -392,8 +392,8 @@ class TestProductRunAutomationFiles(
         with self.step(
             "automation-files.switched-off",
             "The hotkey of an imported automation does nothing until it is turned on",
-            expect="the Automations sidebar: the imported 'Caller' row reads 'Triggers off …' with its "
-            "switch off",
+            expect="the Automations sidebar: the imported 'Caller' row's tooltip reads 'Triggers off …', "
+            "its menu offers 'Turn triggers on' (#8097)",
             screenshot=False,
         ):
             self.require("automation-files.round-trip")
@@ -402,8 +402,7 @@ class TestProductRunAutomationFiles(
             original = self._named(f"Caller {t}")
             assert original is not None
             self.show_automations()
-            marker = f"automation-armed-{caller}"
-            text = self.driver.get_text(marker) if self.driver.exists(marker) else None
+            text = self.automation_triggers(caller)
             problems = disarmed_problems(self._named(f"Caller {t} (imported)"), text)
             self.shot(label="off")
             self.switch_to_tab(tab)
@@ -411,8 +410,7 @@ class TestProductRunAutomationFiles(
             time.sleep(2.0)  # a run would have typed by now
             if f"PR_FILE_{t}" in self.driver.read_terminal(tab):
                 problems.append("the hotkey of a switched off automation ran it")
-            self.show_automations()
-            self.driver.click(f"automation-arm-toggle-{caller}")
+            self.toggle_automation_triggers(caller)
             self.wait(
                 lambda: (self._named(f"Caller {t} (imported)") or {}).get("triggersEnabled")
                 is not False,
@@ -423,8 +421,7 @@ class TestProductRunAutomationFiles(
             self.wait_for_output(f"PR_FILE_{t}", tab_id=tab)
             # Switch it off again: this step turned it on, not the import, and the
             # later screenshots must not read as an import that arrived on (#6701).
-            self.show_automations()
-            self.driver.click(f"automation-arm-toggle-{caller}")
+            self.toggle_automation_triggers(caller)
             self.wait(
                 lambda: (self._named(f"Caller {t} (imported)") or {}).get("triggersEnabled")
                 is False,

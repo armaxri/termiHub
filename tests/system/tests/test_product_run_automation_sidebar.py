@@ -68,10 +68,9 @@ def _box(x: float, y: float, width: float, height: float) -> dict[str, float]:
 def _layout(**over: Any) -> dict[str, Any]:
     good: dict[str, Any] = {
         "sidebar": _box(48, 0, 200, 560),
-        "name": _box(60, 100, 70, 16),
-        "marker": _box(72, 124, 110, 30),
-        "switch": _box(190, 130, 28, 16),
-        "run": _box(190, 95, 26, 26),
+        "row": _box(48, 96, 200, 22),
+        "name": _box(76, 99, 70, 16),
+        "runOpacity": "0",
         "moreOpacity": "0",
     }
     good.update(over)
@@ -145,35 +144,30 @@ def test_grade_section_split_fails():
 
 def test_grade_row_layout_passes():
     assert row_layout_problems(_layout()) == []
-    assert row_layout_problems(_layout(marker=None, switch=None)) == []
+    # One that cannot run has no Run.
+    assert row_layout_problems(_layout(runOpacity=None)) == []
 
 
-def test_grade_switch_away_from_its_sentence_fails():
-    # The failing shape: one could not tell which row the switch belongs to.
-    problems = row_layout_problems(_layout(switch=_box(190, 170, 28, 16)))
-    assert problems == ["the switch is not beside its sentence"]
-    assert row_layout_problems(_layout(switch=_box(160, 130, 28, 16))) == [
-        "the switch covers its sentence"
-    ]
-    assert row_layout_problems(_layout(marker=_box(72, 98, 110, 50))) == [
-        "the marker covers the name"
+def test_grade_two_line_row_fails():
+    # The failing shape (#8097): a trigger line and its switch under the name.
+    assert row_layout_problems(_layout(row=_box(48, 96, 200, 52))) == [
+        "the row is 52px tall, more than one line"
     ]
 
 
-def test_grade_hidden_run_control_fails():
-    # The failing shape: workflow rows had no visible run control.
-    assert row_layout_problems(_layout(run=None)) == ["the row has no run control"]
-    assert row_layout_problems(_layout(run=_box(190, 95, 0, 26))) == ["the run is not laid out"]
+def test_grade_actions_at_rest_fail():
+    # The failing shape: Run always visible beside every name.
+    assert row_layout_problems(_layout(runOpacity="1", moreOpacity="1")) == [
+        "the row's run shows at rest",
+        "the row's more shows at rest",
+    ]
 
 
 def test_grade_crowded_narrow_row_fails():
-    problems = row_layout_problems(
-        _layout(name=_box(60, 100, 10, 16), run=_box(240, 95, 26, 26), moreOpacity="1")
-    )
-    assert problems == [
-        "the name keeps only 10px",
-        "the run runs outside the sidebar",
-        "the other actions show at rest and crowd the name",
+    problems = row_layout_problems(_layout(name=_box(60, 100, 10, 16)))
+    assert problems == ["the name keeps only 10px"]
+    assert row_layout_problems(_layout(name=_box(160, 100, 120, 16))) == [
+        "the name runs outside the sidebar"
     ]
 
 
@@ -242,17 +236,20 @@ class TestProductRunAutomationSidebar(
             return None
         return self.driver.measure_element(testid)["rect"]
 
+    def _opacity(self, testid: str) -> Optional[str]:
+        if not self.driver.exists(testid):
+            return None
+        return self.driver.get_computed_style("opacity", testid)
+
     def _measure_row(self, aid: str) -> dict[str, Any]:
+        """The row at rest: not pointed at, and not the selected one (#8097)."""
         self.driver.force_hover(None)
         return {
             "sidebar": self.driver.measure_element("sidebar")["rect"],
+            "row": self._rect(f"automation-item-{aid}"),
             "name": self._rect(f"automation-name-{aid}"),
-            "marker": self._rect(f"automation-armed-{aid}"),
-            "switch": self._rect(f"automation-arm-toggle-{aid}"),
-            "run": self._rect(f"automation-start-{aid}"),
-            "moreOpacity": self.driver.get_computed_style(
-                "opacity", f"automation-more-group-{aid}"
-            ),
+            "runOpacity": self._opacity(f"automation-start-{aid}"),
+            "moreOpacity": self._opacity(f"automation-more-{aid}"),
         }
 
     def _split_problems(self, section: str) -> list[str]:
@@ -325,8 +322,9 @@ class TestProductRunAutomationSidebar(
         with self.step(
             "automation-sidebar.list",
             "A typed, a triggered and a scheduled automation share one list of names and states",
-            expect="the Automations sidebar: 'Typed …' and 'Scheduled …' with only their names "
-            "and a Run button, 'Answer …' with 'Triggers on · …' and its switch under its name",
+            expect="the Automations sidebar: 'Typed …', 'Scheduled …' and 'Answer …' as one-line "
+            "rows of an icon and a name, as Connections (a bolt for 'Answer …', which starts "
+            "by itself); no Run, switch or second line at rest (#8097)",
         ):
             name = f"pr-sidebar-{t}"
             self.switch_to_connections_sidebar()
@@ -361,14 +359,13 @@ class TestProductRunAutomationSidebar(
             listed = [i for i in stored if self.driver.exists(f"automation-item-{i}")]
             problems = list_problems(listed, list(rows.values()))
             for kind, aid in rows.items():
-                marker = ""
                 if kind == "triggered":
-                    marker = self.driver.get_text(f"automation-armed-{aid}").strip()
+                    marker = self.automation_triggers(aid) or ""
                     if not marker.startswith("Triggers on · Matching output in "):
                         problems.append(f"the trigger sentence reads {marker!r}")
                 text = self.row_text(f"automation-item-{aid}")
                 self.evidence(f"{kind}: {text!r}; tooltip {self.row_tooltip(f'automation-item-{aid}')!r}")
-                problems += row_text_problems(text, stored[aid]["name"], "", marker)
+                problems += row_text_problems(text, stored[aid]["name"])
                 problems += copy_problems(kind, self.row_tooltip(f"automation-item-{aid}"))
                 problems += row_layout_problems(self._measure_row(aid))
             problems += copy_problems("the sidebar", self.driver.get_text("automation-sidebar"))
@@ -396,8 +393,8 @@ class TestProductRunAutomationSidebar(
         with self.step(
             "automation-sidebar.run",
             "Run types into the active terminal; a running row shows Running and stops",
-            expect="the terminal with PR_SIDE_42; the 'Answer …' row reads 'Running' with a stop "
-            "square, then shows Run again",
+            expect="the terminal with PR_SIDE_42; the 'Answer …' row shows the running mark "
+            "(a spinner) after its name, then Run again on hover",
         ):
             self.require("automation-sidebar.list")
             tab, aid = self.ids["tab"], self.ids["triggered"]
@@ -408,12 +405,12 @@ class TestProductRunAutomationSidebar(
             self.wait(
                 lambda: self.driver.exists(f"automation-running-{aid}"), what="the Running marker"
             )
-            marker = self.driver.get_text(f"automation-running-{aid}").strip()
+            marker = (self.driver.get_attribute(f"automation-running-{aid}", "aria-label") or "")
             self.shot(label="running")
             self.evidence(f"running marker {marker!r}")
             assert marker.startswith("Running"), marker
             assert not self.driver.exists(f"automation-start-{aid}"), "Run shows while running"
-            self.driver.click(f"automation-stop-{aid}")
+            self.stop_automation(aid)
             self.wait(
                 lambda: self.driver.exists(f"automation-start-{aid}"), what="Run after the stop"
             )
@@ -473,7 +470,7 @@ class TestProductRunAutomationSidebar(
             self.evidence(f"running {running}, asked {asked}, stopped {stopped}")
             for aid in (answer, third):
                 if self.driver.exists(f"automation-stop-{aid}"):
-                    self.driver.click(f"automation-stop-{aid}")
+                    self.stop_automation(aid)
             problems = side_by_side_problems(
                 running=running, asked=asked, stopped=stopped, stopped_by=f"Third {t}"
             )
@@ -507,10 +504,10 @@ class TestProductRunAutomationSidebar(
     def test_50_narrow(self):
         with self.step(
             "automation-sidebar.narrow",
-            "At 800x600 and the narrowest sidebar, Run, the marker and the switch stay on the "
-            "name's line",
-            expect="the 200px Automations sidebar: 'Answer …' with a bolt icon, its switch and "
-            "Run beside a readable name; nothing cut off",
+            "At 800x600 and the narrowest sidebar, every row stays one line with a readable "
+            "name (#8097)",
+            expect="the 200px Automations sidebar: one-line rows, 'Answer …' with a bolt icon "
+            "and a readable name; nothing cut off",
             screenshot=False,
         ):
             self.require("automation-sidebar.list")
