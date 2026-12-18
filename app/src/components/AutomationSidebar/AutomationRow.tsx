@@ -139,14 +139,7 @@ export function AutomationRow({
 }: AutomationRowProps) {
   const { id, name } = automation;
   const folderId = depth > 0 ? (automation.folderId ?? null) : null;
-  const {
-    ref,
-    role: _role,
-    "aria-level": _level,
-    "aria-keyshortcuts": keyShortcuts,
-    tabIndex,
-    ...rovingProps
-  } = rowProps;
+  const { ref, role: _role, "aria-level": _level, tabIndex, ...rovingProps } = rowProps;
   // The shared reorder row (#7906): drag it onto another automation to put
   // it there, as in Connections. It reorders among the rows of its own folder;
   // dropped on a row of another folder it goes into that folder (#7907).
@@ -395,7 +388,6 @@ export function AutomationRow({
             aria-description={details.join("\n")}
             testId={`automation-item-${id}`}
             aria-label={rowLabel}
-            aria-keyshortcuts={keyShortcuts}
             data-roving-index={rowProps["data-roving-index"]}
             data-triggers={triggers === null ? "none" : triggers.on ? "on" : "off"}
             data-mark={mark ?? undefined}

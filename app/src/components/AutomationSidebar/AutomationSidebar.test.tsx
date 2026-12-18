@@ -549,6 +549,12 @@ describe("a row at rest (#8097)", () => {
     }
   });
 
+  it("announces the tree row's keys, as a connection row does", async () => {
+    await render();
+    const keys = query("automation-item-workflow-1")!.getAttribute("aria-keyshortcuts") ?? "";
+    expect(keys.split(" ")).toEqual(expect.arrayContaining(["Shift+F10", "F2", "Delete"]));
+  });
+
   it("leads with a bolt only when something starts it by itself", async () => {
     await render([typed, steps, triggered, { ...triggered, id: "off", triggersEnabled: false }]);
     const icon = (id: string) =>
