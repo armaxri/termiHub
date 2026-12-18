@@ -242,14 +242,22 @@ class TestProductRunAutomationSidebar(
         return self.driver.get_computed_style("opacity", testid)
 
     def _measure_row(self, aid: str) -> dict[str, Any]:
-        """The row at rest: not pointed at, and not the selected one (#8097)."""
+        """The row at rest: not pointed at, and not the selected one (#8097).
+
+        The selected row shows its actions by the shared reveal rule (#7915),
+        so its actions are not graded at rest.
+        """
         self.driver.force_hover(None)
+        classes = (self.driver.get_attribute(f"automation-row-{aid}", "class") or "").split()
+        selected = "ui-row--selected" in classes
+        if selected:
+            self.evidence(f"{aid} is the selected row: its actions show by design (#7915)")
         return {
             "sidebar": self.driver.measure_element("sidebar")["rect"],
             "row": self._rect(f"automation-item-{aid}"),
             "name": self._rect(f"automation-name-{aid}"),
-            "runOpacity": self._opacity(f"automation-start-{aid}"),
-            "moreOpacity": self._opacity(f"automation-more-{aid}"),
+            "runOpacity": None if selected else self._opacity(f"automation-start-{aid}"),
+            "moreOpacity": None if selected else self._opacity(f"automation-more-{aid}"),
         }
 
     def _split_problems(self, section: str) -> list[str]:
