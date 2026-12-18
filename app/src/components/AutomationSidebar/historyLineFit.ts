@@ -72,10 +72,11 @@ const MIN_WHOLE_CHARS = 6;
  * or to its end alone (#8100).
  */
 function cutNameMin(name: string, keepEnd: number): string {
-  const { head, tail } =
+  const ladder =
     keepEnd > 0
-      ? nameSplitLadder(name, splitNameForMiddleTruncation(name, keepEnd), keepEnd).at(-1)!
-      : { head: name, tail: "" };
+      ? nameSplitLadder(name, splitNameForMiddleTruncation(name, keepEnd), keepEnd)
+      : [{ head: name, tail: "" }];
+  const { head, tail } = ladder[ladder.length - 1];
   if (!head || (!tail && Array.from(head).length <= MIN_WHOLE_CHARS)) return name;
   return `${minCutHead(head)}${tail}`;
 }
