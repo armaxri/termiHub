@@ -886,14 +886,19 @@ class TestProductRunChecklist(
             assert ratio >= AA_TEXT, f"{state} {role} text {ratio:.2f}:1 < AA"
 
     def _settled_background(self, testid: str) -> Rgba:
-        """The element's background once its colour transition has finished."""
+        """The row's background once its colour transition has finished (its wrapper's, #7905)."""
         seen: list[str] = []
 
         def stable() -> Optional[str]:
             seen.append(self.driver.get_computed_style("background-color", testid))
             return seen[-1] if len(seen) >= 3 and seen[-1] == seen[-2] == seen[-3] else None
 
-        return parse_color(self.wait(stable, what="the row tint to settle", interval=0.2))
+        own = parse_color(self.wait(stable, what="the row tint to settle", interval=0.2))
+        if own.a > 0:
+            return own
+        # A shared row paints its tint on its wrapper, not on this button (#7905).
+        surface = self.row_surface(testid)
+        return surface if surface is not None else own
 
     def _resolve(self, value: str) -> Rgba:
         match = re.match(r"var\((--[\w-]+)\)", value.strip())

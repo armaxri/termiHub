@@ -9,9 +9,11 @@ computed colour, create/delete a custom theme, and sample a ``<canvas>``.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any, Iterable, Optional
 
-from ..colors import Rgba, parse_color
+from ..colors import Rgba, composite, parse_color
+from ..product_run.grades import mix_with_transparent
 from .base import UNSAVED_DISCARD, HarnessMixin
 from .settings import SETTINGS_REGION
 
@@ -84,6 +86,33 @@ class ThemeUi(HarnessMixin):
         """An element's background, or ``fallback`` when it paints none (transparent)."""
         color = self.style_color("background-color", test_id)
         return color if color.a > 0.99 else fallback
+
+    # ── Row surfaces (#7905) ──────────────────────────────────────────────────
+    def row_surface(self, test_id: str) -> Optional[Rgba]:
+        """The opaque ground a shared row paints under ``test_id``, or ``None``.
+
+        Since the row unification (#7905) a tree row's hover and selected tints
+        sit on its ``.ui-row`` wrapper, not on the ``data-testid`` button inside
+        it, so the button's own background reads transparent. The wrapper
+        publishes its ground in each state as ``--ui-row-surface`` (a selection
+        tint layered on the sidebar), which the button inherits: composite its
+        layers, bottom first. ``None`` when the element is not inside a row.
+        """
+        value = (self.driver.get_computed_style("--ui-row-surface", test_id) or "").strip()
+        if not value:
+            return None
+        layers = [_gradient_colour(layer) for layer in _top_level_split(value)]
+        ground = self._surface_colour(layers[-1])
+        for layer in reversed(layers[:-1]):
+            ground = composite(self._surface_colour(layer), ground)
+        return ground
+
+    def _surface_colour(self, value: str) -> Rgba:
+        """``value`` (a colour, ``var(--x)`` or a mix with transparent) as RGBA."""
+        match = re.fullmatch(r"\s*var\((--[\w-]+)\)\s*", value)
+        if match:
+            return self._surface_colour(self.driver.get_computed_style(match.group(1)))
+        return mix_with_transparent(value, self._surface_colour)
 
     # ── Custom themes ────────────────────────────────────────────────────────
     def open_new_theme_editor(self) -> None:
@@ -167,3 +196,29 @@ def near(pixels: Iterable[Rgba], color: Rgba, tolerance: float = 24.0) -> int:
 def _chunks(items: list[Any], size: int) -> Iterable[list[Any]]:
     for start in range(0, len(items), size):
         yield items[start : start + size]
+
+
+def _top_level_split(value: str) -> list[str]:
+    """``value`` split at the commas outside any parentheses."""
+    parts, depth, start = [], 0, 0
+    for i, ch in enumerate(value):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(value[start:i].strip())
+            start = i + 1
+    parts.append(value[start:].strip())
+    return [p for p in parts if p]
+
+
+def _gradient_colour(layer: str) -> str:
+    """A one-colour ``linear-gradient(c, c)`` layer as ``c``; anything else unchanged."""
+    match = re.fullmatch(r"linear-gradient\((.*)\)", layer.strip())
+    if not match:
+        return layer
+    stops = _top_level_split(match.group(1))
+    if len(set(stops)) != 1:
+        raise ValueError(f"not a one-colour row surface layer: {layer!r}")
+    return stops[0]
