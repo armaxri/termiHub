@@ -56,7 +56,7 @@ SHIPPED_BAR = [
     {"testId": "activity-bar-recent-sessions", "label": "Recent sessions", "icon": "history"},
     {"testId": "activity-bar-workspaces", "label": "Workspaces", "icon": "layout-grid"},
     {"testId": "activity-bar-automations", "label": "Automations", "icon": "zap"},
-    {"testId": "activity-bar-services", "label": "Services", "icon": "server"},
+    {"testId": "activity-bar-services", "label": "Services", "icon": "radio-tower"},
     {"testId": "activity-bar-network-tools", "label": "Network tools", "icon": "stethoscope"},
     {"testId": "activity-bar-plugins", "label": "Plugins", "icon": "puzzle"},
     {"testId": "activity-bar-logs", "label": "Log viewer", "icon": "file-text"},

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { Clock, Cpu, FileCode, GitBranch, Keyboard, Play, Terminal } from "lucide-react";
+import { Clock, Cpu, FileCode, GitBranch, Keyboard, Play } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { Automation } from "@/types/generated/Automation";
 import {
   AUTOMATION_STEP_KINDS,
@@ -63,7 +64,7 @@ describe("labels and icons", () => {
 
   it("maps each kind to its icon", () => {
     expect(stepKindIcon("type-keys")).toBe(Keyboard);
-    expect(stepKindIcon("send-command")).toBe(Terminal);
+    expect(stepKindIcon("send-command")).toBe(MEANING_ICONS.commandLine);
     expect(stepKindIcon("run-script")).toBe(FileCode);
     expect(stepKindIcon("run-automation")).toBe(Play);
     expect(stepKindIcon("wait")).toBe(Clock);

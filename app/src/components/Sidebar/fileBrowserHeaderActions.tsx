@@ -12,9 +12,9 @@ import {
   FolderSync,
   Plus,
   RefreshCw,
-  Terminal,
   Upload,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type React from "react";
 import type { FileBrowserAction } from "./FileBrowserActions";
 import { FileSortSubmenu, type FileSort } from "./FileSortSubmenu";
@@ -253,7 +253,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
     {
       id: "cd-here",
       label: input.canCd ? "cd the terminal here" : "cd the terminal here (no active terminal)",
-      icon: <Terminal size={ICON_SIZE.sm} />,
+      icon: <MEANING_ICONS.terminal size={ICON_SIZE.sm} />,
       onClick: input.onCdHere,
       disabled: !input.canCd || noTextPath,
       testId: "file-browser-cd-here",

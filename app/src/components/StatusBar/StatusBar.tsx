@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   CircleStop,
   HardDrive,
-  Server,
   RotateCw,
   Pause,
   Play,
@@ -16,6 +15,7 @@ import {
   LineChart,
   ListTree,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { needsLook } from "@/utils/serviceRows";
 import { showServicesView } from "@/components/ServicesSidebar/servicesView";
@@ -538,7 +538,7 @@ function ServicesIndicator() {
         data-status-warning={looks.length > 0 ? "true" : undefined}
         onClick={showServicesView}
       >
-        <Server size={ICON_SIZE.xs} />
+        <MEANING_ICONS.service size={ICON_SIZE.xs} />
         <StatusBarCount text={text.join(" · ")} />
         {tone && (
           <StatusDot

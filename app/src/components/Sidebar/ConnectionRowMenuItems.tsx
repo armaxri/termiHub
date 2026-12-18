@@ -6,11 +6,11 @@ import {
   Play,
   Puzzle,
   Route,
-  Server,
   Square,
   Star,
   Waypoints,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
   DuplicateMenuItem,
@@ -238,7 +238,7 @@ export function ConnectionRowMenuItems({
         <>
           <MenuSeparator />
           <MenuItem onSelect={onOpenJumpHost} data-testid="context-connection-open-jump-host">
-            <Server size={ICON_SIZE.sm} /> Open jump host terminal
+            <MEANING_ICONS.host size={ICON_SIZE.sm} /> Open jump host terminal
           </MenuItem>
           <MenuItem onSelect={onShowPath} data-testid="context-connection-show-path">
             <Route size={ICON_SIZE.sm} /> Show connection path

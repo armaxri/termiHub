@@ -29,6 +29,8 @@ import {
   HardDrive,
   Square,
 } from "lucide-react";
+import { ConnectionTypeIcon } from "@/utils/connectionIcons";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   Modal,
   Button,
@@ -1228,13 +1230,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
               {sessions.map((s) => (
                 <ConnectionRow
                   key={s.id}
-                  icon={
-                    s.connectionType === "ssh" ? (
-                      <Server size={ICON_SIZE.sm} />
-                    ) : (
-                      <Terminal size={ICON_SIZE.sm} />
-                    )
-                  }
+                  icon={<ConnectionTypeIcon type={s.connectionType} size={ICON_SIZE.sm} />}
                   title={s.title}
                   badge={s.alive ? "alive" : "dead"}
                   owningWindow={resolveOwningWindow(s.id)}
@@ -1305,7 +1301,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         {activeTunnels.length + runningEmbeddedServers.length > 0 && (
           <Section
             title="Services"
-            icon={<Server size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.service size={ICON_SIZE.sm} />}
             count={activeTunnels.length + runningEmbeddedServers.length}
             onKillAll={handleStopAllServices}
             killAllLabel="Stop all…"
@@ -1387,7 +1383,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   reason={model?.reason}
                   badgeLabel={model?.stateLabel}
                   key={s.id}
-                  icon={<Server size={ICON_SIZE.sm} />}
+                  icon={<MEANING_ICONS.service size={ICON_SIZE.sm} />}
                   title={s.name}
                   detail={
                     model

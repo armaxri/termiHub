@@ -16,10 +16,10 @@ import {
   Play,
   Repeat,
   ScanText,
-  Terminal,
   Unplug,
   Zap,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
 import type { AutomationTrigger } from "@/types/generated/AutomationTrigger";
 import type { TypingSpeed } from "@/types/generated/TypingSpeed";
@@ -111,7 +111,7 @@ export const WORKFLOW_CONDITION_OPS: readonly WorkflowComparisonOp[] = [
 /** Lucide icon component for each step kind. */
 const STEP_ICONS: Record<AutomationStepKind, ComponentType<{ size?: number | string }>> = {
   "type-keys": Keyboard,
-  "send-command": Terminal,
+  "send-command": MEANING_ICONS.commandLine,
   "run-script": FileCode,
   "run-automation": Play,
   wait: Clock,

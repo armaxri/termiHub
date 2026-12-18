@@ -1,4 +1,5 @@
-import { Monitor, Server } from "lucide-react";
+import { Monitor } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { FileBrowserHost } from "@/utils/fileBrowserHost";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { TruncatedText } from "@/components/ui/TruncatedText";
@@ -19,7 +20,7 @@ export interface FileBrowserHostLabelProps {
  */
 export function FileBrowserHostLabel({ host }: FileBrowserHostLabelProps) {
   if (!host) return null;
-  const Icon = host.kind === "local" ? Monitor : Server;
+  const Icon = host.kind === "local" ? Monitor : MEANING_ICONS.host;
   return (
     <div
       className={`file-browser-host file-browser-host--${host.kind}`}

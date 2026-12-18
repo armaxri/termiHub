@@ -1,4 +1,4 @@
-import { Server } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { newServiceGroups } from "@/components/ServicesSidebar/newServiceEntries";
 import type { ServiceModel } from "@/utils/serviceModel";
@@ -34,7 +34,7 @@ function serviceModelEntries(model: ServiceModel): PaletteEntry[] {
     accelerator: null,
     available: true,
     aliases: [label, model.technical, model.what],
-    icon: Server,
+    icon: MEANING_ICONS.service,
     service: true,
     run,
   });

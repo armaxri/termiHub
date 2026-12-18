@@ -1,4 +1,5 @@
-import { Download, Terminal } from "lucide-react";
+import { Download } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Modal } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { GIT_FOR_WINDOWS_WINGET_COMMAND } from "@/utils/gitBashSetup";
@@ -75,7 +76,7 @@ export function GitBashSetupDialog({
             Open git-scm.com
           </Button>
           <Button
-            icon={<Terminal size={ICON_SIZE.md} aria-hidden />}
+            icon={<MEANING_ICONS.terminal size={ICON_SIZE.md} aria-hidden />}
             onClick={handleInstall}
             data-testid="git-bash-setup-install"
           >

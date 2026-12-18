@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { AlertTriangle, Server, TriangleAlert } from "lucide-react";
+import { AlertTriangle, TriangleAlert } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Checkbox, Modal, Select, EmptyState } from "@/components/ui";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
 import type { SshConfigImportConnection } from "@/types/connection";
@@ -230,7 +231,7 @@ export function BulkSshImportDialog({
       {state.status === "ready" && connections.length === 0 && (
         <EmptyState
           variant="panel"
-          icon={<Server size={ICON_SIZE.lg} aria-hidden />}
+          icon={<MEANING_ICONS.host size={ICON_SIZE.lg} aria-hidden />}
           title="No hosts were found in ~/.ssh/config."
           data-testid="bulk-ssh-import-empty"
         />

@@ -7,15 +7,14 @@ import {
   FileWarning,
   KeyRound,
   LoaderCircle,
-  Network,
   Plug,
   Power,
-  Server,
-  Terminal,
   TriangleAlert,
   Trash2,
   Zap,
 } from "lucide-react";
+import { ConnectionTypeIcon } from "@/utils/connectionIcons";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BreakableToken, Button, Modal, Select, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
@@ -480,7 +479,10 @@ export function CloseWindowDecisionDialog() {
             className="close-window-decision__row"
             data-testid={`close-window-decision-service-${service.key}`}
           >
-            <Server className="li close-window-decision__row-icon" aria-hidden="true" />
+            <MEANING_ICONS.service
+              className="li close-window-decision__row-icon"
+              aria-hidden="true"
+            />
             <span className="close-window-decision__row-name close-window-decision__row-name--wrap">
               <BreakableToken
                 text={`“${service.name}”${service.agent ? ` on agent ${service.agent}` : ""}`}
@@ -683,14 +685,17 @@ function SessionRow({
   action: RowAction;
   destination: string;
 }) {
-  const Icon = session.connectionType === "ssh" ? Network : Terminal;
   // Under Close, the pill says what ends (`Ends — running "make"`), so the
   // activity is not repeated beside the type (#6889).
   const closing = action === "close" && !session.starting;
   const activity = closing ? null : windowCloseActivityLabel(session);
   return (
     <div className="close-window-decision__row" data-testid="close-window-decision-row">
-      <Icon className="li close-window-decision__row-icon" aria-hidden="true" />
+      <ConnectionTypeIcon
+        type={session.connectionType}
+        className="li close-window-decision__row-icon"
+        aria-hidden
+      />
       <span className="close-window-decision__row-name">
         <CutName text={session.title} tooltip />
       </span>
