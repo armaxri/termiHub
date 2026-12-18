@@ -21,7 +21,6 @@ const read = (path: string) => readFileSync(`${SRC}${path}`, "utf8");
 /** Each list's row component. */
 const ROW_FILES = [
   "components/Schedules/ScheduleRow.tsx",
-  "components/AutomationSidebar/AutomationRow.tsx",
   "components/WorkspaceSidebar/WorkspaceListItem.tsx",
   "components/RecentSessionsSidebar/RecentSessionItem.tsx",
   "components/ServiceListItem/ServiceListItem.tsx",
@@ -83,8 +82,9 @@ const TREE_ROW_FILES = [
   "components/Sidebar/AgentNode/AgentFolderNode.tsx",
   // The Favorites group's row (#7977).
   "components/Sidebar/FavoriteRow.tsx",
-  // The Automations list's folders (#8022).
+  // The Automations list's folders (#8022) and its rows (#8097).
   "components/AutomationSidebar/AutomationFolderRow.tsx",
+  "components/AutomationSidebar/AutomationRow.tsx",
 ];
 
 /** Where the trees' menu items live: each says Rename and Delete… with the shared items. */
@@ -92,6 +92,7 @@ const TREE_ITEM_FILES = [
   "components/Sidebar/ConnectionRowMenuItems.tsx",
   "components/Sidebar/FolderRowMenuItems.tsx",
   "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
+  "components/AutomationSidebar/AutomationRowMenu.tsx",
 ];
 
 /** The trees' F2 handlers: each `onRename:` in these files. */

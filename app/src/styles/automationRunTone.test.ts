@@ -109,7 +109,6 @@ describe("automation run-state colours (#8062)", () => {
     "components/Terminal/TabAutomationBadge.tsx",
     "components/Automations/WaitingRunBar.tsx",
     "components/AutomationSidebar/AutomationRow.tsx",
-    "components/AutomationSidebar/AutomationRowLines.tsx",
   ])("%s names its run state through runToneClass", (file) => {
     expect(read(file)).toMatch(/runToneClass\(/);
   });
