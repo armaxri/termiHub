@@ -60,8 +60,19 @@ type State = keyof typeof STATES;
 const LAB = { kind: "agent", agentId: "agent-lab" };
 const EDGE = { kind: "agent", agentId: "agent-edge" };
 // Checked just now: a fixed date makes every monitor "Overdue" once it is
-// more than two intervals in the past, and the rows lose their "Up".
+// more than two intervals in the past, and the rows lose their "Up". The
+// fixtures are stamped from AT and moved to the boot's own "now" (#8107):
+// a worker that reaches a test more than a minute after loading this file
+// otherwise shows "Overdue" in place of "Up".
 const AT = Date.now();
+
+/** `answers` with every check's time moved so AT is now. */
+function checkedNow(answers: Record<string, unknown>): Record<string, unknown> {
+  const shift = Date.now() - AT;
+  return JSON.parse(JSON.stringify(answers), (key, value: unknown) =>
+    key === "timestampMs" && typeof value === "number" ? value + shift : value
+  ) as Record<string, unknown>;
+}
 
 const config = (monitorId: string, url: string, host?: object) => ({
   id: monitorId,
@@ -175,7 +186,7 @@ async function boot(
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript((scenarioAnswers) => {
     window.__VISUAL_SCENARIO__ = { populated: true, answers: scenarioAnswers };
-  }, answers);
+  }, checkedNow(answers));
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();

@@ -62,19 +62,25 @@ export interface SidebarRowKind {
   twoLines?: boolean;
 }
 
+/**
+ * The actions of a tree row (connections, automations): Connect (an
+ * automation's Run or Stop lies in its place), a background session's
+ * buttons, and the shared "…" (#7966, PR #8023), a folder row's one action.
+ * Narrow, a row with Connect keeps Connect and hides its "…" (#8026).
+ */
+const TREE_ROW_ACTIONS = [
+  ".connection-tree__connect",
+  ".connection-tree__persistent-actions button",
+  ".connection-tree__item-row:not(:has(> .connection-tree__connect)) > .connection-tree__more",
+].join(", ");
+
 export const SIDEBAR_ROWS: readonly SidebarRowKind[] = [
   {
     kind: "connection",
     view: "connections",
     row: ".connection-tree__item-row",
     name: ".connection-tree__label",
-    // Every tree row has the shared "…" (#7966, PR #8023): a folder row's one
-    // action. Narrow, a row with Connect keeps Connect and hides its "…" (#8026).
-    actions: [
-      ".connection-tree__connect",
-      ".connection-tree__persistent-actions button",
-      ".connection-tree__item-row:not(:has(> .connection-tree__connect)) > .connection-tree__more",
-    ].join(", "),
+    actions: TREE_ROW_ACTIONS,
   },
   {
     kind: "agent",
@@ -114,11 +120,13 @@ export const SIDEBAR_ROWS: readonly SidebarRowKind[] = [
     actions: ".sidebar-list-item__actions button",
   },
   {
+    // The connection tree's plain one-line row since #8097 (PR #8099): Run or
+    // Stop where a connection's Connect lies, and the shared "…".
     kind: "automation",
     view: "automations",
-    row: ".sidebar-list-item.automation-item",
-    name: ".sidebar-list-item__name",
-    actions: ".sidebar-list-item__actions button",
+    row: ".connection-tree__item-row.automation-item",
+    name: ".connection-tree__label",
+    actions: TREE_ROW_ACTIONS,
   },
 ];
 
