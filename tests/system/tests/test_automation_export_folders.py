@@ -189,8 +189,12 @@ def indent_px(style: Optional[str]) -> int:
 
 
 def item_indent(depth: int) -> int:
-    """An automation row's indent at ``depth`` (``treeItemPaddingLeft``); 0 at the top."""
-    return 0 if depth == 0 else depth * 16 + 8 + 20
+    """An automation row's indent at ``depth``, as AutomationRow sets it.
+
+    At the top it is ``treeRowPaddingLeft(0)`` (8px, like a top connection row, #8097);
+    inside a folder ``treeItemPaddingLeft`` (row padding plus the chevron column).
+    """
+    return 8 if depth == 0 else depth * 16 + 8 + 20
 
 
 # ── Live suite ───────────────────────────────────────────────────────────────
@@ -458,6 +462,6 @@ def test_indents():
     assert indent_px("padding-left: 60px;") == 60
     assert indent_px(None) == 0
     assert indent_px("color: red") == 0
-    assert item_indent(0) == 0
+    assert item_indent(0) == 8
     assert item_indent(1) == 44
     assert item_indent(2) == 60
