@@ -188,48 +188,40 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.macro",
-            "A macro row shows its name and description; what it types and its tags are in "
-            "the tooltip",
-            expect="the Automations sidebar: 'Rows macro …' with 'Checks the release' muted under "
-            "it and the Play button; no 'echo …' preview and no tag chips on the row (#5757)",
+            "A macro row shows its name; its description, what it types and its tags are in "
+            "the tooltip (#8097)",
+            expect="the Automations sidebar: 'Rows macro …' as one line, a keyboard icon and its "
+            "name, as a connection row; no description, 'echo …' preview or tag chips on the row",
         ):
             self.require("rows-names.items")
             self.show_automations()
             mid = self.ids["macro"]
             self._grade_row(
                 f"automation-item-{mid}",
-                [f"Rows macro {t}", "Checks the release"],
-                [f"echo PR_ROWS_MACRO_{t}", "Tags: ops"],
+                [f"Rows macro {t}"],
+                ["Checks the release", f"echo PR_ROWS_MACRO_{t}", "Tags: ops"],
             )
-            assert self.driver.exists(f"automation-description-{mid}"), "no description line"
             self.shot(label="macro")
 
     def test_30_workflow_row(self):
         t = self.tag
         with self.step(
             "rows-names.workflow",
-            "A workflow row shows its name, description and its triggers in words; its "
-            "target and the tags are in the tooltip",
-            expect="the Automations sidebar: 'Answer rows …' with 'Replies on match' muted under "
-            "it and a bolt with 'Matching output in …' and its switch; no 'Triggers on' "
-            "label on the line (screen readers and the tooltip keep it); no tag "
-            "chips on the row (#5757, #6327)",
+            "A workflow row shows its name; its description, its triggers in words, its "
+            "target and the tags are in the tooltip (#8097)",
+            expect="the Automations sidebar: 'Answer rows …' as one line, a bolt icon (it starts "
+            "by itself) and its name, as a connection row; no trigger line, switch or tag "
+            "chips on the row",
         ):
             self.require("rows-names.items")
             self.show_automations()
             wid = self.ids["workflow"]
-            marker = self.driver.get_text(f"automation-armed-{wid}").strip()
+            marker = self.automation_triggers(wid) or ""
             assert marker.startswith("Triggers on · Matching output in "), f"it reads {marker!r}"
-            # The bolt says "Triggers on"; the label is not drawn (#6327, rows-2).
-            head = self.driver.measure_element(f"automation-armed-head-{wid}")["rect"]
-            assert head["width"] <= 1, f"the 'Triggers on' label is drawn: {head}"
-            # The trigger marker names the terminal it listens to (it is the
-            # "Triggers on · Matching output in …" line itself), so the name is on
-            # the row by design; the tooltip still carries it.
             self._grade_row(
                 f"automation-item-{wid}",
-                [f"Answer rows {t}", "Replies on match", marker],
-                ["On output match", "Tags: deploy"],
+                [f"Answer rows {t}"],
+                ["Replies on match", marker, "Tags: deploy"],
             )
             tip = self.row_tooltip(f"automation-item-{wid}")
             assert self.ids["conn_name"] in tip, f"the terminal is not in the tooltip {tip!r}"
