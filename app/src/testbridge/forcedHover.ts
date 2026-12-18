@@ -83,7 +83,21 @@ function readRules(sheet: CSSStyleSheet): CSSRuleList | null {
   }
 }
 
-/** The hover rules of `rules`, rewritten; group rules (`@media`) keep their condition. */
+/**
+ * The prelude of a group rule (`@media screen`, `@container tree-row
+ * (max-width: 239px)`), read from its own `cssText`, or `null` for a group
+ * with none. Every at-rule keeps its condition this way: cloning a hover rule
+ * out of an `@container` without it applied a narrow-row rule (the tree's "…"
+ * hides beside Connect, #8026) at every width while a hover was forced.
+ */
+export function groupRulePrelude(rule: { cssText: string }): string | null {
+  const text = rule.cssText ?? "";
+  const brace = text.indexOf("{");
+  const prelude = (brace < 0 ? text : text.slice(0, brace)).trim();
+  return prelude.startsWith("@") ? prelude : null;
+}
+
+/** The hover rules of `rules`, rewritten; group rules (`@media`, `@container`) keep their condition. */
 function cloneHoverRules(rules: CSSRuleList): string[] {
   const out: string[] = [];
   for (const rule of Array.from(rules)) {
@@ -100,20 +114,12 @@ function cloneHoverRules(rules: CSSRuleList): string[] {
       HOVER_RE.lastIndex = 0;
       continue;
     }
-    const group = rule as CSSGroupingRule & { conditionText?: string; media?: MediaList };
+    const group = rule as CSSGroupingRule;
     if (group.cssRules) {
       const inner = cloneHoverRules(group.cssRules);
       if (inner.length === 0) continue;
-      const condition = group.conditionText ?? group.media?.mediaText;
-      const keyword =
-        typeof CSSMediaRule !== "undefined" && rule instanceof CSSMediaRule
-          ? "@media"
-          : typeof CSSSupportsRule !== "undefined" && rule instanceof CSSSupportsRule
-            ? "@supports"
-            : null;
-      out.push(
-        keyword && condition ? `${keyword} ${condition} { ${inner.join("\n")} }` : inner.join("\n")
-      );
+      const prelude = groupRulePrelude(group);
+      out.push(prelude ? `${prelude} { ${inner.join("\n")} }` : inner.join("\n"));
     }
   }
   return out;

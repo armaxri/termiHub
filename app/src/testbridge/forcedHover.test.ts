@@ -7,6 +7,7 @@ import {
   clearForcedHover,
   forceHover,
   forcedHoverSelector,
+  groupRulePrelude,
   negatedHoverSelector,
 } from "./forcedHover";
 import type { ForceHoverResult } from "./protocol";
@@ -93,6 +94,22 @@ describe("forcedHover", () => {
     const text = document.getElementById(FORCED_HOVER_STYLE_ID)!.textContent ?? "";
     expect(text).toContain("@media screen");
     expect(text).toContain(`.x[${FORCED_HOVER_ATTR}]`);
+  });
+
+  it("reads every group rule's prelude, @container included (#8026)", () => {
+    expect(groupRulePrelude({ cssText: "@media screen { .x:hover { color: red; } }" })).toBe(
+      "@media screen"
+    );
+    expect(
+      groupRulePrelude({
+        cssText: "@container tree-row (max-width: 239px) { .r:hover .more { display: none; } }",
+      })
+    ).toBe("@container tree-row (max-width: 239px)");
+    expect(groupRulePrelude({ cssText: "@supports (display: grid) { .g:hover {} }" })).toBe(
+      "@supports (display: grid)"
+    );
+    expect(groupRulePrelude({ cssText: ".nested { .x:hover {} }" })).toBeNull();
+    expect(groupRulePrelude({ cssText: "" })).toBeNull();
   });
 
   it("replaces an earlier forced hover", () => {
