@@ -201,10 +201,15 @@ for (const theme of THEMES) {
       // Hover the next row so the capture shows a hovered row too.
       await page.locator(".connection-tree__item").nth(1).hover();
       await settle(page);
-      const { bg, shadow } = await row.evaluate((el) => ({
-        bg: getComputedStyle(el).backgroundColor,
-        shadow: getComputedStyle(el).boxShadow,
-      }));
+      // The row's wrapper draws its selected ground, so the row button and its
+      // actions read as one row (#7915).
+      const { bg, shadow } = await row.evaluate((el) => {
+        const ground = el.closest(".connection-tree__item-row")!;
+        return {
+          bg: getComputedStyle(ground).backgroundColor,
+          shadow: getComputedStyle(ground).boxShadow,
+        };
+      });
       expect(bg).toBe(rgb(theme.selection!.bg));
       expect(shadow).toContain(`${rgb(theme.selection!.indicator)} 4px 0px 0px 0px inset`);
       expect(shadow).toContain(`${rgb(theme.selection!.outline!)} 0px 0px 0px 2px inset`);

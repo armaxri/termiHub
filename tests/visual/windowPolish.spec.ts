@@ -178,11 +178,16 @@ for (const expected of SELECTED_ROWS) {
     await page.mouse.move(0, 0);
     await settle(page);
     await page.waitForTimeout(200);
-    const { bg, shadow, sidebar } = await row.evaluate((el) => ({
-      bg: getComputedStyle(el).backgroundColor,
-      shadow: getComputedStyle(el).boxShadow,
-      sidebar: getComputedStyle(el.closest("[data-testid=sidebar]")!).backgroundColor,
-    }));
+    // The row's wrapper draws its selected ground, so the row button and its
+    // actions read as one row (#7915).
+    const { bg, shadow, sidebar } = await row.evaluate((el) => {
+      const ground = el.closest(".connection-tree__item-row")!;
+      return {
+        bg: getComputedStyle(ground).backgroundColor,
+        shadow: getComputedStyle(ground).boxShadow,
+        sidebar: getComputedStyle(el.closest("[data-testid=sidebar]")!).backgroundColor,
+      };
+    });
     expect(bg).toBe(expected.bg);
     expect(sidebar).toBe(expected.sidebar);
     expect(shadow).toContain(expected.bar);

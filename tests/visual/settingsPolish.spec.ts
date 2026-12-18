@@ -237,8 +237,10 @@ test("import & migration headings use the shared 14px section heading (#6702)", 
   expect(general[0]).toMatch(/^14px /);
   await openSettings(page, "import");
   const imports = await headingStyle();
-  expect(imports.length, "Import & migration has section headings").toBeGreaterThan(4);
-  // Every heading on the page, group and nested section alike, matches General's.
+  // Its groups keep their headings; each import inside a group is a settings
+  // row with its buttons in the row actions slot, no heading of its own (#8064).
+  expect(imports.length, "Import & migration has section headings").toBeGreaterThan(1);
+  // Every heading on the page matches General's.
   expect(imports.filter((style) => style !== general[0])).toEqual([]);
   await page.screenshot({ path: join(SCREENS, "settings-polish", "import-headings.png") });
 });

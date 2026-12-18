@@ -885,10 +885,27 @@
   --row-hover-reserve: calc(3 * var(--tree-row-slot));
 }
 
-/* A background session's Start/Attach/Stop stay left of the star and the "…". */
-.connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__favorite-toggle)
-  > .connection-tree__persistent-actions {
-  padding-right: calc(var(--spacing-sm) + 2 * var(--tree-row-slot));
+/* While a background session's Start, Attach and Stop show, its "…" steps
+   back, as it does beside Connect on a narrow row (#8026): with the star and
+   the "…" beside them, a running row's name kept only "Nig…" (#8100).
+   Right-click and Shift+F10 still open the same menu. The star keeps the
+   row's end and the actions stay left of it. */
+.connection-tree__item-row:has(> .connection-tree__persistent-actions):is(
+    :hover,
+    :focus-within,
+    .ui-row--selected
+  )
+  .connection-tree__more {
+  display: none;
+}
+
+.connection-tree__item-row:has(> .connection-tree__persistent-actions):is(
+    :hover,
+    :focus-within,
+    .ui-row--selected
+  )
+  > .connection-tree__favorite-toggle {
+  right: var(--spacing-sm);
 }
 
 /* A folder row's name and count end before its "…" while it shows. */
@@ -983,7 +1000,7 @@
    row's end and the name its one-slot reserve. Right-click and Shift+F10
    still open the same menu. Connect and the "…" both beside it left a cut
    name at the minimum width only "P…datacenter" (#8026). A background
-   session's actions end before the "…" alone. */
+   session's actions hide the "…" at every width (above). */
 @container tree-row (max-width: 239px) {
   .connection-tree__item-row:has(> .connection-tree__connect):is(
       :hover,
@@ -1014,11 +1031,6 @@
     ):is(:hover, :focus-within, .ui-row--selected)
     > .connection-tree__item {
     --row-hover-reserve: var(--tree-row-slot);
-  }
-
-  .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__favorite-toggle)
-    > .connection-tree__persistent-actions {
-    padding-right: calc(var(--spacing-sm) + var(--tree-row-slot));
   }
 }
 

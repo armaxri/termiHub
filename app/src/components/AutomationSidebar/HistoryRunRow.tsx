@@ -152,6 +152,8 @@ export function HistoryRunRow({
   // How it started, on every row, filtered or not: one row model (#6318).
   const trigger = automationRunTrigger(run, schedule?.name);
   const triggerParts = automationRunTriggerParts(run, schedule?.name);
+  // A caller's name keeps its end, the part that tells callers apart.
+  const tagKeepEnd = run.origin === "run-by-automation" ? MIDDLE_TRUNCATION_TAIL_CHARS : 0;
   // Completed with failed steps is a warning, in words and by its icon (#6492).
   const tone = automationRunRowTone(run);
   const OutcomeIcon =
@@ -183,10 +185,7 @@ export function HistoryRunRow({
               {triggerParts.before}
             </span>
             {triggerParts.name && (
-              <TruncatedText
-                className="automation-history__tag-name"
-                keepEnd={run.origin === "run-by-automation" ? MIDDLE_TRUNCATION_TAIL_CHARS : 0}
-              >
+              <TruncatedText className="automation-history__tag-name" keepEnd={tagKeepEnd}>
                 {triggerParts.name}
               </TruncatedText>
             )}
@@ -261,7 +260,7 @@ export function HistoryRunRow({
       text: part.text ?? "",
       min:
         part.key === "tag"
-          ? historyTagMin(triggerParts)
+          ? historyTagMin(triggerParts, tagKeepEnd)
           : part.key === "target" && target && targetFirst
             ? historyTargetMin(target, MIDDLE_TRUNCATION_TAIL_CHARS)
             : undefined,
