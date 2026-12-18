@@ -37,6 +37,23 @@ export function useModalPortalContainer(): HTMLElement | null {
   return React.useContext(ModalPortalContainerContext);
 }
 
+/**
+ * The body of the nearest enclosing {@link Modal}, for content rendered inside
+ * it; `null` in the head, the footer or outside a modal.
+ */
+const ModalBodyContext = React.createContext<HTMLElement | null>(null);
+
+/**
+ * Returns the enclosing {@link Modal}'s body element when called from content
+ * inside the body, else `null`. A menu opened from the body uses it as its
+ * collision boundary (#8098): the menu then fits between the dialog's head and
+ * footer (flipping or scrolling as needed) and never covers the footer's
+ * actions or its still-needed line.
+ */
+export function useModalBody(): HTMLElement | null {
+  return React.useContext(ModalBodyContext);
+}
+
 /** Elements that can take keyboard focus, before the disabled/tabindex filter. */
 const TABBABLE_SELECTOR = [
   "button",
@@ -296,6 +313,12 @@ export function Modal({
   // ref stored in state re-renders once the node mounts, so menus opened later
   // pick up the real container rather than falling back to `document.body`.
   const [contentEl, setContentEl] = React.useState<HTMLDivElement | null>(null);
+  // The body node, the collision boundary of menus opened from it (#8098).
+  const [bodyEl, setBodyEl] = React.useState<HTMLDivElement | null>(null);
+  const bodyRef = React.useCallback((node: HTMLDivElement | null) => {
+    watchMoreBelow(node);
+    setBodyEl(node);
+  }, []);
   // The discard prompt raised by a dismiss while `dirty`.
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
   if (!open && confirmDiscard) setConfirmDiscard(false);
@@ -444,8 +467,8 @@ export function Modal({
                 {description}
               </Dialog.Description>
             ) : null}
-            <div className="ui-modal__body" ref={watchMoreBelow}>
-              {children}
+            <div className="ui-modal__body" ref={bodyRef}>
+              <ModalBodyContext.Provider value={bodyEl}>{children}</ModalBodyContext.Provider>
             </div>
             {/* The footer is a toast keep-clear zone of its own (#5618): when the
                 dialog is too tall to clear, the stack still never hides its

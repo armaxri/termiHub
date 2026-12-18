@@ -70,6 +70,8 @@ tokens are static.
 
 Modals sit above banners. Every portaled menu, select and popover uses the popover tier, so it opens
 in front of a modal.
+A dropdown menu opened from a modal's body fits between the modal's head and footer: it opens
+upward or scrolls rather than covering the footer's actions and its still-needed line.
 
 The high-contrast themes set `data-contrast="high"` on the root, and `app/src/styles/high-contrast.css`
 adds shape cues (thicker focus ring, outlined rows, borders on every button) so no state is told by

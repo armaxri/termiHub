@@ -6,10 +6,12 @@ import { ICON_SIZE } from "./iconSize";
 import { MenuScrollCues } from "./MenuScrollCues";
 import {
   contextMenuAlignOffset,
+  dropdownBoundary,
   lastContextMenuY,
   MENU_COLLISION_PADDING,
   setRef,
 } from "./menuPlacement";
+import { useModalBody } from "./Modal";
 import "./ui.css";
 
 /**
@@ -191,13 +193,15 @@ export const DropdownMenuContent = React.forwardRef<
   React.ElementRef<typeof RadixDropdownMenu.Content>,
   DropdownMenuContentProps
 >(function DropdownMenuContent({ className, container, width, style, children, ...rest }, ref) {
+  const modalBody = useModalBody();
   return (
     <RadixDropdownMenu.Portal container={container}>
       <RadixDropdownMenu.Content
         ref={ref}
         className={cx("ui-menu__content", width === "wide" && "ui-menu__content--wide", className)}
-        // A dialog clips what it holds, so its menu fits into it (and scrolls).
-        collisionBoundary={container instanceof Element ? container : undefined}
+        // A dialog clips what it holds, so its menu fits into it (and scrolls);
+        // opened from its body, between its head and footer (#8098).
+        collisionBoundary={dropdownBoundary(container, modalBody)}
         avoidCollisions
         collisionPadding={MENU_COLLISION_PADDING}
         style={
@@ -504,6 +508,7 @@ export type MenuSubContentProps = React.ComponentPropsWithoutRef<
 export const MenuSubContent = React.forwardRef<HTMLDivElement, MenuSubContentProps>(
   function MenuSubContent({ className, container, width, style, children, ...rest }, ref) {
     const kind = useMenuKind("MenuSubContent");
+    const modalBody = useModalBody();
     const classes = cx("ui-menu__content", width === "wide" && "ui-menu__content--wide", className);
     const body = <MenuScrollCues>{children}</MenuScrollCues>;
     return kind === "context" ? (
@@ -529,7 +534,7 @@ export const MenuSubContent = React.forwardRef<HTMLDivElement, MenuSubContentPro
         <RadixDropdownMenu.SubContent
           ref={ref}
           className={classes}
-          collisionBoundary={container instanceof Element ? container : undefined}
+          collisionBoundary={dropdownBoundary(container, modalBody)}
           avoidCollisions
           collisionPadding={MENU_COLLISION_PADDING}
           style={
