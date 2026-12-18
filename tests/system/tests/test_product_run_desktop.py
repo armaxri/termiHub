@@ -889,6 +889,9 @@ class TestProductRunSettingsThemes(
             assert not problems, "; ".join(problems)
 
     #: Computed properties every settings section heading shares (#5634).
+    #: A category whose shared headings carry their own test ids (#8064: Import &
+    #: migration's sections are settings rows under two named category headings).
+    _HEADING_TESTID = {"import": "import-migration-from-tool-heading"}
     _HEADING_STYLE = (
         "font-size", "font-weight", "letter-spacing", "line-height", "font-style",
         "text-transform", "color", "margin-top", "padding-bottom",
@@ -911,16 +914,17 @@ class TestProductRunSettingsThemes(
                     continue
                 self.open_settings_category(category)
                 time.sleep(0.4)  # let the previous category's headings unmount
+                heading = self._HEADING_TESTID.get(category, "settings-section-heading")
                 try:
                     self.wait(
-                        lambda: self.driver.exists("settings-section-heading"),
+                        lambda h=heading: self.driver.exists(h),
                         timeout=5.0, what=f"a section heading under {category}",
                     )
                 except AssertionError:
                     missing.append(category)
                     continue
                 styles[category] = tuple(
-                    self.driver.get_computed_style(prop, "settings-section-heading")
+                    self.driver.get_computed_style(prop, heading)
                     for prop in self._HEADING_STYLE
                 )
             variants: dict[tuple[str, ...], list[str]] = {}
