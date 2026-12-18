@@ -58,3 +58,18 @@ export function setRef<T>(ref: React.ForwardedRef<T>, node: T | null): void {
   if (typeof ref === "function") ref(node);
   else if (ref) ref.current = node;
 }
+
+/**
+ * The collision boundary of a dropdown portaled into `container` (#8098).
+ * Outside a dialog Radix's default (the window) applies. In a dialog the menu
+ * fits into it, since a dialog clips what it holds; opened from the dialog's
+ * `body`, it fits between the head and the footer, so it flips, shifts or
+ * scrolls instead of covering the footer's actions and still-needed line.
+ */
+export function dropdownBoundary(
+  container: Element | DocumentFragment | null | undefined,
+  body: HTMLElement | null
+): Element | undefined {
+  if (!(container instanceof Element)) return undefined;
+  return body !== null && container.contains(body) ? body : container;
+}
