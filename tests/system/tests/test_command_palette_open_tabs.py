@@ -113,8 +113,18 @@ class TestCommandPaletteOpenTabs(
             self.close_all_tabs()
             self.driver.press_key("Delete", chip)
             self.wait(lambda c=chip: not self.driver.exists(c), what=f"{chip} to close")
-        if ids:
-            self._switch_group(ids[0])
+        if not ids:
+            return
+        first = ids[0]
+        # A lone group shows no chips (``TabGroupChips``: only with two or more):
+        # it is the active one already.
+        if self.driver.exists(f"tab-group-chip-{first}"):
+            self._switch_group(first)
+        else:
+            self.wait(
+                lambda: self.driver.get_state("activeTabGroupId") == first,
+                what=f"tab group {first} to be the active one",
+            )
 
     # ── the palette ──────────────────────────────────────────────────────────
     def _open_palette(self, query: str) -> None:
