@@ -1481,6 +1481,12 @@ for (const viewport of WINDOWS) {
               (await page.locator(id("automation-editor-add-step-type-keys")).boundingBox())!.y
           )
           .toBeGreaterThanOrEqual(dialog.y);
+        // Nor cover the footer: it ends above the still-needed line (#8098).
+        const menu = (await page.locator("[role=menu]").boundingBox())!;
+        const stillNeeded = (await page
+          .locator(id("automation-editor-still-needed"))
+          .boundingBox())!;
+        expect(menu.y + menu.height).toBeLessThanOrEqual(stillNeeded.y);
         await shot(page, "editor--add-step", EDITOR);
         await page.locator(id("automation-editor-add-step-send-command")).click();
         // The closing menu may still hold the first click.

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { Modal, useModalPortalContainer } from "./Modal";
+import { Modal, useModalBody, useModalPortalContainer } from "./Modal";
 import { resetImeCompositionTrackerForTests } from "../../utils/imeComposition";
 
 let container: HTMLDivElement;
@@ -150,6 +150,28 @@ describe("Modal", () => {
         </Modal>
       );
       expect(received).toBe(document.querySelector('[data-testid="modal"]'));
+    });
+
+    it("gives content in the body its body node, the head and footer none (#8098)", () => {
+      const seen: Record<string, HTMLElement | null> = {};
+      function Probe({ at }: { at: string }) {
+        seen[at] = useModalBody();
+        return <>{at}</>;
+      }
+      render(
+        <Modal
+          data-testid="modal"
+          open
+          onOpenChange={() => {}}
+          title={<Probe at="head" />}
+          footer={<Probe at="foot" />}
+        >
+          <Probe at="body" />
+        </Modal>
+      );
+      expect(seen.body).toBe(document.querySelector(".ui-modal__body"));
+      expect(seen.head).toBeNull();
+      expect(seen.foot).toBeNull();
     });
 
     it("forwards Escape to onEscapeKeyDown, which can keep the modal open", () => {
