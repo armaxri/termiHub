@@ -127,4 +127,89 @@ describe("automation folders in the store (#7907)", () => {
     );
     expect(listAutomationFolders).toHaveBeenCalled();
   });
+  it("loads the folders, and keeps an empty list for an answer that is not a list", async () => {
+    vi.mocked(listAutomationFolders).mockResolvedValueOnce([folder("x")]);
+    await state().loadAutomationFolders();
+    expect(state().automationFolders.map((f) => f.id)).toEqual(["x"]);
+    vi.mocked(listAutomationFolders).mockResolvedValueOnce(null as unknown as AutomationFolder[]);
+    await state().loadAutomationFolders();
+    expect(state().automationFolders).toEqual([]);
+  });
+
+  it("keeps the folders it has when loading them fails", async () => {
+    vi.mocked(listAutomationFolders).mockRejectedValueOnce(new Error("gone"));
+    await state().loadAutomationFolders();
+    expect(state().automationFolders.map((f) => f.id)).toEqual(["f1", "f2"]);
+  });
+
+  it("offers Undo after a folder move, and Undo puts it back", async () => {
+    const info = vi.spyOn(toast, "info");
+    state().moveAutomationFolder("f2", null, null);
+    await vi.waitFor(() => expect(info).toHaveBeenCalled());
+    const [message, opts] = info.mock.calls[0];
+    expect(message).toBe("Moved “Nested”");
+    (opts as { action: { onClick: () => void } }).action.onClick();
+    expect(state().automationFolders.find((f) => f.id === "f2")?.parentId).toBe("f1");
+    // The move back offers no Undo of its own.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(info).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing for a folder dropped where it already is, or one that is gone", () => {
+    state().moveAutomationFolder("f2", "f1", 0);
+    state().moveAutomationFolder("nope", null, null);
+    expect(saveAutomationFolders).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "a move",
+      () => state().moveAutomationFolder("f2", null, null),
+      "Couldn't move folder “Nested”",
+    ],
+    [
+      "a rename",
+      () => state().updateAutomationFolder({ ...folder("f2", "f1"), name: "Prod" }),
+      "Couldn't rename folder “Prod”",
+    ],
+    [
+      "a collapse",
+      () => state().toggleAutomationFolder("f1"),
+      "Couldn't remember the folder state",
+    ],
+    ["a sort", () => state().sortAutomationFolderByName(null), "Couldn't sort by name"],
+  ])("names %s that could not be stored, and reloads", async (_what, change, title) => {
+    vi.mocked(saveAutomationFolders).mockRejectedValueOnce(new Error("disk full"));
+    const failure = vi.spyOn(toast, "failure");
+    change();
+    await vi.waitFor(() =>
+      expect(failure).toHaveBeenCalledWith(expect.objectContaining({ title }))
+    );
+    expect(listAutomations).toHaveBeenCalled();
+  });
+
+  it("names a sort whose automation order could not be stored", async () => {
+    vi.mocked(reorderAutomations).mockRejectedValueOnce(new Error("disk full"));
+    const failure = vi.spyOn(toast, "failure");
+    state().sortAutomationFolderByName(null);
+    await vi.waitFor(() =>
+      expect(failure).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Couldn't sort by name" })
+      )
+    );
+  });
+
+  it.each([
+    [["b"], "Couldn't move “b”"],
+    [["b", "c"], "Couldn't move 2 automations"],
+  ])("names the automations %j that could not be moved", async (ids, title) => {
+    vi.mocked(moveAutomationsToFolder).mockRejectedValueOnce(new Error("disk full"));
+    const failure = vi.spyOn(toast, "failure");
+    state().moveAutomationsToFolder(ids, "f1");
+    await vi.waitFor(() =>
+      expect(failure).toHaveBeenCalledWith(expect.objectContaining({ title }))
+    );
+    expect(listAutomations).toHaveBeenCalled();
+  });
 });
