@@ -533,9 +533,9 @@ class TestProductRunAgentRows(
             "agent-rows.connected",
             "A connected agent shows '+' and one '…' menu; with nothing saved, 'No "
             "connections yet. New connection' (#5851)",
-            expect="#5851: the connected 'Rows connected …' row with a green dot, '+' and '…' "
-            "at the end of the name line; under it 'No connections yet. New connection' as a "
-            "link; the open '…' menu lists New folder, Refresh sessions, Running sessions, "
+            expect="#5851: the connected 'Rows connected …' row, pointed at, with a green dot, "
+            "'+' and '…' at the end of the name line (the '+' shows on hover, #8042); under "
+            "it 'No connections yet. New connection' as a link; the open '…' menu lists New folder, Refresh sessions, Running sessions, "
             "Disconnect, Shut down agent…",
         ):
             self._close_dialogs()
@@ -550,9 +550,12 @@ class TestProductRunAgentRows(
             )
             self.wait(clearer, what="the agent's empty line after deleting its saved connections")
             self.evidence(f"deleted the agent's saved connections {clearer.deleted}")
-            row = read_agent_row(self.driver, agent_id)
-            self.evidence(f"buttons {row['buttons']}; empty {row['empty_text']!r}")
-            self.shot(label="row")
+            # The "+" shows on hover and focus through the shared row-action
+            # reveal (#8042), so read the row pointed at, as a user finds it.
+            with self.hovered(f"agent-header-{agent_id}"):
+                row = read_agent_row(self.driver, agent_id)
+                self.evidence(f"buttons {row['buttons']}; empty {row['empty_text']!r}")
+                self.shot(label="row")
             self.driver.click(f"agent-more-{agent_id}")
             menu = f"agent-more-menu-{agent_id}"
             self.wait(lambda: self.driver.exists(menu), what="the '…' menu")
