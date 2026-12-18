@@ -127,3 +127,23 @@
 .automation-sidebar__stop-recording {
   color: var(--color-error);
 }
+
+/*
+ * While Run and "…" show, the mark steps left of them instead of lying under
+ * them: it takes the name's hover reserve (ConnectionList.css), so the name
+ * ends where it would on a connection row.
+ */
+.connection-tree__item-row.automation-item:is(:hover, :focus-within, .ui-row--selected)
+  .automation-item__mark {
+  margin-right: var(--row-hover-reserve);
+}
+
+.connection-tree__item-row.automation-item:is(:hover, :focus-within, .ui-row--selected)
+  .connection-tree__label:not(.ui-truncate--middle):has(~ .automation-item__mark) {
+  padding-right: 0;
+}
+
+.connection-tree__item-row.automation-item:is(:hover, :focus-within, .ui-row--selected)
+  .connection-tree__label.ui-truncate--middle:has(~ .automation-item__mark)::after {
+  flex-basis: 0;
+}
