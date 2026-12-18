@@ -49,7 +49,8 @@
 .automation-sidebar:has(> [data-open="true"]) > .automation-sidebar__list {
   flex: 1 1 0;
   max-height: max-content;
-  min-height: 72px;
+  /* One tree row and the list's padding (#8097): a short list leaves the rest. */
+  min-height: calc(var(--automation-row-height) + 2 * var(--spacing-xs));
 }
 
 .automation-sidebar > [data-open="true"] {

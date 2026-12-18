@@ -1848,10 +1848,17 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-history-toggle")).click();
         await page.locator(id("automation-history-list")).waitFor();
         await shot(page, "run--history-room", SIDEBAR);
-        // #6700: the list keeps about half the room, not a quarter of it.
+        // #6700: the list keeps about half the room, not a quarter of it, or
+        // all it needs when that is less: one-line rows (#8097) need less.
         const listBox = (await page.locator(id("automation-list")).boundingBox())!;
         const historyBox = (await page.locator(id("automation-history")).boundingBox())!;
-        expect(listBox.height).toBeGreaterThanOrEqual(0.45 * (listBox.height + historyBox.height));
+        const whole = await page
+          .locator(id("automation-list"))
+          .evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+        if (!whole)
+          expect(listBox.height).toBeGreaterThanOrEqual(
+            0.45 * (listBox.height + historyBox.height)
+          );
         // #6431: the list keeps two rows: the first whole, the second's name and
         // its "Cannot run" (1.5 rows cut "Release" mid-line and hid its warning).
         for (const part of [
@@ -2194,7 +2201,10 @@ for (const viewport of WINDOWS) {
         await shot(page, "import--notes", id("automation-import-dialog"));
         await page.locator(id("automation-import-show")).click();
         await page.locator(SIDEBAR).waitFor();
-        await page.getByText("Imported in part", { exact: false }).scrollIntoViewIfNeeded();
+        // The one that needs a look carries the mark; its words are its tooltip (#8097).
+        const attention = page.locator("[data-testid^=automation-attention-]").first();
+        await expect(attention).toHaveAttribute("aria-label", /Imported in part/);
+        await attention.scrollIntoViewIfNeeded();
         await shot(page, "import--shown", SIDEBAR);
         await page.locator(id("automation-item-keys")).click({ button: "right" });
         await page.locator(id("automation-menu-export-keys")).waitFor();
