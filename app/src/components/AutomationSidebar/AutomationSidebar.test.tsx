@@ -445,7 +445,7 @@ describe("running", () => {
     // Where and which step: the row's tooltip and its menu.
     expect(query("automation-item-workflow-1")!.title).toContain("in web-1, step 1 of 1");
     openAutomationRowMenu("workflow-1");
-    expect(query("automation-target-show-r1")!.textContent).toContain("in web-1, step 1 of 1");
+    expect(query("automation-target-show-r1")!.textContent).toBe("Show web-1 (step 1 of 1)");
     // One terminal: no per-terminal Stop, the row's Stop ends it.
     expect(query("automation-target-stop-r1")).toBeNull();
     act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
@@ -479,8 +479,8 @@ describe("running", () => {
       "Stop Deploy prep on every terminal"
     );
     openAutomationRowMenu("workflow-1");
-    expect(query("automation-target-show-r1")!.textContent).toContain("in web-1, step 2 of 3");
-    expect(query("automation-target-show-r2")!.textContent).toContain("in db-2, step 3 of 3");
+    expect(query("automation-target-show-r1")!.textContent).toBe("Show web-1 (step 2 of 3)");
+    expect(query("automation-target-show-r2")!.textContent).toBe("Show db-2 (step 3 of 3)");
     click("automation-target-stop-r2");
     expect(storeFns.cancelWorkflowRun).toHaveBeenLastCalledWith("r2");
     click("automation-stop-workflow-1");

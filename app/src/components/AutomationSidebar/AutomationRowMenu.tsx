@@ -51,6 +51,12 @@ export interface AutomationRowActions {
   onMoveToFolder: (automationId: string, folderId: string | null) => void;
 }
 
+/** How far a run is, without the "in <terminal>, " its Show entry already names. */
+function howFar(target: AutomationRunTarget): string {
+  const where = `in ${target.label}, `;
+  return target.progress.startsWith(where) ? target.progress.slice(where.length) : target.progress;
+}
+
 interface AutomationRowMenuProps {
   automationId: string;
   /** Its name, for the per-terminal entries. */
@@ -103,7 +109,7 @@ export function AutomationRowMenu({
           onSelect={target.onShow}
           data-testid={`automation-target-show-${target.key}`}
         >
-          {`${tf("automation.running.show", { tab: target.label })} (${target.progress})`}
+          {`${tf("automation.running.show", { tab: target.label })} (${howFar(target)})`}
         </MenuItem>
       ))}
       {targets.length > 1
