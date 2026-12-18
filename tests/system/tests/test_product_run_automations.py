@@ -476,8 +476,12 @@ class TestProductRunAutomations(
             self.show_automations()
             self.driver.force_hover(None)
             rest = self.driver.get_computed_style("opacity", f"automation-start-{mid}")
-            self.evidence(f"Play at rest: opacity {rest}")
-            assert rest == "0", "Play shows at rest and crowds the name (#8097)"
+            classes = (self.driver.get_attribute(f"automation-row-{mid}", "class") or "").split()
+            selected = "ui-row--selected" in classes
+            self.evidence(f"Play at rest: opacity {rest}; row selected: {selected}")
+            # The selected row shows its actions by the shared reveal rule (#7915).
+            if not selected:
+                assert rest == "0", "Play shows at rest and crowds the name (#8097)"
             self.driver.force_hover(f"automation-item-{mid}")
             try:
                 name = self.driver.measure_element(f"automation-name-{mid}")["rect"]
@@ -641,6 +645,8 @@ class TestProductRunAutomations(
         """Grade the history rows (one line) and their origin labels (#5818)."""
         runs = self.automation_runs(mid)
         assert runs, "no macro runs recorded to grade the history with"
+        # The History section may be folded (it is unless an earlier step opened it).
+        self.open_automation_history()
         self.wait(lambda: self.driver.exists("automation-history-list"), what="the history")
         graded = 0
         for run in runs[:5]:
@@ -711,7 +717,8 @@ class TestProductRunAutomations(
         ):
             self.require("automations.workflow.edit")
             wid = self.ids["workflow"]
-            row = f"automation-item-{wid}"
+            # The just-saved mark and its tint sit on the row's wrapper (#7905, #7954).
+            row = f"automation-row-{wid}"
             self.edit_workflow(wid, {"automation-editor-description": f"edited {self.tag}"})
             marked = self.driver.get_attribute(row, "data-just-saved")
             background = self.driver.get_computed_style("background-color", row)
