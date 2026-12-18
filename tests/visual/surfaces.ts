@@ -68,7 +68,13 @@ export const SIDEBAR_ROWS: readonly SidebarRowKind[] = [
     view: "connections",
     row: ".connection-tree__item-row",
     name: ".connection-tree__label",
-    actions: ".connection-tree__connect, .connection-tree__persistent-actions button",
+    // Every tree row has the shared "…" (#7966, PR #8023): a folder row's one
+    // action. Narrow, a row with Connect keeps Connect and hides its "…" (#8026).
+    actions: [
+      ".connection-tree__connect",
+      ".connection-tree__persistent-actions button",
+      ".connection-tree__item-row:not(:has(> .connection-tree__connect)) > .connection-tree__more",
+    ].join(", "),
   },
   {
     kind: "agent",
