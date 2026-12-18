@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "fs";
-import { dirname, join, relative, resolve } from "path";
+import { dirname, join, relative, resolve, sep } from "path";
 import { fileURLToPath } from "url";
 
 import { AUTOMATION_RUN_STATES, runToneClass } from "@/utils/automationRunTone";
@@ -83,7 +83,7 @@ describe("automation run-state colours (#8062)", () => {
   it("only the map sets --run-tone", () => {
     const setters = cssFiles(SRC)
       .filter((path) => /--run-tone\s*:/.test(readFileSync(path, "utf8")))
-      .map((path) => relative(SRC, path));
+      .map((path) => relative(SRC, path).split(sep).join("/"));
     expect(setters).toEqual([MAP]);
   });
 

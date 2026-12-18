@@ -8,10 +8,13 @@
  */
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "fs";
-import { join, dirname, relative } from "path";
+import { join, dirname, relative, sep } from "path";
 import { fileURLToPath } from "url";
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/** A path below src/ with forward slashes, on Windows too. */
+const rel = (full: string) => relative(SRC_DIR, full).split(sep).join("/");
 
 /** The folders of the sidebar lists of saved items. */
 const LIST_DIRS = [
@@ -60,7 +63,7 @@ function collect(dir: string): string[] {
 
 function listFiles(): { path: string; source: string }[] {
   return LIST_DIRS.flatMap((dir) => collect(join(SRC_DIR, dir)))
-    .map((full) => ({ path: relative(SRC_DIR, full), source: readFileSync(full, "utf8") }))
+    .map((full) => ({ path: rel(full), source: readFileSync(full, "utf8") }))
     .filter(({ path }) => !EXEMPT.has(path));
 }
 
@@ -93,7 +96,7 @@ describe("one delete flow (#7909)", () => {
 
   it("only the hook and the confirm-only file deletes render ConfirmDeleteDialog", () => {
     const users = collect(SRC_DIR)
-      .map((full) => ({ path: relative(SRC_DIR, full), source: readFileSync(full, "utf8") }))
+      .map((full) => ({ path: rel(full), source: readFileSync(full, "utf8") }))
       .filter(({ source }) => /<ConfirmDeleteDialog\b/.test(source))
       .map(({ path }) => path)
       .sort();
