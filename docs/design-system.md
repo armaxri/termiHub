@@ -296,7 +296,8 @@ rename, reorder, folder tree or empty state. Wording for these surfaces is in
 
 ### Header order
 
-Every sidebar view stacks the same parts in the same order (#7904):
+Every sidebar view stacks the same parts in the same order (#7904), with no exception:
+Connections, Recent, Workspaces, Automations, Services, Network tools and Plugins alike (#8145):
 
 1. The view title.
 2. `SidebarToolbar`: **New…** first, then the view's other actions; actions that do not fit fold
@@ -319,6 +320,10 @@ Every sidebar view stacks the same parts in the same order (#7904):
   `TreeListRow` (`app/src/components/Sidebar/TreeListRow.tsx`, #8114): the Connections tree row
   with an icon, a one-line name, at most one mark (`TreeRowMark`), one hover action and the "…".
   `tests/visual/sharedRowAudit.ts` (`busyRestRows`) checks every one of them at rest.
+- **Launcher rows** that open a tool and hold no menu (Network tools' quick actions and "View open
+  ports") take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
+  they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;
+  it is the toolbar's first action.
 - **Other flat lists** (Plugins, Recent sessions) use `SidebarListItem`
   (`app/src/components/SidebarListItem/`).
 - Both draw their states from one shared row-state stylesheet (#7905),
