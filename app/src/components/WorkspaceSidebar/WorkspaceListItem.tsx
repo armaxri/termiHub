@@ -60,8 +60,8 @@ interface WorkspaceListItemProps {
   active?: boolean;
   /** It was just saved from its editor: the shared just-saved mark (#8029). */
   justSaved?: boolean;
-  /** The list's roving-focus props for the row (ref included). */
-  rowProps: TreeListRowRoving;
+  /** The list's roving-focus props for the row (ref included); a lone row when left out. */
+  rowProps?: TreeListRowRoving;
   /** The list's workspace names, for the name's sibling-aware cut (#6461). */
   siblingNames?: readonly string[];
   /** The inline rename field while the row is being renamed (#7908). */
