@@ -112,7 +112,8 @@ prompts still open as dialogs.
 ## Background Sessions
 
 A saved SSH, local shell, Docker, WSL or serial connection can run without a tab. Its row in the
-Connections sidebar, and its right-click menu, offer:
+Connections sidebar shows one action on hover: **Start session** while it is stopped, **Attach new
+tab** while it runs. Its "…" and right-click menu offer:
 
 - **Start session** — start it in the background, with no tab.
 - **Attach new tab** — open a tab on the running session; several tabs can attach to it.
@@ -121,7 +122,7 @@ Connections sidebar, and its right-click menu, offer:
 Closing an attached tab leaves the session running. A background session on this computer ends
 when termiHub quits. On a remote agent, turn on **Background session** in the connection's
 editor: the session then lives on the agent, keeps running when termiHub closes or this computer
-restarts, and shows ∞ on its row. The status bar counts the running background sessions; click it
+restarts, and shows ∞ after its name: full colour while it runs, dimmed while it is stopped. The status bar counts the running background sessions; click it
 to open the Connections sidebar.
 
 ## Connection Types on a Remote Agent

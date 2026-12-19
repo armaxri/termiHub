@@ -37,7 +37,6 @@ import {
   treeRowKeyShortcuts,
 } from "@/utils/treeRowKeys";
 import { localKeyShortcut } from "@/services/localKeys";
-import { PersistentStateDot } from "../PersistentStateDot";
 import {
   TreeItemRow,
   TreeLabel,
@@ -52,6 +51,7 @@ import { useAgentDefinitionStarred } from "@/hooks/useAgentDefinitionStarred";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { agentDefinitionHighlight, type AgentItemNavProps } from "./agentTreeModel";
 import { MarkedText } from "./MarkedText";
+import { BackgroundSessionMark } from "./BackgroundSessionMark";
 import { useAgentItemDelete } from "./useAgentItemDelete";
 import { AgentDefMoveToFolder } from "./AgentDefMoveToFolder";
 
@@ -388,13 +388,6 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
               aria-keyshortcuts={treeRowKeyShortcuts({ rename: true, delete: true })}
             >
               {icon}
-              {definition.persistent && (
-                <PersistentStateDot
-                  runState={runState}
-                  connectionId={`${agentId}:${definition.id}`}
-                  dotTestId={`persistent-state-dot-${definition.id}`}
-                />
-              )}
               {/* The user's description (#5769), muted under the name — the same
               two-line row a local saved connection uses (#5757). */}
               {definition.description ? (
@@ -414,24 +407,20 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                   {definition.name}
                 </TreeLabel>
               )}
-              {/* Agent-backed persistence (#2086): the ∞ is reserved for sessions
-              that live on the remote agent and survive closing termiHub AND
-              powering off / restarting this machine. The tooltip states exactly
-              that so the strong claim is never confused with the desktop-local
-              (app-open-only) tier. */}
+              {/* The row's one mark after its name (#8148): a background session
+              (#2086) and its run state, as every list shows its state. */}
               {definition.persistent && (
-                <span
-                  className="connection-tree__persistent-badge"
-                  title="Background session — lives on the agent and survives closing termiHub and restarting this machine."
-                  data-testid={`persistent-badge-${definition.id}`}
-                >
-                  ∞
-                </span>
+                <BackgroundSessionMark
+                  runState={runState}
+                  sessionKey={`${agentId}:${definition.id}`}
+                  testId={`persistent-badge-${definition.id}`}
+                />
               )}
             </TreeItemRow>
             {/* Beside the row button, not in it (#7270): a button holds no other.
                 One order in every state (#8115): the star, a background
-                session's Start or Attach and Stop (Tab reaches each), the "…". */}
+                session's one action (#8148: Start when stopped, Attach when
+                running; Tab reaches it), the "…", which holds Stop. */}
             <TreeRowActions
               star={
                 <FavoriteToggleButton
@@ -462,40 +451,22 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                         />
                       </Tooltip>
                     ) : isRunning ? (
-                      <>
-                        <Tooltip content="Attach new tab" side="top">
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            iconOnly
-                            icon={<Link size={ICON_SIZE.xs} />}
-                            aria-label="Attach new tab"
-                            // Tab reaches only the current row's actions (#7915).
-                            tabIndex={tabStop ? undefined : -1}
-                            data-testid={`persistent-attach-${definition.id}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onAttachPersistent(agentId, definition);
-                            }}
-                          />
-                        </Tooltip>
-                        <Tooltip content="Stop session" side="top">
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            iconOnly
-                            icon={<Square size={ICON_SIZE.xs} />}
-                            aria-label="Stop session"
-                            // Tab reaches only the current row's actions (#7915).
-                            tabIndex={tabStop ? undefined : -1}
-                            data-testid={`persistent-stop-${definition.id}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onStopPersistent(agentId, definition);
-                            }}
-                          />
-                        </Tooltip>
-                      </>
+                      <Tooltip content="Attach new tab" side="top">
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          icon={<Link size={ICON_SIZE.xs} />}
+                          aria-label="Attach new tab"
+                          // Tab reaches only the current row's actions (#7915).
+                          tabIndex={tabStop ? undefined : -1}
+                          data-testid={`persistent-attach-${definition.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAttachPersistent(agentId, definition);
+                          }}
+                        />
+                      </Tooltip>
                     ) : null}
                   </span>
                 ) : null

@@ -1,7 +1,12 @@
 /**
- * #7270: a background session's row actions (Start, or Attach and Stop) are
- * their own controls beside the tree row's button, never inside it (a button
- * holds no other), so keyboard and screen-reader users reach each one.
+ * #7270: a background session's row action (Start, or Attach; #8148) is
+ * its own control beside the tree row's button, never inside it (a button
+ * holds no other), so keyboard and screen-reader users reach it.
+ *
+ * #8148: the row follows the shared row: one hover action (Attach when
+ * running, Start when stopped), Stop and the rest in the "…", and one state
+ * mark after the name (the shared TreeRowMark), no leading dot. At the default
+ * width a 20-character name stays whole while hovered.
  *
  * Two background sessions saved on the lab agent, one stopped and one
  * running, with long names, at 800x600 and the minimum sidebar width. For
@@ -56,24 +61,35 @@ const ROWS = [
   {
     id: "bg-running",
     name: "Nightly build shell on the Frankfurt datacenter replica",
-    actions: ["attach", "stop"],
+    actions: ["attach"],
     running: true,
   },
 ] as const;
 
-const SCENARIO: VisualScenario = {
-  populated: true,
-  agentDefinitions: {
-    [AGENT]: ROWS.map((r) => ({
-      id: r.id,
-      name: r.name,
-      sessionType: "shell",
-      config: { shell: "bash" },
-      persistent: true,
-      folderId: null,
-    })),
-  },
-};
+/** A running background shell with a 20-character name (#8148). */
+const SHORT = { id: "bg-short", name: "Nightly build runner" } as const;
+
+/** The rows whose sessions run, as the backend reports them once started. */
+const RUNNING_IDS = ROWS.filter((r) => "running" in r && r.running).map((r) => r.id);
+
+/** A scenario with these background shells saved on the lab agent. */
+function scenarioOf(rows: readonly { id: string; name: string }[]): VisualScenario {
+  return {
+    populated: true,
+    agentDefinitions: {
+      [AGENT]: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        sessionType: "shell",
+        config: { shell: "bash" },
+        persistent: true,
+        folderId: null,
+      })),
+    },
+  };
+}
+
+const SCENARIO = scenarioOf(ROWS);
 
 /** The default sidebar width, and the minimum the resize handle allows. */
 const WIDTHS = ["default", "min"] as const;
@@ -93,30 +109,41 @@ async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(100);
 }
 
-async function boot(page: Page, theme: string, width: Width): Promise<void> {
+async function boot(
+  page: Page,
+  theme: string,
+  width: Width,
+  scenario: VisualScenario = SCENARIO,
+  running: readonly string[] = RUNNING_IDS
+): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript((s) => {
     window.__VISUAL_SCENARIO__ = s;
-  }, SCENARIO);
+  }, scenario);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(tid("sidebar")).waitFor();
   await page.evaluate(
     ([t, agent, running]) => {
       window.__visual.applyTheme(t);
-      // The running shell's session, as the backend reports it once started.
-      const key = `${agent}:${running}`;
+      // The running shells' sessions, as the backend reports them once started.
+      const sessions: Record<string, unknown> = {};
+      for (const id of running) {
+        const key = `${agent}:${id}`;
+        sessions[key] = {
+          connectionId: key,
+          sessionId: `sess-${id}`,
+          state: "running",
+          attachedTabIds: [],
+        };
+      }
       (
         window.__visual.store as unknown as { setState(partial: Record<string, unknown>): void }
-      ).setState({
-        persistentSessions: {
-          [key]: { connectionId: key, sessionId: "sess-1", state: "running", attachedTabIds: [] },
-        },
-      });
+      ).setState({ persistentSessions: sessions });
     },
-    [theme, AGENT, ROWS[1].id] as const
+    [theme, AGENT, running] as const
   );
-  for (const r of ROWS) await page.locator(tid(`agent-definition-${r.id}`)).waitFor();
+  for (const id of running) await page.locator(tid(`agent-definition-${id}`)).waitFor();
   if (width === "min") await sizeSidebarToMin(page);
   await settle(page);
 }
@@ -126,6 +153,28 @@ function nestedButtons(): string[] {
   return Array.from(document.querySelectorAll("[data-testid=sidebar] button button")).map(
     (b) => b.getAttribute("data-testid") ?? b.getAttribute("aria-label") ?? b.outerHTML
   );
+}
+
+/** A row's marks: how many, whether each follows the name, any leading dot. */
+function marks(id: string): {
+  count: number;
+  afterName: boolean;
+  dots: number;
+  runState: string | null;
+  nameText: string;
+} {
+  const row = document.querySelector<HTMLElement>(`[data-testid="agent-definition-${id}"]`)!;
+  const label = row.querySelector<HTMLElement>(".connection-tree__label")!;
+  const all = Array.from(row.querySelectorAll<HTMLElement>(".tree-row-mark"));
+  return {
+    count: all.length,
+    afterName: all.every(
+      (m) => (label.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    ),
+    dots: row.querySelectorAll(".status-dot").length,
+    runState: all[0]?.dataset.runState ?? null,
+    nameText: label.textContent ?? "",
+  };
 }
 
 /** Where a row's shown actions sit against its star and its name. */
@@ -214,6 +263,15 @@ for (const theme of THEMES) {
         expect(p.shown, `${r.id}: hovered actions`).toEqual(
           r.actions.map((a) => `persistent-${a}-${r.id}`)
         );
+        // One mark, after the name, and no leading dot (#8148).
+        const m = await page.evaluate(marks, r.id);
+        expect(m.count, `${r.id}: one mark`).toBe(1);
+        expect(m.afterName, `${r.id}: the mark follows the name`).toBe(true);
+        expect(m.dots, `${r.id}: no leading status dot`).toBe(0);
+        expect(m.runState, `${r.id}: the mark's run state`).toBe(
+          "running" in r && r.running ? "running" : "stopped"
+        );
+
         if (width === "default") {
           expect(p.starLeft, `${r.id}: the star shows`).not.toBeNull();
           expect
@@ -307,3 +365,24 @@ for (const width of WIDTHS) {
     }
   });
 }
+
+// #8148: with one hover action, a 20-character name stays whole while the row
+// is hovered at the default width, and its one mark still follows it.
+test("a 20-character background session name stays whole while hovered (default width)", async ({
+  page,
+}) => {
+  await boot(page, "dark", "default", scenarioOf([SHORT]), [SHORT.id]);
+  const row = page.locator(tid(`agent-definition-${SHORT.id}`));
+  await row.scrollIntoViewIfNeeded();
+  await row.hover();
+  await settle(page);
+  const p = await page.evaluate(placement, SHORT.id);
+  expect(p.shown).toEqual([`persistent-attach-${SHORT.id}`]);
+  const m = await page.evaluate(marks, SHORT.id);
+  expect(m.nameText, "the name stays whole").toBe(SHORT.name);
+  expect(m.count, "one mark").toBe(1);
+  await audit(page, "short name hovered");
+  await page
+    .locator(tid("sidebar"))
+    .screenshot({ path: join(DIR, `${SHORT.id}--hover--default.png`) });
+});

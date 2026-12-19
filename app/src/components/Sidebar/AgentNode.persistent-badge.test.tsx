@@ -1,7 +1,8 @@
 /**
  * Agent persistent-shell badge (#2086, refined by #2099).
  *
- * The ∞ badge appears ONLY on agent persistent shells. A persistent saved
+ * The ∞ badge appears ONLY on agent persistent shells, as the row's one
+ * shared mark (TreeRowMark, #8148) with the run state as its tone. A persistent saved
  * definition on a connected agent keeps the ∞ — the session lives on the remote
  * agent and survives closing termiHub AND powering off / restarting this
  * machine. The badge's tooltip states exactly that. A non-persistent definition
@@ -138,7 +139,7 @@ describe("AgentNode — agent-backed persistence badge (#2086)", () => {
     vi.clearAllMocks();
   });
 
-  it("renders the ∞ badge with a survives-restart tooltip for a persistent definition", () => {
+  it("renders the ∞ as the row's one mark, after the name, with a survives-restart name (#8148)", () => {
     seedAgentsRegion({
       remoteAgents: [makeAgent()],
       agentDefinitions: { [AGENT_ID]: [makeDef({ persistent: true })] },
@@ -146,12 +147,56 @@ describe("AgentNode — agent-backed persistence badge (#2086)", () => {
     render();
     const badge = container.querySelector('[data-testid="persistent-badge-def-1"]');
     expect(badge).not.toBeNull();
-    expect(badge!.textContent).toContain("∞");
-    expect(badge!.getAttribute("title") ?? "").toContain("restarting this machine");
+    // The shared mark (TreeRowMark), an ∞ icon at mark size: no glyph of its own.
+    expect(badge!.classList).toContain("tree-row-mark");
+    expect(badge!.querySelector('[data-icon="infinity"]')).not.toBeNull();
+    expect(badge!.textContent).not.toContain("∞");
+    expect(badge!.getAttribute("aria-label") ?? "").toContain("restarting this machine");
+    expect(badge!.getAttribute("aria-label") ?? "").toContain("Background session: Stopped");
+    expect(badge!.getAttribute("data-run-state")).toBe("stopped");
+    expect(badge!.classList).toContain("tree-row-mark--muted");
+    // One mark, after the name, and no leading status dot.
+    const row = container.querySelector('[data-testid="agent-definition-def-1"]')!;
+    expect(row.querySelectorAll(".tree-row-mark")).toHaveLength(1);
+    expect(row.querySelector(".status-dot")).toBeNull();
+    expect(container.querySelector('[data-testid="persistent-state-dot-def-1"]')).toBeNull();
+    const label = row.querySelector(".connection-tree__label")!;
+    expect(label.compareDocumentPosition(badge!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Agent-backed rows must not use the desktop-local marker.
     expect(container.querySelector(".tab__local-persistent-badge")).toBeNull();
     expect(container.querySelector(".connection-tree__local-persistent-badge")).toBeNull();
   });
+
+  it.each([
+    ["running", "tree-row-mark--strong", '[data-icon="infinity"]', "Running"],
+    ["attached", "tree-row-mark--strong", '[data-icon="infinity"]', "Attached"],
+    ["error", "tree-row-mark--error", "svg", "Error"],
+    ["starting", "tree-row-mark--strong", ".ui-spinner, svg, [role]", "Starting"],
+  ] as const)(
+    "a %s session shows its state in the one mark (#8148)",
+    (state, toneClass, icon, word) => {
+      seedAgentsRegion({
+        remoteAgents: [makeAgent()],
+        agentDefinitions: { [AGENT_ID]: [makeDef({ persistent: true })] },
+      });
+      useAppStore.setState({
+        persistentSessions: {
+          [`${AGENT_ID}:def-1`]: {
+            connectionId: `${AGENT_ID}:def-1`,
+            sessionId: "s1",
+            state,
+            attachedTabIds: [],
+          },
+        },
+      } as Partial<ReturnType<typeof useAppStore.getState>>);
+      render();
+      const badge = container.querySelector('[data-testid="persistent-badge-def-1"]')!;
+      expect(badge.classList).toContain(toneClass);
+      expect(badge.getAttribute("data-run-state")).toBe(state);
+      expect(badge.getAttribute("aria-label")).toContain(`Background session: ${word}`);
+      expect(badge.querySelector(icon)).not.toBeNull();
+    }
+  );
 
   it("renders no ∞ badge for a non-persistent definition", () => {
     seedAgentsRegion({

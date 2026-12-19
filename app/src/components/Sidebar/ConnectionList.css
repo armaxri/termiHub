@@ -709,52 +709,8 @@
 
 /* ── Persistent connection session styles ─────────────────────────────────── */
 
-.connection-tree__persistent-badge {
-  font-size: var(--font-size-2xl);
-  line-height: 1;
-  flex-shrink: 0;
-  margin-left: var(--spacing-xxs);
-  opacity: 1;
-  font-style: normal;
-  position: relative;
-  top: -3px;
-}
-
-/* The persistent-session run-state dot renders via the shared StatusDot
-   primitive (app/src/components/ui/StatusDot.tsx) — see PersistentStateDot. The
-   wrapper + count badge below stay here as they overlay that dot. */
-
-/* Wrapper anchoring the attached-tab count badge over the run-state dot. */
-.connection-tree__state-dot-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-/* Numeric count badge overlaid on the dot when a session is attached to >1 tab. */
-.connection-tree__state-badge {
-  position: absolute;
-  top: -6px;
-  left: 5px;
-  min-width: 11px;
-  height: 11px;
-  padding: 0 var(--spacing-xxs);
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-weight-semibold);
-  line-height: 1;
-  border-radius: var(--radius-full);
-  background-color: var(--accent-color);
-  color: var(--text-on-accent);
-  pointer-events: none;
-}
-
 /*
- * Background-session actions (Start / Attach / Stop). Beside the row button,
+ * Background-session action (Start, or Attach; Stop is in the "…", #8148). Beside the row button,
  * never inside it (#7270: a button holds no other). Revealed by the shared row
  * actions (ui/row.css, #7915) while the row is hovered, focused or selected:
  * focus on the row reveals them, and Tab then reaches each one. Hidden, they
@@ -896,21 +852,8 @@
   --row-hover-reserve: calc(3 * var(--tree-row-slot));
 }
 
-/* A background session's ∞ steps back while its actions show, at every
-   width: the actions and the state dot already say it is a background
-   session, and with the star and the "…" beside them (#8115) the name keeps
-   a readable start. */
-.connection-tree__item-row:has(> .connection-tree__persistent-actions):is(
-    :hover,
-    :focus-within,
-    .ui-row--selected
-  )
-  .connection-tree__persistent-badge {
-  display: none;
-}
-
 /* A background session's row keeps the one order every tree row has (#8115):
-   the star, its Start or Attach and Stop, then the "…". Shown, the star
+   the star, its Start or Attach, then the "…". Shown, the star
    stands in the row's flow before the actions, as they do, and the "…" keeps
    the row's end (the actions' end padding is its slot). Only a narrow row
    lets the "…" step back (below). */
@@ -965,7 +908,7 @@
     display: none;
   }
 
-  /* So does a background session's row over its Start, Attach and Stop (#7270). */
+  /* So does a background session's row over its Start or Attach (#7270). */
   .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(
       :hover,
       :focus-within,
@@ -980,7 +923,7 @@
     padding-right: var(--spacing-xs);
   }
 
-  /* Shown, Attach and Stop take no extra room from the name: the name ends at
+  /* Shown, Start or Attach takes no extra room from the name: the name ends at
      the first button and the buttons sit edge to edge. Each icon already keeps
      its button's own inset clear around it, and the focus ring is drawn inside
      the button. Linux hints glyphs to whole pixels, which widens a name. With
@@ -1004,7 +947,7 @@
    row's end and the name its one-slot reserve. Right-click and Shift+F10
    still open the same menu. Connect and the "…" both beside it left a cut
    name at the minimum width only "P…datacenter" (#8026). A background
-   session's Start, Attach and Stop are its action the same way: one rule for
+   session's Start or Attach is its action the same way: one rule for
    every tree row (#8115), never one per state. */
 @container tree-row (max-width: 239px) {
   .connection-tree__item-row:has(> .connection-tree__connect):is(

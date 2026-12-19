@@ -32,7 +32,6 @@ import {
   Server,
   Route,
   Link,
-  Square,
   Puzzle,
   Palette,
   ArrowDownAZ,
@@ -655,8 +654,9 @@ const ConnectionItem = memo(function ConnectionItem({
 
   // Desktop-local persistent-session wiring (#1881). A saved connection whose
   // type reports the `persistent` capability can run as a background session:
-  // it shows the ∞ badge + a run-state dot and gains Start/Attach/Stop controls,
-  // mirroring the agent-hosted definitions in AgentNode. Persistence state is
+  // its one row action is Start when stopped and Attach when running, with Stop
+  // in the row's menu (#8148), as the agent-hosted definitions in AgentNode
+  // (desktop-local rows carry no state mark, #2099). Persistence state is
   // keyed by the plain connection id in the store's `persistentSessions` map.
   const persistentCapable = useAppStore(
     (s) =>
@@ -943,9 +943,9 @@ const ConnectionItem = memo(function ConnectionItem({
                   only; the type is the icon (#5757). */}
               </TreeItemRow>
               {/* Beside the row button, not in it (#7270): a button holds no other.
-                One order in every state (#8115): the star, the row's action
-                (Connect, or a background session's Start or Attach and Stop,
-                which Tab reaches), then the "…". */}
+                One order in every state (#8115): the star, the row's one action
+                (Connect, or a background session's Start or Attach, which Tab
+                reaches; #8148), then the "…", which holds Stop. */}
               <TreeRowActions
                 star={
                   <FavoriteToggleButton
@@ -979,40 +979,22 @@ const ConnectionItem = memo(function ConnectionItem({
                             />
                           </Tooltip>
                         ) : (
-                          <>
-                            <Tooltip content="Attach new tab" side="top">
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                iconOnly
-                                icon={<Link size={ICON_SIZE.xs} />}
-                                aria-label="Attach new tab"
-                                // Tab reaches only the current row's actions (#7915).
-                                tabIndex={tabStop ? undefined : -1}
-                                data-testid={`persistent-attach-${connection.id}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleAttachPersistent();
-                                }}
-                              />
-                            </Tooltip>
-                            <Tooltip content="Stop session" side="top">
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                iconOnly
-                                icon={<Square size={ICON_SIZE.xs} />}
-                                aria-label="Stop session"
-                                // Tab reaches only the current row's actions (#7915).
-                                tabIndex={tabStop ? undefined : -1}
-                                data-testid={`persistent-stop-${connection.id}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleStopPersistent();
-                                }}
-                              />
-                            </Tooltip>
-                          </>
+                          <Tooltip content="Attach new tab" side="top">
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              iconOnly
+                              icon={<Link size={ICON_SIZE.xs} />}
+                              aria-label="Attach new tab"
+                              // Tab reaches only the current row's actions (#7915).
+                              tabIndex={tabStop ? undefined : -1}
+                              data-testid={`persistent-attach-${connection.id}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAttachPersistent();
+                              }}
+                            />
+                          </Tooltip>
                         )}
                       </span>
                     )

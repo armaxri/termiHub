@@ -118,6 +118,15 @@ function clickInDocument(testid: string) {
   });
 }
 
+/** Open the row's menu (right-click) and pick its Stop session item (#8148). */
+async function stopFromMenu() {
+  act(() => {
+    q("connection-item-ssh-1")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  });
+  await flushAsync();
+  clickInDocument("context-connection-stop-persistent");
+}
+
 function dialogText(): string {
   return document.querySelector('[data-testid="confirm-stop-session-dialog"]')?.textContent ?? "";
 }
@@ -172,14 +181,15 @@ describe("ConnectionList — desktop-local persistent controls", () => {
     expect(startPersistentSession).toHaveBeenCalledWith("ssh-1");
   });
 
-  it("shows Attach + Stop when running and calls the matching actions", async () => {
+  it("shows only Attach when running, with Stop in the row's menu (#8148)", async () => {
     const attachPersistentSession = vi.fn(() => Promise.resolve());
     const stopPersistentSession = vi.fn(() => Promise.resolve(null));
     await render({ "ssh-1": entry("running") }, { attachPersistentSession, stopPersistentSession });
 
     expect(q("persistent-start-ssh-1")).toBeNull();
     expect(q("persistent-attach-ssh-1")).not.toBeNull();
-    expect(q("persistent-stop-ssh-1")).not.toBeNull();
+    // One hover action: Stop is in the "…" with the rest (#8148).
+    expect(q("persistent-stop-ssh-1")).toBeNull();
 
     act(() => {
       q("persistent-attach-ssh-1")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -187,9 +197,7 @@ describe("ConnectionList — desktop-local persistent controls", () => {
     expect(attachPersistentSession).toHaveBeenCalledWith("ssh-1");
 
     // Stop asks first: the session runs in the background (#5375).
-    act(() => {
-      q("persistent-stop-ssh-1")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    await stopFromMenu();
     expect(stopPersistentSession).not.toHaveBeenCalled();
     expect(dialogText()).toContain('Stop "My SSH"? It is running in the background and will end.');
     clickInDocument("confirm-stop-session-confirm");
@@ -200,7 +208,7 @@ describe("ConnectionList — desktop-local persistent controls", () => {
   // row button, in the tab order, so keyboard and screen-reader users reach it.
   it.each([
     ["stopped", {}, ["start"]],
-    ["running", { "ssh-1": entry("running") }, ["attach", "stop"]],
+    ["running", { "ssh-1": entry("running") }, ["attach"]],
   ] as const)(
     "keeps the %s row's actions beside the row button, each in the tab order",
     async (_state, sessions, actions) => {
@@ -222,9 +230,7 @@ describe("ConnectionList — desktop-local persistent controls", () => {
     const stopPersistentSession = vi.fn(() => Promise.resolve(null));
     await render({ "ssh-1": entry("running") }, { stopPersistentSession });
 
-    act(() => {
-      q("persistent-stop-ssh-1")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    await stopFromMenu();
     clickInDocument("confirm-stop-session-cancel");
 
     expect(stopPersistentSession).not.toHaveBeenCalled();
