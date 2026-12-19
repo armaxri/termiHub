@@ -8,7 +8,6 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { blockedMark, failureMark, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { t, tf } from "@/i18n/catalog";
 import type { InstalledPlugin } from "@/types/plugin";
@@ -19,12 +18,12 @@ import {
   pluginGateWait,
   pluginGateWaitCopy,
   pluginOffReason,
-  pluginRowMarker,
-  type PluginDotState,
+  type PluginDisplayState,
   pluginRowTooltip,
   pluginTypeIcon,
   pluginTypeName,
 } from "./pluginPresentation";
+import { pluginStateMark } from "./pluginStateMark";
 
 /** Props of {@link PluginRow}. */
 export interface PluginRowProps {
@@ -91,7 +90,6 @@ export function PluginRow({
   const reason = pluginOffReason(offReason);
   const gateWait = pluginGateWait(plugin, frontendPluginsEnabled);
   const crashed = pluginCrashed(state, reason);
-  const marker = pluginRowMarker(state, crashed);
   // Switched on, even while a switch or trust step holds it back (#6922).
   const enabled = plugin.state === "active";
   const switchOn = t("plugin.menu.switchOn");
@@ -153,8 +151,7 @@ export function PluginRow({
 
   const mark = rowMark({
     id,
-    dot,
-    marker,
+    state,
     crashed,
     reason,
     held: gateWait ? pluginGateWaitCopy(gateWait, manifest.name).why : undefined,
@@ -206,8 +203,8 @@ export function PluginRow({
 /** What {@link rowMark} needs. */
 interface RowMarkInput {
   id: string;
-  dot: PluginDotState;
-  marker: string | null;
+  /** What the Plugins view shows for it (`waiting` when a gate holds it back). */
+  state: PluginDisplayState;
   /** The host switched it off after it crashed (#8176). */
   crashed: boolean;
   /** Why the host switched it off, in the list's words. */
@@ -234,60 +231,30 @@ interface RowMark {
  */
 function rowMark({
   id,
-  dot,
-  marker,
+  state,
   crashed,
   reason,
   held,
   updateAvailable,
   updateCheckFailed,
 }: RowMarkInput): RowMark | null {
-  if (marker && dot === "error") {
+  const stateMark = pluginStateMark(state, { crashed, reason, held });
+  if (stateMark) {
+    // The same mark the plugin's page draws on its pill (#8227).
+    const dataAttributes =
+      stateMark.kind === "blocked" || stateMark.kind === "crashed"
+        ? { "data-state": stateMark.kind }
+        : undefined;
     return {
       kind: "state",
-      text: marker,
-      node: <TreeRowMark {...failureMark(marker)} testId={`plugin-marker-${id}`} />,
-    };
-  }
-  if (marker && dot === "waiting") {
-    // Held back by a switch: the one "Blocked" mark of every list (#8200), not
-    // the failure's mark above in another colour.
-    const blocked = blockedMark(held);
-    return {
-      kind: "state",
-      text: blocked.text,
+      text: stateMark.mark.text,
       node: (
         <TreeRowMark
-          {...blocked}
+          {...stateMark.mark}
           testId={`plugin-marker-${id}`}
-          dataAttributes={{ "data-state": "blocked" }}
+          dataAttributes={dataAttributes}
         />
       ),
-    };
-  }
-  if (marker && crashed) {
-    // Not the muted "Off" of a plugin the user switched off (#8176).
-    const word = wordMark("plugin.mark.crashed", reason);
-    return {
-      kind: "state",
-      text: word.text,
-      node: (
-        <TreeRowMark
-          {...word}
-          tone="warning"
-          testId={`plugin-marker-${id}`}
-          dataAttributes={{ "data-state": "crashed" }}
-        />
-      ),
-    };
-  }
-  if (marker) {
-    // The word the row shows is what its tooltip and accessible name say (#8163).
-    const off = wordMark("treeRow.mark.off", reason);
-    return {
-      kind: "state",
-      text: off.text,
-      node: <TreeRowMark {...off} testId={`plugin-marker-${id}`} />,
     };
   }
   if (updateAvailable) {

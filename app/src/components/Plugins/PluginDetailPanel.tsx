@@ -1,14 +1,4 @@
-import {
-  CircleAlert,
-  Info,
-  Power,
-  PowerOff,
-  Settings2,
-  Shield,
-  SlidersHorizontal,
-  Trash2,
-} from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { Power, PowerOff, Settings2, Shield, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { t } from "@/i18n/catalog";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -24,12 +14,13 @@ import {
   pluginGateWaitCopy,
   type PluginGateWait,
   pluginCrashed,
-  pluginDotTone,
   pluginOffReason,
   pluginStatusLabel,
   pluginTypeIcon,
   pluginTypeLabel,
 } from "./pluginPresentation";
+import { pluginStateMark } from "./pluginStateMark";
+import { warningGlyph } from "@/components/Sidebar/wordMark";
 import { pluginPlatformSupport } from "./pluginPlatforms";
 import { PluginPlatformList } from "./PluginPlatformList";
 import { PluginFilesystemPaths } from "./PluginFilesystemPaths";
@@ -163,6 +154,12 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
     : pluginOffReason(autoDisabledReason(plugin, sandbox.plugins[manifest.id]));
   // The pill says the row's word: "Crashed" when the host switched it off (#8176).
   const crashed = pluginCrashed(state, disabledReason);
+  // The row's mark (#8227): the pill and the banners draw its glyph and tone.
+  const stateMark = pluginStateMark(state, {
+    crashed,
+    reason: disabledReason,
+    held: gateCopy?.why,
+  });
   const hasFilesystem = manifest.permissions.includes("filesystem");
   const filesystemPaths = hasFilesystem ? (manifest.filesystemPaths ?? []) : [];
   const filesystemReadPaths = hasFilesystem ? (manifest.filesystemReadPaths ?? []) : [];
@@ -186,11 +183,12 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
           <div className="plugin-detail__name">
             {manifest.name}
             <span
-              className={`plugin-detail__status plugin-detail__status--${dot}`}
+              className={`plugin-detail__status plugin-detail__status--${stateMark?.mark.tone ?? "success"}`}
               data-testid="plugin-detail-status"
+              data-state={stateMark?.kind ?? "on"}
             >
-              <StatusDot tone={pluginDotTone(dot)} hollow={dot === "waiting"} ariaHidden />
-              {pluginStatusLabel(state, crashed)}
+              {stateMark ? stateMark.mark.children : <StatusDot tone="connected" ariaHidden />}
+              {stateMark?.label ?? pluginStatusLabel(state, crashed)}
             </span>
           </div>
           {isInvalidManifest ? (
@@ -208,7 +206,9 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
 
       {isError && errorMessage && (
         <div className="plugin-detail__error" data-testid="plugin-detail-error">
-          <CircleAlert className="plugin-detail__error-icon" aria-hidden="true" />
+          <span className="plugin-detail__error-icon" data-testid="plugin-detail-error-icon">
+            {stateMark?.glyph}
+          </span>
           <div>
             {errorMessage}
             {isInvalidManifest && (
@@ -223,12 +223,14 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
 
       {gateWait && gateCopy && (
         <div
-          className="plugin-detail__notice plugin-detail__notice--info"
+          className="plugin-detail__notice"
           role="status"
           data-testid="plugin-detail-gate-wait"
           data-gate={gateWait}
         >
-          <Info className="plugin-detail__notice-icon" aria-hidden="true" />
+          <span className="plugin-detail__notice-icon" data-testid="plugin-detail-gate-wait-icon">
+            {stateMark?.glyph}
+          </span>
           <div>{gateCopy.reason}</div>
         </div>
       )}
@@ -320,7 +322,12 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
           role="status"
           data-testid="plugin-detail-disabled-reason"
         >
-          <MEANING_ICONS.warning className="plugin-detail__notice-icon" aria-hidden="true" />
+          <span
+            className="plugin-detail__notice-icon"
+            data-testid="plugin-detail-disabled-reason-icon"
+          >
+            {stateMark?.glyph ?? warningGlyph()}
+          </span>
           <div>{disabledReason}</div>
         </div>
       )}
