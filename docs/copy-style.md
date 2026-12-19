@@ -390,7 +390,7 @@ services, HTTP monitors, plugins) shows:
 
 - **The name the user gave the item.**
 - **Its short description**, when the user wrote one. On the shared list row (below) it is the
-  first line of the tooltip; on the other rows it is muted, under the name, up to two lines. A
+  first fact of the tooltip, after the state; on the other rows it is muted, under the name, up to two lines. A
   description is optional, single line and at most 80 characters
   (`ITEM_DESCRIPTION_MAX_LENGTH` in `app/src/utils/itemDescription.ts`). No description, no line.
 - **A compact state marker, only when the state needs attention:** running, error or failed,
@@ -409,8 +409,9 @@ monitors and Workspaces use the same row, `TreeListRow` on the Connections tree 
 item's icon, its name on one line (cut by the shared name cut, whole in the tooltip) and at most
 one mark: a muted word ("Stopped", "Paused", "Active") or an icon for running, failed, waiting or
 cannot run, whose tooltip says the state and why. The one run control and the "…" show on hover,
-focus and selection. Everything else is the tooltip, one fact per line, starting with the
-description; the menu (right-click, "…", Shift+F10) has every action, the remedies first. Enter
+focus and selection. Everything else is the tooltip, in the one recipe of
+[Rows](design-system.md#rows): the state with its reason once, then at most four facts, the
+description first; the menu (right-click, "…", Shift+F10) has every action, the remedies first. Enter
 opens or runs the item, F2 renames it.
 
 **Services** (SSH tunnels and file servers) say three things more, because a name alone does not
