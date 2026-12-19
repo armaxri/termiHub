@@ -222,8 +222,10 @@ describe("HistorySection (#5818, slice 9)", () => {
       expect(["run-1", "run-2", "run-3"].map((id) => icon(id).dataset.tone)).toEqual([
         "success",
         "error",
-        "warning",
+        // A stopped run is neutral, never the amber of a Blocked mark (#8245).
+        "neutral",
       ]);
+      expect(icon("run-3").getAttribute("class")).toContain("lucide-square");
       expect(icon("run-1").getAttribute("aria-hidden")).toBe("true");
     });
 
