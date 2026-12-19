@@ -45,6 +45,7 @@ let container: HTMLDivElement;
 let root: Root;
 const onReconnect = vi.fn();
 const onRestart = vi.fn(() => Promise.resolve());
+const onStop = vi.fn();
 
 function renderTunnel(state: TunnelState) {
   act(() => {
@@ -55,7 +56,7 @@ function renderTunnel(state: TunnelState) {
           state={state}
           context={NO_CONTEXT}
           onStart={vi.fn()}
-          onStop={vi.fn()}
+          onStop={onStop}
           onReconnect={onReconnect}
           onEdit={vi.fn()}
           onDuplicate={vi.fn()}
@@ -76,7 +77,7 @@ function renderServer(state: ServerState) {
           state={state}
           context={NO_CONTEXT}
           onStart={vi.fn()}
-          onStop={vi.fn()}
+          onStop={onStop}
           onRestart={onRestart}
           onEdit={vi.fn()}
           onDuplicate={vi.fn()}
@@ -100,6 +101,15 @@ function markOf(rowTestId: string) {
   };
 }
 
+/** Press Space on the focused row, as the keyboard does. */
+function pressSpace(rowTestId: string) {
+  const row = q(rowTestId)!;
+  act(() => {
+    row.focus();
+    row.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+  });
+}
+
 /** The row's one hover action: the button beside its "…" (#8114). */
 function hoverActionOf(wrapperTestId: string) {
   return q(wrapperTestId)?.querySelector<HTMLElement>(".connection-tree__connect") ?? null;
@@ -111,6 +121,7 @@ beforeEach(() => {
   root = createRoot(container);
   onReconnect.mockClear();
   onRestart.mockClear();
+  onStop.mockClear();
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -217,5 +228,35 @@ describe("a running file server with saved changes (#6774)", () => {
     expect(hoverActionOf("server-row-srv-1")?.getAttribute("data-testid")).toBe(
       "server-stop-srv-1"
     );
+  });
+});
+
+describe("Space does what the hover action does (#8228)", () => {
+  const pending = { boundAddress: "127.0.0.1:15432", restartPending: true };
+
+  it("restarts a tunnel whose changes wait, and its row says Space is Restart", () => {
+    renderTunnel({ tunnelId: "tun-1", status: "connected", stats: STATS, ...pending });
+    expect(q("tunnel-item-tun-1")?.getAttribute("aria-keyshortcuts")).toContain("Space");
+    pressSpace("tunnel-item-tun-1");
+    expect(onReconnect).toHaveBeenCalledWith("tun-1");
+    expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it("stops a plain running tunnel", () => {
+    renderTunnel({ tunnelId: "tun-1", status: "connected", stats: STATS });
+    pressSpace("tunnel-item-tun-1");
+    expect(onStop).toHaveBeenCalledWith("tun-1");
+    expect(onReconnect).not.toHaveBeenCalled();
+  });
+
+  it("restarts a file server whose changes wait, and stops a plain running one", () => {
+    renderServer({ serverId: "srv-1", status: "running", stats: STATS, ...pending });
+    pressSpace("server-item-srv-1");
+    expect(onRestart).toHaveBeenCalledWith("srv-1");
+    expect(onStop).not.toHaveBeenCalled();
+    renderServer({ serverId: "srv-1", status: "running", stats: STATS });
+    pressSpace("server-item-srv-1");
+    expect(onStop).toHaveBeenCalledWith("srv-1");
+    expect(onRestart).toHaveBeenCalledTimes(1);
   });
 });
