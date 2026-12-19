@@ -34,6 +34,7 @@ import {
   type SelectOption,
   Progress,
   toast,
+  Disclosure,
 } from "@/components/ui";
 import {
   agentBinarySourceSummary,
@@ -926,10 +927,9 @@ function SetupFailure({ failure, testId }: SetupFailureProps) {
         {failure.nextStep}
       </p>
       {failure.details && (
-        <details className="agent-setup-dialog__failure-details">
-          <summary>Details</summary>
+        <Disclosure className="agent-setup-dialog__failure-details" summary="Details">
           <pre data-testid={`${testId}-details`}>{failure.details}</pre>
-        </details>
+        </Disclosure>
       )}
     </div>
   );

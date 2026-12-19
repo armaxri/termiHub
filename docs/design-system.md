@@ -103,6 +103,7 @@ color alone.
 | `ResponsiveToolbar`                                                   | A toolbar that folds its secondary actions into one "…" menu when narrow                                                                                                                                                                   |
 | `TruncatedText`, `CutName`, `TwoLineName`, `UrlCut`, `BreakableToken` | Long names cut in the middle, URLs, and paths that wrap only at `/ \ - _ . : @`                                                                                                                                                            |
 | `EmptyState`, `SidebarEmptyState`                                     | Empty and loading states; the one first-use layout for sidebar areas                                                                                                                                                                       |
+| `Disclosure`                                                          | A "Details" / "Show more" control that opens content in place, see [Disclosures](#disclosures)                                                                                                                                             |
 | `Spinner`, `Progress`                                                 | Indeterminate and determinate progress; `Progress` is the one bar, see [Bars](#bars)                                                                                                                                                       |
 | `TreeRow`, `SidebarListItem`, `rowClassName`                          | Sidebar and list rows: `TreeRow` for trees, `SidebarListItem` (`selected`, `active`) for flat lists. Both take hover, selected and focus from `ui/row.css`; a list never draws its own. "Active" is a marker, not a second selection style |
 | `StatusDot`, `Chip`                                                   | A status dot (tone mapped to status tokens); a small icon + label pill                                                                                                                                                                     |
@@ -187,6 +188,16 @@ theme, so a low value still reads as part of a whole. The fill colour is a `tone
 `progressToneClass(tone)`. A call site sets only the bar's size with a class, never its colours.
 `themes/barTrackContrast.test.ts` grades the track and fills, and
 `components/ui/oneBar.guard.test.ts` fails when a component draws a bar of its own.
+
+## Disclosures
+
+`Disclosure` (`ui/Disclosure.tsx`) is every control that opens more content in place: a toast's
+or an error's "Details", "Show 3 sessions", "How connecting works". It is a native `<details>`,
+so it is keyboard-operable, and its summary leads with the same `ChevronRight` a collapsible
+sidebar section uses, turned down when open; the browser's own triangle never shows. A call site
+passes the summary and the content, never its own `<details>`, marker or chevron.
+`components/ui/disclosure.guard.test.ts` fails on a bare `<details>`/`<summary>`, and the rendered
+layout audit (`tests/visual/layoutAudit.ts`) reports a summary that draws the native marker.
 
 ## Motion
 

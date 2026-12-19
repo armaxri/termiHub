@@ -19,6 +19,9 @@
  * - `unstyled-class`  — a class a `ui/` primitive emits, which some stylesheet in
  *                        the repo styles, but which no LOADED stylesheet defines
  *                        (the CSS lives in a chunk that has not been loaded).
+ * - `native-disclosure` — a `<summary>` drawing the browser's own ▶/▼ marker,
+ *                        or without the app's chevron, instead of the shared
+ *                        `ui/Disclosure` (#8120).
  */
 
 /** One layout problem found on a surface. */
@@ -29,6 +32,7 @@ export interface LayoutIssue {
     | "truncated-text"
     | "text-overlap"
     | "unstyled-class"
+    | "native-disclosure"
     // Raised by the spec, not by auditLayout:
     | "expectation"
     | "console-error";
@@ -409,6 +413,23 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
           detail: `.${cls} is styled in the repo but no loaded stylesheet defines it`,
         });
       }
+    }
+  }
+
+  // ── native-disclosure: every summary is the shared Disclosure's (#8120) ──
+  for (const summary of [rootEl, ...all].filter((el) => el.tagName === "SUMMARY")) {
+    // Chromium draws the triangle as the list-item marker of a summary.
+    const cs = getComputedStyle(summary);
+    const drawsMarker = cs.display === "list-item" && cs.listStyleType !== "none";
+    const chevron = summary.querySelector(":scope > .ui-disclosure__chevron");
+    if (drawsMarker || !chevron) {
+      issues.push({
+        kind: "native-disclosure",
+        where: describe(summary),
+        detail: drawsMarker
+          ? "draws the browser's disclosure triangle, not the shared chevron"
+          : "has no shared disclosure chevron (use ui/Disclosure)",
+      });
     }
   }
 

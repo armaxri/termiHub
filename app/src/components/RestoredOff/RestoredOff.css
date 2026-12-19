@@ -65,11 +65,6 @@
   color: var(--text-secondary);
 }
 
-.restored-off__steps summary {
-  width: fit-content;
-  cursor: pointer;
-}
-
 .restored-off__steps p,
 .restored-off__steps ol {
   margin: var(--spacing-xs) 0 0;
