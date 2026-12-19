@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 import { Copy, Pencil, RefreshCw, X } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Button } from "@/components/ui/Button";
-import { toast } from "@/components/ui";
+import { toast, Disclosure } from "@/components/ui";
 import type { ConnectProgressPhase } from "@/components/ui/ConnectProgress";
 import {
   connectionErrorHeading,
@@ -47,11 +47,11 @@ export async function copyError(error: string): Promise<void> {
  */
 export function ConnectErrorDetails({ error }: { error: string }) {
   return (
-    <details
+    <Disclosure
       className="terminal-connection-overlay__details"
       data-testid="terminal-connection-error-details"
+      summary={t("connection.details.show")}
     >
-      <summary>{t("connection.details.show")}</summary>
       <div className="terminal-connection-overlay__command-row">
         <code className="terminal-connection-overlay__hint-code">{error}</code>
         <Button
@@ -65,7 +65,7 @@ export function ConnectErrorDetails({ error }: { error: string }) {
           onClick={() => copyError(error)}
         />
       </div>
-    </details>
+    </Disclosure>
   );
 }
 

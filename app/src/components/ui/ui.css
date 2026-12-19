@@ -3332,10 +3332,6 @@ label[data-disabled] {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
-.ui-crash__details summary {
-  cursor: pointer;
-  user-select: none;
-}
 .ui-crash__stack {
   margin: var(--spacing-xs) 0 0;
   padding: var(--spacing-sm);
@@ -3351,6 +3347,42 @@ label[data-disabled] {
 .ui-crash[data-size="dialog"] {
   height: auto;
   padding: 0;
+}
+
+/* ── Disclosure (#8120): the one "Details" control, a native <details> whose
+   summary leads with the app's chevron. The browser's ▶/▼ marker is hidden;
+   the chevron turns down when open, like a collapsible sidebar section. ── */
+.ui-disclosure__summary {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+.ui-disclosure__summary::-webkit-details-marker {
+  display: none;
+}
+.ui-disclosure__summary::marker {
+  content: "";
+}
+.ui-disclosure__summary:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-border);
+  outline-offset: var(--focus-ring-offset);
+  border-radius: var(--radius-sm);
+}
+.ui-disclosure__chevron {
+  margin-right: var(--spacing-xxs);
+  vertical-align: -0.15em;
+  transition: transform var(--transition-fast);
+}
+.ui-disclosure[open] > .ui-disclosure__summary > .ui-disclosure__chevron {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-disclosure__chevron {
+    transition: none;
+  }
 }
 
 /* ── Inline rename (#7908): a saved-item row's name turned into a field ── */

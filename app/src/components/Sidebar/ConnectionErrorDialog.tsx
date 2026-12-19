@@ -19,7 +19,7 @@
 
 import { useRef } from "react";
 import { AlertTriangle, Info } from "lucide-react";
-import { Modal, Button } from "@/components/ui";
+import { Modal, Button, Disclosure } from "@/components/ui";
 import { ClassifiedAgentError } from "@/utils/classifyAgentError";
 import { CommandBlock } from "@/components/Terminal/ConnectFailure";
 import { RefusedHostKeyFacts } from "@/components/Terminal/RefusedHostKeyFacts";
@@ -193,13 +193,13 @@ export function ConnectionErrorDialog({
         <RefusedHostKeyFacts refusedKey={refusedKey} testIdPrefix="connection-error" />
       )}
       {error.rawError !== copy.message && (
-        <details
+        <Disclosure
           className="connection-error-dialog__details"
           data-testid="connection-error-details"
+          summary="Technical details"
         >
-          <summary>Technical details</summary>
           <code className="connection-error-dialog__raw">{error.rawError}</code>
-        </details>
+        </Disclosure>
       )}
     </Modal>
   );

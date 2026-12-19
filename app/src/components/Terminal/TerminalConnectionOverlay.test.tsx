@@ -16,6 +16,7 @@ import {
 import { flushAsync } from "@/test/flushAsync";
 
 vi.mock("lucide-react", () => ({
+  ChevronRight: () => null,
   ServerCrash: () => null,
   RefreshCw: () => null,
   Loader2: () => null,

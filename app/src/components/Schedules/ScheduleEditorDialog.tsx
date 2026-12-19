@@ -16,6 +16,7 @@ import {
   NumberInput,
   RadioGroup,
   Select,
+  Disclosure,
 } from "@/components/ui";
 import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
 import type { SavedConnection } from "@/types/connection";
@@ -640,10 +641,13 @@ export function ScheduleEditorDialog({
             </Field>
           )}
         />
-        <details className="schedule-editor__details">
-          <summary data-testid="schedule-editor-details">{t("schedule.details.title")}</summary>
+        <Disclosure
+          className="schedule-editor__details"
+          summary={t("schedule.details.title")}
+          summaryProps={{ "data-testid": "schedule-editor-details" }}
+        >
           <p>{t("schedule.connect.help")}</p>
-        </details>
+        </Disclosure>
       </div>
     </Modal>
   );

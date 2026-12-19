@@ -23,7 +23,7 @@ import {
 import { getComposedLayout } from "@/store/layoutHelpers";
 import { useAgentSetupStatus, type AgentSetupTab } from "@/store/agentSetupStatus";
 import { findLeafByTab } from "@/utils/panelTree";
-import { Button, PANE_NOTICE_ICON_SIZE, type PaneNoticeTone } from "@/components/ui";
+import { Button, PANE_NOTICE_ICON_SIZE, type PaneNoticeTone, Disclosure } from "@/components/ui";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import { t, tf } from "@/i18n/catalog";
@@ -434,13 +434,13 @@ export function AgentSetupTabStrip({
       }
     >
       {reason && failure && (
-        <details
+        <Disclosure
           className="terminal-disconnect-overlay__details"
           data-testid="agent-setup-tab-reason-details"
+          summary="Details"
         >
-          <summary>Details</summary>
           <pre className="terminal-disconnect-overlay__details-text">{reason}</pre>
-        </details>
+        </Disclosure>
       )}
       {reason && !failure && (
         <div
