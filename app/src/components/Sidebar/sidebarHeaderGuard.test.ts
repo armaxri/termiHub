@@ -298,8 +298,11 @@ describe("every sidebar view has the one header layout (#7904)", () => {
       'testId: "schedules-pause-toggle"'
     );
     // The list is live (#986, #6052): no Refresh beside its title.
-    const network = code("components/NetworkTools/NetworkToolsSidebar.tsx");
-    expect(network).not.toContain("network-refresh-monitors");
+    for (const file of [
+      "components/NetworkTools/NetworkToolsSidebar.tsx",
+      "components/NetworkTools/MonitorsSection.tsx",
+    ])
+      expect(code(file), file).not.toContain("network-refresh-monitors");
   });
 
   it("there is one section header: the old group header is gone", () => {

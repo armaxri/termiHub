@@ -36,7 +36,7 @@ const LISTS: { file: string; keys: ("onRename" | "onDelete")[] }[] = [
   { file: "components/RecentSessionsSidebar/RecentSessionsSidebar.tsx", keys: ["onDelete"] },
   // A service row answers Delete with its own run keys (localKeys "serviceRow").
   { file: "components/ServicesSidebar/ServicesSidebar.tsx", keys: ["onRename"] },
-  { file: "components/NetworkTools/NetworkToolsSidebar.tsx", keys: ["onRename", "onDelete"] },
+  { file: "components/NetworkTools/MonitorsSection.tsx", keys: ["onRename", "onDelete"] },
   // A plugin's name is its manifest's: Delete uninstalls (#7967).
   { file: "components/Plugins/PluginManagerView.tsx", keys: ["onDelete"] },
   // A run has no name of its own: Delete removes it from the history (#7967).

@@ -96,7 +96,7 @@ describe("the just-saved mark", () => {
         /useJustSavedRowOf\("connections"[\s\S]*useJustSavedRowOf\("agentConnections"/,
       "components/WorkspaceSidebar/WorkspaceSidebar.tsx": /useJustSavedRowOf\("workspaces"/,
       "components/ServicesSidebar/ServicesSidebar.tsx": /useJustSavedRowOf\(\s*"services"/,
-      "components/NetworkTools/NetworkToolsSidebar.tsx": /useJustSavedRowOf\("monitors"/,
+      "components/NetworkTools/MonitorsSection.tsx": /useJustSavedRowOf\("monitors"/,
     };
     for (const [path, signal] of Object.entries(lists)) {
       expect(readFileSync(join(srcRoot, path), "utf8"), path).toMatch(signal);
