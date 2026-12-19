@@ -268,8 +268,8 @@ class TestProductRunSsh(
                 "the host-key dialog with the red 'key has changed' warning, the connection's"
                 " name, the previously trusted and the now presented fingerprint with their"
                 " key types, grouped in fours and each with a different block glyph, a line"
-                " saying what changed, a 'Remember in termiHub' button and a copyable"
-                " ssh-keygen -R command, because the old key is in known_hosts (#7819)"
+                " saying what changed, and a 'Replace trusted key…' button that asks before"
+                " it changes known_hosts, because the old key is there (#7819, #8252)"
             ),
             screenshot=False,
         ):
@@ -302,9 +302,9 @@ class TestProductRunSsh(
                 assert "SHA256:" in shown["fingerprint"], shown["fingerprint"]
                 assert wrong_fp not in shown["fingerprint"], "the presented key is the recorded one"
                 assert "ed25519" in shown["type"].lower(), shown["type"]
-                # The old key is in known_hosts, which termiHub checks first, so the
-                # button must not promise a permanent replace (#7819).
-                assert shown["remember"] == "Remember in termiHub", shown["remember"]
+                # The old key is in known_hosts, which termiHub checks first: the
+                # replace asks before it changes that file (#7819, #8252).
+                assert shown["remember"] == "Replace trusted key…", shown["remember"]
                 self._measure_hostkey_emphasis(
                     "changed-key prompt", lambda: self.hostkey_emphasis_problems(changed=True)
                 )
@@ -342,16 +342,16 @@ class TestProductRunSsh(
                 known_hosts.untrust(SSH_HOST, bastion)
         self.close_all_tabs()
 
-    def test_02b_remove_stale_known_hosts_key(self):
-        name = unique_name("pr-ssh-kh-remove")
+    def test_02b_replace_stale_known_hosts_key(self):
+        name = unique_name("pr-ssh-kh-replace")
         with self.step(
-            "ssh.hostkey.known_hosts_remove",
-            "Remove old key removes only the stale known_hosts entry after a confirm, then connects",
+            "ssh.hostkey.known_hosts_replace",
+            "Replace trusted key rewrites only the stale known_hosts entry after a confirm, then connects",
             expect=(
                 "a confirmation naming [host]:port, the old and the new fingerprint and the"
-                " known_hosts file; after 'Remove and trust new key' the tab connects, the"
-                " old entry is gone, other entries stay and known_hosts.old holds the old"
-                " file (#7819)"
+                " known_hosts file; after 'Replace key in known_hosts' the tab connects, the"
+                " host's entry holds the new key, other entries stay and known_hosts.old"
+                " holds the old file (#8252)"
             ),
             screenshot=False,
         ):
@@ -373,16 +373,16 @@ class TestProductRunSsh(
                     connect=True,
                 )
                 shown = self.wait_hostkey_prompt()
-                assert shown["remember"] == "Remember in termiHub", shown["remember"]
-                self.driver.click("ssh-hostkey-known-hosts-remove")
+                assert shown["remember"] == "Replace trusted key…", shown["remember"]
+                self.driver.click("ssh-hostkey-accept-remember")
                 self.wait(
-                    lambda: self.driver.exists("ssh-known-hosts-remove-old"),
-                    what="the removal confirmation with the old key",
+                    lambda: self.driver.exists("ssh-known-hosts-replace-old"),
+                    what="the replace confirmation with the old key",
                 )
-                host_text = self.driver.get_text("ssh-known-hosts-remove-host").strip()
-                old_text = self.driver.get_text("ssh-known-hosts-remove-old").strip()
-                new_text = self.driver.get_text("ssh-known-hosts-remove-new").strip()
-                file_text = self.driver.get_text("ssh-known-hosts-remove-file").strip()
+                host_text = self.driver.get_text("ssh-known-hosts-replace-host").strip()
+                old_text = self.driver.get_text("ssh-known-hosts-replace-old").strip()
+                new_text = self.driver.get_text("ssh-known-hosts-replace-new").strip()
+                file_text = self.driver.get_text("ssh-known-hosts-replace-file").strip()
                 self.evidence(f"confirm: {host_text} old={old_text} new={new_text} file={file_text}")
                 self.shot(label="confirm")
                 assert host_text == token, host_text
@@ -390,15 +390,18 @@ class TestProductRunSsh(
                 assert new_text == shown["fingerprint"].strip(), new_text
                 assert Path(file_text).resolve() == file.resolve(), file_text
                 assert wrong in file.read_text(), "the confirmation changed known_hosts"
-                self.driver.click("ssh-known-hosts-remove-confirm")
+                self.driver.click("ssh-known-hosts-replace-confirm")
                 self.wait(lambda: not self.hostkey_prompt_open(), what="the host-key prompt to close")
                 tab_id = self.tab_id_of(name)
                 self.wait_connected(tab_id)
                 kept = file.read_text().splitlines()
                 self.evidence(f"known_hosts after: {kept}")
-                firsts = [line.split(maxsplit=1)[0] for line in kept if line.strip()]
-                assert token not in firsts, "the stale entry is still in known_hosts"
-                assert other in firsts, "another host's entry was removed"
+                by_host = {
+                    line.split()[0]: line.split()[2] for line in kept if len(line.split()) >= 3
+                }
+                assert token in by_host, "the host's entry is gone from known_hosts"
+                assert by_host[token] != wrong, "the host's entry still holds the old key"
+                assert by_host.get(other) == wrong, "another host's entry was changed"
                 assert backup.exists(), "no known_hosts.old backup"
                 assert f"{token} {algorithm} {wrong}" in backup.read_text(), "backup lacks the old entry"
                 assert self._trusted(bastion), "the new key was not trusted"
