@@ -56,7 +56,8 @@ def measure_folder_marker(
     marker = driver.measure_element(marker_id) if driver.exists(marker_id) else None
     label = driver.measure_element(f"{row_test_id}-label")
     return {
-        "row_title": driver.get_attribute(row_test_id, "title") or "",
+        # The row's styled tooltip; its lines are its accessible description (#8147).
+        "row_title": driver.get_attribute(row_test_id, "aria-description") or "",
         "marker": marker,
         "marker_label": driver.get_attribute(marker_id, "aria-label") if marker else None,
         "label_rect": label["rect"],
