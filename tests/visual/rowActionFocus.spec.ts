@@ -160,10 +160,11 @@ for (const theme of THEMES) {
           root: "[data-testid=sidebar]",
           styledClasses: STYLED_CLASSES,
         });
-        // #8135: the shared cut can leave a long service name ~2 characters of
-        // its head beside the run control at the minimum width; tracked there.
+        // #8135: the shared cut can leave a long service or monitor name a few
+        // characters of its head beside the run control and its mark at the
+        // minimum width; tracked there.
         const graded =
-          view === "services"
+          view === "services" || view === "network-tools"
             ? issues.filter(
                 (issue) =>
                   !(issue.kind === "truncated-text" && issue.where.includes("ui-truncate__head"))

@@ -15,6 +15,7 @@ import type { HttpMonitorState } from "@/types/network";
 import { useAppStore } from "@/store/appStore";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 import { withTooltip } from "@/test/tooltip";
+import { rowMark } from "@/test/sharedRow";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
@@ -89,7 +90,7 @@ describe("NetworkToolsSidebar — staleness indicator (#1147, gap #11)", () => {
     expect(row).not.toBeNull();
     const stale = container.querySelector('[data-testid="monitor-stale-stale-1"]');
     expect(stale).not.toBeNull();
-    expect(row?.textContent).toContain("Overdue");
+    expect(rowMark("monitor-row-stale-1")).toMatch(/^Overdue/);
     // The relative age is in the tooltip so the user knows how old the reading
     // is; the row shows only the marker (#5789).
     expect(row?.getAttribute("aria-description")).toContain("5m ago");

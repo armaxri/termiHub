@@ -1,7 +1,7 @@
 /**
- * A sidebar monitor row reads like a Services row: where it runs, the
- * state word, the whole reason with its next step, and only the actions that
- * can be done now.
+ * A sidebar monitor row reads like a Services row (#8114): where it runs and
+ * the whole reason in its tooltip, the state in its one mark, the next step
+ * first in its menu, and only the actions that can be done now.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -11,6 +11,7 @@ import type { HttpMonitorState } from "@/types/network";
 import { useAppStore } from "@/store/appStore";
 import { seedAgentsRegion, setupAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { withTooltip } from "@/test/tooltip";
+import { openRowMore, rowMark, rowTip } from "@/test/sharedRow";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 
@@ -53,12 +54,11 @@ let container: HTMLDivElement;
 let root: Root;
 const openTab = vi.fn();
 const q = (sel: string) => container.querySelector<HTMLElement>(sel);
-const labels = (id: string) =>
-  [
-    ...container.querySelectorAll(
-      `[data-testid="monitor-row-${id}"] .sidebar-list-item__actions button`
-    ),
-  ].map((b) => b.getAttribute("aria-label"));
+/** The row's one hover action (#8114): its run control, if any. */
+const runLabel = (id: string) =>
+  q(`[data-testid="monitor-item-${id}"] .connection-tree__connect`)?.getAttribute("aria-label");
+const menuItem = (testId: string) =>
+  document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 
 async function render(monitors: HttpMonitorState[]) {
   vi.mocked(networkHttpMonitorList).mockResolvedValue(monitors);
@@ -93,10 +93,8 @@ describe("a monitor row in the words of Services", () => {
         config: { ...monitor("far").config, host: { kind: "agent", agentId: "edge" } } as never,
       }),
     ]);
-    expect(q('[data-testid="monitor-machine-far"]')?.textContent).toBe("Edge gateway");
-    // Cut at its end, never in the middle (round 2).
-    expect(q('[data-testid="monitor-machine-far"] .network-sidebar__monitor-where')).not.toBeNull();
-    expect(q('[data-testid="monitor-machine-here"]')).toBeNull();
+    expect(rowTip("monitor-row-far")).toContain("Checks from Edge gateway");
+    expect(q('[data-testid="monitor-row-far"]')!.textContent).not.toContain("Edge gateway");
   });
 
   it("not reachable: the state word, the whole reason, Connect agent, and no Resume", async () => {
@@ -107,23 +105,21 @@ describe("a monitor row in the words of Services", () => {
     });
     await render([far]);
     // About its site, not its agent: "Agent offline" (round 2).
-    expect(q('[data-testid="monitor-marker-far"]')?.textContent).toBe("Agent offline");
-    expect(q('[data-testid="monitor-reason-far"]')?.textContent).toContain(OFFLINE);
-    expect(labels("far")).not.toContain("Resume monitor");
-    expect(labels("far")).toContain("Stop monitor");
-    const step = q('[data-testid="monitor-step-connectAgent-far"]')!;
-    expect(step.textContent).toBe("Connect agent");
-    await act(async () => step.click());
+    expect(rowMark("monitor-row-far")).toMatch(/^Agent offline/);
+    expect(rowMark("monitor-row-far")).toContain(OFFLINE);
+    expect(runLabel("far")).toBe("Stop monitor");
+    const items = await openRowMore("monitor-more-far");
+    expect(items).not.toContain("Resume");
+    expect(items).toContain("Connect agent");
+    await act(async () => menuItem("monitor-step-connectAgent-far")!.click());
     expect(connectAgent).toHaveBeenCalledWith("edge");
     expect(openTab).not.toHaveBeenCalled();
   });
 
   it("stopping: nothing to run", async () => {
     await render([monitor("bye", { status: "stopping" })]);
-    expect(labels("bye")).toEqual([
-      "Open monitor https://bye.example.com/health",
-      "More actions for https://bye.example.com/health",
-    ]);
+    expect(runLabel("bye")).toBeUndefined();
+    expect(q('[data-testid="monitor-more-bye"]')).not.toBeNull();
   });
 
   it("cannot read where it runs: a next step that opens it", async () => {
@@ -134,13 +130,13 @@ describe("a monitor row in the words of Services", () => {
       config: { ...monitor("odd").config, host: { kind: "fromNewerVersion" } } as never,
     });
     await render([odd]);
-    expect(q('[data-testid="monitor-reason-odd"]')?.textContent).toContain(UNREADABLE);
-    expect(q('[data-testid="monitor-machine-odd"]')?.textContent).toBe("Location unknown");
-    expect(q('[data-testid="monitor-marker-odd"]')?.textContent).toBe("Not started");
-    expect(labels("odd")).not.toContain("Resume monitor");
-    const step = q('[data-testid="monitor-step-setUpAgain-odd"]')!;
-    expect(step.textContent).toBe("Set it up again");
-    await act(async () => step.click());
+    expect(rowMark("monitor-row-odd")).toMatch(/^Not started/);
+    expect(rowMark("monitor-row-odd")).toContain(UNREADABLE);
+    expect(rowTip("monitor-row-odd")).toContain("Checks from Location unknown");
+    expect(runLabel("odd")).toBeUndefined();
+    const items = await openRowMore("monitor-more-odd");
+    expect(items).toContain("Set it up again");
+    await act(async () => menuItem("monitor-step-setUpAgain-odd")!.click());
     expect(openTab).toHaveBeenCalled();
     // The page takes it into its form to set it up again (#7955).
     expect(useMonitorEditRequest.getState()).toMatchObject({ editId: "odd", kind: "repair" });

@@ -501,21 +501,21 @@ class TestProductRunRowsNames(
         with self.step(
             "rows-names.monitor",
             "Save and start on a new monitor folds the form and shows it; a monitor row shows "
-            "its name, its description muted under it and, stopped after its check failed, 'Stopped, last check failed' on a line of its own with why it "
-            "failed, Edit… and Start; the URL, method and interval are in the tooltip",
+            "its icon, its name and one mark on one line; its description, why it failed, the "
+            "URL, method and interval are in the tooltip, Edit… and Start in its menu",
             expect="Save and start folds the form behind 'New monitor' with 'Saved and started "
             "“Rows monitor …”' beside it and the new monitor's checks in view, as after an "
-            "edit; the Network Tools sidebar: 'Rows monitor …' with a grey dot, 'Shop health' "
-            "muted under it, 'Stopped, last check failed' on its own line below and under it "
-            "the reason ('Connection refused …') with an 'Edit…' button and a 'Start' link, as "
-            "a failed Services row; the page titled 'HTTP monitor' shows its checks by its "
+            "edit; the Network Tools sidebar: 'Rows monitor …' on one line with its monitor "
+            "icon and a red error mark whose tooltip says 'Stopped, last check failed' and "
+            "the reason ('Connection refused …'); its menu offers 'Edit…' and 'Start', as a "
+            "failed Services row; the page titled 'HTTP monitor' shows its checks by its "
             "name with Edit, Start and Delete on that header and no second list of monitors; "
             "its summary shows only the counts ('Checks: 1 · Success: 0 · Loss: 100.0%'); no "
             "'127.0.0.1:…' URL, no status code, latency or 'checked … ago' on the row; the "
-            "chart says 'No successful checks yet'; Edit… on the row titles the form 'Edit "
-            "Rows monitor …', and Save renames its row in place, still stopped, folds the form "
-            "behind 'New monitor' and keeps the renamed monitor's checks in view (#5789, "
-            "#6215, #6249, #6327, #6341, #6343, #7955, #7999)",
+            "chart says 'No successful checks yet'; Edit… in the row's menu titles the form "
+            "'Edit Rows monitor …', and Save renames its row in place, still stopped, folds "
+            "the form behind 'New monitor' and keeps the renamed monitor's checks in view "
+            "(#5789, #6215, #6249, #6327, #6341, #6343, #7955, #7999, #8114)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -561,36 +561,39 @@ class TestProductRunRowsNames(
             mid = monitor["config"]["id"]
             row = f"monitor-row-{mid}"
             self.wait(
-                lambda: self.driver.exists(f"monitor-marker-{mid}"), what="the row's marker"
+                lambda: self.driver.exists(f"monitor-marker-{mid}"), what="the row's mark"
             )
-            marker = self.driver.get_text(f"monitor-marker-{mid}").strip()
-            assert marker == "Stopped, last check failed", f"the marker reads {marker!r}"
-            # Why it failed, with Edit… and Start, as a failed Services row (#7955).
+            # #8114: one line, its name and one mark that says its state and why.
+            said = self.driver.get_attribute(f"monitor-marker-{mid}", "aria-label") or ""
+            assert said.startswith("Stopped, last check failed"), f"the mark says {said!r}"
             failure = (monitor["lastResult"].get("error") or "").strip()
-            reason = self.driver.get_text(f"monitor-reason-{mid}") or ""
-            assert failure and failure in reason, f"the row's reason reads {reason!r}"
-            edit_step = self.driver.get_text(f"monitor-step-edit-{mid}").strip()
-            start_step = self.driver.get_text(f"monitor-step-start-{mid}").strip()
-            assert (edit_step, start_step) == ("Edit…", "Start"), (edit_step, start_step)
-            # Every monitor row says where it runs (monitors on agents, #6052).
+            assert failure and failure in said, f"the mark says {said!r}"
+            # Edit… and Start are in its menu, as for a failed Services row (#7955).
+            self.driver.context_menu(row)
+            self.wait(
+                lambda: self.driver.exists(f"monitor-menu-edit-{mid}"), what="the row's menu"
+            )
+            edit_item = self.driver.get_text(f"monitor-menu-edit-{mid}").strip()
+            start_item = self.driver.get_text(f"monitor-menu-start-{mid}").strip()
+            self.driver.close_menus()
+            assert edit_item.startswith("Edit…") and start_item.startswith("Start"), (
+                edit_item,
+                start_item,
+            )
             self._grade_row(
                 row,
-                [name, "Shop health", "This computer", marker, failure, edit_step, start_step],
+                [name],
                 [
+                    "Shop health",
                     url,
+                    failure,
                     "Stopped. It checks again once you start it.",
                     "GET every 30s · expects 200",
                 ],
             )
-            desc = self.driver.get_text(f"monitor-description-{mid}").strip()
-            assert desc == "Shop health", f"the monitor description reads {desc!r}"
-            # The description on its own line under the name, the state below it (#6327).
-            meta = self.driver.get_text(f"monitor-meta-{mid}")
-            assert "Shop health" not in meta, f"the description reads into the state: {meta!r}"
-            desc_box = self.driver.measure_element(f"monitor-description-{mid}")["rect"]
-            meta_box = self.driver.measure_element(f"monitor-meta-{mid}")["rect"]
-            assert meta_box["y"] >= desc_box["y"] + desc_box["height"] - 1, (
-                f"the state {meta_box} is not under the description {desc_box}"
+            tip = self.row_tooltip(row)
+            assert tip.index("Shop health") < tip.index(failure), (
+                f"the description is not first in the tooltip {tip!r}"
             )
             # The page: sentence-case title, the open monitor by its name with its
             # actions on its header, and no second list of monitors (#7955).
@@ -614,10 +617,14 @@ class TestProductRunRowsNames(
             self.open_network_tools_sidebar()
             self.shot(label="monitor")
 
-            # Edited in place (#6343): Edit… on its row's reason line loads it into
-            # the form, Save keeps it stopped, and its row shows the new name under
+            # Edited in place (#6343): Edit… in its row's menu loads it into the
+            # form, Save keeps it stopped, and its row shows the new name under
             # the same id.
-            self.driver.click(f"monitor-step-edit-{mid}")
+            self.driver.context_menu(row)
+            self.wait(
+                lambda: self.driver.exists(f"monitor-menu-edit-{mid}"), what="the row's menu"
+            )
+            self.driver.click(f"monitor-menu-edit-{mid}")
             self.wait(
                 lambda: self.driver.exists("http-monitor-form-title"), what="the edit form"
             )

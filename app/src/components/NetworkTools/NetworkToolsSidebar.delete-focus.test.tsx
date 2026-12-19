@@ -50,9 +50,8 @@ async function render(ids: string[]) {
 
 /** Delete `id` from its row's menu, the way a keyboard user does. */
 async function deleteFromMenu(id: string) {
-  const open = container.querySelector<HTMLElement>(`[data-testid="monitor-open-${id}"]`)!;
-  act(() => open.focus());
-  const row = container.querySelector(`[data-testid="monitor-row-${id}"]`)!;
+  const row = container.querySelector<HTMLElement>(`[data-testid="monitor-row-${id}"]`)!;
+  act(() => row.focus());
   act(() => {
     row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   });
@@ -96,13 +95,13 @@ describe("NetworkToolsSidebar — focus after deleting a monitor (#6850)", () =>
   it("moves to the next row", async () => {
     await render(["a", "b", "c"]);
     await deleteFromMenu("b");
-    expect(await focusedOn("monitor-open-c")).toBe("monitor-open-c");
+    expect(await focusedOn("monitor-row-c")).toBe("monitor-row-c");
   });
 
   it("moves to the previous row when the last one goes", async () => {
     await render(["a", "b"]);
     await deleteFromMenu("b");
-    expect(await focusedOn("monitor-open-a")).toBe("monitor-open-a");
+    expect(await focusedOn("monitor-row-a")).toBe("monitor-row-a");
   });
 
   it("moves to the Monitors heading when none is left", async () => {

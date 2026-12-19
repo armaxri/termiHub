@@ -1,7 +1,7 @@
 /**
- * #7955: a monitor whose last check failed says why on its row, with the fix
- * ("Edit…") and Start, the way a failed Services row says its reason with
- * its fix and Retry (Rule 7).
+ * #7955, #8114: a monitor whose last check failed says why in its row's one
+ * mark, with Edit… and Start in its menu and Start on hover, the way a failed
+ * Services row says its reason with its fix and Retry (Rule 7).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -10,6 +10,7 @@ import { networkHttpMonitorList, networkHttpMonitorResume } from "@/services/net
 import type { HttpMonitorState } from "@/types/network";
 import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
+import { chooseInRowMore, openRowMore, rowMark } from "@/test/sharedRow";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 
@@ -82,40 +83,40 @@ describe("NetworkToolsSidebar — a failed monitor says why and what next (#7955
     container.remove();
   });
 
-  it("a stopped monitor whose check failed shows the failure on its reason line", async () => {
+  it("a stopped monitor whose check failed says the failure in its mark", async () => {
     await render([monitor()]);
-    expect(q("monitor-marker-mon-1")?.textContent).toBe("Stopped, last check failed");
-    expect(q("monitor-reason-mon-1")?.textContent).toContain(REFUSED);
+    const said = rowMark("monitor-row-mon-1") ?? "";
+    expect(said.startsWith("Stopped, last check failed")).toBe(true);
+    expect(said).toContain(REFUSED);
   });
 
-  it("offers Edit… as the fix and Start as a quiet word, as a failed service does", async () => {
+  it("offers Start on hover and Edit… and Start in its menu, as a failed service does", async () => {
     await render([monitor()]);
-    const edit = q("monitor-step-edit-mon-1");
-    const start = q("monitor-step-start-mon-1");
-    expect(edit?.textContent).toBe("Edit…");
-    expect(start?.textContent).toBe("Start");
-    // The Services row's fix-and-Retry control: the fix a button, the run a word.
-    expect(edit?.closest(".service-row__control")).not.toBeNull();
-    expect(start?.className).toContain("ui-btn--link");
-    // Start is said once: not also an unlabelled icon beside it.
+    expect(q("monitor-start-mon-1")?.getAttribute("aria-label")).toBe("Start Shop");
+    // Start is said once on the row: not also a Resume beside it.
     expect(container.querySelector('[aria-label="Resume monitor"]')).toBeNull();
+    const items = await openRowMore("monitor-more-mon-1");
+    expect(items).toContain("Edit…");
+    expect(items.some((item) => item.startsWith("Start"))).toBe(true);
   });
 
   it("Edit… opens the monitor's form, Start starts it", async () => {
     await render([monitor()]);
-    await act(async () => q("monitor-step-edit-mon-1")!.click());
+    await chooseInRowMore("monitor-more-mon-1", "monitor-menu-edit-mon-1");
     expect(useMonitorEditRequest.getState().editId).toBe("mon-1");
     expect(openTab).toHaveBeenCalledWith("http-monitor");
-    await act(async () => q("monitor-step-start-mon-1")!.click());
+    await act(async () => q("monitor-start-mon-1")!.click());
     await flush();
     expect(networkHttpMonitorResume).toHaveBeenCalledWith("mon-1");
   });
 
-  it("a running monitor that is down shows why, with Edit…, and no Start", async () => {
+  it("a running monitor that is down says why, with Edit…, and no Start", async () => {
     await render([monitor({ running: true })]);
-    expect(q("monitor-reason-mon-1")?.textContent).toContain(REFUSED);
-    expect(q("monitor-step-edit-mon-1")).not.toBeNull();
-    expect(q("monitor-step-start-mon-1")).toBeNull();
+    expect(rowMark("monitor-row-mon-1")).toContain(REFUSED);
+    await openRowMore("monitor-more-mon-1");
+    expect(q("monitor-start-mon-1")).toBeNull();
+    expect(document.querySelector('[data-testid="monitor-menu-edit-mon-1"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="monitor-menu-start-mon-1"]')).toBeNull();
   });
 
   it("an unexpected status says what came back and what was expected", async () => {
@@ -131,10 +132,10 @@ describe("NetworkToolsSidebar — a failed monitor says why and what next (#7955
         },
       } as Partial<HttpMonitorState>),
     ]);
-    expect(q("monitor-reason-mon-1")?.textContent).toContain("HTTP 503, expected 200");
+    expect(rowMark("monitor-row-mon-1")).toContain("HTTP 503, expected 200");
   });
 
-  it("a stopped monitor whose check passed has no reason line", async () => {
+  it("a stopped monitor whose check passed says no failure", async () => {
     await render([
       monitor({
         lastResult: {
@@ -147,7 +148,6 @@ describe("NetworkToolsSidebar — a failed monitor says why and what next (#7955
         },
       } as Partial<HttpMonitorState>),
     ]);
-    expect(q("monitor-reason-mon-1")).toBeNull();
-    expect(q("monitor-step-edit-mon-1")).toBeNull();
+    expect(rowMark("monitor-row-mon-1")).toBe("Stopped");
   });
 });
