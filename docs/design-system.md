@@ -415,9 +415,12 @@ list's row builds a menu of its own.
 
 The connection tree, the agent trees and Favorites use the same pieces (#7966): `TreeRowMenu`
 (`app/src/components/Sidebar/`) is `RowMenu` with the tree's "…" button, which lies over the row's
-end with Connect and the star and stays out of the Tab order (Shift+F10 opens the same menu). In a
-narrow row (239 px or less) the "…" steps back while Connect shows, as the star does, so the name
-keeps a readable start and its whole tail (#8026). A connection or folder row has the "…"; F2 and "Rename" rename a connection in place
+end with Connect and the star and stays out of the Tab order (Shift+F10 opens the same menu). Every
+tree row renders its inline actions from one list, `TreeRowActions`, in one order: the star, the
+row's action (Connect, Run, a background session's Start or Attach and Stop), then the "…" (#8115).
+Hover, keyboard focus and selection only reveal them; no state moves or drops one. In a narrow row
+(239 px or less) the "…" steps back while the row's action shows, as the star does, so the name
+keeps a readable start and its whole tail (#8026). That is the one rule that hides the "…". A connection or folder row has the "…"; F2 and "Rename" rename a connection in place
 (`TreeItemRenameRow`, the inline field at the row's indent) and "Edit…" opens its editor. An
 agent's own header row keeps its agent menu, where F2 opens the agent's editor. Its "…" stays
 muted at rest so the agent's menu is there to find (#7548). In a narrow agent row (299 px or less)
