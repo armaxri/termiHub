@@ -19,7 +19,7 @@ import { VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
-import { sizeSidebarToMin } from "./sidebarSize";
+import { setSidebarWidth, sidebarMinWidth, sizeSidebarToMin } from "./sidebarSize";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
 import { SCREENS } from "./surfaces";
@@ -2061,6 +2061,28 @@ for (const viewport of WINDOWS) {
         await bootSchedules(page, { ...SCHEDULES, paused: true });
         await expect(page.locator(id("schedule-status-s1"))).toHaveText("Paused");
         await shot(page, "schedules--paused", SIDEBAR);
+        // #8162: the header's state is never cut while its actions still show
+        // labels: "Resume" folds to its icon before "Paused" gives way.
+        const cut: string[] = [];
+        for (let w = await sidebarMinWidth(page); w <= 420; w += 10) {
+          await setSidebarWidth(page, w);
+          await page.waitForTimeout(80);
+          const reading = await page.evaluate(() => {
+            const header = document.querySelector<HTMLElement>("[data-testid=schedules-header]")!;
+            const text = header.querySelector<HTMLElement>(".sidebar-section-header__text")!;
+            const toggle = header.querySelector<HTMLElement>(
+              "[data-testid=schedules-pause-toggle]"
+            );
+            return {
+              title: text.textContent ?? "",
+              titleCut: text.scrollWidth > text.clientWidth + 1,
+              label: (toggle?.textContent ?? "").trim(),
+            };
+          });
+          if (reading.titleCut && reading.label !== "")
+            cut.push(`${w}px: "${reading.title}" is cut beside "${reading.label}"`);
+        }
+        expect.soft(cut, "a paused header's state cut while its actions keep labels").toEqual([]);
       });
 
       test("schedules, missed and failed", async ({ page }) => {

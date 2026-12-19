@@ -1,0 +1,132 @@
+/**
+ * #8161: Network tools has the one sidebar search. It shows when there is at
+ * least one monitor, finds monitors by name and web address, and shows the
+ * shared no-results state with Clear search. The quick actions and "This
+ * computer" are launchers, not list items: they stay shown while searching.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { networkHttpMonitorList } from "@/services/networkApi";
+import type { HttpMonitorState } from "@/types/network";
+import { useAppStore } from "@/store/appStore";
+import { withTooltip } from "@/test/tooltip";
+import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
+import { useDeletedMonitors } from "./monitorDelete";
+
+vi.mock("@/services/networkApi", () => ({
+  networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
+  networkHttpMonitorReorder: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorStop: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorPause: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorResume: vi.fn(() => Promise.resolve()),
+  networkHttpMonitorRemove: vi.fn(() => Promise.resolve()),
+  onHttpMonitorCheck: vi.fn(() => Promise.resolve(() => {})),
+  onHttpMonitorChanged: vi.fn(() => Promise.resolve(() => {})),
+}));
+vi.mock("@/services/networkHistoryApi", () => ({
+  listHttpMonitorChecks: vi.fn(() => Promise.resolve([])),
+}));
+vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn(), fireAndForget: vi.fn() }));
+
+const monitor = (id: string, name: string, url: string): HttpMonitorState =>
+  ({
+    config: { id, name, url, intervalMs: 30_000 },
+    running: false,
+    paused: false,
+    lastResult: null,
+  }) as unknown as HttpMonitorState;
+
+const MONITORS = [
+  monitor("api", "API health", "https://api.example.com/health"),
+  monitor("shop", "Shop", "https://shop.example.org/"),
+  monitor("docs", "Docs site", "https://docs.example.com/"),
+];
+
+let container: HTMLDivElement;
+let root: Root;
+const flush = () => act(async () => void (await Promise.resolve()));
+const el = (testId: string) => container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+const rowOrder = () =>
+  Array.from(container.querySelectorAll('[data-testid^="monitor-row-"]')).map((r) =>
+    r.getAttribute("data-testid")!.replace(/^monitor-row-/, "")
+  );
+
+function type(value: string) {
+  const input = el("network-monitor-search") as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+async function render(monitors: HttpMonitorState[]) {
+  vi.mocked(networkHttpMonitorList).mockResolvedValue(monitors);
+  await act(async () => {
+    root.render(withTooltip(<NetworkToolsSidebar />));
+  });
+  await flush();
+}
+
+describe("NetworkToolsSidebar — the one sidebar search (#8161)", () => {
+  beforeEach(() => {
+    useDeletedMonitors.setState({ ids: [] });
+    useAppStore.setState({ httpMonitors: [], openNetworkDiagnosticTab: vi.fn() });
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("shows the search between the toolbar and the first section", async () => {
+    await render(MONITORS);
+    const search = el("network-monitor-search")!;
+    expect(search.getAttribute("aria-label")).toBe("Search monitors");
+    const toolbar = el("network-tools-toolbar")!;
+    const firstSection = container.querySelector(".sidebar-section-header")!;
+    expect(toolbar.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      search.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it("shows no search while there are no monitors", async () => {
+    await render([]);
+    expect(el("network-monitor-search")).toBeNull();
+    expect(el("network-monitors-empty")).not.toBeNull();
+  });
+
+  it("finds monitors by name and by web address, in the user's order", async () => {
+    await render(MONITORS);
+    type("shop");
+    expect(rowOrder()).toEqual(["shop"]);
+    // "example.com" is in two web addresses, not in any name.
+    type("example.com");
+    expect(rowOrder()).toEqual(["api", "docs"]);
+  });
+
+  it("keeps the launchers shown while searching", async () => {
+    await render(MONITORS);
+    type("nothing-like-this");
+    expect(el("network-quick-action-ping")).not.toBeNull();
+    expect(el("network-quick-action-open-ports")).not.toBeNull();
+  });
+
+  it("shows the shared no-results state, and Clear search brings the list back", async () => {
+    await render(MONITORS);
+    type("nothing-like-this");
+    expect(rowOrder()).toEqual([]);
+    expect(el("network-monitors-empty")).toBeNull();
+    expect(el("network-monitors-no-results")!.textContent).toContain(
+      "No monitors match “nothing-like-this”."
+    );
+    act(() => el("network-monitors-clear-search")!.click());
+    expect(rowOrder()).toEqual(["api", "shop", "docs"]);
+    expect((el("network-monitor-search") as HTMLInputElement).value).toBe("");
+  });
+});

@@ -35,6 +35,13 @@ import { clock } from "@/utils/clock";
  */
 export const SCHEDULES_HEADER_COMPACT_WIDTH = 220;
 
+/**
+ * The compact width while the schedules are paused (#8162): the title carries
+ * its state ("Schedules · Paused") and needs more room, and the state is never
+ * cut while "Resume" still shows its label. The action folds to its icon first.
+ */
+export const SCHEDULES_HEADER_PAUSED_COMPACT_WIDTH = 280;
+
 /** A schedule's name, for the move announcement. */
 const scheduleName = (schedule: ScheduleView) => schedule.name;
 
@@ -77,7 +84,9 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const labels = useScheduleLabels();
   const [confirming, setConfirming] = useState<ScheduleView | null>(null);
   const [headerRef, headerWidth] = useElementWidth<HTMLElement>();
-  const compactHeader = headerWidth !== null && headerWidth < SCHEDULES_HEADER_COMPACT_WIDTH;
+  const compactHeader =
+    headerWidth !== null &&
+    headerWidth < (paused ? SCHEDULES_HEADER_PAUSED_COMPACT_WIDTH : SCHEDULES_HEADER_COMPACT_WIDTH);
 
   const scheduleDelete = useUndoableDelete<{ id: string; name: string }>({
     entity: "schedule",

@@ -7,12 +7,13 @@ import {
   useActiveTabGroupId,
   useLayoutTabGroups,
 } from "@/store/layoutSelectors";
-import { toast, ConfirmDialog } from "@/components/ui";
+import { toast, ConfirmDialog, SidebarNoResults, SidebarSearch } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { getAllLeaves } from "@/utils/panelTree";
 import { exportWorkspaces, importWorkspaces, loadWorkspace } from "@/services/workspaceApi";
 import { formatUntrustedImportNotice } from "@/services/workspaceImportTrust";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
@@ -43,6 +44,15 @@ interface UpdateEdits {
 /** A workspace's name, for the move announcement. */
 const workspaceName = (workspace: WorkspaceSummary) => workspace.name;
 
+/**
+ * Searchable text of a workspace (#8161): its name and description, through
+ * the shared list search. Module-level so the filter memo stays stable.
+ */
+const workspaceSearchFields: ListFilterFields<WorkspaceSummary> = (workspace) => [
+  workspace.name,
+  workspace.description,
+];
+
 export function WorkspaceSidebar() {
   // A deleted workspace is hidden while its delete can be undone (#7909).
   const workspaces = useWithoutHidden(
@@ -50,6 +60,8 @@ export function WorkspaceSidebar() {
     useAppStore((s) => s.workspaces),
     itemId
   );
+  // The one sidebar search (#8161): it keeps the user's order.
+  const { query, setQuery, filtered } = useListFilter(workspaces, workspaceSearchFields);
   const deleteWorkspace = useAppStore((s) => s.deleteWorkspaceFromBackend);
   const duplicateWorkspace = useAppStore((s) => s.duplicateWorkspaceInBackend);
   const openWorkspaceEditorTab = useAppStore((s) => s.openWorkspaceEditorTab);
@@ -306,24 +318,25 @@ export function WorkspaceSidebar() {
         toast.failure({ title: `Couldn't rename workspace`, reason: err });
       }
     },
-    focusRow: (id) => nav.focusRow(workspaces.findIndex((w) => w.id === id)),
+    focusRow: (id) => nav.focusRow(filtered.findIndex((w) => w.id === id)),
   });
   // The user's order (#7906): drag, the move keys and the menu's Move up /
-  // down, the same as in Connections.
+  // down, the same as in Connections. While searching, a move steps past the
+  // shown neighbour, the same as in the other searchable lists.
   const allWorkspaces = useAppStore((s) => s.workspaces);
   // The workspace just saved from its editor shows the shared mark (#8029).
   const justSaved = useJustSavedRowOf("workspaces", (id) => workspaces.some((w) => w.id === id));
   const reorderWorkspaces = useAppStore((s) => s.reorderWorkspaces);
   const moves = useListMoves({
-    visible: workspaces,
+    visible: filtered,
     all: allWorkspaces,
     reorder: reorderWorkspaces,
     nameOf: workspaceName,
   });
   // The names beside each other, for the shared sibling-aware cut (#6461).
-  const workspaceNames = useSiblingNames(workspaces.map((w) => w.name));
+  const workspaceNames = useSiblingNames(filtered.map((w) => w.name));
   const nav = useFlatRovingNav<WorkspaceSummary, HTMLElement>(
-    workspaces,
+    filtered,
     (workspace) => workspace.name,
     handleActivate,
     {
@@ -379,11 +392,26 @@ export function WorkspaceSidebar() {
           }),
         ]}
       />
+      <SidebarSearch
+        things="workspaces"
+        hasItems={workspaces.length > 0}
+        value={query}
+        onValueChange={setQuery}
+        data-testid="workspace-search"
+      />
       {workspaces.length === 0 ? (
         <WorkspacesEmptyState
           hasOpenTabs={hasOpenTabs}
           onNew={handleNew}
           onSaveCurrent={() => setShowSaveDialog(true)}
+        />
+      ) : filtered.length === 0 ? (
+        <SidebarNoResults
+          things="workspaces"
+          query={query}
+          onClear={() => setQuery("")}
+          clearTestId="workspace-clear-search"
+          data-testid="workspace-list-no-results"
         />
       ) : (
         // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
@@ -400,7 +428,7 @@ export function WorkspaceSidebar() {
             onReorder={moves.onReorder}
             nameOf={(id) => allWorkspaces.find((w) => w.id === id)?.name ?? id}
           >
-            {workspaces.map((workspace, index) => {
+            {filtered.map((workspace, index) => {
               return (
                 <WorkspaceListItem
                   key={workspace.id}

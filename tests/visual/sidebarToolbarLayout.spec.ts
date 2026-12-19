@@ -7,6 +7,9 @@
  * size. Checked at 800x600 with the sidebar at its minimum width and at
  * 1280x800, dark and light (docs/design-system.md, "Header order").
  *
+ * #8161: every list view shows the one search (`SidebarSearch`) right under
+ * its toolbar, at one left edge and one width, before its sections.
+ *
  * #8160: no toolbar shows an icon-only action beside the "…" (Recent and
  * Plugins), no visible label is cut, and a destructive action (Recent's Clear
  * history…) lives in the "…" — the right edge is never a lone trash button.
@@ -247,6 +250,170 @@ for (const [width, height] of [
       }
       if (iconSizes.size > 1)
         problems.push(`toolbar icons differ in size: ${JSON.stringify([...iconSizes])}`);
+      expect(problems).toEqual([]);
+    });
+  }
+}
+
+/**
+ * The list views whose list has items in the harness, and what sits directly
+ * above their search (#8161). Plugins and Recent are left out: the harness
+ * has no plugins and no recent sessions, and the search never shows over an
+ * empty list.
+ */
+const SEARCH_VIEWS: { view: string; above: string }[] = [
+  { view: "connections", above: ".sidebar-toolbar" },
+  { view: "workspaces", above: ".sidebar-toolbar" },
+  { view: "automations", above: ".sidebar-toolbar" },
+  { view: "services", above: ".sidebar-toolbar" },
+  { view: "network-tools", above: ".sidebar-toolbar" },
+];
+
+/** Where a view's search sits, against what is above it and its first section. */
+interface SearchReading {
+  found: boolean;
+  left: number;
+  width: number;
+  /** Gap from the bottom of what sits above to the search's top. */
+  gap: number;
+  /** Whether the first section header (if any) comes after the search. */
+  sectionsBelow: boolean;
+}
+
+for (const [width, height] of [
+  [800, 600],
+  [1280, 800],
+] as const) {
+  for (const theme of ["dark", "light"] as const) {
+    test(`every list view has its search under the toolbar (${width}x${height}, ${theme})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      if (width === 800) await sizeSidebarToMin(page);
+
+      const problems: string[] = [];
+      const readings: Record<string, SearchReading> = {};
+      for (const { view, above } of SEARCH_VIEWS) {
+        await showView(page, view);
+        await page
+          .locator("[data-testid=sidebar]")
+          .screenshot({ path: join(DIR, `search-${view}-${width}-${theme}.png`) });
+        const reading = await page.evaluate((aboveSelector) => {
+          const sidebar = document.querySelector<HTMLElement>("[data-testid=sidebar]")!;
+          const search = sidebar.querySelector<HTMLElement>(".sidebar-search");
+          if (!search) return { found: false, left: 0, width: 0, gap: 0, sectionsBelow: true };
+          const box = search.getBoundingClientRect();
+          const over = sidebar.querySelector<HTMLElement>(aboveSelector);
+          const overBottom = over ? over.getBoundingClientRect().bottom : Number.NaN;
+          const section = sidebar.querySelector<HTMLElement>(".sidebar-section-header");
+          return {
+            found: true,
+            left: Math.round(box.left),
+            width: Math.round(box.width),
+            gap: Math.round(box.top - overBottom),
+            sectionsBelow: !section || section.getBoundingClientRect().top >= box.bottom - 0.5,
+          };
+        }, above);
+        readings[view] = reading;
+        if (!reading.found) {
+          problems.push(`${view}: no search`);
+          continue;
+        }
+        if (!(reading.gap >= 0 && reading.gap <= 1))
+          problems.push(`${view}: the search is ${reading.gap}px below ${above}, want 0`);
+        if (!reading.sectionsBelow)
+          problems.push(`${view}: a section header sits above the search`);
+      }
+      const found = Object.entries(readings).filter(([, r]) => r.found);
+      const lefts = new Set(found.map(([, r]) => r.left));
+      const widths = new Set(found.map(([, r]) => r.width));
+      if (lefts.size > 1 || widths.size > 1)
+        problems.push(`the searches differ in place or width: ${JSON.stringify(readings)}`);
+      expect(problems).toEqual([]);
+    });
+  }
+}
+
+/**
+ * Every view whose list has sections, with the scenario's plugins installed
+ * (#8162). Plugins is here so its one list stays without a section header.
+ */
+const SECTION_VIEWS = ["connections", "automations", "services", "network-tools", "plugins"];
+
+/** One section header as the guard reads it. */
+interface SectionReading {
+  title: string;
+  /** It has the one chevron. */
+  chevron: boolean;
+  /** Its title is a disclosure button. */
+  toggle: boolean;
+  /** Left edge of the title (its chevron). */
+  titleLeft: number;
+}
+
+for (const [width, height] of [
+  [800, 600],
+  [1280, 800],
+] as const) {
+  for (const theme of ["dark", "light"] as const) {
+    test(`every section header has the one chevron and folds (${width}x${height}, ${theme})`, async ({
+      page,
+    }) => {
+      // #8162: one section header look and behaviour in every view.
+      await page.setViewportSize({ width, height });
+      await page.addInitScript((s) => {
+        window.__VISUAL_SCENARIO__ = s;
+      }, SCENARIO);
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      if (width === 800) await sizeSidebarToMin(page);
+
+      const problems: string[] = [];
+      const lefts = new Map<number, string[]>();
+      for (const view of SECTION_VIEWS) {
+        await showView(page, view);
+        await page
+          .locator("[data-testid=sidebar]")
+          .screenshot({ path: join(DIR, `sections-${view}-${width}-${theme}.png`) });
+        const headers = await page.evaluate((): SectionReading[] =>
+          Array.from(
+            document.querySelectorAll<HTMLElement>("[data-testid=sidebar] .sidebar-section-header")
+          )
+            .filter((h) => h.getBoundingClientRect().height > 0)
+            .map((h) => {
+              const text = h.querySelector<HTMLElement>(".sidebar-section-header__text");
+              const title = h.querySelector<HTMLElement>(".sidebar-section-header__title");
+              return {
+                title: (text?.textContent ?? "").trim(),
+                chevron: h.querySelector(".sidebar-section-header__chevron") !== null,
+                toggle:
+                  h.querySelector("button[aria-expanded]") !== null ||
+                  h.getAttribute("aria-expanded") !== null,
+                titleLeft: Math.round(title?.getBoundingClientRect().left ?? 0),
+              };
+            })
+        );
+        if (view === "plugins" && headers.length > 0)
+          problems.push(`plugins: its one list has a section header (${headers[0]!.title})`);
+        for (const h of headers) {
+          if (!h.chevron) problems.push(`${view}: "${h.title}" has no chevron`);
+          if (!h.toggle) problems.push(`${view}: "${h.title}" does not fold`);
+          if (view !== "services") {
+            // Services' groups are tree rows; the others share one title edge.
+            const at = lefts.get(h.titleLeft) ?? [];
+            at.push(`${view}/${h.title}`);
+            lefts.set(h.titleLeft, at);
+          }
+        }
+      }
+      if (lefts.size > 1)
+        problems.push(`section titles start at different x: ${JSON.stringify([...lefts])}`);
       expect(problems).toEqual([]);
     });
   }

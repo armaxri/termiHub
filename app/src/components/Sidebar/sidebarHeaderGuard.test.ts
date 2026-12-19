@@ -39,19 +39,20 @@ const VIEWS: { file: string; toolbar: boolean; search: boolean; sections: boolea
   {
     file: "components/WorkspaceSidebar/WorkspaceSidebar.tsx",
     toolbar: true,
-    search: false,
+    search: true,
     sections: false,
   },
   {
+    // One list, no sections (#8162), as Recent and Workspaces.
     file: "components/Plugins/PluginManagerView.tsx",
     toolbar: true,
     search: true,
-    sections: true,
+    sections: false,
   },
   {
     file: "components/NetworkTools/NetworkToolsSidebar.tsx",
     toolbar: true,
-    search: false,
+    search: true,
     sections: true,
   },
 ];
@@ -61,6 +62,27 @@ function code(file: string): string {
   return readFileSync(join(SRC_DIR, file), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+}
+
+/**
+ * Every opening JSX tag `<name …>` in `source`, props included. Braces are
+ * counted so a `>` inside a prop expression does not end the tag.
+ */
+function jsxElements(source: string, name: string): string[] {
+  const tags: string[] = [];
+  const open = new RegExp(`<${name}\\b`, "g");
+  for (let m = open.exec(source); m; m = open.exec(source)) {
+    let depth = 0;
+    let end = m.index + m[0].length;
+    for (; end < source.length; end++) {
+      const ch = source[end];
+      if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+      else if (ch === ">" && depth === 0) break;
+    }
+    tags.push(source.slice(m.index, end + 1));
+  }
+  return tags;
 }
 
 function collectTsx(dir: string): string[] {
@@ -98,6 +120,12 @@ describe("every sidebar view has the one header layout (#7904)", () => {
     });
   }
 
+  it("every view lists something, so every view has the search (#8161)", () => {
+    // docs/design-system.md, "Header order": the search is shown whenever the
+    // list has items. A view listed here without it is a missing search.
+    expect(VIEWS.filter((view) => !view.search).map((view) => view.file)).toEqual([]);
+  });
+
   it("Recent keeps quick connect directly under its toolbar", () => {
     const source = code("components/RecentSessionsSidebar/RecentSessionsSidebar.tsx");
     const toolbar = source.indexOf("<SidebarToolbar");
@@ -117,6 +145,37 @@ describe("every sidebar view has the one header layout (#7904)", () => {
     expect(toolbar.indexOf("connectionsNewAction(")).toBeLessThan(
       toolbar.indexOf("folderTreeMenuEntries(")
     );
+  });
+
+  it("every section header folds: each passes collapse (#8162)", () => {
+    // One look and one behaviour: a section title has the one chevron and
+    // folds, its open state kept in sidebarSections.ts. A header without
+    // `collapse` is the old flat look; a view with one list has no header.
+    const offenders: string[] = [];
+    for (const file of collectTsx(join(SRC_DIR, "components"))) {
+      const source = code(relative(SRC_DIR, file));
+      for (const tag of jsxElements(source, "SidebarSectionHeader")) {
+        if (!/\bcollapse=\{/.test(tag))
+          offenders.push(`${relative(SRC_DIR, file)}: ${tag.slice(0, 60).replace(/\s+/g, " ")}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("the sections that may render without collapse always get it in the sidebar", () => {
+    // Schedules and History take `collapse` optionally (their header passes
+    // it on); every sidebar use must pass it (#8162).
+    const offenders: string[] = [];
+    for (const file of collectTsx(join(SRC_DIR, "components"))) {
+      const source = code(relative(SRC_DIR, file));
+      for (const name of ["SchedulesSection", "HistorySection"]) {
+        for (const tag of jsxElements(source, name)) {
+          if (/\bshowTitle=\{false\}/.test(tag)) continue;
+          if (!/\bcollapse=\{/.test(tag)) offenders.push(`${relative(SRC_DIR, file)}: <${name}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 
   it("there is one section header: the old group header is gone", () => {

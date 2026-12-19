@@ -6,8 +6,9 @@
  * and classes the harnesses key off stay where they were.
  *
  * The views that draw their own section titles follow the same pattern
- * (#6626): Network tools' Quick actions, Monitors and This computer, and the Plugins
- * view's Installed count are h3s under the view's h2.
+ * (#6626): Network tools' Quick actions, Monitors and This computer are h3s
+ * under the view's h2, each holding its disclosure button (#8162). The Plugins
+ * view shows its one list with no section heading (#8162).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -192,7 +193,7 @@ describe("NetworkToolsSidebar section titles (#6626)", () => {
   });
 });
 
-describe("PluginManagerView section title (#6626)", () => {
+describe("PluginManagerView headings (#6626, #8162)", () => {
   const installed: InstalledPlugin = {
     manifest: {
       id: "k8s",
@@ -226,10 +227,9 @@ describe("PluginManagerView section title (#6626)", () => {
     );
   }
 
-  it("is the one section header's h3", async () => {
+  it("has no section heading over its one list (#8162)", async () => {
     await renderView();
-    const heading = container.querySelector('[data-testid="plugin-installed-header"] h3');
-    expect(heading?.textContent).toBe("Installed (1)");
+    expect(container.querySelector("h3")).toBeNull();
   });
 
   it("has no axe violations", async () => {
