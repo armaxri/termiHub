@@ -48,8 +48,6 @@ export interface FileListRowProps {
   menuTestId: string;
   /** The row's cells (icon, name, Modified, Size). */
   children: React.ReactNode;
-  /** Shown beside the option inside the row (a hover overlay). */
-  trailing?: React.ReactNode;
 }
 
 /**
@@ -82,7 +80,6 @@ export function FileListRow({
   menuLabel,
   menuTestId,
   children,
-  trailing,
 }: FileListRowProps) {
   const dnd = useFileRowDnd(entry, dragEntries, {
     origin: dragOrigin,
@@ -159,7 +156,6 @@ export function FileListRow({
             >
               {children}
             </button>
-            {trailing}
             <div className="file-list__row-menu">{more}</div>
           </div>
         )}
