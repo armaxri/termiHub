@@ -537,7 +537,6 @@ describe("UpdateAgentDialog", () => {
 
     it.each([
       ["update_signature_rejected", /^Couldn't verify the update — .*signature check/],
-      ["update_downgrade_refused", /^Couldn't update the agent on prod-server-1 — .*is newer than/],
       ["update_unauthorized", /^Couldn't update the agent on prod-server-1 — .*isn't allowed/],
     ])("words a %s refusal and keeps the dialog open (#7126)", async (code, pattern) => {
       mockedUpdateAgent.mockRejectedValue({
@@ -551,6 +550,21 @@ describe("UpdateAgentDialog", () => {
       expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(pattern));
       expect(toast.error).not.toHaveBeenCalledWith(
         expect.stringContaining("Couldn't complete that action")
+      );
+    });
+
+    it("tells a refused downgrade there is nothing to do, not a failure (#8244)", async () => {
+      mockedUpdateAgent.mockRejectedValue({
+        code: "update_downgrade_refused",
+        message: "Remote agent error: refused",
+        details: null,
+      });
+      await confirm();
+      expect(document.querySelector('[data-testid="update-agent-dialog"]')).not.toBeNull();
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(toast.info).toHaveBeenCalledWith(
+        "No update needed on prod-server-1",
+        expect.objectContaining({ description: expect.stringMatching(/is newer than/) })
       );
     });
   });

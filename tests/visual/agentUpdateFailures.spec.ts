@@ -2,10 +2,14 @@
  * #7126: agent update failures and the waiting update in the rendered app.
  *
  * - The update strip's apply refused by the agent: a refused signature
- *   ("Couldn't verify the update", no Retry), a refused older version and a
- *   missing permission (each "Couldn't update the agent on …" with the next
- *   step), a full disk (no Retry) and an unexplained failure (with Retry).
- *   Never "Couldn't complete that action".
+ *   ("Couldn't verify the update", no Retry), a missing permission
+ *   ("Couldn't update the agent on …" with the next step), a full disk (no
+ *   Retry) and an unexplained failure (with Retry). Never "Couldn't complete
+ *   that action". A refused older version is no failure (#8244): a neutral
+ *   "No update needed on …" notice saying there is nothing to do.
+ * - One event, one meaning (#8244): the strip and the toast draw the same
+ *   meaning, the red failure octagon for a failure and the info glyph for a
+ *   downgrade, never the warning triangle in one and the octagon in the other.
  * - After a refusal that applying again cannot get past, the strip shows the
  *   refused version and one next step that can work instead of the offer
  *   (#7882): "Set up agent…", or only Dismiss for a downgrade.
@@ -73,9 +77,11 @@ const REFUSALS = {
 
 const STATES: Record<string, string> = {
   "strip-signature":
-    "The agent refused the new version's signature: is it clearly a security stop?",
-  "strip-downgrade": "The agent refused an older version: what happened and what next?",
-  "strip-unauthorized": "termiHub was not allowed to update the agent: what next?",
+    "The agent refused the new version's signature: is it clearly a security stop, a failure in the strip and the toast alike?",
+  "strip-downgrade":
+    "The agent refused an older version: is it a calm notice (nothing failed), the same in the strip and the toast?",
+  "strip-unauthorized":
+    "termiHub was not allowed to update the agent: what next? Do the strip and the toast both say it failed?",
   "strip-diskFull": "The host's disk is full: does it say to free space, not to retry?",
   "strip-failed": "The update failed for another reason: is the reason readable, can I retry?",
   "strip-waiting": "The update waits for 3 sessions: is it still visible, can I cancel it?",
@@ -157,6 +163,8 @@ test.beforeAll(() => {
 /**
  * The toast, and the strip after it (#7882): `refused` names the strip's
  * refused-state action (`setup` or `dismiss`), `null` keeps the offer.
+ * `meaning` is the one meaning both draw (#8244): the toast's type (`error`
+ * for a failure, `info`) and, for a refused strip, its glyph.
  */
 const STRIP_EXPECT = {
   signature: {
@@ -164,30 +172,35 @@ const STRIP_EXPECT = {
     text: "signature check",
     retry: false,
     refused: "setup",
+    meaning: "failure",
   },
   downgrade: {
-    title: `Couldn't update the agent on ${AGENT_NAME}`,
+    title: `No update needed on ${AGENT_NAME}`,
     text: "is newer than",
     retry: false,
     refused: "dismiss",
+    meaning: "info",
   },
   unauthorized: {
     title: `Couldn't update the agent on ${AGENT_NAME}`,
     text: "Set the agent up again",
     retry: false,
     refused: "setup",
+    meaning: "failure",
   },
   diskFull: {
     title: `Couldn't update the agent on ${AGENT_NAME}`,
     text: "Free some space on the host",
     retry: false,
     refused: null,
+    meaning: "failure",
   },
   failed: {
     title: `Couldn't update the agent on ${AGENT_NAME}`,
     text: "Connection reset by peer",
     retry: true,
     refused: null,
+    meaning: "failure",
   },
 } as const;
 
@@ -219,7 +232,17 @@ for (const kind of Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]) {
       await expect(strip).toHaveAttribute("data-state", "refused");
       await expect(apply).toHaveCount(0);
       await expect(setup).toHaveCount(expected.refused === "setup" ? 1 : 0);
+      // One event, one meaning (#8244): the strip's glyph is the toast's.
+      await expect(strip).toHaveAttribute("data-meaning", expected.meaning);
+      await expect(page.locator(id(`agent-update-banner-icon-${AGENT}`))).toHaveClass(
+        expected.meaning === "failure" ? /lucide-octagon-x/ : /lucide-info/
+      );
     }
+    await expect(toast).toHaveAttribute(
+      "data-type",
+      expected.meaning === "failure" ? "error" : "info"
+    );
+    if (expected.meaning === "info") await expect(toast).not.toContainText("Couldn't");
     await shot(page, `strip-${kind}`);
   });
 }

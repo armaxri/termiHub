@@ -2153,6 +2153,7 @@ const en = {
     "Read its log in ~/.config/termihub-agent/logs on the host, or set the agent up again.",
   "agent.update.downgrade.versions": "The agent runs v{current}, newer than v{target}.",
   "agent.update.downgrade.plain": "The agent is newer than this update.",
+  "agent.update.downgrade.title": "No update needed on {agent}",
   "agent.update.diskFull.summary": "The host's disk is full.",
   "agent.update.diskFull.next": "Free some space on the host, then update again.",
   "agent.update.noWriteAccess.summary":

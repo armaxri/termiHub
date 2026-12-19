@@ -18,6 +18,7 @@ import { readFileSync } from "fs";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import * as expectedApplyDisconnect from "./expectedApplyDisconnect";
+import { AGENT_UPDATE_MEANING_LOOK, agentUpdateOutcomeMeaning } from "./agentUpdateError";
 
 vi.mock("@/themes", () => ({
   applyTheme: vi.fn(),
@@ -630,6 +631,59 @@ describe("AgentUpdateBanner", () => {
       expect(byTestId(bannerId)).toBeNull();
     });
 
+    // One event, one meaning (#8244): the strip draws the glyph and tone of
+    // the toast raised for the same refusal.
+    const agreeing = [
+      ["update_signature_rejected", "signature", "failure", "lucide-octagon-x"],
+      ["update_unauthorized", "unauthorized", "failure", "lucide-octagon-x"],
+      ["permission_denied", "noWriteAccess", "failure", "lucide-octagon-x"],
+      ["update_downgrade_refused", "downgrade", "info", "lucide-info"],
+    ] as const;
+
+    it.each(agreeing)(
+      "draws a %s refusal in the strip with the toast's meaning",
+      async (code, kind, meaning, glyph) => {
+        await renderWithSetup();
+        await refuse(code);
+        const strip = byTestId(bannerId);
+        expect(strip?.getAttribute("data-kind")).toBe(kind);
+        expect(strip?.getAttribute("data-meaning")).toBe(meaning);
+        const icon = byTestId(`agent-update-banner-icon-${AGENT_ID}`);
+        expect(icon?.classList.contains(glyph)).toBe(true);
+        expect(icon?.classList.contains("lucide-triangle-alert")).toBe(false);
+        expect(icon?.classList.contains(AGENT_UPDATE_MEANING_LOOK[meaning].toneClass)).toBe(true);
+        // The toast for the same event: a failure toast, or a neutral notice.
+        const toasted = meaning === "failure" ? toastMocks.failure : toastMocks.info;
+        const other = meaning === "failure" ? toastMocks.info : toastMocks.failure;
+        expect(toasted).toHaveBeenCalledTimes(1);
+        expect(other).not.toHaveBeenCalled();
+      }
+    );
+
+    it("draws a rolled-back version as a failure, like its toast", async () => {
+      useAppStore.getState().setAgentUpdateRefused(AGENT_ID, {
+        version: "0.2.0",
+        kind: "rolledBack",
+      });
+      await renderWithSetup();
+      expect(byTestId(bannerId)?.getAttribute("data-meaning")).toBe(
+        agentUpdateOutcomeMeaning("rolledBack")
+      );
+      expect(
+        byTestId(`agent-update-banner-icon-${AGENT_ID}`)?.classList.contains("lucide-octagon-x")
+      ).toBe(true);
+    });
+
+    it("tells a refused downgrade in a neutral notice, not a failure", async () => {
+      await renderWithSetup();
+      await refuse("update_downgrade_refused");
+      expect(toastMocks.failure).not.toHaveBeenCalled();
+      const [title, opts] = toastMocks.info.mock.calls[0];
+      expect(title).toBe(`No update needed on ${AGENT_NAME}`);
+      expect(opts.testId).toBe(`agent-update-error-${AGENT_ID}-downgrade`);
+      expect(opts.description).toMatch(/Nothing to do\.$/);
+    });
+
     it("keeps the update offer after a full disk, without a Retry", async () => {
       await renderWithSetup();
       await refuse("remote_error", "Failed to apply update: No space left on device");
@@ -678,12 +732,6 @@ describe("AgentUpdateBanner", () => {
   describe("failures and the waiting update (#7126)", () => {
     const failures = [
       ["update_signature_rejected", "signature", "Couldn't verify the update", false],
-      [
-        "update_downgrade_refused",
-        "downgrade",
-        `Couldn't update the agent on ${AGENT_NAME}`,
-        false,
-      ],
       ["update_unauthorized", "unauthorized", `Couldn't update the agent on ${AGENT_NAME}`, false],
       ["remote_error", "failed", `Couldn't update the agent on ${AGENT_NAME}`, true],
     ] as const;
