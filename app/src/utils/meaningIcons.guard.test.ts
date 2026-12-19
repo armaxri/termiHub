@@ -315,3 +315,62 @@ describe("a plugin's state draws its row's mark (#8227)", () => {
     expect(missing).toEqual([]);
   });
 });
+
+/**
+ * The circle-! (`CircleAlert`, alias `AlertCircle`) meant "failed" on the
+ * connect overlay, the remote-desktop overlay, the file editor and Settings,
+ * and "wants a look" in the Update agent dialog, while every other failure drew
+ * the crossed octagon and every warning the triangle (#8235). It has no meaning
+ * of its own, so no production file imports it unless listed here with the one
+ * thing it means there. The list is empty: form-field validation errors are
+ * red "this input is wrong, it cannot be saved" messages, i.e. failures, so
+ * they draw the octagon too (the design system's "an error notice" row), next
+ * to the field hint's warning triangle.
+ */
+const CIRCLE_ALERT_ALLOWED: string[] = [];
+const importsCircleAlert = (imports: string[]) =>
+  imports.some((n) => LUCIDE[n] === lucide.CircleAlert);
+
+describe("a failure or warning never draws the circle-! (#8235)", () => {
+  it("resolves the alias the old surfaces imported to the same glyph", () => {
+    expect(LUCIDE.AlertCircle).toBe(lucide.CircleAlert);
+  });
+
+  it("no production file outside the allowlist imports the circle-!", () => {
+    const offenders = SOURCES.filter(
+      ({ file, imports }) => !CIRCLE_ALERT_ALLOWED.includes(file) && importsCircleAlert(imports)
+    ).map(({ file }) => file);
+    // A failure draws MEANING_ICONS.failure (octagon), a warning MEANING_ICONS.warning (triangle).
+    expect(offenders).toEqual([]);
+  });
+
+  it("keeps the circle-! allowlist honest", () => {
+    const stale = CIRCLE_ALERT_ALLOWED.filter(
+      (file) => !importsCircleAlert(SOURCES.find((s) => s.file === file)?.imports ?? [])
+    );
+    expect(stale).toEqual([]);
+  });
+
+  it("draws the former circle-! surfaces from the meaning map", () => {
+    const failure = /<MEANING_ICONS\.failure\b/;
+    const warning = /<MEANING_ICONS\.warning\b/;
+    const uses: [string, RegExp][] = [
+      [path.join("components", "ui", "ConnectProgress.tsx"), /failed:\s*<MEANING_ICONS\.failure\b/],
+      [path.join("components", "RemoteDesktop", "RemoteDesktopOverlay.tsx"), failure],
+      [path.join("components", "RemoteDesktop", "RemoteDesktopUploadFolderDialog.tsx"), failure],
+      [path.join("components", "FileEditor", "EditorLoadError.tsx"), failure],
+      [path.join("components", "FileEditor", "SaveErrorBanner.tsx"), failure],
+      [path.join("components", "FileEditor", "FileEditor.tsx"), warning],
+      [path.join("components", "Settings", "settingsSavedAck.tsx"), failure],
+      [path.join("components", "Settings", "SettingsPanel.tsx"), failure],
+      [path.join("components", "Settings", "CustomRuleEditor.tsx"), failure],
+      [path.join("components", "Sidebar", "FileBrowser.tsx"), failure],
+      [path.join("components", "Sidebar", "UpdateAgentDialog.tsx"), warning],
+      [path.join("components", "Plugins", "PluginUpdateSection.tsx"), failure],
+      [path.join("components", "Plugins", "PluginUpdateSection.tsx"), warning],
+      [path.join("components", "ui", "Field.tsx"), failure],
+    ];
+    const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([f]) => f);
+    expect(missing).toEqual([]);
+  });
+});

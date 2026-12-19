@@ -208,6 +208,9 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
   await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`)).toHaveText(
     "Edit connection"
   );
+  // #8235: the failed overlay draws the failure octagon, like the failure's toast.
+  await expect(page.locator(`${OVERLAY} svg.lucide-octagon-x`)).toHaveCount(1);
+  await expect(page.locator(`${OVERLAY} svg.lucide-circle-alert`)).toHaveCount(0);
   await shoot(page, "failed", testInfo);
 
   await openTab(page, "timeout.example", {
