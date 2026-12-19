@@ -17,13 +17,8 @@
   padding-block: var(--row-padding-block-tree);
 }
 
-.ui-row--list {
-  min-height: calc(var(--row-height-list) + 2 * var(--row-padding-block-list));
-  padding-block: var(--row-padding-block-list);
-}
-
 /* A two-line row (#7916, #8076): a name, and under it one line of parts that
-   never wraps. The list row's line, with the tighter two-line padding. */
+   never wraps. A control-height first line, with the tighter two-line padding. */
 .ui-row--two-line {
   min-height: var(--row-height-list);
   padding-block: var(--row-padding-block-two-line);

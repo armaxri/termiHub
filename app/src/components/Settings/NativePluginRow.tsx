@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { RotateCcw, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 import { Button, ConfirmDialog, Tooltip } from "@/components/ui";
-import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
+import { rowTooltipDescription } from "@/utils/rowTooltip";
 import { pluginRowTooltip } from "@/components/Plugins/pluginPresentation";
 import type { PluginSandboxStatus, PluginSandboxView } from "@/store/pluginSandboxBridge";
 import type { InstalledPlugin } from "@/types/plugin";

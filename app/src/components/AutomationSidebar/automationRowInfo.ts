@@ -4,7 +4,7 @@
  * (#5757); how it is launched, what it types first, its last run and its tags
  * are tooltip lines.
  */
-import { tagsLine } from "@/components/SidebarListItem/rowTooltip";
+import { tagsLine } from "@/utils/rowTooltip";
 import {
   stepKindLabel,
   stepSummary,

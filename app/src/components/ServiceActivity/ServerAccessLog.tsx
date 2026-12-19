@@ -266,7 +266,7 @@ export function ServerAccessLog({ serverId, live, hostAgent }: Props) {
           {t("server.activity.clear")}
         </Button>
       </div>
-      {error && <span className="sidebar-list-item__error">{error}</span>}
+      {error && <span className="server-access-log__error">{error}</span>}
       {visible.length === 0 ? (
         <EmptyState
           title={view.entries.length === 0 ? "No requests yet" : "No entries match the filter"}

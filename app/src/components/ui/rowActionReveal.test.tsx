@@ -1,6 +1,6 @@
 /**
- * One inline-action reveal (#7915): a SidebarListItem row, a tree row and a
- * file-list row all reveal their inline actions through the shared hook
+ * One inline-action reveal (#7915): a tree row (every sidebar list row, #8147)
+ * and a file-list row all reveal their inline actions through the shared hook
  * (`rowClassName({ reveal: true })` on the row, `rowActionsClassName()` on each
  * action group), so `ui/row.css` shows them on hover, keyboard focus-within
  * and selection and hides them otherwise. jsdom has no pointer hover, so the
@@ -18,7 +18,6 @@ import {
   rowActionsClassName,
   rowClassName,
 } from "./rowState";
-import { SidebarListItem } from "@/components/SidebarListItem";
 import { FavoriteToggleButton } from "@/components/Sidebar/FavoriteToggleButton";
 import { TreeItemRow, treeItemRowClassName } from "@/components/Sidebar/TreeRow";
 import { TooltipProvider } from "@/components/ui";
@@ -56,61 +55,6 @@ describe("the shared reveal hook", () => {
     expect(css).toContain(
       ".ui-row-reveal:is(:hover, :focus-within, .ui-row--selected) .ui-row-actions"
     );
-  });
-});
-
-describe("SidebarListItem actions", () => {
-  function render(props: Partial<React.ComponentProps<typeof SidebarListItem>> = {}) {
-    act(() =>
-      root.render(
-        <SidebarListItem
-          testId="row"
-          name="Deploy"
-          actions={<button data-testid="edit">Edit</button>}
-          {...props}
-        />
-      )
-    );
-    const row = container.querySelector<HTMLElement>('[data-testid="row"]')!;
-    const actions = row.querySelector<HTMLElement>(".sidebar-list-item__actions")!;
-    return { row, actions };
-  }
-
-  it("are hidden at rest", () => {
-    const { row, actions } = render();
-    expect(row.classList.contains(ROW_REVEAL_CLASS)).toBe(true);
-    expect(actions.classList.contains(ROW_ACTIONS_CLASS)).toBe(true);
-    expect(shown(actions)).toBe(false);
-  });
-
-  it("show while keyboard focus is in the row", () => {
-    const { actions } = render();
-    act(() => container.querySelector<HTMLElement>('[data-testid="edit"]')!.focus());
-    expect(shown(actions)).toBe(true);
-  });
-
-  it("show on the selected row", () => {
-    const { actions } = render({ selected: true });
-    expect(shown(actions)).toBe(true);
-  });
-
-  it("stay shown on an errored row", () => {
-    const { actions } = render({ error: true });
-    expect(shown(actions)).toBe(true);
-  });
-
-  it("keep a run control shown and reveal the rest", () => {
-    const { row } = render({ primaryAction: <button>Run</button> });
-    const primaryGroup = row.querySelector(".sidebar-list-item__actions")!;
-    const more = row.querySelector(".sidebar-list-item__more")!;
-    expect(shown(primaryGroup)).toBe(true);
-    expect(more.classList.contains(ROW_ACTIONS_CLASS)).toBe(true);
-    expect(shown(more)).toBe(false);
-  });
-
-  it("a row without actions does not reveal", () => {
-    const { row } = render({ actions: undefined });
-    expect(row.classList.contains(ROW_REVEAL_CLASS)).toBe(false);
   });
 });
 

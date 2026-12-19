@@ -60,11 +60,11 @@ export function rowActionsClassName({ pinned = false }: { pinned?: boolean } = {
 /**
  * A row's density (#7916): its height and vertical padding, from the row
  * density tokens in `variables.css`, applied by `row.css`. `tree` is the
- * Connections tree's 22px line; `list` is a `SidebarListItem` row;
+ * Connections tree's 22px line, every sidebar list row's (#8147);
  * `two-line` is a row whose second text line is part of it (an Automations
  * history run, #8076): exactly two lines, the second never wraps.
  */
-export type RowDensity = "tree" | "list" | "two-line";
+export type RowDensity = "tree" | "two-line";
 
 /** The states a row shows; see {@link rowClassName}. */
 export interface RowState {

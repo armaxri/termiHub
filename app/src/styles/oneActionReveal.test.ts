@@ -5,7 +5,7 @@ import { fileURLToPath } from "url";
 
 /**
  * One inline-action reveal (#7915): every row that has inline actions (the
- * SidebarListItem rows, the tree's Connect, star and background-session
+ * shared list rows, the tree's Connect, star and background-session
  * actions, the Services and tunnel rows, the file lists' "…") shows them the
  * same way: hidden at rest, shown while the row is hovered, holds keyboard
  * focus or is selected, with one fade. `components/ui/row.css` draws that
@@ -51,7 +51,7 @@ function componentSheets(): string[] {
 
 /** A row's inline action groups, by the lists' own class names. */
 const ACTION_SUBJECT =
-  /\.(sidebar-list-item__(actions|more|primary)|connection-tree__(connect|favorite-toggle|persistent-actions)|file-list__menu-reveal|automation-item__run|automation-history__more)(--[\w-]+)?(:[\w-]+)*$/;
+  /\.(connection-tree__(connect|favorite-toggle|persistent-actions)|file-list__menu-reveal|automation-item__run|automation-history__more)(--[\w-]+)?(:[\w-]+)*$/;
 
 /**
  * Lists still revealing an action group themselves, with the issue that moves
@@ -122,14 +122,6 @@ describe("one inline-action reveal (#7915)", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("the overlays lay over the name on the row's own surface", () => {
-    const sheet = rules(read("components/SidebarListItem/SidebarListItem.css"));
-    for (const sel of [".sidebar-list-item__actions", ".sidebar-list-item__more"]) {
-      const body = sheet.find(([s]) => s === sel)?.[1] ?? "";
-      expect(body, sel).toMatch(/background:\s*var\(--ui-row-surface\)/);
-    }
-  });
-
   it("the automation row's Run and Stop take the shared reveal, as Connect does (#8097)", () => {
     const source = read("components/AutomationSidebar/AutomationRow.tsx");
     expect(source).toMatch(/automation-item__run \$\{rowActionsClassName\(\)\}/);
@@ -144,7 +136,7 @@ describe("one inline-action reveal (#7915)", () => {
 
   it("no row component hides its actions with an inline style", () => {
     const files = [
-      "components/SidebarListItem/SidebarListItem.tsx",
+      "components/Sidebar/TreeListRow.tsx",
       "components/Sidebar/ConnectionList.tsx",
       "components/Sidebar/FavoritesGroup.tsx",
       "components/Sidebar/FavoriteToggleButton.tsx",

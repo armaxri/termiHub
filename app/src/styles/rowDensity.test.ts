@@ -8,7 +8,7 @@ import { fileURLToPath } from "url";
  * one set of density tokens in `variables.css` (`--row-height-*`,
  * `--row-padding-*`), applied by `components/ui/row.css` through
  * `rowClassName({ density })`. Tree rows were 22px in ConnectionList.css,
- * SidebarListItem rows took `--control-height-md` with their own padding and
+ * the old list rows took `--control-height-md` with their own padding and
  * Services rows moved that padding again, so the same kind of row had a
  * different height in each list. This fails when a list sets a row height or
  * vertical padding of its own again.
@@ -49,7 +49,7 @@ function componentSheets(): string[] {
 
 /** A list's own row classes: a selector whose subject is one of these is a row. */
 const ROW_SUBJECT =
-  /\.(connection-tree__(item|folder)|sidebar-list-item|service-row|plugin-row|services-sidebar__(group|agent)|file-list__(row|option)|automation-item|automation-history__row|workspace-list-item|file-browser__row|transfer-pane__row|diagnostics__row)(--[\w-]+)?(\[[^\]]*\])?(:[\w-]+)*$/;
+  /\.(connection-tree__(item|folder)|service-row|plugin-row|services-sidebar__(group|agent)|file-list__(row|option)|automation-item|automation-history__row|workspace-list-item|file-browser__row|transfer-pane__row|diagnostics__row)(--[\w-]+)?(\[[^\]]*\])?(:[\w-]+)*$/;
 
 /** The properties that make a row's density. Inline padding (indent) is the list's. */
 const DENSITY_PROPS =
@@ -73,7 +73,6 @@ describe("row density (#7916)", () => {
       "--row-height-tree",
       "--row-height-list",
       "--row-padding-block-tree",
-      "--row-padding-block-list",
       "--row-padding-inline-list",
       "--row-padding-block-two-line",
     ]) {
@@ -86,9 +85,8 @@ describe("row density (#7916)", () => {
     const tree = row.get(".ui-row--tree") ?? "";
     expect(tree).toMatch(/height:\s*var\(--row-height-tree\)/);
     expect(tree).toMatch(/padding-block:\s*var\(--row-padding-block-tree\)/);
-    const list = row.get(".ui-row--list") ?? "";
-    expect(list).toMatch(/min-height:[^;]*var\(--row-height-list\)/);
-    expect(list).toMatch(/padding-block:\s*var\(--row-padding-block-list\)/);
+    // One density for every sidebar list row: the tree's (#8147).
+    expect(row.has(".ui-row--list")).toBe(false);
     const twoLine = row.get(".ui-row--two-line") ?? "";
     expect(twoLine).toMatch(/min-height:[^;]*var\(--row-height-list\)/);
     expect(twoLine).toMatch(/padding-block:\s*var\(--row-padding-block-two-line\)/);
@@ -112,10 +110,15 @@ describe("row density (#7916)", () => {
   });
 
   it("no sidebar row builds its own row markup", () => {
-    // The offline agent's line and the plugin rows are SidebarListItem rows;
-    // the Services group lines are the one section header (#7904).
+    // The offline agent's line and the plugin and recent rows are the shared
+    // tree row (#8147); the Services group lines are the one section header (#7904).
     const services = read("components/ServicesSidebar/ServicesSidebar.tsx");
     expect(services).not.toMatch(/className=\{`\$\{rowClassName\(\)\} services-sidebar__agent`\}/);
-    expect(read("components/Plugins/PluginRow.tsx")).toMatch(/<SidebarListItem\b/);
+    for (const file of [
+      "components/Plugins/PluginRow.tsx",
+      "components/RecentSessionsSidebar/RecentSessionItem.tsx",
+    ]) {
+      expect(read(file), file).toMatch(/<TreeListRow\b/);
+    }
   });
 });

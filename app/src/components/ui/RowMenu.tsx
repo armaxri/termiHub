@@ -208,7 +208,7 @@ export interface RowMenuProps {
   /**
    * Renders the row. It receives the "…" button to place among the row's
    * actions, and must return one element that forwards its ref and props (a
-   * `SidebarListItem`, a `TreeRow`): it becomes the right-click trigger, and
+   * a `TreeRow`): it becomes the right-click trigger, and
    * Shift+F10 or the Menu key on it opens the same menu.
    */
   children: (moreButton: React.ReactElement) => React.ReactElement;
@@ -221,7 +221,7 @@ export interface RowMenuProps {
  *
  * ```tsx
  * <RowMenu items={menu} label={tf("rowMenu.more", { name })}>
- *   {(more) => <SidebarListItem … actions={<>{edit}{more}</>} />}
+ *   {(more) => <div …>{row}{more}</div>}
  * </RowMenu>
  * ```
  */

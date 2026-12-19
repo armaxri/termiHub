@@ -47,7 +47,7 @@ const OWN_SELECTION_PENDING: Record<string, string> = {
 
 /** A list's own row classes: a selector whose subject is one of these is a row. */
 const ROW_SUBJECT =
-  /\.(connection-tree__(item|folder)|sidebar-list-item|plugin-row|services-sidebar__(group|agent)|file-list__(row|option)|automation-item|automation-history__row|workspace-list-item|file-browser__row|transfer-pane__row|diagnostics__row)(--[\w-]+)?(\[[^\]]*\])?(:[\w-]+)*$/;
+  /\.(connection-tree__(item|folder)|plugin-row|services-sidebar__(group|agent)|file-list__(row|option)|automation-item|automation-history__row|workspace-list-item|file-browser__row|transfer-pane__row|diagnostics__row)(--[\w-]+)?(\[[^\]]*\])?(:[\w-]+)*$/;
 
 describe("one row look (#7905)", () => {
   const row = rules(read(ROW_CSS));

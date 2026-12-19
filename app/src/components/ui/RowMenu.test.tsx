@@ -1,7 +1,6 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RowMenu } from "./RowMenu";
 import {
   DeleteMenuItem,
   DuplicateMenuItem,
@@ -11,10 +10,9 @@ import {
 } from "./RowMenuItems";
 import { MenuItem } from "./Menu";
 import { TooltipProvider } from "./Tooltip";
-import { SidebarListItem } from "@/components/SidebarListItem";
+import { TreeListRow } from "@/components/Sidebar/TreeListRow";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
-import { tf } from "@/i18n/catalog";
 import { flushAsync } from "@/test/flushAsync";
 import {
   chooseMenuItem,
@@ -50,7 +48,7 @@ function List({ initial, onEdit = vi.fn(), onDelete = vi.fn(), onRename = vi.fn(
     },
     focusRow: (id) => nav.focusRow(items.findIndex((i) => i.id === id)),
   });
-  const nav = useFlatRovingNav<Item, HTMLDivElement>(
+  const nav = useFlatRovingNav<Item, HTMLElement>(
     items,
     (i) => i.name,
     (i) => onEdit(i.id),
@@ -73,19 +71,20 @@ function List({ initial, onEdit = vi.fn(), onDelete = vi.fn(), onRename = vi.fn(
             <DeleteMenuItem onSelect={() => onDelete(item.id)} />
           </>
         );
+        // The shared list row builds its menus with RowMenu (#8147).
         return (
-          <RowMenu key={item.id} items={menu} label={tf("rowMenu.more", { name: item.name })}>
-            {(more) => (
-              <SidebarListItem
-                ref={ref}
-                {...roving}
-                testId={`row-${item.id}`}
-                name={item.name}
-                rename={renaming.fieldFor(item.id, item.name)}
-                actions={more}
-              />
-            )}
-          </RowMenu>
+          <TreeListRow
+            key={item.id}
+            menu={menu}
+            name={item.name}
+            icon={null}
+            details={[]}
+            rowProps={{ ref, ...roving }}
+            indentPx={8}
+            rename={renaming.fieldFor(item.id, item.name)}
+            testId={`row-${item.id}`}
+            moreTestId={`more-${item.id}`}
+          />
         );
       })}
     </div>
@@ -135,7 +134,9 @@ describe("RowMenu (#7908)", () => {
 
   it("names the … button after the row", () => {
     render(<List initial={ITEMS} />);
-    expect(row("b").querySelector("[data-row-menu-button]")?.getAttribute("aria-label")).toBe(
+    // Beside the row button, in the row's wrapper.
+    const wrapper = row("b").parentElement!;
+    expect(wrapper.querySelector("[data-row-menu-button]")?.getAttribute("aria-label")).toBe(
       "More actions for Beta"
     );
   });

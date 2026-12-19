@@ -122,3 +122,8 @@
   grid-column: 2 / 4;
   color: var(--text-muted);
 }
+
+/* Why the log could not be read or cleared. */
+.server-access-log__error {
+  color: var(--color-error);
+}
