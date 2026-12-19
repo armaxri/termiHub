@@ -108,7 +108,7 @@ export function shownRowActions(index: number): ShownRowAction[] {
 }
 
 /** The one order of a tree row's inline actions (#8115). */
-export const ROW_ACTION_ORDER = ["star", "action", "more"] as const;
+const ROW_ACTION_ORDER = ["star", "action", "more"] as const;
 
 /**
  * Where a row's actions break the one order (#8115): not in star, action, "…"
