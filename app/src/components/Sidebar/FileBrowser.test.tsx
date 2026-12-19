@@ -19,6 +19,7 @@ import type { TerminalTab, LeafPanel } from "@/types/terminal";
 import { DEFAULT_AGENT_SETTINGS, type FileEntry } from "@/types/connection";
 import { layoutState, seedLayoutState } from "@/test/layoutState";
 import { findFileBrowserAction, isActionDisabled } from "@/test/fileBrowserMenu";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
@@ -2325,6 +2326,14 @@ describe("FileBrowser – failed-listing recovery controls", () => {
     expect(container.textContent).toContain("Permission denied");
     expect(container.querySelector('[data-testid="file-browser-error-retry"]')).toBeTruthy();
     expect(container.querySelector('[data-testid="file-browser-error-dismiss"]')).toBeTruthy();
+  });
+
+  it("draws the error's failure octagon red while its text keeps the body colour (#8238)", async () => {
+    await renderFailedSessionBrowser();
+
+    const glyph = container.querySelector('.file-browser__error [data-icon="failure"]');
+    expect(glyph).not.toBeNull();
+    expect(glyph!.classList.contains(MEANING_TONE_CLASS.failure)).toBe(true);
   });
 
   it("Retry re-invokes the directory listing", async () => {

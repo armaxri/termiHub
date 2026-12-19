@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 // Capture the external-change event callback the editor registers so the test
 // can fire a simulated `local-file-changed` event at it.
@@ -300,6 +301,9 @@ describe("FileEditor — external on-disk change reload (#1620)", () => {
     expect(currentModelValue).toBe("line one\nmy local edit\n");
     expect(query("file-editor-disk-changed-banner")).not.toBeNull();
     expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(false);
+    // The banner's triangle is amber, not the banner's body-text colour (#8238).
+    const glyph = query("file-editor-disk-changed-banner")!.querySelector('[data-icon="warning"]');
+    expect(glyph?.classList.contains(MEANING_TONE_CLASS.warning)).toBe(true);
   });
 
   it("'Reload from disk' discards unsaved edits and loads the on-disk version", async () => {

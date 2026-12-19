@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowUpCircle, Clock } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import type { AgentUpdateRefused, AgentUpdateWaiting } from "@/store/slices/agentsSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -453,7 +453,7 @@ export function AgentUpdateBanner({
         <div className="agent-update-banner__head">
           <MEANING_ICONS.warning
             size={ICON_SIZE.sm}
-            className="agent-update-banner__icon agent-update-banner__icon--refused"
+            className={`agent-update-banner__icon ${MEANING_TONE_CLASS.warning}`}
             aria-hidden="true"
           />
           <strong

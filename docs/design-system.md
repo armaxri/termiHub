@@ -244,6 +244,13 @@ the same way (#8214): every surface draws them as `MEANING_ICONS.failure` / `.wa
 triangle never says "failed" and no surface tells a failure from a warning by colour alone. The
 circle-! (`circle-alert`) has no meaning of its own and is not drawn at all (#8235): a field's error
 line, an error overlay and a "Not saved" mark are failures and draw the octagon.
+The octagon is red and the triangle amber on every surface (#8238). A banner keeps its text in
+`--text-primary` for contrast, so a glyph drawn in one carries its meaning's tone class,
+`MEANING_TONE_CLASS.failure` / `.warning` (`utils/meaningIcons.ts`, rules in `ui/ui.css`), instead
+of inheriting the text colour; the guard fails a banner's failure or warning glyph without it. A
+held-back install in the plugin catalog is the amber "no" sign, the same as the sidebar's Blocked
+mark (#8239). A field whose value is saved but only flagged (a default shell that cannot start)
+shows the amber warning hint and no red invalid border (#8240).
 
 Stopping a running thing (a session, a service, a monitor, a network tool's run, a recording, an
 automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a solid square, in every row, menu and

@@ -1,5 +1,5 @@
 import { MonitorDown, RotateCcw, ShieldCheck, X } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -35,7 +35,12 @@ export function SaveErrorBanner({
 }: SaveErrorBannerProps) {
   return (
     <div className="file-editor__save-error" role="alert" data-testid="file-editor-save-error">
-      <MEANING_ICONS.failure size={ICON_SIZE.sm} />
+      <MEANING_ICONS.failure
+        size={ICON_SIZE.sm}
+        className={MEANING_TONE_CLASS.failure}
+        aria-hidden="true"
+        data-icon="failure"
+      />
       <span className="file-editor__save-error-text">
         <strong
           className="file-editor__save-error-title"

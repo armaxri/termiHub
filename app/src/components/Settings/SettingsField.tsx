@@ -52,6 +52,8 @@ export interface SettingsFieldProps {
   hint?: ReactNode;
   /** Test id of the hint text (e.g. for a one-line grade, #5843). */
   hintTestId?: string;
+  /** `id` of the hint text, so the control can name it in `aria-describedby`. */
+  hintId?: string;
   /** Hint styling — `"warning"` colors the hint as a caution. Defaults to `"default"`. */
   hintVariant?: SettingsHintVariant;
   /**
@@ -125,6 +127,7 @@ export function SettingsField({
   htmlFor,
   hint,
   hintTestId,
+  hintId,
   hintVariant = "default",
   error,
   children,
@@ -181,6 +184,7 @@ export function SettingsField({
       htmlFor={htmlFor}
       hint={hint}
       hintTestId={hintTestId}
+      hintId={hintId}
       hintVariant={hintVariant}
       error={error}
     >

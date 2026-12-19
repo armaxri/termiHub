@@ -72,3 +72,18 @@ export const MEANING_ICONS = {
 
 /** A key of {@link MEANING_ICONS}. */
 export type IconMeaning = keyof typeof MEANING_ICONS;
+
+/**
+ * The class that gives a meaning glyph its meaning's tone (#8238): the
+ * failure octagon red (`--color-error`), the warning triangle amber
+ * (`--color-warning`), as `docs/design-system.md` describes. A banner keeps its
+ * text in `--text-primary` for contrast (#5740), so a glyph that sits in one
+ * must carry this class rather than inherit the text colour:
+ * `<MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} />`. The rules
+ * live in `components/ui/ui.css`; `meaningIcons.guard.test.ts` fails when a
+ * banner's failure or warning glyph is drawn without it.
+ */
+export const MEANING_TONE_CLASS = {
+  failure: "ui-meaning-tone--failure",
+  warning: "ui-meaning-tone--warning",
+} as const satisfies Partial<Record<IconMeaning, string>>;
