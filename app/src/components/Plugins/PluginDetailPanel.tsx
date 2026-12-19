@@ -2,6 +2,7 @@ import {
   CircleAlert,
   Info,
   Power,
+  PowerOff,
   Settings2,
   Shield,
   SlidersHorizontal,
@@ -9,6 +10,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { t } from "@/i18n/catalog";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { PluginDetailMeta } from "@/types/terminal";
 import { Button, StatusDot, EmptyState } from "@/components/ui";
@@ -21,7 +23,9 @@ import {
   pluginGateWait,
   pluginGateWaitCopy,
   type PluginGateWait,
+  pluginCrashed,
   pluginDotTone,
+  pluginOffReason,
   pluginStatusLabel,
   pluginTypeIcon,
   pluginTypeLabel,
@@ -153,9 +157,12 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const platforms = pluginPlatformSupport(manifest, hostPlatform);
   // Why the host turned the plugin off, e.g. "Switched off after 3 crashes"
   // (#6515) — the same reason Settings ▸ Plugins shows on its badge.
+  // In the list's words: "Switched off after 3 crashes" (#8176).
   const disabledReason = isError
     ? undefined
-    : autoDisabledReason(plugin, sandbox.plugins[manifest.id]);
+    : pluginOffReason(autoDisabledReason(plugin, sandbox.plugins[manifest.id]));
+  // The pill says the row's word: "Crashed" when the host switched it off (#8176).
+  const crashed = pluginCrashed(state, disabledReason);
   const hasFilesystem = manifest.permissions.includes("filesystem");
   const filesystemPaths = hasFilesystem ? (manifest.filesystemPaths ?? []) : [];
   const filesystemReadPaths = hasFilesystem ? (manifest.filesystemReadPaths ?? []) : [];
@@ -183,7 +190,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
               data-testid="plugin-detail-status"
             >
               <StatusDot tone={pluginDotTone(dot)} hollow={dot === "waiting"} ariaHidden />
-              {pluginStatusLabel(state)}
+              {pluginStatusLabel(state, crashed)}
             </span>
           </div>
           {isInvalidManifest ? (
@@ -206,8 +213,8 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
             {errorMessage}
             {isInvalidManifest && (
               <div data-testid="plugin-detail-invalid-hint">
-                This plugin's manifest is invalid, so it cannot be enabled. Uninstall it or install
-                a fixed version.
+                This plugin's manifest is invalid, so it cannot be switched on. Uninstall it or
+                install a fixed version.
               </div>
             )}
           </div>
@@ -338,11 +345,11 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
             {isEnabled && (
               <Button
                 variant="secondary"
-                icon={<Power size={ICON_SIZE.sm} />}
+                icon={<PowerOff size={ICON_SIZE.sm} />}
                 onClick={requestDisable}
                 data-testid="plugin-action-disable"
               >
-                Disable
+                {t("plugin.menu.switchOff")}
               </Button>
             )}
           </>
@@ -358,11 +365,11 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
         ) : isEnabled ? (
           <Button
             variant="secondary"
-            icon={<Power size={ICON_SIZE.sm} />}
+            icon={<PowerOff size={ICON_SIZE.sm} />}
             onClick={requestDisable}
             data-testid="plugin-action-disable"
           >
-            Disable
+            {t("plugin.menu.switchOff")}
           </Button>
         ) : (
           <Button
@@ -371,7 +378,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
             onClick={enable}
             data-testid="plugin-action-enable"
           >
-            Enable
+            {t("plugin.menu.switchOn")}
           </Button>
         )}
 

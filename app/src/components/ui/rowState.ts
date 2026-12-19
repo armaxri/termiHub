@@ -1,4 +1,5 @@
 import "./row.css";
+import { ICON_SIZE } from "./iconSize";
 
 /**
  * The shared row class (#7905). Every sidebar and list row (tree rows, the
@@ -50,6 +51,14 @@ export const ROW_ACTIONS_PINNED_CLASS = "ui-row-actions--pinned";
  * actions are larger than the other's and neither sets a button size of its own.
  */
 export const ROW_ACTION_BUTTON_SIZE = "xs" as const;
+
+/**
+ * The size of the glyph in a row's action slot (#8177): Connect, Start,
+ * Attach, Run, Pause and Stop all draw at `ICON_SIZE.sm`, so hovering from a
+ * stopped row to a running one never changes the glyph's size in the same
+ * spot. `rowActionIconSize.guard.test.ts` fails on any other size.
+ */
+export const ROW_ACTION_ICON_SIZE = ICON_SIZE.sm;
 
 /** The class list of a row's inline action group; see {@link ROW_ACTIONS_CLASS}. */
 export function rowActionsClassName({ pinned = false }: { pinned?: boolean } = {}): string {

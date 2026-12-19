@@ -16,7 +16,9 @@ import {
   hasSettings,
   NATIVE_PLUGINS_DISABLED_ERROR,
   pluginDisplayState,
+  pluginCrashed,
   pluginDotLabel,
+  pluginOffReason,
   pluginDotState,
   pluginDotTone,
   pluginGateWait,
@@ -68,10 +70,33 @@ describe("pluginDotState", () => {
 });
 
 describe("pluginStatusLabel", () => {
+  it("says a plugin the host switched off after crashes apart (#8176)", () => {
+    expect(pluginStatusLabel("disabled", true)).toBe("Crashed");
+    expect(pluginDotLabel("installed", true)).toBe("Crashed");
+    expect(pluginRowMarker("disabled", true)).toBe("Crashed");
+    const reason = pluginOffReason("Disabled after 3 crashes");
+    expect(reason).toBe("Switched off after 3 crashes");
+    expect(pluginCrashed("disabled", reason)).toBe(true);
+    expect(pluginCrashed("active", reason)).toBe(false);
+    expect(pluginCrashed("disabled", undefined)).toBe(false);
+    // Another reason the host switched it off is no crash.
+    const damaged = pluginOffReason(
+      "Disabled because the plugin state file was damaged and has been rebuilt; " +
+        "re-enable it to use it again"
+    );
+    expect(damaged).toBe(
+      "Switched off because the plugin state file was damaged and has been rebuilt; " +
+        "switch it on to use it again"
+    );
+    expect(pluginCrashed("disabled", damaged)).toBe(false);
+    expect(pluginOffReason(undefined)).toBeUndefined();
+    expect(pluginOffReason("  ")).toBeUndefined();
+  });
+
   it("labels each state", () => {
-    expect(pluginStatusLabel("active")).toBe("Enabled");
-    expect(pluginStatusLabel("disabled")).toBe("Disabled");
-    expect(pluginStatusLabel("installed")).toBe("Disabled");
+    expect(pluginStatusLabel("active")).toBe("On");
+    expect(pluginStatusLabel("disabled")).toBe("Off");
+    expect(pluginStatusLabel("installed")).toBe("Off");
     expect(pluginStatusLabel("error")).toBe("Error");
     expect(pluginStatusLabel("incompatible")).toBe("Incompatible");
   });
@@ -261,9 +286,9 @@ describe("describeFilesystemPath (#4533)", () => {
 
 describe("plugin row labels (#5931)", () => {
   it("labels the dot with the word for its colour", () => {
-    expect(pluginDotLabel("active")).toBe("Enabled");
-    expect(pluginDotLabel("disabled")).toBe("Disabled");
-    expect(pluginDotLabel("installed")).toBe("Disabled");
+    expect(pluginDotLabel("active")).toBe("On");
+    expect(pluginDotLabel("disabled")).toBe("Off");
+    expect(pluginDotLabel("installed")).toBe("Off");
     expect(pluginDotLabel("error")).toBe("Error");
     expect(pluginDotLabel("incompatible")).toBe("Error");
   });
@@ -303,10 +328,10 @@ describe("pluginsIndicatorCopy (#5931)", () => {
 
   it("puts the enabled count and the click target in the label, which starts with the text", () => {
     const copy = pluginsIndicatorCopy(3, 2);
-    expect(copy.label).toBe("3 plugins installed, 2 enabled — click to open the plugin list");
+    expect(copy.label).toBe("3 plugins installed, 2 on — click to open the plugin list");
     expect(copy.label.startsWith(copy.text)).toBe(true);
     expect(pluginsIndicatorCopy(1, 0).label).toBe(
-      "1 plugin installed, 0 enabled — click to open the plugin list"
+      "1 plugin installed, 0 on — click to open the plugin list"
     );
   });
 });

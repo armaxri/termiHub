@@ -5,28 +5,27 @@ import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntrie
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { serviceTrafficLine } from "@/utils/serviceTraffic";
 import {
-  Terminal,
-  Server,
-  ArrowLeftRight,
-  Activity,
-  MonitorStop,
-  MonitorCog,
-  Globe,
-  Loader2,
+  AppWindow,
   ArrowDownUp,
-  Download,
-  Upload,
+  ArrowLeftRight,
   Ban,
+  Check,
+  Download,
+  Globe,
+  HardDrive,
+  Loader2,
+  MonitorCog,
+  MonitorStop,
+  Package,
   Pause,
   Play,
-  RotateCw,
-  Timer,
-  Check,
-  Unplug,
   Power,
-  Package,
-  AppWindow,
-  HardDrive,
+  RotateCw,
+  Server,
+  Terminal,
+  Timer,
+  Unplug,
+  Upload,
 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -1446,7 +1445,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         {openMonitors.length > 0 && (
           <Section
             title="Monitoring"
-            icon={<Activity size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.hostStats size={ICON_SIZE.sm} />}
             count={openMonitors.length}
             onKillAll={() => disconnectMonitoring()}
           >

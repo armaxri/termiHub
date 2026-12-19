@@ -17,6 +17,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
+import { INSTALLED_PLUGIN_IDS, INSTALLED_PLUGINS } from "./harness/installedPlugins";
 import { RECENT_SESSIONS } from "./harness/recentSessions";
 import { sizeSidebarToMin } from "./sidebarSize";
 import { SCREENS } from "./surfaces";
@@ -136,4 +137,53 @@ test("recent: Connect is the Connections ▷, shown only on hover", async ({ pag
   await page.locator(id(`recent-session-${key}`)).hover();
   await settle(page);
   expect(await connect.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+});
+
+test("plugins: an Off plugin reveals Switch on, and its row and detail say one word (#8176)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  // The Kubernetes plugin switched off by the user; Syslog Highlighter was
+  // switched off by the host after 3 crashes.
+  const scenario: VisualScenario = {
+    installedPlugins: true,
+    answers: {
+      list_plugins: INSTALLED_PLUGINS.map((p) =>
+        p.manifest.id === INSTALLED_PLUGIN_IDS.active ? { ...p, state: "disabled" } : p
+      ),
+    },
+  };
+  await boot(page, scenario, "plugins", "dark");
+  await sizeSidebarToMin(page);
+  const opacity = (testId: string) =>
+    page.locator(id(testId)).evaluate((el) => getComputedStyle(el).opacity);
+  for (const { pid, word, tone } of [
+    { pid: INSTALLED_PLUGIN_IDS.active, word: "Off", tone: /tree-row-mark--muted/ },
+    { pid: INSTALLED_PLUGIN_IDS.disabled, word: "Crashed", tone: /tree-row-mark--warning/ },
+  ]) {
+    const row = page.locator(id(`plugin-row-${pid}`));
+    const on = `plugin-switch-on-${pid}`;
+    await row.waitFor();
+    await expect(page.locator(id(`plugin-marker-${pid}`))).toHaveText(word);
+    await expect(page.locator(id(`plugin-marker-${pid}`))).toHaveClass(tone);
+    // A schedule's Switch on: the same slot, the same reveal.
+    await expect(page.locator(id(on))).toHaveClass(/connection-tree__connect/);
+    await page.mouse.move(799, 599);
+    await settle(page);
+    expect(await opacity(on)).toBe("0");
+    await row.hover();
+    await settle(page);
+    expect(await opacity(on)).toBe("1");
+    await page
+      .locator(id("sidebar"))
+      .screenshot({ path: join(DIR, `plugins--off-hover--${word.toLowerCase()}.png`) });
+    // Selected, the pointer away: still shown; the detail pill says the row's word.
+    await row.click();
+    await page.mouse.move(799, 599);
+    await settle(page);
+    expect(await opacity(on)).toBe("1");
+    await expect(page.locator(id("plugin-detail-status"))).toHaveText(word);
+    await expect(page.locator(id("plugin-action-enable"))).toHaveText("Switch on");
+    await page.screenshot({ path: join(DIR, `plugins--off-detail--${word.toLowerCase()}.png`) });
+  }
 });

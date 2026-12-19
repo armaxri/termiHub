@@ -101,10 +101,20 @@ for (const win of CAPTURE_WINDOWS) {
         await boot(page, SCENARIO, theme);
         const row = page.locator(id(`connection-item-${BUILD_BOX}`));
         await row.waitFor();
-        await expect(row).toHaveAttribute(
-          "title",
-          "Double-click to connect: CI runner\nWhen it connects: runs “Nightly cleanup”"
+        // #8147: the row's tooltip is the shared styled one on its name, and
+        // the row's accessible description; never a native title.
+        const tip = "Double-click to connect: CI runner\nWhen it connects: runs “Nightly cleanup”";
+        await expect(row).toHaveAttribute("aria-description", tip);
+        await expect(row).not.toHaveAttribute("title");
+        const name = row.locator(".connection-tree__label");
+        const box = (await name.boundingBox())!;
+        // The first pointer contact arms the tooltip; it opens on the next move.
+        await page.mouse.move(box.x + 4, box.y + box.height / 2);
+        await page.mouse.move(box.x + 8, box.y + box.height / 2);
+        await expect(page.getByRole("tooltip")).toContainText(
+          "When it connects: runs “Nightly cleanup”"
         );
+        await restPointer(page);
 
         await row.click({ button: "right" });
         await page.locator(id("context-connection-delete")).click();

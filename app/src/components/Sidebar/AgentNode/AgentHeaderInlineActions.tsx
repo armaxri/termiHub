@@ -4,7 +4,11 @@ import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentMoreMenu } from "../AgentMoreMenu";
 import { connectionVerb } from "@/utils/connectionStateCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 
 /** Props of {@link AgentHeaderInlineActions}. */
@@ -175,7 +179,7 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
                 variant="ghost"
                 size={ROW_ACTION_BUTTON_SIZE}
                 iconOnly
-                icon={<Plus size={ICON_SIZE.sm} />}
+                icon={<Plus size={ROW_ACTION_ICON_SIZE} />}
                 onClick={() => handleNewConnection(null)}
                 aria-label="New connection"
                 data-testid={`agent-new-connection-${agent.id}`}

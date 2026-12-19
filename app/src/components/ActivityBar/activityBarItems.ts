@@ -7,11 +7,10 @@ import {
   FolderOpen,
   History,
   LayoutGrid,
+  type LucideIcon,
   Network,
   Puzzle,
-  Stethoscope,
   Zap,
-  type LucideIcon,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { SidebarView } from "@/store/appStore";
@@ -40,7 +39,12 @@ export const OPTIONAL_ITEMS: ActivityBarItemDef[] = [
   { view: "automations", icon: Zap, iconName: "zap", label: "Automations" },
   // SSH tunnels and file servers (#6028).
   { view: "services", icon: MEANING_ICONS.service, iconName: "radio-tower", label: "Services" },
-  { view: "network-tools", icon: Stethoscope, iconName: "stethoscope", label: "Network tools" },
+  {
+    view: "network-tools",
+    icon: MEANING_ICONS.networkTools,
+    iconName: "stethoscope",
+    label: "Network tools",
+  },
   { view: "plugins", icon: Puzzle, iconName: "puzzle", label: "Plugins" },
 ];
 
