@@ -12,6 +12,8 @@ export interface TreeRowMenuProps {
   name: string;
   /** Test hook of the "…" button. */
   buttonTestId: string;
+  /** Test hook of the open "…" menu. */
+  menuTestId?: string;
   /** Runs first when the menu closes (the connection tree's clipboard focus). */
   onCloseAutoFocus?: (event: Event) => void;
   /** Leave the row without its menu (it is being renamed). */
@@ -36,6 +38,7 @@ export function TreeRowMenu({
   items,
   name,
   buttonTestId,
+  menuTestId,
   onCloseAutoFocus,
   disabled,
   contextLabel,
@@ -46,6 +49,7 @@ export function TreeRowMenu({
       items={items}
       label={tf("rowMenu.more", { name })}
       buttonTestId={buttonTestId}
+      dropdownTestId={menuTestId}
       buttonSize={ROW_ACTION_BUTTON_SIZE}
       buttonClassName={`connection-tree__more ${rowActionsClassName()}`}
       buttonPointerOnly
