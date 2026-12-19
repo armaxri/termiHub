@@ -290,7 +290,10 @@ async function hoverRowTooltip(page: Page, name: Locator): Promise<string> {
   const tooltip = page.locator("[role=tooltip]");
   await tooltip.first().waitFor({ timeout: 5000 });
   const text = (await tooltip.first().textContent()) ?? "";
-  await page.mouse.move(0, 0);
+  // In steps, like a real pointer: Radix keeps a tooltip open while the
+  // pointer could still be heading for it, and closes once a move leaves.
+  const size = page.viewportSize() ?? { width: 800, height: 600 };
+  await page.mouse.move(size.width - 1, size.height - 1, { steps: 4 });
   await tooltip.first().waitFor({ state: "detached", timeout: 5000 });
   return text;
 }
