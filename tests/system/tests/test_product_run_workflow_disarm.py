@@ -2,9 +2,9 @@
 
 Hand-triggered only (``scripts/internal/product-run.sh``; deselected without
 ``--product-run``). An on-output-match workflow bound to a saved local-shell
-connection is disarmed with the switch on its Workflows-sidebar row: the row's
-row reads "Triggers off", the trigger bindings are kept, and printing the pattern
-does not run it. Switched back on, the same output fires it again.
+connection is disarmed from its Automations-sidebar row's "…" menu: the row
+shows an "Off" mark at rest (#8110) and its tooltip reads "Triggers off", the
+trigger bindings are kept, and printing the pattern does not run it. Switched back on, the same output fires it again.
 
 The class runs in its own fresh profile and needs no sshd: the only target is
 a local shell.
@@ -72,10 +72,10 @@ class TestProductRunWorkflowDisarm(
         t = self.tag
         with self.step(
             "workflow-disarm.armed",
-            "An on-output-match workflow on a local shell shows Triggers on and an on switch",
-            expect="#5674: the Automations sidebar; the 'Disarm check' row reads 'Triggers on · "
-            "matching output in <connection>' with a lightning icon next to an on (accent) "
-            "switch (#6026)",
+            "An on-output-match workflow on a local shell shows Triggers on and no Off mark",
+            expect="#5674: the Automations sidebar; the 'Disarm check' row is one line led by a "
+            "lightning icon with no 'Off' mark after its name; its tooltip reads 'Triggers on · "
+            "Matching output in <connection>' (#8097, #8110)",
         ):
             local = f"pr-disarm-local-{t}"
             self.switch_to_connections_sidebar()
@@ -99,17 +99,19 @@ class TestProductRunWorkflowDisarm(
             self.evidence(f"marker {marker!r}, triggers on={on!r}")
             assert marker.startswith("Triggers on · "), f"the marker reads {marker!r}"
             assert on is True, f"a fresh armed workflow's triggers are on={on!r}"
+            off_mark = self.automation_off_mark(wid)
+            assert off_mark is None, f"an armed row shows an Off mark: {off_mark!r}"
 
     def test_20_disarm_from_row(self):
         t = self.tag
         with self.step(
             "workflow-disarm.off",
-            "One click on the row switch disarms the workflow; its trigger stays bound and "
-            "matching output no longer runs it",
-            expect="#5674: the 'Disarm check' row now reads 'Triggers off · … does "
-            "not start it. You can still run it.' next to an off "
-            "(grey) switch, its trigger (in the tooltip) unchanged; the local "
-            "terminal shows PR_DISARM_FIRE_OFF but no PR_DISARM_ANSWER_42 line",
+            "Turn triggers off in the row's '…' menu disarms the workflow; the row says 'Off' "
+            "at rest, its trigger stays bound and matching output no longer runs it",
+            expect="#5674, #8110: the 'Disarm check' row is led by a struck-through lightning "
+            "icon and shows a muted 'Off' after its name, readable without hovering; its "
+            "tooltip reads 'Triggers off · …', its trigger unchanged; the local terminal "
+            "shows PR_DISARM_FIRE_OFF but no PR_DISARM_ANSWER_42 line",
         ):
             self.require("workflow-disarm.armed")
             wid, tab = self.ids["workflow"], self.ids["tab"]
@@ -131,6 +133,11 @@ class TestProductRunWorkflowDisarm(
             marker = self.automation_triggers(wid) or ""
             assert marker.startswith("Triggers off · "), f"the disarmed marker reads {marker!r}"
             assert self.automation_triggers_on(wid) is False
+            off_mark = self.automation_off_mark(wid)
+            self.evidence(f"off mark {off_mark!r}")
+            assert off_mark is not None, "a disarmed row shows no Off mark at rest"
+            assert off_mark[0] == "Off", f"the Off mark reads {off_mark[0]!r}"
+            assert off_mark[1].startswith("Triggers off · "), f"its label is {off_mark[1]!r}"
             self.assert_no_editor_open()
             before = len(self.automation_runs(wid))
             self._fire(tab, "OFF")
@@ -146,7 +153,8 @@ class TestProductRunWorkflowDisarm(
         with self.step(
             "workflow-disarm.on",
             "Switched back on, the same workflow fires on matching output again",
-            expect="#5674: the 'Disarm check' row reads 'Triggers on · …' again next to an on switch; the "
+            expect="#5674, #8110: the 'Disarm check' row is led by a lightning icon again and its "
+            "'Off' mark is gone; its tooltip reads 'Triggers on · …'; the "
             "local terminal shows PR_DISARM_FIRE_ON followed by PR_DISARM_ANSWER_42",
         ):
             self.require("workflow-disarm.off")
@@ -161,6 +169,7 @@ class TestProductRunWorkflowDisarm(
             )
             marker = self.automation_triggers(wid) or ""
             assert marker.startswith("Triggers on · "), f"the re-armed marker reads {marker!r}"
+            assert self.automation_off_mark(wid) is None, "the re-armed row still shows Off"
             self._fire(tab, "ON")
             self.wait_for_output(f"PR_DISARM_ANSWER_42_{t}", tab_id=tab, timeout=30.0)
             run = self.wait(
@@ -170,5 +179,5 @@ class TestProductRunWorkflowDisarm(
             assert run.get("origin") == "on-output-match", run
 
     def assert_no_editor_open(self) -> None:
-        """The switch must not open the workflow editor."""
-        assert not self.driver.exists("automation-editor-dialog"), "the switch opened the editor"
+        """Turning the triggers off must not open the workflow editor."""
+        assert not self.driver.exists("automation-editor-dialog"), "switching the triggers opened the editor"
