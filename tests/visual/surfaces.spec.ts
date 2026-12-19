@@ -684,8 +684,10 @@ for (const win of WINDOWS) {
         if (kind === "disabled") {
           // #6515: why the host disabled it.
           await expect(detail.locator("[data-testid=plugin-detail-disabled-reason]")).toHaveText(
-            "Disabled after 3 crashes"
+            "Switched off after 3 crashes"
           );
+          // #8176: the pill says the row's word for a plugin that crashed.
+          await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveText("Crashed");
         }
         if (kind === "invalid") {
           await expect(detail.locator("[data-testid=plugin-detail-invalid-hint]")).toBeVisible();
@@ -830,7 +832,7 @@ for (const win of WINDOWS) {
       await detail.locator("[data-testid=plugin-action-disable]").click();
       // A session-ending confirmation is an alertdialog.
       const dialog = page.locator("[role=alertdialog]");
-      await expect(dialog).toContainText("Disable Kubernetes Exec?");
+      await expect(dialog).toContainText("Switch off Kubernetes Exec?");
       await expect(dialog).toContainText("This ends its 2 open sessions.");
       await report.check("dialog/plugin-disable-ends-sessions", "[role=alertdialog]");
       await page.locator("[data-testid=plugin-disable-cancel]").click();
