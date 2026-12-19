@@ -256,8 +256,9 @@ function CollapsedCrumbs({
  * The path as clickable breadcrumb segments (#5521). When the path is wider
  * than its row, the middle segments fold into one "…" (a menu of them) so the
  * leaf folder — and the root, when there is room — stays legible. The row is
- * always exactly one line (#6387): earlier segments fold first, and only a
- * leaf wider than the row on its own ends in an ellipsis. It never wraps or
+ * always exactly one line (#6387): earlier segments fold first, then the root
+ * and the "…" give way (#8119), and only a leaf wider than the row on its own
+ * ends in an ellipsis. It never wraps or
  * scrolls. The full path is the row's tooltip (`title`, also what the system
  * harness reads) and the bar's "Copy path". Shared by the sidebar file browser
  * and the transfer view's panes (#5541).
@@ -365,7 +366,8 @@ export function CollapsingBreadcrumbs({
       )}
       {crumbs.slice(hiddenEnd).map((c, j) => {
         const i = hiddenEnd + j;
-        return renderCrumb(c, i, i > 0);
+        // No "›" before the first visible segment (a folded root, no "…").
+        return renderCrumb(c, i, j > 0 || hiddenStart > 0 || (hidden.length > 0 && !foldDropped));
       })}
       {onEdit && (
         // The empty space after the segments: a click there edits the path

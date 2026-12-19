@@ -87,11 +87,11 @@ export interface CrumbCollapse {
    */
   leafCut?: true;
   /**
-   * Set when the row is too narrow for the "…" beside a minimum-width leaf
-   * (#6698; it used to be set whenever the leaf alone overflowed, #6396): the
-   * "…" is not rendered then, so the leaf takes the row, beside the root when
-   * the root fits next to a minimum leaf (#7252). The folded
-   * ancestors stay reachable through Up and the editor.
+   * Set when the "…" is not rendered: the row has room for a whole leaf but
+   * not for the "…" beside it (#8119), or is too narrow for the "…" beside a
+   * minimum-width cut leaf (#6698). The leaf then takes the row, beside the
+   * root only when it fits there (whole, or cut to its minimum, #7252). The
+   * folded ancestors stay reachable through Up and the editor.
    */
   foldDropped?: true;
 }
@@ -113,20 +113,20 @@ export interface CollapseCrumbsInput {
 
 /**
  * Decide which middle segments of a breadcrumb fold into one "…" so the path
- * fits its row (#5521). The leaf (the folder being shown) always stays; then
- * the root when it fits (it says which drive / share / filesystem this is);
- * then as many of the leaf's nearest ancestors as fit. When not even the
- * leaf's direct parent fits in full but enough room is left, the parent stays
- * as a middle-truncated segment of that width (#5624) instead of folding. A
- * leaf too wide for the row beside the "…" is cut (`leafCut`, #6387): every
- * ancestor folds, the "…" stays (#6698) and the root stays beside both when it
- * fits next to a {@link MIN_TRUNCATED_CRUMB_WIDTH} leaf. Only a row too narrow
- * for the "…" and that minimum leaf drops the "…" (`foldDropped`); the root
- * still stays then when it fits beside that minimum leaf (#7252), so a narrow
- * Windows pane keeps its drive. The root outranks a whole leaf (#6396): when
- * the leaf and the "…" fit but the root does not, the root stays and the leaf
- * is cut, as long as it keeps that minimum width. So keeping the drive never
- * hangs on a pixel of font metrics. The bar is always one line.
+ * fits its row (#5521). The leaf (the folder being shown) always stays, and
+ * stays whole while anything else can give way (#8119): the root (drive /
+ * share / filesystem) folds first, then the "…" itself (the root returns
+ * beside a whole leaf when it fits there without the "…"), and only a leaf
+ * wider than the row on its own is cut. With the leaf and the "…" placed, the root
+ * stays when it fits, then as many of the leaf's nearest ancestors as fit.
+ * When not even the leaf's direct parent fits in full but enough room is
+ * left, the parent stays as a middle-truncated segment of that width (#5624)
+ * instead of folding. A leaf too wide for the row on its own is cut
+ * (`leafCut`, #6387): every ancestor folds, the "…" stays (#6698) and the root
+ * stays beside both when it fits next to a {@link MIN_TRUNCATED_CRUMB_WIDTH}
+ * leaf. Only a row too narrow for the "…" and that minimum leaf drops the "…"
+ * (`foldDropped`); the root still stays then when it fits beside that minimum
+ * leaf (#7252). The bar is always one line.
  */
 export function collapseCrumbs({
   available,
@@ -142,17 +142,35 @@ export function collapseCrumbs({
   const slack = 0.05;
   const total = widths.reduce((sum, w) => sum + w, 0);
   if (total <= available + slack) return none;
-  // Nothing to fold in a one- or two-segment path: the leaf is cut instead.
-  if (n <= 2) return n === 2 ? { ...none, leafCut: true } : none;
+  const room = available + slack;
+  const leafFits = widths[n - 1] <= room;
+  // Whether a segment of width `w` fits beside a minimum-width cut leaf.
+  const fits = (w: number) => w + minTruncatedWidth <= room;
+  if (n === 1) return none;
+  if (n === 2) {
+    // Nothing to fold: the root gives way before the leaf is cut (#8119);
+    // beside a leaf too wide for the row it stays while a minimum leaf fits.
+    if (leafFits) return { hiddenStart: 0, hiddenEnd: 1, foldDropped: true };
+    return fits(widths[0])
+      ? { ...none, leafCut: true }
+      : { hiddenStart: 0, hiddenEnd: 1, leafCut: true, foldDropped: true };
+  }
 
-  let budget = available + slack - ellipsisWidth - widths[n - 1];
+  let budget = room - ellipsisWidth - widths[n - 1];
   if (budget < 0) {
-    // The leaf does not fit beside the "…" (#6387): fold every ancestor and
-    // cut the leaf. The "…" stays (#6698): it is the only in-place way back to
-    // the folded ancestors, so it outranks leaf width down to the leaf's
-    // legible minimum. The root (drive / share / filesystem) stays when it
-    // fits beside both.
-    const fits = (w: number) => w + minTruncatedWidth <= available + slack;
+    // A leaf that fits the row on its own stays whole (#8119): the "…" gives
+    // way. The root still stays when it fits beside the whole leaf, so a
+    // narrow Windows pane keeps its drive (#7252). The folded ancestors stay
+    // reachable through Up, Back and the path editor.
+    if (leafFits) {
+      const keepRoot = widths[0] + widths[n - 1] <= room;
+      return { hiddenStart: keepRoot ? 1 : 0, hiddenEnd: n - 1, foldDropped: true };
+    }
+    // The leaf is wider than the row (#6387): fold every ancestor and cut the
+    // leaf. The "…" stays (#6698): it is the only in-place way back to the
+    // folded ancestors, so it outranks leaf width down to the leaf's legible
+    // minimum. The root (drive / share / filesystem) stays when it fits
+    // beside both.
     if (!fits(ellipsisWidth)) {
       // Too narrow even for "…" plus a minimum leaf: the "…" goes, and the
       // root (the drive) takes its place when it fits beside a minimum leaf
@@ -162,10 +180,6 @@ export function collapseCrumbs({
     }
     const showRoot = fits(widths[0] + ellipsisWidth);
     return { hiddenStart: showRoot ? 1 : 0, hiddenEnd: n - 1, leafCut: true };
-  }
-  if (widths[0] > budget && available + slack - ellipsisWidth - widths[0] >= minTruncatedWidth) {
-    // The root outranks a whole leaf (#6396): keep it and cut the leaf a little.
-    return { hiddenStart: 1, hiddenEnd: n - 1, leafCut: true };
   }
   const showRoot = widths[0] <= budget;
   if (showRoot) budget -= widths[0];

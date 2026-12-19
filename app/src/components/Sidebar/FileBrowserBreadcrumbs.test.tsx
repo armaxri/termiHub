@@ -480,8 +480,15 @@ describe("CollapsingBreadcrumbs", () => {
     });
 
     it("cuts the leaf only once it is wider than the row on its own", () => {
+      // Leaf 116 > 100: it is cut, and keeps the fold (and the root) beside a
+      // minimum-width leaf (#6698).
       width.value = 100;
       render(PATH);
+      expect(visible()).toEqual(["/", "…", LEAF]);
+      expect(leafIsWhole()).toBe(false);
+      // Too narrow for "…" beside a minimum leaf: the leaf has the row alone.
+      width.value = 70;
+      render(`${PATH}/`);
       expect(visible()).toEqual([LEAF]);
       expect(leafIsWhole()).toBe(false);
       expect(leadingSeparator()).toBe(false);
