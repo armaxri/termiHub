@@ -1,19 +1,37 @@
+import { useMemo, useState } from "react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { Button } from "@/components/ui";
 import { useWorkspaceFiles } from "@/components/WorkspaceSidebar/useWorkspaceFiles";
+import { ExportPickerDialog } from "@/components/ExportImport/ExportPickerDialog";
+import { useAppStore } from "@/store/appStore";
+import type { PickItem } from "@/utils/exportPick";
 import { SettingsField } from "./SettingsField";
 import { IMPORT_WORKSPACES_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
+const WORKSPACE_NOUN = { one: "workspace", many: "workspaces" };
+
 /**
  * Settings → Import & migration → workspaces (#8178): moving workspaces between
  * termiHub installs as a JSON file, beside the automations. The Workspaces
  * sidebar's "Import or export…" lands here. Tabs of an imported workspace that
- * would run a command wait for confirmation (#4434).
+ * would run a command wait for confirmation (#4434). The export opens the
+ * shared picker (#8203).
  */
 export function WorkspaceFileSettings() {
   const files = useWorkspaceFiles();
+  const workspaces = useAppStore((s) => s.workspaces);
+  const [picking, setPicking] = useState(false);
+  const items = useMemo<PickItem[]>(
+    () =>
+      workspaces.map((w) => ({
+        id: w.id,
+        name: w.name,
+        ...(w.description ? { detail: w.description } : {}),
+      })),
+    [workspaces]
+  );
   return (
     <section
       className="import-migration__group"
@@ -38,13 +56,24 @@ export function WorkspaceFileSettings() {
               variant="secondary"
               size="sm"
               icon={<ExportIcon size={ICON_SIZE.sm} />}
-              onClick={files.exportAll}
+              onClick={() => setPicking(true)}
+              disabled={workspaces.length === 0}
               data-testid="import-migration-workspaces-export-btn"
             >
               Export workspaces…
             </Button>
           </>
         }
+      />
+      <ExportPickerDialog
+        open={picking}
+        onOpenChange={setPicking}
+        title="Export workspaces"
+        description="Pick the workspaces to export."
+        items={items}
+        noun={WORKSPACE_NOUN}
+        onExport={files.exportPicked}
+        testIdPrefix="workspace-export"
       />
     </section>
   );

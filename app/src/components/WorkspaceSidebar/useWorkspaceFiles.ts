@@ -7,8 +7,11 @@ import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
 
 /** The workspace file flows of {@link useWorkspaceFiles}. */
 export interface WorkspaceFiles {
-  /** Write every workspace to a JSON file the user picks. */
-  exportAll: () => void;
+  /**
+   * Write the workspaces of `picked` (#8203, the Settings export picker), or
+   * every workspace when it is `null`, to a JSON file the user picks.
+   */
+  exportPicked: (picked: readonly string[] | null) => void;
   /** Read workspaces from a JSON file the user picks. */
   importFile: () => void;
 }
@@ -27,24 +30,30 @@ export function useWorkspaceFiles(): WorkspaceFiles {
   // portable name and is exported by id (#3625). Once the file is written, each
   // such warning is surfaced like an import warning so the user knows the
   // reference will not travel.
-  const exportAll = useCallback(() => {
-    let warnings: string[] = [];
-    void exportToFile({
-      defaultPath: "termihub-workspaces.json",
-      content: async () => {
-        const result = await exportWorkspaces();
-        warnings = result.warnings;
-        return result.json;
-      },
-      successMessage: "Exported workspaces",
-      onWritten: () => {
-        // The outcome is the title, the backend's warning the detail (#7012).
-        for (const warning of warnings) {
-          toast.error("Exported workspace needs attention", { description: warning });
-        }
-      },
-    });
-  }, [exportToFile]);
+  const exportPicked = useCallback(
+    (picked: readonly string[] | null) => {
+      let warnings: string[] = [];
+      void exportToFile({
+        defaultPath: "termihub-workspaces.json",
+        content: async () => {
+          const result = await exportWorkspaces(picked);
+          warnings = result.warnings;
+          return result.json;
+        },
+        successMessage:
+          picked === null
+            ? "Exported workspaces"
+            : `Exported ${picked.length} workspace${picked.length === 1 ? "" : "s"}`,
+        onWritten: () => {
+          // The outcome is the title, the backend's warning the detail (#7012).
+          for (const warning of warnings) {
+            toast.error("Exported workspace needs attention", { description: warning });
+          }
+        },
+      });
+    },
+    [exportToFile]
+  );
 
   // A parse failure or duplicate-skip must be reported so the user can tell if
   // 0, some, or all workspaces imported.
@@ -78,5 +87,5 @@ export function useWorkspaceFiles(): WorkspaceFiles {
     });
   }, [loadWorkspaces, importFromFile]);
 
-  return { exportAll, importFile };
+  return { exportPicked, importFile };
 }

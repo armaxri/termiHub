@@ -445,37 +445,110 @@ def test_bridge_check_is_cached_per_path(tmp_path: Path, monkeypatch: pytest.Mon
     assert len(calls) == 1
 
 
-# ── WebView2 data-folder lock (#4017) ────────────────────────────────────────
-def test_webview2_unlock_wait_is_a_noop_off_windows(tmp_path, monkeypatch):
+# ── WebView2 data-folder release (#4017, #6353) ─────────────────────────────
+class _DyingProc:
+    """A WebView2 host that is still listed for ``passes`` scans after its kill."""
+
+    def __init__(self, cmdline, passes):
+        self.pid = 777
+        self.info = {"name": "msedgewebview2.exe"}
+        self._cmdline = cmdline
+        self.passes = passes
+        self.kills = 0
+
+    def cmdline(self):
+        return self._cmdline
+
+    def kill(self):
+        self.kills += 1
+
+
+def _scan_listing(monkeypatch, proc):
+    """process_iter lists ``proc`` until it has been scanned ``proc.passes`` times."""
+
+    def process_iter(_attrs):
+        if proc.passes <= 0:
+            return []
+        proc.passes -= 1
+        return [proc]
+
+    monkeypatch.setattr(orchestrator.psutil, "process_iter", process_iter)
+
+
+def _hold_lock(folder):
+    lock = folder / orchestrator.WEBVIEW2_LOCKFILE
+    lock.parent.mkdir(parents=True)
+    lock.write_text("")
+    return lock
+
+
+def test_webview2_release_wait_is_a_noop_off_windows(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.platform, "system", lambda: "Linux")
-    lock = tmp_path / orchestrator.WEBVIEW2_LOCKFILE
-    lock.parent.mkdir(parents=True)
-    lock.write_text("")
-    assert orchestrator._wait_webview2_unlocked(tmp_path, timeout=0.01) is True
+    _hold_lock(tmp_path)
+    assert orchestrator._wait_webview2_released(tmp_path, timeout=0.01) == (True, 0.0, "")
 
 
-def test_webview2_unlock_wait_returns_once_the_lockfile_is_gone(tmp_path, monkeypatch):
+def test_webview2_release_wait_returns_once_the_lockfile_is_gone(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.platform, "system", lambda: "Windows")
-    lock = tmp_path / orchestrator.WEBVIEW2_LOCKFILE
-    lock.parent.mkdir(parents=True)
-    lock.write_text("")
+    monkeypatch.setattr(orchestrator.psutil, "process_iter", lambda _attrs: [])
+    lock = _hold_lock(tmp_path)
     # The dying browser releases the folder a moment after the reap.
     threading.Timer(0.2, lock.unlink).start()
-    assert orchestrator._wait_webview2_unlocked(tmp_path, timeout=5.0) is True
+    released, _waited, held = orchestrator._wait_webview2_released(tmp_path, timeout=5.0)
+    assert released and held == ""
     assert not lock.exists()
 
 
-def test_webview2_unlock_wait_gives_up_on_a_held_lock(tmp_path, monkeypatch):
+def test_webview2_release_waits_for_a_host_that_outlives_the_lockfile(tmp_path, monkeypatch):
+    """No lockfile is not enough: a killed instance's host still holds the folder.
+
+    Nightly 50476990206: the relaunch hit 0x800700AA while the old instance's
+    WebView2 still had its bridge sockets open (#6353).
+    """
     monkeypatch.setattr(orchestrator.platform, "system", lambda: "Windows")
-    lock = tmp_path / orchestrator.WEBVIEW2_LOCKFILE
-    lock.parent.mkdir(parents=True)
-    lock.write_text("")
-    assert orchestrator._wait_webview2_unlocked(tmp_path, timeout=0.2) is False
+    host = _DyingProc([f"--user-data-dir={tmp_path}", "--type=utility"], passes=3)
+    _scan_listing(monkeypatch, host)
+    released, _waited, held = orchestrator._wait_webview2_released(tmp_path, timeout=5.0)
+    assert released and held == ""
+    assert host.passes == 0  # the wait lasted until the host was gone
+    assert host.kills >= 1  # and killed the survivor again meanwhile
 
 
-def test_webview2_unlock_wait_passes_a_folder_never_used(tmp_path, monkeypatch):
+def test_webview2_release_ignores_another_instances_host(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.platform, "system", lambda: "Windows")
-    assert orchestrator._wait_webview2_unlocked(tmp_path, timeout=0.01) is True
+    other = _DyingProc([r"--user-data-dir=C:\Temp\inst-2\webview2-user-data"], passes=100)
+    _scan_listing(monkeypatch, other)
+    assert orchestrator._wait_webview2_released(tmp_path, timeout=5.0)[0] is True
+    assert other.kills == 0
+
+
+def test_webview2_release_wait_gives_up_and_names_what_held_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(orchestrator.platform, "system", lambda: "Windows")
+    host = _DyingProc([f"--user-data-dir={tmp_path}", "--type=renderer"], passes=10_000)
+    _scan_listing(monkeypatch, host)
+    lock = _hold_lock(tmp_path)
+    released, _waited, held = orchestrator._wait_webview2_released(tmp_path, timeout=0.2)
+    assert released is False
+    assert "pid 777 (renderer)" in held and str(lock) in held
+
+
+def test_webview2_release_wait_passes_a_folder_never_used(tmp_path, monkeypatch):
+    monkeypatch.setattr(orchestrator.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(orchestrator.psutil, "process_iter", lambda _attrs: [])
+    assert orchestrator._wait_webview2_released(tmp_path, timeout=0.01)[0] is True
+
+
+def test_stop_notes_a_held_webview2_folder_in_the_app_log(tmp_path, monkeypatch):
+    instance, _captured = _make_app(monkeypatch, tmp_path, "Windows")
+    monkeypatch.setattr(
+        orchestrator,
+        "_wait_webview2_released",
+        lambda _folder: (False, 30.0, "pid 9 (utility)"),
+    )
+    instance.start(9999)
+    instance.stop()
+    log = instance.read_log()
+    assert "[harness] WebView2 folder still held 30.0s after the kill: pid 9 (utility)" in log
 
 
 def test_unset_env_keeps_a_variable_out_of_the_app_and_cli(tmp_path, monkeypatch):

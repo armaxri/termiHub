@@ -43,6 +43,7 @@ from termihub_harness.product_run.automation_files_grades import (
     CHOICE_DIALOG,
     CHOICE_REPLACE_NOTE,
     EXPORT_BUTTON,
+    EXPORT_SUBMIT,
     IMPORT_BUTTON,
     IMPORT_COPIES,
     IMPORT_DIALOG,
@@ -312,6 +313,8 @@ class TestProductRunAutomationFiles(
             exported = self._file("exported")
             self.driver.stub_native_dialog("save", exported)
             self.driver.click(EXPORT_BUTTON)
+            self.wait(lambda: self.driver.exists(EXPORT_SUBMIT), what="the export picker")
+            self.driver.click(EXPORT_SUBMIT)
             self.wait(exported.exists, what="the exported file")
             problems += export_problems(
                 exported.read_text(encoding="utf-8"), [f"Callee {t}", f"Caller {t}"]

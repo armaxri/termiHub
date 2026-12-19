@@ -156,7 +156,7 @@ FEATURE_AREAS: "dict[str, tuple[str, ...]]" = {
     "settings": ("settings",),
     "clipboard": ("clipboard",),
     "editor": ("editor",),
-    "export / import": ("export_import",),
+    "export / import": ("export_import", "export_pick"),
     "themes / rendering": (
         "theme",
         "display",
