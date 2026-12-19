@@ -4,13 +4,13 @@
  * (#5757); how it is launched, what it types first, its last run and its tags
  * are tooltip lines.
  */
-import { tagsLine } from "@/utils/rowTooltip";
+import { rowTooltip, tagsLine } from "@/utils/rowTooltip";
 import {
   stepKindLabel,
   stepSummary,
   triggerKindLabel,
 } from "@/components/AutomationEditor/stepMeta";
-import { MAX_PREVIEW_LINES, macroPreviewLines } from "@/components/AutomationEditor/keysFormat";
+import { macroPreviewLines } from "@/components/AutomationEditor/keysFormat";
 import { t, tf } from "@/i18n/catalog";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
@@ -118,7 +118,7 @@ export interface TriggerState {
   triggersLength?: number;
   /**
    * The automation cannot run at all (#6448): the line names its triggers
-   * without repeating why ("Cannot run" and the reason stand above it), and the
+   * without repeating why ("Blocked" and the reason stand above it), and the
    * line warns that they cannot start it (#6492).
    */
   blocked?: boolean;
@@ -229,51 +229,74 @@ function byTime(a: string, b: string): number {
 }
 
 /** What the automation does first, as tooltip lines. */
-function firstStepLines(automation: Automation): string[] {
+/** The typed lines a macro's tooltip previews (#8199): a few, on one line. */
+const TOOLTIP_PREVIEW_LINES = 3;
+
+function firstStepLine(automation: Automation): string | null {
   const [first] = automation.steps;
-  if (!first) return [];
+  if (!first) return null;
   if (first.kind === "type-keys") {
     const lines = macroPreviewLines(
       automation.steps.flatMap((step) => (step.kind === "type-keys" ? step.chunks : []))
     );
-    if (lines.length === 0) return [];
-    return [
-      t("macro.tooltip.types"),
-      ...lines.slice(0, MAX_PREVIEW_LINES),
-      ...(lines.length > MAX_PREVIEW_LINES ? ["…"] : []),
-    ];
+    if (lines.length === 0) return null;
+    const shown = lines.slice(0, TOOLTIP_PREVIEW_LINES).join(" · ");
+    return `${t("macro.tooltip.types")} ${shown}${lines.length > TOOLTIP_PREVIEW_LINES ? " …" : ""}`;
   }
   // A nested automation is named by the library, which this has not got.
-  if (first.kind === "run-automation") return [];
+  if (first.kind === "run-automation") return null;
   const more = automation.steps.length - 1;
   const line = `${stepKindLabel(first.kind)}: ${stepSummary(first)}`;
-  return [more > 0 ? tf("automation.tooltip.moreSteps", { line, count: more }) : line];
+  return more > 0 ? tf("automation.tooltip.moreSteps", { line, count: more }) : line;
+}
+
+/** What the row knows besides the automation itself, for its tooltip. */
+export interface AutomationRowTooltipInput {
+  /** What its one mark says (running, failed, cannot run, Off), or nothing. */
+  state?: string | null;
+  /** Where its runs are and how far, while it runs ("in web-1, 75 % typed"). */
+  progress?: string | null;
+  /** Its triggers in words ("Triggers on · …"), when something could start it. */
+  triggers?: string | null;
+  /** When a schedule runs it next. */
+  nextRun?: string | null;
+  /** Its most recent run. */
+  lastRun?: AutomationRun;
+  /** Why it cannot run, or what needs a look, when its mark says something else. */
+  notes?: readonly (string | null | undefined | false)[];
 }
 
 /**
- * The row's tooltip lines (#5757): how it is launched and what it watches, what
- * it does first, when and where it last ran, its tags.
+ * The row's tooltip lines under its name (#5757, #8199), the shared recipe:
+ * what its mark says once (with how far its run is, and what else keeps it
+ * from running), then its description with its tags, how it is launched and
+ * when it runs next, what it does first, and when and where it last ran.
  */
 export function automationRowTooltip(
   automation: Automation,
   connectionName: ConnectionName,
-  lastRun?: AutomationRun
+  { state, progress, triggers, nextRun, lastRun, notes = [] }: AutomationRowTooltipInput = {}
 ): string[] {
-  const lines = [triggerSummary(automation, connectionName), ...firstStepLines(automation)];
+  let last: string | null = null;
   if (lastRun) {
     const when = formatRelativeTime(lastRun.endedAt);
     const targets = automationRunTargets(lastRun);
     const count = lastRun.targetCount ?? targets.length;
     const target = targets.length === 1 ? targets[0] : `${count} terminal${count === 1 ? "" : "s"}`;
-    lines.push(
+    last =
       count > 0
         ? tf("macro.tooltip.lastRun", { when, target })
-        : tf("automation.tooltip.lastRun", { when })
-    );
+        : tf("automation.tooltip.lastRun", { when });
   }
-  const tags = tagsLine(automation.tags);
-  if (tags) lines.push(tags);
-  return lines;
+  return rowTooltip({
+    state: [state, progress, ...notes].filter(Boolean).join(" · "),
+    facts: [
+      [automation.description?.trim(), tagsLine(automation.tags)].filter(Boolean).join(" · "),
+      [triggers ?? triggerSummary(automation, connectionName), nextRun].filter(Boolean).join(" · "),
+      firstStepLine(automation),
+      last,
+    ],
+  });
 }
 
 /** Runs the user did not start by hand, so they did not see them fail. */

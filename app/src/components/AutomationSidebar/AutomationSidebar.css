@@ -104,6 +104,10 @@
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
+}
+
+/* Muted unless its state names a tone; a shared mark keeps its own (#8200). */
+:where(.automation-item__mark) {
   color: var(--text-secondary);
 }
 
@@ -112,10 +116,10 @@
   color: var(--text-primary);
 }
 
-/* Waiting for the user (#8062), failed, cannot run: the run's own tone. */
+/* Waiting for the user (#8062), failed: the run's own tone. One that cannot
+   run draws the shared "Blocked" mark (TreeRowMark, #8200) in its tone. */
 .automation-item__mark--waiting,
-.automation-item__mark--failed,
-.automation-item__mark--blocked {
+.automation-item__mark--failed {
   color: var(--run-tone);
 }
 

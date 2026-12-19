@@ -100,7 +100,9 @@ describe("TunnelListItem — reported reachability note (#2199)", () => {
     // Its tooltip names the address and the one machine it opens on (#8114).
     expect(rowTooltip()).toContain("localhost:8080");
     expect(rowTooltip()).toContain("only on build-box");
-    expect(rowTooltip()).toContain("Bound localhost:8080: reachable only on build-box");
+    // Once, on its address line: who reaches it as the agent reported (#8199).
+    expect(rowTooltip()).toMatch(/localhost:8080 → \S+ · reachable only on build-box/);
+    expect(rowTooltip().match(/localhost:8080/g)).toHaveLength(1);
   });
 
   it("puts a widened bind on the agent LAN in the tooltip", () => {

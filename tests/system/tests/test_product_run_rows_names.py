@@ -309,13 +309,15 @@ class TestProductRunRowsNames(
                 [name],
                 [
                     "Reaches the DB",
-                    "Stopped",
                     "Local (ssh -L) · localhost:18577 → db.internal:5432",
-                    "Use something on the SSH server's side as if it ran here.",
-                    f"Via {ssh}",
-                    "Runs on this computer",
                 ],
             )
+            # One recipe for every row's tooltip (#8199): a stopped one says no
+            # state, nothing twice, and the type's explanation stays in the editor.
+            tip = self.row_tooltip(f"tunnel-item-{tunnel['id']}")
+            assert "Stopped" not in tip and "Use something" not in tip, tip
+            assert tip.count("localhost:18577") == 1, tip
+            assert len(tip.splitlines()) <= 5, tip
             # How many run is said once, not by the counts and the group line;
             # with one group there are no counts above it (#6320).
             counts = (
@@ -355,12 +357,11 @@ class TestProductRunRowsNames(
                 [name],
                 [
                     "Lab firmware",
-                    "Stopped",
                     f"HTTP · http://localhost:{port}",
-                    "Share a folder that others open in a web browser.",
                     f"Serves {root}",
                 ],
             )
+            assert len(self.row_tooltip(row).splitlines()) <= 5, self.row_tooltip(row)
             assert not self.driver.exists(f"server-runloc-{server['id']}"), (
                 "the Run on selector is still on the row"
             )
@@ -588,13 +589,15 @@ class TestProductRunRowsNames(
                     "Shop health",
                     url,
                     failure,
-                    "Stopped. It checks again once you start it.",
                     "GET every 30s · expects 200",
                 ],
             )
+            # The state with its reason first, once; then the description (#8199).
             tip = self.row_tooltip(row)
-            assert tip.index("Shop health") < tip.index(failure), (
-                f"the description is not first in the tooltip {tip!r}"
+            assert tip.splitlines()[0].startswith("Stopped, last check failed"), tip
+            assert tip.count(failure) == 1, f"the failure is said twice in {tip!r}"
+            assert tip.index(failure) < tip.index("Shop health"), (
+                f"the state is not first in the tooltip {tip!r}"
             )
             # The page: sentence-case title, the open monitor by its name with its
             # actions on its header, and no second list of monitors (#7955).
@@ -700,7 +703,8 @@ class TestProductRunRowsNames(
             self._grade_row(
                 row, allowed, ["Version 1.0.0", "By termiHub system tests", f"ID {pid}"]
             )
-            description = self.row_tooltip(row).split("\n")[0]
+            # After its state, the tooltip's first line (#8199).
+            description = self.row_tooltip(row).split("\n")[1]
             assert description.startswith("Fixture plugin"), (
                 f"the tooltip's first line reads {description!r}"
             )

@@ -7,7 +7,6 @@ import * as monaco from "monaco-editor";
 import {
   Save,
   AlertCircle,
-  Globe,
   FileEdit,
   Lock,
   ShieldCheck,
@@ -82,6 +81,7 @@ import { modKeyAccelerator } from "@/services/keybindings";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 /** Maximum number of sudo-password attempts before falling back to the error banner. */
 const MAX_SUDO_ATTEMPTS = 3;
 
@@ -1821,7 +1821,7 @@ export function FileEditor({
         <div className="file-editor__path">
           {meta.isRemote && (
             <span className="file-editor__remote-badge" data-testid="file-editor-remote-badge">
-              <Globe size={ICON_SIZE.xs} />
+              <MEANING_ICONS.host size={ICON_SIZE.xs} />
               Remote
             </span>
           )}

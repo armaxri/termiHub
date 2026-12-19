@@ -3,13 +3,12 @@ import { ServiceListItem, type ServiceRowAction } from "@/components/ServiceList
 import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import type { InlineRenameInputProps } from "@/components/ui";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
-import { useByteRate } from "@/hooks/useByteRate";
 import { tunnelModel, withoutAgent, type ServiceContext } from "@/utils/serviceModel";
 import {
-  resolveTunnelHost,
   isAgentHost,
-  tunnelHostBadge,
   reportedReachability,
+  resolveTunnelHost,
+  tunnelHostBadge,
 } from "@/utils/tunnelHost";
 import type { PairStatus } from "@/utils/tunnelChain";
 import { tunnelRowTooltip } from "./tunnelRowTooltip";
@@ -69,8 +68,8 @@ interface TunnelListItemProps {
 
 /**
  * The row of an SSH tunnel: the shared {@link ServiceListItem} (#6028), plus what
- * only a tunnel has, the state of a chained hop (#2597). The forwarding, the host
- * and the traffic are in its tooltip (#5770).
+ * only a tunnel has, the state of a chained hop (#2597). Its type and forwarding
+ * are in its tooltip (#5770, #8199); the traffic is on its Activity view.
  */
 export function TunnelListItem({
   tunnel,
@@ -108,30 +107,20 @@ export function TunnelListItem({
     sshConnectionId: tunnel.sshConnectionId,
     restart: onReconnect,
   });
-  const running = model.state === "running";
-  // Live up/down throughput, smoothed from the cumulative counters.
-  const sampling = running && !!state?.stats;
-  const upRate = useByteRate(state?.stats?.bytesSent, sampling);
-  const downRate = useByteRate(state?.stats?.bytesReceived, sampling);
-
+  // Who reaches it, as its agent reported (#2199): the tooltip's address line.
   const tunnelHost = resolveTunnelHost(tunnel);
   const hostAgentName = isAgentHost(tunnelHost)
     ? (context.agents.find((a) => a.id === tunnelHost.agentId)?.name ?? tunnelHost.agentId)
     : undefined;
-  const hostBadge = tunnelHostBadge(tunnelHost, hostAgentName);
   const reach =
-    running && state?.reachableFrom
-      ? reportedReachability(state.reachableFrom, hostBadge.label, state.boundAddress)
+    model.state === "running" && state?.reachableFrom
+      ? reportedReachability(
+          state.reachableFrom,
+          tunnelHostBadge(tunnelHost, hostAgentName).label,
+          state.boundAddress
+        )
       : null;
-  const tooltip = tunnelRowTooltip(tunnel, {
-    sshLabel: context.connections.find((c) => c.id === tunnel.sshConnectionId)?.name ?? "Unknown",
-    host: hostBadge,
-    stats: running ? state?.stats : undefined,
-    upRate,
-    downRate,
-    reach: reach?.label,
-    boundAddress: state?.boundAddress,
-  });
+  const tooltip = tunnelRowTooltip(tunnel, reach?.label);
 
   const onAction = (action: ServiceRowAction): void | Promise<void> => {
     switch (action) {

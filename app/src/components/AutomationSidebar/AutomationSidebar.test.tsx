@@ -580,9 +580,10 @@ describe("a row at rest (#8097)", () => {
   it("says in its tooltip what it no longer shows", async () => {
     await render();
     expect(query("automation-item-macro-1")!.getAttribute("aria-label")).toMatch(/^Sudo login/);
-    expect(query("automation-item-macro-1")!.getAttribute("aria-description")!.split("\n")[0]).toBe(
-      "Type the login"
-    );
+    // Its description with its tags, on one line (#8199).
+    expect(
+      query("automation-item-macro-1")!.getAttribute("aria-description")!.split("\n")[0]
+    ).toMatch(/^Type the login/);
     expect(query("automation-item-workflow-2")!.getAttribute("aria-description")!).toContain(
       "Triggers on · Matching output in prod"
     );
@@ -657,7 +658,7 @@ describe("markers", () => {
     expect(item.getAttribute("aria-description")).toContain(
       "Step 1 runs an automation that is not in your library"
     );
-    // The run would stop there, so it cannot run (#6925): "Cannot run", no Run.
+    // The run would stop there, so it cannot run (#6925): "Blocked", no Run.
     expect(query("automation-start-workflow-1")).toBeNull();
     expect(query("automation-blocked-workflow-1")).not.toBeNull();
     key(item, "Enter", { ctrlKey: true });
@@ -688,16 +689,18 @@ describe("markers", () => {
     expect(query("automation-start-workflow-1")).toBeNull();
     const item = query("automation-item-workflow-1")!;
     expect(item.getAttribute("aria-description")).toMatch(
-      /Cannot run: .*Allow experimental features/
+      /Blocked · .*Allow experimental features/
     );
-    expect(query("automation-blocked-workflow-1")!.getAttribute("aria-label")).toMatch(
-      /^Cannot run: /
-    );
+    // The one held-back mark of every list (#8200): its word, never a failure's.
+    const blocked = query("automation-blocked-workflow-1")!;
+    expect(blocked.getAttribute("aria-label")).toMatch(/^Blocked · /);
+    expect(blocked.classList).toContain("tree-row-mark--warning");
+    expect(blocked.querySelector("svg.lucide-ban")).not.toBeNull();
     // Muted, as a connection that cannot be used now.
     expect(item.classList).toContain("connection-tree__item--unavailable");
     key(item, "Enter", { ctrlKey: true });
     expect(storeFns.runAutomation).not.toHaveBeenCalled();
-    expect(item.getAttribute("aria-label")).toContain("Cannot run");
+    expect(item.getAttribute("aria-label")).toContain("Blocked");
   });
 
   it("a run that waits for the user says so, and is not Running (#6026)", async () => {
@@ -763,9 +766,9 @@ describe("markers", () => {
     expect(item.querySelectorAll(".automation-item__mark")).toHaveLength(1);
     expect(item.getAttribute("data-mark")).toBe("failed");
     // The others are still said: in the tooltip and the accessible name.
-    expect(item.getAttribute("aria-description")).toContain("Cannot run");
+    expect(item.getAttribute("aria-description")).toContain("Blocked");
     expect(item.getAttribute("aria-description")).toContain("Imported in part");
-    expect(item.getAttribute("aria-label")).toContain("Cannot run");
+    expect(item.getAttribute("aria-label")).toContain("Blocked");
   });
 });
 

@@ -29,8 +29,10 @@ import type {
   ResolvedFilesystemPath,
 } from "@/types/plugin";
 import type { StatusTone } from "@/components/ui";
+import { BLOCKED_WORD, blockedMark } from "@/components/Sidebar/wordMark";
 import { t, tf } from "@/i18n/catalog";
 import { updateCount } from "@/utils/attention";
+import { rowTooltip } from "@/utils/rowTooltip";
 
 /**
  * Coarse visual state of a plugin's status dot. `waiting` is a plugin that is
@@ -175,32 +177,42 @@ export function pluginInstallGateNote(
 
 /** The detail panel's copy for a plugin that waits for a switch or trust (#6922). */
 export interface PluginGateWaitCopy {
-  /** Why it does not run, naming the next step. */
+  /** What holds it back, naming the next step: "Native plugins are switched off. …". */
+  why: string;
+  /**
+   * The same led by the row's word (#8200): "Blocked · Native plugins are
+   * switched off. …", as the row's mark says it.
+   */
   reason: string;
   /** The button that opens the switch or trust step in Settings ▸ Plugins. */
   action: string;
 }
 
-/** The reason and the button for a plugin that waits for `wait` (#6922). */
-export function pluginGateWaitCopy(wait: PluginGateWait, name: string): PluginGateWaitCopy {
+/** What holds a plugin back for `wait`, and the step that frees it (#6922). */
+function pluginGateWhy(wait: PluginGateWait, name: string): Omit<PluginGateWaitCopy, "reason"> {
   switch (wait) {
     case "nativeOff":
       return {
-        reason: `Not running: native plugins are switched off. Turn them on and trust ${name} in Settings ▸ Plugins.`,
+        why: `Native plugins are switched off. Turn them on and trust ${name} in Settings ▸ Plugins.`,
         action: "Open native plugin settings",
       };
     case "nativeUntrusted":
       return {
-        reason: `Not running: ${name} is not trusted yet. Review its access and trust it in Settings ▸ Plugins.`,
+        why: `${name} is not trusted yet. Review its access and trust it in Settings ▸ Plugins.`,
         action: `Review and trust ${name}`,
       };
     case "frontendOff":
       return {
-        reason:
-          "Not running: frontend (JavaScript) plugins are switched off. Turn them on in Settings ▸ Plugins.",
+        why: "Frontend (JavaScript) plugins are switched off. Turn them on in Settings ▸ Plugins.",
         action: "Open frontend plugin settings",
       };
   }
+}
+
+/** The reason and the button for a plugin that waits for `wait` (#6922). */
+export function pluginGateWaitCopy(wait: PluginGateWait, name: string): PluginGateWaitCopy {
+  const copy = pluginGateWhy(wait, name);
+  return { ...copy, reason: blockedMark(copy.why).text };
 }
 
 /**
@@ -265,15 +277,15 @@ export function pluginCrashed(state: PluginDisplayState, offReason: string | und
 /**
  * The one word for a plugin's state (#8176), the same in the row's mark, its
  * tooltip and the detail panel's status pill: "On", "Off" (the row's word
- * mark), "Crashed" (switched off by the host after crashes), "Not running"
- * (held back by a switch or trust, #6922), "Error" or "Incompatible".
+ * mark), "Crashed" (switched off by the host after crashes), "Blocked"
+ * (held back by a switch or trust, #6922, #8200), "Error" or "Incompatible".
  */
 export function pluginStatusLabel(state: PluginDisplayState, crashed = false): string {
   switch (state) {
     case "active":
       return t("plugin.state.on");
     case "waiting":
-      return "Not running";
+      return t(BLOCKED_WORD);
     case "disabled":
     case "installed":
       return t(crashed ? "plugin.mark.crashed" : "treeRow.mark.off");
@@ -310,7 +322,7 @@ export function pluginTypeName(extensions: PluginExtensions): string {
 
 /**
  * The label of a plugin row's status dot (#5931), shown as its tooltip and
- * accessible name: "On", "Off", "Crashed", "Error" or "Not running", matching
+ * accessible name: "On", "Off", "Crashed", "Error" or "Blocked", matching
  * the dot. The words of {@link pluginStatusLabel} collapsed like the dot.
  */
 export function pluginDotLabel(state: PluginDisplayState, crashed = false): string {
@@ -580,14 +592,53 @@ export function pluginRowMarker(state: PluginDisplayState, crashed = false): str
   return state === "active" ? null : pluginStatusLabel(state, crashed);
 }
 
+/** A plugin's version, author and id, a line each (#5789): Settings' native plugin row. */
+export function pluginIdentityLines(manifest: PluginManifest): string[] {
+  return [
+    tf("plugin.tooltip.version", { version: manifest.version }),
+    manifest.author.trim() ? tf("plugin.tooltip.author", { author: manifest.author }) : null,
+    tf("plugin.tooltip.id", { id: manifest.id }),
+  ].filter((line): line is string => line !== null);
+}
+
+/** What {@link pluginRowTooltip} needs beyond the manifest. */
+export interface PluginRowTooltipInput {
+  /** The name of its type ("Terminal plugin"). */
+  typeName: string;
+  /** What its one mark says, or nothing when it shows none. */
+  mark?: { kind: string; text: string } | null;
+  updateAvailable?: boolean;
+  updateCheckFailed?: boolean;
+}
+
 /**
- * The plugin row's tooltip lines (#5789): its version, author and id. The row
- * shows only the name, the plugin's own short description and markers that
- * need attention. See docs/copy-style.md -> "List rows".
+ * The plugin row's tooltip lines under its name (#5789, #8199), the shared
+ * recipe: what its mark says, once ("On" without one), with an update it has
+ * beside it; then its description, its type, its version with its author, and
+ * its id. See
+ * docs/design-system.md -> "Rows".
  */
-export function pluginRowTooltip(manifest: PluginManifest): string[] {
-  const out = [tf("plugin.tooltip.version", { version: manifest.version })];
-  if (manifest.author.trim()) out.push(tf("plugin.tooltip.author", { author: manifest.author }));
-  out.push(tf("plugin.tooltip.id", { id: manifest.id }));
-  return out;
+export function pluginRowTooltip(
+  manifest: PluginManifest,
+  { typeName, mark, updateAvailable = false, updateCheckFailed = false }: PluginRowTooltipInput
+): string[] {
+  const update =
+    updateAvailable && mark?.kind !== "update"
+      ? t("plugin.row.updateAvailable")
+      : updateCheckFailed && !updateAvailable && mark?.kind !== "updateFailed"
+        ? t("plugin.row.updateCheckFailed")
+        : null;
+  const version = tf("plugin.tooltip.version", { version: manifest.version });
+  return rowTooltip({
+    // Without a mark it is on: the word its status pill says (#5931).
+    state: [mark?.text ?? pluginStatusLabel("active"), update].filter(Boolean).join(" · "),
+    facts: [
+      manifest.description.trim(),
+      typeName,
+      manifest.author.trim()
+        ? `${version} · ${tf("plugin.tooltip.author", { author: manifest.author })}`
+        : version,
+      tf("plugin.tooltip.id", { id: manifest.id }),
+    ],
+  });
 }

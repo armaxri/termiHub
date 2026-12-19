@@ -1,13 +1,7 @@
-import { t, tf } from "@/i18n/catalog";
-import {
-  PROTOCOL_LABELS,
-  type EmbeddedServerConfig,
-  type ServerStats,
-} from "@/types/embeddedServer";
-import { localhostIn, serviceTrafficLine } from "@/utils/serviceTraffic";
-import { tftpPortNote } from "@/components/ServiceEditor/PortNote";
-import { shareTypeHelp } from "@/utils/shareTypeHelp";
-import { fileServerStartMode } from "@/utils/serviceModel";
+import { tf } from "@/i18n/catalog";
+import { PROTOCOL_LABELS, type EmbeddedServerConfig } from "@/types/embeddedServer";
+import { localhostIn } from "@/utils/serviceTraffic";
+import type { ServiceKindTooltip } from "@/components/ServiceListItem/serviceRowTooltip";
 
 /** The URL a server listens on, e.g. `http://127.0.0.1:8080`. */
 export function serverUrl(config: EmbeddedServerConfig): string {
@@ -15,33 +9,16 @@ export function serverUrl(config: EmbeddedServerConfig): string {
 }
 
 /**
- * The service row's tooltip lines (#5770): the protocol and address it
- * listens on, what it is for, the folder it serves, read-only, where it runs, how
- * it starts (#6776) and —
- * while it runs — its traffic. The row itself shows only the name, the
- * description and markers that need attention. See docs/copy-style.md ->
- * "List rows".
+ * What only a file server adds to the shared service-row tooltip (#5770,
+ * #8199): its protocol and the URL it listens on, and the folder it serves.
+ * What it is for (download only or not), its state, where it runs and who
+ * reaches it are the shared row's lines; the TFTP port note, how it starts and
+ * the traffic are on its editor and its Activity view.
  */
-export function serverRowTooltip(
-  config: EmbeddedServerConfig,
-  opts: { stats?: ServerStats; runsOn?: string; onAgent?: boolean } = {}
-): string[] {
-  const out = [
-    tf("server.tooltip.listen", {
-      protocol: PROTOCOL_LABELS[config.serverType],
-      url: localhostIn(serverUrl(config)),
-    }),
-    shareTypeHelp(config.serverType).lines[0],
-    tf("server.tooltip.root", { path: config.rootDirectory }),
-  ];
-  if (config.readOnly) out.push(t("server.tooltip.readOnly"));
-  // Devices ask on 69.
-  if (config.serverType === "tftp") out.push(tftpPortNote(config.port, opts.onAgent ?? false));
-  if (opts.runsOn) out.push(opts.runsOn);
-  // How it starts (#6776).
-  out.push(fileServerStartMode(config).line);
-  if (opts.stats) {
-    out.push(serviceTrafficLine(opts.stats));
-  }
-  return out;
+export function serverRowTooltip(config: EmbeddedServerConfig): ServiceKindTooltip {
+  return {
+    type: PROTOCOL_LABELS[config.serverType],
+    listen: localhostIn(serverUrl(config)),
+    facts: [tf("server.tooltip.root", { path: config.rootDirectory })],
+  };
 }

@@ -199,22 +199,21 @@ for (const viewport of [
         await shoot(page, "agent-hover");
       });
 
-      // #8114: a Services row is the Connections row: what its kind does is a
-      // line of its styled tooltip and so of its accessible description (#8147).
+      // #8114: a Services row is the Connections row: its type is a line of its
+      // styled tooltip and so of its accessible description (#8147); what the
+      // type does is its editor's help, not the hover (#8199).
       test("the sidebar row's tooltip and the connection editor's tunnels", async ({ page }) => {
         await boot(page, theme);
         await expect(page.locator(id("tunnel-item-tun-socks"))).toHaveAttribute(
           "aria-description",
-          /Use the SSH server as a proxy for many destinations\./
+          /Dynamic \(ssh -D\) · /
         );
         // The tooltip opens over the row's name.
         await hover(
           page,
           page.locator(id("tunnel-item-tun-socks")).locator(".connection-tree__label-tip")
         );
-        await expect(page.locator("[role=tooltip]").first()).toContainText(
-          "Use the SSH server as a proxy for many destinations."
-        );
+        await expect(page.locator("[role=tooltip]").first()).toContainText("Dynamic (ssh -D)");
         await shoot(page, "row-tooltip");
         await page.mouse.move(viewport.width - 1, 0, { steps: 20 });
         await page.evaluate(() => {
@@ -229,10 +228,7 @@ for (const viewport of [
           styledClasses: STYLED_CLASSES,
         });
         expect.soft(issues).toEqual([]);
-        await expect(type).toHaveAttribute(
-          "aria-description",
-          /Use something on the SSH server's side/
-        );
+        await expect(type).toHaveAttribute("aria-description", /Local \(ssh -L\) · /);
         await shoot(page, "port-forwarding");
       });
     });

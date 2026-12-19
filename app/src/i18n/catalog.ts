@@ -1124,7 +1124,6 @@ const en = {
   "automation.blocked.turnOn": "Turn it on.",
   "automation.blocked.turnOnLabel": "Turn on {setting} in Settings ▸ Local programs",
   "automation.blocked.label": "Cannot run. Edit {name}",
-  "automation.marker.blocked": "Cannot run",
   "automation.marker.waiting": "Waiting for you",
   "automation.running.step": "in {tab}, step {step} of {total}",
   "automation.running.typed": "in {tab}, {percent} % typed",
@@ -1271,22 +1270,11 @@ const en = {
   "macro.tooltip.lastRun": "Last run: {when} on {target}",
   "schedule.marker.lastFailed": "Last run failed",
   // Tunnels, services, workspaces, agents and recent sessions (#5770).
-  "tunnel.tooltip.forward": "{type} ({flag}) · {mapping}",
-  "tunnel.tooltip.via": "Via {connection}",
-  "tunnel.tooltip.hostLocal": "Runs on this computer",
-  "tunnel.tooltip.hostAgent": "Runs on agent {agent}",
-  "tunnel.tooltip.socks":
-    "Set your browser's or system's proxy to SOCKS5, host {host}, port {port}.",
   "service.tooltip.traffic": "{active} now, {total} in all · sent {up} · received {down}",
   "service.tooltip.connection": "1 connection",
   "service.tooltip.connections": "{count} connections",
-  "tunnel.tooltip.bound": "Bound {address}: {reach}",
-  "server.tooltip.listen": "{protocol} · {url}",
   "server.tooltip.root": "Serves {path}",
-  "server.tooltip.readOnly": "Download only",
-  "server.tooltip.here": "Runs on this computer",
-  "server.tooltip.agent": "Runs on agent {agent}",
-  "server.tooltip.agentRemoved": "Runs on an agent that was removed",
+  "service.tooltip.runsOn": "Runs on {machine}",
   // The states of a service (#6028), tunnels and file servers alike.
   "service.state.stopped": "Stopped",
   "service.state.waiting": "Waiting",
@@ -1308,6 +1296,9 @@ const en = {
   "treeRow.mark.offline": "Offline",
   // A plugin the user switched off (#8147); its tooltip says "Off" too (#8163).
   "treeRow.mark.off": "Off",
+  // Held back until something changes (#8200): a switch, a trust step, a deleted
+  // step. One mark in every list (blockedMark); its tooltip starts with this word.
+  "treeRow.mark.blocked": "Blocked",
   "service.reason.waitingUntil": "until {time}",
   // What a file server is for (#6028, #6036), in the same words everywhere.
   "share.type.label": "What it is for",
@@ -1777,12 +1768,11 @@ const en = {
   // HTTP monitors and plugins (#5789).
   "monitor.tooltip.check": "{method} every {interval} · expects {status}",
   "monitor.tooltip.lastOk": "Last check: {status} in {latency} ms, {age}",
-  "monitor.tooltip.lastDown": "Last check failed {age}",
-  "monitor.tooltip.lastDownError": "Last check failed {age}: {error}",
-  "monitor.tooltip.stopped": "Stopped. It checks again once you start it.",
   "monitor.marker.down": "Down",
   "monitor.tooltip.runsOn": "Checks from {machine}",
   "monitor.marker.overdue": "Overdue",
+  "monitor.marker.overdueDetail":
+    "Overdue: last check was more than 2× the {interval} interval ago; this reading may be out of date",
   "monitor.marker.paused": "Paused",
   "monitor.marker.stopped": "Stopped",
   "plugin.tooltip.version": "Version {version}",

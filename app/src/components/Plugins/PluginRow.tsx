@@ -1,5 +1,5 @@
 import type React from "react";
-import { AlertTriangle, Power, PowerOff, RefreshCw, TriangleAlert } from "lucide-react";
+import { AlertTriangle, Power, PowerOff, RefreshCw } from "lucide-react";
 import { Button, DeleteMenuItem, MenuItem, StatusDot, Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
@@ -8,15 +8,16 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { wordMark } from "@/components/Sidebar/wordMark";
+import { blockedMark, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { t, tf } from "@/i18n/catalog";
 import type { InstalledPlugin } from "@/types/plugin";
 import {
   pluginCrashed,
   pluginDisplayState,
-  pluginDotLabel,
   pluginDotState,
+  pluginGateWait,
+  pluginGateWaitCopy,
   pluginOffReason,
   pluginRowMarker,
   type PluginDotState,
@@ -28,7 +29,7 @@ import {
 /** Props of {@link PluginRow}. */
 export interface PluginRowProps {
   plugin: InstalledPlugin;
-  /** Whether frontend plugins may run: a held-back plugin reads "Not running". */
+  /** Whether frontend plugins may run: a held-back plugin reads "Blocked" (#8200). */
   frontendPluginsEnabled: boolean;
   /**
    * Why the host switched it off ("Disabled after 3 crashes"), from
@@ -88,11 +89,9 @@ export function PluginRow({
   const TypeIcon = pluginTypeIcon(manifest.extensions);
   const typeName = pluginTypeName(manifest.extensions);
   const reason = pluginOffReason(offReason);
+  const gateWait = pluginGateWait(plugin, frontendPluginsEnabled);
   const crashed = pluginCrashed(state, reason);
-  const dotLabel = pluginDotLabel(state, crashed);
   const marker = pluginRowMarker(state, crashed);
-  const tooltip = pluginRowTooltip(manifest);
-  const description = manifest.description.trim() || null;
   // Switched on, even while a switch or trust step holds it back (#6922).
   const enabled = plugin.state === "active";
   const switchOn = t("plugin.menu.switchOn");
@@ -158,6 +157,7 @@ export function PluginRow({
     marker,
     crashed,
     reason,
+    held: gateWait ? pluginGateWaitCopy(gateWait, manifest.name).why : undefined,
     updateAvailable,
     updateCheckFailed,
   });
@@ -179,19 +179,14 @@ export function PluginRow({
       }
       mark={mark?.node}
       action={action}
-      // The description, the type and the state are its tooltip and the detail
-      // panel (#8147), then version, author and id (#6342).
-      details={[
-        description,
+      // What its mark says, the description, type, version, author and id are
+      // its tooltip and the detail panel (#8147, #6342), in the shared recipe (#8199).
+      details={pluginRowTooltip(manifest, {
         typeName,
-        mark ? null : dotLabel,
-        ...(mark?.text ? [mark.text] : []),
-        updateAvailable && mark?.kind !== "update" ? t("plugin.row.updateAvailable") : null,
-        updateCheckFailed && !updateAvailable && mark?.kind !== "updateFailed"
-          ? t("plugin.row.updateCheckFailed")
-          : null,
-        ...tooltip,
-      ]}
+        mark,
+        updateAvailable,
+        updateCheckFailed,
+      })}
       ariaLabel={mark ? `${manifest.name}, ${mark.text}` : manifest.name}
       rowProps={rowProps}
       selected={selected}
@@ -217,6 +212,8 @@ interface RowMarkInput {
   crashed: boolean;
   /** Why the host switched it off, in the list's words. */
   reason: string | undefined;
+  /** What switch or trust step holds it back, and how to free it (#6922). */
+  held: string | undefined;
   updateAvailable: boolean;
   updateCheckFailed: boolean;
 }
@@ -241,6 +238,7 @@ function rowMark({
   marker,
   crashed,
   reason,
+  held,
   updateAvailable,
   updateCheckFailed,
 }: RowMarkInput): RowMark | null {
@@ -256,13 +254,18 @@ function rowMark({
     };
   }
   if (marker && dot === "waiting") {
+    // Held back by a switch: the one "Blocked" mark of every list (#8200), not
+    // the failure's triangle above in another colour.
+    const blocked = blockedMark(held);
     return {
       kind: "state",
-      text: marker,
+      text: blocked.text,
       node: (
-        <TreeRowMark text={marker} tone="warning" testId={`plugin-marker-${id}`}>
-          <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
-        </TreeRowMark>
+        <TreeRowMark
+          {...blocked}
+          testId={`plugin-marker-${id}`}
+          dataAttributes={{ "data-state": "blocked" }}
+        />
       ),
     };
   }

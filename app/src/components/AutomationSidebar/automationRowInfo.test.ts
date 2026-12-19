@@ -230,12 +230,14 @@ describe("row tooltip", () => {
         },
       ],
     });
-    const lines = automationRowTooltip(a, nameOf, run({ targetLabels: ["web-1"], targetCount: 1 }));
-    expect(lines[0]).toBe("Manual");
-    expect(lines[1]).toBe("Types:");
-    expect(lines[2]).toContain("git pull");
+    const lines = automationRowTooltip(a, nameOf, {
+      lastRun: run({ targetLabels: ["web-1"], targetCount: 1 }),
+    });
+    expect(lines[0]).toBe("Tags: ops, release");
+    expect(lines[1]).toBe("Manual");
+    expect(lines[2]).toMatch(/^Types: .*git pull/);
     expect(lines[3]).toMatch(/^Last run: .* on web-1$/);
-    expect(lines[4]).toBe("Tags: ops, release");
+    expect(lines).toHaveLength(4);
     expect(lines.join(" ")).not.toMatch(/macro|workflow/i);
   });
 
@@ -254,15 +256,39 @@ describe("row tooltip", () => {
   });
 
   it("counts the terminals of a multi-terminal run and copes with none recorded", () => {
-    const many = automationRowTooltip(
-      automation(),
-      nameOf,
-      run({ targetLabels: ["a", "b"], targetCount: 2 })
-    );
+    const many = automationRowTooltip(automation(), nameOf, {
+      lastRun: run({ targetLabels: ["a", "b"], targetCount: 2 }),
+    });
     expect(many[1]).toMatch(/on 2 terminals$/);
-    const none = automationRowTooltip(automation(), nameOf, run());
+    const none = automationRowTooltip(automation(), nameOf, { lastRun: run() });
     expect(none[1]).toMatch(/^Last run: /);
     expect(none[1]).not.toContain("terminal");
+  });
+
+  it("previews a few typed lines on one line (#8199)", () => {
+    const a = automation({
+      steps: [
+        {
+          kind: "type-keys",
+          chunks: ["one\r", "two\r", "three\r", "four\r"].map((data) => ({ data, delayMs: 0 })),
+          timing: "recorded",
+          recorded: true,
+        },
+      ],
+    });
+    const [, types] = automationRowTooltip(a, nameOf);
+    expect(types).toMatch(/^Types: one · two · three …$/);
+  });
+
+  it("says its state once, first, with its description and tags on one line (#8199)", () => {
+    const a = automation({ description: "Deploys", tags: ["ops"] });
+    expect(
+      automationRowTooltip(a, nameOf, {
+        state: "Triggers off · On connect to prod. They do not start it.",
+        triggers: "Triggers off · On connect to prod",
+        progress: null,
+      })
+    ).toEqual(["Triggers off · On connect to prod. They do not start it.", "Deploys · Tags: ops"]);
   });
 
   it("says nothing about a nested automation it cannot name", () => {

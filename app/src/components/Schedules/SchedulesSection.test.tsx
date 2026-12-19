@@ -440,13 +440,13 @@ describe("SchedulesSection", () => {
     }
   });
 
-  it("says the user's description first in its tooltip, only when set (#5757, #8114)", async () => {
+  it("says the user's description after its state in its tooltip, only when set (#5757, #8199)", async () => {
     await render([
       view({ id: "a", description: "Checks the web hosts" }),
       view({ id: "b", description: undefined }),
     ]);
     const tip = (id: string) => query(`schedule-item-${id}`)!.getAttribute("aria-description");
-    expect(tip("a")!.split("\n")[0]).toBe("Checks the web hosts");
+    expect(tip("a")!.split("\n")[1]).toBe("Checks the web hosts");
     expect(tip("b")).not.toContain("Checks the web hosts");
   });
 

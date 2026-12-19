@@ -178,9 +178,10 @@ describe("ConnectionList — row action keys (#5181)", () => {
       expect(newPanel.textContent).toContain("Connect in new panel");
       expect(connect.nextElementSibling).toBe(newPanel);
       act(() => newPanel.click());
-      await flushAsync();
+      // The connect after the split is async; on a loaded CI runner one
+      // flush is not always enough, so wait for the tab to open.
+      await vi.waitFor(() => expect(calls).toContain("tab"));
       expect(calls[0]).toBe("split");
-      expect(calls).toContain("tab");
     });
 
     it("the menu takes focus and Escape returns it to the row", async () => {

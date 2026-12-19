@@ -78,6 +78,9 @@ const serverIn = (status: ServerStatus, over: Partial<EmbeddedServerConfig> = {}
 /** The list's roving props for a selected row at the list's second level. */
 const ROW = { tabIndex: 0, role: "treeitem", "aria-level": 2 };
 
+/** What the kind adds to the tooltip (#8199). */
+const KIND = { type: "HTTP", listen: "http://localhost:8080", facts: ["Serves /srv"] };
+
 let container: HTMLDivElement;
 let root: Root;
 const onAction = vi.fn<ServiceListItemProps["onAction"]>();
@@ -88,7 +91,7 @@ function render(model: ServiceModel, props: Partial<ServiceListItemProps> = {}) 
       withTooltip(
         <ServiceListItem
           model={model}
-          tooltip={["a", "b"]}
+          tooltip={KIND}
           onAction={onAction}
           rowProps={ROW}
           {...props}
@@ -158,9 +161,8 @@ describe("what the row says", () => {
       const wrapper = row.parentElement!;
       expect(wrapper.classList.contains("tree-list-row")).toBe(true);
       expect(row.getAttribute("role")).toBe("treeitem");
-      expect(
-        row.querySelector(`svg[data-icon=${model.kind === "tunnel" ? "tunnel" : "server"}]`)
-      ).not.toBeNull();
+      const family = model.kind === "tunnel" ? "tunnel" : "server";
+      expect(row.querySelector(`svg[data-icon=${family}-${model.type}]`)).not.toBeNull();
       expect(row.querySelector(".connection-tree__label")?.textContent).toBe(model.name);
       expect(marksOf(model).length).toBeLessThanOrEqual(1);
       // No description, state or address line on the row (#8114).
@@ -170,23 +172,34 @@ describe("what the row says", () => {
     }
   );
 
-  it("what it is for, where, its state and why, and its address are its tooltip", () => {
+  it("its state, what it is for, its address, where and its facts are its tooltip (#8199)", () => {
     const model = serverIn("running", { host: { kind: "agent", agentId: "edge" } });
     render(model);
     const tip = tipOf(model);
-    expect(tip[0]).toBe("Open a folder in a browser");
-    expect(tip).toContain(model.where.label);
-    expect(tip).toContain("HTTP");
-    expect(tip.some((line) => line.startsWith("Running"))).toBe(true);
-    expect(tip.some((line) => line.startsWith("http://localhost:8080"))).toBe(true);
-    expect(tip.slice(-2)).toEqual(["a", "b"]);
+    // What the mark says comes first, once.
+    expect(tip[0]).toBe("Running");
+    expect(tip[1]).toBe("Open a folder in a browser");
+    expect(tip.some((line) => /^HTTP · http:\/\/\S+:8080/.test(line))).toBe(true);
+    expect(tip).toContain(`Runs on ${model.where.label}`);
+    expect(tip[tip.length - 1]).toBe("Serves /srv");
+    expect(tip.filter((line) => line.startsWith("Running"))).toHaveLength(1);
     expect(rowOf(model).getAttribute("aria-label")).toBe("Docs, Running");
+    // The tooltip and the accessible description are one text.
+    expect(rowOf(model).getAttribute("aria-description")).toBe(tip.join("\n"));
+  });
+
+  it("a stopped one says no state: its row shows no mark", () => {
+    const model = serverIn("stopped");
+    render(model);
+    expect(tipOf(model)[0]).toBe("Open a folder in a browser");
+    expect(tipOf(model)).not.toContain("Stopped");
   });
 
   it("the user's description in place of what its type is for", () => {
     const model = tunnelModel({ ...TUNNEL, description: "Reaches the DB" }, undefined, CONTEXT);
     render(model);
     expect(tipOf(model)[0]).toBe("Reaches the DB");
+    expect(tipOf(model)).not.toContain(model.what);
   });
 
   it("a stopped one shows no mark, as a closed connection; a running one its dot", () => {
@@ -219,7 +232,7 @@ describe("what the row says", () => {
     expect(q("server-risk-s")?.getAttribute("aria-label")).toBe(
       "Anyone on your network can upload"
     );
-    expect(tipOf(serverIn("running"))).toContain("Anyone on your network can upload");
+    expect(tipOf(serverIn("running"))[0]).toBe("Running · Anyone on your network can upload");
   });
 
   it("one kind's extra: a warning mark, a tooltip line and its menu item", async () => {
@@ -233,7 +246,7 @@ describe("what the row says", () => {
       },
     });
     expect(q("extra")?.getAttribute("aria-label")).toBe("Linked hop is now redundant.");
-    expect(tipOf(model)).toContain("Linked hop is now redundant.");
+    expect(tipOf(model)[0]).toBe("Running · Linked hop is now redundant.");
     expect((await openMore(model))[0]).toBe("Remove hop");
     act(() => q("extra-action")!.click());
     expect(onSelect).toHaveBeenCalled();
@@ -394,7 +407,7 @@ describe("keys on the focused row", () => {
       root.render(
         withTooltip(
           <div onKeyDown={list}>
-            <ServiceListItem model={model} tooltip={[]} onAction={onAction} rowProps={ROW} />
+            <ServiceListItem model={model} tooltip={KIND} onAction={onAction} rowProps={ROW} />
           </div>
         )
       );
@@ -413,7 +426,7 @@ describe("keys on the focused row", () => {
       root.render(
         withTooltip(
           <div onKeyDown={list}>
-            <ServiceListItem model={model} tooltip={[]} onAction={onAction} rowProps={ROW} />
+            <ServiceListItem model={model} tooltip={KIND} onAction={onAction} rowProps={ROW} />
           </div>
         )
       );

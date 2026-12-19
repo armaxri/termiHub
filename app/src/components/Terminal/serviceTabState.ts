@@ -10,6 +10,7 @@
  * its tab is shown) or failed ("Ping: db1, running").
  */
 import { useAppStore } from "@/store/appStore";
+import type { ServiceKindType } from "@/utils/serviceKindIcons";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import type { TunnelStatus } from "@/types/tunnel";
@@ -143,4 +144,24 @@ export function useServiceTabState(tab: ServiceTabFields): ServiceTabState | nul
     tunnelStates: tunnelId && tunnelStatus ? { [tunnelId]: { status: tunnelStatus } } : {},
     serverStates: serverId && serverStatus ? { [serverId]: { status: serverStatus } } : {},
   });
+}
+
+/**
+ * The kind of service a tunnel's or file server's editor tab edits (#8198), so
+ * the tab draws the glyph its row and New ▾ entry draw: the kind chosen for a
+ * new one, else the saved service's, live from the app store.
+ */
+export function useServiceTabKind(tab: ServiceTabFields): ServiceKindType | undefined {
+  const tunnelId = tab.contentType === "tunnel-editor" ? tab.tunnelEditorMeta?.tunnelId : null;
+  const serverId = tab.contentType === "server-editor" ? tab.serverEditorMeta?.serverId : null;
+  const saved = useAppStore((s) =>
+    tunnelId
+      ? s.tunnels.find((t) => t.id === tunnelId)?.tunnelType.type
+      : serverId
+        ? s.embeddedServers.find((e) => e.id === serverId)?.serverType
+        : undefined
+  );
+  if (tab.contentType === "tunnel-editor") return saved ?? tab.tunnelEditorMeta?.tunnelType;
+  if (tab.contentType === "server-editor") return saved ?? tab.serverEditorMeta?.serverType;
+  return undefined;
 }
