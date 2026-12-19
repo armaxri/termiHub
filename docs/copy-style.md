@@ -389,48 +389,60 @@ A row in a sidebar or list (connections, automations, agents, tunnels,
 services, HTTP monitors, plugins) shows:
 
 - **The name the user gave the item.**
-- **Its short description**, when the user wrote one: muted, under the name, up to two lines. A
+- **Its short description**, when the user wrote one. On the shared list row (below) it is the
+  first line of the tooltip; on the other rows it is muted, under the name, up to two lines. A
   description is optional, single line and at most 80 characters
   (`ITEM_DESCRIPTION_MAX_LENGTH` in `app/src/utils/itemDescription.ts`). No description, no line.
 - **A compact state marker, only when the state needs attention:** running, error or failed,
   waiting, cannot run, connected, disabled, paused. A routine state that the dot already says
   ("connected") is not a marker.
 - **Its run control, when the list exists to run things:** an automation's Run, a tunnel's or
-  service's Start / Stop (Retry after an error). It stays visible at rest on the row's
-  trailing edge (`SidebarListItem`'s `primaryAction`); the other actions show on hover.
+  service's Start / Stop (Retry after an error), a monitor's Start / Pause / Stop, a workspace's
+  Launch. On the shared list row it shows on hover, focus and selection beside the "…", as a
+  connection's Connect does; the menu has it too.
   A status dot names its state in a tooltip and as its accessible name ("Stopped",
   "Running", "Error"; a plugin's "Enabled", "Disabled", "Error"), and so does a leading
   type icon ("Protocol parser").
 
+**One row for every sidebar list** (#8114): Connections, Automations, Schedules, Services, HTTP
+monitors and Workspaces use the same row, `TreeListRow` on the Connections tree row. It shows the
+item's icon, its name on one line (cut by the shared name cut, whole in the tooltip) and at most
+one mark: a muted word ("Stopped", "Paused", "Active") or an icon for running, failed, waiting or
+cannot run, whose tooltip says the state and why. The one run control and the "…" show on hover,
+focus and selection. Everything else is the tooltip, one fact per line, starting with the
+description; the menu (right-click, "…", Shift+F10) has every action, the remedies first. Enter
+opens or runs the item, F2 renames it.
+
 **Services** (SSH tunnels and file servers) say three things more, because a name alone does not
 tell what one is for or how to use it (maintainer, 2026-11-25,
-[#6028](https://github.com/armaxri/termiHub/issues/6028)): what they are for in plain words, muted
-on the description's line under the name ("Open a folder in a browser"), their state with why on
-its own line ("Not reachable · Its agent is not connected…",
+[#6028](https://github.com/armaxri/termiHub/issues/6028)): what they are for in plain words ("Open
+a folder in a browser"), their state with why ("Not reachable · Its agent is not connected…",
 [#6320](https://github.com/armaxri/termiHub/issues/6320)), the machine when that is not this
-computer, and, only while they run, the address with Copy. Why one does not run follows its state. Nothing
-on the row is cut: it wraps, and an address or a machine's name that does not fit loses its middle.
-The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
+computer, and, only while they run, the address. On the shared row (#8114) these are the tooltip's
+lines, the state is the row's mark, and Copy address is in the menu. The row is `ServiceListItem`,
+its words are in `serviceModel.ts`. Rules for them
 ([#6063](https://github.com/armaxri/termiHub/issues/6063)):
 
 - The **state line says the state and why**, nothing else. What it is for names the ends ("Reach db through Build Box")
   and what others may really do ("Download only", "Download and upload"). The user's description
   takes its place. A file server's protocol is at the end of the name's line ("HTTP", "FTP");
   a tunnel's type ("Local") is a setting, in its tooltip (#5770).
-- The **machine is named once**, under the name, on every row that runs elsewhere and on no other.
+- The **machine is named once**, in the tooltip, on every row that runs elsewhere and on no other.
   An address that opens only there names it in front ("Edge box · localhost:52200") in place of
   that line, and its Copy says "works only on Edge box" (#6320). Reasons say "its agent".
 - The address says **who reaches it**: "only this computer", "anyone on your network with the
   password", "only on that machine". An address nobody knows is said with its reason and the port,
   never a `localhost` that is wrong for the reader.
-- **A remedy is a button** beside the reason, when it can be done now: Use 8081, Edit, Connect agent,
-  Unlock, Edit connection, Retry now. The reason does not repeat it in words. Keep running, while a
-  stop waits for the agent, is the row's run control (#6320).
-- **The fix is the button, not Retry.** When one remedy clears the error (Use 8081, Edit
-  connection, Edit, Choose connection, Unlock, Connect agent, Review key, Choose folder), it is the
-  one bordered button, in Retry's place, and Retry follows it as a quiet word. Only when nothing the
-  user changes helps (a timeout, a target that refuses) is Retry the button. The row, Activity and
-  Open connections show the same order (`serviceFix` in `app/src/utils/serviceModel.ts`, #7874).
+- **A remedy is offered** when it can be done now: Use 8081, Edit, Connect agent, Unlock, Edit
+  connection, Retry now. The reason does not repeat it in words. On the row it is the first item of
+  the menu; Retry or Start is the row's hover action. Keep running, while a stop waits for the
+  agent, is the row's run control (#6320).
+- **The fix comes first, not Retry.** When one remedy clears the error (Use 8081, Edit
+  connection, Edit, Choose connection, Unlock, Connect agent, Review key, Choose folder), it comes
+  before Retry. Only when nothing the user changes helps (a timeout, a target that refuses) is
+  Retry first. The row's menu, Activity and Open connections show the same order (`serviceFix` in
+  `app/src/utils/serviceModel.ts`, #7874). Retry, Start and the next steps are the same small
+  Button everywhere (#8114).
 - **Red** is for what needs the user, **amber** for what moves or is in doubt, a grey ring for what
   waits by itself.
 - The run button is a filled square (Stop) or triangle (Start). Giving up waiting or starting is the
@@ -474,8 +486,9 @@ The row is `ServiceListItem`, its words are in `serviceModel.ts`. Rules for them
   "and N more". The Services menu and Open connections show the same confirm.
 - An **empty list** says what its things are for and what they need.
 
-An **HTTP monitor's row** says its state and description on one line, as a service's does
-("Stopped, last check failed · Shop health"); its dot is red only while it runs and fails. A
+An **HTTP monitor's row** is the shared row: its name, or its URL when it has none, and one mark
+(muted "Stopped" or "Paused", red when its check fails, amber when its reading is overdue); why it
+fails, where it checks from and its last reading are the tooltip. A
 **remote agent's row** uses the row text of a connection, not the section-header style; its
 Connect is a plug, and its other actions show on hover. One filter finds saved and agent
 connections alike, and says "No connections match" only when neither shows a match.
@@ -483,8 +496,8 @@ connections alike, and says "No connections match" only when neither shows a mat
 Everything else is configuration or history and goes in the row's **tooltip**, the editor or a
 detail view, never on the row: host, user and port, the trigger and its target, step or command
 previews, the last run and where it went, prefixes, tags. Pass these lines to
-`SidebarListItem`'s `tooltip` prop; they show in a tooltip on the name and are the row's
-accessible description.
+`TreeListRow`'s `details` (or `SidebarListItem`'s `tooltip`); they show in a tooltip on the row and
+are its accessible description.
 
 | Do                                   | Don't                                             |
 | ------------------------------------ | ------------------------------------------------- |
@@ -496,11 +509,12 @@ accessible description.
 | Shop health (dot: down) · _Down_     | shop.example.com/health · ✗ down · 2m ago         |
 | Log colorizer · _Colours log levels_ | Log colorizer · v0.3.0                            |
 
-**A schedule's row is the exception** (#6024): the list exists to answer when something runs by
-itself, what, where, and whether the last run happened. Its row says its state with the next run
-and the rule, the automation and the connections, why it will not run, and the last run with the
-whole reason. Those lines wrap and are never cut. Its switch shows on and off; a coloured dot
-always means an outcome. A schedule is **On**, **Off** or **Paused**, never "enabled" or "armed".
+**A schedule's row** (#6024, #8114) is the shared row: its name and one mark for why it will not
+run or how its last run failed. Its tooltip answers when it runs by itself, what, where, and
+whether the last run happened: its state with the next run and the rule, the automation and the
+connections, why it will not run, and the last run with the whole reason. Its switch shows on hover
+and the menu has Switch on / Switch off. A schedule is **On**, **Off** or **Paused**, never
+"enabled" or "armed".
 
 **An automation's row is a Connections row** (#8097): its icon and its name, and at most one mark
 for a run under way, waiting for you, failed, cannot run or needs a look. Its tooltip says, one per
