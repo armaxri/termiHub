@@ -11,7 +11,7 @@ import {
   Play,
   RefreshCw,
   RotateCw,
-  Server,
+  FolderOpen,
   Square,
   Trash2,
   TriangleAlert,
@@ -386,7 +386,7 @@ export function ServiceListItem({
   ) : model.kind === "tunnel" ? (
     <ArrowRightLeft size={ICON_SIZE.md} aria-hidden="true" data-icon="tunnel" />
   ) : (
-    <Server size={ICON_SIZE.md} aria-hidden="true" data-icon="server" />
+    <FolderOpen size={ICON_SIZE.md} aria-hidden="true" data-icon="server" />
   );
 
   return (

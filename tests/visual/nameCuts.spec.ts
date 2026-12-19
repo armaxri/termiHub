@@ -7,9 +7,9 @@
  * on hover. Each surface must cut at least one name, so the check never
  * passes on a surface that had nothing to cut.
  *
- * Also: an HTTP monitor named by its URL keeps its registrable domain and its
- * last path segment (`api…example.com/…/readiness`), and an agent's name that
- * wraps to a second line is not also cut on its first.
+ * Also: an HTTP monitor named by its URL is cut on one line as every shared
+ * list row's name, whole in the row's tooltip (#8114), and an agent's name
+ * that wraps to a second line is not also cut on its first.
  *
  * #6462: each surface also gets a `<surface>-hover.png`: the first cut name
  * hovered, with the shared tooltip showing it in full, so a reviewer can grade
@@ -439,48 +439,35 @@ test("transfer pane rows keep the end of a long file name", async ({ page }) => 
   );
 });
 
-test("a monitor's URL keeps its domain and its last segment", async ({ page }) => {
+test("a monitor's URL is cut as every list row's name, whole in its tooltip (#8114)", async ({
+  page,
+}) => {
   await boot(page);
   await showSidebar(page, "network-tools");
   const url = page.locator("[data-testid=monitor-url-mon-api]");
   await url.waitFor();
   await settle(page);
-  // What is drawn: every piece that is not cut, or the "…" it is cut to.
+  // The shared list row's one-line name (#8114): the shared middle cut keeps
+  // the URL's start and its end, never a second line.
   const shown = await url.evaluate((el) => {
-    const domain = el.querySelector<HTMLElement>(".url-cut__domain");
-    const last = el.querySelector<HTMLElement>(".url-cut__last");
-    const whole = (box: HTMLElement | null) => !!box && box.scrollWidth <= box.clientWidth + 1;
+    const row = el.closest<HTMLElement>("[role=treeitem]")!;
     return {
-      domain: domain?.textContent ?? null,
-      domainWhole: whole(domain),
-      last: last?.textContent ?? null,
-      lastWhole: whole(last),
-      text: el.textContent,
+      text: (el.textContent ?? "").replace(/\u2026/g, ""),
+      oneLine: el.getBoundingClientRect().height <= row.getBoundingClientRect().height + 1,
+      title: row.getAttribute("title") ?? "",
     };
   });
+  expect.soft(shown.text.startsWith("api."), "the URL's start is kept").toBe(true);
+  expect.soft(shown.text.endsWith("readiness"), "its last segment is kept").toBe(true);
+  expect.soft(shown.oneLine, "the name stays on one line").toBe(true);
   expect
-    .soft(shown.text, "the whole URL is the label's text")
-    .toBe("api.staging.example.com/v2/health/readiness");
-  expect.soft(shown.domain, "the registrable domain is its own piece").toBe("example.com/");
-  expect.soft(shown.domainWhole, "the domain is never cut").toBe(true);
-  expect.soft(shown.last, "the last segment is its own piece").toBe("/readiness");
-  expect.soft(shown.lastWhole, "the last segment is never cut").toBe(true);
+    .soft(shown.title, "the row's tooltip names the whole URL")
+    .toContain("https://api.staging.example.com/v2/health/readiness");
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "monitor-url.png") });
-  // At this width the path moves to a second line rather than being cut: the
-  // row's tooltip still names the whole URL.
-  await hoverShot(
-    page,
-    "monitor-url",
-    "[data-testid=monitor-url-mon-api]",
-    "[data-testid=sidebar]",
-    true
-  );
 });
 
-test("a monitor's URL uses its row and keeps its full host where it fits (#6503)", async ({
-  page,
-}) => {
+test("a monitor's row runs to the sidebar's edge (#6503, #8114)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await boot(page);
   await showSidebar(page, "network-tools", false);
@@ -490,22 +477,9 @@ test("a monitor's URL uses its row and keeps its full host where it fits (#6503)
     Array.from(document.querySelectorAll<HTMLElement>("[data-testid^=monitor-url-]")).map(
       (label) => {
         const sidebar = document.querySelector<HTMLElement>("[data-testid=sidebar]")!;
-        const row = label.closest<HTMLElement>(".sidebar-list-item")!;
-        const host = label.querySelector<HTMLElement>("[data-drop=host]");
-        // The first line as written: the scheme and host up to the domain.
-        const firstLine = ["url-cut__head", "url-cut__drop[data-drop=host]", "url-cut__domain"]
-          .map((cls) => label.querySelector(`.${cls}`)?.textContent ?? "")
-          .join("");
-        const probe = document.createElement("span");
-        probe.textContent = firstLine;
-        probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
-        label.querySelector(".url-cut")?.appendChild(probe);
-        const firstLineWidth = probe.getBoundingClientRect().width;
-        probe.remove();
+        const row = label.closest<HTMLElement>(".tree-list-row")!;
         return {
           text: label.textContent ?? "",
-          hostCut: !!host && host.style.width !== "",
-          hostFits: firstLineWidth <= label.clientWidth,
           // How far the row stops short of the sidebar's trailing edge.
           rowInset: sidebar.getBoundingClientRect().right - row.getBoundingClientRect().right,
         };
@@ -514,13 +488,8 @@ test("a monitor's URL uses its row and keeps its full host where it fits (#6503)
   );
   expect(rows.length, "the mock has monitors named by their URL").toBeGreaterThan(0);
   for (const row of rows) {
-    expect
-      .soft(row.hostCut && row.hostFits, `${row.text}: the full host fits, not cut`)
-      .toBe(false);
     expect.soft(row.rowInset, `${row.text}: the row runs to the sidebar's edge`).toBeLessThan(2);
   }
-  // At this width api.staging.example.com fits whole.
-  expect.soft(rows.find((r) => r.text.startsWith("api."))?.hostCut).toBe(false);
 
   const refresh = page.locator("[data-testid=network-refresh-monitors]");
   await expect.soft(refresh, "Refresh is labelled, not an icon only").toHaveText("Refresh");
