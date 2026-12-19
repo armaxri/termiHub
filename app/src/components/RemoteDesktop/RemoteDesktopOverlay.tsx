@@ -1,6 +1,6 @@
 import { useId, useRef, type ReactNode } from "react";
 import { Power, Ban, Monitor, RefreshCw, ShieldCheck, X } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, ContentOverlay } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
@@ -328,7 +328,7 @@ export function RemoteDesktopOverlay({
           ) : (
             <MEANING_ICONS.failure
               size={ICON_SIZE.hero}
-              className="rd-overlay__icon rd-overlay__icon--error"
+              className={`rd-overlay__icon rd-overlay__icon--error ${MEANING_TONE_CLASS.failure}`}
             />
           )
         }

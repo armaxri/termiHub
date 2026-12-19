@@ -1,4 +1,5 @@
 import React from "react";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Spinner } from "./Spinner";
 import "./ui.css";
 
@@ -27,6 +28,15 @@ export interface EmptyStateProps {
   description?: React.ReactNode;
   /** Optional leading icon (a lucide element). Rendered in an icon badge in the `card` variant. */
   icon?: React.ReactNode;
+  /**
+   * The meaning the icon carries (#8242). An empty state draws its icon in
+   * `--text-secondary`, so a failure octagon or a warning triangle passed as
+   * {@link icon} would read as a neutral glyph; with `tone` set, the icon takes
+   * its meaning's tone class (`MEANING_TONE_CLASS`, the one way every surface
+   * tones it): the failure red, the warning amber. The title and description
+   * keep their colours.
+   */
+  tone?: keyof typeof MEANING_TONE_CLASS;
   /** Optional action slot (typically a `Button`), shown below the text. */
   action?: React.ReactNode;
   /** Render a {@link Spinner} in place of the icon and treat this as a loading placeholder. */
@@ -59,6 +69,7 @@ export function EmptyState({
   title,
   description,
   icon,
+  tone,
   action,
   loading = false,
   variant = "inline",
@@ -72,13 +83,21 @@ export function EmptyState({
 
   const leading = loading ? (
     <Spinner size={variant === "card" ? "lg" : "sm"} label={null} className="ui-empty__spinner" />
+  ) : tone && React.isValidElement<{ className?: string }>(icon) ? (
+    React.cloneElement(icon, {
+      className: [icon.props.className, MEANING_TONE_CLASS[tone]].filter(Boolean).join(" "),
+    })
   ) : (
     icon
   );
 
   return (
     <div className={classes} role={resolvedRole} data-testid={dataTestId}>
-      {leading != null && <div className="ui-empty__icon">{leading}</div>}
+      {leading != null && (
+        <div className="ui-empty__icon" data-tone={loading ? undefined : tone}>
+          {leading}
+        </div>
+      )}
       {resolvedTitle != null && <p className="ui-empty__title">{resolvedTitle}</p>}
       {description != null && <p className="ui-empty__description">{description}</p>}
       {action != null && <div className="ui-empty__actions">{action}</div>}

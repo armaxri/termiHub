@@ -1,5 +1,5 @@
 import { Disclosure } from "@/components/ui";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./UpdateFailureNotice.css";
 
@@ -37,7 +37,7 @@ export function UpdateFailureNotice({
     <div className="update-failure" role="alert" data-testid={testId} data-kind={kind}>
       <MEANING_ICONS.failure
         size={ICON_SIZE.xs}
-        className="update-failure__icon"
+        className={`update-failure__icon ${MEANING_TONE_CLASS.failure}`}
         aria-hidden="true"
       />
       <div className="update-failure__body">

@@ -13,7 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { BreakableToken, Button, Modal, Select, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
@@ -332,7 +332,10 @@ export function CloseWindowDecisionDialog() {
       }
     >
       <div className="close-window-decision__lead">
-        <MEANING_ICONS.warning className="li close-window-decision__lead-icon" aria-hidden="true" />
+        <MEANING_ICONS.warning
+          className={`li close-window-decision__lead-icon ${MEANING_TONE_CLASS.warning}`}
+          aria-hidden="true"
+        />
         <div className="close-window-decision__lead-lines">
           {count > 0 && (
             <p data-testid="close-window-decision-lead-sessions">

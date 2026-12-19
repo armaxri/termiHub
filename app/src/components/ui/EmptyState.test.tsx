@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { EmptyState } from "./EmptyState";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -80,5 +81,32 @@ describe("EmptyState", () => {
     expect(el.classList.contains("mine")).toBe(true);
     expect(el.classList.contains("ui-empty")).toBe(true);
     expect(el.getAttribute("role")).toBe("note");
+  });
+
+  it("tones a failure icon with the shared tone class, keeping the icon's own classes (#8242)", () => {
+    render(
+      <EmptyState
+        tone="failure"
+        title="Could not read ~/.ssh/config."
+        icon={<svg data-testid="glyph" className="own" />}
+      />
+    );
+    const glyph = container.querySelector('[data-testid="glyph"]')!;
+    expect(glyph.classList.contains(MEANING_TONE_CLASS.failure)).toBe(true);
+    expect(glyph.classList.contains("own")).toBe(true);
+    expect(container.querySelector(".ui-empty__icon")!.getAttribute("data-tone")).toBe("failure");
+  });
+
+  it("tones a warning icon amber and leaves an untoned icon alone", () => {
+    render(<EmptyState tone="warning" icon={<svg data-testid="glyph" />} />);
+    expect(
+      container
+        .querySelector('[data-testid="glyph"]')!
+        .classList.contains(MEANING_TONE_CLASS.warning)
+    ).toBe(true);
+    render(<EmptyState icon={<svg data-testid="glyph" />} />);
+    const glyph = container.querySelector('[data-testid="glyph"]')!;
+    expect(glyph.getAttribute("class")).toBeNull();
+    expect(container.querySelector(".ui-empty__icon")!.hasAttribute("data-tone")).toBe(false);
   });
 });

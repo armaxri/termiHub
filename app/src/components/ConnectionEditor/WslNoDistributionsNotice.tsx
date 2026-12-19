@@ -1,5 +1,5 @@
 import { RefreshCw } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui/Button";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -24,7 +24,11 @@ export function WslNoDistributionsNotice({ onRefresh }: WslNoDistributionsNotice
       role="note"
       data-testid="wsl-no-distributions-notice"
     >
-      <MEANING_ICONS.warning size={ICON_SIZE.sm} aria-hidden="true" />
+      <MEANING_ICONS.warning
+        className={MEANING_TONE_CLASS.warning}
+        size={ICON_SIZE.sm}
+        aria-hidden="true"
+      />
       <span className="settings-form__notice-text">
         No WSL distributions are installed. Install one with <code>wsl --install</code>
         {onRefresh ? ", then refresh." : "."}

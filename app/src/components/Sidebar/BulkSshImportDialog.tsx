@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, Checkbox, Modal, Select, EmptyState } from "@/components/ui";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
 import type { SshConfigImportConnection } from "@/types/connection";
@@ -229,6 +229,7 @@ export function BulkSshImportDialog({
       {state.status === "error" && (
         <EmptyState
           variant="panel"
+          tone="failure"
           icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
           title="Could not read ~/.ssh/config."
           role="alert"
@@ -305,7 +306,7 @@ export function BulkSshImportDialog({
               data-testid="bulk-ssh-import-held-back"
             >
               <MEANING_ICONS.warning
-                className="bulk-ssh-import__held-back-icon"
+                className={`bulk-ssh-import__held-back-icon ${MEANING_TONE_CLASS.warning}`}
                 aria-hidden="true"
               />
               <span>{heldBackSummary(heldBackCount)}</span>
