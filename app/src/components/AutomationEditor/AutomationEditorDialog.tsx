@@ -476,7 +476,8 @@ export function AutomationEditorDialog({
             </div>
           ) : footerNote !== null ? (
             <span
-              className="automation-editor__footer-note"
+              // Why it cannot run: beside the buttons, in view (shared, #8117).
+              className="ui-modal__foot-note"
               data-testid="automation-editor-footer-note"
             >
               {footerNote}
