@@ -1,9 +1,10 @@
 /**
  * Unit tests for the shared export/import action pair (#4709).
  *
- * These lock in the contract the Macro/Workflow/Workspace toolbars rely on: the
- * two icon-only actions render in export-then-import order with the caller's
- * labels, testids, and disabled state inside the responsive SidebarToolbar.
+ * These lock in the contract the Workspaces toolbar relies on: the two
+ * labelled actions (never icon-only, #8167) render in export-then-import order
+ * with the caller's labels, testids, and disabled state inside the responsive
+ * SidebarToolbar.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -61,6 +62,11 @@ describe("exportImportActions", () => {
     expect(exportBtn.getAttribute("aria-label")).toBe("Export All Macros");
     expect(importBtn.getAttribute("aria-label")).toBe("Import Macros");
     expect(exportBtn.disabled).toBe(true);
+    // Labelled, like every sidebar toolbar action (#8167): the text shows.
+    expect(exportBtn.textContent).toBe("Export All Macros");
+    expect(importBtn.textContent).toBe("Import Macros");
+    expect(exportBtn.classList).not.toContain("ui-btn--icon-only");
+    expect(importBtn.classList).not.toContain("ui-btn--icon-only");
     // Import brings data in (arrow into the tray), export sends it out (#6249, files-2).
     expect(exportBtn.querySelector("svg")?.classList).toContain("lucide-upload");
     expect(importBtn.querySelector("svg")?.classList).toContain("lucide-download");

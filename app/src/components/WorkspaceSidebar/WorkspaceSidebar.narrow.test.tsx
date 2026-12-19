@@ -71,12 +71,7 @@ let container: HTMLDivElement;
 let root: Root;
 let ro: ResizeObserverMock;
 
-const ACTION_NAMES = [
-  "New workspace",
-  "Save current layout",
-  "Export workspaces",
-  "Import workspaces",
-];
+const ACTION_NAMES = ["New workspace", "Save current layout", "Export…", "Import…"];
 
 const workspaces: WorkspaceSummary[] = [
   { id: "ws-1", name: "test", connectionCount: 1 },
@@ -133,11 +128,7 @@ describe("WorkspaceSidebar at narrow widths (#4709)", () => {
       "New workspace"
     );
     expect(await checkA11y(container)).toHaveNoViolations();
-    expect(overflowNames()).toEqual([
-      "Save current layout",
-      "Export workspaces",
-      "Import workspaces",
-    ]);
+    expect(overflowNames()).toEqual(["Save current layout", "Export…", "Import…"]);
   });
 
   it("keeps every action reachable through the overflow menu when even narrower", () => {
@@ -153,6 +144,13 @@ describe("WorkspaceSidebar at narrow widths (#4709)", () => {
     ro.resize(400);
     const save = document.querySelector('[data-testid="workspace-save-current-btn"]');
     expect(save?.textContent).toBe("Save current");
+    // Export and Import are labelled, never icon-only (#8167).
+    expect(document.querySelector('[data-testid="workspace-export-btn"]')?.textContent).toBe(
+      "Export…"
+    );
+    expect(document.querySelector('[data-testid="workspace-import-btn"]')?.textContent).toBe(
+      "Import…"
+    );
   });
 
   it("renders each workspace name in full in a truncating name slot", () => {

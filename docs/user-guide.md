@@ -499,7 +499,8 @@ Open the **Workspaces** view in the Activity Bar.
 - **Double-click** a workspace (or right-click → **Launch**) to open it. Launching replaces the
   open tabs; if that would end live sessions, termiHub asks first. Right-click also offers
   Edit, Duplicate and Delete.
-- **Import and export** workspaces as JSON files from the view's ⋯ menu. Commands and inline
+- **Import and export** workspaces as JSON files with the toolbar's **Export…** and **Import…**
+  (in the ⋯ menu when the sidebar is narrow). Commands and inline
   connections in an imported workspace are never run until you confirm them on this computer
   (in the workspace editor, under **Imported commands and connections**).
 - With **Reopen last tabs on startup** on, the active workspace stays active after a restart.

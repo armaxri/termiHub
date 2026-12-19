@@ -372,8 +372,8 @@ export function WorkspaceSidebar() {
           ...exportImportActions({
             onExport: handleExport,
             onImport: handleImport,
-            exportLabel: "Export workspaces",
-            importLabel: "Import workspaces",
+            exportLabel: "Export…",
+            importLabel: "Import…",
             exportTestId: "workspace-export-btn",
             importTestId: "workspace-import-btn",
           }),

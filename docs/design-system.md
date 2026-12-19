@@ -310,7 +310,7 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
    - **Icons:** every toolbar action's icon is `ICON_SIZE.sm`; New's is the plus.
    - **Labels:** every action is labelled while it fits and folds into the "…" when it does not;
      none is icon-only beside the "…" (Plugins' **Browse plugins…**, **Install from file…**,
-     **Check for updates**). A destructive action goes in the "…" (`menuEntries`, `danger`, last),
+     **Check for updates**; Workspaces' **Export…** and **Import…**, #8167). A destructive action goes in the "…" (`menuEntries`, `danger`, last),
      never at the right edge as a lone button: Recent, which has no other action, shows just the
      "…" holding **Clear history…** (#8160).
 3. Search: `SidebarSearch` (`app/src/components/ui/`), the one wrapper around `SearchInput`. The
