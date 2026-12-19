@@ -41,9 +41,25 @@ export {
   validateBackupExport,
 } from "./backupExportForm";
 
+/** A backup just written to disk: what the page that opened the dialog shows. */
+export interface BackupSaved {
+  /** "Backup saved to termihub-backup.json — connections and settings." */
+  message: string;
+  /** Full path of the written file, for the reveal action. */
+  filePath: string;
+  /** What was left out (e.g. a plugin over the size cap); empty when nothing. */
+  warnings: string[];
+}
+
 interface BackupExportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * Show the saved backup in place on the page that opened the dialog (#8117):
+   * the dialog closes and the page is visible, so the result goes there and no
+   * toast is raised over the page. Without it, the result is a toast.
+   */
+  onSaved?: (saved: BackupSaved) => void;
 }
 
 /** How long an export warning stays on screen. */
@@ -85,16 +101,16 @@ export function backupSavedMessage(
     : `Backup saved to ${fileName}.`;
 }
 
+/** Open the folder holding a saved backup in the file manager. */
+export function revealBackupFolder(filePath: string): void {
+  localOpenFolder(parentDir(filePath)).catch((err: unknown) => {
+    toast.failure({ title: `Couldn't open the folder`, reason: err });
+  });
+}
+
 /** Toast action that reveals the folder holding the saved backup. */
 function revealAction(filePath: string): NonNullable<ToastOptions["action"]> {
-  return {
-    label: fileManagerActionLabel(),
-    onClick: () => {
-      localOpenFolder(parentDir(filePath)).catch((err: unknown) => {
-        toast.failure({ title: `Couldn't open the folder`, reason: err });
-      });
-    },
-  };
+  return { label: fileManagerActionLabel(), onClick: () => revealBackupFolder(filePath) };
 }
 
 /**
@@ -103,7 +119,7 @@ function revealAction(filePath: string): NonNullable<ToastOptions["action"]> {
  * from the master-password vault are included — enter the master password.
  * Only ciphertext of any secret ever reaches the frontend or the disk.
  */
-export function BackupExportDialog({ open, onOpenChange }: BackupExportDialogProps) {
+export function BackupExportDialog({ open, onOpenChange, onSaved }: BackupExportDialogProps) {
   const credentialStoreStatus = useAppStore((s) => s.credentialStoreStatus);
   const requestUnlock = useAppStore((s) => s.requestUnlock);
   const mode: CredentialStorageMode = credentialStoreStatus?.mode ?? "none";
@@ -246,19 +262,20 @@ export function BackupExportDialog({ open, onOpenChange }: BackupExportDialogPro
         result.sections.map(labelOf),
         result.credentialCount
       );
-      const action = revealAction(filePath);
-      if (result.warnings.length > 0) {
+      if (onSaved) {
+        onSaved({ message, filePath, warnings: result.warnings });
+      } else if (result.warnings.length > 0) {
         // Something was left out (e.g. a plugin over the size cap): keep the
         // explanation on screen long enough to read.
         // toast-policy: no-in-place-surface — the backup is a file on disk; says what was left out
         toast.info(`${message} Some items were left out.`, {
           description: result.warnings.join("\n"),
           duration: WARNING_TOAST_MS,
-          action,
+          action: revealAction(filePath),
         });
       } else {
         // toast-policy: no-in-place-surface — the backup is a file on disk; offers to reveal it
-        toast.success(message, { action });
+        toast.success(message, { action: revealAction(filePath) });
       }
       onOpenChange(false);
     } catch (err) {
@@ -279,6 +296,7 @@ export function BackupExportDialog({ open, onOpenChange }: BackupExportDialogPro
     needsMasterPassword,
     requestUnlock,
     onOpenChange,
+    onSaved,
   ]);
 
   // Connections first, then Credentials (security-relevant, so never below the

@@ -336,7 +336,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const footer = (
     <>
       {(credentialsSkipped || showNothingChosen) && (
-        <span className="backup-restore__footer-notes">
+        <span className="ui-modal__foot-note backup-restore__footer-notes">
           {showNothingChosen && (
             <span id={nothingChosenId} data-testid="backup-restore-nothing-chosen">
               {NOTHING_CHOSEN_TEXT}
