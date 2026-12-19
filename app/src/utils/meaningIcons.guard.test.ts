@@ -13,9 +13,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as lucide from "lucide-react";
 import { getConnectionTypeIconInfo } from "./connectionIcons";
+import { MEANING_ICONS, type IconMeaning } from "./meaningIcons";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const TYPE_ICON_MAP = path.join("utils", "connectionIcons.tsx");
+const MEANING_MAP = path.join("utils", "meaningIcons.ts");
 
 /**
  * Guarded types and the files allowed to draw their glyph directly, besides
@@ -134,5 +136,48 @@ describe("connection-type glyphs mean their type only (#8078)", () => {
         .map((file) => `${type}: ${file}`);
     });
     expect(stale).toEqual([]);
+  });
+});
+
+/**
+ * Action glyphs that meant five things before #8177 (the pulse stood for Ping,
+ * the Network tools submenu, a monitor's Open, a service's Activity and Open
+ * connections). Each now has one meaning, so only the meaning map imports it:
+ * a surface takes it as `MEANING_ICONS.<meaning>`.
+ */
+const ACTION_MEANINGS: IconMeaning[] = [
+  "ping",
+  "networkTools",
+  "openConnections",
+  "serviceActivity",
+  "hostStats",
+];
+
+describe("one action glyph, one meaning (#8177)", () => {
+  it("gives every meaning its own glyph", () => {
+    const byGlyph = new Map<unknown, string[]>();
+    for (const [meaning, glyph] of Object.entries(MEANING_ICONS))
+      byGlyph.set(glyph, [...(byGlyph.get(glyph) ?? []), meaning]);
+    const shared = [...byGlyph.values()].filter((m) => m.length > 1);
+    expect(shared).toEqual([]);
+  });
+
+  it("keeps the meaning glyphs apart from the connection-type glyphs", () => {
+    const typeGlyphs = new Set(
+      Object.keys(ALLOWED).map((t) => getConnectionTypeIconInfo(t).component)
+    );
+    const clashes = Object.entries(MEANING_ICONS)
+      .filter(([, glyph]) => typeGlyphs.has(glyph))
+      .map(([meaning]) => meaning);
+    expect(clashes).toEqual([]);
+  });
+
+  it.each(ACTION_MEANINGS)("only the meaning map imports the %s glyph", (meaning) => {
+    const glyph = MEANING_ICONS[meaning];
+    const offenders = SOURCES.filter(
+      ({ file, imports }) => file !== MEANING_MAP && imports.some((n) => LUCIDE[n] === glyph)
+    ).map(({ file }) => file);
+    // Draw it as MEANING_ICONS.<meaning>, and only for that meaning.
+    expect(offenders).toEqual([]);
   });
 });
