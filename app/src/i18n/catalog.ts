@@ -1131,6 +1131,8 @@ const en = {
   "automation.marker.running": "Running",
   "automation.marker.runningCount": "Running {count}",
   "automation.marker.failed": "Failed",
+  "automation.marker.triggersOff": "Off",
+  "automation.marker.triggersOffHint": "They do not start it. You can still run it.",
   "automation.marker.failedLabel": "Last run failed. Show recent runs of {name}",
   "automation.tooltip.lastRun": "Last run: {when}",
   "automation.tooltip.moreSteps": "{line} (+{count} more)",

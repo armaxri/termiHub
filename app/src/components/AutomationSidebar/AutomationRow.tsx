@@ -9,6 +9,7 @@ import {
   Square,
   TriangleAlert,
   Zap,
+  ZapOff,
 } from "lucide-react";
 import { Button, Spinner, Tooltip, type InlineRenameInputProps } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -35,6 +36,7 @@ import {
   triggerState,
   type AutomationRunSummary,
   type ConnectionName,
+  type TriggerState,
 } from "./automationRowInfo";
 import { AutomationRowMenu, type AutomationRowActions } from "./AutomationRowMenu";
 import { AUTOMATION_REORDER_TYPE } from "./useAutomationTree";
@@ -90,17 +92,24 @@ export interface AutomationRowProps {
   depth?: number;
 }
 
-/** The one mark a row may show after its name (#8097), most urgent first. */
-type RowMark = "waiting" | "running" | "failed" | "blocked" | "attention";
+/**
+ * The one mark a row may show after its name (#8097), most urgent first. The
+ * last is not live: its triggers are off (#8110), said in a word at rest, since
+ * whether it may type into a terminal by itself must read at a glance.
+ */
+type RowMark = "waiting" | "running" | "failed" | "blocked" | "attention" | "triggers-off";
 
 /**
  * The icon an automation row leads with (#8097), as a connection row leads
- * with its type: a bolt for one that starts by itself, else what it is made of
- * (typed keys or steps).
+ * with its type: a bolt for one that starts by itself, a struck bolt for one
+ * whose triggers are off (#8110), else what it is made of (typed keys or steps).
  */
-function rowIcon(automation: Automation, startsByItself: boolean) {
-  if (startsByItself) {
+function rowIcon(automation: Automation, triggers: TriggerState | null) {
+  if (triggers?.effective === true) {
     return <Zap size={ICON_SIZE.md} aria-hidden="true" data-icon="triggers" />;
+  }
+  if (triggers?.on === false) {
+    return <ZapOff size={ICON_SIZE.md} aria-hidden="true" data-icon="triggers-off" />;
   }
   return isMacroShaped(automation) ? (
     <Keyboard size={ICON_SIZE.md} aria-hidden="true" data-icon="keys" />
@@ -180,7 +189,9 @@ export function AutomationRow({
           ? "blocked"
           : importedInPart.length > 0 || calleeStep !== null
             ? "attention"
-            : null;
+            : triggers?.on === false
+              ? "triggers-off"
+              : null;
 
   const runningText = waiting
     ? t("automation.marker.waiting")
@@ -233,7 +244,7 @@ export function AutomationRow({
   const title = [name, ...details].join("\n");
 
   const indentPx = depth > 0 ? treeItemPaddingLeft(depth) : treeRowPaddingLeft(0);
-  const icon = rowIcon(automation, triggers?.effective === true);
+  const icon = rowIcon(automation, triggers);
 
   if (rename) {
     return (
@@ -253,13 +264,21 @@ export function AutomationRow({
         ? t("automation.marker.failed")
         : mark === "blocked"
           ? `${t("automation.marker.blocked")}: ${blockedText}`
-          : attentionText;
+          : mark === "triggers-off"
+            ? `${
+                triggers?.triggersLength !== undefined
+                  ? triggers.text
+                  : t("automation.triggers.offState")
+              }. ${t("automation.marker.triggersOffHint")}`
+            : attentionText;
   const markNode =
     mark === null ? null : (
       <Tooltip content={markText} side="top">
         <span
           className={`automation-item__mark automation-item__mark--${mark}${
-            mark === "running" || mark === "attention" ? "" : ` ${runToneClass(mark)}`
+            mark === "running" || mark === "attention" || mark === "triggers-off"
+              ? ""
+              : ` ${runToneClass(mark)}`
           }`}
           role="img"
           aria-label={markText}
@@ -280,6 +299,8 @@ export function AutomationRow({
             <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
           ) : mark === "blocked" ? (
             <Ban size={ICON_SIZE.xs} aria-hidden="true" />
+          ) : mark === "triggers-off" ? (
+            <span aria-hidden="true">{t("automation.marker.triggersOff")}</span>
           ) : (
             <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
           )}
