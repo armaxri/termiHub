@@ -1,13 +1,4 @@
-import {
-  ClipboardCopy,
-  ClipboardPaste,
-  Link,
-  Play,
-  Puzzle,
-  Route,
-  Star,
-  Waypoints,
-} from "lucide-react";
+import { ClipboardCopy, ClipboardPaste, Link, Play, Puzzle, Route, Star } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
@@ -206,7 +197,7 @@ export function ConnectionRowMenuItems({
       {/* A tunnel through this server, without Edit ▸ SSH tunnels (#7089). */}
       {onNewTunnel && (
         <MenuItem onSelect={onNewTunnel} data-testid="context-connection-new-tunnel">
-          <Waypoints size={ICON_SIZE.sm} /> New tunnel…
+          <MEANING_ICONS.service size={ICON_SIZE.sm} /> New tunnel…
         </MenuItem>
       )}
       {/* On a multi-selection, Edit changes their shared fields at once (#7231). */}

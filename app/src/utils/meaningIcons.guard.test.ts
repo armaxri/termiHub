@@ -185,22 +185,10 @@ describe("one action glyph, one meaning (#8177)", () => {
 });
 
 /**
- * Files that still draw a service-kind glyph for another meaning (#8202). A
- * ratchet: it only shrinks. Every other file draws a kind's glyph as
- * `SERVICE_KIND_ICONS.<kind>` (or `serviceKindIcon`), and only for that kind.
+ * A service-kind glyph means its kind and nothing else (#8198, #8202): only the
+ * kind map imports one, and every surface draws it as
+ * `SERVICE_KIND_ICONS.<kind>` (or `serviceKindIcon`), for that kind only.
  */
-const KIND_GLYPH_OTHER_MEANINGS: string[] = [
-  path.join("components", "FileEditor", "EditorLinkBanner.tsx"),
-  path.join("components", "FileEditor", "FileEditor.tsx"),
-  path.join("components", "FileEditor", "SaveErrorBanner.tsx"),
-  path.join("components", "NetworkTools", "networkToolIcon.ts"),
-  path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
-  path.join("components", "Settings", "NativePluginSandboxStatus.tsx"),
-  path.join("components", "Sidebar", "ConnectionRowMenuItems.tsx"),
-  path.join("components", "Sidebar", "fileBrowserHeaderActions.tsx"),
-  path.join("services", "commandIcons.ts"),
-];
-
 const KIND_GLYPHS = new Set<unknown>(Object.values(SERVICE_KIND_ICONS));
 const importsKindGlyph = (imports: string[]) => imports.some((n) => KIND_GLYPHS.has(LUCIDE[n]));
 const sourceOf = (file: string) => readFileSync(path.join(SRC, file), "utf8");
@@ -222,19 +210,12 @@ describe("service-kind glyphs mean their kind only (#8198)", () => {
   });
 
   it("only the kind map imports a kind glyph", () => {
-    const allowed = new Set([KIND_MAP, ...KIND_GLYPH_OTHER_MEANINGS]);
     const offenders = SOURCES.filter(
-      ({ file, imports }) => !allowed.has(file) && importsKindGlyph(imports)
+      ({ file, imports }) => file !== KIND_MAP && importsKindGlyph(imports)
     ).map(({ file }) => file);
-    // Draw it as SERVICE_KIND_ICONS.<kind> (utils/serviceKindIcons.ts), for that kind only.
+    // Draw it as SERVICE_KIND_ICONS.<kind> (utils/serviceKindIcons.ts), for that kind only;
+    // another meaning takes another glyph (MEANING_ICONS where the meaning has one).
     expect(offenders).toEqual([]);
-  });
-
-  it("keeps the other-meanings ratchet honest: every listed file still imports one", () => {
-    const stale = KIND_GLYPH_OTHER_MEANINGS.filter(
-      (file) => !importsKindGlyph(SOURCES.find((s) => s.file === file)?.imports ?? [])
-    );
-    expect(stale).toEqual([]);
   });
 
   it("draws a service's row, its New ▾ entry and its tab from the one map", () => {

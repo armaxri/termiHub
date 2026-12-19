@@ -1,4 +1,4 @@
-import { AlertCircle, HardDriveDownload, RotateCcw, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, MonitorDown, RotateCcw, ShieldCheck, X } from "lucide-react";
 
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -78,7 +78,7 @@ export function SaveErrorBanner({
           <Button
             variant="secondary"
             size="sm"
-            icon={<HardDriveDownload size={ICON_SIZE.sm} />}
+            icon={<MonitorDown size={ICON_SIZE.sm} />}
             onClick={onSaveLocalCopy}
             title="Write your current text to a file on this computer"
             data-testid="file-editor-save-error-save-local"

@@ -9,10 +9,10 @@ import {
   ExternalLink,
   FilePlus,
   FolderPlus,
-  FolderSync,
   Plus,
   RefreshCw,
   Upload,
+  LocateFixed,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type React from "react";
@@ -227,7 +227,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       // the browser, cd-here moves the terminal.
       label: "Go to the terminal's folder",
       tooltip: "Go to the terminal's working directory",
-      icon: <FolderSync size={ICON_SIZE.sm} />,
+      icon: <LocateFixed size={ICON_SIZE.sm} />,
       onClick: input.onNavigateToCwd,
       disabled: !input.hasCwd,
       testId: "file-browser-go-to-cwd",
