@@ -29,6 +29,7 @@ import type {
   ResolvedFilesystemPath,
 } from "@/types/plugin";
 import type { StatusTone } from "@/components/ui";
+import { BLOCKED_WORD, blockedMark } from "@/components/Sidebar/wordMark";
 import { t, tf } from "@/i18n/catalog";
 import { updateCount } from "@/utils/attention";
 
@@ -175,32 +176,42 @@ export function pluginInstallGateNote(
 
 /** The detail panel's copy for a plugin that waits for a switch or trust (#6922). */
 export interface PluginGateWaitCopy {
-  /** Why it does not run, naming the next step. */
+  /** What holds it back, naming the next step: "Native plugins are switched off. …". */
+  why: string;
+  /**
+   * The same led by the row's word (#8200): "Blocked · Native plugins are
+   * switched off. …", as the row's mark says it.
+   */
   reason: string;
   /** The button that opens the switch or trust step in Settings ▸ Plugins. */
   action: string;
 }
 
-/** The reason and the button for a plugin that waits for `wait` (#6922). */
-export function pluginGateWaitCopy(wait: PluginGateWait, name: string): PluginGateWaitCopy {
+/** What holds a plugin back for `wait`, and the step that frees it (#6922). */
+function pluginGateWhy(wait: PluginGateWait, name: string): Omit<PluginGateWaitCopy, "reason"> {
   switch (wait) {
     case "nativeOff":
       return {
-        reason: `Not running: native plugins are switched off. Turn them on and trust ${name} in Settings ▸ Plugins.`,
+        why: `Native plugins are switched off. Turn them on and trust ${name} in Settings ▸ Plugins.`,
         action: "Open native plugin settings",
       };
     case "nativeUntrusted":
       return {
-        reason: `Not running: ${name} is not trusted yet. Review its access and trust it in Settings ▸ Plugins.`,
+        why: `${name} is not trusted yet. Review its access and trust it in Settings ▸ Plugins.`,
         action: `Review and trust ${name}`,
       };
     case "frontendOff":
       return {
-        reason:
-          "Not running: frontend (JavaScript) plugins are switched off. Turn them on in Settings ▸ Plugins.",
+        why: "Frontend (JavaScript) plugins are switched off. Turn them on in Settings ▸ Plugins.",
         action: "Open frontend plugin settings",
       };
   }
+}
+
+/** The reason and the button for a plugin that waits for `wait` (#6922). */
+export function pluginGateWaitCopy(wait: PluginGateWait, name: string): PluginGateWaitCopy {
+  const copy = pluginGateWhy(wait, name);
+  return { ...copy, reason: blockedMark(copy.why).text };
 }
 
 /**
@@ -265,15 +276,15 @@ export function pluginCrashed(state: PluginDisplayState, offReason: string | und
 /**
  * The one word for a plugin's state (#8176), the same in the row's mark, its
  * tooltip and the detail panel's status pill: "On", "Off" (the row's word
- * mark), "Crashed" (switched off by the host after crashes), "Not running"
- * (held back by a switch or trust, #6922), "Error" or "Incompatible".
+ * mark), "Crashed" (switched off by the host after crashes), "Blocked"
+ * (held back by a switch or trust, #6922, #8200), "Error" or "Incompatible".
  */
 export function pluginStatusLabel(state: PluginDisplayState, crashed = false): string {
   switch (state) {
     case "active":
       return t("plugin.state.on");
     case "waiting":
-      return "Not running";
+      return t(BLOCKED_WORD);
     case "disabled":
     case "installed":
       return t(crashed ? "plugin.mark.crashed" : "treeRow.mark.off");
@@ -310,7 +321,7 @@ export function pluginTypeName(extensions: PluginExtensions): string {
 
 /**
  * The label of a plugin row's status dot (#5931), shown as its tooltip and
- * accessible name: "On", "Off", "Crashed", "Error" or "Not running", matching
+ * accessible name: "On", "Off", "Crashed", "Error" or "Blocked", matching
  * the dot. The words of {@link pluginStatusLabel} collapsed like the dot.
  */
 export function pluginDotLabel(state: PluginDisplayState, crashed = false): string {

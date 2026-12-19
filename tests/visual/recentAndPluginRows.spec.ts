@@ -187,3 +187,29 @@ test("plugins: an Off plugin reveals Switch on, and its row and detail say one w
     await page.screenshot({ path: join(DIR, `plugins--off-detail--${word.toLowerCase()}.png`) });
   }
 });
+
+test("plugins: held back by a switch draws the one Blocked mark, not the Error triangle (#8200)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await boot(page, { installedPlugins: true }, "plugins", "dark");
+  const mark = (pid: string) => page.locator(id(`plugin-marker-${pid}`));
+  // Native and frontend plugins held back by their switch: the automation
+  // "Blocked" look, an amber "no" sign led by the same word.
+  for (const pid of [INSTALLED_PLUGIN_IDS.nativeWaiting, INSTALLED_PLUGIN_IDS.frontendWaiting]) {
+    await mark(pid).waitFor();
+    await expect(mark(pid)).toHaveClass(/tree-row-mark--warning/);
+    await expect(mark(pid)).toHaveAttribute("aria-label", /^Blocked · /);
+    await expect(mark(pid).locator("svg.lucide-ban")).toHaveCount(1);
+  }
+  // The invalid plugin keeps the failure's triangle: it differs by glyph too.
+  const invalid = mark(INSTALLED_PLUGIN_IDS.invalid);
+  await expect(invalid).toHaveClass(/tree-row-mark--error/);
+  await expect(invalid.locator("svg.lucide-ban")).toHaveCount(0);
+  await expect(invalid.locator("svg.lucide-triangle-alert")).toHaveCount(1);
+  await page.mouse.move(799, 599);
+  await settle(page);
+  await page
+    .locator(id("sidebar"))
+    .screenshot({ path: join(DIR, "plugins--blocked-vs-error.png") });
+});

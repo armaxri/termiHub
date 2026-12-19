@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 import {
   AlertTriangle,
-  Ban,
   Hand,
   Keyboard,
   ListOrdered,
@@ -20,6 +19,8 @@ import {
 import { TREE_ROW_MARK_WORD_CLASS } from "@/components/Sidebar/TreeListRow";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
+import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
+import { BLOCKED_WORD, blockedMark } from "@/components/Sidebar/wordMark";
 import {
   TreeItemRow,
   TreeLabel,
@@ -211,13 +212,15 @@ export function AutomationRow({
     .filter(Boolean)
     .join(" ");
   const blockedText = blocked === null ? null : blockedReasonParts(blocked).text;
+  // Held back until something changes: the one "Blocked" mark of every list (#8200).
+  const held = blocked === null ? null : blockedMark(blockedText);
 
   // The row's own name says its state, so moving through the list reads
   // "Deploy prep, Running" instead of every line the row used to show.
   const rowLabel = [
     name,
     running ? runningText : null,
-    blocked && !running ? t("automation.marker.blocked") : null,
+    blocked && !running ? t(BLOCKED_WORD) : null,
     failed ? t("automation.marker.failed") : null,
     triggers
       ? t(
@@ -239,7 +242,7 @@ export function AutomationRow({
     automation.description?.trim() || null,
     ...targets.map((target) => target.progress),
     failed ? t("automation.marker.failed") : null,
-    blockedText ? `${t("automation.marker.blocked")}: ${blockedText}` : null,
+    held ? held.text : null,
     attentionText || null,
     triggers ? triggers.text : launchedBy,
     nextRun,
@@ -267,7 +270,7 @@ export function AutomationRow({
       : mark === "failed"
         ? t("automation.marker.failed")
         : mark === "blocked"
-          ? `${t("automation.marker.blocked")}: ${blockedText}`
+          ? (held?.text ?? "")
           : mark === "triggers-off"
             ? `${
                 triggers?.triggersLength !== undefined
@@ -276,7 +279,15 @@ export function AutomationRow({
               }. ${t("automation.marker.triggersOffHint")}`
             : attentionText;
   const markNode =
-    mark === null ? null : (
+    mark === null ? null : mark === "blocked" ? (
+      held && (
+        <TreeRowMark
+          {...held}
+          className="automation-item__mark automation-item__mark--blocked"
+          testId={`automation-blocked-${id}`}
+        />
+      )
+    ) : (
       <Tooltip content={markText} side="top">
         <span
           className={`automation-item__mark automation-item__mark--${mark}${
@@ -304,8 +315,6 @@ export function AutomationRow({
             <Spinner size={ICON_SIZE.xs} label={null} />
           ) : mark === "failed" ? (
             <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
-          ) : mark === "blocked" ? (
-            <Ban size={ICON_SIZE.xs} aria-hidden="true" />
           ) : mark === "triggers-off" ? (
             <span aria-hidden="true">{t("automation.marker.triggersOff")}</span>
           ) : (

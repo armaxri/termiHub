@@ -118,7 +118,7 @@ export interface TriggerState {
   triggersLength?: number;
   /**
    * The automation cannot run at all (#6448): the line names its triggers
-   * without repeating why ("Cannot run" and the reason stand above it), and the
+   * without repeating why ("Blocked" and the reason stand above it), and the
    * line warns that they cannot start it (#6492).
    */
   blocked?: boolean;

@@ -26,7 +26,7 @@ function rules(css: string): [string, string][] {
 const SURFACES: [string, RegExp][] = [
   // The wait bar is about nothing but a waiting run.
   ["components/Automations/WaitingRunBar.css", /\.waiting-run/],
-  ["components/AutomationSidebar/AutomationSidebar.css", /--(running|waiting|failed|blocked)\b/],
+  ["components/AutomationSidebar/AutomationSidebar.css", /--(running|waiting|failed)\b/],
   ["styles/broadcast.css", /\.tab__automation-badge/],
 ];
 

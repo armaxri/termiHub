@@ -401,25 +401,25 @@ describe("plugins waiting for a switch or trust (#6922)", () => {
     expect(pluginGateWait(installed(theme, "active"), false)).toBeNull();
   });
 
-  it("shows waiting as a neutral 'Not running', not a red Error or green Enabled", () => {
+  it("shows waiting as a neutral 'Blocked', not a red Error or green Enabled (#8200)", () => {
     expect(pluginDotState("waiting")).toBe("waiting");
     expect(pluginDotTone("waiting")).toBe("neutral");
-    expect(pluginStatusLabel("waiting")).toBe("Not running");
-    expect(pluginDotLabel("waiting")).toBe("Not running");
-    expect(pluginRowMarker("waiting")).toBe("Not running");
+    expect(pluginStatusLabel("waiting")).toBe("Blocked");
+    expect(pluginDotLabel("waiting")).toBe("Blocked");
+    expect(pluginRowMarker("waiting")).toBe("Blocked");
   });
 
   it("names the next step in the reason and the button", () => {
     const off = pluginGateWaitCopy("nativeOff", "Kubernetes Exec");
     expect(off.reason).toBe(
-      "Not running: native plugins are switched off. Turn them on and trust Kubernetes Exec in Settings ▸ Plugins."
+      "Blocked · Native plugins are switched off. Turn them on and trust Kubernetes Exec in Settings ▸ Plugins."
     );
     expect(off.action).toBe("Open native plugin settings");
     const untrusted = pluginGateWaitCopy("nativeUntrusted", "Kubernetes Exec");
     expect(untrusted.reason).toContain("Kubernetes Exec is not trusted yet");
     expect(untrusted.action).toBe("Review and trust Kubernetes Exec");
     const frontend = pluginGateWaitCopy("frontendOff", "Hex");
-    expect(frontend.reason).toContain("frontend (JavaScript) plugins are switched off");
+    expect(frontend.reason).toContain("Frontend (JavaScript) plugins are switched off");
     expect(frontend.action).toBe("Open frontend plugin settings");
   });
 

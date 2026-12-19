@@ -212,19 +212,19 @@ describe("PluginDetailPanel (#1997)", () => {
       return container.querySelector(`[data-testid="${id}"]`);
     }
 
-    it("shows a native plugin refused by the off switch as Not running with a way forward", async () => {
+    it("shows a native plugin refused by the off switch as Blocked with a way forward", async () => {
       const openSettingsTab = vi.fn();
       const enablePlugin = vi.fn(() => Promise.resolve());
       useAppStore.setState({ plugins: [gated(DISABLED)], openSettingsTab, enablePlugin });
       render();
 
-      expect(testId("plugin-detail-status")?.textContent).toBe("Not running");
+      expect(testId("plugin-detail-status")?.textContent).toBe("Blocked");
       // No raw backend sentence, no red error block, no dead Retry.
       expect(testId("plugin-detail-error")).toBeNull();
       expect(testId("plugin-action-retry")).toBeNull();
       expect(container.textContent).not.toContain(DISABLED);
       expect(testId("plugin-detail-gate-wait")?.textContent).toBe(
-        "Not running: native plugins are switched off. Turn them on and trust Kubernetes Exec in Settings ▸ Plugins."
+        "Blocked · Native plugins are switched off. Turn them on and trust Kubernetes Exec in Settings ▸ Plugins."
       );
 
       const open = testId("plugin-action-open-gate");
@@ -247,7 +247,7 @@ describe("PluginDetailPanel (#1997)", () => {
       useAppStore.setState({ plugins: [gated(UNTRUSTED)], openSettingsTab });
       render();
 
-      expect(testId("plugin-detail-status")?.textContent).toBe("Not running");
+      expect(testId("plugin-detail-status")?.textContent).toBe("Blocked");
       expect(testId("plugin-detail-gate-wait")?.textContent).toContain(
         "Kubernetes Exec is not trusted yet"
       );
@@ -262,7 +262,7 @@ describe("PluginDetailPanel (#1997)", () => {
       });
     });
 
-    it("shows an active JavaScript plugin as Not running while frontend plugins are off", async () => {
+    it("shows an active JavaScript plugin as Blocked while frontend plugins are off", async () => {
       const openSettingsTab = vi.fn();
       const parser: Partial<PluginManifest> = {
         name: "Hex Parser",
@@ -273,9 +273,9 @@ describe("PluginDetailPanel (#1997)", () => {
       useAppStore.setState({ plugins: [plugin("active", parser)], openSettingsTab });
       render();
 
-      expect(testId("plugin-detail-status")?.textContent).toBe("Not running");
+      expect(testId("plugin-detail-status")?.textContent).toBe("Blocked");
       expect(testId("plugin-detail-gate-wait")?.textContent).toContain(
-        "frontend (JavaScript) plugins are switched off"
+        "Frontend (JavaScript) plugins are switched off"
       );
       // Still switched on, so it can still be disabled.
       expect(testId("plugin-action-disable")).not.toBeNull();
