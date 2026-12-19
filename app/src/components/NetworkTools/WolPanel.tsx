@@ -29,6 +29,7 @@ import { newId } from "@/services/transport/ids";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
+import { useEditedFieldError } from "./useEditedFieldError";
 /** Wake-on-LAN diagnostic tab content. */
 export function WolPanel() {
   const [mac, setMac] = useState("");
@@ -38,6 +39,8 @@ export function WolPanel() {
   const macRef = useAutofocusSelect<HTMLInputElement>();
 
   const macError = useMemo(() => validateMac(mac), [mac]);
+  // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
+  const { shown: macShown, markEdited: markMacEdited } = useEditedFieldError(macError);
   const portError = validatePort(port);
   const broadcastError = validateHost(broadcast, "Broadcast address");
   const canSend = !macError && !portError && !broadcastError;
@@ -168,15 +171,18 @@ export function WolPanel() {
           className="network-panel__field"
           label="MAC address"
           htmlFor="wol-mac"
-          error={macError ?? undefined}
+          error={macShown ?? undefined}
         >
           <Input
             ref={macRef}
             id="wol-mac"
             value={mac}
-            onChange={(e) => setMac(e.target.value)}
+            onChange={(e) => {
+              setMac(e.target.value);
+              markMacEdited();
+            }}
             placeholder="AA:BB:CC:DD:EE:FF"
-            error={!!macError}
+            error={!!macShown}
             data-testid="wol-mac"
           />
         </Field>

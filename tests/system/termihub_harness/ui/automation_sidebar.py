@@ -135,6 +135,18 @@ class AutomationSidebarUi(HarnessMixin):
         state = self.driver.get_attribute(f"automation-item-{automation_id}", "data-triggers")
         return None if state in (None, "none") else state == "on"
 
+    def automation_off_mark(self, automation_id: str) -> Optional[tuple[str, str]]:
+        """The row's "Off" mark (#8110) as ``(text, aria-label)``.
+
+        A row whose triggers are off says so at rest, as its one mark; ``None``
+        when the row shows no such mark (armed, or a live state wins).
+        """
+        mark = f"automation-triggers-off-{automation_id}"
+        if not self.driver.exists(mark):
+            return None
+        text = (self.driver.get_text(mark) or "").strip()
+        return text, self.driver.get_attribute(mark, "aria-label") or ""
+
     def toggle_automation_triggers(self, automation_id: str) -> None:
         """Switch the row's triggers from its menu (#8097): Turn triggers on / off."""
         self.automation_menu(automation_id, "triggers")

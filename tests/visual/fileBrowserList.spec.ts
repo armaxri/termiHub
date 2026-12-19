@@ -41,6 +41,8 @@ const TRANSFER_VIEW = id("transfer-view");
 
 const STATES = {
   list: "Browse a home folder with many files: can I tell folders, links and modes apart?",
+  "row-hover": "Point at a file: do its name and size stay readable beside its actions?",
+  "row-selected": "Select a file: do its name and size stay readable beside its actions?",
   "multi-select": "Select a range of files: how many are selected, and is it clear which?",
   "row-menu": "Open a file's actions: can I find permissions, owner and symlink?",
   "permissions-special": "Change the mode of a setuid/setgid program: are the special bits shown?",
@@ -82,16 +84,6 @@ const TRANSFER_SCENARIO: VisualScenario = {
 };
 
 test.beforeAll(() => CAPTURES.writeIndex());
-
-/**
- * A selected row shows its mode on an overlay over the end of its own row
- * (FileBrowser.css, #5591), so the overlay text lies inside the row's button.
- */
-const SELECTED_ROW_META: ByDesign = {
-  kind: "text-overlap",
-  match: /^span\.file-browser__permissions .* overlaps \[data-testid=file-row-/,
-  why: "a selected row's mode overlay covers the end of its own row",
-};
 
 /**
  * The symlink's target gives its room to the link's name (#6661): in the
@@ -214,6 +206,51 @@ async function measurePathBar(page: Page): Promise<PathBarReport> {
   });
 }
 
+/**
+ * #8112: a row's name, Modified, Size and "…" button each keep their own room,
+ * at rest, hovered and selected: nothing (once the permissions) is drawn over
+ * the name or in place of the Size column. A column the width hides is skipped.
+ */
+async function expectRowColumnsApart(page: Page, name: string, state: string): Promise<void> {
+  const m = await page.locator(row(name)).evaluate((option) => {
+    const wrapper = option.closest<HTMLElement>(".file-list__row")!;
+    const shown = (el: Element | null): el is HTMLElement =>
+      !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== "none";
+    const rect = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right };
+    };
+    const parts: { part: string; left: number; right: number }[] = [];
+    const add = (part: string, el: Element | null) => {
+      if (shown(el)) parts.push({ part, ...rect(el) });
+    };
+    add("name", option.querySelector(".file-browser__name"));
+    add("modified", option.querySelector(".file-browser__modified"));
+    add("size", option.querySelector(".file-browser__size"));
+    const menu = wrapper.querySelector<HTMLElement>(".file-list__menu-reveal");
+    if (menu && Number(getComputedStyle(menu).opacity) > 0) add("menu", menu);
+    const size = option.querySelector<HTMLElement>(".file-browser__size");
+    return {
+      parts,
+      sizeText: shown(size) ? (size?.textContent ?? "") : null,
+      permissions: wrapper.querySelectorAll(".file-browser__permissions").length,
+      nameText: option.querySelector(".file-browser__name")?.textContent ?? "",
+    };
+  });
+  expect(m.nameText, `${state}: the row names its file`).toBe(name);
+  expect(m.permissions, `${state}: the row draws no permissions`).toBe(0);
+  if (m.sizeText !== null) expect(m.sizeText, `${state}: the size stays shown`).not.toBe("");
+  for (let i = 0; i < m.parts.length; i++) {
+    for (let j = i + 1; j < m.parts.length; j++) {
+      const [a, b] = [m.parts[i], m.parts[j]];
+      const overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      expect(overlap, `${state}: ${a.part} and ${b.part} must not overlap`).toBeLessThanOrEqual(
+        0.5
+      );
+    }
+  }
+}
+
 /** Open a row's "…" menu. */
 async function openRowMenu(page: Page, name: string): Promise<void> {
   await page.locator(row(name)).hover();
@@ -303,18 +340,38 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(row(LISTING_NAMES.report)).click({ modifiers: ["Shift"] });
         await expect(page.locator(id("file-browser-selected-count"))).toContainText("3 selected");
         await restPointer(page);
-        await CAPTURES.shoot(page, "multi-select", win, theme, SIDEBAR, [
-          SELECTED_ROW_META,
-          LINK_TARGET_CUT,
-        ]);
+        await CAPTURES.shoot(page, "multi-select", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
 
         await page.keyboard.press("Escape");
         await openRowMenu(page, LISTING_NAMES.setuid);
         await expect(page.locator(id("file-menu-permissions"))).toBeVisible();
+        // #8112: the mode lives in the menu, not on the row.
+        await expect(page.locator(id("file-menu-permissions-mode"))).toHaveText("-rwsr-sr-x");
         await expect(page.locator(id("file-menu-owner"))).toBeVisible();
         await expect(page.locator(id("file-menu-symlink"))).toBeVisible();
         await settle(page);
         await CAPTURES.shoot(page, "row-menu", win, theme, MENU);
+      });
+
+      test("a hovered or selected row keeps its name and size (#8112)", async ({ page }) => {
+        await openFiles(page, theme);
+        const file = LISTING_NAMES.notes;
+        await restPointer(page);
+        await expectRowColumnsApart(page, file, "at rest");
+
+        await page.locator(row(file)).hover();
+        await settle(page);
+        await expectRowColumnsApart(page, file, "hovered");
+        await CAPTURES.shoot(page, "row-hover", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
+
+        await page.locator(row(file)).click();
+        await restPointer(page);
+        await expectRowColumnsApart(page, file, "selected");
+        await page.locator(row(file)).hover();
+        await settle(page);
+        await expectRowColumnsApart(page, file, "selected and hovered");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "row-selected", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
       });
 
       test("permissions, owner and symlink dialogs", async ({ page }) => {

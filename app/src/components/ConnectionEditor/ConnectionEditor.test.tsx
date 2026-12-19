@@ -36,6 +36,7 @@ vi.mock("@/components/ui", async () => {
       info: vi.fn(),
       loading: vi.fn(),
       dismiss: vi.fn(),
+      isActive: vi.fn(() => false),
     },
   };
 });

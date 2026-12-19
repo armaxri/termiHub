@@ -114,15 +114,6 @@
   min-width: 0;
 }
 
-/* Why it cannot run: beside the buttons, in view. */
-.automation-editor__footer-note {
-  flex: 1;
-  min-width: 0;
-  align-self: center;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-
 /* The terminal's name is cut rather than the buttons pushed out. */
 .automation-editor__save-run {
   /* Geometry: what fits beside the note and two buttons in the dialog. */

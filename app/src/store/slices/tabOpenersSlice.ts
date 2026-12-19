@@ -174,7 +174,8 @@ export interface TabOpenersSlice {
   /**
    * Record that the network tool tab `tabId` started a run aimed at `target`
    * (#6832): the tab is retitled after it (`Ping: db1`, `DNS: example.com (MX)`)
-   * and a quick action no longer reuses it.
+   * and a quick action no longer reuses it. The target becomes the tab's
+   * `prefillHost`, so a restart restores the tab with it (#8113).
    */
   markNetworkToolRun: (tabId: string, target: string, detail?: string) => void;
 
@@ -505,7 +506,7 @@ export const createTabOpenersSlice: StateCreator<AppState, [], [], TabOpenersSli
         return {
           tabContent: patchTabContentEntry(raw.tabContent, tabId, {
             title: networkToolTabTitle(meta.tool, target, detail),
-            networkDiagnosticMeta: { ...meta, hasRun: true },
+            networkDiagnosticMeta: { ...meta, hasRun: true, prefillHost: target.trim() },
           }),
         };
       }),

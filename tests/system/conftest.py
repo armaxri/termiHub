@@ -806,6 +806,20 @@ def pytest_sessionfinish(session, exitstatus):
         print(f"\n[manual] wrote guided-manual report to {path}")
 
 
+@pytest.fixture(autouse=True)
+def _hung_webview_guard(request):
+    """Relaunch a suite app whose webview an earlier test left hung (#8104).
+
+    Lives here, not on :class:`SystemTest`, so it sets up before every
+    class-level autouse fixture of the suite (see
+    :meth:`SystemTest.recover_hung_webview`).
+    """
+    recover = getattr(request.instance, "recover_hung_webview", None)
+    if callable(recover):
+        recover(request.node.nodeid)
+    yield
+
+
 @pytest.fixture
 def bridge():
     """A started bridge server; closed after the test."""

@@ -422,7 +422,12 @@ describe("BackupRestoreSettings", () => {
     // webview's truncate-then-write.
     expect(saveBackupFile).toHaveBeenCalledWith("/tmp/backup.json", BACKUP_JSON);
     expect(writeTextFile).not.toHaveBeenCalled();
-    expect(toast.success).toHaveBeenCalled();
+    // The page is visible once the dialog closes: the result shows there, with
+    // a way to reveal the file, and no toast lands over the page (#8117).
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(query("backup-saved-status")?.textContent).toMatch(/^Backup saved to backup\.json/);
+    expect(query("backup-saved-status")?.getAttribute("data-kind")).toBe("success");
+    expect(query("backup-saved-reveal")).not.toBeNull();
   });
 
   it("shows a failed save in the dialog instead of the success toast (#7671)", async () => {
@@ -472,10 +477,11 @@ describe("BackupRestoreSettings", () => {
     setInputValue("backup-export-confirm", PASSPHRASE);
     await click("backup-export-submit");
     expect(toast.success).not.toHaveBeenCalled();
-    expect(toast.info).toHaveBeenCalledWith(
-      expect.stringMatching(/left out/),
-      expect.objectContaining({ description: expect.stringMatching(/"huge"/) })
-    );
+    expect(toast.info).not.toHaveBeenCalled();
+    const line = query("backup-saved-status");
+    expect(line?.getAttribute("data-kind")).toBe("info");
+    expect(line?.textContent).toMatch(/left out/);
+    expect(line?.textContent).toMatch(/"huge"/);
   });
 
   it("includes credentials in master-password mode and requires re-authentication", async () => {

@@ -162,6 +162,11 @@ def _timed_probe(
         return f"{name}: FAILED after {elapsed:.1f}s — {type(exc).__name__}: {exc}"
 
 
+def _probe_timed_out(record: str) -> bool:
+    """Whether a :func:`_timed_probe` record is a bridge timeout (a hung page)."""
+    return ": FAILED after " in record and "timed out" in record
+
+
 def record_failed_attempt(
     dest: Path, attempt: int, phase: str, error_text: str, *, append: bool = False
 ) -> Optional[Path]:
@@ -423,35 +428,50 @@ def write_failure_artifacts(
                 "probes below used the new connection"
             )
             driver = replacement
-        records.append(
-            _timed_probe(
-                dest,
-                "state.json",
-                lambda: json.dumps(
-                    driver.get_state(timeout=probe_timeout),
-                    indent=2,
-                    default=str,
-                    sort_keys=True,
-                ),
-            )
+        state_record = _timed_probe(
+            dest,
+            "state.json",
+            lambda: json.dumps(
+                driver.get_state(timeout=probe_timeout),
+                indent=2,
+                default=str,
+                sort_keys=True,
+            ),
         )
-        records.append(
-            _timed_probe(
-                dest, "terminal.txt", lambda: driver.read_terminal(timeout=probe_timeout)
+        records.append(state_record)
+        # A page that let the state probe run out its whole timeout is hung; the
+        # terminal and screenshot probes go through the same page and would each
+        # wait out the timeout too (nightly 50178119237 spent 3 minutes of every
+        # failed attempt on that, #8104). Skip them and say why.
+        page_hung = _probe_timed_out(state_record)
+        main_probes = ["terminal.txt"]
+        if hasattr(driver, "screenshot"):
+            main_probes.append("screenshot.png")
+        if page_hung:
+            records.extend(
+                f"{name}: skipped — the page did not answer the state probe (hung, #8104)"
+                for name in main_probes
             )
-        )
+        else:
+            records.append(
+                _timed_probe(
+                    dest, "terminal.txt", lambda: driver.read_terminal(timeout=probe_timeout)
+                )
+            )
         # The screenshot verb (#900) may be absent on older apps / driver stubs —
         # capture it only when present so the bundle gains visual evidence where
         # available without breaking where it is not.
         if hasattr(driver, "screenshot"):
-            records.append(
-                _timed_probe(
-                    dest,
-                    "screenshot.png",
-                    lambda: _capture_screenshot_png(driver, timeout=probe_timeout),
-                    binary=True,
+            if not page_hung:
+                records.append(
+                    _timed_probe(
+                        dest,
+                        "screenshot.png",
+                        lambda: _capture_screenshot_png(driver, timeout=probe_timeout),
+                        binary=True,
+                    )
                 )
-            )
+            # Other windows render in their own pages, so they are still asked.
             records.extend(_other_window_screenshots(dest, driver, probe_timeout))
     if app is not None:
         records.append(_timed_probe(dest, "app.log", app.read_log))

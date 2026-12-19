@@ -66,6 +66,7 @@ import type { ConnectionConfig, TerminalTab } from "@/types/terminal";
 import { getAllLeaves } from "@/utils/panelTree";
 import { useAppStore } from "./appStore";
 import { layoutState } from "@/test/layoutState";
+import { buildKindTab, captureKindTab } from "@/utils/workspaceTabKinds";
 
 const LOCAL_CONFIG: ConnectionConfig = { type: "local", config: { shell: "zsh" } };
 
@@ -98,6 +99,20 @@ describe("network tool tabs (#6832)", () => {
     expect(after.title).toBe("Ping: db1.example.com");
     expect(after.networkDiagnosticMeta?.hasRun).toBe(true);
     expect(useAppStore.getState().tabContent[tab.id].title).toBe("Ping: db1.example.com");
+  });
+
+  it("a run's host survives a restart, so the restored tab shows it (#8113)", () => {
+    const s = useAppStore.getState();
+    s.openNetworkDiagnosticTab("ping");
+    const id = toolTabs("ping")[0].id;
+    useAppStore.getState().markNetworkToolRun(id, " db1.example.com ");
+
+    const saved = captureKindTab(toolTabs("ping")[0], []);
+    expect(saved?.networkTool?.prefillHost).toBe("db1.example.com");
+    const restored = buildKindTab(saved!, []);
+    expect("tab" in restored && restored.tab.networkDiagnosticMeta?.prefillHost).toBe(
+      "db1.example.com"
+    );
   });
 
   it("titles each tool after its run, with the DNS record type", () => {

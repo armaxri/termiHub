@@ -399,6 +399,18 @@ export function FileMenuItems({
         <MenuItem
           disabled={changesBlocked || blocked("permissions")}
           onSelect={() => onContextAction(entry, "permissions")}
+          // The row itself never shows the mode (#8112): it would cover the
+          // name and the Size column. Its menu item names the current mode.
+          hint={
+            entry.permissions ? (
+              <span
+                className="file-browser__permissions"
+                data-testid={`${testIdPrefix}-permissions-mode`}
+              >
+                {entry.permissions}
+              </span>
+            ) : undefined
+          }
           data-testid={`${testIdPrefix}-permissions`}
         >
           <KeyRound size={ICON_SIZE.sm} /> Change permissions
@@ -637,15 +649,6 @@ function FileRow({
       }
       menuLabel="File actions"
       menuTestId={`file-row-menu-${entry.name}`}
-      trailing={
-        // Hover-reveal permissions overlay: a sibling of the option (not nested
-        // in it) so it can sit over the name's tail, left of the data columns.
-        entry.permissions && (
-          <span className="file-browser__meta">
-            <span className="file-browser__permissions">{entry.permissions}</span>
-          </span>
-        )
-      }
     >
       <FileEntryIcon entry={entry} />
       <span className="file-browser__body">

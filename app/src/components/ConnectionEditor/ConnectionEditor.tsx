@@ -1,4 +1,5 @@
 import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
+import { toastConnectCanceledNotice } from "@/utils/connectCanceledToast";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
@@ -1561,8 +1562,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           transport: currentTypeInfo?.displayName,
         });
         if (resolved.status === "canceled") {
-          // toast-policy: explains-outcome — no tab opens; says the edit was still saved
-          toast.info("Connect canceled — your changes were saved.");
+          toastConnectCanceledNotice(name.trim(), "Connect canceled — your changes were saved.");
           throw new PromptCanceledError();
         }
         const tabId = addTab(
@@ -1623,8 +1623,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       label: saved.name,
     });
     if (fieldSecrets.status !== "resolved") {
-      // toast-policy: explains-outcome — no tab opens; says the edit was still saved
-      toast.info(`${fieldSecrets.reason} Your changes were saved.`);
+      toastConnectCanceledNotice(saved.name, `${fieldSecrets.reason} Your changes were saved.`);
       throw new PromptCanceledError();
     }
     config = { ...config, config: fieldSecrets.settings };
@@ -1650,8 +1649,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       // The connection was saved; only the connect step was aborted. Surface a
       // recoverable state (rather than silently resolving, which would flash a
       // false success on the Button) and stop here — see #1344.
-      // toast-policy: explains-outcome — no tab opens; says the edit was still saved
-      toast.info("Connect canceled — your changes were saved.");
+      toastConnectCanceledNotice(saved.name, "Connect canceled — your changes were saved.");
       throw new PromptCanceledError();
     }
     // A secret typed into the connect prompt with its Save box checked (#874,

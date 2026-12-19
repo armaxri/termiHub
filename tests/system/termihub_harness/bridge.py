@@ -54,6 +54,11 @@ DEFAULT_APP_SETTLE = 0.5
 MAX_BRIDGE_FRAME_BYTES = 32 * 1024 * 1024
 
 
+#: A test id no element carries: :meth:`Driver.ping` asks whether it exists, so
+#: the page answers with a cheap ``false`` (#8104).
+HEALTH_PROBE_TEST_ID = "termihub-harness-health-probe"
+
+
 class BridgeError(Exception):
     """Raised when a bridge command returns ``ok: false`` or the link drops."""
 
@@ -177,6 +182,22 @@ class Driver:
         # The owning server, so this driver can reach the app's other windows
         # (multi-window, #3720). ``None`` for a driver built by hand in a test.
         self._bridge = bridge
+        # Commands that hit their timeout since the last :meth:`take_timeouts`
+        # (#8104): the hung-webview check before each test reads it.
+        self._timeouts = 0
+
+    def take_timeouts(self) -> int:
+        """How many commands timed out since the last call; resets the count (#8104)."""
+        count, self._timeouts = self._timeouts, 0
+        return count
+
+    def ping(self, *, timeout: float) -> None:
+        """Round-trip one cheap command through the page; raise ``BridgeError`` if none.
+
+        A ``BridgeError`` that says "timed out" means the page did not answer
+        within ``timeout``: its webview is busy or hung (#8104).
+        """
+        self._call({"action": "exists", "testId": HEALTH_PROBE_TEST_ID}, timeout=timeout)
 
     # ── Windows (multi-window, #3720) ────────────────────────────────────────
     @property
@@ -386,6 +407,7 @@ class Driver:
             response = cfut.result(effective_timeout + 5)
         except BridgeError as exc:
             if "timed out" in str(exc):
+                self._timeouts += 1
                 timing.record(
                     op, time.monotonic() - started, effective_timeout, timed_out=True
                 )

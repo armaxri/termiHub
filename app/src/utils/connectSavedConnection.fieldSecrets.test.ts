@@ -25,6 +25,7 @@ import { useAppStore } from "@/store/appStore";
 import type { SavedConnection } from "@/types/connection";
 import type { ConnectionTypeInfo } from "@/types/generated/ConnectionTypeInfo";
 import { connectSavedConnection } from "./connectSavedConnection";
+import { CONNECT_CANCELED_TOAST_ID } from "./connectCanceledToast";
 import { __trustAllSavedConnectionsForTest } from "@/services/savedConnectionTrust";
 
 // The connect flow under test, not the check of changed connections (#6065).
@@ -157,7 +158,14 @@ describe("connectSavedConnection — schema field secrets (#4429)", () => {
     const result = await connectSavedConnection(DESK);
     expect(result).toEqual({ status: "canceled" });
     expect(addTabSpy).not.toHaveBeenCalled();
-    expect(toast.info).toHaveBeenCalledWith("Connect canceled — SSH Password is required.");
+    // The one canceled-connect toast (#8116), naming the secret, with Retry.
+    expect(toast.info).toHaveBeenCalledWith(
+      "Connect canceled — SSH Password is required.",
+      expect.objectContaining({
+        id: CONNECT_CANCELED_TOAST_ID,
+        action: expect.objectContaining({ label: "Retry" }),
+      })
+    );
   });
 
   it("unattended with no saved tunnel password is refused without prompting", async () => {

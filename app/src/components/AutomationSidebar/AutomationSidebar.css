@@ -119,6 +119,12 @@
   color: var(--run-tone);
 }
 
+/* Its triggers are off (#8110): a muted word, readable at rest in every theme. */
+.automation-item__mark--triggers-off {
+  font-size: var(--font-size-xs);
+  line-height: 1;
+}
+
 /* Imported in part, or a step that runs a deleted automation: needs a look. */
 .automation-item__mark--attention {
   color: var(--color-warning);
