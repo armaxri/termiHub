@@ -1,16 +1,9 @@
-import {
-  ArrowRightToLine,
-  ArrowLeftFromLine,
-  Globe,
-  FolderSync,
-  HardDriveDownload,
-  Waypoints,
-  type LucideIcon,
-} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { t, type MessageId } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import type { ServerType } from "@/types/embeddedServer";
 import type { TunnelTypeKind } from "@/utils/tunnelTypeHelp";
+import { SERVICE_KIND_ICONS } from "@/utils/serviceKindIcons";
 
 /** One way to make a service, named by what the user wants to do (#6028). */
 export interface NewServiceEntry {
@@ -21,6 +14,7 @@ export interface NewServiceEntry {
   technical: string;
   /** "Such as a database." */
   example?: string;
+  /** Its kind's glyph, the same one its rows draw (`SERVICE_KIND_ICONS`, #8198). */
   icon: LucideIcon;
   /** More words that find it in the command palette. */
   words: readonly string[];
@@ -37,7 +31,6 @@ function tunnel(
   type: TunnelTypeKind,
   label: MessageId,
   technical: MessageId,
-  icon: LucideIcon,
   words: readonly string[],
   example: MessageId
 ): NewServiceEntry {
@@ -46,7 +39,7 @@ function tunnel(
     label: t(label),
     technical: t(technical),
     example: t(example),
-    icon,
+    icon: SERVICE_KIND_ICONS[type],
     words: ["SSH tunnel", "port forwarding", ...words],
     open: () => useAppStore.getState().openTunnelEditorTab(null, { tunnelType: type }),
   };
@@ -56,14 +49,13 @@ function server(
   type: ServerType,
   label: MessageId,
   technical: MessageId,
-  icon: LucideIcon,
   words: readonly string[]
 ): NewServiceEntry {
   return {
     id: `server-${type}`,
     label: t(label),
     technical: t(technical),
-    icon,
+    icon: SERVICE_KIND_ICONS[type],
     words: ["file server", "share a folder", ...words],
     open: () => useAppStore.getState().openServerEditorTab(null, { serverType: type }),
   };
@@ -80,7 +72,6 @@ export function newServiceGroups(): NewServiceGroup[] {
           "local",
           "service.new.local",
           "service.new.local.technical",
-          ArrowRightToLine,
           ["forward a port", "ssh -L"],
           "service.new.local.example"
         ),
@@ -88,7 +79,6 @@ export function newServiceGroups(): NewServiceGroup[] {
           "remote",
           "service.new.remote",
           "service.new.remote.technical",
-          ArrowLeftFromLine,
           ["reverse tunnel", "ssh -R"],
           "service.new.remote.example"
         ),
@@ -96,7 +86,6 @@ export function newServiceGroups(): NewServiceGroup[] {
           "dynamic",
           "service.new.dynamic",
           "service.new.dynamic.technical",
-          Waypoints,
           ["SOCKS proxy", "ssh -D"],
           "service.new.dynamic.example"
         ),
@@ -106,9 +95,9 @@ export function newServiceGroups(): NewServiceGroup[] {
       id: "share",
       label: t("service.new.group.share"),
       entries: [
-        server("http", "service.new.http", "service.new.http.technical", Globe, ["HTTP"]),
-        server("ftp", "service.new.ftp", "service.new.ftp.technical", FolderSync, ["FTP"]),
-        server("tftp", "service.new.tftp", "service.new.tftp.technical", HardDriveDownload, [
+        server("http", "service.new.http", "service.new.http.technical", ["HTTP"]),
+        server("ftp", "service.new.ftp", "service.new.ftp.technical", ["FTP"]),
+        server("tftp", "service.new.tftp", "service.new.tftp.technical", [
           "TFTP",
           "firmware",
           "network boot",

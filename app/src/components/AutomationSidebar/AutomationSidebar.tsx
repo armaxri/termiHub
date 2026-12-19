@@ -51,7 +51,6 @@ import {
   useAutomationSections,
 } from "./automationSections";
 import { useAutomationEditors } from "./useAutomationEditors";
-import { useAutomationFiles } from "@/components/Automations/useAutomationFiles";
 import { useRunningAutomations } from "./useRunningAutomations";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { IMPORT_AUTOMATIONS_ANCHOR } from "@/components/Settings/settingsAnchors";
@@ -175,8 +174,6 @@ export function AutomationSidebar() {
     }
   }, [waitingIds]);
 
-  const { exportOne } = useAutomationFiles();
-
   const deletion = useUndoableDelete<{ id: string; name: string }>({
     entity: "automation",
     describe: ({ id, name }) => {
@@ -286,7 +283,6 @@ export function AutomationSidebar() {
         );
       },
       onUseInNew: newFromAutomation,
-      onExport: exportOne,
       onDelete: (id) => {
         const automation = automations.find((a) => a.id === id);
         if (automation) requestDelete({ id: automation.id, name: automation.name });
@@ -302,7 +298,6 @@ export function AutomationSidebar() {
       moveAutomationsToFolder,
       duplicateAutomation,
       edit,
-      exportOne,
       handleRun,
       handleStop,
       newFromAutomation,

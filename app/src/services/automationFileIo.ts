@@ -35,7 +35,6 @@ import {
   folderPathSchema,
 } from "@/services/workflowSchema";
 import { triggerKindLabel } from "@/components/AutomationEditor/stepText";
-import { referencedAutomations } from "@/services/automationRunner";
 import { newId } from "@/services/transport/ids";
 import { joinWords } from "@/utils/joinWords";
 import { macroToAutomation, workflowToAutomation } from "@/store/slices/automationViews";
@@ -77,25 +76,6 @@ export function serializeAutomations(
     automations: entries,
   };
   return `${JSON.stringify(file, null, 2)}\n`;
-}
-
-/**
- * `root` and every automation it runs, directly or through another one, so its
- * export is complete on another computer. One that does not exist is left out.
- */
-export function withCalledAutomations(
-  root: Automation,
-  library: readonly Automation[]
-): Automation[] {
-  const included = new Map([[root.id, root]]);
-  // A Map iterates entries added while it is walked.
-  for (const automation of included.values()) {
-    for (const id of referencedAutomations(automation.steps)) {
-      const called = included.has(id) ? undefined : library.find((a) => a.id === id);
-      if (called) included.set(id, called);
-    }
-  }
-  return [...included.values()];
 }
 
 /** An entry of a file, under the id it has there. */

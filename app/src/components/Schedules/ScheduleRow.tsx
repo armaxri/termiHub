@@ -24,6 +24,7 @@ import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
 import type { ScheduleView } from "@/types/schedule";
+import { rowTooltip } from "@/utils/rowTooltip";
 import { describeRule } from "./scheduleForm";
 import { lastRunAttention, lastRunText, scheduleState, summarizeAttempt } from "./scheduleStatus";
 
@@ -58,6 +59,41 @@ export interface ScheduleRowProps {
   onMove?: (delta: -1 | 1) => void;
   /** Whether it can move up / down (the first / last row cannot). */
   canMove?: (delta: -1 | 1) => boolean;
+}
+
+/** What {@link scheduleRowTooltip} says. */
+export interface ScheduleRowTooltipInput {
+  description?: string | null;
+  /** Its state: "Next run …", "Running now", "Off". */
+  state: string;
+  /** Its rule in words. */
+  rule: string;
+  /** What it runs where. */
+  what: string;
+  /** Why it will not run, with how to fix it. */
+  blocked?: string | null | false;
+  /** How its last run ended. */
+  last?: string | null;
+}
+
+/**
+ * The schedule row's tooltip lines under its name (#6024, #8199), the shared
+ * recipe: its state with its rule (what an "Off" or "Paused" mark says), then
+ * its description, what it runs where, why it will not run and how its last
+ * run ended.
+ */
+export function scheduleRowTooltip({
+  description,
+  state,
+  rule,
+  what,
+  blocked,
+  last,
+}: ScheduleRowTooltipInput): string[] {
+  return rowTooltip({
+    state: `${state} · ${rule}`,
+    facts: [description?.trim(), what, blocked, last],
+  });
 }
 
 /** The drag type of a schedule row (#7906). */
@@ -215,13 +251,14 @@ export function ScheduleRow({
       }
       mark={mark}
       action={toggle}
-      details={[
-        s.description?.trim(),
-        `${state} · ${rule}`,
+      details={scheduleRowTooltip({
+        description: s.description,
+        state,
+        rule,
         what,
-        blocked && (repairable ? `${blocked} ${t("schedule.repairHint")}` : blocked),
-        lastText,
-      ]}
+        blocked: blocked && (repairable ? `${blocked} ${t("schedule.repairHint")}` : blocked),
+        last: lastText,
+      })}
       ariaLabel={[s.name, state].join(", ")}
       rowProps={rowProps}
       justSaved={justSaved}

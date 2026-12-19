@@ -133,9 +133,11 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
         config: { ...monitor("shop").config, name: "Shop front", description: "Shop health" },
       }),
     ]);
+    // The state first, once, then the description (#8199).
     const tip = rowTip("monitor-row-shop");
-    expect(tip[0]).toBe("Shop health");
-    expect(tip.some((line) => line.startsWith("Stopped, last check failed"))).toBe(true);
+    expect(tip[0]).toMatch(/^Stopped, last check failed/);
+    expect(tip[1]).toBe("Shop health");
+    expect(tip.filter((line) => /last check failed/i.test(line))).toHaveLength(1);
   });
 
   it.each([
@@ -202,9 +204,13 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
       }),
     ]);
     expect(rowMark("monitor-row-dn")).toMatch(/^Down/);
-    expect(rowTip("monitor-row-dn").join("\n")).toContain(
-      "Last check failed just now: connection refused"
-    );
+    // What the mark says, once (#8199).
+    expect(rowTip("monitor-row-dn")[0]).toBe("Down: connection refused");
+    expect(
+      rowTip("monitor-row-dn")
+        .join("\n")
+        .match(/connection refused/g)
+    ).toHaveLength(1);
   });
 
   describe("one row menu (#7908)", () => {

@@ -1006,6 +1006,19 @@
     > .connection-tree__item {
     --row-hover-reserve: var(--tree-row-slot);
   }
+
+  /* Narrow, a row's word mark ("Off", "Crashed", "Paused") yields its room to
+     the shown actions, as the "…" does above: the actions take the row's end
+     where the word stood, and the name keeps the room it had at rest. Beside
+     the action, the word left a cut name at the minimum width only "Sysl…"
+     (Linux, run 50488966423). It keeps its place with no width, so the name
+     still ends where its margin, the actions' slot, begins; its words stay in
+     the row's accessible name and tooltip. One rule for every list's word. */
+  .connection-tree__item-row:is(:hover, :focus-within, .ui-row--selected) .tree-row-mark--word {
+    width: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
 }
 
 /* The part of a row that matched the filter (#6840): a name is painted with the

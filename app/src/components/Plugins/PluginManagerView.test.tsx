@@ -129,9 +129,10 @@ describe("PluginManagerView (#1997)", () => {
     expect(row("k8s").textContent).toBe("Kubernetes Exec");
     expect(container.querySelector('[data-testid^="plugin-state-dot-"]')).toBeNull();
     expect(container.querySelector('[data-testid^="plugin-description-"]')).toBeNull();
-    // The description, type, state, version, author and id are its tooltip.
+    // Its state, description, type, version with author and id are its
+    // tooltip, in the shared recipe (#8199).
     expect(row("k8s").getAttribute("aria-description")).toBe(
-      "desc\nTerminal backend\nOn\nVersion 1.2.0\nBy author\nID k8s"
+      "On\ndesc\nTerminal backend\nVersion 1.2.0 · By author\nID k8s"
     );
     // An enabled plugin shows no mark; a disabled one "Off", a failed one the
     // error icon; the mark's own name says the state.
@@ -320,7 +321,7 @@ describe("PluginManagerView (#1997)", () => {
     expect(container.querySelector('[data-testid="plugin-row-logcol"]')).toBeNull();
     expect(
       container.querySelector('[data-testid="plugin-row-k8s"]')?.getAttribute("aria-description")
-    ).toMatch(/^Shells into pods\n/);
+    ).toMatch(/^On\nShells into pods\n/);
   });
 
   it("clears the query and restores the full list via the SearchInput clear button", () => {

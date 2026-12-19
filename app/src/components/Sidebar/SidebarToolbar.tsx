@@ -22,7 +22,7 @@ import "./SidebarToolbar.css";
  * `actions`.
  *
  * One layout for every view (#8144): **New…** first, the other actions after
- * it, and exactly one "…" at the right edge. That "…" holds both the actions
+ * it, and at most one "…" at the right edge. That "…" holds both the actions
  * that do not fit and the list's own tools (`menuEntries`, e.g. a foldered
  * list's Collapse all, #7907), so a view never shows two "…" side by side. A
  * view with no action of its own (Recent) shows just that "…" (#8160) — the

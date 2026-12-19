@@ -167,7 +167,6 @@ const STATES = {
   "palette--cannot-run": "Find one that cannot run: why?",
   "import--entry": "Get to the import.",
   "import--shown": "The imported ones in the list: which one needs a look?",
-  "import--export": "Give an automation to somebody else.",
   "import--notes": "After an import: what came in, was switched off, left out, refused.",
 } as const;
 type State = keyof typeof STATES;
@@ -2281,9 +2280,6 @@ for (const viewport of WINDOWS) {
         await expect(attention).toHaveAttribute("aria-label", /Imported in part/);
         await attention.scrollIntoViewIfNeeded();
         await shot(page, "import--shown", SIDEBAR);
-        await page.locator(id("automation-item-keys")).click({ button: "right" });
-        await page.locator(id("automation-menu-export-keys")).waitFor();
-        await shot(page, "import--export", "[role=menu]");
       });
     });
   }

@@ -362,6 +362,7 @@ describe("FavoritesGroup — one row menu and keys (#7966)", () => {
     // Move up / Move down: the user's order (#7977).
     expect(entries).toEqual([
       "Connect",
+      "Connect in new panel",
       "Edit…",
       "Rename",
       "Move up",
