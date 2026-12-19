@@ -223,7 +223,6 @@ export function middleEllipsisProblems(): string[] {
   const names = [
     ".connection-tree__label",
     ".connection-list__group-title",
-    ".sidebar-list-item__name",
     ".automation-history__name",
     ".automation-history__terminal-name",
     ".file-browser-host__label",

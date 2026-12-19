@@ -1391,11 +1391,14 @@ for (const viewport of WINDOWS) {
           let over = false;
           switch (state) {
             case "services--agent-offline": {
-              // A group header: name, state and count; one short line (#6888).
-              const agent = page.locator("[data-testid^=service-agent-count-]");
-              await expect(agent).toHaveText("Offline · 5 services");
-              await expect(page.locator("[data-testid^=service-agent-note-]")).toHaveText(
-                "Services on this agent may still be running; termiHub cannot check until it connects."
+              // The shared tree row (#8147): its name and the one "Offline"
+              // mark; the count and what its services do are its tooltip.
+              const mark = page.locator("[data-testid^=service-agent-count-]");
+              await expect(mark).toHaveText("Offline");
+              await expect(mark).toHaveAttribute("aria-label", "Offline · 5 services");
+              await expect(page.locator("[data-testid^=service-agent-]").first()).toHaveAttribute(
+                "aria-description",
+                /Services on this agent may still be running; termiHub cannot check until it connects\./
               );
               await expect(page.locator(id("tunnel-status-late"))).toHaveAttribute(
                 "aria-label",

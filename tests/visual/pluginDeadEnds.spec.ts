@@ -168,14 +168,15 @@ test("a failed update check names the plugins, offers Retry and marks their rows
   await expect(toast).toContainText("The update server answered 404 Not Found");
   await expect(page.locator("[data-testid=plugin-check-updates-retry]")).toBeVisible();
 
-  // The found update still shows; the failed rows carry the red dot.
-  await expect(page.locator("[data-testid=plugin-update-badge-kube-exec]")).toHaveClass(
+  // The found update still shows; the failed rows carry the red dot, each
+  // the row's one mark (#8147).
+  await expect(page.locator("[data-testid=plugin-update-badge-kube-exec] .status-dot")).toHaveClass(
     /status-dot--notice/
   );
   for (const id of ["docker-exec", "serial-tools"]) {
-    const dot = page.locator(`[data-testid=plugin-update-failed-${id}]`);
-    await expect(dot).toHaveClass(/status-dot--error/);
-    await expect(dot).toHaveAttribute("aria-label", "Update check failed");
+    const mark = page.locator(`[data-testid=plugin-update-failed-${id}]`);
+    await expect(mark.locator(".status-dot")).toHaveClass(/status-dot--error/);
+    await expect(mark).toHaveAttribute("aria-label", "Update check failed");
   }
   await expect(page.locator("[data-testid=plugin-update-failed-syslog]")).toHaveCount(0);
   await expect(page.locator("[data-testid=plugin-update-failed-kube-exec]")).toHaveCount(0);
