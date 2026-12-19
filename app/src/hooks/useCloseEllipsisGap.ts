@@ -233,7 +233,16 @@ function rowClassObserver(): MutationObserver | null {
   return rowClasses;
 }
 
-/** Re-cut `tail` whenever the class of `row` (its label's box) changes. */
+/**
+ * The box whose class says a label's row is selected: the shared row
+ * (`ui-row`) around it, else the label's own parent. A row may wrap its name
+ * in a tooltip trigger (#8147), whose class never changes (run 50455569215).
+ */
+function selectionBox(label: Element | null): Element | null {
+  return label?.closest(".ui-row") ?? label?.parentElement ?? null;
+}
+
+/** Re-cut `tail` whenever the class of `row` (its label's row) changes. */
 function watchRow(row: Element, tail: HTMLElement): void {
   const tails = tailsByRow.get(row);
   if (tails) tails.add(tail);
@@ -312,7 +321,7 @@ function watched(tail: HTMLElement): Element[] {
  */
 export function useCloseEllipsisGap(
   text: string,
-  tailRoom?: { tails: readonly string[]; onFit: (index: number) => void }
+  tailRoom?: { tails: readonly string[]; onFit: (index: number) => void; parting?: boolean }
 ): (tail: HTMLElement | null) => void {
   const tailRef = useRef<HTMLElement | null>(null);
   const labelRef = useRef<Element | null>(null);
@@ -334,12 +343,12 @@ export function useCloseEllipsisGap(
     }
     tailRef.current = tail;
     labelRef.current = tail?.parentElement ?? null;
-    rowRef.current =
-      tail?.dataset.cut === "word" ? (labelRef.current?.parentElement ?? null) : null;
+    rowRef.current = tail?.dataset.cut === "word" ? selectionBox(labelRef.current) : null;
     if (!tail) return;
     onTailRoom(tail, {
       tails: () => tailRoomRef.current?.tails ?? [],
       listener: (index) => tailRoomRef.current?.onFit(index),
+      parting: () => tailRoomRef.current?.parting ?? false,
     });
     const boxes = watched(tail);
     watchedByTail.set(tail, boxes);
