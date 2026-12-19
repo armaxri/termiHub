@@ -380,6 +380,15 @@ describe("runsToldApartByTarget (#7246, #8076)", () => {
       { id: "d", automationId: "z", endedAt: at, origin: "manual", targetLabel: "ssh" },
       { id: "e", automationId: "z", endedAt: at, origin: "manual", targetLabel: "ssh" },
     ]);
-    expect([...ids].sort()).toEqual(["a", "b"]);
+    expect([...ids.keys()].sort()).toEqual(["a", "b"]);
+  });
+
+  it("gives each twin the terminals its group shows, one list per group (#8118)", () => {
+    const twins = runsToldApartByTarget([
+      { id: "a", automationId: "x", endedAt: at, origin: "manual", targetLabel: "pr-auto-ssh-1" },
+      { id: "b", automationId: "x", endedAt: at, origin: "manual", targetLabel: "pr-auto-local-1" },
+    ]);
+    expect(twins.get("a")).toEqual(["pr-auto-ssh-1", "pr-auto-local-1"]);
+    expect(twins.get("b")).toBe(twins.get("a"));
   });
 });

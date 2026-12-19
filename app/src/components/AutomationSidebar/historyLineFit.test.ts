@@ -3,18 +3,19 @@ import { fitHistoryLine, historyTagMin, historyTargetMin } from "./historyLineFi
 
 /**
  * The second line of a history run is one line (#8076): when its parts do not
- * all fit, the terminal goes whole, the trigger is cut in its name and then
- * goes, then the time; the outcome word stays, cut only when it alone is too
- * long.
+ * all fit, the trigger is cut in its name and then goes, then the terminal,
+ * cut in its middle and then gone (#8118), then the time; the outcome word
+ * stays, cut only when it alone is too long. A twin run's terminal (#7246)
+ * is what stays.
  */
-describe("fitHistoryLine (#8076)", () => {
+describe("fitHistoryLine (#8076, #8118)", () => {
   const parts = [
     { key: "tag", full: 100, min: 40 },
-    { key: "target", full: 80 },
+    { key: "target", full: 80, min: 50 },
     { key: "time", full: 50 },
     { key: "outcome", full: 60 },
   ] as const;
-  const usual = ["target", "tag", "time", "outcome"] as const;
+  const usual = ["tag", "target", "time", "outcome"] as const;
   const fit = (room: number, order: readonly string[] = usual) =>
     fitHistoryLine(room, parts, order as typeof usual);
 
@@ -22,28 +23,41 @@ describe("fitHistoryLine (#8076)", () => {
     expect(fit(290)).toEqual({ tag: "full", target: "full", time: "full", outcome: "full" });
   });
 
-  it("leaves the terminal out first, whole, so the trigger keeps its name", () => {
-    expect(fit(289)).toEqual({ tag: "full", target: "hidden", time: "full", outcome: "full" });
-    expect(fit(210)).toMatchObject({ tag: "full", target: "hidden" });
+  it("cuts the trigger first, then leaves it out, so the terminal stays whole", () => {
+    expect(fit(289)).toEqual({ tag: "cut", target: "full", time: "full", outcome: "full" });
+    expect(fit(229)).toEqual({ tag: "hidden", target: "full", time: "full", outcome: "full" });
   });
 
-  it("cuts the trigger while its start and '…' still fit", () => {
-    expect(fit(209)).toMatchObject({ tag: "cut", target: "hidden" });
-    expect(fit(150)).toMatchObject({ tag: "cut", time: "full" });
+  it("then cuts the terminal in its middle, then leaves it out", () => {
+    expect(fit(189)).toEqual({ tag: "hidden", target: "cut", time: "full", outcome: "full" });
+    expect(fit(159)).toEqual({ tag: "hidden", target: "hidden", time: "full", outcome: "full" });
   });
 
-  it("then leaves out the trigger, then the time; the outcome always stays", () => {
-    expect(fit(149)).toEqual({ tag: "hidden", target: "hidden", time: "full", outcome: "full" });
+  it("then leaves out the time; the outcome always stays", () => {
     expect(fit(109)).toEqual({ tag: "hidden", target: "hidden", time: "hidden", outcome: "full" });
     expect(fit(59)).toEqual({ tag: "hidden", target: "hidden", time: "hidden", outcome: "cut" });
   });
 
-  it("keeps a twin run's terminal before its trigger (#7246)", () => {
-    const twin = ["tag", "target", "time", "outcome"];
-    const withCut = [...parts.slice(0, 1), { key: "target", full: 80, min: 50 }, ...parts.slice(2)];
-    expect(fitHistoryLine(250, withCut, twin)).toMatchObject({ tag: "cut", target: "full" });
-    expect(fitHistoryLine(190, withCut, twin)).toMatchObject({ tag: "hidden", target: "full" });
-    expect(fitHistoryLine(160, withCut, twin)).toMatchObject({ tag: "hidden", target: "cut" });
+  it("keeps a twin run's terminal last of all (#7246, #8118)", () => {
+    const twin = ["tag", "time", "outcome", "target"];
+    expect(fit(189, twin)).toEqual({
+      tag: "hidden",
+      target: "full",
+      time: "hidden",
+      outcome: "full",
+    });
+    expect(fit(139, twin)).toEqual({
+      tag: "hidden",
+      target: "full",
+      time: "hidden",
+      outcome: "hidden",
+    });
+    expect(fit(60, twin)).toEqual({
+      tag: "hidden",
+      target: "cut",
+      time: "hidden",
+      outcome: "hidden",
+    });
   });
 
   it("shows everything when nothing was measured (no layout)", () => {
@@ -83,5 +97,24 @@ describe("historyTargetMin (#7246, #8076)", () => {
       "on pr-a…local"
     );
     expect(historyTargetMin({ before: "on ", name: "web", after: "" }, 8)).toBe("on web");
+  });
+
+  it("never cuts a terminal's name at its end: too short to cut in its middle, it is whole", () => {
+    expect(historyTargetMin({ before: "on ", name: "Build Box", after: "" }, 8)).toBe(
+      "on Build Box"
+    );
+  });
+
+  it("keeps where a twin's name parts from its twins' (#8118)", () => {
+    const twins = ["pr-auto-ssh-0c243c7e", "pr-auto-local-0c243c7e"];
+    expect(historyTargetMin({ before: "on ", name: twins[1], after: "" }, 8)).toBe(
+      "on pr-a…0c243c7e"
+    );
+    expect(historyTargetMin({ before: "on ", name: twins[1], after: "" }, 8, twins)).toBe(
+      "on pr-a…local-0c243c7e"
+    );
+    expect(historyTargetMin({ before: "on ", name: twins[0], after: "" }, 8, twins)).toBe(
+      "on pr-a…ssh-0c243c7e"
+    );
   });
 });
