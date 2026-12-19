@@ -79,9 +79,13 @@ describe("NetworkToolsSidebar — a cut monitor URL keeps a tooltip (#4954)", ()
     expect(urlEl().textContent).toBe("api.staging.example.com/v2/health/readiness");
   });
 
-  it("says the full URL in the row's tooltip, however it is cut (#8114)", async () => {
+  it("says the whole name in the row's tooltip, however it is cut, and not again (#8114, #8199)", async () => {
     await render();
     clip(urlEl());
-    expect(rowTip("monitor-row-m1").join("\n")).toContain(URL);
+    // The tooltip's first line is the whole name; its lines below do not repeat it.
+    expect(
+      container.querySelector('[data-testid="monitor-row-m1"]')!.getAttribute("aria-label")
+    ).toMatch(/^api\.staging\.example\.com\/v2\/health\/readiness/);
+    expect(rowTip("monitor-row-m1").join("\n")).not.toContain(URL);
   });
 });

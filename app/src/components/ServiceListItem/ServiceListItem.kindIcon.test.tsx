@@ -89,7 +89,7 @@ function rowGlyph(model: ServiceModel, hop = false): SVGElement {
       withTooltip(
         <ServiceListItem
           model={model}
-          tooltip={[]}
+          tooltip={{ type: "HTTP", listen: "http://localhost:8080" }}
           onAction={vi.fn()}
           rowProps={{ tabIndex: 0, role: "treeitem", "aria-level": 2 }}
           hop={hop}

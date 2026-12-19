@@ -66,7 +66,8 @@ describe("a stopped row that starts by itself (#6776)", () => {
 
   it("says nothing more when it starts only by hand, or runs", () => {
     render("disconnected", { autoStart: false });
-    expect(rowTip("tunnel-item-tun-1")).toContain("Stopped");
+    // No mark and nothing to add: its tooltip says no state (#8199).
+    expect(rowTip("tunnel-item-tun-1").join("\n")).not.toContain("Stopped");
     expect(rowTip("tunnel-item-tun-1").join("\n")).not.toContain("starts with");
     render("connected");
     expect(rowTip("tunnel-item-tun-1").join("\n")).not.toContain("starts with");

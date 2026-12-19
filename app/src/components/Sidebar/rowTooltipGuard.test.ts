@@ -134,7 +134,7 @@ function rows(): { list: string; name: string; lines: string[]; hasState: boolea
         `tunnel ${kind} ${state?.status ?? "stopped"}`,
         model.name,
         serviceRowTooltip(model, tunnelRowTooltip(config)),
-        model.state !== "stopped"
+        model.state !== "stopped" || model.startsBy !== undefined
       );
     }
   }
@@ -152,7 +152,7 @@ function rows(): { list: string; name: string; lines: string[]; hasState: boolea
         `file server ${config.serverType} ${status ?? "stopped"}`,
         model.name,
         serviceRowTooltip(model, serverRowTooltip(config)),
-        model.state !== "stopped"
+        model.state !== "stopped" || model.startsBy !== undefined
       );
     }
   }
@@ -218,7 +218,7 @@ function rows(): { list: string; name: string; lines: string[]; hasState: boolea
     permissions: [],
     extensions: {},
   } as unknown as PluginManifest;
-  add("plugin at rest", manifest.name, pluginRowTooltip(manifest, { typeName: "Terminal" }), false);
+  add("plugin at rest", manifest.name, pluginRowTooltip(manifest, { typeName: "Terminal" }), true);
   add(
     "plugin failed with an update",
     manifest.name,
