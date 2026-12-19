@@ -47,6 +47,18 @@ const deferredTails = new Set<HTMLElement>();
 let deferTimer: TimerHandle | null = null;
 let viewport: IntersectionObserver | null = null;
 
+/**
+ * Word-cut tails by the box around their label (the row), whose class
+ * changes when the row is selected (#8114). A selected row shows its actions
+ * at rest and its name gives up their slot inside the label, as an empty
+ * trailing flex item that resizes no box the cut follows: one shared
+ * MutationObserver re-cuts the name when the row's class changes, so a
+ * resting selected row keeps no cut too wide for its room. Hover and keyboard
+ * focus change no class: nothing is re-cut under the pointer (#6495).
+ */
+const tailsByRow = new Map<Element, Set<HTMLElement>>();
+let rowClasses: MutationObserver | null = null;
+
 /** How long after the last re-measure the labels out of view catch up. */
 export const DEFER_MS = 50;
 
@@ -211,6 +223,39 @@ function unwatch(el: Element, tail: HTMLElement): void {
   observer?.unobserve(el);
 }
 
+function rowClassObserver(): MutationObserver | null {
+  if (typeof MutationObserver === "undefined") return null;
+  rowClasses ??= new MutationObserver((records) => {
+    for (const record of records) {
+      for (const tail of tailsByRow.get(record.target as Element) ?? []) scheduleClose(tail);
+    }
+  });
+  return rowClasses;
+}
+
+/** Re-cut `tail` whenever the class of `row` (its label's box) changes. */
+function watchRow(row: Element, tail: HTMLElement): void {
+  const tails = tailsByRow.get(row);
+  if (tails) tails.add(tail);
+  else {
+    tailsByRow.set(row, new Set([tail]));
+    rowClassObserver()?.observe(row, { attributes: true, attributeFilter: ["class"] });
+  }
+}
+
+/**
+ * Stop re-cutting `tail` when the class of `row` changes. The row stays
+ * observed (a MutationObserver cannot let go of one target alone): a change
+ * on a row with no tails left re-cuts nothing, and the browser drops the
+ * registration with the row.
+ */
+function unwatchRow(row: Element, tail: HTMLElement): void {
+  const tails = tailsByRow.get(row);
+  if (!tails) return;
+  tails.delete(tail);
+  if (tails.size === 0) tailsByRow.delete(row);
+}
+
 /** Follow whether `label` (the tail's) is in view. */
 function watchLabel(label: Element, tail: HTMLElement): void {
   const tails = tailsByLabel.get(label);
@@ -271,6 +316,7 @@ export function useCloseEllipsisGap(
 ): (tail: HTMLElement | null) => void {
   const tailRef = useRef<HTMLElement | null>(null);
   const labelRef = useRef<Element | null>(null);
+  const rowRef = useRef<Element | null>(null);
   const tailRoomRef = useRef(tailRoom);
   useLayoutEffect(() => {
     tailRoomRef.current = tailRoom;
@@ -281,12 +327,15 @@ export function useCloseEllipsisGap(
     if (previous) {
       for (const el of watchedByTail.get(previous) ?? []) unwatch(el, previous);
       if (labelRef.current) unwatchLabel(labelRef.current, previous);
+      if (rowRef.current) unwatchRow(rowRef.current, previous);
       watchedByTail.delete(previous);
       measuredSizes.delete(previous);
       onTailRoom(previous, null);
     }
     tailRef.current = tail;
     labelRef.current = tail?.parentElement ?? null;
+    rowRef.current =
+      tail?.dataset.cut === "word" ? (labelRef.current?.parentElement ?? null) : null;
     if (!tail) return;
     onTailRoom(tail, {
       tails: () => tailRoomRef.current?.tails ?? [],
@@ -296,6 +345,7 @@ export function useCloseEllipsisGap(
     watchedByTail.set(tail, boxes);
     for (const el of boxes) watch(el, tail);
     if (labelRef.current) watchLabel(labelRef.current, tail);
+    if (rowRef.current) watchRow(rowRef.current, tail);
   }, []);
 
   // A new label in the same boxes does not resize the head: measure again.

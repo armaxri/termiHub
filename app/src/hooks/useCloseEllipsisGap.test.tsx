@@ -51,4 +51,32 @@ describe("useCloseEllipsisGap (#6405)", () => {
     );
     expect(closed).toContain(container.querySelector(".ui-truncate__tail"));
   });
+
+  it("cuts a name again when its row's class changes (selected), not only when a box resizes", async () => {
+    // A selected row shows its actions at rest and its name gives up their
+    // slot inside the label (an empty trailing flex item), which resizes no
+    // box the cut follows: the cut must hear the class change itself, or the
+    // head keeps a cut too wide for its room (a gap after "…", run 50443824971).
+    await act(async () =>
+      root.render(
+        <span className="row" data-testid="row">
+          <TruncatedText keepEnd={8}>
+            SOCKS proxy through the build box for the staging network
+          </TruncatedText>
+        </span>
+      )
+    );
+    const tail = container.querySelector<HTMLElement>(".ui-truncate__tail");
+    const row = tail?.parentElement?.parentElement as HTMLElement;
+    closed.length = 0;
+    await act(async () => {
+      row.className = "row ui-row--selected";
+    });
+    await vi.waitFor(() => expect(closed).toContain(tail));
+    closed.length = 0;
+    await act(async () => {
+      row.className = "row";
+    });
+    await vi.waitFor(() => expect(closed).toContain(tail));
+  });
 });
