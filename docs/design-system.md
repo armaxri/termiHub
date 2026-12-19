@@ -312,8 +312,8 @@ Every sidebar view stacks the same parts in the same order (#7904), with no exce
 Connections, Recent, Workspaces, Automations, Services, Network tools and Plugins alike (#8145):
 
 1. The view title.
-2. `SidebarToolbar`: **New…** first, then the view's other actions, then exactly one "…" at the
-   right edge. That "…" holds the actions that do not fit and the list's own tools (`menuEntries`,
+2. `SidebarToolbar`: **New…** first, then the view's other actions, then at most one "…" at the
+   right edge (Network tools has none: everything fits). That "…" holds the actions that do not fit and the list's own tools (`menuEntries`,
    e.g. a foldered list's Collapse all, Expand all and Sort by name), so a view never shows two
    "…" side by side at any width (#8144). Every view passes `actions`; none adds its own buttons.
    - **The New label:** it reads **New ▾** when it opens a menu of kinds (Connections,
@@ -381,6 +381,22 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
 - A tree row's tooltip is the shared styled `Tooltip` on its name, beside the row, never a native
   `title` (#8147): `TreeItemRow`'s `title` and `TreeListRow`'s `details` are its lines and its
   accessible description. Its mark's tooltip is the same styled one.
+- **One recipe for a list row's tooltip** (#8199), as there is one row. Every list builds its
+  lines with `rowTooltip()` (`app/src/utils/rowTooltip.ts`); the lines are the row's
+  `aria-description`, the same text:
+  1. The name (the tooltip's first line, whole even when the row cuts it).
+  2. The state word with its reason, once: what the row's mark says (`wordMark().text`). A row
+     with no mark says no state ("Running" beside the green mark is the mark's own word; a stopped
+     service shows none unless it starts by itself).
+  3. At most four fact lines, none repeating another line, the name, the state or an address:
+     what it is for, its type with its address and who reaches it, where it runs when that is not
+     this computer, its own one or two facts.
+
+  How a type works, how it starts, explanations and live stats (traffic, connection counts) belong
+  on the row's page, editor or Activity view, never in the hover. `rowTooltipGuard.test.ts` runs
+  `rowTooltipProblems()` on each list's real tooltip builder and fails on a fifth fact, a repeated
+  line or fact, or the state word said twice.
+
 - Every row draws its states from one shared row-state stylesheet (#7905),
   `app/src/components/ui/row.css`, through `rowClassName()`; a list never adds its own rules:
 

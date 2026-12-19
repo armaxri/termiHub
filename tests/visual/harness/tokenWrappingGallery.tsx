@@ -50,6 +50,8 @@ const PLUGIN_PATHS = [
   "/var/log/kube-exec-with-a-long-folder-name/archive/current",
   "${HOME}/.config/termihub/plugins/kubeexec",
 ];
+/** What a file server adds to its row tooltip (#8199). */
+const SERVICE_KIND = { type: "HTTP", listen: "http://localhost:8080" };
 const SERVICE_NAME = "nightly_backup_replica_eucentral_readonly-tunnel";
 const SERVICE_URL = "https://downloads.example.com/releases/termihub/manifest_latest.json";
 
@@ -157,7 +159,9 @@ const CELLS: Cell[] = [
     id: "service-name",
     title: "Service, long name",
     oneLine: true,
-    render: () => <ServiceListItem model={service(SERVICE_NAME)} tooltip={[]} onAction={noop} />,
+    render: () => (
+      <ServiceListItem model={service(SERVICE_NAME)} tooltip={SERVICE_KIND} onAction={noop} />
+    ),
   },
   {
     id: "service-url",
@@ -166,7 +170,7 @@ const CELLS: Cell[] = [
     render: () => (
       <ServiceListItem
         model={service("docs", `Could not fetch ${SERVICE_URL}`)}
-        tooltip={[]}
+        tooltip={SERVICE_KIND}
         onAction={noop}
       />
     ),

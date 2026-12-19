@@ -97,7 +97,13 @@ describe("one word per row mark (#8146)", () => {
     const offline = USERS.filter(({ text }) => text.includes('"treeRow.mark.offline"')).map(
       ({ file }) => path.basename(file)
     );
-    expect(offline).toEqual(expect.arrayContaining(["ServiceListItem.tsx", "MonitorListRow.tsx"]));
+    expect(offline).toContain("ServiceListItem.tsx");
+    // A monitor row takes its word from monitorRow.ts (monitorMarkWord, #8199).
+    const monitorWords = readFileSync(
+      path.join(SRC, "components/NetworkTools/monitorRow.ts"),
+      "utf8"
+    );
+    expect(monitorWords).toMatch(/agentOffline: "treeRow\.mark\.offline"/);
   });
 
   it("draws every word through the mark's `word`, never its own text", () => {

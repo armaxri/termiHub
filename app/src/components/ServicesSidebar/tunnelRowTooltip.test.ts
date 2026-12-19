@@ -14,80 +14,35 @@ const LOCAL: TunnelConfig = {
   },
 };
 
-const LOCAL_HOST = { label: "this computer", onAgent: false };
-
-describe("tunnelRowTooltip (#5770)", () => {
-  it("lists the forwarding, what it does (#6027), the SSH connection and the host", () => {
-    expect(tunnelRowTooltip(LOCAL, { sshLabel: "bastion", host: LOCAL_HOST })).toEqual([
-      "Local (ssh -L) · localhost:5432 → db:5432",
-      "Use something on the SSH server's side as if it ran here.",
-      "Via bastion",
-      "Runs on this computer",
-      "Starts only when you start it.",
-    ]);
-  });
-
-  it.each([
-    [true, false, "Starts when termiHub starts."],
-    [false, true, "Starts with sessions to bastion; keeps running after they close."],
-    [
-      true,
-      true,
-      "Starts when termiHub starts and with sessions to bastion; keeps running after they close.",
-    ],
-  ])("says how it starts: termiHub %s, sessions %s (#6776)", (autoStart, withSession, line) => {
-    const tunnel = { ...LOCAL, autoStart, startWithConnection: withSession };
-    expect(tunnelRowTooltip(tunnel, { sshLabel: "bastion", host: LOCAL_HOST })).toContain(line);
-  });
-
-  it("names the agent that hosts the tunnel", () => {
-    const lines = tunnelRowTooltip(LOCAL, {
-      sshLabel: "bastion",
-      host: { label: "build-box", onAgent: true },
+describe("tunnelRowTooltip (#5770, #8199)", () => {
+  it("gives the type with its ssh flag and the forwarding", () => {
+    expect(tunnelRowTooltip(LOCAL)).toEqual({
+      type: "Local (ssh -L)",
+      listen: "localhost:5432",
+      to: "db:5432",
     });
-    expect(lines).toContain("Runs on agent build-box");
-    expect(lines[1]).toBe(
-      "Use something on the SSH server's side as if it ran on agent build-box."
-    );
   });
 
-  it("adds the traffic, and a reachability note with its bound address", () => {
-    const lines = tunnelRowTooltip(LOCAL, {
-      sshLabel: "bastion",
-      host: LOCAL_HOST,
-      stats: { bytesSent: 2048, bytesReceived: 0, activeConnections: 1, totalConnections: 4 },
-      upRate: 1024,
-      reach: "reachable on build-box's network",
-      boundAddress: "0.0.0.0:5432",
-    });
-    expect(lines.slice(5)).toEqual([
-      "1 connection now, 4 in all · sent 2.0 KB (1 KB/s) · received 0 B",
-      "Bound 0.0.0.0:5432: reachable on build-box's network",
-    ]);
-  });
-
-  it("names and explains each tunnel type", () => {
-    const socks = tunnelRowTooltip(
-      {
+  it("names each tunnel type", () => {
+    expect(
+      tunnelRowTooltip({
         ...LOCAL,
         tunnelType: { type: "dynamic", config: { localHost: "127.0.0.1", localPort: 1080 } },
-      },
-      { sshLabel: "bastion", host: LOCAL_HOST }
-    );
-    expect(socks.slice(0, 2)).toEqual([
-      "Dynamic (ssh -D) · localhost:1080",
-      "Use the SSH server as a proxy for many destinations.",
-    ]);
-    // How a browser uses it; not said for another machine's port.
-    const proxy = "Set your browser's or system's proxy to SOCKS5, host localhost, port 1080.";
-    expect(socks).toContain(proxy);
-    const there = tunnelRowTooltip(
-      {
+      })
+    ).toEqual({ type: "Dynamic (ssh -D)", listen: "localhost:1080", to: undefined });
+    expect(
+      tunnelRowTooltip({
         ...LOCAL,
-        tunnelType: { type: "dynamic", config: { localHost: "127.0.0.1", localPort: 1080 } },
-      },
-      { sshLabel: "bastion", host: { label: "build-box", onAgent: true } }
-    );
-    expect(there).not.toContain(proxy);
+        tunnelType: {
+          type: "remote",
+          config: {
+            remoteHost: "0.0.0.0",
+            remotePort: 9000,
+            localHost: "localhost",
+            localPort: 3000,
+          },
+        },
+      })
+    ).toEqual({ type: "Remote (ssh -R)", listen: "0.0.0.0:9000", to: "localhost:3000" });
   });
 });

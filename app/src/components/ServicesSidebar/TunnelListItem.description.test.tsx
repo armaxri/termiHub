@@ -73,9 +73,10 @@ describe("TunnelListItem — description (#5770)", () => {
     container.remove();
   });
 
-  it("says the description first in its tooltip, not on the row (#8114)", () => {
+  it("says the description after its state in its tooltip, not on the row (#8114, #8199)", () => {
     renderItem({ ...BASE, description: "Reaches the dev DB" } as TunnelConfig);
-    expect(rowTip("tunnel-item-tun-1")[0]).toBe("Reaches the dev DB");
+    expect(rowTip("tunnel-item-tun-1")[0]).toBe("Running");
+    expect(rowTip("tunnel-item-tun-1")[1]).toBe("Reaches the dev DB");
     expect(container.querySelector('[data-testid="tunnel-description-tun-1"]')).toBeNull();
   });
 

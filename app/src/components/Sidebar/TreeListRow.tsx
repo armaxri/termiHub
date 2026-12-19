@@ -158,7 +158,12 @@ export interface TreeListRowProps {
    * `rowActionsClassName()`, and stays out of the Tab order.
    */
   action?: React.ReactNode;
-  /** Everything else the row knows, one line each: its tooltip and description. */
+  /**
+   * Everything else the row knows, one line each: its tooltip under the name and
+   * its accessible description, the same text. Built with the shared
+   * `rowTooltip()` recipe (`utils/rowTooltip.ts`, #8199): the state once, at most
+   * four facts, nothing said twice.
+   */
   details: readonly (string | null | undefined | false)[];
   /** The row's accessible name ("Nightly, Off"); the name by default. */
   ariaLabel?: string;

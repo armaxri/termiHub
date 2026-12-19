@@ -580,9 +580,10 @@ describe("a row at rest (#8097)", () => {
   it("says in its tooltip what it no longer shows", async () => {
     await render();
     expect(query("automation-item-macro-1")!.getAttribute("aria-label")).toMatch(/^Sudo login/);
-    expect(query("automation-item-macro-1")!.getAttribute("aria-description")!.split("\n")[0]).toBe(
-      "Type the login"
-    );
+    // Its description with its tags, on one line (#8199).
+    expect(
+      query("automation-item-macro-1")!.getAttribute("aria-description")!.split("\n")[0]
+    ).toMatch(/^Type the login/);
     expect(query("automation-item-workflow-2")!.getAttribute("aria-description")!).toContain(
       "Triggers on · Matching output in prod"
     );

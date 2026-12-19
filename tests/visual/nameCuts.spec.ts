@@ -483,9 +483,10 @@ test("a monitor's URL is cut as every list row's name, whole in its tooltip (#81
   expect.soft(shown.text.startsWith("api."), "the URL's start is kept").toBe(true);
   expect.soft(shown.text.endsWith("readiness"), "its last segment is kept").toBe(true);
   expect.soft(shown.oneLine, "the name stays on one line").toBe(true);
-  expect
-    .soft(title, "the row's tooltip names the whole URL")
-    .toContain("https://api.staging.example.com/v2/health/readiness");
+  // The tooltip's name line is the whole URL; the recipe does not say it twice (#8199).
+  const whole = "api.staging.example.com/v2/health/readiness";
+  expect.soft(title, "the row's tooltip names the whole URL").toContain(whole);
+  expect.soft(title.split(whole).length - 1, "the URL is said once").toBe(1);
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "monitor-url.png") });
 });

@@ -91,13 +91,14 @@ describe("TunnelListItem — where it runs, on the row and in the tooltip (#2155
 
   it("reads 'this computer' for a desktop-hosted tunnel (default)", () => {
     renderItem({ ...BASE, host: { kind: "thisComputer" } });
-    expect(rowTooltip()).toContain("Runs on this computer");
+    // Said only when it is not this computer (#8199).
+    expect(rowTooltip()).not.toContain("Runs on");
     expect(container.querySelector('[data-testid^="tunnel-machine"]')).toBeNull();
   });
 
   it("reads 'this computer' when the host field is absent (legacy config)", () => {
     renderItem({ ...BASE } as TunnelConfig);
-    expect(rowTooltip()).toContain("Runs on this computer");
+    expect(rowTooltip()).not.toContain("Runs on");
   });
 
   it("names the agent for an agent-hosted tunnel", () => {
