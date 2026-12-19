@@ -75,11 +75,10 @@ export function QuickConnectBar({
   );
 
   // Opened from the toolbar's action: the caret goes straight into the field.
+  // The field mounts once per click of the action, so this runs on open.
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
-    // Only on mount: the field opens once per click of the action.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [autoFocus]);
 
   const suggestions = useMemo(() => {
     const q = value.trim();
