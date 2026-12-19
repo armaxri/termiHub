@@ -47,11 +47,6 @@
   min-width: 0;
 }
 
-.agent-legacy-service__command > summary {
-  cursor: pointer;
-  width: fit-content;
-}
-
 .agent-legacy-service__command > code {
   display: block;
   margin-top: var(--spacing-xs);

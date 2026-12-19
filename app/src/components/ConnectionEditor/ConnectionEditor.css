@@ -133,8 +133,8 @@
   gap: var(--spacing-xs);
 }
 
+/* The shared disclosure's summary (#8120): small, muted, one line. */
 .connection-editor__test-details > summary {
-  cursor: pointer;
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
   white-space: nowrap;

@@ -2,6 +2,7 @@ import { createElement, Fragment, type ReactNode } from "react";
 import { toast as sonnerToast } from "sonner";
 import { clock } from "@/utils/clock";
 import { failureReason } from "./failureReason";
+import { Disclosure } from "../Disclosure";
 import { frontendError } from "@/utils/frontendLog";
 import { recordToast, type ToastHistoryKind } from "./toastHistory";
 import { t } from "@/i18n/catalog";
@@ -341,7 +342,8 @@ function withDetailsText(
 
 /**
  * What a toast shows under its title: the description, and its details behind
- * a native, keyboard-operable "Details" disclosure when there are any (#7197).
+ * the shared, keyboard-operable "Details" disclosure when there are any
+ * (#7197, #8120).
  */
 function descriptionNode(
   description: string | undefined,
@@ -354,12 +356,12 @@ function descriptionNode(
     null,
     description && createElement("span", { className: "th-toast__summary" }, description),
     createElement(
-      "details",
+      Disclosure,
       {
         className: "th-toast__details",
         "data-testid": testId ? `${testId}-details` : undefined,
+        summary: t("toast.details"),
       },
-      createElement("summary", null, t("toast.details")),
       createElement(
         "ul",
         null,

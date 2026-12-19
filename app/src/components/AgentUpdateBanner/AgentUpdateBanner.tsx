@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowUpCircle, Clock } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import type { AgentUpdateRefused, AgentUpdateWaiting } from "@/store/slices/agentsSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
-import { Button, ConfirmDialog, toast } from "@/components/ui";
+import { Button, ConfirmDialog, toast, Disclosure } from "@/components/ui";
 import {
   cancelAgentDeferredUpdate,
   requestAgentDeferredUpdate,
@@ -539,13 +539,12 @@ export function AgentUpdateBanner({
       </div>
       {openSessions > 0 && (
         // Under the buttons, collapsed (#7039): opening it never moves them.
-        <details
+        <Disclosure
           className="agent-update-banner__sessions"
           data-testid={`agent-update-banner-sessions-${agentId}`}
+          summary={showSessionsLabel(openSessions)}
+          summaryProps={{ "data-testid": `agent-update-banner-sessions-toggle-${agentId}` }}
         >
-          <summary data-testid={`agent-update-banner-sessions-toggle-${agentId}`}>
-            {showSessionsLabel(openSessions)}
-          </summary>
           <ul className="agent-update-banner__session-list">
             {sessionNames.map((name, i) => (
               <li
@@ -558,7 +557,7 @@ export function AgentUpdateBanner({
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       )}
       {openSessions > 0 && <StopNowButton agentId={agentId} onClick={stopNow.request} />}
       <ConfirmDialog

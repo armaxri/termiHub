@@ -27,11 +27,6 @@
   color: var(--text-secondary);
 }
 
-.update-failure__details > summary {
-  cursor: pointer;
-  width: fit-content;
-}
-
 .update-failure__raw {
   display: block;
   margin-top: var(--spacing-xs);

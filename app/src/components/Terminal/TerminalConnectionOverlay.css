@@ -124,6 +124,5 @@
 }
 
 .terminal-connection-overlay__details > summary {
-  cursor: pointer;
   margin-bottom: var(--spacing-xs);
 }

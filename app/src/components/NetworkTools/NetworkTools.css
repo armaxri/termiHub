@@ -255,7 +255,6 @@
 }
 
 .network-error__details summary {
-  cursor: pointer;
   color: var(--text-secondary);
 }
 

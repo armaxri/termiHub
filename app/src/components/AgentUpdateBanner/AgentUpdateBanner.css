@@ -79,11 +79,6 @@
   min-width: 0;
 }
 
-.agent-update-banner__sessions > summary {
-  cursor: pointer;
-  width: fit-content;
-}
-
 .agent-update-banner__session-list {
   margin: var(--spacing-xs) 0 0;
   padding: 0 0 0 var(--spacing-md);

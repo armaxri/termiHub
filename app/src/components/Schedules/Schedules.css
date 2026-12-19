@@ -95,10 +95,6 @@
   font-size: var(--font-size-xs);
 }
 
-.schedule-editor__details > summary {
-  cursor: pointer;
-}
-
 .schedule-editor__details > p {
   margin: var(--spacing-xs) 0 0;
 }
