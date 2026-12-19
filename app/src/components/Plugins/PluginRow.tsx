@@ -2,7 +2,11 @@ import type React from "react";
 import { AlertTriangle, Power, PowerOff, RefreshCw, TriangleAlert } from "lucide-react";
 import { Button, DeleteMenuItem, MenuItem, StatusDot, Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
@@ -138,7 +142,7 @@ export function PluginRow({
           tabIndex={-1}
           errorToast={false}
           data-testid={`plugin-switch-on-${id}`}
-          icon={<Power size={ICON_SIZE.sm} />}
+          icon={<Power size={ROW_ACTION_ICON_SIZE} />}
           onClick={(e) => {
             e.stopPropagation();
             onEnable(plugin);
