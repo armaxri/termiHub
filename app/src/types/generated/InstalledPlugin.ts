@@ -20,7 +20,7 @@ state: PluginState,
 /**
  * Human-readable detail when [`state`](InstalledPlugin::state) is
  * [`PluginState::Error`], or why the host auto-disabled a
- * [`PluginState::Disabled`] plugin ("Disabled after 3 crashes", #4184);
+ * [`PluginState::Disabled`] plugin ("Switched off after 3 crashes", #4184);
  * `null`/absent otherwise.
  */
 errorMessage?: string, 

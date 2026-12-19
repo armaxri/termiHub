@@ -2,7 +2,7 @@
  * The plugin-exit strip of a plugin tab (#4188, #7160), rendered by the real
  * `TerminalPluginExitOverlay` over a terminal-sized slot. `?state=` is
  * `disabled` (default: the host turned the plugin off after repeated crashes,
- * so the strip offers Re-enable…) or `restarted` (a crash termiHub restarted
+ * so the strip offers Switch on…) or `restarted` (a crash termiHub restarted
  * from, so the strip offers Restart session). `?theme=` is `dark` (default) or
  * `light`. Audited by tests/visual/pluginDeadEnds.spec.ts.
  */
@@ -47,7 +47,7 @@ const VIEW: PluginSandboxView = {
             sessions: 0,
             crashes: 4,
             maxRestarts: 3,
-            autoDisabled: "Disabled after 3 crashes",
+            autoDisabled: "Switched off after 3 crashes",
           }
         : { state: "running", sessions: 1, crashes: 1, maxRestarts: 3 },
     },

@@ -174,7 +174,7 @@ fn windows_exception(code: i32) -> Option<String> {
 /// The reason persisted and shown when the budget is spent.
 #[must_use]
 pub fn auto_disable_reason() -> String {
-    format!("Disabled after {MAX_RESTART_ATTEMPTS} crashes")
+    format!("Switched off after {MAX_RESTART_ATTEMPTS} crashes")
 }
 
 /// A plugin's crash budget: [`RestartTracker`] plus a reset after a
@@ -402,6 +402,6 @@ mod tests {
             serde_json::to_value(RunnerExitCause::NotResponding).unwrap(),
             serde_json::json!({ "kind": "notResponding" })
         );
-        assert_eq!(auto_disable_reason(), "Disabled after 3 crashes");
+        assert_eq!(auto_disable_reason(), "Switched off after 3 crashes");
     }
 }

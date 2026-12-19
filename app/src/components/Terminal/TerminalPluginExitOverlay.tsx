@@ -1,5 +1,5 @@
 import { useCallback, useId } from "react";
-import { MonitorX, RotateCcw, Settings2 } from "lucide-react";
+import { MonitorX, Power, RotateCcw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import type { PluginSessionExit } from "@/store/sessionBridge";
@@ -46,8 +46,8 @@ function capitalize(text: string): string {
  * **Restart session** or **Close tab**.
  *
  * A plugin that termiHub turned off after repeated crashes cannot restart, so
- * the strip offers **Re-enable…** instead (#7160): it opens Settings ▸ Plugins
- * at that plugin's row, where its Re-enable button is, and the text says why.
+ * the strip offers **Switch on…** instead (#7160): it opens Settings ▸ Plugins
+ * at that plugin's row, where its Switch on button is, and the text says why.
  *
  * It is the session-end strip of #5908 (#5916): a full-width strip at the top
  * of the slot that pushes the terminal down below it, so the scrollback stays
@@ -86,7 +86,7 @@ export function TerminalPluginExitOverlay({
   const autoDisabled = process?.autoDisabled;
   let restartNote = "";
   if (autoDisabled) {
-    restartNote = ` ${autoDisabled}. Re-enable it in Settings ▸ Plugins to use it again.`;
+    restartNote = ` ${autoDisabled}. Switch it on in Settings ▸ Plugins to use it again.`;
   } else if (process && process.crashes > 0) {
     restartNote = ` termiHub restarted the plugin (${process.crashes} of ${process.maxRestarts}).`;
   }
@@ -117,11 +117,11 @@ export function TerminalPluginExitOverlay({
             <Button
               variant="primary"
               size="sm"
-              icon={<Settings2 size={ICON_SIZE.sm} />}
+              icon={<Power size={ICON_SIZE.sm} />}
               onClick={handleReenable}
               data-testid="terminal-plugin-exit-reenable-btn"
             >
-              Re-enable…
+              Switch on…
             </Button>
           ) : (
             <Button
