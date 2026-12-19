@@ -6,7 +6,9 @@
  * a script step's source path and a tunnel diagram's host titles, and, with
  * `?dialog=recording` or `?dialog=spawn`, one open dialog holding a long path
  * (the recording preview, the spawn picker's folder). Since #6416 also a file
- * server's transfer in flight, its path joined by `_`. Audited and
+ * server's transfer in flight, its path joined by `_`. The service cells are
+ * sidebar rows: since #8137 they keep one line (the name cut, the reason in
+ * the tooltip), and the spec checks that they do. Audited and
  * screenshotted by tests/visual/tokenWrapping.spec.ts, which checks that every
  * line ends at a space or a joint (`/ \ - _ . : @`), never inside a word.
  */
@@ -95,6 +97,11 @@ interface Cell {
   title: string;
   whole?: string;
   hanging?: boolean;
+  /**
+   * A sidebar row (#8137): one line at every width, its name cut by the shared
+   * cut and whole in its tooltip. It must not wrap, and nothing may run past it.
+   */
+  oneLine?: boolean;
   /** The box widths it is shown at; {@link WIDTHS} when absent. */
   widths?: number[];
   render: () => React.ReactNode;
@@ -149,11 +156,13 @@ const CELLS: Cell[] = [
   {
     id: "service-name",
     title: "Service, long name",
+    oneLine: true,
     render: () => <ServiceListItem model={service(SERVICE_NAME)} tooltip={[]} onAction={noop} />,
   },
   {
     id: "service-url",
     title: "Service, URL in its reason",
+    oneLine: true,
     render: () => (
       <ServiceListItem
         model={service("docs", `Could not fetch ${SERVICE_URL}`)}
@@ -259,6 +268,7 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
               data-testid={`twg-cell-${cell.id}-${width}`}
               data-whole={cell.whole}
               data-hanging={cell.hanging ? "" : undefined}
+              data-one-line={cell.oneLine ? "" : undefined}
               data-narrow={i === 0 ? "" : undefined}
             >
               <figcaption className="twg-caption">

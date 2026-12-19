@@ -24,7 +24,9 @@ import "./SidebarToolbar.css";
  * One layout for every view (#8144): **New…** first, the other actions after
  * it, and exactly one "…" at the right edge. That "…" holds both the actions
  * that do not fit and the list's own tools (`menuEntries`, e.g. a foldered
- * list's Collapse all, #7907), so a view never shows two "…" side by side.
+ * list's Collapse all, #7907), so a view never shows two "…" side by side. A
+ * view with no action of its own (Recent) shows just that "…" (#8160) — the
+ * right edge is never a lone icon-only or destructive button.
  */
 export interface SidebarToolbarProps {
   /** Free-form content laid out in the strip (prefer `actions`). */
@@ -49,11 +51,6 @@ export interface SidebarToolbarProps {
    * `"center"` to vertically centre controls of differing heights.
    */
   align?: "center";
-  /**
-   * `justify-content` override. Default is `flex-start`; pass `"end"` to push a
-   * lone trailing action (e.g. a clear button) to the right edge.
-   */
-  justify?: "end";
   /** Optional extra class(es) appended to the shared `sidebar-toolbar` class. */
   className?: string;
   /** Optional `data-testid` for the toolbar wrapper. */
@@ -70,13 +67,11 @@ export function SidebarToolbar({
   overflowMenuTestId,
   menuEntries,
   align,
-  justify,
   className,
   "data-testid": testId,
 }: SidebarToolbarProps) {
   const classes = ["sidebar-toolbar"];
   if (align === "center") classes.push("sidebar-toolbar--align-center");
-  if (justify === "end") classes.push("sidebar-toolbar--justify-end");
   if (className) classes.push(className);
   if (actions) {
     return (

@@ -10,6 +10,8 @@
  * marker at all — see ConnectionList.persistent.test / Tab.persistent-badge.test.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
@@ -168,10 +170,12 @@ describe("AgentNode — agent-backed persistence badge (#2086)", () => {
   });
 
   it.each([
-    ["running", "tree-row-mark--strong", '[data-icon="infinity"]', "Running"],
-    ["attached", "tree-row-mark--strong", '[data-icon="infinity"]', "Attached"],
+    // #8164: running reads in the shared running green, not a brighter grey.
+    ["running", "tree-row-mark--success", '[data-icon="infinity"]', "Running"],
+    ["attached", "tree-row-mark--success", '[data-icon="infinity"]', "Attached"],
     ["error", "tree-row-mark--error", "svg", "Error"],
     ["starting", "tree-row-mark--strong", ".ui-spinner, svg, [role]", "Starting"],
+    ["stopping", "tree-row-mark--strong", ".ui-spinner, svg, [role]", "Stopping"],
   ] as const)(
     "a %s session shows its state in the one mark (#8148)",
     (state, toneClass, icon, word) => {
@@ -205,5 +209,19 @@ describe("AgentNode — agent-backed persistence badge (#2086)", () => {
     });
     render();
     expect(container.querySelector('[data-testid="persistent-badge-def-1"]')).toBeNull();
+  });
+});
+
+// #8164: the mark's running tone is the colour a running service's dot shows,
+// the shared success token, never a colour of its own.
+describe("the running tone of the shared mark", () => {
+  const rule = (css: string, selector: string) =>
+    css.match(new RegExp(`${selector.replace(/[.-]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+
+  it("paints with --color-success, as a running service's dot", () => {
+    const rows = readFileSync(resolve(__dirname, "ConnectionList.css"), "utf8");
+    const ui = readFileSync(resolve(__dirname, "../ui/ui.css"), "utf8");
+    expect(rule(rows, ".tree-row-mark--success")).toMatch(/color:\s*var\(--color-success\);/);
+    expect(rule(ui, ".status-dot--success")).toMatch(/var\(--color-success\);/);
   });
 });

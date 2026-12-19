@@ -164,17 +164,22 @@ export function RecentSessionsSidebar() {
 
   return (
     <div className="recent-sessions" data-testid="recent-sessions-sidebar">
+      {/* The one header order (#8160): Recent has no action of its own, so
+          the strip is just the one "…" at the right edge, holding the
+          destructive Clear history… (it still asks first). */}
       <SidebarToolbar
-        justify="end"
         aria-label="Recent session actions"
-        actions={[
+        overflowLabel="More recent session actions"
+        overflowTestId="recent-sessions-toolbar-overflow"
+        actions={[]}
+        menuEntries={[
           {
             id: "clear",
-            label: "Clear all history",
+            label: "Clear history…",
             icon: <Trash2 size={ICON_SIZE.sm} />,
-            onClick: () => setConfirmClear(true),
+            onSelect: () => setConfirmClear(true),
             disabled: history.length === 0,
-            iconOnly: true,
+            danger: true,
             testId: "recent-sessions-clear",
           },
         ]}
