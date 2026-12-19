@@ -22,13 +22,14 @@ interface BackgroundSessionMarkLook {
 /**
  * The mark's look for a run state, as the other lists show theirs (#8148): a
  * spinner while it starts or stops, a warning when it failed, else the ∞ at
- * mark size, full tone while it runs and muted while it is stopped.
+ * mark size, in the shared running green (#8164) while it runs and muted
+ * while it is stopped, so the two read apart at rest.
  */
 function backgroundSessionMarkLook(runState: PersistentRunState | null): BackgroundSessionMarkLook {
   switch (runState) {
     case "running":
     case "attached":
-      return { tone: "strong", icon: "infinity" };
+      return { tone: "success", icon: "infinity" };
     case "starting":
     case "stopping":
       return { tone: "strong", icon: "spinner" };
