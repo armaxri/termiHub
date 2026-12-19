@@ -148,8 +148,7 @@
 }
 
 /* Field sizing: layout-only classes composed onto the shared `ui/Field`
-   primitive (the same pattern as `.network-sidebar__list-action` over the ghost
-   `Button`). The label + control + inline-error structure and all its styling
+   primitive. The label + control + inline-error structure and all its styling
    come from `.ui-field` / `.ui-input` / `.ui-select__trigger`; these classes
    only control how a field flexes within the wrap-row `.network-panel__form`. */
 .network-panel__field {
@@ -485,20 +484,18 @@
   margin-inline: calc(-1 * var(--spacing-md));
 }
 
-/* Layout-only modifier composed onto the ghost `Button` primitive so the
-   sidebar quick-action and New Monitor rows read as full-width, left-aligned
-   list rows (the primitive centers content and ghost text is secondary). Shape,
-   radius, focus ring, sizing, and hover background all come from the primitive. */
-.network-sidebar__list-action {
-  justify-content: flex-start;
-  color: var(--text-primary);
+/* Monitor rows are the shared tree rows (#8114) and the launcher rows
+   (quick actions, "View open ports") take the tree row's look (#8145): all
+   run to the sidebar's edges, as the section header does and as a
+   Connections row does (#6503), and indent their icon by the tree's one
+   padding, so every row of the view shares one left edge. */
+.network-sidebar__monitors,
+.network-sidebar__launch-row {
+  margin-inline: calc(-1 * var(--spacing-md));
 }
 
-/* Monitor rows are the shared tree rows (#8114): they run to the sidebar's
-   edges, as the section header does and as a Connections row does (#6503),
-   and indent their icon by the tree's own padding. */
-.network-sidebar__monitors {
-  margin-inline: calc(-1 * var(--spacing-md));
+.network-sidebar__launch-row {
+  width: calc(100% + 2 * var(--spacing-md));
 }
 
 /* Port scan warning */

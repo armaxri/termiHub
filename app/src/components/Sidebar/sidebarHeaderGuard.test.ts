@@ -50,7 +50,7 @@ const VIEWS: { file: string; toolbar: boolean; search: boolean; sections: boolea
   },
   {
     file: "components/NetworkTools/NetworkToolsSidebar.tsx",
-    toolbar: false,
+    toolbar: true,
     search: false,
     sections: true,
   },
