@@ -70,7 +70,11 @@ describe("settingsRegistry", () => {
       expect(fromTool).not.toContain("importExportConnections");
       const between = filterSettings("Between termiHub installs").map((s) => s.id);
       expect(between).toEqual(
-        expect.arrayContaining(["importExportConnections", "importExportAutomations"])
+        expect.arrayContaining([
+          "importExportConnections",
+          "importExportAutomations",
+          "importExportWorkspaces",
+        ])
       );
       expect(between).not.toContain("importMobaxterm");
       for (const query of ["from another tool", "between termiHub installs"]) {
