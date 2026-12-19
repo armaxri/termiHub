@@ -1,7 +1,7 @@
 /**
- * Names, not settings (#5770): a workspace row shows its name and its
- * description (muted, only when set); how many tabs it opens is in the
- * tooltip, which is also the row's accessible description.
+ * Names, not settings (#5770): a workspace row shows its name on one line
+ * (#8114); its description and how many tabs it opens are its tooltip, which
+ * is also the row's accessible description.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -9,6 +9,7 @@ import { createRoot, Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
 import { WorkspaceListItem, workspaceRowTooltip } from "./WorkspaceListItem";
 import type { WorkspaceSummary } from "@/types/workspace";
+import { rowTip } from "@/test/sharedRow";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -41,20 +42,19 @@ describe("WorkspaceListItem — names, not settings (#5770)", () => {
     container.remove();
   });
 
-  it("shows the name and the description; the tab count is in the tooltip", () => {
+  it("shows the name; the description and the tab count are its tooltip", () => {
     render({ id: "ws-1", name: "Dev", description: "Daily layout", connectionCount: 3 });
     const row = container.querySelector('[data-testid="workspace-item-ws-1"]')!;
-    expect(row.textContent).toContain("Dev");
-    expect(row.textContent).not.toContain("3");
-    expect(container.querySelector('[data-testid="workspace-description-ws-1"]')?.textContent).toBe(
-      "Daily layout"
-    );
-    expect(row.getAttribute("aria-description")).toBe("Opens 3 tabs");
+    expect(row.textContent).toBe("Dev");
+    expect(container.querySelector('[data-testid="workspace-description-ws-1"]')).toBeNull();
+    expect(rowTip("workspace-item-ws-1")).toEqual(["Daily layout", "Opens 3 tabs"]);
+    // Its icon, then its name, as a connection row.
+    expect(row.querySelector("svg")).not.toBeNull();
   });
 
-  it("shows no description line without a description", () => {
+  it("says only what it opens without a description", () => {
     render({ id: "ws-1", name: "Dev", connectionCount: 1 });
-    expect(container.querySelector('[data-testid="workspace-description-ws-1"]')).toBeNull();
+    expect(rowTip("workspace-item-ws-1")).toEqual(["Opens 1 tab"]);
   });
 });
 

@@ -370,9 +370,10 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.workspace",
-            "A workspace row shows its name and description; the tab count is in the tooltip",
-            expect="the Workspaces sidebar: 'Rows workspace …' with 'Morning layout' muted "
-            "under it and the 'Active' marker (#6523), nothing else (#5770)",
+            "A workspace row shows its icon, its name and its 'Active' mark on one line; "
+            "the description and the tab count are in the tooltip",
+            expect="the Workspaces sidebar: 'Rows workspace …' on one line with its workspace "
+            "icon and the muted 'Active' mark (#6523), nothing else (#5770, #8114)",
         ):
             self.require("rows-names.items")
             self.switch_to_connections_sidebar()
@@ -398,12 +399,12 @@ class TestProductRunRowsNames(
                 what="the workspace to save",
             )
             # Just saved from the current layout, it is the active workspace:
-            # its row carries the "Active" marker (#6523), a state, not a setting.
-            self._grade_row(
-                f"workspace-item-{ws['id']}", [name, "Morning layout", "Active"], ["Opens"]
-            )
-            desc = self.driver.get_text(f"workspace-description-{ws['id']}").strip()
-            assert desc == "Morning layout", f"the workspace description reads {desc!r}"  # unbound: the description this step typed
+            # its row carries the "Active" mark (#6523), a state, not a setting;
+            # what it is for is its tooltip (#8114).
+            row = f"workspace-item-{ws['id']}"
+            self._grade_row(row, [name, "Active"], ["Morning layout", "Opens"])
+            current = self.driver.get_attribute(row, "aria-current")
+            assert current == "true", f"the active row's aria-current is {current!r}"
             self.shot(label="workspace")
 
     def test_80_agent_row(self):

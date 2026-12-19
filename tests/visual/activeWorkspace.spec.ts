@@ -1,6 +1,6 @@
 /**
- * The active workspace (#6523) in the rendered app: its sidebar row is marked
- * ("Active", `aria-current`), the status bar names it with the
+ * The active workspace (#6523) in the rendered app: its sidebar row, the
+ * shared tree row (#8114), is marked ("Active", `aria-current`), the status bar names it with the
  * settings it overrides, and the toolbar offers "Update" beside "Save as new".
  * Gallery state "workspace active": shots land in
  * `test-results/screens/active-workspace/`.
@@ -12,6 +12,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { busyRestRows } from "./sharedRowAudit";
 
 declare global {
   interface Window {
@@ -100,7 +101,10 @@ for (const viewport of [
 
     for (const theme of ["dark", "light"] as const) {
       await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await page.mouse.move(1000, 700);
       await settle(page);
+      // Every workspace row at rest is a Connections row (#8114).
+      expect.soft(await page.evaluate(busyRestRows, undefined), theme).toEqual([]);
       await page.locator(id("workspace-sidebar")).screenshot({
         path: join(SCREENS, "active-workspace", `sidebar-${size}-${theme}.png`),
       });

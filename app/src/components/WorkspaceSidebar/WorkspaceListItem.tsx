@@ -1,5 +1,4 @@
-import type React from "react";
-import { Play, Check } from "lucide-react";
+import { LayoutGrid, Play } from "lucide-react";
 import {
   Button,
   DeleteMenuItem,
@@ -9,21 +8,22 @@ import {
   MenuItem,
   MenuSeparator,
   RenameMenuItem,
-  RowMenu,
   Spinner,
   Tooltip,
   type InlineRenameInputProps,
 } from "@/components/ui";
-import { SidebarListItem } from "@/components/SidebarListItem";
+import { ICON_SIZE } from "@/components/ui/iconSize";
+import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
+import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { WorkspaceSummary } from "@/types/workspace";
 import { t, tf } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
 
-import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
  * The workspace row's tooltip lines (#5770): how many tabs it opens, and in
- * how many groups. The row shows only the name and the description.
+ * how many groups. The row shows only the name.
  */
 export function workspaceRowTooltip(workspace: WorkspaceSummary, active = false): string[] {
   const count = workspace.connectionCount;
@@ -53,17 +53,17 @@ interface WorkspaceListItemProps {
    */
   launchDisabled?: boolean;
   /**
-   * The open tabs come from this workspace (#6523): the row is marked with a
-   * check and "Active", and carries `aria-current` (#7905: a marker, not a
+   * The open tabs come from this workspace (#6523): the row's mark says
+   * "Active", and the row carries `aria-current` (#7905: a marker, not a
    * second selection style).
    */
   active?: boolean;
   /** It was just saved from its editor: the shared just-saved mark (#8029). */
   justSaved?: boolean;
-  /** Roving-tabindex ref wiring the row into the sidebar's keyboard navigation. */
-  rowRef?: (el: HTMLDivElement | null) => void;
-  /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus) for keyboard nav. */
-  rowProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** The list's roving-focus props for the row (ref included). */
+  rowProps: TreeListRowRoving;
+  /** The list's workspace names, for the name's sibling-aware cut (#6461). */
+  siblingNames?: readonly string[];
   /** The inline rename field while the row is being renamed (#7908). */
   rename?: InlineRenameInputProps;
   /** Move it one row up (`-1`) or down (`1`) in the user's order (#7906). */
@@ -75,6 +75,12 @@ interface WorkspaceListItemProps {
 /** The drag type of a workspace row (#7906). */
 export const WORKSPACE_REORDER_TYPE = "workspace";
 
+/**
+ * One workspace in the sidebar, on the shared tree row (#8114): its icon, its
+ * name on one line and, for the workspace the open tabs come from, the muted
+ * word "Active". Launch and "…" show on hover, focus and selection; its
+ * description and what it opens are its tooltip.
+ */
 export function WorkspaceListItem({
   workspace,
   onLaunch,
@@ -85,8 +91,8 @@ export function WorkspaceListItem({
   launchDisabled = false,
   active = false,
   justSaved = false,
-  rowRef,
   rowProps,
+  siblingNames,
   rename,
   onMove,
   canMove,
@@ -99,8 +105,7 @@ export function WorkspaceListItem({
     type: WORKSPACE_REORDER_TYPE,
     disabled: rename !== undefined,
   });
-  // One item list for the right-click menu, "…" and Shift+F10 (#7908). Launch
-  // stays on the row as its run control.
+  // One item list for the right-click menu, "…" and Shift+F10 (#7908).
   const menu = (
     <>
       <MenuItem
@@ -127,68 +132,63 @@ export function WorkspaceListItem({
       <DeleteMenuItem onSelect={() => onDelete(id)} testId={`workspace-delete-${id}`} />
     </>
   );
+
+  // The row's one hover action, as Connect is on a connection: Launch.
+  const launch = (
+    <Tooltip content={launchDisabled ? "Launching…" : "Launch"} side="top">
+      <Button
+        variant="ghost"
+        size={ROW_ACTION_BUTTON_SIZE}
+        iconOnly
+        className={`connection-tree__connect ${rowActionsClassName()}`}
+        aria-label={`Launch ${workspace.name}`}
+        // Pointer-only, as the tree's "…": Enter and the menu's Launch reach it.
+        aria-hidden="true"
+        tabIndex={-1}
+        data-testid={`workspace-launch-${id}`}
+        disabled={launchDisabled}
+        icon={launchDisabled ? <Spinner size="xs" label={null} /> : <Play size={ICON_SIZE.sm} />}
+        onClick={(e) => {
+          e.stopPropagation();
+          onLaunch(id);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      />
+    </Tooltip>
+  );
+
+  const tooltip = workspaceRowTooltip(workspace, active);
   return (
-    <RowMenu
-      items={menu}
-      label={tf("rowMenu.more", { name: workspace.name })}
-      buttonTestId={`workspace-more-${id}`}
-      disabled={rename !== undefined}
-    >
-      {(more) => (
-        <SidebarListItem
-          ref={rowRef}
-          {...rowProps}
-          reorder={reorder}
-          rename={rename}
-          className={active ? "workspace-list-item--active" : undefined}
-          active={active}
-          justSaved={justSaved}
-          data-active={active ? "true" : undefined}
-          testId={`workspace-item-${workspace.id}`}
-          nameTestId={`workspace-name-${workspace.id}`}
-          name={workspace.name}
-          nameSuffix={
-            active && (
-              <span
-                className="workspace-list-item__active"
-                data-testid={`workspace-active-${workspace.id}`}
-              >
-                <Check size={ICON_SIZE.xs} aria-hidden="true" />
-                {t("workspace.activeMarker")}
-              </span>
-            )
-          }
-          onDoubleClick={() => {
-            if (!launchDisabled) onLaunch(workspace.id);
-          }}
-          primaryAction={
-            <Tooltip content={launchDisabled ? "Launching…" : "Launch"} side="top">
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                aria-label="Launch"
-                data-testid={`workspace-launch-${id}`}
-                disabled={launchDisabled}
-                icon={
-                  launchDisabled ? <Spinner size="xs" label={null} /> : <Play size={ICON_SIZE.xs} />
-                }
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onLaunch(id);
-                }}
-              />
-            </Tooltip>
-          }
-          primaryActionTestId={`workspace-primary-${id}`}
-          moreActionsLabel={tf("rowMenu.more", { name: workspace.name })}
-          actions={more}
-          description={workspace.description}
-          descriptionTestId={`workspace-description-${workspace.id}`}
-          tooltip={workspaceRowTooltip(workspace, active)}
-          tooltipTestId={`workspace-tooltip-${workspace.id}`}
-        />
-      )}
-    </RowMenu>
+    <TreeListRow
+      menu={menu}
+      name={workspace.name}
+      siblingNames={siblingNames}
+      icon={<LayoutGrid size={ICON_SIZE.md} aria-hidden="true" />}
+      mark={
+        active ? (
+          <TreeRowMark text={tooltip[0]} testId={`workspace-active-${id}`}>
+            <span aria-hidden="true">{t("workspace.activeMarker")}</span>
+          </TreeRowMark>
+        ) : null
+      }
+      action={launch}
+      details={[workspace.description?.trim(), ...tooltip]}
+      ariaLabel={active ? `${workspace.name}, ${t("workspace.activeMarker")}` : workspace.name}
+      rowProps={rowProps}
+      justSaved={justSaved}
+      indentPx={treeRowPaddingLeft(0)}
+      reorder={reorder}
+      rename={rename}
+      onDoubleClick={() => {
+        if (!launchDisabled) onLaunch(id);
+      }}
+      current={active}
+      wrapperTestId={`workspace-row-${id}`}
+      testId={`workspace-item-${id}`}
+      nameTestId={`workspace-name-${id}`}
+      moreTestId={`workspace-more-${id}`}
+      renameTestId={`workspace-rename-row-${id}`}
+      dataAttributes={{ "data-active": active ? "true" : undefined }}
+    />
   );
 }
