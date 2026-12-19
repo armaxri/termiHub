@@ -529,15 +529,15 @@ choices (**Always**, **Only for keyboard shortcuts**, **Only for mouse closes**,
 ## Services list keys
 
 In the Services sidebar, the keys act on the focused row. <kbd>Space</kbd> takes the
-same step as the row's run button, whichever it shows now: **Start**, **Stop** or
-**Retry**.
+same step as the row's run button, whichever it shows now: **Start**, **Stop**,
+**Retry** after an error, or **Restart** while saved changes wait for a restart.
 
-| Key                                                            | Action                                                                |
-| -------------------------------------------------------------- | --------------------------------------------------------------------- |
-| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row                                                   |
-| <kbd>Space</kbd>                                               | Start, stop or retry the service — whatever its run button offers now |
-| <kbd>Enter</kbd>                                               | Edit the service                                                      |
-| <kbd>Delete</kbd>                                              | Delete the service                                                    |
+| Key                                                            | Action                                                                         |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| <kbd>↑</kbd> / <kbd>↓</kbd> / <kbd>Home</kbd> / <kbd>End</kbd> | Move to another row                                                            |
+| <kbd>Space</kbd>                                               | Start, stop, retry or restart the service — whatever its run button offers now |
+| <kbd>Enter</kbd>                                               | Edit the service                                                               |
+| <kbd>Delete</kbd>                                              | Delete the service                                                             |
 
 ## Saved-item list keys
 

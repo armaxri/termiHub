@@ -293,18 +293,35 @@ const ACTION_LABELS: Record<ServiceActionId, MessageId> = {
   delete: "service.action.delete",
 };
 
+/** The key of a row's run control: whatever its hover action does now. */
+export const SERVICE_RUN_KEY = "Space";
+
 /**
- * Keys on the focused row. The run action, whichever it is now, is Space. The
- * shared table in `services/localKeys.ts` lists them for the overlay and docs.
+ * Keys on the focused row. The run control, whichever it is now, is Space: Start,
+ * Stop, Retry, or Restart while saved changes wait for it (#8228). Only the
+ * action the row runs now carries it. The shared table in
+ * `services/localKeys.ts` lists them for the overlay and docs.
  */
 export const SERVICE_ROW_SHORTCUTS: Partial<Record<ServiceActionId, string>> = {
-  start: "Space",
-  stop: "Space",
-  stopWaiting: "Space",
-  retry: "Space",
+  start: SERVICE_RUN_KEY,
+  stop: SERVICE_RUN_KEY,
+  stopWaiting: SERVICE_RUN_KEY,
+  retry: SERVICE_RUN_KEY,
+  restart: SERVICE_RUN_KEY,
   edit: "Enter",
   delete: "Delete",
 };
+
+/** The key of action `id` on a row whose run control is `run`, from the table. */
+function rowShortcut(id: ServiceActionId, run: ServiceActionId | null): string | undefined {
+  const key = SERVICE_ROW_SHORTCUTS[id];
+  return key === SERVICE_RUN_KEY && id !== run ? undefined : key;
+}
+
+/** `actions` with `run` as the row's run control: it alone carries the run key. */
+function withRunControl(actions: ServiceAction[], run: ServiceActionId): ServiceAction[] {
+  return actions.map((action) => ({ ...action, shortcut: rowShortcut(action.id, run) }));
+}
 
 function serviceActions(
   state: ServiceState,
@@ -325,7 +342,7 @@ function serviceActions(
     return {
       id,
       label,
-      shortcut: SERVICE_ROW_SHORTCUTS[id],
+      shortcut: rowShortcut(id, serviceRunAction(state)),
       ...(queues ? { help: t("service.action.stop.whenAgentBack") } : {}),
     };
   });
@@ -578,13 +595,17 @@ export function withoutAgent(model: ServiceModel): ServiceModel {
 
 /**
  * `model` when its saved changes wait for a restart (#6774): its row says so and
- * offers the restart, unless it already says something more urgent.
+ * offers the restart, unless it already says something more urgent. Restart is
+ * its run control then (#8228).
  */
 function withPendingRestart(model: ServiceModel, pending: boolean | undefined): ServiceModel {
   if (!pending || model.state !== "running") return model;
-  if (model.reason) return { ...model, restartPending: true };
+  // Restart is its run control now (#8228): its hover action and Space.
+  const actions = withRunControl(model.actions, "restart");
+  if (model.reason) return { ...model, restartPending: true, actions };
   return {
     ...model,
+    actions,
     restartPending: true,
     reason: t("service.reason.restartToApply"),
     nextSteps: [{ id: "restart", label: t("service.next.restart") }],
