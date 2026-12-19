@@ -337,3 +337,84 @@ for (const [width, height] of [
     });
   }
 }
+
+/**
+ * Every view whose list has sections, with the scenario's plugins installed
+ * (#8162). Plugins is here so its one list stays without a section header.
+ */
+const SECTION_VIEWS = ["connections", "automations", "services", "network-tools", "plugins"];
+
+/** One section header as the guard reads it. */
+interface SectionReading {
+  title: string;
+  /** It has the one chevron. */
+  chevron: boolean;
+  /** Its title is a disclosure button. */
+  toggle: boolean;
+  /** Left edge of the title (its chevron). */
+  titleLeft: number;
+}
+
+for (const [width, height] of [
+  [800, 600],
+  [1280, 800],
+] as const) {
+  for (const theme of ["dark", "light"] as const) {
+    test(`every section header has the one chevron and folds (${width}x${height}, ${theme})`, async ({
+      page,
+    }) => {
+      // #8162: one section header look and behaviour in every view.
+      await page.setViewportSize({ width, height });
+      await page.addInitScript((s) => {
+        window.__VISUAL_SCENARIO__ = s;
+      }, SCENARIO);
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      if (width === 800) await sizeSidebarToMin(page);
+
+      const problems: string[] = [];
+      const lefts = new Map<number, string[]>();
+      for (const view of SECTION_VIEWS) {
+        await showView(page, view);
+        await page
+          .locator("[data-testid=sidebar]")
+          .screenshot({ path: join(DIR, `sections-${view}-${width}-${theme}.png`) });
+        const headers = await page.evaluate((): SectionReading[] =>
+          Array.from(
+            document.querySelectorAll<HTMLElement>("[data-testid=sidebar] .sidebar-section-header")
+          )
+            .filter((h) => h.getBoundingClientRect().height > 0)
+            .map((h) => {
+              const text = h.querySelector<HTMLElement>(".sidebar-section-header__text");
+              const title = h.querySelector<HTMLElement>(".sidebar-section-header__title");
+              return {
+                title: (text?.textContent ?? "").trim(),
+                chevron: h.querySelector(".sidebar-section-header__chevron") !== null,
+                toggle:
+                  h.querySelector("button[aria-expanded]") !== null ||
+                  h.getAttribute("aria-expanded") !== null,
+                titleLeft: Math.round(title?.getBoundingClientRect().left ?? 0),
+              };
+            })
+        );
+        if (view === "plugins" && headers.length > 0)
+          problems.push(`plugins: its one list has a section header (${headers[0]!.title})`);
+        for (const h of headers) {
+          if (!h.chevron) problems.push(`${view}: "${h.title}" has no chevron`);
+          if (!h.toggle) problems.push(`${view}: "${h.title}" does not fold`);
+          if (view !== "services") {
+            // Services' groups are tree rows; the others share one title edge.
+            const at = lefts.get(h.titleLeft) ?? [];
+            at.push(`${view}/${h.title}`);
+            lefts.set(h.titleLeft, at);
+          }
+        }
+      }
+      if (lefts.size > 1)
+        problems.push(`section titles start at different x: ${JSON.stringify([...lefts])}`);
+      expect(problems).toEqual([]);
+    });
+  }
+}
