@@ -11,7 +11,7 @@ Both journeys seed a library while the app is down (so the relaunch loads it):
 automations in a nested folder (``Deploy / Prod``), in its parent (``Deploy``)
 and at the top level, plus an empty nested folder (``Deploy / Staging``) and an
 empty top-level one (``Archive``). They export it with Settings ▸ Import &
-migration ▸ **Export all** (the native save dialog is answered by the bridge)
+migration ▸ **Export automations…** with every one ticked (the native save dialog is answered by the bridge)
 and check the file. Then:
 
 1. *Round trip*: the library is wiped while the app is down, the file is
@@ -42,6 +42,7 @@ import pytest
 from termihub_harness import AutomationSidebarUi, SidebarUi, SystemTest
 from termihub_harness.product_run.automation_files_grades import (
     EXPORT_BUTTON,
+    EXPORT_SUBMIT,
     IMPORT_BUTTON,
     IMPORT_DIALOG,
 )
@@ -246,6 +247,9 @@ class TestAutomationExportFolders(AutomationSidebarUi, SidebarUi, SystemTest):
         self._open_files_settings()
         self.driver.stub_native_dialog("save", exported)
         self.driver.click(EXPORT_BUTTON)
+        # The picker opens with everything ticked (#8203): Export writes it all.
+        self.wait(lambda: self.driver.exists(EXPORT_SUBMIT), what="the export picker")
+        self.driver.click(EXPORT_SUBMIT)
         self.wait(
             lambda: exported.exists() and exported.stat().st_size > 0,
             what="the exported file",
