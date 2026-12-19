@@ -205,16 +205,13 @@ describe("FileBrowser – Modified / Size columns (#5623, #2798 regression)", ()
     expect(container.querySelector('[data-testid="file-browser-sort-size"]')).toBeTruthy();
   });
 
-  it("keeps permissions in the hover overlay beside the row button", async () => {
+  it("shows no permissions on the row, so the name and Size keep their room (#8112)", async () => {
     await renderLocalAt("/home");
-    const perms = rowWrapper("bigfile.bin")?.querySelector(".file-browser__permissions");
-    expect(perms?.textContent).toBe("-rw-r--r--");
-    expect(perms?.closest(".file-browser__meta")).toBeTruthy();
-    expect(rowButton("bigfile.bin")?.querySelector(".file-browser__meta")).toBeNull();
-    // The overlay no longer duplicates the columns.
-    expect(
-      rowWrapper("bigfile.bin")?.querySelector(".file-browser__meta .file-browser__size")
-    ).toBe(null);
+    const wrapper = rowWrapper("bigfile.bin");
+    expect(wrapper?.querySelector(".file-browser__permissions")).toBeNull();
+    expect(wrapper?.textContent).not.toContain("-rw-r--r--");
+    // Only the name, the data columns and the "…" button share the row.
+    expect(wrapper?.querySelector(".file-browser__size")?.textContent).not.toBe("");
   });
 
   it("keeps the full filename in the text and in the name tooltip", async () => {
@@ -301,16 +298,8 @@ describe("FileBrowser.css – truncation + scroll rules (#5623, #2798)", () => {
     expect(body).toContain("display: none");
   });
 
-  it("hides the permissions overlay at rest as an absolutely-positioned right overlay", () => {
-    const meta = ruleBody(".file-browser__meta");
-    expect(meta).toContain("position: absolute");
-    expect(meta).toContain("opacity: 0");
-    // The overlay is placed against the one file list's row (#7911).
-    const fileListCss = readFileSync("app/src/components/FileList/FileList.css", "utf8");
-    expect(fileListCss).toMatch(/\.file-list__row \{[^}]*position: relative/);
-  });
-
-  it("drops the middot separator rule entirely", () => {
+  it("draws no overlay over the name's tail (#8112)", () => {
+    expect(css).not.toContain(".file-browser__meta");
     expect(css).not.toContain(".file-browser__meta-sep");
   });
 });
