@@ -1797,8 +1797,11 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-run-name-r3"))).toHaveText("Release");
         await expect(page.locator(id("automation-run-tag-r3"))).toHaveText("by hotkey");
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
-        await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear runs…");
         await shot(page, "run--history-filtered", SIDEBAR);
+        // The clear names the shown runs, in the header's "…" (#6247, #8180).
+        await page.locator(id("automation-history-header-overflow")).click();
+        await expect(page.locator(id("automation-history-clear"))).toHaveText("Clear runs…");
+        await page.keyboard.press("Escape");
       });
 
       test("history, one automation on two terminals (#7246)", async ({ page }) => {

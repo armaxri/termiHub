@@ -3,7 +3,6 @@
  * workflows, with every action the two old sidebars had.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { openMenu } from "@/test/automationRowMenu";
 import type { ToastFailure } from "@/components/ui/Toast/toast";
 import { failureTo } from "@/test/toastFailure";
 import { act } from "react";

@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
+import { withTooltip } from "@/test/tooltip";
+import { openMenu } from "@/test/automationRowMenu";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -117,5 +119,52 @@ describe("SidebarSectionHeader — the one section header (#7904)", () => {
     key("ArrowLeft");
     key(" ");
     expect(toggles).toHaveLength(2);
+  });
+});
+
+describe("SidebarSectionHeader — the section's own tools in one '…' (#8180)", () => {
+  it("puts menuEntries in the header's one '…', with nothing inline", () => {
+    let cleared = 0;
+    act(() =>
+      root.render(
+        withTooltip(
+          <SidebarSectionHeader
+            title="History"
+            actionsLabel="History actions"
+            menuEntries={[
+              {
+                id: "clear",
+                label: "Clear history…",
+                icon: null,
+                onSelect: () => cleared++,
+                danger: true,
+                testId: "clear",
+              },
+            ]}
+            data-testid="history-header"
+          />
+        )
+      )
+    );
+    const header = container.querySelector<HTMLElement>('[data-testid="history-header"]')!;
+    const buttons = Array.from(header.querySelectorAll("button")).filter(
+      (b) => !b.closest(".ui-toolbar__measure")
+    );
+    expect(buttons.map((b) => b.getAttribute("data-testid"))).toEqual(["history-header-overflow"]);
+    expect(buttons[0].getAttribute("aria-label")).toBe("More history actions");
+    expect(document.querySelector('[data-testid="clear"]')).toBeNull();
+    openMenu("history-header-overflow");
+    const item = document.querySelector<HTMLElement>('[data-testid="clear"]')!;
+    expect(item.getAttribute("role")).toBe("menuitem");
+    expect(item.className).toContain("ui-menu__item--danger");
+    act(() => item.click());
+    expect(cleared).toBe(1);
+  });
+
+  it("shows no '…' without entries", () => {
+    act(() =>
+      root.render(<SidebarSectionHeader title="History" menuEntries={[]} data-testid="h" />)
+    );
+    expect(container.querySelector('[data-testid="h-overflow"]')).toBeNull();
   });
 });
