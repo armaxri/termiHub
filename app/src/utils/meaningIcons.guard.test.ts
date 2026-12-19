@@ -14,10 +14,12 @@ import { fileURLToPath } from "node:url";
 import * as lucide from "lucide-react";
 import { getConnectionTypeIconInfo } from "./connectionIcons";
 import { MEANING_ICONS, type IconMeaning } from "./meaningIcons";
+import { SERVICE_KIND_ICONS } from "./serviceKindIcons";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const TYPE_ICON_MAP = path.join("utils", "connectionIcons.tsx");
 const MEANING_MAP = path.join("utils", "meaningIcons.ts");
+const KIND_MAP = path.join("utils", "serviceKindIcons.ts");
 
 /**
  * Guarded types and the files allowed to draw their glyph directly, besides
@@ -179,5 +181,72 @@ describe("one action glyph, one meaning (#8177)", () => {
     ).map(({ file }) => file);
     // Draw it as MEANING_ICONS.<meaning>, and only for that meaning.
     expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * Files that still draw a service-kind glyph for another meaning (#8202). A
+ * ratchet: it only shrinks. Every other file draws a kind's glyph as
+ * `SERVICE_KIND_ICONS.<kind>` (or `serviceKindIcon`), and only for that kind.
+ */
+const KIND_GLYPH_OTHER_MEANINGS: string[] = [
+  path.join("components", "FileEditor", "EditorLinkBanner.tsx"),
+  path.join("components", "FileEditor", "FileEditor.tsx"),
+  path.join("components", "FileEditor", "SaveErrorBanner.tsx"),
+  path.join("components", "NetworkTools", "networkToolIcon.ts"),
+  path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
+  path.join("components", "Settings", "NativePluginSandboxStatus.tsx"),
+  path.join("components", "Sidebar", "ConnectionRowMenuItems.tsx"),
+  path.join("components", "Sidebar", "fileBrowserHeaderActions.tsx"),
+  path.join("services", "commandIcons.ts"),
+];
+
+const KIND_GLYPHS = new Set<unknown>(Object.values(SERVICE_KIND_ICONS));
+const importsKindGlyph = (imports: string[]) => imports.some((n) => KIND_GLYPHS.has(LUCIDE[n]));
+const sourceOf = (file: string) => readFileSync(path.join(SRC, file), "utf8");
+
+describe("service-kind glyphs mean their kind only (#8198)", () => {
+  it("gives every kind of service its own glyph", () => {
+    expect(KIND_GLYPHS.size).toBe(Object.keys(SERVICE_KIND_ICONS).length);
+  });
+
+  it("keeps the kind glyphs apart from the meaning and connection-type glyphs", () => {
+    const others = new Set<unknown>([
+      ...Object.values(MEANING_ICONS),
+      ...Object.keys(ALLOWED).map((t) => getConnectionTypeIconInfo(t).component),
+    ]);
+    const clashes = Object.entries(SERVICE_KIND_ICONS)
+      .filter(([, glyph]) => others.has(glyph))
+      .map(([kind]) => kind);
+    expect(clashes).toEqual([]);
+  });
+
+  it("only the kind map imports a kind glyph", () => {
+    const allowed = new Set([KIND_MAP, ...KIND_GLYPH_OTHER_MEANINGS]);
+    const offenders = SOURCES.filter(
+      ({ file, imports }) => !allowed.has(file) && importsKindGlyph(imports)
+    ).map(({ file }) => file);
+    // Draw it as SERVICE_KIND_ICONS.<kind> (utils/serviceKindIcons.ts), for that kind only.
+    expect(offenders).toEqual([]);
+  });
+
+  it("keeps the other-meanings ratchet honest: every listed file still imports one", () => {
+    const stale = KIND_GLYPH_OTHER_MEANINGS.filter(
+      (file) => !importsKindGlyph(SOURCES.find((s) => s.file === file)?.imports ?? [])
+    );
+    expect(stale).toEqual([]);
+  });
+
+  it("draws a service's row, its New ▾ entry and its tab from the one map", () => {
+    // The row draws ServiceKindGlyph, which draws serviceKindIcon; the New ▾
+    // entries and the tab take the glyph from the same map, so they cannot drift.
+    const uses: [string, RegExp][] = [
+      [path.join("components", "ServicesSidebar", "newServiceEntries.ts"), /SERVICE_KIND_ICONS\[/],
+      [path.join("components", "ServiceListItem", "ServiceKindGlyph.tsx"), /serviceKindIcon\(/],
+      [path.join("components", "ServiceListItem", "ServiceListItem.tsx"), /<ServiceKindGlyph\b/],
+      [path.join("components", "Terminal", "Tab.tsx"), /serviceKindIcon\(/],
+    ];
+    const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([f]) => f);
+    expect(missing).toEqual([]);
   });
 });

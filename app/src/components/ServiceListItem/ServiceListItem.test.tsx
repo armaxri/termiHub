@@ -158,9 +158,8 @@ describe("what the row says", () => {
       const wrapper = row.parentElement!;
       expect(wrapper.classList.contains("tree-list-row")).toBe(true);
       expect(row.getAttribute("role")).toBe("treeitem");
-      expect(
-        row.querySelector(`svg[data-icon=${model.kind === "tunnel" ? "tunnel" : "server"}]`)
-      ).not.toBeNull();
+      const family = model.kind === "tunnel" ? "tunnel" : "server";
+      expect(row.querySelector(`svg[data-icon=${family}-${model.type}]`)).not.toBeNull();
       expect(row.querySelector(".connection-tree__label")?.textContent).toBe(model.name);
       expect(marksOf(model).length).toBeLessThanOrEqual(1);
       // No description, state or address line on the row (#8114).

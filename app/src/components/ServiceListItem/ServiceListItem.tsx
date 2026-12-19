@@ -1,12 +1,9 @@
 import type React from "react";
 import {
   AlertTriangle,
-  ArrowRightLeft,
   Copy,
   CopyPlus,
   ExternalLink,
-  FolderOpen,
-  Link2,
   type LucideIcon,
   Pencil,
   Play,
@@ -34,6 +31,7 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { ServiceKindGlyph } from "./ServiceKindGlyph";
 import {
   ROW_ACTION_BUTTON_SIZE,
   ROW_ACTION_ICON_SIZE,
@@ -382,13 +380,8 @@ export function ServiceListItem({
         .join(" · ")
     : null;
   const level = rowProps["aria-level"] ?? 2;
-  const icon = hop ? (
-    <Link2 size={ICON_SIZE.md} aria-hidden="true" data-icon="hop" />
-  ) : model.kind === "tunnel" ? (
-    <ArrowRightLeft size={ICON_SIZE.md} aria-hidden="true" data-icon="tunnel" />
-  ) : (
-    <FolderOpen size={ICON_SIZE.md} aria-hidden="true" data-icon="server" />
-  );
+  // Its kind's glyph, the one its New ▾ entry draws; a hop the link (#8198).
+  const icon = <ServiceKindGlyph type={model.type} hop={hop} size={ICON_SIZE.md} />;
 
   return (
     <TreeListRow

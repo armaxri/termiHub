@@ -23,7 +23,6 @@ import {
   Copy,
   Scissors,
   ClipboardPaste,
-  Globe,
   X,
   ExternalLink,
   FolderInput,
@@ -155,6 +154,7 @@ import {
 import { parentDir } from "@/utils/paths";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { SERVICE_KIND_ICONS } from "@/utils/serviceKindIcons";
 import { t, tf } from "@/i18n/catalog";
 import { resolveUiLocale } from "@/utils/locale";
 import {
@@ -267,21 +267,21 @@ export function FileMenuItems({
             onSelect={() => onShareVia(entry.path, "http")}
             data-testid={`${testIdPrefix}-share-http`}
           >
-            <Globe size={ICON_SIZE.sm} /> Share this folder in a browser…
+            <SERVICE_KIND_ICONS.http size={ICON_SIZE.sm} /> Share this folder in a browser…
           </MenuItem>
           <MenuItem
             disabled={blocked("share")}
             onSelect={() => onShareVia(entry.path, "ftp")}
             data-testid={`${testIdPrefix}-share-ftp`}
           >
-            <Globe size={ICON_SIZE.sm} /> Share this folder by FTP…
+            <SERVICE_KIND_ICONS.ftp size={ICON_SIZE.sm} /> Share this folder by FTP…
           </MenuItem>
           <MenuItem
             disabled={blocked("share")}
             onSelect={() => onShareVia(entry.path, "tftp")}
             data-testid={`${testIdPrefix}-share-tftp`}
           >
-            <Globe size={ICON_SIZE.sm} /> Share this folder by TFTP…
+            <SERVICE_KIND_ICONS.tftp size={ICON_SIZE.sm} /> Share this folder by TFTP…
           </MenuItem>
           <MenuSeparator />
         </>
