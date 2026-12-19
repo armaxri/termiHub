@@ -38,7 +38,7 @@ import { clock } from "@/utils/clock";
 
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
-import { TreeLabel, treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
+import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
 /**
@@ -86,7 +86,9 @@ function QuickAction({ label, tool }: QuickActionProps) {
       data-testid={`network-quick-action-${tool}`}
     >
       <Icon size={ICON_SIZE.md} aria-hidden="true" />
-      <TreeLabel>{label}</TreeLabel>
+      {/* The tree row's label class, uncut by the middle cut: a short tool
+          name whose accessible name must stay whole. */}
+      <span className="connection-tree__label">{label}</span>
     </button>
   );
 }

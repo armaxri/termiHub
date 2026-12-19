@@ -86,6 +86,9 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
     expect(ping?.classList.contains("ui-row")).toBe(true);
     expect(ping?.classList.contains("connection-tree__item")).toBe(true);
     expect(ping?.style.paddingLeft).toBe(`${treeRowPaddingLeft(0)}px`);
+    // Its name stays whole: no middle cut splits it into pieces.
+    expect(ping?.textContent).toBe("Ping host…");
+    expect(ping?.querySelectorAll(".connection-tree__label *")).toHaveLength(0);
     // Not a tree item: a launcher joins no selection.
     expect(ping?.getAttribute("role")).toBeNull();
     // No leftover ghost-button row.
