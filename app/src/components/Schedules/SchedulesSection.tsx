@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CalendarClock, Pause, Play, Plus } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Button, StatusDot, Tooltip, toast, SidebarEmptyState } from "@/components/ui";
+import { Button, StatusDot, toast, SidebarEmptyState } from "@/components/ui";
 import {
   showHistoryInSidebar,
   useAutomationSections,
@@ -29,16 +29,17 @@ import "./Schedules.css";
 import { clock } from "@/utils/clock";
 
 /**
- * Header content width (px) below which the "Pause all" text label is dropped
- * and the toggle explains itself through a tooltip (#4709): the title, the
- * label, the toggle and the "+" no longer fit on one line under it.
+ * Header content width (px) below which "Pause all" moves into the header's
+ * one "…" (#4709, #8192): the title, the labelled action and the "+" no longer
+ * fit on one line under it. A header action is never icon-only but for its
+ * New plus (docs/design-system.md, "Header order").
  */
 export const SCHEDULES_HEADER_COMPACT_WIDTH = 220;
 
 /**
  * The compact width while the schedules are paused (#8162): the title carries
  * its state ("Schedules · Paused") and needs more room, and the state is never
- * cut while "Resume" still shows its label. The action folds to its icon first.
+ * cut while "Resume" still shows its label. The action folds into the "…" first.
  */
 export const SCHEDULES_HEADER_PAUSED_COMPACT_WIDTH = 280;
 
@@ -222,23 +223,9 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   // There is nothing to pause while no schedule is switched on (#6734);
   // a pause left on stays reachable so it can be undone.
   const anyOn = schedules.some((s) => s.enabled);
-  const pauseToggle =
-    !anyOn && !paused ? null : (
-      <Tooltip content={pauseLabel} side="top" disabled={!compactHeader}>
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly={compactHeader}
-          icon={paused ? <Play size={ICON_SIZE.xs} /> : <Pause size={ICON_SIZE.xs} />}
-          aria-label={pauseLabel}
-          onClick={() => handlePause(!paused)}
-          data-paused={paused ? "true" : "false"}
-          data-testid="schedules-pause-toggle"
-        >
-          {compactHeader ? null : paused ? "Resume" : "Pause all"}
-        </Button>
-      </Tooltip>
-    );
+  const pausable = anyOn || paused;
+  const pauseIcon = paused ? <Play size={ICON_SIZE.xs} /> : <Pause size={ICON_SIZE.xs} />;
+  const pauseShort = paused ? "Resume" : "Pause all";
 
   const openNew = () => {
     collapse?.onChange(true);
@@ -273,22 +260,45 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
               : undefined
           }
           data-testid="schedules-header"
-          actions={
-            <>
-              {pauseToggle}
-
-              <Tooltip content="New schedule" side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  aria-label="New schedule"
-                  data-testid="schedules-new-btn"
-                  icon={<Plus size={ICON_SIZE.xs} />}
-                  onClick={openNew}
-                />
-              </Tooltip>
-            </>
+          // The header follows the toolbar rules (#8180, #8192): Pause all is
+          // labelled while it fits beside the title and folds into the one "…"
+          // when it does not, so "Schedules · Paused" is never cut while it shows.
+          actionsLabel="Schedules actions"
+          actions={[
+            ...(pausable && !compactHeader
+              ? [
+                  {
+                    id: "pause",
+                    label: pauseLabel,
+                    shortLabel: pauseShort,
+                    icon: pauseIcon,
+                    onClick: () => handlePause(!paused),
+                    testId: "schedules-pause-toggle",
+                  },
+                ]
+              : []),
+            {
+              id: "new",
+              label: "New schedule",
+              icon: <Plus size={ICON_SIZE.xs} />,
+              iconOnly: true,
+              primary: true,
+              onClick: openNew,
+              testId: "schedules-new-btn",
+            },
+          ]}
+          menuEntries={
+            pausable && compactHeader
+              ? [
+                  {
+                    id: "pause",
+                    label: pauseLabel,
+                    icon: paused ? <Play size={ICON_SIZE.sm} /> : <Pause size={ICON_SIZE.sm} />,
+                    onSelect: () => void handlePause(!paused),
+                    testId: "schedules-pause-toggle",
+                  },
+                ]
+              : undefined
           }
         />
       ) : (
@@ -304,7 +314,18 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
               New schedule
             </Button>
           ) : null}
-          {pauseToggle}
+          {pausable ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={pauseIcon}
+              aria-label={pauseLabel}
+              onClick={() => handlePause(!paused)}
+              data-testid="schedules-pause-toggle"
+            >
+              {pauseShort}
+            </Button>
+          ) : null}
         </div>
       )}
       {showTitle && concern !== "" ? (

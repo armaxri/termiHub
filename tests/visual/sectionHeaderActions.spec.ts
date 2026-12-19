@@ -29,13 +29,6 @@ declare global {
 
 const DIR = join(SCREENS, "section-header-actions");
 
-/**
- * Inline controls allowed to be icon-only though they are not a New plus, each
- * with the issue that removes it: Schedules' Pause all folds to its icon at a
- * narrow width (#8192 moves it into the header's "…").
- */
-const ICON_ONLY_ALLOWED = new Set(["schedules-pause-toggle"]);
-
 /** Every view whose list has section headers in the harness. */
 const VIEWS = ["connections", "automations", "services", "network-tools"];
 
@@ -138,7 +131,7 @@ for (const [width, height] of [
           const who = `${view}/${c.header}: ${c.testId ?? c.name}`;
           if (c.destructive) problems.push(`${who} is a destructive inline action`);
           // The section's own "New <thing>" plus is the one icon-only control.
-          if (c.text === "" && !/^New \S/.test(c.name) && !ICON_ONLY_ALLOWED.has(c.testId ?? ""))
+          if (c.text === "" && !/^New \S/.test(c.name))
             problems.push(`${who} is an icon-only inline action`);
         }
 

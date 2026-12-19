@@ -103,11 +103,23 @@ function propExpression(tag: string, name: string): string | null {
 }
 
 /**
- * Inline header controls allowed to be icon-only though they are not a New
- * plus, each with the issue that removes it (#8180). Schedules' Pause all folds
- * to its icon at a narrow width; #8192 moves it into the header's "…".
+ * The object literal around `at` in an expression: from its unmatched `{`
+ * before `at` to the matching `}` after it ("" when there is none).
  */
-const ICON_ONLY_ALLOWED = new Set(["schedules-pause-toggle"]);
+function enclosingObject(source: string, at: number): string {
+  let start = at;
+  for (let depth = 0; start >= 0; start--) {
+    if (source[start] === "}") depth++;
+    else if (source[start] === "{" && depth-- === 0) break;
+  }
+  if (start < 0) return "";
+  let end = at;
+  for (let depth = 0; end < source.length; end++) {
+    if (source[end] === "{") depth++;
+    else if (source[end] === "}" && depth-- === 0) break;
+  }
+  return source.slice(start, end + 1);
+}
 
 function collectTsx(dir: string): string[] {
   const out: string[] = [];
@@ -240,10 +252,15 @@ describe("every sidebar view has the one header layout (#7904)", () => {
         if (actions === null) continue;
         if (/\bTrash\w*\b|\bdanger\b|variant="danger/.test(actions))
           offenders.push(`${name}: a destructive inline header action`);
-        if (/\biconOnly:\s*true\b/.test(actions))
-          offenders.push(`${name}: an icon-only responsive header action`);
-        // Inline controls the actions name by variable (Schedules' pause
-        // toggle) are read where they are built, below.
+        // A responsive action may be icon-only only as the section's New plus
+        // (Schedules', #8192); any other folds into the "…" instead.
+        for (const m of actions.matchAll(/\biconOnly:\s*true\b/g)) {
+          const action = enclosingObject(actions, m.index);
+          const isNew = /\bicon:\s*<Plus\b/.test(action) && /\blabel:\s*"New /.test(action);
+          if (!isNew) offenders.push(`${name}: an icon-only responsive header action`);
+        }
+        // Inline controls the actions name by variable are read where they
+        // are built, below.
         const buttons = [
           actions,
           ...[...actions.matchAll(/\{(\w+)\}/g)].map((m) => {
@@ -255,7 +272,7 @@ describe("every sidebar view has the one header layout (#7904)", () => {
           if (!/\biconOnly\b/.test(button) || /\biconOnly=\{false\}/.test(button)) continue;
           const testId = /data-testid="([^"]+)"/.exec(button)?.[1] ?? "";
           const isNew = /icon=\{<Plus\b/.test(button) && /aria-label="New /.test(button);
-          if (!isNew && !ICON_ONLY_ALLOWED.has(testId))
+          if (!isNew)
             offenders.push(`${name}: ${testId || "a button"} is an icon-only inline header action`);
         }
       }
@@ -263,7 +280,7 @@ describe("every sidebar view has the one header layout (#7904)", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("History's clear and Monitors' header follow it (#8180)", () => {
+  it("History's clear, Schedules' pause and Monitors' header follow it (#8180, #8192)", () => {
     const history = code("components/AutomationSidebar/HistorySection.tsx");
     const header = jsxElements(history, "SidebarSectionHeader")[0] ?? "";
     expect(propExpression(header, "actions")).toBeNull();
@@ -271,6 +288,15 @@ describe("every sidebar view has the one header layout (#7904)", () => {
     expect(menu).toContain('testId: "automation-history-clear"');
     expect(menu).toMatch(/\bdanger: true\b/);
     expect(menu).toContain('t("automationHistory.clear.all")');
+    // Schedules' Pause all folds into its "…", never to an icon (#8192).
+    const schedules = code("components/Schedules/SchedulesSection.tsx");
+    const schedulesHeader = jsxElements(schedules, "SidebarSectionHeader")[0] ?? "";
+    expect(propExpression(schedulesHeader, "actions")).toContain(
+      'testId: "schedules-pause-toggle"'
+    );
+    expect(propExpression(schedulesHeader, "menuEntries")).toContain(
+      'testId: "schedules-pause-toggle"'
+    );
     // The list is live (#986, #6052): no Refresh beside its title.
     const network = code("components/NetworkTools/NetworkToolsSidebar.tsx");
     expect(network).not.toContain("network-refresh-monitors");
