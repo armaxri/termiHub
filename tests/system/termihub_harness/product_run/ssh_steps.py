@@ -119,6 +119,19 @@ class SshPhaseUi(HarnessMixin):
             and self.driver.get_attribute(HOSTKEY_PROMPT, "data-state") == "open"
         )
 
+    def _fingerprint_text(self) -> str:
+        """The presented fingerprint alone.
+
+        A changed key's fingerprint row also names the key type before the
+        value (``ssh-hostkey-type`` inside the row); drop it.
+        """
+        text = self.driver.get_text(HOSTKEY_FINGERPRINT).strip()
+        if self.driver.exists("ssh-hostkey-type"):
+            kind = self.driver.get_text("ssh-hostkey-type").strip()
+            if kind and text.startswith(kind):
+                text = text[len(kind) :].strip()
+        return text
+
     def wait_hostkey_prompt(self, *, timeout: float = 45.0) -> dict[str, str]:
         """Wait for the host-key prompt; return host, type, fingerprint, remember label.
 
@@ -131,7 +144,7 @@ class SshPhaseUi(HarnessMixin):
         shown = {
             "host": self.driver.get_text(HOSTKEY_HOST).strip(),
             "type": self.driver.get_text(HOSTKEY_TYPE).strip(),
-            "fingerprint": self.driver.get_text(HOSTKEY_FINGERPRINT).strip(),
+            "fingerprint": self._fingerprint_text(),
             "remember": self.driver.get_text(HOSTKEY_ACCEPT_REMEMBER).strip(),
         }
         if self.driver.exists(HOSTKEY_MITM):
