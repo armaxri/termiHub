@@ -4,6 +4,8 @@
  * neighbours and hides them while the pointer moves down the list.
  */
 
+import { ROW_REVEAL_CLASS } from "./rowState";
+
 /** The side of its trigger a tooltip is drawn on. */
 export type TooltipSide = "top" | "right" | "bottom" | "left";
 
@@ -37,13 +39,20 @@ const ROW_SELECTOR = [
 ].join(",");
 
 /**
- * The row a name sits in: the nearest list option, menu item or table row,
+ * The row a name sits in: the row that holds its inline actions (the tree's
+ * row wrapper, #8234), else the nearest list option, menu item or table row,
  * else the outermost box around it that is still about one row high. A box
  * just as high around the row (a row and its actions button beside it) is
  * the row too.
+ *
+ * The actions' row comes first: its actions may stand taller than the row
+ * button beside them (a Saved row's 24px Start beside its 22px button), so
+ * the height walk alone would stop at the button and put the tooltip on them.
  */
 export function rowOf(name: HTMLElement): HTMLElement {
-  const marked = name.closest<HTMLElement>(ROW_SELECTOR);
+  const option = name.closest<HTMLElement>(ROW_SELECTOR);
+  const reveal = name.closest<HTMLElement>(`.${ROW_REVEAL_CLASS}`);
+  const marked = reveal && (!option || reveal.contains(option)) ? reveal : option;
   // A box more than this high holds more than the row.
   const limit = marked
     ? marked.getBoundingClientRect().height + 1

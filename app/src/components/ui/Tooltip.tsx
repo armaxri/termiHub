@@ -149,6 +149,13 @@ export interface TooltipProps {
   /** Disable the tooltip without unmounting the trigger. */
   disabled?: boolean;
   /**
+   * Close as soon as the pointer leaves the trigger, instead of keeping the
+   * tooltip open while the pointer crosses toward it. A row name's tooltip
+   * (#8234): the pointer leaving the name for the row's own actions (star,
+   * Start, "…") closes it, so nothing hangs beside the button it aims at.
+   */
+  closeOnLeave?: boolean;
+  /**
    * Controlled open state. Leave unset for the default hover/focus behaviour;
    * pass it (with {@link TooltipProps.onOpenChange}) to veto opening — e.g. a
    * truncated label that only explains itself when it is actually clipped.
@@ -173,6 +180,7 @@ export function Tooltip({
   sideOffset = 6,
   collisionPadding = TOOLTIP_COLLISION_PADDING,
   disabled,
+  closeOnLeave = false,
   open,
   onOpenChange,
   ...rest
@@ -209,7 +217,11 @@ export function Tooltip({
   }
 
   return (
-    <RadixTooltip.Root open={open ?? uncontrolledOpen} onOpenChange={handleOpenChange}>
+    <RadixTooltip.Root
+      open={open ?? uncontrolledOpen}
+      onOpenChange={handleOpenChange}
+      disableHoverableContent={closeOnLeave || undefined}
+    >
       <RadixTooltip.Trigger asChild ref={triggerRef}>
         {children}
       </RadixTooltip.Trigger>
