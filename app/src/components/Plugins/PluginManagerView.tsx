@@ -4,7 +4,6 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { InstalledPlugin } from "@/types/plugin";
 import { SidebarEmptyState, SidebarNoResults, SidebarSearch, toast } from "@/components/ui";
-import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -230,11 +229,8 @@ export function PluginManagerView() {
           />
         ) : (
           <>
-            <SidebarSectionHeader
-              title="Installed"
-              count={plugins.length}
-              data-testid="plugin-installed-header"
-            />
+            {/* One list, no sections: no section header, as Recent and
+                Workspaces show theirs (#8162). */}
             {filtered.length === 0 ? (
               <SidebarNoResults
                 things="plugins"
