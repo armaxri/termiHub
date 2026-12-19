@@ -7,9 +7,10 @@ scratch folder inside the fixture's state dir; every check is graded on the
 host's disk (the native sshd serves this machine, so the remote side is read
 back directly) and recorded with a window capture and an ``expect`` line.
 
-Steps: open on the scratch folder, list, navigate in and up, new folder and
-file, rename, delete, upload and download (native dialogs stubbed by the
-test bridge), drag onto a folder (a server-side rename: same inode), a long
+Steps: open on the scratch folder, list, navigate in and up, a file row
+hovered and selected (name, size and "…" apart, no permissions text; #8126),
+new folder and file, rename, delete, upload and download (native dialogs
+stubbed by the test bridge), drag onto a folder (a server-side rename: same inode), a long
 path typed into the path bar, remote → local copy/paste, and the optional
 Raspberry Pi listing (read-only). The path bar is being redesigned (#5520 /
 #5521), so the long-path step grades behaviour (where the browser is and
@@ -41,6 +42,7 @@ from termihub_harness import (
     unique_name,
 )
 from termihub_harness.product_run import ProductRunUi
+from termihub_harness.product_run.file_rows import describe, file_row_problems, read_file_row
 from termihub_harness.product_run.ssh_steps import HOSTKEY_ACCEPT_REMEMBER, SshPhaseUi
 
 pytestmark = [
@@ -62,6 +64,8 @@ SEED = {
 }
 #: The long path: six nested folders with long names, a file at the bottom.
 LONG_SEGMENTS = [f"{i}-a-rather-long-folder-name-for-the-path-bar-check" for i in range(1, 7)]
+#: The file whose row is graded hovered and selected (#8126): it has a size.
+ROW_FILE = "alpha.txt"
 CTX_RENAME = "context-file-rename"
 CTX_DOWNLOAD = "context-file-download"
 CTX_COPY = "context-file-copy"
@@ -185,6 +189,49 @@ class TestProductRunFiles(
             back = self.navigate_up()
             self.evidence(f"up: {back}")
             assert back.rstrip("/").endswith("pr-files"), back
+
+    def _grade_row(self, state: str, *, selected: bool) -> None:
+        row = read_file_row(self.driver, ROW_FILE)
+        self.evidence(f"{state} row: {describe(row)}")
+        problems = file_row_problems(row, ROW_FILE, state=state, selected=selected)
+        assert not problems, "; ".join(problems)
+
+    def test_01a_row_hover_and_selected(self):
+        """#8126: a pointed-at or selected row keeps name, size and "…" apart (#8112)."""
+        with self.step(
+            "files.row-hover",
+            "A hovered file row keeps its name and size readable beside its '…' button",
+            expect=f"the pointer resting on the {ROW_FILE} row: its name, age and size in "
+            "their columns and the row's '…' button at the right, none of them covered; "
+            "no permissions text (like -rw-r--r--) anywhere on the row. "
+            "Are the name and size still readable beside the '…'?",
+            expect_testid=file_row_testid(ROW_FILE),
+        ):
+            self.require("files.navigate")
+            self.wait_for_file_row(ROW_FILE, refresh_every=0)
+            self._clear_filter()
+            with self.hovered(file_row_testid(ROW_FILE)):
+                self._grade_row("hovered", selected=False)
+                self.shot()  # the main capture, while the row is hovered
+        with self.step(
+            "files.row-selected",
+            "A selected file row keeps its name and size readable beside its '…' button",
+            expect=f"the {ROW_FILE} row selected (highlighted), the pointer elsewhere: its "
+            "name, age and size in their columns and the '…' button at the right, none of "
+            "them covered; no permissions text on the row. "
+            "Are the name and size still readable beside the '…'?",
+            expect_testid=file_row_testid(ROW_FILE),
+        ):
+            self.require("files.navigate")
+            row_id = file_row_testid(ROW_FILE)
+            self.driver.click(row_id)
+            self.wait(
+                lambda: self.driver.get_attribute(row_id, "aria-selected") == "true",
+                what=f"{ROW_FILE} selected",
+            )
+            self._grade_row("selected", selected=True)
+            with self.hovered(row_id):
+                self._grade_row("selected and hovered", selected=True)
 
     def test_02_create_rename_delete(self):
         with self.step(
