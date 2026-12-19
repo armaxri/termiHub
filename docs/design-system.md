@@ -323,6 +323,10 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
    group's header is a row of its tree, so the arrow keys reach it with the services. The
    Automations list, History and Schedules keep theirs there too; `automationSections.ts` only
    adds their rules on top (one of History and Schedules open at a time).
+   Every section header folds: there is no flat header look. A view with one list and no sections
+   (Recent, Workspaces, Plugins) shows no section header at all. A header's state suffix (e.g.
+   "Schedules · Paused") is never cut while its actions still show labels: the labels fold to
+   icons first. `sidebarHeaderGuard.test.ts` fails on a `SidebarSectionHeader` without `collapse`.
 
 ### Rows
 
