@@ -462,7 +462,8 @@ function tonedByPrimitive(text: string, index: number, meaning: ToneMeaning): bo
   const before = text.slice(0, index);
   if (!/\bicon=\{\s*$/.test(before)) return false;
   const owner = [...before.matchAll(/<([A-Z][\w.]*)/g)].pop();
-  const tones = owner && TONING_PRIMITIVES[owner[1]];
+  if (!owner) return false;
+  const tones = TONING_PRIMITIVES[owner[1]];
   return Boolean(tones?.(openingTag(text, owner.index), meaning));
 }
 
