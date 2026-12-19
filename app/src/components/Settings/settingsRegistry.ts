@@ -1602,6 +1602,22 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     ],
   },
   {
+    id: "importExportWorkspaces",
+    label: "Import / export workspaces",
+    description: "Move saved workspaces between termiHub installs as a JSON file",
+    category: "import",
+    keywords: [
+      "between termihub installs",
+      "import",
+      "export",
+      "json",
+      "workspaces",
+      "layouts",
+      "share",
+      "file",
+    ],
+  },
+  {
     id: "portableMode",
     label: "Portable mode",
     description: "Run termiHub from a USB drive or any directory without system installation",

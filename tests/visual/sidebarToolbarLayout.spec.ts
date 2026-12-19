@@ -18,6 +18,10 @@
  * #8179: Recent's first action is "Quick connect…", which opens its field in
  * the toolbar strip; the search stays the one field under the toolbar.
  *
+ * #8178: the views whose list moves to and from a file (Connections,
+ * Workspaces, Automations) end their "…" with the one "Import or export…",
+ * which is never a toolbar button and never in New ▾.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
  * sidebarToolbarLayout --workers=1`. The shots land in
  * `test-results/screens/sidebar-toolbar-layout/`.
@@ -50,11 +54,14 @@ const SCENARIO: VisualScenario = {
   answers: { get_session_history: RECENT_SESSIONS },
 };
 
+/** The one way to a list's import and export (#8178), last in its "…". */
+const importExport = (testId: string) => ({ testId, text: "Import or export…" });
+
 /**
  * Each sidebar view with a toolbar, and whether its first action is a New.
  * In every view no action but the "…" is icon-only (#8160, #8167). `menuHolds`:
  * the actions that must sit in the "…" menu, never inline — the destructive
- * ones — so the "…" is the strip's last control. `fullLabels`: visible texts
+ * ones and "Import or export…" (#8178) — the last of them ending the menu. `fullLabels`: visible texts
  * that must show whole at every width.
  */
 const VIEWS: {
@@ -63,7 +70,11 @@ const VIEWS: {
   menuHolds?: { testId: string; text: string }[];
   fullLabels?: string[];
 }[] = [
-  { view: "connections", hasNew: true },
+  {
+    view: "connections",
+    hasNew: true,
+    menuHolds: [importExport("connection-list-open-import-settings")],
+  },
   {
     view: "recent-sessions",
     hasNew: false,
@@ -71,8 +82,8 @@ const VIEWS: {
     // Recent's own first action (#8179): its "New".
     fullLabels: ["Quick connect…"],
   },
-  { view: "workspaces", hasNew: true },
-  { view: "automations", hasNew: true },
+  { view: "workspaces", hasNew: true, menuHolds: [importExport("workspace-import-export-btn")] },
+  { view: "automations", hasNew: true, menuHolds: [importExport("automation-files-btn")] },
   { view: "services", hasNew: true },
   { view: "network-tools", hasNew: true },
   { view: "plugins", hasNew: false, fullLabels: ["Browse plugins…"] },
@@ -256,6 +267,17 @@ for (const { width, height, sidebar } of SIZES) {
           const first = buttons[0];
           if (first.menu && first.text !== "New")
             problems.push(`${view}: New opens a menu but reads "${first.text}", want "New"`);
+          // New ▾ holds only new things: no import or export (#8178).
+          if (first.menu && first.testId) {
+            await page.locator(`[data-testid="${first.testId}"]`).first().click();
+            const items = page.locator('[role="menu"] [role="menuitem"]');
+            await items.first().waitFor();
+            for (const text of await items.allTextContents())
+              if (/import|export/i.test(text))
+                problems.push(`${view}: New ▾ holds "${text.trim()}", want it in the "…"`);
+            await page.keyboard.press("Escape");
+            await expect(page.locator('[role="menu"]')).toHaveCount(0);
+          }
           if (!first.menu && !/^New \S/.test(first.text))
             problems.push(`${view}: the first action reads "${first.text}", want "New <thing>"`);
         }

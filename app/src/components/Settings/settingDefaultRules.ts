@@ -279,6 +279,7 @@ export const SETTINGS_WITHOUT_DEFAULT: readonly string[] = [
   "importInventory",
   "importExportConnections",
   "importExportAutomations",
+  "importExportWorkspaces",
   "portableMode",
   "portableMigration",
   "schedules",

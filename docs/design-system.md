@@ -322,8 +322,13 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
    - **Icons:** every toolbar action's icon is `ICON_SIZE.sm`; New's is the plus.
    - **Labels:** every action is labelled while it fits and folds into the "…" when it does not;
      none is icon-only beside the "…" (Plugins' **Browse plugins…**, **Install from file…**,
-     **Check for updates**; Workspaces' **Export…** and **Import…**, #8167). A destructive action goes in the "…" (`menuEntries`, `danger`, last),
-     never at the right edge as a lone button: Recent's "…" holds **Clear history…** (#8160).
+     **Check for updates**, #8167). A destructive action goes in the "…" (`menuEntries`, `danger`,
+     last), never at the right edge as a lone button: Recent's "…" holds **Clear history…** (#8160).
+   - **Import and export** of a list (Connections, Workspaces, Automations) are one-time actions
+     and live on Settings ▸ Import & migration (#5195). The view's "…" ends with the one
+     **Import or export…** (`withImportExportEntry`, `Sidebar/ImportExportMenuEntry.tsx`), which
+     opens that page at the list's own section; never a toolbar button, never in **New ▾**, which
+     holds only new things (#8178).
    - **Recent's first action** is **Quick connect…** (⚡), its counterpart of New. It opens the
      quick-connect field in the toolbar strip itself (`leading`), beside the "…"; Escape on the
      empty field or leaving it empty gives the strip its action back (#8179).

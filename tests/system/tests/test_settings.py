@@ -47,8 +47,7 @@ class TestSettings(TerminalUi, TabsUi, LayoutUi, SettingsUi, SystemTest):
 
     def test_connection_list_toolbar_has_no_import_export(self):
         self.set_sidebar_visible(True)
-        # The header's entries sit in its one "New ▾" menu (#5848); open it,
-        # then inspect.
+        # New ▾ holds only new things (#5848, #8178); open it, then inspect.
         menu_open = self.reveal_toolbar_action(
             "connection-list-new-folder", overflow="connection-list-new-menu"
         )
@@ -56,14 +55,22 @@ class TestSettings(TerminalUi, TabsUi, LayoutUi, SettingsUi, SystemTest):
             assert self.driver.exists("connection-list-new-connection")
             assert not self.driver.exists("connection-list-import")
             assert not self.driver.exists("connection-list-export")
-            # One deep link to Settings → Import & Migration replaces the old
-            # ~/.ssh/config and CSV icons (#5195).
-            assert self.driver.exists("connection-list-open-import-settings")
+            assert not self.driver.exists("connection-list-open-import-settings")
             assert not self.driver.exists("connection-list-import-ssh-config")
             assert not self.driver.exists("connection-list-import-csv")
         finally:
             if menu_open:
                 self.driver.press_key("Escape")
+        # One "Import or export…" link to Settings → Import & Migration ends the
+        # toolbar's "…" (#5195, #8178).
+        self.driver.click("connection-list-tree-menu")
+        try:
+            self.wait(
+                lambda: self.driver.exists("connection-list-open-import-settings"),
+                what="Import or export… in the toolbar's '…'",
+            )
+        finally:
+            self.driver.press_key("Escape")
 
     def test_status_bar_is_present(self):
         assert self.driver.exists("status-bar")

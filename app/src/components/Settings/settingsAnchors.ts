@@ -33,6 +33,12 @@ export const IMPORT_BETWEEN_INSTALLS_ANCHOR = "import-between-installs";
 export const IMPORT_AUTOMATIONS_ANCHOR = "import-automations";
 
 /**
+ * Settings ▸ Import & migration ▸ Import / export workspaces (#8178). The
+ * Workspaces sidebar's "Import or export…" entry lands here.
+ */
+export const IMPORT_WORKSPACES_ANCHOR = "import-workspaces";
+
+/**
  * Settings ▸ Plugins ▸ Native plugins ▸ "Enable native plugins" (#6922). A
  * field anchor: the switch takes focus. A native plugin that waits for it
  * links here from its detail tab.

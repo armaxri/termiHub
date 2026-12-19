@@ -2254,7 +2254,7 @@ for (const viewport of WINDOWS) {
 
       test("import", async ({ page }) => {
         await boot(page, theme, { openFile: { path: "/tmp/in.json", text: IMPORT } });
-        await page.locator(id("automation-new-btn")).click();
+        await page.locator(id("automation-toolbar-overflow")).click();
         await page.locator(id("automation-files-btn")).waitFor();
         await shot(page, "import--entry", "[role=menu]");
         await page.locator(id("automation-files-btn")).click();

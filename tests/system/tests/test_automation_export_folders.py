@@ -50,8 +50,9 @@ from termihub_harness.product_run.automation_files_grades import (
 AUTOMATIONS_VERSION = "1"
 AUTOMATIONS_FILE = "automations.json"
 STAMP = "2026-01-01T00:00:00+00:00"
-NEW_BUTTON = "automation-new-btn"
 FILES_ENTRY = "automation-files-btn"
+#: The Automations toolbar's one "…", which ends with FILES_ENTRY (#8178).
+TOOLBAR_MENU = "automation-toolbar-overflow"
 IMPORT_CLOSE = "automation-import-close"
 
 #: The seeded folders, parents first: ``(key, name, parent key)``. ``Staging``
@@ -221,8 +222,8 @@ class TestAutomationExportFolders(AutomationSidebarUi, SidebarUi, SystemTest):
     # ── Settings ▸ Import & migration ────────────────────────────────────────
     def _open_files_settings(self) -> None:
         self.show_automations()
-        self.driver.click(NEW_BUTTON)
-        self.wait(lambda: self.driver.exists(FILES_ENTRY), what="the New menu")
+        self.driver.click(TOOLBAR_MENU)
+        self.wait(lambda: self.driver.exists(FILES_ENTRY), what="the toolbar's '…' menu")
         self.driver.click(FILES_ENTRY)
         self.wait(lambda: self.driver.exists(IMPORT_BUTTON), what="the import settings")
 

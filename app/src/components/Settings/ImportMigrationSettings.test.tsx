@@ -19,6 +19,7 @@ import { frontendError } from "@/utils/frontendLog";
 import { inRowActionsSlot } from "@/test/settingsRowActions";
 import {
   IMPORT_AUTOMATIONS_ANCHOR,
+  IMPORT_WORKSPACES_ANCHOR,
   IMPORT_BETWEEN_INSTALLS_ANCHOR,
   IMPORT_FROM_TOOL_ANCHOR,
 } from "./settingsAnchors";
@@ -257,6 +258,7 @@ describe("ImportMigrationSettings", () => {
       "Onboard hosts from a CSV / inventory",
       "Import / export connections",
       "Import / export automations",
+      "Import / export workspaces",
       "Back up or move everything",
     ]);
     const row = q("import-migration-json")!.querySelector(".settings-form__field--actions")!;
@@ -444,6 +446,7 @@ describe("ImportMigrationSettings", () => {
       expect(sectionsIn("import-migration-between-installs")).toEqual([
         "import-migration-json",
         "import-migration-automations",
+        "import-migration-workspaces",
         "import-migration-backup",
       ]);
     });
@@ -457,6 +460,9 @@ describe("ImportMigrationSettings", () => {
       );
       expect(q("import-migration-automations")?.dataset.settingsAnchor).toBe(
         IMPORT_AUTOMATIONS_ANCHOR
+      );
+      expect(q("import-migration-workspaces")?.dataset.settingsAnchor).toBe(
+        IMPORT_WORKSPACES_ANCHOR
       );
     });
 

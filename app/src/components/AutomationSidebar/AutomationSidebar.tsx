@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { ArrowDownUp, CircleDot, FolderPlus, Keyboard, ListPlus, Plus, Zap } from "lucide-react";
+import { CircleDot, FolderPlus, Keyboard, ListPlus, Plus, Zap } from "lucide-react";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { SidebarEmptyState, SidebarSearch, toast, StopIcon } from "@/components/ui";
@@ -30,6 +30,7 @@ import { ReorderList } from "@/components/ui/ReorderList";
 import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
 import { useFolderRename } from "@/hooks/useFolderRename";
 import { folderTreeMenuEntries } from "@/components/Sidebar/FolderTreeMenu";
+import { withImportExportEntry } from "@/components/Sidebar/ImportExportMenuEntry";
 import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
 import { itemCountsByFolder } from "@/utils/folderTree";
 import { AutomationFolderNode } from "./AutomationFolderNode";
@@ -72,10 +73,9 @@ const nodeName = (node: AutomationTreeNode) => node.folder?.name ?? node.item?.n
  * The Automations sidebar (#5818, slice 6): the one place to find, run and
  * create an automation. It replaces the Macros and Workflows sidebars.
  *
- * Toolbar: New (step by step, typed keystrokes, and a link to import and export,
- * which live in the settings) and Record, every one named in text and both
- * in view at every width. The list holds every
- * automation, searchable by name, description and tag; rows show names and
+ * Toolbar: New (step by step, typed keystrokes, folder) and Record, both named
+ * in text and in view at every width; "Import or export…", a link to the
+ * settings, ends its "…" (#8178). The list holds every automation, searchable by name, description and tag; rows show names and
  * state, never settings. Below it, the collapsible Schedules and History
  * sections and the output of a running local process.
  */
@@ -485,15 +485,6 @@ export function AutomationSidebar() {
                 afterClose: true,
                 testId: "automation-new-folder",
               },
-              { type: "separator", id: "files-sep" },
-              {
-                id: "files",
-                label: "Import or export…",
-                icon: <ArrowDownUp size={ICON_SIZE.sm} />,
-                onSelect: () =>
-                  openSettingsTab({ category: "import", section: IMPORT_AUTOMATIONS_ANCHOR }),
-                testId: "automation-files-btn",
-              },
             ],
           },
           ...(recordingIntoEditor
@@ -523,19 +514,23 @@ export function AutomationSidebar() {
         ]}
         // Collapse / Expand all and Sort, as in Connections (#7907), share the
         // toolbar's one "…" with any folded action (#8144).
-        menuEntries={folderTreeMenuEntries({
-          testIdPrefix: "automation-list",
-          hasFolders: folders.length > 0,
-          onCollapseAll: () => {
-            setQuery("");
-            tree.setAllExpanded(false);
-          },
-          onExpandAll: () => {
-            setQuery("");
-            tree.setAllExpanded(true);
-          },
-          onSortByName: () => sortFolderByName(null),
-        })}
+        // "Import or export…" ends it, the same in every list view (#8178).
+        menuEntries={withImportExportEntry(
+          folderTreeMenuEntries({
+            testIdPrefix: "automation-list",
+            hasFolders: folders.length > 0,
+            onCollapseAll: () => {
+              setQuery("");
+              tree.setAllExpanded(false);
+            },
+            onExpandAll: () => {
+              setQuery("");
+              tree.setAllExpanded(true);
+            },
+            onSortByName: () => sortFolderByName(null),
+          }),
+          { section: IMPORT_AUTOMATIONS_ANCHOR, testId: "automation-files-btn" }
+        )}
       />
       <SidebarSearch
         things="automations"

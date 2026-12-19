@@ -18,6 +18,7 @@ import { isHostTemplate } from "@/services/fleetOnboard";
 import { INVENTORY_FORMAT_HINT, noHostsText, readFailureTitle } from "./importFileMessages";
 import "./ImportMigrationSettings.css";
 import { AutomationFileSettings } from "./AutomationFileSettings";
+import { WorkspaceFileSettings } from "./WorkspaceFileSettings";
 import { SettingsField } from "./SettingsField";
 import { SettingsPageLink } from "./SettingsPageLink";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -36,7 +37,8 @@ export const FLEET_NEEDS_TEMPLATE_HINT =
  * Settings → Import & migration (#4850, #5195): the single home for one-time
  * imports and exports. Imports are not daily actions (maintainer decision
  * 2026-10-16), so they live here rather than in the Connections sidebar or the
- * gear menu — the sidebar keeps only one "Import connections…" deep link here.
+ * gear menu — each list's sidebar keeps only one "Import or export…" deep link
+ * here, in its toolbar's "…" (#8178).
  *
  * Two groups (#6581), because bringing data in from another program and moving
  * termiHub data between installs are different jobs:
@@ -50,7 +52,8 @@ export const FLEET_NEEDS_TEMPLATE_HINT =
  *   hosts in `~/.ssh/config`) moves to the top with what was found, PuTTY first.
  * - **Between termiHub installs**: JSON connection import / export (the
  *   app-level `ImportDialog` / `ExportDialog`), JSON automation import / export
- *   (`AutomationFileSettings`, #5818) and a link to Backup & restore.
+ *   (`AutomationFileSettings`, #5818), JSON workspace import / export
+ *   (`WorkspaceFileSettings`, #8178) and a link to Backup & restore.
  *
  * Each group carries a `data-settings-anchor`, so sidebar links land on it with
  * `openSettingsTab({ category: "import", section })`.
@@ -412,6 +415,8 @@ export function ImportMigrationSettings() {
         </section>
 
         <AutomationFileSettings />
+
+        <WorkspaceFileSettings />
 
         <section className="import-migration__group" data-testid="import-migration-backup">
           <SettingsField

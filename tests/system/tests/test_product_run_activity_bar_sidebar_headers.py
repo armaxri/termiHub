@@ -30,6 +30,7 @@ from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.activity_bar_headers import (
     NEW_MENU,
     NEW_MENU_ROWS,
+    NOT_IN_NEW_MENU,
     SAVED_TOGGLE,
     TREE_MENU,
     TREE_MENU_LABEL,
@@ -130,10 +131,15 @@ def test_grade_three_bare_icons_fail():
 def test_grade_menu_rows():
     assert menu_problems(dict(NEW_MENU_ROWS)) == []
     rows = {**NEW_MENU_ROWS, "connection-list-new-folder": "Folder"}
-    del rows["connection-list-open-import-settings"]
+    del rows["connection-list-new-connection"]
     problems = menu_problems(rows)
     assert any("reads 'Folder', want 'New folder'" in p for p in problems)
-    assert any("open-import-settings is not in the New menu" in p for p in problems)
+    assert any("new-connection is not in the New menu" in p for p in problems)
+    # #8178: import and export are not new things.
+    rows = {**NEW_MENU_ROWS, "connection-list-open-import-settings": "Import connections…"}
+    assert menu_problems(rows) == [
+        "connection-list-open-import-settings is in the New menu, want it in the '…'"
+    ]
 
 
 def test_grade_heading_case():
@@ -202,11 +208,11 @@ class TestProductRunActivityBarSidebarHeaders(
     def test_20_saved_header_has_one_new_menu(self):
         with self.step(
             "sidebar.saved.new-menu",
-            "The Connections toolbar carries one 'New' menu listing New connection, New "
-            "folder and Import connections…, then the '…' tree menu",
-            expect="#5848, #7904: above the search a '+ New ▾' button, then a '…' (More"
-            " tree actions, #6842); opened, New lists 'New connection', 'New folder' and "
-            "'Import connections…'",
+            "The Connections toolbar carries one 'New' menu listing New connection and New "
+            "folder, then the '…' tree menu",
+            expect="#5848, #7904, #8178: above the search a '+ New ▾' button, then a '…'"
+            " (More tree actions, #6842); opened, New lists 'New connection' and 'New "
+            "folder', nothing else",
         ):
             self._show_connections()
             buttons = self._visible_buttons(SAVED_HEADER)
@@ -220,7 +226,7 @@ class TestProductRunActivityBarSidebarHeaders(
                 self.wait(lambda: self.driver.exists(MENU), what="the New menu")
                 rows = {
                     tid: self.driver.get_text(tid)
-                    for tid in NEW_MENU_ROWS
+                    for tid in (*NEW_MENU_ROWS, *NOT_IN_NEW_MENU)
                     if self.driver.exists(tid)
                 }
                 self.shot(label="new-menu")

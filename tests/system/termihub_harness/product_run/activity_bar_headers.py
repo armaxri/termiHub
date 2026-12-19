@@ -30,8 +30,10 @@ NEW_MENU = "connection-list-new-menu"
 NEW_MENU_ROWS = {
     "connection-list-new-connection": "New connection",
     "connection-list-new-folder": "New folder",
-    "connection-list-open-import-settings": "Import connections…",
 }
+#: Entries New ▾ must not hold: it holds only new things. "Import or export…"
+#: sits in the toolbar's "…" (#8178).
+NOT_IN_NEW_MENU = ("connection-list-open-import-settings",)
 #: The Saved header's collapse toggle, which is not an action.
 SAVED_TOGGLE = "connection-list-group-toggle"
 #: The Connections toolbar's one "…" (Collapse all, Expand all, Sort by name,
@@ -112,6 +114,9 @@ def menu_problems(rows: Mapping[str, Optional[str]]) -> list[str]:
             problems.append(f"{tid} is not in the New menu")
         elif got.strip() != want:
             problems.append(f"{tid} reads {got!r}, want {want!r}")
+    for tid in NOT_IN_NEW_MENU:
+        if tid in rows:
+            problems.append(f"{tid} is in the New menu, want it in the '…'")
     return problems
 
 

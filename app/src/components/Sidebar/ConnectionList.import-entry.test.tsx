@@ -1,6 +1,7 @@
 /**
  * The Connections sidebar header carries one import entry point (#5195): an
- * "Import connections…" deep link to Settings → Import & Migration. The former
+ * "Import or export…" deep link to Settings → Import & Migration, last in the
+ * toolbar's "…" like in every list view (#8178), never in New ▾. The former
  * dedicated `~/.ssh/config` and CSV/inventory import icons are gone — imports are
  * one-time actions and live on the settings page (maintainer decision 2026-10-16).
  */
@@ -14,7 +15,11 @@ import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarn
 import { TooltipProvider } from "@/components/ui";
 import { flushAsync } from "@/test/flushAsync";
 import type { RemoteAgentDefinition } from "@/types/connection";
-import { openConnectionsNewMenu, pickConnectionsNewMenuItem } from "@/test/connectionsNewMenu";
+import {
+  openConnectionsMoreMenu,
+  openConnectionsNewMenu,
+  pickConnectionsMoreMenuItem,
+} from "@/test/connectionsNewMenu";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 
 vi.mock("@/services/api", () => ({
@@ -81,7 +86,7 @@ describe("ConnectionList — import entry point (#5195)", () => {
 
   it("no longer renders the dedicated SSH-config and CSV import actions", async () => {
     await render(root);
-    await openConnectionsNewMenu();
+    await openConnectionsMoreMenu();
 
     expect(document.querySelector('[data-testid="connection-list-import-ssh-config"]')).toBeNull();
     expect(document.querySelector('[data-testid="connection-list-import-csv"]')).toBeNull();
@@ -94,15 +99,27 @@ describe("ConnectionList — import entry point (#5195)", () => {
     const openSettingsTab = vi.fn();
     useAppStore.setState({ openSettingsTab });
     await render(root);
-    await openConnectionsNewMenu();
+    await openConnectionsMoreMenu();
 
     const entry = document.querySelector('[data-testid="connection-list-open-import-settings"]');
-    expect(entry?.textContent).toBe("Import connections…");
-    await pickConnectionsNewMenuItem("connection-list-open-import-settings");
+    expect(entry?.textContent).toBe("Import or export…");
+    // It ends the "…", after the tree tools (#8178).
+    const items = document.querySelectorAll('[role="menuitem"]');
+    expect(items[items.length - 1]).toBe(entry);
+    await pickConnectionsMoreMenuItem("connection-list-open-import-settings");
     // It lands on the "From another tool" group, not the top of the page (#6581).
     expect(openSettingsTab).toHaveBeenCalledWith({
       category: "import",
       section: IMPORT_FROM_TOOL_ANCHOR,
     });
+  });
+
+  it("keeps New ▾ for new things only (#8178)", async () => {
+    await render(root);
+    await openConnectionsNewMenu();
+    expect(document.querySelector('[data-testid="connection-list-new-connection"]')).not.toBeNull();
+    expect(
+      document.querySelector('[data-testid="connection-list-open-import-settings"]')
+    ).toBeNull();
   });
 });
