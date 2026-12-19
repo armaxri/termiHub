@@ -66,7 +66,6 @@ const STATUS_VARS = [
   "--color-error",
   "--color-info",
   "--color-notice",
-  "--state-connected",
   "--state-connecting",
   "--state-disconnected",
 ] as const;

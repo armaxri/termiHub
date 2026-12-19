@@ -170,7 +170,7 @@
   /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
      the status cue, the label uses --text-primary. */
   color: var(--text-primary);
-  background: color-mix(in srgb, var(--state-connected) 16%, transparent);
+  background: color-mix(in srgb, var(--color-success) 16%, transparent);
 }
 
 .plugin-detail__status--disabled,

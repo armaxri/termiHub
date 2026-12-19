@@ -43,7 +43,6 @@
     "colorError": "#dc322f",
     "colorInfo": "#268bd2",
 
-    "stateConnected": "#859900",
     "stateConnecting": "#b58900",
     "stateDisconnected": "#dc322f",
 

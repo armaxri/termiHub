@@ -72,8 +72,8 @@ export const solarizedDarkTheme: ThemeDefinition = {
     colorError: "#e87674", // red
     colorInfo: "#4b9fda", // blue
 
-    // State dots — #5399: only red missed the 3:1 UI minimum (2.81:1).
-    stateConnected: "#56a345", // green, rotated (#5639)
+    // State dots — connected is colorSuccess (#8165).
+    // #5399: only red missed the 3:1 UI minimum (2.81:1).
     stateConnecting: "#b58900", // yellow, canonical
     stateDisconnected: "#de3e3b", // red, nudged to 3:1
 

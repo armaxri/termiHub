@@ -80,7 +80,6 @@ export const COLOR_TOKEN_GROUPS: ColorTokenGroup[] = [
       { key: "colorWarning", label: "Warning" },
       { key: "colorError", label: "Error" },
       { key: "colorInfo", label: "Info" },
-      { key: "stateConnected", label: connectionStateWord("connected") },
       { key: "stateConnecting", label: connectionStateWord("connecting") },
       { key: "stateDisconnected", label: connectionStateWord("failed") },
     ],

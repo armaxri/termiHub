@@ -45,7 +45,6 @@ const REQUIRED_KEYS: (keyof ThemeColors)[] = [
   "colorWarning",
   "colorError",
   "colorInfo",
-  "stateConnected",
   "stateConnecting",
   "stateDisconnected",
   "terminalBg",

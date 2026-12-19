@@ -1871,11 +1871,11 @@ label[data-disabled] {
   background-color: var(--color-notice);
 }
 
-/* Connection/run-state palette (`--state-*`), kept distinct from the semantic
-   tones so migrated connection dots keep their exact colours (follow-up
-   ). `disabled` is the muted "off" tone. */
+/* Connection/run-state palette. Connected is the one running/connected/OK
+   green, --color-success (#8165); connecting and disconnected keep their
+   `--state-*` tones. `disabled` is the muted "off" tone. */
 .status-dot--connected {
-  background-color: var(--state-connected);
+  background-color: var(--color-success);
 }
 
 .status-dot--connecting {

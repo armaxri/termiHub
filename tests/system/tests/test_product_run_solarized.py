@@ -121,7 +121,7 @@ class TestProductRunSolarized(ProductRunUi, ThemeUi, SettingsUi, SidebarUi, Conn
                 self.set_theme(theme)
                 pairs = {
                     "text": (self._token("--color-success"), self._token("--color-warning")),
-                    "dot": (self._token("--state-connected"), self._token("--state-connecting")),
+                    "dot": (self._token("--color-success"), self._token("--state-connecting")),
                 }
                 for role, (ok, warn) in pairs.items():
                     d = hue_distance(ok, warn)

@@ -59,7 +59,8 @@ describe("text on raised and input surfaces", () => {
 
 describe("state dots where they show", () => {
   const surfaces = ["sidebarBg", "bgSecondary", "tabBg", "tabActiveBg"] as const;
-  grade("dot", "stateConnected", surfaces, NON_TEXT);
+  // Connected is the one success green (#8165).
+  grade("dot", "colorSuccess", surfaces, NON_TEXT);
   grade("dot", "stateConnecting", surfaces, NON_TEXT);
   grade("dot", "stateDisconnected", surfaces, NON_TEXT);
 });

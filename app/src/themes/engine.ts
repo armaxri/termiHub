@@ -62,7 +62,6 @@ export const COLOR_TO_CSS_VAR: Record<keyof ThemeColors, string> = {
   colorError: "--color-error",
   colorInfo: "--color-info",
 
-  stateConnected: "--state-connected",
   stateConnecting: "--state-connecting",
   stateDisconnected: "--state-disconnected",
 
