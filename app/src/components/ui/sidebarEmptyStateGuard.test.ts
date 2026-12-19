@@ -22,7 +22,8 @@ const SIDEBAR_AREAS = [
   "components/ServicesSidebar/ServicesSidebar.tsx",
   "components/WorkspaceSidebar/WorkspacesEmptyState.tsx",
   "components/Sidebar/ConnectionList.tsx",
-  "components/NetworkTools/NetworkToolsSidebar.tsx",
+  // The Monitors section of the Network tools sidebar.
+  "components/NetworkTools/MonitorsSection.tsx",
   "components/RecentSessionsSidebar/RecentSessionsSidebar.tsx",
 ];
 
