@@ -1,4 +1,4 @@
-import { Box, Cog, Cpu, Folder, Globe, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
+import { Box, Cog, Cpu, Folder, ShieldAlert, ShieldCheck, ShieldX, Wifi } from "lucide-react";
 import type { ReactNode } from "react";
 import { Chip } from "@/components/ui";
 import type { PluginSandboxStatus } from "@/store/pluginSandboxBridge";
@@ -31,7 +31,7 @@ const BADGE_ICONS: Record<IsolationBadge["tone"], ReactNode> = {
 };
 
 const CHIP_ICONS: Record<string, ReactNode> = {
-  network: <Globe size={ICON_SIZE.xs} />,
+  network: <Wifi size={ICON_SIZE.xs} />,
   data: <Folder size={ICON_SIZE.xs} />,
   "declared-files": <Folder size={ICON_SIZE.xs} />,
   files: <Folder size={ICON_SIZE.xs} />,

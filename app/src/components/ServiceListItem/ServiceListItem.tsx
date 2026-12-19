@@ -1,11 +1,8 @@
 import type React from "react";
 import {
-  ArrowRightLeft,
   Copy,
   CopyPlus,
   ExternalLink,
-  FolderOpen,
-  Link2,
   type LucideIcon,
   Pencil,
   Play,
@@ -32,6 +29,7 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { ServiceKindGlyph } from "./ServiceKindGlyph";
 import {
   ROW_ACTION_BUTTON_SIZE,
   ROW_ACTION_ICON_SIZE,
@@ -51,6 +49,7 @@ import {
   type ServiceNextStep,
 } from "@/utils/serviceModel";
 import { serviceRowTestIds } from "./serviceRowTestIds";
+import { serviceRowTooltip, type ServiceKindTooltip } from "./serviceRowTooltip";
 import "./ServiceListItem.css";
 
 /** What the owner of the service does; the row copies and opens by itself. */
@@ -68,8 +67,8 @@ export interface ServiceRowExtra {
 
 export interface ServiceListItemProps {
   model: ServiceModel;
-  /** Tooltip lines of the row (see docs/copy-style.md -> "List rows"). */
-  tooltip: readonly string[];
+  /** What its kind adds to the row's tooltip (#8199, docs/design-system.md -> "Rows"). */
+  tooltip: ServiceKindTooltip;
   /** Run one of the row's actions. May be async: its button shows it. */
   onAction: (id: ServiceRowAction) => void | Promise<void>;
   /** Take one of the next steps the model names. May be async. */
@@ -358,24 +357,9 @@ export function ServiceListItem({
   };
 
   const shortcuts = [...new Set(model.actions.flatMap((a) => a.shortcut ?? []))].join(" ");
-  const purpose = model.description?.trim() || model.what;
-  const stateLine = [model.stateLabel, model.startsBy, model.reason].filter(Boolean).join(" · ");
-  const addressLine = address?.copy
-    ? [
-        address.copy,
-        address.on ? tf("service.reach.onlyOn", { machine: address.on }) : address.reach,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : null;
   const level = rowProps["aria-level"] ?? 2;
-  const icon = hop ? (
-    <Link2 size={ICON_SIZE.md} aria-hidden="true" data-icon="hop" />
-  ) : model.kind === "tunnel" ? (
-    <ArrowRightLeft size={ICON_SIZE.md} aria-hidden="true" data-icon="tunnel" />
-  ) : (
-    <FolderOpen size={ICON_SIZE.md} aria-hidden="true" data-icon="server" />
-  );
+  // Its kind's glyph, the one its New ▾ entry draws; a hop the link (#8198).
+  const icon = <ServiceKindGlyph type={model.type} hop={hop} size={ICON_SIZE.md} />;
 
   return (
     <TreeListRow
@@ -384,16 +368,7 @@ export function ServiceListItem({
       icon={icon}
       mark={stateMark(model, ids, extra)}
       action={runAction}
-      details={[
-        purpose,
-        model.machine !== undefined ? model.where.label : null,
-        model.kind === "fileServer" ? model.technical : null,
-        stateLine,
-        addressLine,
-        model.state !== "running" ? null : model.risk,
-        extra?.text,
-        ...tooltip,
-      ]}
+      details={serviceRowTooltip(model, tooltip, extra)}
       ariaLabel={[model.name, model.stateLabel].join(", ")}
       rowProps={{ ...rowProps, "aria-keyshortcuts": shortcuts || rowProps["aria-keyshortcuts"] }}
       justSaved={justSaved}

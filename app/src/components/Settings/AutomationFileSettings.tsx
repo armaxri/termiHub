@@ -66,7 +66,7 @@ export function AutomationFileSettings() {
               disabled={empty}
               data-testid="import-migration-automations-export-btn"
             >
-              Export all automations…
+              Export automations…
             </Button>
           </>
         }

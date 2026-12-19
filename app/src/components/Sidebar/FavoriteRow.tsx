@@ -27,6 +27,7 @@ import {
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { connectionStateWord } from "@/utils/connectionStateCopy";
+import { ConnectMenuItems, useConnectInNewPanel } from "./ConnectMenuItems";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { TreeItemRenameRow, TreeRowMenu } from "./TreeRowMenu";
 import { TreeRowActions } from "./TreeRowActions";
@@ -101,6 +102,7 @@ export function FavoriteRow({
   onActivate,
   moves,
 }: FavoriteRowProps) {
+  const connectInNewPanel = useConnectInNewPanel();
   const reorder = useReorderRow({
     id: entry.key,
     type: FAVORITE_REORDER_TYPE,
@@ -145,13 +147,13 @@ export function FavoriteRow({
     <TreeRowMenu
       items={
         <>
-          <MenuItem
-            onSelect={onOpen}
+          <ConnectMenuItems
+            onConnect={onOpen}
+            onConnectInNewPanel={() => connectInNewPanel(onOpen)}
             shortcut={localKeyShortcut("treeRow", "activate")}
-            data-testid="context-favorite-connect"
-          >
-            <Play size={ICON_SIZE.sm} /> Connect
-          </MenuItem>
+            connectTestId="context-favorite-connect"
+            newPanelTestId="context-favorite-connect-new-panel"
+          />
           <EditMenuItem onSelect={onEdit} testId="context-favorite-edit" />
           <RenameMenuItem
             disabled={!canRename}

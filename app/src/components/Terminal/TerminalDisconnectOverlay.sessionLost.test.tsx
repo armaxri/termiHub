@@ -13,7 +13,9 @@ import {
 
 // Stub lucide-react icons used in the overlay (incl. the session-lost variant's
 // Unplug + Plus).
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  // The real glyphs the shared maps (MEANING_ICONS) import, then the stubs.
+  ...(await importOriginal<typeof import("lucide-react")>()),
   RotateCcw: () => null,
   PanelBottom: () => null,
   ChevronsRight: () => null,

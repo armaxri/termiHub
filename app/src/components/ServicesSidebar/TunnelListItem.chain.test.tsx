@@ -110,8 +110,9 @@ describe("TunnelListItem — chained pair (#2597)", () => {
     );
     expect(q('[data-testid="tunnel-name-p1-hop"]')?.textContent).toBe("On this computer");
     expect(rowTip("tunnel-item-p1-hop").join("\n")).toContain("only this computer");
-    expect(q('[data-testid="tunnel-item-p1-hop"]')?.getAttribute("aria-description")).toContain(
-      "Runs on this computer"
+    // This computer is where a service runs unless its tooltip says otherwise (#8199).
+    expect(q('[data-testid="tunnel-item-p1-hop"]')?.getAttribute("aria-description")).not.toContain(
+      "Runs on"
     );
   });
 

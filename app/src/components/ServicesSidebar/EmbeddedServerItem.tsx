@@ -2,19 +2,13 @@ import { ServiceListItem, type ServiceRowAction } from "@/components/ServiceList
 import type { InlineRenameInputProps } from "@/components/ui";
 import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
-import type { RemoteAgentDefinition } from "@/types/connection";
-import { isAgentHost } from "@/utils/runLocation";
-import { hostChoice, type HostChoice } from "@/utils/hostChoice";
 import { fileServerModel, withoutAgent, type ServiceContext } from "@/utils/serviceModel";
-import { t, tf } from "@/i18n/catalog";
 import type { EmbeddedServerConfig, ServerState } from "@/types/embeddedServer";
 import { serverRowTooltip } from "./serverRowTooltip";
 
 interface Props {
   config: EmbeddedServerConfig;
   state: ServerState | undefined;
-  /** Configured agents, to say what the one it runs on supports. */
-  agents?: RemoteAgentDefinition[];
   /** The agents, connections and network around it. */
   context: ServiceContext;
   onStart: (id: string) => void | Promise<void>;
@@ -41,16 +35,6 @@ interface Props {
   justSaved?: boolean;
 }
 
-/** "Runs on …" for the row's tooltip. */
-function runsOnText(runLocation: HostChoice, agents: RemoteAgentDefinition[]): string {
-  if (runLocation.kind === "unreadable") return t("service.host.unreadable");
-  if (!isAgentHost(runLocation)) return t("server.tooltip.here");
-  const agent = agents.find((a) => a.id === runLocation.agentId);
-  return agent
-    ? tf("server.tooltip.agent", { agent: agent.name })
-    : t("server.tooltip.agentRemoved");
-}
-
 /**
  * The row of a file server: the shared {@link ServiceListItem} (#6028). Its
  * Activity opens in its editor (slice 9).
@@ -58,7 +42,6 @@ function runsOnText(runLocation: HostChoice, agents: RemoteAgentDefinition[]): s
 export function EmbeddedServerItem({
   config,
   state,
-  agents = [],
   context,
   onStart,
   onStop,
@@ -77,12 +60,7 @@ export function EmbeddedServerItem({
 }: Props) {
   const own = fileServerModel(config, state, context);
   const model = underAgent ? withoutAgent(own) : own;
-  const host = hostChoice(config.host);
-  const tooltip = serverRowTooltip(config, {
-    stats: model.state === "running" ? state?.stats : undefined,
-    runsOn: runsOnText(host, agents),
-    onAgent: host.kind === "agent",
-  });
+  const tooltip = serverRowTooltip(config);
 
   const tell = (what: string, work: void | Promise<void>) => told(what, config.name, work);
   // A start's failure toast is keyed to the server (#6248).

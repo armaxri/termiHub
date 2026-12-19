@@ -57,6 +57,7 @@ const STATES = {
   "services--empty": "There is no service yet: what is this for, and make one.",
   "services--palette": "Find the tunnels from the command palette.",
   "services--narrow": "The narrowest sidebar, both kinds.",
+  "services--kinds": "Which is the HTTP share, which the TFTP server, which the SOCKS proxy?",
   "tunnels--stopped": "Find the tunnel you need and start it.",
   "tunnels--starts-by-itself": "Which stopped tunnels come back by themselves, and when?",
   "tunnels--waiting": "Two tunnels have not started yet: why, and will they?",
@@ -844,6 +845,8 @@ const BOTH_ROWS: Partial<Record<State, { tunnels: Row[]; servers: Row[] }>> = {
   "services--nothing": BOTH,
   "services--palette": BOTH,
   "services--narrow": BOTH,
+  // #8198: one row of each of the six kinds, at rest.
+  "services--kinds": { tunnels: tunnelsIn("disconnected"), servers: serversIn("stopped") },
 };
 
 /** The service whose Activity a state shows, the first row (#6028, slice 9). */
@@ -1506,6 +1509,20 @@ for (const viewport of WINDOWS) {
               await page.getByText("Show services").waitFor();
               over = true;
               break;
+            case "services--kinds": {
+              // #8198: each row draws its kind's glyph, the one its New ▾ entry
+              // draws; no two kinds look alike and no row draws a folder.
+              const drawn = await page
+                .locator(".service-row svg[data-icon]")
+                .evaluateAll((svgs) => svgs.map((svg) => svg.getAttribute("data-icon")));
+              expect(drawn.sort()).toEqual(
+                ["tunnel-local", "tunnel-remote", "tunnel-dynamic"]
+                  .concat(["server-http", "server-ftp", "server-tftp"])
+                  .sort()
+              );
+              await expect(page.locator(".service-row svg.lucide-folder-open")).toHaveCount(0);
+              break;
+            }
             case "services--narrow": {
               const min = Number(
                 await page.locator(id("sidebar-resize-handle")).getAttribute("aria-valuemin")

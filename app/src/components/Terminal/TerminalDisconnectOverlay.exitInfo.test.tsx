@@ -18,7 +18,9 @@ import {
 import type { TerminalExitInfo } from "@/types/terminal";
 
 // Stub lucide-react icons used in the overlay.
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  // The real glyphs the shared maps (MEANING_ICONS) import, then the stubs.
+  ...(await importOriginal<typeof import("lucide-react")>()),
   RotateCcw: () => null,
   PanelBottom: () => null,
   ChevronsRight: () => null,

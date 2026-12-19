@@ -17,10 +17,10 @@ import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
-import { STATUS_LABELS, nonTerminalTabIcon } from "./Tab";
+import { STATUS_LABELS } from "./Tab";
+import { TabKindGlyph } from "./TabKindGlyph";
 import { TabStatusMark } from "./TabStatusMark";
 import { overflowStatusSummary, worstOverflowStatus } from "./tabOverflowStatus";
-import { TabConnectionIcon } from "./TabConnectionIcon";
 import { CutName } from "@/components/ui/TruncatedText";
 import { isPinned } from "@/utils/pinnedTabs";
 
@@ -54,12 +54,7 @@ export interface TabListMenuProps {
 
 /** One row's leading icon: the tab's kind, or a terminal's connection icon. */
 function TabKindIcon({ tab }: { tab: TerminalTab }) {
-  const Icon = nonTerminalTabIcon(tab.contentType, tab.networkDiagnosticMeta?.tool);
-  return Icon ? (
-    <Icon size={ICON_SIZE.sm} className="tab-list-menu__icon" aria-hidden />
-  ) : (
-    <TabConnectionIcon tab={tab} size={ICON_SIZE.sm} className="tab-list-menu__icon" />
-  );
+  return <TabKindGlyph tab={tab} size={ICON_SIZE.sm} className="tab-list-menu__icon" />;
 }
 
 /** From this many tabs on, the list has a filter field (#6410). */

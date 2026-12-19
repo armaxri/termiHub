@@ -1,5 +1,4 @@
 import { CalendarClock, ListChecks, Play, Plus, Settings, Zap, ZapOff } from "lucide-react";
-import { ExportIcon } from "@/components/ui/transferIcons";
 import {
   DeleteMenuItem,
   DuplicateMenuItem,
@@ -38,8 +37,6 @@ export interface AutomationRowActions {
   onDuplicate: (automationId: string) => void;
   /** Start a new step-by-step automation that runs this one. */
   onUseInNew: (automationId: string) => void;
-  /** Export it to a file. */
-  onExport: (automationId: string) => void;
   /** Ask, then delete it. */
   onDelete: (automationId: string) => void;
   /** Move it one row up (`-1`) or down (`1`) in the user's order (#7906). */
@@ -213,13 +210,6 @@ export function AutomationRowMenu({
           New automation from this…
         </MenuItem>
       ) : null}
-      <MenuItem
-        icon={<ExportIcon size={ICON_SIZE.sm} />}
-        onSelect={() => actions.onExport(id)}
-        data-testid={`automation-menu-export-${id}`}
-      >
-        Export…
-      </MenuItem>
       <MoveToFolderSubmenu
         currentFolderId={folderId}
         targets={actions.folderTargets}
