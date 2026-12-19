@@ -13,7 +13,7 @@
  * the longest prefix of the head's text that leaves room for the ellipsis.
  */
 
-import { firstTailWithHeadRoom } from "./middleTruncation";
+import { firstTailWithHeadRoom, tailLeavesHeadRoom } from "./middleTruncation";
 import { ceilToLayoutUnit, textMeasurer, textWidthIn } from "./textMeasure";
 
 export { textWidthIn } from "./textMeasure";
@@ -333,6 +333,11 @@ export interface TailRoom {
   tails: () => readonly string[];
   /** Hears the index of the longest tail that leaves the head room. */
   listener: (index: number) => void;
+  /**
+   * Whether the first tail keeps the word where the name parts from a
+   * sibling (#6461); read on each measure ({@link tailWithHeadRoom}).
+   */
+  parting?: () => boolean;
 }
 
 /** Who hears which of a cut name's tails fit, keyed by its tail element. */
@@ -369,8 +374,21 @@ export function hoverReserve(label: Element): number {
  * must be reset, so it asks for its whole text and its label gives the room
  * it really has. `0` when the head is not cut (the whole name shows,
  * whichever its split) or the layout cannot be measured (jsdom).
+ *
+ * A first tail that keeps the word where the name parts from a sibling
+ * (`parting`, #6461: `production cluster` beside `staging cluster`) is what
+ * tells the rows apart. The hover reserve (#8135) does not cost it that word
+ * while the head keeps its readable start at rest and still draws
+ * {@link GIVE_WAY_HEAD_CHARS} characters and "…" beside the shown action, as
+ * a crowded strip's chip does (`Ku…production cluster`). Linux, which hints
+ * glyphs to whole pixels, lost the word at the default width (run
+ * 50455569215).
  */
-export function tailWithHeadRoom(head: HTMLElement, tails: readonly string[]): number {
+export function tailWithHeadRoom(
+  head: HTMLElement,
+  tails: readonly string[],
+  parting = false
+): number {
   if (tails.length < 2) return 0;
   const label = head.parentElement;
   // A label with no width (not laid out: jsdom, a hidden view) has no room
@@ -384,7 +402,29 @@ export function tailWithHeadRoom(head: HTMLElement, tails: readonly string[]): n
   if (!overflows) return 0;
   const room = label.clientWidth - reserve;
   if (room <= 0) return 0;
-  return firstTailWithHeadRoom(head.textContent ?? "", tails, room, textMeasurer(head));
+  const text = head.textContent ?? "";
+  const measure = textMeasurer(head);
+  if (parting && reserve > 0 && partingTailFits(text, tails[0], label.clientWidth, room, measure))
+    return 0;
+  return firstTailWithHeadRoom(text, tails, room, measure);
+}
+
+/**
+ * Whether a sibling's parting tail fits ({@link tailWithHeadRoom}): the head
+ * keeps its readable start in the label at rest (`rest` wide), and
+ * {@link GIVE_WAY_HEAD_CHARS} characters and "…" beside the shown action
+ * (`beside` wide).
+ */
+function partingTailFits(
+  text: string,
+  tail: string,
+  rest: number,
+  beside: number,
+  measure: (text: string) => number
+): boolean {
+  if (!tailLeavesHeadRoom(text, tail, rest, measure)) return false;
+  const start = Array.from(text).slice(0, GIVE_WAY_HEAD_CHARS).join("").trimEnd();
+  return measure(`${start}…`) + measure(tail) <= beside + 0.5;
 }
 
 /** How a batch of tails is re-measured ({@link closeEllipsisGaps}). */
@@ -421,6 +461,8 @@ interface TailMeasure {
   head: HTMLElement | null;
   /** The tails it may keep, when it asks which fits ({@link onTailRoom}). */
   tails?: readonly string[];
+  /** Its first tail keeps a sibling's parting word (#6461). */
+  parting?: boolean;
   fitting?: number;
   cut: HeadCut | null;
   transform: string;
@@ -454,8 +496,12 @@ export function closeEllipsisGaps(
     };
   });
   for (const m of batch) {
-    const tails = tailRoomListeners.get(m.tail)?.tails();
-    if (tails && tails.length > 1) m.tails = tails;
+    const room = tailRoomListeners.get(m.tail);
+    const tails = room?.tails();
+    if (tails && tails.length > 1) {
+      m.tails = tails;
+      m.parting = room?.parting?.() ?? false;
+    }
   }
   // Writes: a head cut at a word's end, or asked which of its tails leaves it
   // room (#6471), asks for its whole text again.
@@ -465,7 +511,7 @@ export function closeEllipsisGaps(
   // Reads.
   for (const m of batch) {
     if (!m.head) continue;
-    if (m.tails) m.fitting = tailWithHeadRoom(m.head, m.tails);
+    if (m.tails) m.fitting = tailWithHeadRoom(m.head, m.tails, m.parting);
     if (m.tail.dataset.cut === "word") m.cut = measureHeadCut(m.head);
     if (m.cut) continue;
     if (m.tail.dataset.bareHead === "ellipsis") {
