@@ -668,10 +668,11 @@ class TestProductRunRowsNames(
     def test_95_plugin_row(self):
         with self.step(
             "rows-names.plugin",
-            "A plugin row shows its name and the plugin's own description; its version, "
+            "A plugin row shows its name; the plugin's own description, its version, "
             "author and id are in the tooltip",
-            expect="the Plugins sidebar: 'Sandbox Probe' with its 'Fixture plugin: …' "
-            "description muted under it; no 'v1.0.0' on the row (#5789)",
+            expect="the Plugins sidebar: 'Sandbox Probe' on one line, no description under "
+            "it and no 'v1.0.0' on the row; hovering the name shows 'Fixture plugin: …' "
+            "first (#5789, #8147)",
         ):
             self.require("rows-names.items")
             # Seeding restarts the app: with tabs open it relaunches into
@@ -691,11 +692,16 @@ class TestProductRunRowsNames(
             pid = self.SANDBOX_PLUGIN_ID
             row = f"plugin-row-{pid}"
             self.wait(lambda: self.driver.exists(row), what="the plugin row")
-            allowed = ["Sandbox Probe", self.driver.get_text(f"plugin-description-{pid}").strip()]
+            # One line since the shared tree row (#8147): the name and at most
+            # one mark; the description joins version, author and id in the tooltip.
+            allowed = ["Sandbox Probe"]
             if self.driver.exists(f"plugin-marker-{pid}"):
                 allowed.append(self.driver.get_text(f"plugin-marker-{pid}").strip())
             self._grade_row(
                 row, allowed, ["Version 1.0.0", "By termiHub system tests", f"ID {pid}"]
             )
-            assert allowed[1].startswith("Fixture plugin"), f"the description reads {allowed[1]!r}"
+            description = self.row_tooltip(row).split("\n")[0]
+            assert description.startswith("Fixture plugin"), (
+                f"the tooltip's first line reads {description!r}"
+            )
             self.shot(label="plugin")

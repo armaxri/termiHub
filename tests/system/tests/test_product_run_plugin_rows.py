@@ -1,13 +1,14 @@
-"""Product run: the plugin row's dot and type icon say what they mean (#5931).
+"""Product run: the plugin row's state and type icon say what they mean (#5931).
 
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). The UI review of run
 ``20261123T215628Z`` found the Plugins sidebar row with an unlabelled
 sliders icon and a green dot with no meaning given, and the status bar's plugin
-item reading ``1 · 1``. Now the dot names its state (Enabled, Disabled, Error,
-or Not running while the plugin waits for a switch or trust, #6922) and the type icon names the plugin's type (a protocol parser shows the binary
-icon, not the sliders that read as settings), each in a tooltip and as its
-accessible name. The status bar item reads "1 plugin" and its tooltip adds the
+item reading ``1 · 1``. Now the row's one mark names its state (Disabled,
+Error, or Not running while the plugin waits for a switch or trust, #6922; an
+enabled plugin shows none and its tooltip says Enabled, #8147) and the type
+icon names the plugin's type (a protocol parser shows the binary icon, not the
+sliders that read as settings) as its accessible name and in the row's tooltip. The status bar item reads "1 plugin" and its tooltip adds the
 enabled count and that a click opens the plugin list.
 
 One fresh profile with the fixture plugin seeded (it restarts the app).
@@ -33,42 +34,37 @@ GOOD_LABEL = "1 plugin installed, 1 enabled — click to open the plugin list"
 
 
 # ── app-free grade tests ──────────────────────────────────────────────────
-def _row(dot="Enabled", dot_title=None, icon="Protocol parser", icon_title=None):
+def _row(mark=None, icon="Protocol parser", tip=None):
+    lines = ["Probes the sandbox", icon, *([] if mark else ["Enabled"]), "Version 1.0.0"]
     return plugin_row_label_problems(
         "row",
-        dot_label=dot,
-        dot_title=dot if dot_title is None else dot_title,
+        mark_label=mark,
+        description="\n".join(lines) if tip is None else tip,
         icon_label=icon,
-        icon_title=icon if icon_title is None else icon_title,
     )
 
 
 def test_grade_labelled_row_passes():
     assert _row() == []
-    assert _row(dot="Disabled", icon="Terminal backend") == []
-    assert _row(dot="Error", icon="Plugin") == []
+    assert _row(mark="Disabled", icon="Terminal backend") == []
+    assert _row(mark="Error", icon="Plugin") == []
     # #6922: a plugin waiting for a switch or trust reads "Not running".
-    assert _row(dot="Not running") == []
+    assert _row(mark="Not running") == []
 
 
-def test_grade_unlabelled_dot_fails():
-    problems = plugin_row_label_problems(
-        "row", dot_label=None, dot_title=None, icon_label="Theme", icon_title="Theme"
-    )
-    assert problems == ["row: the status dot has no accessible name"]
+def test_grade_enabled_row_that_does_not_say_so_fails():
+    assert _row(tip="Protocol parser\nVersion 1.0.0") == [
+        "row: no mark, and its tooltip does not say 'Enabled'"
+    ]
 
 
-def test_grade_dot_without_tooltip_fails():
-    assert _row(dot_title="") == ["row: the dot's tooltip '' differs from 'Enabled'"]
-
-
-def test_grade_unknown_dot_word_fails():
-    assert _row(dot="Active") == ["row: the status dot reads 'Active', not a known state"]
+def test_grade_unknown_mark_word_fails():
+    assert _row(mark="Active") == ["row: the mark reads 'Active', not a known state"]
 
 
 def test_grade_unlabelled_icon_fails():
     problems = plugin_row_label_problems(
-        "row", dot_label="Enabled", dot_title="Enabled", icon_label=None, icon_title=None
+        "row", mark_label=None, description="Enabled", icon_label=None
     )
     assert problems == ["row: the type icon has no accessible name"]
 
@@ -78,9 +74,9 @@ def test_grade_settings_named_icon_fails():
     assert problems == ["row: the type icon reads 'Settings', not a plugin type"]
 
 
-def test_grade_icon_without_tooltip_fails():
-    problems = _row(icon_title="")
-    assert problems == ["row: the icon's tooltip '' differs from 'Protocol parser'"]
+def test_grade_type_missing_from_tooltip_fails():
+    problems = _row(tip="Enabled\nVersion 1.0.0")
+    assert problems == ["row: its tooltip does not name its type 'Protocol parser'"]
 
 
 def test_grade_indicator_in_words_passes():
@@ -129,34 +125,36 @@ class TestProductRunPluginRows(ProductRunUi, PluginsUi, SettingsUi, SidebarUi, S
     def test_10_plugin_row_labels(self):
         with self.step(
             "plugin-rows.labels",
-            "The plugin row's dot and type icon name what they mean on hover and to a "
+            "The plugin row's state and type icon say what they mean on hover and to a "
             "screen reader",
-            expect="the Plugins sidebar: 'Sandbox Probe' with a status dot and a binary (0/1) "
-            "icon, not sliders; hovering the dot names its state ('Enabled', or 'Not running' "
-            "while native plugins are off, #6922), hovering the icon shows 'Protocol parser' "
-            "(#5931)",
+            expect="the Plugins sidebar: 'Sandbox Probe' on one line with a binary (0/1) "
+            "icon, not sliders, and at most one mark after the name (a warning icon "
+            "'Not running' while native plugins are off, #6922); hovering the name shows "
+            "a tooltip naming 'Protocol parser' (#5931, #8147)",
         ):
             self.seed_sandbox_plugin()
             self.wait(lambda: self.sandbox_plugin_state() is not None, what="the seeded plugin")
             self._ensure_sidebar("plugins", "activity-bar-plugins")
             pid = self.SANDBOX_PLUGIN_ID
             self.wait(lambda: self.driver.exists(f"plugin-row-{pid}"), what="the plugin row")
-            dot = f"plugin-state-dot-{pid}"
+            row = f"plugin-row-{pid}"
+            mark = f"plugin-marker-{pid}"
             icon = f"plugin-type-icon-{pid}"
-            dot_label = self.driver.get_attribute(dot, "aria-label")
-            dot_title = self.driver.get_attribute(dot, "title")
+            # The one mark after the name (#8147); an enabled plugin shows none.
+            mark_label = (
+                self.driver.get_attribute(mark, "aria-label") if self.driver.exists(mark) else None
+            )
+            description = self.driver.get_attribute(row, "aria-description")
             icon_label = self.driver.get_attribute(icon, "aria-label")
-            icon_title = self.driver.get_attribute(icon, "title")
             self.evidence(
-                f"plugin {pid}: dot {dot_label!r} (title {dot_title!r}); "
-                f"icon {icon_label!r} (title {icon_title!r})"
+                f"plugin {pid}: mark {mark_label!r}; icon {icon_label!r}; "
+                f"tooltip {description!r}"
             )
             problems = plugin_row_label_problems(
                 "plugin row",
-                dot_label=dot_label,
-                dot_title=dot_title,
+                mark_label=mark_label,
+                description=description,
                 icon_label=icon_label,
-                icon_title=icon_title,
             )
             assert not problems, problems
             assert icon_label == "Protocol parser", f"the fixture's icon reads {icon_label!r}"
