@@ -12,11 +12,14 @@ import { mockReducedMotion, type ReducedMotionMock } from "@/test/reducedMotion"
 
 // Render the lucide icons as inspectable spans so the spinner's className is
 // visible in the DOM (the real SVG is not needed to assert the motion wiring).
-vi.mock("lucide-react", () => {
+vi.mock("lucide-react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("lucide-react")>();
   const icon =
     (testid: string) =>
     ({ className }: { className?: string }) => <span data-testid={testid} className={className} />;
   return {
+    // The real glyphs the shared maps (MEANING_ICONS) import, then the stubs.
+    ...actual,
     ServerCrash: icon("icon-server-crash"),
     RefreshCw: icon("icon-refresh"),
     Loader2: icon("icon-loader"),
