@@ -27,7 +27,6 @@ vi.mock("lucide-react", async (importOriginal) => {
     Ban: icon("icon-ban"),
     X: icon("icon-x"),
     Check: icon("icon-check"),
-    CircleAlert: icon("icon-circlealert"),
     Clock: icon("icon-clock"),
     Copy: icon("icon-copy"),
   };

@@ -6,7 +6,6 @@ import "@/utils/monacoEnvironment";
 import * as monaco from "monaco-editor";
 import {
   Save,
-  AlertCircle,
   FileEdit,
   Lock,
   ShieldCheck,
@@ -1997,7 +1996,7 @@ export function FileEditor({
           role="status"
           data-testid="file-editor-disk-changed-banner"
         >
-          <AlertCircle size={ICON_SIZE.sm} />
+          <MEANING_ICONS.warning size={ICON_SIZE.sm} />
           <span className="file-editor__disk-changed-banner-text">
             This file changed on disk while you have unsaved changes. Your edits are kept and
             nothing was overwritten.

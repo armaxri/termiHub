@@ -31,7 +31,6 @@ vi.mock("lucide-react", async (importOriginal) => ({
   Ban: () => null,
   X: () => null,
   Check: () => null,
-  CircleAlert: () => null,
   Clock: () => null,
   Copy: () => null,
 }));

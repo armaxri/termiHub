@@ -241,7 +241,9 @@ that type's own surfaces, which it lists. It also fails when two meanings share 
 file other than the meaning map imports the Ping, Network tools, Open connections, service Activity
 or host-stats glyph (#8177): the pulse means Ping only. The failure and warning glyphs are guarded
 the same way (#8214): every surface draws them as `MEANING_ICONS.failure` / `.warning`, so the
-triangle never says "failed" and no surface tells a failure from a warning by colour alone.
+triangle never says "failed" and no surface tells a failure from a warning by colour alone. The
+circle-! (`circle-alert`) has no meaning of its own and is not drawn at all (#8235): a field's error
+line, an error overlay and a "Not saved" mark are failures and draw the octagon.
 
 Stopping a running thing (a session, a service, a monitor, a network tool's run, a recording, an
 automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a solid square, in every row, menu and

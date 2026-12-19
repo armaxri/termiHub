@@ -1,4 +1,5 @@
-import { AlertCircle, RotateCcw, X } from "lucide-react";
+import { RotateCcw, X } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -23,7 +24,7 @@ export interface EditorLoadErrorProps {
 export function EditorLoadError({ failure, onRetry, onClose }: EditorLoadErrorProps) {
   return (
     <div className="file-editor__error" role="alert" data-testid="file-editor-error">
-      <AlertCircle size={ICON_SIZE.lg} />
+      <MEANING_ICONS.failure size={ICON_SIZE.lg} />
       <div className="file-editor__error-title" data-testid="file-editor-error-title">
         {failure.title}
       </div>

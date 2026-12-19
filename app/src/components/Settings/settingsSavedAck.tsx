@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
-import { AlertCircle, Check } from "lucide-react";
+import { Check } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -76,7 +77,7 @@ export function SettingsNotSavedMark() {
       data-testid="settings-not-saved-mark"
       aria-hidden="true"
     >
-      <AlertCircle size={ICON_SIZE.xs} />
+      <MEANING_ICONS.failure size={ICON_SIZE.xs} />
       Not saved
     </span>
   );

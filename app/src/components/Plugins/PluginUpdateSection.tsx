@@ -1,13 +1,7 @@
 import { useCallback, useState } from "react";
 import { openExternalUrl } from "@/services/openExternalUrl";
-import {
-  CircleArrowUp,
-  CircleAlert,
-  CircleCheck,
-  Download,
-  ExternalLink,
-  RefreshCw,
-} from "lucide-react";
+import { CircleArrowUp, CircleCheck, Download, ExternalLink, RefreshCw } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { downloadPluginFromIndex, downloadPluginUpdate } from "@/services/api";
 import type { InstalledPlugin } from "@/types/plugin";
 import { Button, toast } from "@/components/ui";
@@ -108,7 +102,7 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
           className="plugin-update__line plugin-update__line--error"
           data-testid="plugin-update-error"
         >
-          <CircleAlert className="plugin-update__icon" aria-hidden="true" />
+          <MEANING_ICONS.failure className="plugin-update__icon" aria-hidden="true" />
           Update check failed: {entry.error}
         </p>
       )}
@@ -122,9 +116,9 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
 
       {outcome?.status === "incompatibleHost" && (
         <p className="plugin-update__line" data-testid="plugin-update-incompatible">
-          <CircleAlert className="plugin-update__icon" aria-hidden="true" />v{outcome.latestVersion}{" "}
-          is available but needs a newer termiHub (plugin ABI {outcome.minHostAbi}). Update termiHub
-          first.
+          <MEANING_ICONS.warning className="plugin-update__icon" aria-hidden="true" />v
+          {outcome.latestVersion} is available but needs a newer termiHub (plugin ABI{" "}
+          {outcome.minHostAbi}). Update termiHub first.
         </p>
       )}
 
@@ -133,7 +127,7 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
           className="plugin-update__line plugin-update__line--error"
           data-testid="plugin-update-index-error"
         >
-          <CircleAlert className="plugin-update__icon" aria-hidden="true" />
+          <MEANING_ICONS.failure className="plugin-update__icon" aria-hidden="true" />
           Plugin index check failed: {indexError}
         </p>
       )}
