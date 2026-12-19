@@ -30,6 +30,8 @@ const BUILD_BOX = "Work/CI runner";
 const EDITOR = '.connection-editor:not([style*="display: none"])';
 
 const STATES = {
+  "row-tooltip":
+    "Hover a connection's name: does its tooltip start with the name, then say its type and what runs when it connects (#8229)?",
   "delete-confirm":
     "Delete a connection an automation and a schedule run on: does the confirm say they stop?",
   editor: "Open the connection's editor: does it say what runs when it connects, and link to it?",
@@ -102,8 +104,9 @@ for (const win of CAPTURE_WINDOWS) {
         const row = page.locator(id(`connection-item-${BUILD_BOX}`));
         await row.waitFor();
         // #8147: the row's tooltip is the shared styled one on its name, and
-        // the row's accessible description; never a native title.
-        const tip = "Double-click to connect: CI runner\nWhen it connects: runs “Nightly cleanup”";
+        // the row's accessible description; never a native title. #8229: the
+        // one row recipe, its type and what runs on connect, no how-to line.
+        const tip = "Local · Zsh\nWhen it connects: runs “Nightly cleanup”";
         await expect(row).toHaveAttribute("aria-description", tip);
         await expect(row).not.toHaveAttribute("title");
         const name = row.locator(".connection-tree__label");
@@ -111,9 +114,10 @@ for (const win of CAPTURE_WINDOWS) {
         // The first pointer contact arms the tooltip; it opens on the next move.
         await page.mouse.move(box.x + 4, box.y + box.height / 2);
         await page.mouse.move(box.x + 8, box.y + box.height / 2);
-        await expect(page.getByRole("tooltip")).toContainText(
-          "When it connects: runs “Nightly cleanup”"
-        );
+        const tooltip = page.getByRole("tooltip");
+        await expect(tooltip).toContainText("When it connects: runs “Nightly cleanup”");
+        await expect(tooltip).toContainText(/^CI runner/);
+        await CAPTURES.shoot(page, "row-tooltip", win, theme, "[data-testid=sidebar]");
         await restPointer(page);
 
         await row.click({ button: "right" });
