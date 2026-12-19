@@ -1,6 +1,7 @@
-import { Pin, PinOff, Play, Save, Copy, SplitSquareHorizontal } from "lucide-react";
+import { Pin, PinOff, Play, Save, Copy } from "lucide-react";
 import { Button, DeleteMenuItem, MenuItem, MenuSeparator, Tooltip } from "@/components/ui";
 import { localKeyShortcut } from "@/services/localKeys";
+import { ConnectMenuItems } from "@/components/Sidebar/ConnectMenuItems";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import {
@@ -69,21 +70,13 @@ export function RecentSessionItem({
   const key = entry.dedupKey;
   const menu = (
     <>
-      <MenuItem
-        icon={<Play size={ICON_SIZE.sm} />}
+      <ConnectMenuItems
+        onConnect={() => onConnect(entry)}
+        onConnectInNewPanel={() => onConnectInNewPanel(entry)}
         shortcut={localKeyShortcut("listRow", "activate")}
-        onSelect={() => onConnect(entry)}
-        data-testid={`recent-session-menu-connect-${key}`}
-      >
-        Connect
-      </MenuItem>
-      <MenuItem
-        icon={<SplitSquareHorizontal size={ICON_SIZE.sm} />}
-        onSelect={() => onConnectInNewPanel(entry)}
-        data-testid={`recent-session-menu-connect-new-panel-${key}`}
-      >
-        Connect in new panel
-      </MenuItem>
+        connectTestId={`recent-session-menu-connect-${key}`}
+        newPanelTestId={`recent-session-menu-connect-new-panel-${key}`}
+      />
       <MenuSeparator />
       <MenuItem
         icon={entry.pinned ? <PinOff size={ICON_SIZE.sm} /> : <Pin size={ICON_SIZE.sm} />}

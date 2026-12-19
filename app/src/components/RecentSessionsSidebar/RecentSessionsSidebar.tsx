@@ -6,6 +6,7 @@ import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { toast, SidebarEmptyState, SidebarSearch } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
+import { useConnectInNewPanel } from "@/components/Sidebar/ConnectMenuItems";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useListFilter } from "@/hooks/useListFilter";
@@ -61,7 +62,6 @@ export function RecentSessionsSidebar() {
   const pinHistoryEntry = useAppStore((s) => s.pinHistoryEntry);
   const removeHistoryEntry = useAppStore((s) => s.removeHistoryEntry);
   const markHistoryPromoted = useAppStore((s) => s.markHistoryPromoted);
-  const splitPanel = useAppStore((s) => s.splitPanel);
   const { connect } = useConnectSavedConnection();
 
   const [saveEntry, setSaveEntry] = useState<SessionHistoryEntry | null>(null);
@@ -106,15 +106,12 @@ export function RecentSessionsSidebar() {
     [openConnection]
   );
 
-  // Split the active panel first, then connect: the freshly created panel
-  // becomes active, so the shared connect flow opens its tab there instead of
-  // the current panel.
+  // The shared "Connect in new panel" (#8201): split, then connect there.
+  const connectInNewPanel = useConnectInNewPanel();
   const handleConnectInNewPanel = useCallback(
-    (entry: SessionHistoryEntry) => {
-      splitPanel();
-      void openConnection(entry.config, entry.title);
-    },
-    [splitPanel, openConnection]
+    (entry: SessionHistoryEntry) =>
+      connectInNewPanel(() => void openConnection(entry.config, entry.title)),
+    [connectInNewPanel, openConnection]
   );
 
   const handleTogglePin = useCallback(
