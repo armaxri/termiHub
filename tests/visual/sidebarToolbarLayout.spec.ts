@@ -5,13 +5,14 @@
  * button follows one label rule ("New ▾" when it opens a menu of kinds,
  * otherwise "New <thing>"), and every action draws its leading icon at one
  * size. Checked at 800x600 with the sidebar at its minimum width and at
- * 1280x800, dark and light (docs/design-system.md, "Header order").
+ * 1280x800 with the default and a wide sidebar, dark and light
+ * (docs/design-system.md, "Header order").
  *
  * #8161: every list view shows the one search (`SidebarSearch`) right under
  * its toolbar, at one left edge and one width, before its sections.
  *
- * #8160: no toolbar shows an icon-only action beside the "…" (Recent and
- * Plugins), no visible label is cut, and a destructive action (Recent's Clear
+ * #8160, #8167: no toolbar shows an icon-only action beside the "…" (every
+ * view), no visible label is cut, and a destructive action (Recent's Clear
  * history…) lives in the "…" — the right edge is never a lone trash button.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
@@ -26,7 +27,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { VisualScenario } from "./harness/mockBackend";
 import { RECENT_SESSIONS } from "./harness/recentSessions";
 import type { VisualHandle } from "./harness/visualHandle";
-import { sizeSidebarToMin } from "./sidebarSize";
+import { setSidebarWidth, sizeSidebarToMin } from "./sidebarSize";
 import { SCREENS } from "./surfaces";
 
 declare global {
@@ -48,7 +49,7 @@ const SCENARIO: VisualScenario = {
 
 /**
  * Each sidebar view with a toolbar, and whether its first action is a New.
- * `noIconOnly`: no action but the "…" may be icon-only (#8160). `menuHolds`:
+ * In every view no action but the "…" is icon-only (#8160, #8167). `menuHolds`:
  * the actions that must sit in the "…" menu, never inline — the destructive
  * ones — so the "…" is the strip's last control. `fullLabels`: visible texts
  * that must show whole at every width.
@@ -56,7 +57,6 @@ const SCENARIO: VisualScenario = {
 const VIEWS: {
   view: string;
   hasNew: boolean;
-  noIconOnly?: boolean;
   menuHolds?: { testId: string; text: string }[];
   fullLabels?: string[];
 }[] = [
@@ -64,14 +64,13 @@ const VIEWS: {
   {
     view: "recent-sessions",
     hasNew: false,
-    noIconOnly: true,
     menuHolds: [{ testId: "recent-sessions-clear", text: "Clear history…" }],
   },
   { view: "workspaces", hasNew: true },
   { view: "automations", hasNew: true },
   { view: "services", hasNew: true },
   { view: "network-tools", hasNew: true },
-  { view: "plugins", hasNew: false, noIconOnly: true, fullLabels: ["Browse plugins…"] },
+  { view: "plugins", hasNew: false, fullLabels: ["Browse plugins…"] },
 ];
 
 /** Two frames and a short pause: ResizeObservers have run. */
@@ -146,12 +145,26 @@ async function readToolbar(page: Page): Promise<ToolbarReading> {
   });
 }
 
-for (const [width, height] of [
-  [800, 600],
-  [1280, 800],
-] as const) {
+/**
+ * Window sizes and sidebar widths: the minimum (actions fold into the "…"),
+ * the default, and a wide sidebar where every action shows inline — so an
+ * icon-only action that only appears when there is room is caught (#8167).
+ */
+const SIZES = [
+  { width: 800, height: 600, sidebar: "min" },
+  { width: 1280, height: 800, sidebar: "default" },
+  { width: 1280, height: 800, sidebar: "wide" },
+] as const;
+
+/** Wide enough for every view's actions to show labelled, inline. */
+const WIDE_SIDEBAR = 720;
+
+for (const { width, height, sidebar } of SIZES) {
   for (const theme of ["dark", "light"] as const) {
-    test(`sidebar toolbars share one layout (${width}x${height}, ${theme})`, async ({ page }) => {
+    const size = sidebar === "wide" ? `${width}-wide` : `${width}`;
+    test(`sidebar toolbars share one layout (${width}x${height}, ${sidebar} sidebar, ${theme})`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width, height });
       await page.addInitScript((s) => {
         window.__VISUAL_SCENARIO__ = s;
@@ -160,16 +173,17 @@ for (const [width, height] of [
       await page.waitForFunction(() => window.__visual !== undefined);
       await page.locator("[data-testid=sidebar]").waitFor();
       await page.evaluate((t) => window.__visual.applyTheme(t), theme);
-      if (width === 800) await sizeSidebarToMin(page);
+      if (sidebar === "min") await sizeSidebarToMin(page);
+      if (sidebar === "wide") await setSidebarWidth(page, WIDE_SIDEBAR);
 
       const problems: string[] = [];
       const iconSizes = new Map<number, string[]>();
-      for (const { view, hasNew, noIconOnly, menuHolds, fullLabels } of VIEWS) {
+      for (const { view, hasNew, menuHolds, fullLabels } of VIEWS) {
         await showView(page, view);
         await page
           .locator("[data-testid=sidebar] .sidebar-toolbar")
           .first()
-          .screenshot({ path: join(DIR, `${view}-${width}-${theme}.png`) });
+          .screenshot({ path: join(DIR, `${view}-${size}-${theme}.png`) });
         const { buttons, contentRight } = await readToolbar(page);
         if (buttons.length === 0) {
           problems.push(`${view}: the toolbar shows no button`);
@@ -189,9 +203,9 @@ for (const [width, height] of [
             );
         }
 
-        // Every action but the "…" labelled (#8160), and no label cut.
+        // Every action but the "…" labelled (#8160, #8167), and no label cut.
         for (const b of buttons) {
-          if (noIconOnly && !b.ellipsis && b.text === "")
+          if (!b.ellipsis && b.text === "")
             problems.push(`${view}: ${b.testId ?? "a button"} is icon-only beside the "…"`);
           if (b.clipped) problems.push(`${view}: "${b.text}" is cut`);
         }
@@ -226,7 +240,7 @@ for (const [width, height] of [
                   `${view}: ${testId} reads "${await item.textContent()}", want "${text}"`
                 );
             }
-            await page.screenshot({ path: join(DIR, `${view}-${width}-${theme}-menu-open.png`) });
+            await page.screenshot({ path: join(DIR, `${view}-${size}-${theme}-menu-open.png`) });
             await page.keyboard.press("Escape");
             await expect(page.locator('[role="menu"]')).toHaveCount(0);
           }
