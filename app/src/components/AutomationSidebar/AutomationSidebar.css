@@ -145,11 +145,17 @@
 }
 
 .connection-tree__item-row.automation-item:is(:hover, :focus-within, .ui-row--selected)
-  .connection-tree__label:not(.ui-truncate--middle):has(~ .automation-item__mark) {
+  .connection-tree__label:not(.ui-truncate--middle):is(
+    :has(~ .automation-item__mark),
+    .connection-tree__label-tip:has(~ .automation-item__mark) > *
+  ) {
   padding-right: 0;
 }
 
 .connection-tree__item-row.automation-item:is(:hover, :focus-within, .ui-row--selected)
-  .connection-tree__label.ui-truncate--middle:has(~ .automation-item__mark)::after {
+  .connection-tree__label.ui-truncate--middle:is(
+    :has(~ .automation-item__mark),
+    .connection-tree__label-tip:has(~ .automation-item__mark) > *
+  )::after {
   flex-basis: 0;
 }

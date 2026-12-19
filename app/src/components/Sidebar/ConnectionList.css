@@ -1072,18 +1072,27 @@
 }
 
 .connection-tree__item-row.tree-list-row:is(:hover, :focus-within, .ui-row--selected)
-  .connection-tree__label:not(.ui-truncate--middle):has(~ .tree-row-mark) {
+  .connection-tree__label:not(.ui-truncate--middle):is(
+    :has(~ .tree-row-mark),
+    .connection-tree__label-tip:has(~ .tree-row-mark) > *
+  ) {
   padding-right: 0;
 }
 
 .connection-tree__item-row.tree-list-row:is(:hover, :focus-within, .ui-row--selected)
-  .connection-tree__label.ui-truncate--middle:has(~ .tree-row-mark)::after {
+  .connection-tree__label.ui-truncate--middle:is(
+    :has(~ .tree-row-mark),
+    .connection-tree__label-tip:has(~ .tree-row-mark) > *
+  )::after {
   flex-basis: 0;
 }
 
 /* There the label itself gives the slot up (the mark steps left), so the cut
    measures the room it is left and reserves nothing more (#8135). */
 .connection-tree__item-row.tree-list-row:is(:hover, :focus-within, .ui-row--selected)
-  .connection-tree__label.ui-truncate--middle:has(~ .tree-row-mark) {
+  .connection-tree__label.ui-truncate--middle:is(
+    :has(~ .tree-row-mark),
+    .connection-tree__label-tip:has(~ .tree-row-mark) > *
+  ) {
   --ui-truncate-hover-reserve: 0px;
 }

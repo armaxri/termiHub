@@ -365,27 +365,16 @@ export function TreeLabel({
 
 /**
  * The tooltip of a tree row (#8147): the shared styled tooltip, beside the
- * row, on hover over its name, as every sidebar row shows it. It is mounted
- * on the first hover, so a long tree costs no tooltip until then, and it
- * never opens on keyboard focus: the row's accessible description says it.
+ * row, on hover over its name, as every sidebar row shows it. It never opens
+ * on keyboard focus: the row's accessible description says it. Its trigger is
+ * mounted with the row, not on the first hover: wrapping the name later would
+ * remount it under the pointer, and the remounted name would be cut anew with
+ * the hover's reserve (#6495).
  */
 function RowNameTooltip({ text, children }: { text: string; children: React.ReactNode }) {
   const ref = React.useRef<HTMLSpanElement | null>(null);
-  const [armed, setArmed] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const [placement, setPlacement] = React.useState<RowTooltipPlacement | null>(null);
-  const span = (
-    <span
-      ref={ref}
-      className="connection-tree__label-tip"
-      // The audit reads it: the tooltip starts with the row's full name (#6413).
-      data-full-text-tooltip=""
-      onPointerEnter={() => setArmed(true)}
-    >
-      {children}
-    </span>
-  );
-  if (!armed) return span;
   const side = placement?.side ?? "right";
   return (
     <Tooltip
@@ -399,7 +388,14 @@ function RowNameTooltip({ text, children }: { text: string; children: React.Reac
         setOpen(next);
       }}
     >
-      {span}
+      <span
+        ref={ref}
+        className="connection-tree__label-tip"
+        // The audit reads it: the tooltip starts with the row's full name (#6413).
+        data-full-text-tooltip=""
+      >
+        {children}
+      </span>
     </Tooltip>
   );
 }

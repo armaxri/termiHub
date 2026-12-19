@@ -37,10 +37,7 @@ afterEach(() => {
 function hoverTooltip(): string | null {
   const tip = () => container.querySelector<HTMLElement>(".connection-tree__label-tip");
   if (!tip()) return null;
-  act(() => {
-    tip()!.dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
-  });
-  // The tooltip mounts on the first hover; re-query the name.
+  // Radix opens on focus in jsdom, where pointer hover does not open it.
   act(() => {
     tip()!.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   });
