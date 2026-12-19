@@ -30,6 +30,8 @@ import {
 } from "./captureKit";
 import { LISTING_NAMES, listingIn } from "./harness/fileListing";
 import type { VisualScenario } from "./harness/mockBackend";
+import { sizeSidebarToMin } from "./sidebarSize";
+import { MIN_TRUNCATED_CRUMB_WIDTH } from "../../app/src/utils/fileBrowserNav";
 
 const SIDEBAR = id("sidebar");
 const DIALOG = "[role=dialog]";
@@ -53,6 +55,7 @@ const STATES = {
   "drop-refused": "Drag a folder onto itself: is it clear the drop is refused?",
   "transfer-delete-remote":
     "Delete a folder on a server from the transfer view: which host, and is it permanent?",
+  "path-bar-min": "In the narrowest sidebar, deep in a long path: which folder am I in?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -111,8 +114,8 @@ const DRAG_PREVIEW_OVER_TARGET: ByDesign = {
 const row = (name: string) => id(`file-row-${name}`);
 
 /** Boot with a local terminal and show its listing in the Files sidebar. */
-async function openFiles(page: Page, theme: string): Promise<void> {
-  await boot(page, SCENARIO, theme);
+async function openFiles(page: Page, theme: string, path?: string): Promise<void> {
+  await boot(page, path ? { ...SCENARIO, fileBrowserPath: path } : SCENARIO, theme);
   await store(
     page,
     "addTab",
@@ -157,6 +160,58 @@ async function expectLinkNameWhole(page: Page): Promise<void> {
   expect(m.arrowRight, "the target keeps its arrow").toBeLessThanOrEqual(m.targetRight + 0.5);
   // When the target is cut in its middle, its last segment is the part kept.
   expect(m.tail, "the target's kept end").toBe("2026.12.1");
+}
+
+/** The product run's long-path step (#8119): five long folders, a short current one. */
+const DEEP_SHORT_LEAF = `${LOCAL_DIR}/breadcrumb-deep/${Array.from(
+  { length: 5 },
+  (_, i) => `${i + 1}-a-rather-long-folder-name-for-the-path-bar-check`
+).join("/")}/breadcrumb-leaf`;
+/** The same depth with a current folder wider than the narrowest bar. */
+const DEEP_LONG_LEAF = `${LOCAL_DIR}/breadcrumb-deep/a-current-folder-name-much-wider-than-the-narrowest-path-bar`;
+
+/** What the path bar shows, measured in the page (#8119). */
+interface PathBarReport {
+  leafText: string;
+  /** The current folder shows its whole name (no cut head, nothing clipped). */
+  leafWhole: boolean;
+  /** Visible width of the current folder's text. */
+  leafWidth: number;
+  /** Pairs of visible segments that overlap, and segments that leave the bar. */
+  overlaps: string[];
+  outside: string[];
+  /** The "…" is rendered. */
+  fold: boolean;
+}
+
+async function measurePathBar(page: Page): Promise<PathBarReport> {
+  return page.locator(id("file-browser-current-path")).evaluate((nav) => {
+    const box = (el: Element) => el.getBoundingClientRect();
+    const groups = Array.from(
+      nav.querySelectorAll<HTMLElement>(":scope > .file-browser__crumb-group")
+    );
+    const name = (el: Element) => (el.textContent ?? "").trim() || "?";
+    const overlaps: string[] = [];
+    const outside: string[] = [];
+    const bar = box(nav);
+    groups.forEach((g, i) => {
+      const b = box(g);
+      if (b.left < bar.left - 0.5 || b.right > bar.right + 0.5) outside.push(name(g));
+      const next = groups[i + 1];
+      if (next && box(next).left < b.right - 0.5) overlaps.push(`${name(g)} / ${name(next)}`);
+    });
+    const leaf = groups[groups.length - 1].querySelector<HTMLElement>(".file-browser__crumb")!;
+    const head = leaf.querySelector<HTMLElement>(".file-browser__crumb-head");
+    return {
+      leafText: leaf.getAttribute("aria-label") ?? name(leaf),
+      leafWhole:
+        !head && leaf.scrollWidth <= leaf.clientWidth + 1 && box(leaf).right <= bar.right + 0.5,
+      leafWidth: Math.min(box(leaf).right, bar.right) - box(leaf).left,
+      overlaps,
+      outside,
+      fold: !!nav.querySelector("[data-testid=file-browser-crumb-overflow]"),
+    };
+  });
 }
 
 /** Open a row's "…" menu. */
@@ -355,6 +410,61 @@ for (const win of CAPTURE_WINDOWS) {
         ]);
         await page.keyboard.press("Escape");
         await page.mouse.up();
+      });
+
+      test("the path bar keeps the current folder readable at the minimum width (#8119)", async ({
+        page,
+      }) => {
+        await openFiles(page, theme, DEEP_SHORT_LEAF);
+        await sizeSidebarToMin(page);
+        await settle(page);
+
+        // A current folder that fits the bar is never cut: the drive and then
+        // the "…" give way first, and nothing overlaps.
+        const short = await measurePathBar(page);
+        expect.soft(short.leafText).toBe("breadcrumb-leaf");
+        expect.soft(short.leafWhole, "the current folder shows its whole name").toBe(true);
+        expect.soft(short.overlaps, "no segments overlap").toEqual([]);
+        expect.soft(short.outside, "every segment ends inside the bar").toEqual([]);
+        // The full path is the row's tooltip.
+        await expect(page.locator(id("file-browser-current-path"))).toHaveAttribute(
+          "title",
+          DEEP_SHORT_LEAF
+        );
+        await expect(page.locator(id("file-browser-crumb-breadcrumb-leaf"))).toHaveAttribute(
+          "aria-current",
+          "location"
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(page, "path-bar-min", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
+
+        // The folded ancestors stay keyboard reachable through the "…" menu.
+        if (short.fold) {
+          await page.locator(id("file-browser-crumb-overflow")).focus();
+          await page.keyboard.press("Enter");
+          const menu = page.locator(id("file-browser-crumb-menu"));
+          await menu.waitFor();
+          await expect(
+            menu.locator(
+              id("file-browser-crumb-menu-5-a-rather-long-folder-name-for-the-path-bar-check")
+            )
+          ).toBeVisible();
+          await page.keyboard.press("Escape");
+          await expect(menu).toHaveCount(0);
+        }
+
+        // A current folder wider than the bar is cut in its middle, never
+        // below the shared minimum, and still overlaps nothing.
+        await openFiles(page, theme, DEEP_LONG_LEAF);
+        await sizeSidebarToMin(page);
+        await settle(page);
+        const long = await measurePathBar(page);
+        expect.soft(long.leafWhole).toBe(false);
+        expect
+          .soft(long.leafWidth, "a cut current folder keeps the shared minimum")
+          .toBeGreaterThanOrEqual(MIN_TRUNCATED_CRUMB_WIDTH - 1);
+        expect.soft(long.overlaps, "no segments overlap").toEqual([]);
+        expect.soft(long.outside, "every segment ends inside the bar").toEqual([]);
       });
 
       test("transfer view with both panes listed", async ({ page }) => {
