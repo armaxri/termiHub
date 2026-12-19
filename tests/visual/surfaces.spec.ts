@@ -694,17 +694,15 @@ for (const win of WINDOWS) {
           await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
         }
         if (kind === "nativeWaiting" || kind === "frontendWaiting") {
-          // #6922: "Not running" with the next step, not Error with a dead Retry.
-          await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveText(
-            "Not running"
-          );
+          // #6922, #8200: "Blocked" with the next step, not Error with a dead Retry.
+          await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveText("Blocked");
           await expect(detail.locator("[data-testid=plugin-detail-gate-wait]")).toBeVisible();
           await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
           await expect(detail.locator("[data-testid=plugin-detail-error]")).toHaveCount(0);
-          // The row's one mark is a warning icon named "Not running" (#8147).
+          // The row's one mark is the Blocked mark, named with its reason (#8147, #8200).
           await expect(
             page.locator(`[data-testid=plugin-marker-${INSTALLED_PLUGIN_IDS[kind]}]`)
-          ).toHaveAttribute("aria-label", "Not running");
+          ).toHaveAttribute("aria-label", /^Blocked · /);
         }
         await report.check(`plugin/detail-${kind}`, "[data-testid=plugin-detail]");
       }
