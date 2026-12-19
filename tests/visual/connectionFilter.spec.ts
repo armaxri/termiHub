@@ -154,7 +154,10 @@ function matchTailShortfall([testId, tail, headChars]: [string, string, number])
     .join("")
     .trimEnd();
   const needed = context.measureText(`${start}…`).width + context.measureText(tail).width;
-  return needed - label.clientWidth;
+  // The cut measures its label without the slot a shown action takes (#8135).
+  const reserve =
+    parseFloat(getComputedStyle(label).getPropertyValue("--ui-truncate-hover-reserve")) || 0;
+  return needed - (label.clientWidth - reserve);
 }
 
 /** The text of every range in the filter's match highlight. */

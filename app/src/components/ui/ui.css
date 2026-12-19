@@ -2762,6 +2762,16 @@ label[data-disabled] {
 }
 
 /* Middle truncation (#6214): the head ellipsizes, the tail stays whole. */
+/* The room a cut name gives up while its row shows an action over its end
+   (#8135): the row sets it on the label at rest too, so the tail it keeps
+   leaves the head a readable start with the action shown, and nothing is
+   re-cut under the pointer. A registered length, so the cut reads it in px. */
+@property --ui-truncate-hover-reserve {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 .ui-truncate--middle {
   display: inline-flex;
   max-width: 100%;

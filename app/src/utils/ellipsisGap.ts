@@ -352,6 +352,18 @@ export function onTailRoom(tail: HTMLElement, room: TailRoom | null): void {
 }
 
 /**
+ * The room (px) a cut label gives up while its row shows an action over its
+ * end (#8135): `--ui-truncate-hover-reserve`, set by the row at rest too, so
+ * the tail is chosen for the narrower label and the head keeps a readable
+ * start beside the action. `0` when unset or unmeasurable.
+ */
+export function hoverReserve(label: Element): number {
+  if (typeof getComputedStyle !== "function") return 0;
+  const value = parseFloat(getComputedStyle(label).getPropertyValue("--ui-truncate-hover-reserve"));
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/**
  * Which of `tails` (longest first) leaves a label with `head` cut in it room
  * for the head's readable start and "…" (#6471, #6861). The head's own widths
  * must be reset, so it asks for its whole text and its label gives the room
@@ -359,8 +371,14 @@ export function onTailRoom(tail: HTMLElement, room: TailRoom | null): void {
  * whichever its split) or the layout cannot be measured (jsdom).
  */
 export function tailWithHeadRoom(head: HTMLElement, tails: readonly string[]): number {
-  if (tails.length < 2 || !headOverflows(head)) return 0;
-  const room = head.parentElement?.clientWidth ?? 0;
+  if (tails.length < 2) return 0;
+  const label = head.parentElement;
+  const reserve = label ? hoverReserve(label) : 0;
+  // A head that fits at rest but not beside the shown action is cut too.
+  const overflows =
+    headOverflows(head) || (reserve > 0 && head.scrollWidth > head.clientWidth - reserve);
+  if (!overflows) return 0;
+  const room = (label?.clientWidth ?? 0) - reserve;
   if (room <= 0) return 0;
   return firstTailWithHeadRoom(head.textContent ?? "", tails, room, textMeasurer(head));
 }

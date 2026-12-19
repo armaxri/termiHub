@@ -7,10 +7,11 @@
  * shared layout audit checks the sidebar for text under a control or its ring. 800x600 at the minimum sidebar width, in
  * the dark theme and High contrast dark (a 3px ring).
  *
- * Connection rows (#8026), and automation rows, which are the same tree row
- * (#8097): the row itself takes focus, and the name keeps a readable start
- * (4+ characters) and its whole kept tail before the first action shown beside
- * it, as at rest.
+ * Connection rows (#8026), and the automation, monitor and service rows, which
+ * are the same tree row (#8097, #8114): the row itself takes focus, and the
+ * name keeps a readable start (4+ characters) and its whole kept tail before
+ * the first action shown beside it, as at rest (#8135: the shared cut keeps a
+ * shorter tail first).
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts rowActionFocus --workers=1`.
  * The shots land in `test-results/screens/row-action-focus/`.
@@ -160,24 +161,12 @@ for (const theme of THEMES) {
           root: "[data-testid=sidebar]",
           styledClasses: STYLED_CLASSES,
         });
-        // #8135: the shared cut can leave a long service or monitor name a few
-        // characters of its head beside the run control and its mark at the
-        // minimum width; tracked there.
-        const graded =
-          view === "services" || view === "network-tools"
-            ? issues.filter(
-                (issue) =>
-                  !(issue.kind === "truncated-text" && issue.where.includes("ui-truncate__head"))
-              )
-            : issues;
-        expect.soft(graded, `${view} row ${i} focused`).toEqual([]);
-        if (view === "connections" || view === "automations") {
-          const room = await page.evaluate(connectionNameRoom);
-          expect
-            .soft(room.readable, `${view} row ${i} name start readable (${room.name})`)
-            .toBeGreaterThanOrEqual(4);
-          expect.soft(room.tailClear, `${view} row ${i} name tail clear (${room.name})`).toBe(true);
-        }
+        expect.soft(issues, `${view} row ${i} focused`).toEqual([]);
+        const room = await page.evaluate(connectionNameRoom);
+        expect
+          .soft(room.readable, `${view} row ${i} name start readable (${room.name})`)
+          .toBeGreaterThanOrEqual(4);
+        expect.soft(room.tailClear, `${view} row ${i} name tail clear (${room.name})`).toBe(true);
       }
     });
   }
