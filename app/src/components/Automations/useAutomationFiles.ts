@@ -10,8 +10,11 @@ import {
 
 /** The file actions of automations. */
 export interface AutomationFiles {
-  /** Export the whole library to one file. */
-  exportAll: () => void;
+  /**
+   * Export to one file the automations of `picked` (#8203, the Settings export
+   * picker), or the whole library with every folder when it is `null`.
+   */
+  exportPicked: (picked: readonly string[] | null) => void;
   /**
    * Import a file of this or an older build, and report what came in. When names
    * of the file are already in the library, `ask` chooses for them before anything
@@ -34,14 +37,20 @@ export function useAutomationFiles(): AutomationFiles {
   const exportToFile = useJsonFileExport("automations");
   const importFromFile = useJsonFileImport("automations");
 
-  const exportAll = useCallback(() => {
-    const count = automations.length;
-    void exportToFile({
-      defaultPath: "termihub-automations.json",
-      content: () => serializeAutomations(automations, { folders, allFolders: true }),
-      successMessage: `Exported ${count} automation${count === 1 ? "" : "s"}`,
-    });
-  }, [automations, folders, exportToFile]);
+  const exportPicked = useCallback(
+    (picked: readonly string[] | null) => {
+      // A pick writes only the folders its automations are in (as paths).
+      const exported =
+        picked === null ? automations : automations.filter((a) => picked.includes(a.id));
+      const count = exported.length;
+      void exportToFile({
+        defaultPath: "termihub-automations.json",
+        content: () => serializeAutomations(exported, { folders, allFolders: picked === null }),
+        successMessage: `Exported ${count} automation${count === 1 ? "" : "s"}`,
+      });
+    },
+    [automations, folders, exportToFile]
+  );
 
   const importFile = useCallback(
     (onImported: (result: AutomationImport) => void, ask?: AskExisting) => {
@@ -55,5 +64,5 @@ export function useAutomationFiles(): AutomationFiles {
     [importFromFile, importAutomations, automationImportConflicts]
   );
 
-  return { exportAll, importFile };
+  return { exportPicked, importFile };
 }

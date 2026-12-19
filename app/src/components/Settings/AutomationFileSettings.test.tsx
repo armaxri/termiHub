@@ -470,10 +470,104 @@ describe("export", () => {
       )
     );
     click("import-migration-automations-export-btn");
+    expect(query("automation-export-picker-count")!.textContent).toBe(
+      "2 of 2 automations selected"
+    );
+    click("automation-export-submit");
     await flushAsync();
     const file = JSON.parse(apiSaveExportFile.mock.calls[0][1] as string);
     expect(file.version).toBe(1);
     expect(file.automations.map((a: Automation) => a.name)).toEqual(["Deploy", "B"]);
     expect(toast.success).toHaveBeenCalledWith("Exported 2 automations");
+  });
+  // #8203: the picker, and what a partial export writes.
+  const runs = (automationId: string) => ({ kind: "run-automation" as const, automationId });
+  function library(): void {
+    act(() =>
+      useAppStore.setState(
+        automationLibraryState([
+          automation({ id: "a", name: "Deploy", steps: [runs("b")] }),
+          automation({ id: "b", name: "Build", steps: [runs("c")] }),
+          automation({ id: "c", name: "Lint" }),
+          automation({ id: "d", name: "Other" }),
+        ])
+      )
+    );
+  }
+  const ticked = (id: string) =>
+    query(`automation-export-picker-check-${id}`)!.getAttribute("aria-checked");
+  async function exportFile(): Promise<{ automations: Automation[]; folders?: unknown }> {
+    vi.mocked(save).mockResolvedValue("/tmp/out.json");
+    click("automation-export-submit");
+    await flushAsync();
+    return JSON.parse(apiSaveExportFile.mock.calls[0][1] as string);
+  }
+
+  it("writes only the ticked automations", async () => {
+    library();
+    click("import-migration-automations-export-btn");
+    click("automation-export-picker-select-all"); // all off
+    click("automation-export-picker-check-d");
+    const file = await exportFile();
+    expect(file.automations.map((a) => a.name)).toEqual(["Other"]);
+    expect(toast.success).toHaveBeenCalledWith("Exported 1 automation");
+  });
+
+  it("ticks the automations one runs, directly and through another", async () => {
+    library();
+    click("import-migration-automations-export-btn");
+    click("automation-export-picker-select-all");
+    expect(ticked("b")).toBe("false");
+    click("automation-export-picker-check-a");
+    expect([ticked("a"), ticked("b"), ticked("c"), ticked("d")]).toEqual([
+      "true",
+      "true",
+      "true",
+      "false",
+    ]);
+    expect(query("automation-export-picker-row-a")!.textContent).toContain("Runs “Build”, “Lint”");
+    const file = await exportFile();
+    expect(file.automations.map((a) => a.name)).toEqual(["Deploy", "Build", "Lint"]);
+  });
+
+  it("says when a called automation is left out, and adds it back", async () => {
+    library();
+    click("import-migration-automations-export-btn");
+    click("automation-export-picker-check-c");
+    expect(query("automation-export-picker-missing")!.textContent).toContain("“Lint”");
+    click("automation-export-picker-add-missing");
+    expect(query("automation-export-picker-missing")).toBeNull();
+    expect(ticked("c")).toBe("true");
+  });
+
+  it("writes the folders of a pick as paths, not the empty ones", async () => {
+    act(() =>
+      useAppStore.setState({
+        ...automationLibraryState([
+          automation({ id: "a", name: "Deploy", folderId: "f1" }),
+          automation({ id: "b", name: "B" }),
+        ]),
+        automationFolders: [
+          { id: "f1", name: "Prod", parentId: null, isExpanded: true },
+          { id: "f2", name: "Empty", parentId: null, isExpanded: true },
+        ],
+      })
+    );
+    click("import-migration-automations-export-btn");
+    expect(query("automation-export-picker-folder-f1")).not.toBeNull();
+    expect(query("automation-export-picker-folder-f2")).toBeNull();
+    click("automation-export-picker-check-b");
+    const file = await exportFile();
+    expect(file.automations).toEqual([
+      expect.objectContaining({ name: "Deploy", folderPath: ["Prod"] }),
+    ]);
+    expect(file.folders).toBeUndefined();
+  });
+
+  it("exports nothing while nothing is ticked", () => {
+    library();
+    click("import-migration-automations-export-btn");
+    click("automation-export-picker-select-all");
+    expect((query("automation-export-submit") as HTMLButtonElement).disabled).toBe(true);
   });
 });

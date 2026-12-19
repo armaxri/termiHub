@@ -11,6 +11,7 @@ import {
   parseAutomationFile,
   prepareAutomationImport,
   serializeAutomations,
+  withCalledAutomations,
   type AutomationImport,
   type ExistingChoice,
 } from "./automationFileIo";
@@ -169,6 +170,23 @@ describe("export → import", () => {
     const [first] = importFile(exported(EVERYTHING)).automations;
     const [second] = importFile(exported(first)).automations;
     expect({ ...second, name: "" }).toEqual({ ...first, name: "" });
+  });
+});
+
+describe("withCalledAutomations", () => {
+  it("takes every automation it runs, once", () => {
+    const a = automation({ id: "a", steps: [runs("b"), runs("gone")] });
+    const b = automation({
+      id: "b",
+      steps: [
+        { kind: "loop", loop: { kind: "count", count: 2 }, body: [runs("c")] },
+        runs("a"), // a cycle ends
+      ],
+    });
+    const c = automation({ id: "c" });
+    const other = automation({ id: "other" });
+    expect(withCalledAutomations(a, [other, c, b, a]).map((x) => x.id)).toEqual(["a", "b", "c"]);
+    expect(withCalledAutomations(other, [a, b, c, other])).toEqual([other]);
   });
 });
 

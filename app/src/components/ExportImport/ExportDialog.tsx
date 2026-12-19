@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { save } from "@/services/nativeDialog";
 import { exportConnectionsEncrypted, saveExportFile } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
@@ -7,6 +7,11 @@ import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { Modal, Button, RadioGroup, SecretField } from "@/components/ui";
 import "./ExportDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
+import type { PickItem } from "@/utils/exportPick";
+import { ExportPicker } from "./ExportPicker";
+import { useExportPick } from "./useExportPick";
+
+const CONNECTION_NOUN = { one: "connection", many: "connections" };
 
 type ExportMode = "plain" | "encrypted";
 
@@ -15,9 +20,11 @@ function counted(n: number, one: string, many: string): string {
 }
 
 /**
- * What goes into the file (#6480): every saved connection with its folders and
- * the remote agents, never automations or settings. Connections loaded from an
- * external file are not the app's own and are not exported.
+ * What goes into the file (#6480): the saved connections ticked in the picker
+ * (#8203; all of them by default) with their folders, and the remote agents,
+ * never automations or settings. Connections loaded from an external file are
+ * not the app's own and are not exported. `folders` is left out of the text
+ * when it is 0 or not known.
  */
 export function exportScopeText(connections: number, folders: number, agents: number): string {
   const parts = [counted(connections, "connection", "connections")];
@@ -32,7 +39,20 @@ export function ExportDialog() {
   const storeMode = useAppStore((s) => s.credentialStoreStatus?.mode ?? "none");
   const { connections, folders } = useProjectedConnections();
   const { remoteAgents } = useProjectedAgents();
-  const ownConnections = connections.filter((c) => !c.sourceFile).length;
+  // The picker lists the app's own connections (#8203), every one ticked at first.
+  const items = useMemo<PickItem[]>(
+    () =>
+      connections
+        .filter((c) => !c.sourceFile)
+        .map((c) => ({ id: c.id, name: c.name, folderId: c.folderId })),
+    [connections]
+  );
+  const ids = useMemo(() => items.map((i) => i.id), [items]);
+  const { selected, setSelected, picked } = useExportPick(ids, open);
+  const count = picked?.length ?? ids.length;
+  // Unticking every connection leaves nothing to export; a library without
+  // connections still exports its remote agents, as before.
+  const nothingPicked = ids.length > 0 && count === 0;
 
   const [mode, setMode] = useState<ExportMode>("plain");
   const [password, setPassword] = useState("");
@@ -78,7 +98,7 @@ export function ExportDialog() {
       const exportPassword = mode === "encrypted" ? password : null;
       const json = await exportConnectionsEncrypted(
         exportPassword,
-        null,
+        picked,
         needsMasterPassword ? masterPassword : null
       );
 
@@ -102,7 +122,7 @@ export function ExportDialog() {
       setMasterPassword("");
       setExporting(false);
     }
-  }, [mode, password, masterPassword, needsMasterPassword, passwordValid, setOpen]);
+  }, [mode, password, masterPassword, needsMasterPassword, passwordValid, picked, setOpen]);
 
   return (
     <Modal
@@ -117,7 +137,7 @@ export function ExportDialog() {
           <Button
             variant="primary"
             onClick={handleExport}
-            disabled={!passwordValid || exporting}
+            disabled={!passwordValid || exporting || nothingPicked}
             data-testid="export-submit"
           >
             Export
@@ -126,8 +146,17 @@ export function ExportDialog() {
       }
     >
       <p className="export-dialog__scope" data-testid="export-scope">
-        {exportScopeText(ownConnections, folders.length, remoteAgents.length)}
+        {exportScopeText(count, picked === null ? folders.length : 0, remoteAgents.length)}
       </p>
+
+      <ExportPicker
+        items={items}
+        folders={folders}
+        selected={selected}
+        onChange={setSelected}
+        noun={CONNECTION_NOUN}
+        testIdPrefix="export-picker"
+      />
 
       {/* Each option carries its own description, under its own label (#6480). */}
       <RadioGroup
