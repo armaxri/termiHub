@@ -60,17 +60,6 @@ describe("SidebarToolbar", () => {
     expect(toolbar().className).toBe("sidebar-toolbar sidebar-toolbar--align-center");
   });
 
-  it("applies the justify-end modifier", () => {
-    act(() =>
-      root.render(
-        <SidebarToolbar justify="end">
-          <span>x</span>
-        </SidebarToolbar>
-      )
-    );
-    expect(toolbar().className).toBe("sidebar-toolbar sidebar-toolbar--justify-end");
-  });
-
   it("appends caller-supplied className", () => {
     act(() =>
       root.render(

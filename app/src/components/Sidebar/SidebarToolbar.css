@@ -17,7 +17,3 @@
 .sidebar-toolbar--align-center {
   align-items: center;
 }
-
-.sidebar-toolbar--justify-end {
-  justify-content: flex-end;
-}

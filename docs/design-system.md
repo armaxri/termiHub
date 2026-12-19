@@ -308,6 +308,11 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
      Automations, Services) and `New <thing>` when it creates one kind (Workspaces' "New
      workspace", Network tools' "New monitor"). Its accessible name may say more ("New service").
    - **Icons:** every toolbar action's icon is `ICON_SIZE.sm`; New's is the plus.
+   - **Labels:** every action is labelled while it fits and folds into the "…" when it does not;
+     none is icon-only beside the "…" (Plugins' **Browse plugins…**, **Install from file…**,
+     **Check for updates**). A destructive action goes in the "…" (`menuEntries`, `danger`, last),
+     never at the right edge as a lone button: Recent, which has no other action, shows just the
+     "…" holding **Clear history…** (#8160).
 3. Search: `SidebarSearch` (`app/src/components/ui/`), the one wrapper around `SearchInput`. The
    placeholder reads `Search <things>`, the clear button "Clear search", and an optional match
    count sits beside it. The search is shown whenever the list has items. Recent keeps its quick

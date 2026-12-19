@@ -188,6 +188,16 @@ describe("PluginManagerView (#1997)", () => {
     });
   });
 
+  it("labels every toolbar action in full, Browse plugins… first (#8160)", () => {
+    useAppStore.setState({ plugins: [plugin("k8s", "Kubernetes Exec", "1.2.0", "active")] });
+    render();
+    const toolbar = container.querySelector(".sidebar-toolbar")!;
+    const texts = Array.from(toolbar.querySelectorAll("button"))
+      .filter((b) => !b.closest(".ui-toolbar__measure"))
+      .map((b) => b.textContent);
+    expect(texts).toEqual(["Browse plugins…", "Install from file…", "Check for updates"]);
+  });
+
   it("keeps both install routes in the toolbar above the search once plugins are installed (#6476, #7904)", () => {
     useAppStore.setState({ plugins: [plugin("k8s", "Kubernetes Exec", "1.2.0", "active")] });
     render();

@@ -33,6 +33,8 @@ export type ToolbarMenuEntry =
       /** Run once the menu has closed: the action opens a field to type in (#7907). */
       afterClose?: boolean;
       disabled?: boolean;
+      /** A destructive entry (e.g. Clear history…): drawn in the danger tone. */
+      danger?: boolean;
       testId?: string;
     }
   | { type: "separator"; id: string }
@@ -205,6 +207,7 @@ function renderEntries(
         key={entry.id}
         icon={entry.icon}
         disabled={entry.disabled}
+        danger={entry.danger}
         onSelect={select(entry.onSelect, entry.afterClose)}
         data-testid={entry.testId}
       >

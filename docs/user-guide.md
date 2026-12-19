@@ -521,6 +521,7 @@ Open the **Recent sessions** view in the Activity Bar.
 - **Save as connection…** creates a saved connection from the entry with a name, folder and
   icon. The history entry stays and is marked **Saved**.
 - Identical connections share one entry. Passwords are never stored in the history.
+- **Clear history…** in the view's **…** menu removes every entry, after asking first.
 - **Settings → Sessions** turns recording off (**Auto-save sessions to history**), sets the
   **Session history limit** (10–500; pinned entries are never removed to make room), hides the
   view, and clears the history.
