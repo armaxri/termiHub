@@ -885,6 +885,19 @@
   --row-hover-reserve: calc(3 * var(--tree-row-slot));
 }
 
+/* A background session's ∞ steps back while its actions show, at every
+   width: the actions and the state dot already say it is a background
+   session, and with the star and the "…" beside them (#8115) the name keeps
+   a readable start. */
+.connection-tree__item-row:has(> .connection-tree__persistent-actions):is(
+    :hover,
+    :focus-within,
+    .ui-row--selected
+  )
+  .connection-tree__persistent-badge {
+  display: none;
+}
+
 /* A background session's row keeps the one order every tree row has (#8115):
    the star, its Start or Attach and Stop, then the "…". Shown, the star
    stands in the row's flow before the actions, as they do, and the "…" keeps
@@ -972,17 +985,6 @@
 
   .connection-tree__item-row > .connection-tree__persistent-actions {
     gap: 0;
-  }
-
-  /* And its ∞ while they show: the actions and the state dot already say it
-     is a background session, and the name keeps a readable start. */
-  .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(
-      :hover,
-      :focus-within,
-      .ui-row--selected
-    )
-    .connection-tree__persistent-badge {
-    display: none;
   }
 }
 
