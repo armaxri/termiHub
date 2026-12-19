@@ -164,7 +164,9 @@ describe("every sidebar view has the one header layout (#7904)", () => {
   it("only the search renders the no-results block (#8175)", () => {
     const users = collectTsx(join(SRC_DIR, "components"))
       .map((file) => relative(SRC_DIR, file))
-      .filter((file) => code(file).includes("<SidebarNoResults"));
+      .filter((file) => code(file).includes("<SidebarNoResults"))
+      // Windows paths use backslashes; compare in POSIX form.
+      .map((file) => file.split("\\").join("/"));
     expect(users).toEqual(["components/ui/SidebarSearch.tsx"]);
   });
 

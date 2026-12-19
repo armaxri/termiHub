@@ -396,7 +396,7 @@ for (const viewport of WINDOWS) {
 
       test("dns", async ({ page }) => {
         await boot(page, theme, "dns-lookup", { answers: { network_dns_lookup: DNS_RESULT } });
-        await expectToolIcon(page, "lucide-globe");
+        await expectToolIcon(page, "lucide-signpost");
         await expectRunAfterFields(page, id("dns-run"));
         await page.locator(id("dns-hostname")).fill("example.com");
         await shot(page, "dns--idle");
