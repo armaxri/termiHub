@@ -237,3 +237,48 @@ describe("service-kind glyphs mean their kind only (#8198)", () => {
     expect(missing).toEqual([]);
   });
 });
+
+/**
+ * A failure toast drew the crossed circle while every other failure drew the
+ * crossed octagon (#8221). The crossed circle now means one thing, cancelling
+ * a connect in flight (an agent's Abort and Stop reconnecting), so only those
+ * surfaces import it; a failure takes `MEANING_ICONS.failure`.
+ */
+const CROSSED_CIRCLE_ALLOWED = [
+  path.join("components", "Sidebar", "AgentNode", "AgentHeaderInlineActions.tsx"),
+  path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenu.tsx"),
+];
+const importsCrossedCircle = (imports: string[]) =>
+  imports.some((n) => LUCIDE[n] === lucide.CircleX);
+
+describe("a failure never draws the crossed circle (#8221)", () => {
+  it("only the abort / stop-reconnecting surfaces import the crossed circle", () => {
+    const offenders = SOURCES.filter(
+      ({ file, imports }) => !CROSSED_CIRCLE_ALLOWED.includes(file) && importsCrossedCircle(imports)
+    ).map(({ file }) => file);
+    // A failure draws MEANING_ICONS.failure (the crossed octagon).
+    expect(offenders).toEqual([]);
+  });
+
+  it("keeps the crossed-circle allowlist honest", () => {
+    const stale = CROSSED_CIRCLE_ALLOWED.filter(
+      (file) => !importsCrossedCircle(SOURCES.find((s) => s.file === file)?.imports ?? [])
+    );
+    expect(stale).toEqual([]);
+  });
+
+  it("draws a failure / warning toast and its history row from the meaning map", () => {
+    const uses: [string, RegExp][] = [
+      [path.join("components", "ui", "Toast", "ToastProvider.tsx"), /=\s*MEANING_ICONS\.failure;/],
+      [path.join("components", "ui", "Toast", "ToastProvider.tsx"), /=\s*MEANING_ICONS\.warning;/],
+      [path.join("components", "ui", "Toast", "ToastProvider.tsx"), /error:\s*<FailureIcon\b/],
+      [path.join("components", "ui", "Toast", "ToastProvider.tsx"), /warning:\s*<WarningIcon\b/],
+      [
+        path.join("components", "ui", "Toast", "NotificationHistory.tsx"),
+        /error:\s*\{[^}]*Icon:\s*MEANING_ICONS\.failure\b/,
+      ],
+    ];
+    const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([, use]) => use);
+    expect(missing).toEqual([]);
+  });
+});
