@@ -1,7 +1,8 @@
 /**
- * Schedules header at narrow sidebar widths (#4709): the "Pause all" label must
- * never wrap and the "+" must never clip. Below the compact width the label
- * gives way to a tooltip; the toggle and "+" keep their accessible names.
+ * Schedules header at narrow sidebar widths (#4709, #8192): the "Pause all"
+ * label must never wrap and the "+" must never clip. Below the compact width
+ * Pause all moves into the header's one "…" (it never turns icon-only); the
+ * "+" keeps its accessible name.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -12,6 +13,7 @@ import { fileURLToPath } from "url";
 import { flushAsync } from "@/test/flushAsync";
 import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
+import { openMenu } from "@/test/automationRowMenu";
 import { checkA11y } from "@/test/axe";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
 import {
@@ -70,31 +72,40 @@ describe("SchedulesSection header at narrow widths (#4709)", () => {
     expect(query("schedules-new-btn")).not.toBeNull();
   });
 
-  it("drops Resume's label before the paused title is cut (#8162)", async () => {
+  it(`moves Resume into the "…" before the paused title is cut (#8162, #8192)`, async () => {
     await render();
     // Room for "Pause all" beside "Schedules (n)", not for "Resume" beside
     // "Schedules · Paused": the action folds first, the state shows whole.
     ro.resize(SCHEDULES_HEADER_COMPACT_WIDTH + 20);
     expect(header().textContent).not.toContain("Resume");
     expect(header().textContent).toContain("Paused");
-    expect(query("schedules-pause-toggle")?.getAttribute("aria-label")).toBe(
-      "Resume all schedules"
-    );
+    expect(query("schedules-pause-toggle")).toBeNull();
+    expect(query("schedules-header-overflow")).not.toBeNull();
   });
 
-  it("drops the label but keeps both controls named at the minimum width", async () => {
+  it(`keeps Resume reachable from the "…" at the minimum width`, async () => {
     await render();
     // 200px sidebar minus the header's horizontal padding.
     ro.resize(184);
     expect(header().textContent).not.toContain("Resume");
-    const toggle = query("schedules-pause-toggle");
     const add = query("schedules-new-btn");
-    expect(toggle?.getAttribute("aria-label")).toBe("Resume all schedules");
     expect(add?.getAttribute("aria-label")).toBe("New schedule");
-    // Both controls sit in the non-shrinking actions slot of the header.
-    const actions = header().querySelector(".sidebar-section-header__actions");
-    expect(actions?.contains(toggle as Node)).toBe(true);
-    expect(actions?.contains(add as Node)).toBe(true);
+    const more = query("schedules-header-overflow") as HTMLElement;
+    expect(more.getAttribute("aria-label")).toBe("More schedules actions");
+    // The "…" sits at the right edge, after the New plus.
+    expect(add!.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // No icon-only control in the header but the New plus and the "…".
+    const iconOnly = Array.from(header().querySelectorAll<HTMLButtonElement>("button"))
+      .filter((b) => !b.closest(".ui-toolbar__measure"))
+      .filter((b) => (b.textContent ?? "").trim() === "")
+      .map((b) => b.getAttribute("data-testid"));
+    expect(iconOnly).toEqual(["schedules-new-btn", "schedules-header-overflow"]);
+    openMenu("schedules-header-overflow");
+    const item = query("schedules-pause-toggle")!;
+    expect(item.textContent).toBe("Resume all schedules");
+    await act(async () => item.click());
+    await flushAsync();
+    expect(useAppStore.getState().setSchedulesPaused).toHaveBeenCalledWith(false);
     expect(await checkA11y(container)).toHaveNoViolations();
   });
 
