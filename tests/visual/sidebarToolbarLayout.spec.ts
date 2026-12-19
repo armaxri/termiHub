@@ -1,0 +1,175 @@
+/**
+ * #8144: every sidebar view's toolbar has one layout. "New…" comes first (in
+ * the views that create something), the other actions after it, and at most
+ * one "…" — at the toolbar's right edge — never two side by side. The New
+ * button follows one label rule ("New ▾" when it opens a menu of kinds,
+ * otherwise "New <thing>"), and every action draws its leading icon at one
+ * size. Checked at 800x600 with the sidebar at its minimum width and at
+ * 1280x800, dark and light (docs/design-system.md, "Header order").
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
+ * sidebarToolbarLayout --workers=1`. The shots land in
+ * `test-results/screens/sidebar-toolbar-layout/`.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualHandle } from "./harness/visualHandle";
+import { sizeSidebarToMin } from "./sidebarSize";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const DIR = join(SCREENS, "sidebar-toolbar-layout");
+
+/**
+ * Each sidebar view with a toolbar, and whether its first action is a New.
+ * Plugins is left out: the harness installs none, and an empty Plugins view
+ * shows its empty state instead of a toolbar.
+ */
+const VIEWS: { view: string; hasNew: boolean }[] = [
+  { view: "connections", hasNew: true },
+  { view: "recent-sessions", hasNew: false },
+  { view: "workspaces", hasNew: true },
+  { view: "automations", hasNew: true },
+  { view: "services", hasNew: true },
+  { view: "network-tools", hasNew: true },
+];
+
+/** Two frames and a short pause: ResizeObservers have run. */
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+  await page.waitForTimeout(200);
+}
+
+async function showView(page: Page, view: string): Promise<void> {
+  await page.evaluate((v) => {
+    const state = window.__visual.store.getState() as unknown as {
+      sidebarView: string;
+      sidebarCollapsed: boolean;
+      setSidebarView(view: string): void;
+    };
+    if (state.sidebarView !== v || state.sidebarCollapsed) state.setSidebarView(v);
+  }, view);
+  await page.locator("[data-testid=sidebar] .sidebar-toolbar").first().waitFor();
+  await settle(page);
+}
+
+/** What the guard reads from a view's toolbar. */
+interface ToolbarReading {
+  /** Visible, enabled buttons in order: test id, text, popup, leading icon size, box. */
+  buttons: {
+    testId: string | null;
+    text: string;
+    menu: boolean;
+    ellipsis: boolean;
+    icon: number | null;
+    left: number;
+    right: number;
+  }[];
+  /** The toolbar's content box right edge. */
+  contentRight: number;
+}
+
+async function readToolbar(page: Page): Promise<ToolbarReading> {
+  return page.evaluate(() => {
+    const toolbar = document.querySelector<HTMLElement>("[data-testid=sidebar] .sidebar-toolbar")!;
+    const box = toolbar.getBoundingClientRect();
+    const padRight = parseFloat(getComputedStyle(toolbar).paddingRight) || 0;
+    const buttons = Array.from(toolbar.querySelectorAll<HTMLButtonElement>("button"))
+      .filter((b) => !b.closest(".ui-toolbar__measure"))
+      .filter((b) => {
+        const r = b.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      })
+      .map((b) => {
+        const r = b.getBoundingClientRect();
+        const svg = b.querySelector("svg");
+        const cls = svg?.getAttribute("class") ?? "";
+        return {
+          testId: b.getAttribute("data-testid"),
+          text: (b.textContent ?? "").trim(),
+          menu: b.getAttribute("aria-haspopup") === "menu",
+          ellipsis: /lucide-(ellipsis|more-horizontal)\b/.test(cls),
+          icon: svg ? Math.round(svg.getBoundingClientRect().width) : null,
+          left: r.left,
+          right: r.right,
+        };
+      });
+    return { buttons, contentRight: box.right - padRight };
+  });
+}
+
+for (const [width, height] of [
+  [800, 600],
+  [1280, 800],
+] as const) {
+  for (const theme of ["dark", "light"] as const) {
+    test(`sidebar toolbars share one layout (${width}x${height}, ${theme})`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      if (width === 800) await sizeSidebarToMin(page);
+
+      const problems: string[] = [];
+      const iconSizes = new Map<number, string[]>();
+      for (const { view, hasNew } of VIEWS) {
+        await showView(page, view);
+        await page
+          .locator("[data-testid=sidebar] .sidebar-toolbar")
+          .first()
+          .screenshot({ path: join(DIR, `${view}-${width}-${theme}.png`) });
+        const { buttons, contentRight } = await readToolbar(page);
+        if (buttons.length === 0) {
+          problems.push(`${view}: the toolbar shows no button`);
+          continue;
+        }
+
+        // At most one "…", and it ends the strip at the right edge.
+        const ellipses = buttons.filter((b) => b.ellipsis);
+        if (ellipses.length > 1) problems.push(`${view}: ${ellipses.length} "…" buttons`);
+        const more = ellipses[0];
+        if (more) {
+          if (buttons[buttons.length - 1] !== more)
+            problems.push(`${view}: the "…" is not the last control`);
+          if (Math.abs(more.right - contentRight) > 1.5)
+            problems.push(
+              `${view}: the "…" ends at x=${more.right.toFixed(1)}, the toolbar at ${contentRight.toFixed(1)}`
+            );
+        }
+
+        // New first, labelled by the one rule.
+        if (hasNew) {
+          const first = buttons[0];
+          if (first.menu && first.text !== "New")
+            problems.push(`${view}: New opens a menu but reads "${first.text}", want "New"`);
+          if (!first.menu && !/^New \S/.test(first.text))
+            problems.push(`${view}: the first action reads "${first.text}", want "New <thing>"`);
+        }
+
+        for (const b of buttons) {
+          if (b.icon === null) continue;
+          const at = iconSizes.get(b.icon) ?? [];
+          at.push(`${view}:${b.testId ?? b.text}`);
+          iconSizes.set(b.icon, at);
+        }
+      }
+      if (iconSizes.size > 1)
+        problems.push(`toolbar icons differ in size: ${JSON.stringify([...iconSizes])}`);
+      expect(problems).toEqual([]);
+    });
+  }
+}
