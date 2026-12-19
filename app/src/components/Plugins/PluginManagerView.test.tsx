@@ -131,7 +131,7 @@ describe("PluginManagerView (#1997)", () => {
     expect(container.querySelector('[data-testid^="plugin-description-"]')).toBeNull();
     // The description, type, state, version, author and id are its tooltip.
     expect(row("k8s").getAttribute("aria-description")).toBe(
-      "desc\nTerminal backend\nEnabled\nVersion 1.2.0\nBy author\nID k8s"
+      "desc\nTerminal backend\nOn\nVersion 1.2.0\nBy author\nID k8s"
     );
     // An enabled plugin shows no mark; a disabled one "Off", a failed one the
     // error icon; the mark's own name says the state.
@@ -143,6 +143,52 @@ describe("PluginManagerView (#1997)", () => {
     expect(mark("aws")?.classList.contains("tree-row-mark--error")).toBe(true);
     // One list, no section header (#8162), as Recent and Workspaces.
     expect(container.querySelector(".sidebar-section-header")).toBeNull();
+  });
+
+  it("tells a plugin the host switched off after crashes from one the user switched off (#8176)", () => {
+    useAppStore.setState({
+      plugins: [
+        plugin("logcol", "Log Colorizer", "0.3.0", "disabled"),
+        {
+          ...plugin("sysl", "Syslog Highlighter", "0.3.0", "disabled"),
+          errorMessage: "Disabled after 3 crashes",
+        },
+      ],
+    });
+    render();
+    const mark = (id: string) =>
+      container.querySelector<HTMLElement>(`[data-testid="plugin-marker-${id}"]`)!;
+    expect(mark("logcol").textContent).toBe("Off");
+    expect(mark("logcol").classList.contains("tree-row-mark--muted")).toBe(true);
+    // Its own word, in the warning colour, and why in the list's words.
+    expect(mark("sysl").textContent).toBe("Crashed");
+    expect(mark("sysl").classList.contains("tree-row-mark--warning")).toBe(true);
+    expect(mark("sysl").getAttribute("aria-label")).toBe("Crashed · Switched off after 3 crashes");
+    expect(container.textContent).not.toMatch(/Disabled|Enabled/);
+  });
+
+  it("gives an Off plugin its Switch on as the row's one hover action (#8176)", async () => {
+    const enablePlugin = vi.fn().mockResolvedValue(undefined);
+    useAppStore.setState({
+      enablePlugin,
+      plugins: [
+        plugin("k8s", "Kubernetes Exec", "1.2.0", "active"),
+        plugin("logcol", "Log Colorizer", "0.3.0", "disabled"),
+        plugin("aws", "AWS CloudShell", "0.9.0", "error"),
+      ],
+    });
+    render();
+    const action = (id: string) =>
+      container.querySelector<HTMLElement>(`[data-testid="plugin-switch-on-${id}"]`);
+    // An On plugin needs none; a failed one retries from its menu.
+    expect(action("k8s")).toBeNull();
+    expect(action("aws")).toBeNull();
+    const on = action("logcol")!;
+    // The same slot and reveal as every row's action (a schedule's Switch on).
+    expect(on.classList.contains("connection-tree__connect")).toBe(true);
+    expect(on.getAttribute("aria-label")).toBe("Switch on Log Colorizer");
+    await act(async () => on.click());
+    expect(enablePlugin).toHaveBeenCalledWith("logcol");
   });
 
   describe("nothing installed (#6476)", () => {

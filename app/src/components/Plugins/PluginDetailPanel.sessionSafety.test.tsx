@@ -97,7 +97,7 @@ describe("PluginDetailPanel — session safety (#6924)", () => {
     await click("plugin-action-disable");
     expect(disablePlugin).not.toHaveBeenCalled();
     const dialog = document.body;
-    expect(dialog?.textContent).toContain("Disable Kubernetes Exec?");
+    expect(dialog?.textContent).toContain("Switch off Kubernetes Exec?");
     expect(dialog?.textContent).toContain("This ends its 2 open sessions.");
 
     await click("plugin-disable-confirm");
