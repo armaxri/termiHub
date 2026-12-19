@@ -19,13 +19,7 @@ import {
   ROW_ACTION_ICON_SIZE,
   rowActionsClassName,
 } from "@/components/ui/rowState";
-import {
-  TreeListRow,
-  TreeRowMark,
-  type TreeListRowRoving,
-  type TreeRowMarkWord,
-} from "@/components/Sidebar/TreeListRow";
-import { wordMark } from "@/components/Sidebar/wordMark";
+import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -33,11 +27,12 @@ import { localKeyShortcut } from "@/services/localKeys";
 import type { HttpMonitorState } from "@/types/network";
 import type { HostChoice } from "@/utils/hostChoice";
 import {
-  monitorFailure,
   monitorNextSteps,
   monitorRowMarker,
   monitorRowName,
   monitorRowTooltip,
+  monitorMarkText,
+  monitorMarkWord,
   monitorRunActions,
   type MonitorNextStep,
   type MonitorStateKind,
@@ -84,7 +79,6 @@ export interface MonitorRowProps {
 function markOf(kind: MonitorStateKind): {
   tone: "muted" | "error" | "warning" | "strong";
   icon: "spinner" | "error" | "warning" | null;
-  word?: TreeRowMarkWord;
 } | null {
   switch (kind) {
     case "up":
@@ -99,14 +93,12 @@ function markOf(kind: MonitorStateKind): {
       return { tone: "error", icon: "error" };
     case "overdue":
       return { tone: "warning", icon: "warning" };
-    // Its agent is gone: the word a service under that agent shows (#8146),
-    // and its tooltip starts with it (#8163).
+    // A word (monitorMarkWord): its agent is gone, the word a service under
+    // that agent shows (#8146), and its tooltip starts with it (#8163).
     case "agentOffline":
-      return { tone: "muted", icon: null, word: "treeRow.mark.offline" };
     case "paused":
-      return { tone: "muted", icon: null, word: "monitor.marker.paused" };
     case "stopped":
-      return { tone: "muted", icon: null, word: "monitor.marker.stopped" };
+      return { tone: "muted", icon: null };
   }
 }
 
@@ -152,24 +144,16 @@ export function MonitorRow({
   // Only what can be done now, and what helps with why it does not check.
   const runs = monitorRunActions(monitor, host);
   const nextSteps = monitorNextSteps(monitor, host, agentConnected);
-  const failure = monitorFailure(monitor);
   const marker = monitorRowMarker(monitor, now);
   const label = monitorRowName(monitor);
   const where =
     runsOn ?? t(host.kind === "thisComputer" ? "monitor.where.here" : "monitor.where.unknown");
-  const overdue =
-    marker.kind === "overdue"
-      ? `Overdue: last check was more than 2× the ${Math.round(
-          config.intervalMs / 1000
-        )}s interval ago; this reading may be out of date`
-      : null;
-  const stateLine = [marker.label, monitor.reason, failure].filter(Boolean).join(": ");
-
   const look = markOf(marker.kind);
-  // A word mark says its word first (#8163): "Offline: …", "Paused".
-  const said = look?.word
-    ? wordMark(look.word, overdue ?? stateLine)
-    : { text: overdue ?? stateLine };
+  // A word mark says its word first (#8163): "Offline: …", "Paused"; the
+  // tooltip's state line is the same text (#8199).
+  const word = monitorMarkWord(marker.kind);
+  const markText = monitorMarkText(monitor, now) ?? "";
+  const said = word ? { word, text: markText } : { text: markText };
   const mark =
     look === null ? null : (
       <TreeRowMark
@@ -313,15 +297,7 @@ export function MonitorRow({
       icon={<HeartPulse size={ICON_SIZE.md} aria-hidden="true" />}
       mark={mark}
       action={runAction}
-      details={[
-        // Its whole URL when that is its name, as the name may be cut.
-        config.name?.trim() ? null : config.url,
-        config.description?.trim(),
-        host.kind !== "thisComputer" ? tf("monitor.tooltip.runsOn", { machine: where }) : null,
-        stateLine,
-        overdue,
-        ...monitorRowTooltip(monitor, now, undefined),
-      ]}
+      details={monitorRowTooltip(monitor, now, host.kind !== "thisComputer" ? where : undefined)}
       ariaLabel={[label, marker.label].join(", ")}
       rowProps={rowProps}
       justSaved={justSaved}

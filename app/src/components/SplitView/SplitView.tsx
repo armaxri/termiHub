@@ -21,25 +21,14 @@ import {
 } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import {
-  ArrowLeftRight,
   ArrowRightLeft,
   ClipboardCopy,
-  Columns2,
   Eraser,
   FileDown,
-  FileEdit,
   FileInput,
-  FileText,
-  FolderUp,
-  LayoutGrid,
   Palette,
   Pencil,
-  Puzzle,
-  Settings as SettingsIcon,
-  SquarePen,
-  WifiOff,
 } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import {
@@ -68,7 +57,7 @@ import { getAllLeaves, findLeafByTab, isWindowEmpty, normalizeSizes } from "@/ut
 import { broadcastPanelClass } from "@/utils/broadcastPanel";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
 import { usePaneFileDrop } from "@/hooks/usePaneFileDrop";
-import { TabConnectionIcon } from "@/components/Terminal/TabConnectionIcon";
+import { TabKindGlyph } from "@/components/Terminal/TabKindGlyph";
 import { useTerminalRegistry } from "@/components/Terminal/TerminalRegistry";
 import { TabBar } from "@/components/Terminal/TabBar";
 import { canMoveTabToWindow } from "@/components/Terminal/tabMenuCapabilities";
@@ -526,35 +515,7 @@ export function SplitView() {
         <ZoomOverlay
           title={zoomedTabTitle}
           onClose={dismissZoom}
-          icon={
-            <>
-              {zoomedTab.contentType === "settings" ? (
-                <SettingsIcon size={ICON_SIZE.sm} />
-              ) : zoomedTab.contentType === "log-viewer" ? (
-                <FileText size={ICON_SIZE.sm} />
-              ) : zoomedTab.contentType === "editor" ? (
-                <FileEdit size={ICON_SIZE.sm} />
-              ) : zoomedTab.contentType === "connection-editor" ? (
-                <SquarePen size={ICON_SIZE.sm} />
-              ) : zoomedTab.contentType === "tunnel-editor" ? (
-                <ArrowLeftRight size={ICON_SIZE.sm} />
-              ) : zoomedTab.contentType === "server-editor" ? (
-                <FolderUp size={ICON_SIZE.sm} />
-              ) : zoomedTab.contentType === "workspace-editor" ? (
-                <LayoutGrid size={ICON_SIZE.sm} />
-              ) : zoomedTab.contentType === "network-diagnostic" ? (
-                <MEANING_ICONS.networkTools size={ICON_SIZE.sm} />
-              ) : zoomedTab.contentType === "transfer-view" ? (
-                <Columns2 size={ICON_SIZE.sm} />
-              ) : zoomedTab.contentType === "plugin-detail" ? (
-                <Puzzle size={ICON_SIZE.sm} />
-              ) : zoomedTab.contentType === "agent-error" ? (
-                <WifiOff size={ICON_SIZE.sm} />
-              ) : (
-                <TabConnectionIcon tab={zoomedTab} size={ICON_SIZE.sm} />
-              )}
-            </>
-          }
+          icon={<TabKindGlyph tab={zoomedTab} size={ICON_SIZE.sm} />}
           menu={
             <>
               {zoomedTab.contentType === "terminal" && (
@@ -1451,33 +1412,9 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
 const DRAG_CHIP_MODIFIERS = [keepDragChipInWindow];
 
 function TabDragOverlay({ tab }: { tab: TerminalTab }) {
-  const NonTerminalIcon =
-    tab.contentType === "settings"
-      ? SettingsIcon
-      : tab.contentType === "log-viewer"
-        ? FileText
-        : tab.contentType === "editor"
-          ? FileEdit
-          : tab.contentType === "connection-editor"
-            ? SquarePen
-            : tab.contentType === "tunnel-editor"
-              ? ArrowLeftRight
-              : tab.contentType === "server-editor"
-                ? FolderUp
-                : tab.contentType === "workspace-editor"
-                  ? LayoutGrid
-                  : tab.contentType === "network-diagnostic"
-                    ? MEANING_ICONS.networkTools
-                    : tab.contentType === "transfer-view"
-                      ? Columns2
-                      : null;
   return (
     <div className="tab tab--drag-overlay">
-      {NonTerminalIcon ? (
-        <NonTerminalIcon size={ICON_SIZE.sm} className="tab__icon" />
-      ) : (
-        <TabConnectionIcon tab={tab} size={ICON_SIZE.sm} className="tab__icon" />
-      )}
+      <TabKindGlyph tab={tab} size={ICON_SIZE.sm} className="tab__icon" />
       <span className="tab__title">
         <span className="tab__title-head">{tab.title}</span>
       </span>

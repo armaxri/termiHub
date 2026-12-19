@@ -25,22 +25,31 @@ import { useReorderRow } from "@/hooks/useListReorder";
 import { WorkspaceSummary } from "@/types/workspace";
 import { t, tf } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
+import { rowTooltip } from "@/utils/rowTooltip";
+
+/** What the active workspace's mark says (#6523): its word, then what it means. */
+function activeMark() {
+  return wordMark("workspace.activeMarker", t("workspace.tooltip.active"));
+}
 
 /**
- * The workspace row's tooltip lines (#5770): how many tabs it opens, and in
- * how many groups. The row shows only the name.
+ * The workspace row's tooltip lines under its name (#5770, #8199), the shared
+ * recipe: what its "Active" mark says when it is the open one, then its
+ * description and how many tabs it opens, in how many groups.
  */
 export function workspaceRowTooltip(workspace: WorkspaceSummary, active = false): string[] {
   const count = workspace.connectionCount;
-  // The active workspace says so first (#6523): the open tabs come from it.
-  const lines = active ? [t("workspace.tooltip.active")] : [];
-  if (count === 0) return lines;
-  return [
-    ...lines,
-    workspace.groupCount && workspace.groupCount > 1
-      ? tf("workspace.tooltip.tabsInGroups", { count, groups: workspace.groupCount })
-      : tf(count === 1 ? "workspace.tooltip.tab" : "workspace.tooltip.tabs", { count }),
-  ];
+  return rowTooltip({
+    state: active ? activeMark().text : null,
+    facts: [
+      workspace.description?.trim(),
+      count === 0
+        ? null
+        : workspace.groupCount && workspace.groupCount > 1
+          ? tf("workspace.tooltip.tabsInGroups", { count, groups: workspace.groupCount })
+          : tf(count === 1 ? "workspace.tooltip.tab" : "workspace.tooltip.tabs", { count }),
+    ],
+  });
 }
 
 interface WorkspaceListItemProps {
@@ -168,23 +177,15 @@ export function WorkspaceListItem({
     </Tooltip>
   );
 
-  const tooltip = workspaceRowTooltip(workspace, active);
   return (
     <TreeListRow
       menu={menu}
       name={workspace.name}
       siblingNames={siblingNames}
       icon={<LayoutGrid size={ICON_SIZE.md} aria-hidden="true" />}
-      mark={
-        active ? (
-          <TreeRowMark
-            {...wordMark("workspace.activeMarker", tooltip[0])}
-            testId={`workspace-active-${id}`}
-          />
-        ) : null
-      }
+      mark={active ? <TreeRowMark {...activeMark()} testId={`workspace-active-${id}`} /> : null}
       action={launch}
-      details={[workspace.description?.trim(), ...tooltip]}
+      details={workspaceRowTooltip(workspace, active)}
       ariaLabel={active ? `${workspace.name}, ${t("workspace.activeMarker")}` : workspace.name}
       rowProps={rowProps}
       justSaved={justSaved}

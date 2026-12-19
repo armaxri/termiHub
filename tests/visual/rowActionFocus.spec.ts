@@ -13,6 +13,11 @@
  * the first action shown beside it, as at rest (#8135: the shared cut keeps a
  * shorter tail first).
  *
+ * The name's start is measured on a Linux-like budget (run 50488966423): a
+ * cut head drawn at {@link LINUX_TEXT_SCALE} of its width still keeps the
+ * layout audit's ~4 characters, so a head that only fits macOS's narrower
+ * text fails here as it would in CI.
+ *
  * Schedules and Workspaces too (#8146): a schedule's action is the icon
  * button a monitor uses, never a switch. Recent sessions and Plugins too
  * (#8147), seeded with rows.
@@ -100,7 +105,23 @@ interface NameRoom {
    * slot further, which the name would lose (plugins: "Sysl…", run 50473903973).
    */
   markGap: number;
+  /**
+   * The cut head's drawn width (px) scaled to Linux's text ({@link LINUX_TEXT_SCALE}),
+   * less the layout audit's minimum (~4 characters, `4 × 0.6em`): below `0`
+   * the head would read as a stub on Linux. `0` when the head is not cut or
+   * shows its first word whole, as the audit allows.
+   */
+  headShort: number;
 }
+
+/**
+ * How much narrower Linux, which hints glyphs to whole pixels, may draw a cut
+ * head than macOS: run 50488966423 drew `Sysl…` 27px wide where macOS draws
+ * it 29.4px, under the audit's 28.8px minimum on Linux only. The name room is
+ * measured against this budget, so a head that only fits on macOS's text
+ * fails here too, never only in CI.
+ */
+const LINUX_TEXT_SCALE = 0.9;
 
 /** The most room a mark may leave before the shown actions (a spacing step). */
 const MARK_GAP_MAX = 8;
@@ -110,10 +131,10 @@ const MARK_GAP_MAX = 8;
  * of its name's start drawn before the first action shown beside it, and
  * check its cut name's kept tail ends before that action.
  */
-function connectionNameRoom(): NameRoom {
+function connectionNameRoom(scale: number): NameRoom {
   const row = document.activeElement?.closest<HTMLElement>(".connection-tree__item-row");
   const name = row?.querySelector<HTMLElement>(".connection-tree__label");
-  if (!row || !name) return { readable: 0, tailClear: false, name: "", markGap: 0 };
+  if (!row || !name) return { readable: 0, tailClear: false, name: "", markGap: 0, headShort: 0 };
   let limit = name.getBoundingClientRect().right;
   for (const el of Array.from(row.querySelectorAll<HTMLElement>(":scope > .ui-row-actions"))) {
     const cs = getComputedStyle(el);
@@ -148,7 +169,27 @@ function connectionNameRoom(): NameRoom {
     if (b.left >= markRight - 0.5) actionLeft = Math.min(actionLeft, b.left);
   }
   const markGap = mark && Number.isFinite(actionLeft) ? Math.round(actionLeft - markRight) : 0;
-  return { readable, tailClear, name: name.textContent ?? "", markGap };
+  // The layout audit's truncated-text rule, on a Linux-like width budget.
+  let headShort = 0;
+  const cut =
+    getComputedStyle(head).textOverflow === "ellipsis" && head.scrollWidth > head.clientWidth;
+  const text =
+    head.firstChild?.nodeType === Node.TEXT_NODE ? (head.firstChild.textContent ?? "") : "";
+  const space = text.search(/\s/u);
+  let firstWordShown = false;
+  if (head.firstChild && space > 0 && space <= 10) {
+    const range = document.createRange();
+    range.setStart(head.firstChild, 0);
+    range.setEnd(head.firstChild, space);
+    firstWordShown =
+      range.getBoundingClientRect().right <= head.getBoundingClientRect().right + 0.5;
+  }
+  if (cut && !firstWordShown) {
+    const em = parseFloat(getComputedStyle(head).fontSize) || 13;
+    const short = head.clientWidth * scale - 4 * em * 0.6;
+    if (short < 0) headShort = Number(short.toFixed(1));
+  }
+  return { readable, tailClear, name: name.textContent ?? "", markGap, headShort };
 }
 
 async function settle(page: Page): Promise<void> {
@@ -235,11 +276,14 @@ for (const theme of THEMES) {
           styledClasses: STYLED_CLASSES,
         });
         expect.soft(issues, `${list} row ${i} focused`).toEqual([]);
-        const room = await page.evaluate(connectionNameRoom);
+        const room = await page.evaluate(connectionNameRoom, LINUX_TEXT_SCALE);
         expect
           .soft(room.readable, `${list} row ${i} name start readable (${room.name})`)
           .toBeGreaterThanOrEqual(4);
         expect.soft(room.tailClear, `${list} row ${i} name tail clear (${room.name})`).toBe(true);
+        expect
+          .soft(room.headShort, `${list} row ${i} name start wide enough on Linux (${room.name})`)
+          .toBe(0);
         expect
           .soft(room.markGap, `${list} row ${i} mark sits beside the shown actions (${room.name})`)
           .toBeLessThanOrEqual(MARK_GAP_MAX);

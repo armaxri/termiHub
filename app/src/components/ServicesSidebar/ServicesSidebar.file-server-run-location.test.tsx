@@ -123,18 +123,20 @@ describe("where a file server runs", () => {
     seedStore([makeServer("srv-1", "Docs", { kind: "moon" })]);
     await render();
     expect(q("server-item-srv-1")?.getAttribute("aria-description")).toContain(
-      "termiHub cannot read where it runs"
+      "Runs on an unknown machine"
     );
   });
 
   it.each([
-    [undefined, "Runs on this computer"],
+    [undefined, null],
     [{ kind: "agent", agentId: "a1" }, "Runs on agent build-server"],
-    [{ kind: "agent", agentId: "gone" }, "Runs on an agent that was removed"],
-  ])("says on the row where it runs (%j)", async (host, text) => {
+    [{ kind: "agent", agentId: "gone" }, "Runs on a removed agent"],
+  ])("says in its tooltip where it runs when not here (%j)", async (host, text) => {
     seedStore([makeServer("srv-1", "Docs", host)]);
     await render();
-    expect(q("server-item-srv-1")?.getAttribute("aria-description")).toContain(text);
+    const tip = q("server-item-srv-1")?.getAttribute("aria-description") ?? "";
+    if (text) expect(tip).toContain(text);
+    else expect(tip).not.toContain("Runs on");
   });
 
   it("shows why it was not started on the row", async () => {

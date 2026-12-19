@@ -78,14 +78,14 @@ describe("EmbeddedServerItem — names, not settings (#5770)", () => {
     expect(tip).toContain("Serves /srv/docs");
   });
 
-  it("puts the traffic of a running server in the tooltip", () => {
+  it("leaves the traffic of a running server to its Activity view (#8199)", () => {
     render({
       serverId: "srv-1",
       status: "running",
       stats: { activeConnections: 3, totalConnections: 3, bytesSent: 0, bytesReceived: 0 },
     });
     expect(row().textContent).not.toContain("conn");
-    expect(row().getAttribute("aria-description")).toContain("3 connections");
+    expect(row().getAttribute("aria-description")).not.toContain("3 connections");
   });
 
   it("says the description first in its tooltip (#5770, #8114)", () => {

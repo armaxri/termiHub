@@ -1,13 +1,4 @@
-import {
-  ClipboardCopy,
-  ClipboardPaste,
-  Link,
-  Play,
-  Puzzle,
-  Route,
-  Star,
-  Waypoints,
-} from "lucide-react";
+import { ClipboardCopy, ClipboardPaste, Link, Play, Puzzle, Route, Star } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
@@ -40,6 +31,7 @@ import type { PluginConnectionIssue } from "@/utils/pluginConnectionTypes";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { bulkEditLabel, useBulkEditRequest } from "./bulkEditRequest";
 import { ConnectionFileMenuItems } from "./ConnectionFileMenuItems";
+import { ConnectMenuItems } from "./ConnectMenuItems";
 import { modKeyHint } from "./connectionSelection";
 import type { FolderMoveActions } from "./FolderMoveMenuItems";
 import { MoveToFolderSubmenu } from "./MoveToFolderSubmenu";
@@ -94,6 +86,8 @@ export interface ConnectionRowMenuItemsProps {
   /** It goes through jump hosts (#5850). */
   hasJumpHosts: boolean;
   onConnect: () => void;
+  /** Connects in a new panel beside the active one (#8201). */
+  onConnectInNewPanel: () => void;
   onEdit: () => void;
   /** Starts the inline rename (F2 does the same, #7966). */
   onRename: () => void;
@@ -124,6 +118,7 @@ export function ConnectionRowMenuItems({
   hasNetworkTarget,
   hasJumpHosts,
   onConnect,
+  onConnectInNewPanel,
   onEdit,
   onRename,
   onDuplicate,
@@ -160,13 +155,13 @@ export function ConnectionRowMenuItems({
         </>
       )}
       {persistent.capable && !persistent.transitioning && <MenuSeparator />}
-      <MenuItem
-        onSelect={onConnect}
+      <ConnectMenuItems
+        onConnect={onConnect}
+        onConnectInNewPanel={onConnectInNewPanel}
         shortcut={localKeyShortcut("treeRow", "activate")}
-        data-testid="context-connection-connect"
-      >
-        <Play size={ICON_SIZE.sm} /> Connect
-      </MenuItem>
+        connectTestId="context-connection-connect"
+        newPanelTestId="context-connection-connect-new-panel"
+      />
       {pluginIssue && (
         <MenuItem onSelect={onManagePlugin} data-testid="context-connection-manage-plugin">
           <Puzzle size={ICON_SIZE.sm} />{" "}
@@ -202,7 +197,7 @@ export function ConnectionRowMenuItems({
       {/* A tunnel through this server, without Edit ▸ SSH tunnels (#7089). */}
       {onNewTunnel && (
         <MenuItem onSelect={onNewTunnel} data-testid="context-connection-new-tunnel">
-          <Waypoints size={ICON_SIZE.sm} /> New tunnel…
+          <MEANING_ICONS.service size={ICON_SIZE.sm} /> New tunnel…
         </MenuItem>
       )}
       {/* On a multi-selection, Edit changes their shared fields at once (#7231). */}

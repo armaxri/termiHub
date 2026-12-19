@@ -1,4 +1,4 @@
-import { HardDriveDownload, Unplug } from "lucide-react";
+import { MonitorDown, Unplug } from "lucide-react";
 
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -44,7 +44,7 @@ export function EditorLinkBanner({ link, host, dirty, onSaveLocalCopy }: EditorL
         <Button
           variant="secondary"
           size="sm"
-          icon={<HardDriveDownload size={ICON_SIZE.sm} />}
+          icon={<MonitorDown size={ICON_SIZE.sm} />}
           onClick={() => void onSaveLocalCopy()}
           title="Write your current text to a file on this computer"
           data-testid="file-editor-link-save-local"

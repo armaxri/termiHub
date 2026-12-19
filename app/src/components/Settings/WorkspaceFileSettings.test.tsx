@@ -108,9 +108,7 @@ describe("WorkspaceFileSettings", () => {
       IMPORT_WORKSPACES_ANCHOR
     );
     expect(query("import-migration-workspaces-import-btn")!.textContent).toBe("Import workspaces…");
-    expect(query("import-migration-workspaces-export-btn")!.textContent).toBe(
-      "Export all workspaces…"
-    );
+    expect(query("import-migration-workspaces-export-btn")!.textContent).toBe("Export workspaces…");
   });
 
   it("confirms the import in a toast: the list is not on screen", async () => {

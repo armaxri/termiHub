@@ -16,6 +16,7 @@ import {
   ROW_ACTION_ICON_SIZE,
   rowActionsClassName,
 } from "@/components/ui/rowState";
+import { TREE_ROW_MARK_WORD_CLASS } from "@/components/Sidebar/TreeListRow";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
@@ -234,21 +235,6 @@ export function AutomationRow({
     .filter(Boolean)
     .join(", ");
 
-  // Everything the row no longer shows, in its tooltip (#8097): the native
-  // title a connection row has, which is also the row's accessible description.
-  const [launchedBy, ...about] = automationRowTooltip(automation, connectionName, runs?.last);
-  const details = [
-    automation.description?.trim() || null,
-    ...targets.map((target) => target.progress),
-    failed ? t("automation.marker.failed") : null,
-    held ? held.text : null,
-    attentionText || null,
-    triggers ? triggers.text : launchedBy,
-    nextRun,
-    ...about,
-  ].filter((line): line is string => Boolean(line));
-  const title = [name, ...details].join("\n");
-
   const indentPx = depth > 0 ? treeItemPaddingLeft(depth) : treeRowPaddingLeft(0);
   const icon = rowIcon(automation, triggers);
 
@@ -277,6 +263,21 @@ export function AutomationRow({
                   : t("automation.triggers.offState")
               }. ${t("automation.marker.triggersOffHint")}`
             : attentionText;
+  // Everything the row no longer shows, in its tooltip (#8097) in the shared
+  // recipe (#8199): what its mark says once, then the rest; also its description.
+  const details = automationRowTooltip(automation, connectionName, {
+    state: mark === null ? null : markText,
+    progress: targets.map((target) => target.progress).join(" · ") || null,
+    triggers: triggers?.text,
+    nextRun,
+    lastRun: runs?.last,
+    notes: [
+      // Held back but showing another mark: the one "Blocked · …" line (#8200).
+      mark !== "blocked" && held ? held.text : null,
+      mark !== "attention" ? attentionText : null,
+    ],
+  });
+  const title = [name, ...details].join("\n");
   const markNode =
     mark === null ? null : mark === "blocked" ? (
       held && (
@@ -290,9 +291,12 @@ export function AutomationRow({
       <Tooltip content={markText} side="top">
         <span
           className={`automation-item__mark automation-item__mark--${mark}${
-            mark === "running" || mark === "attention" || mark === "triggers-off"
+            mark === "running" || mark === "attention"
               ? ""
-              : ` ${runToneClass(mark)}`
+              : mark === "triggers-off"
+                ? // A word: it yields a narrow row's room as every word mark does.
+                  ` ${TREE_ROW_MARK_WORD_CLASS}`
+                : ` ${runToneClass(mark)}`
           }`}
           role="img"
           aria-label={markText}

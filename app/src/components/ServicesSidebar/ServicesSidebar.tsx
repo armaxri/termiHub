@@ -38,7 +38,6 @@ import { serviceItemKey } from "@/store/savedRows";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { t, tf, type MessageId } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
-import { useProjectedAgents } from "@/store/useProjectedAgents";
 import type { EmbeddedServerConfig } from "@/types/embeddedServer";
 import {
   offlineAgentOf,
@@ -67,6 +66,7 @@ import { TunnelListItem } from "./TunnelListItem";
 import { useFileServerActions } from "./useFileServerActions";
 import { useTunnelActions } from "./useTunnelActions";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { rowTooltip } from "@/utils/rowTooltip";
 import "./ServicesSidebar.css";
 
 /** Prefix of a Services group's id in the sidebar sections store. */
@@ -93,7 +93,6 @@ export function ServicesSidebar() {
       servers.some((item) => serviceItemKey("fileServer", item.id) === key)
   );
   const serverStates = useAppStore((s) => s.embeddedServerStates);
-  const { remoteAgents: agents } = useProjectedAgents();
   const { entries, context } = useServiceEntries(true);
   const connectAgent = useConnectAgent();
 
@@ -291,7 +290,6 @@ export function ServicesSidebar() {
       <EmbeddedServerItem
         config={server}
         state={serverStates[server.id]}
-        agents={agents}
         context={context}
         onStart={serverActions.start}
         onStop={serverActions.stop}
@@ -651,6 +649,18 @@ function agentTooltip(own: readonly ServiceModel[], pending: boolean): string[] 
   ];
 }
 
+/**
+ * The offline agent line's tooltip under its name (#6888, #8199), the shared
+ * recipe: what its "Offline" mark says, then what its services do while it is
+ * gone and which of them do what.
+ */
+export function agentHeaderTooltip(own: readonly ServiceModel[], pending: boolean): string[] {
+  return rowTooltip({
+    state: wordMark("treeRow.mark.offline", agentCount(own.length)).text,
+    facts: [agentNote(own, pending), ...agentTooltip(own, pending)],
+  });
+}
+
 /** "1 service", "5 services". */
 function agentCount(count: number): string {
   return count === 1
@@ -681,7 +691,6 @@ function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) 
   const id = row.agentId;
   const offline = t("service.agent.offline");
   const mark = wordMark("treeRow.mark.offline", agentCount(own.length));
-  const count = mark.text;
   const connectLabel = t("service.next.connectAgent");
   const connect = () => fireAndForget(Promise.resolve(onConnect()), `connect agent ${id}`);
   const menu = (
@@ -732,7 +741,7 @@ function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) 
           />
         </Tooltip>
       }
-      details={[count, agentNote(own, pending), ...agentTooltip(own, pending)]}
+      details={agentHeaderTooltip(own, pending)}
       ariaLabel={`${row.name}, ${offline}`}
       rowProps={rowProps}
       indentPx={treeRowPaddingLeft(0)}

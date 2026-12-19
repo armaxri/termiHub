@@ -72,9 +72,9 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
   it("its tooltip gives the reason and that it is stopped (#6215)", () => {
     const failed = { monitorId: "m", ok: false, error: "connection refused", timestampMs: NOW };
     const lines = monitorRowTooltip(monitor({ running: false, lastResult: failed }), NOW);
-    expect(lines).toContain("Stopped. It checks again once you start it.");
-    expect(lines).toContain("Last check failed just now: connection refused");
-    expect(monitorRowTooltip(monitor({ running: false }), NOW).join(" ")).not.toContain("Stopped.");
+    // Its state once, first: stopped after the failed check (#8199).
+    expect(lines[0]).toBe("Stopped, last check failed: connection refused");
+    expect(lines.join("\n").match(/connection refused/g)).toHaveLength(1);
   });
 
   it("an older backend without a status reads from its running flag", () => {
@@ -86,7 +86,9 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
 
 describe("where it checks from (#6039)", () => {
   it("names the agent in the tooltip, and nothing for this computer", () => {
-    expect(monitorRowTooltip(monitor(), NOW, "Edge box")).toContain("Checks from Edge box");
+    expect(monitorRowTooltip(monitor(), NOW, "Edge box").join("\n")).toContain(
+      "Checks from Edge box"
+    );
     expect(monitorRowTooltip(monitor(), NOW).join(" ")).not.toContain("Checks from");
     const why = "Its agent is not connected.";
     expect(monitorRowTooltip(monitor({ reason: why }), NOW, "Edge box")).toContain(why);
