@@ -70,3 +70,20 @@ describe("tailWithHeadRoom with a hover reserve (#8135)", () => {
     expect(tailWithHeadRoom(cutLabel(150, 80, "40px", 80), TAILS)).toBe(1);
   });
 });
+
+describe("tailWithHeadRoom on a label with no room (#8135 follow-up)", () => {
+  // A label that has no width (jsdom, a collapsed folder, a hidden view) has
+  // no room for any tail, whatever its reserve: the cut answers without
+  // computing the label's style. Reading it for every row of a 300-row tree
+  // made each render of the tree ~2.5x slower in jsdom (run 50443824971).
+  it("does not read the label's style", () => {
+    const head = cutLabel(0, 0, "40px");
+    const spy = vi.spyOn(window, "getComputedStyle");
+    try {
+      expect(tailWithHeadRoom(head, TAILS)).toBe(0);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
