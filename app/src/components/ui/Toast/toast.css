@@ -206,8 +206,8 @@
 .th-toast__details {
   margin-top: var(--spacing-xs);
 }
+/* The shared disclosure's summary (#8120), in the title colour. */
 .th-toast__details summary {
-  cursor: pointer;
   color: var(--text-primary);
 }
 .th-toast__details ul {

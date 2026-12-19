@@ -12,7 +12,16 @@ import {
   groupContainersByComposeProject,
 } from "./dockerContainerGroups";
 import { PasswordInput } from "@/components/PasswordInput/PasswordInput";
-import { Button, Field, HelpTip, Input, NumberInput, Select, Toggle } from "@/components/ui";
+import {
+  Button,
+  Field,
+  HelpTip,
+  Input,
+  NumberInput,
+  Select,
+  Toggle,
+  Disclosure,
+} from "@/components/ui";
 import { choiceHelp, schemaChoiceTopic } from "@/utils/choiceHelp";
 import { isStaleSelectValue, staleSelectLabel, staleSelectMessage } from "@/utils/staleSelectValue";
 import { fieldPlatformLimitation } from "@/utils/platformFieldSupport";
@@ -1147,10 +1156,9 @@ function DockerContainerField({
               fallback: typedFallback,
             })}
           </p>
-          <details className="settings-form__hint">
-            <summary>Details</summary>
+          <Disclosure className="settings-form__hint" summary="Details">
             <span data-testid={`${testIdBase}-list-error-detail`}>{list.message}</span>
-          </details>
+          </Disclosure>
         </div>
       )}
     </>

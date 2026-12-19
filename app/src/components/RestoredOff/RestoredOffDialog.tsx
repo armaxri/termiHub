@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BreakableToken, Button, Checkbox, Modal } from "@/components/ui";
+import { BreakableToken, Button, Checkbox, Modal, Disclosure } from "@/components/ui";
 import { runPreview } from "@/components/Automations/runPreview";
 import { useScheduleLabels } from "@/components/Schedules/useScheduleLabels";
 import { dismissRestoredOff } from "@/services/api";
@@ -158,8 +158,11 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
                   {connects && <li>Connects to hosts that are not connected</li>}
                 </ul>
                 {(steps.length > 0 || hosts.length > 1) && (
-                  <details className="restored-off__steps">
-                    <summary data-testid={`restored-off-steps-${key}`}>What it does</summary>
+                  <Disclosure
+                    className="restored-off__steps"
+                    summary="What it does"
+                    summaryProps={{ "data-testid": `restored-off-steps-${key}` }}
+                  >
                     {hosts.length > 1 && (
                       <p>
                         <BreakableToken text={`On ${hosts.map(showExactly).join(", ")}`} />
@@ -172,7 +175,7 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
                         </li>
                       ))}
                     </ol>
-                  </details>
+                  </Disclosure>
                 )}
               </div>
             </li>
