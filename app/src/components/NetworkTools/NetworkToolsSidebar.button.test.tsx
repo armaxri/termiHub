@@ -3,9 +3,11 @@
  * primitive (issue #1109), replacing the bespoke `network-sidebar__*` buttons.
  *
  * Pins:
- *  - Quick-action / New-monitor rows render the `Button` primitive (ghost, full
- *    width) plus the thin `network-sidebar__list-action` layout modifier, keep their
- *    `data-testid`, and still trigger their action.
+ *  - Quick-action rows are the shared tree row (#8145): its row class, density
+ *    and indent, so they line up with the monitor rows; they keep their
+ *    `data-testid` and still trigger their action.
+ *  - "New monitor" is the shared toolbar's first action (#8145), never a row
+ *    in the list; the empty Monitors section offers its own primary button.
  *  - The Refresh control is a labelled ghost `Button` (#6503); the Stop icon-only
  *    control is a ghost `Button` wrapped in a `Tooltip`. Both keep their
  *    `aria-label` with no bare `title` leak.
@@ -19,6 +21,7 @@ import { useAppStore } from "@/store/appStore";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 import { withTooltip } from "@/test/tooltip";
 import { chooseInRowMore } from "@/test/sharedRow";
+import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
@@ -70,7 +73,7 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
     useAppStore.setState({ httpMonitors: [] });
   });
 
-  it("renders quick-action rows as the ghost Button primitive with the list modifier", async () => {
+  it("renders quick-action rows as the shared tree row at the tree's indent (#8145)", async () => {
     await act(async () => {
       root.render(withTooltip(<NetworkToolsSidebar />));
     });
@@ -80,12 +83,18 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
       '[data-testid="network-quick-action-ping"]'
     );
     expect(ping).not.toBeNull();
-    expect(ping?.classList.contains("ui-btn")).toBe(true);
-    expect(ping?.classList.contains("ui-btn--ghost")).toBe(true);
-    expect(ping?.classList.contains("ui-btn--full")).toBe(true);
-    expect(ping?.classList.contains("network-sidebar__list-action")).toBe(true);
-    // No leftover bespoke button class.
-    expect(ping?.classList.contains("network-sidebar__action")).toBe(false);
+    expect(ping?.classList.contains("ui-row")).toBe(true);
+    expect(ping?.classList.contains("connection-tree__item")).toBe(true);
+    expect(ping?.style.paddingLeft).toBe(`${treeRowPaddingLeft(0)}px`);
+    // Not a tree item: a launcher joins no selection.
+    expect(ping?.getAttribute("role")).toBeNull();
+    // No leftover ghost-button row.
+    expect(ping?.classList.contains("ui-btn")).toBe(false);
+    const ports = container.querySelector<HTMLButtonElement>(
+      '[data-testid="network-quick-action-open-ports"]'
+    );
+    expect(ports?.className).toBe(ping?.className);
+    expect(ports?.style.paddingLeft).toBe(ping?.style.paddingLeft);
   });
 
   it("fires the quick-action handler on click", async () => {
@@ -109,17 +118,16 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
 
     const empty = container.querySelector('[data-testid="network-monitors-empty"]');
     expect(empty?.textContent).toContain("No monitors yet");
-    const adds = container.querySelectorAll<HTMLButtonElement>(
-      '[data-testid="network-new-monitor"]'
+    const add = container.querySelector<HTMLButtonElement>(
+      '[data-testid="network-monitors-empty-new"]'
     );
-    expect(adds).toHaveLength(1);
-    expect(empty?.contains(adds[0])).toBe(true);
-    expect(adds[0].classList.contains("ui-btn--primary")).toBe(true);
-    act(() => adds[0].click());
+    expect(empty?.contains(add)).toBe(true);
+    expect(add?.classList.contains("ui-btn--primary")).toBe(true);
+    act(() => add!.click());
     expect(openTab).toHaveBeenCalledWith("http-monitor");
   });
 
-  it("renders the New Monitor row as the ghost Button primitive with the list modifier", async () => {
+  it("puts New monitor first in the shared toolbar, never as a list row (#8145)", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-1")]);
     useAppStore.setState({ httpMonitors: [makeMonitor("mon-1")] });
     await act(async () => {
@@ -128,16 +136,27 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
     await flush();
     expect(container.querySelector('[data-testid="network-monitors-empty"]')).toBeNull();
 
-    const add = container.querySelector<HTMLButtonElement>('[data-testid="network-new-monitor"]');
-    expect(add).not.toBeNull();
-    expect(add?.classList.contains("ui-btn--ghost")).toBe(true);
-    expect(add?.classList.contains("ui-btn--full")).toBe(true);
-    expect(add?.classList.contains("network-sidebar__list-action")).toBe(true);
-    act(() => add!.click());
+    const sidebar = container.querySelector('[data-testid="network-tools-sidebar"]')!;
+    const toolbar = container.querySelector('[data-testid="network-tools-toolbar"]');
+    // The toolbar opens the view, before any section (docs/design-system.md).
+    expect(sidebar.firstElementChild).toBe(toolbar);
+    expect(toolbar?.classList.contains("sidebar-toolbar")).toBe(true);
+    const adds = container.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="network-new-monitor"]'
+    );
+    expect(adds).toHaveLength(1);
+    const add = adds[0];
+    expect(toolbar?.contains(add)).toBe(true);
+    expect(toolbar?.querySelector("button")).toBe(add);
+    expect(add.textContent).toContain("New monitor");
+    // The Monitors section has no "New monitor" row of its own.
+    const section = container.querySelector('[data-testid="network-monitors-section"]');
+    expect(section?.textContent).not.toContain("New monitor");
+    act(() => add.click());
     expect(openTab).toHaveBeenCalledWith("http-monitor");
   });
 
-  it("renders the Refresh control as a labelled ghost Button (#6503)", async () => {
+  it("renders the Refresh control as a labelled shared section action (#6503, #8145)", async () => {
     await act(async () => {
       root.render(withTooltip(<NetworkToolsSidebar />));
     });
@@ -153,6 +172,8 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
     expect(refresh?.textContent).toBe("Refresh");
     // The tooltip must not leak into the accessible name as a bare title.
     expect(refresh?.getAttribute("title")).toBeNull();
+    // The shared responsive section actions, as other section headers use.
+    expect(refresh?.closest(".sidebar-section-header__toolbar")).not.toBeNull();
   });
 
   it("renders the monitor's hover action as a ghost icon Button; Stop is in its menu", async () => {

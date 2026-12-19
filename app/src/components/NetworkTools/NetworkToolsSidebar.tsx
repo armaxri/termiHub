@@ -19,7 +19,8 @@ import {
 import type { NetworkTool } from "@/types/terminal";
 import type { HttpMonitorState } from "@/types/network";
 import { frontendLog } from "@/utils/frontendLog";
-import { Button, SidebarEmptyState, toast } from "@/components/ui";
+import { SidebarEmptyState, toast } from "@/components/ui";
+import { rowClassName } from "@/components/ui/rowState";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useListMoves } from "@/hooks/useListReorder";
@@ -36,6 +37,8 @@ import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
 
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
+import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
+import { TreeLabel, treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
 /**
@@ -65,22 +68,26 @@ interface QuickActionProps {
   tool: NetworkTool;
 }
 
+/**
+ * A launcher row (a quick action, "View open ports"): the shared tree row's
+ * look, density and indent (#8145), so it lines up with the monitor rows. A
+ * plain button, not a tree item: it opens a tool and joins no selection.
+ */
 function QuickAction({ label, tool }: QuickActionProps) {
   const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
   // The tool's own icon, the same one its tab shows (#6479).
   const Icon = NETWORK_TOOL_ICON[tool];
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      fullWidth
-      className="network-sidebar__list-action"
-      icon={<Icon size={ICON_SIZE.xs} />}
+    <button
+      type="button"
+      className={`${rowClassName({ density: "tree" })} connection-tree__item network-sidebar__launch-row`}
+      style={{ paddingLeft: treeRowPaddingLeft(0) }}
       onClick={() => openNetworkDiagnosticTab(tool)}
       data-testid={`network-quick-action-${tool}`}
     >
-      {label}
-    </Button>
+      <Icon size={ICON_SIZE.md} aria-hidden="true" />
+      <TreeLabel>{label}</TreeLabel>
+    </button>
   );
 }
 
@@ -323,6 +330,21 @@ export function NetworkToolsSidebar() {
 
   return (
     <div className="network-sidebar" data-testid="network-tools-sidebar">
+      {/* The shared header order (#8145): the toolbar, New monitor first. */}
+      <SidebarToolbar
+        aria-label="Network tools actions"
+        actions={[
+          {
+            id: "new-monitor",
+            label: "New monitor",
+            icon: <Plus size={ICON_SIZE.sm} />,
+            primary: true,
+            onClick: openNewMonitor,
+            testId: "network-new-monitor",
+          },
+        ]}
+        data-testid="network-tools-toolbar"
+      />
       {/* Quick Actions */}
       <div className="network-sidebar__section">
         <SidebarSectionHeader title="Quick actions" />
@@ -341,28 +363,28 @@ export function NetworkToolsSidebar() {
         {/* The h3 holds the title only (#6626), so the heading's name is
             "Monitors" and the Refresh button stays outside it. Focusable by
             script only: focus lands there once the last monitor is deleted
-            (#6850). */}
+            (#6850). Refresh is a shared responsive section action (#8145). */}
         <SidebarSectionHeader
           title="Monitors"
           headingTabIndex={-1}
           headingTestId="network-monitors-heading"
-          actions={
-            // Labelled, not icon-only (#6503); the name says what it refreshes.
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Refresh monitors"
-              data-testid="network-refresh-monitors"
-              icon={<RefreshCw size={ICON_SIZE.xs} />}
-              onClick={refreshMonitors}
-            >
-              Refresh
-            </Button>
-          }
+          actionsLabel="Monitor actions"
+          actions={[
+            {
+              // Labelled, not icon-only (#6503); the name says what it refreshes.
+              id: "refresh",
+              label: "Refresh monitors",
+              shortLabel: "Refresh",
+              icon: <RefreshCw size={ICON_SIZE.xs} />,
+              onClick: refreshMonitors,
+              testId: "network-refresh-monitors",
+            },
+          ]}
+          data-testid="network-monitors-header"
         />
         {httpMonitors.length === 0 && (
-          // The shared sub-section empty (#6579): its button replaces the
-          // "New monitor" row below, so the action shows once.
+          // The shared sub-section empty (#6579): one primary button for the
+          // first step, as every empty area has.
           <SidebarEmptyState
             compact
             icon={Activity}
@@ -372,7 +394,7 @@ export function NetworkToolsSidebar() {
               label: "New monitor",
               icon: <Plus size={ICON_SIZE.sm} />,
               onClick: openNewMonitor,
-              testId: "network-new-monitor",
+              testId: "network-monitors-empty-new",
             }}
             data-testid="network-monitors-empty"
           />
@@ -423,19 +445,6 @@ export function NetworkToolsSidebar() {
               })}
             </ReorderList>
           </div>
-        )}
-        {httpMonitors.length > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            fullWidth
-            className="network-sidebar__list-action"
-            icon={<Plus size={ICON_SIZE.xs} />}
-            onClick={openNewMonitor}
-            data-testid="network-new-monitor"
-          >
-            New monitor
-          </Button>
         )}
       </div>
 

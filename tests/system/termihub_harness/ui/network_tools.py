@@ -37,7 +37,7 @@ class NetworkToolsUi(HarnessMixin):
         self.wait(lambda: self.driver.exists(panel_testid), what=f"the {tool} panel")
 
     def open_http_monitor(self) -> None:
-        """Open the HTTP-monitor panel via the sidebar's New Monitor button."""
+        """Open the HTTP-monitor panel via "New monitor" in the sidebar's toolbar (#8145)."""
         self.open_network_tools_sidebar()
         self.driver.click("network-new-monitor")
         self.wait(
