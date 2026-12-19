@@ -18,8 +18,11 @@ from termihub_harness.ui.agent import AgentUi
 class _SetupDriver:
     """A setup form: the confirmation shows once a local path is typed."""
 
-    def __init__(self, *, confirm_shown: bool = True) -> None:
+    def __init__(self, *, confirm_shown: bool = True, finishes_at_once: bool = False) -> None:
         self.confirm_shown = confirm_shown
+        # The setup's background steps end before the harness first looks: the
+        # dialog closes itself without a running phase ever being seen (#6353).
+        self.finishes_at_once = finishes_at_once
         self.path = ""
         self.allowed = False
         self.running = False
@@ -33,7 +36,7 @@ class _SetupDriver:
             return self.dialog_open
         if test_id == AgentUi.SETUP_CANCEL_RUNNING:
             return self.running
-        if test_id == AgentUi.SETUP_CANCEL:
+        if test_id in (AgentUi.SETUP_CANCEL, AgentUi.SETUP_SUBMIT):
             return self.dialog_open and not self.running
         return False
 
@@ -53,7 +56,10 @@ class _SetupDriver:
         elif test_id == AgentUi.SETUP_SUBMIT:
             if self.confirm_shown and not self.allowed:
                 raise AssertionError("agent-setup-submit cannot be clicked: it is disabled")
-            self.running = True
+            if self.finishes_at_once:
+                self.dialog_open = False
+            else:
+                self.running = True
         elif test_id == AgentUi.SETUP_CANCEL_RUNNING:
             self.running = False
             self.dialog_open = False
@@ -84,6 +90,16 @@ def test_local_setup_ticks_the_unverified_confirmation_before_start():
         AgentUi.SETUP_ALLOW_UNVERIFIED,
         AgentUi.SETUP_SUBMIT,
     ]
+
+
+def test_a_setup_that_ends_before_the_first_look_counts_as_started():
+    # A fast local upload (46 MB in 0.5 s on Linux) ends the running phase and
+    # closes the dialog before the first poll; the setup tab then says
+    # "Agent installed" (nightly 50178119237, #6353).
+    driver = _SetupDriver(finishes_at_once=True)
+    _Agents(driver).start_local_agent_setup("/tmp/termihub-agent")
+    assert not driver.dialog_open
+    assert driver.clicks[-1] == AgentUi.SETUP_SUBMIT
 
 
 def test_an_already_ticked_confirmation_is_not_unticked():
