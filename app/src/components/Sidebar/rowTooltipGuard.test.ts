@@ -27,6 +27,7 @@ import { recentSessionRowTooltip } from "@/components/RecentSessionsSidebar/Rece
 import { scheduleRowTooltip } from "@/components/Schedules/ScheduleRow";
 import { automationRowTooltip } from "@/components/AutomationSidebar/automationRowInfo";
 import { agentHeaderTooltipLines } from "@/components/Sidebar/AgentNode/agentHeaderHelpers";
+import { blockedMark } from "@/components/Sidebar/wordMark";
 
 const NOW = 1_700_000_100_000;
 const STATS = { bytesSent: 2048, bytesReceived: 8192, activeConnections: 1, totalConnections: 3 };
@@ -339,6 +340,21 @@ function rows(): { list: string; name: string; lines: string[]; hasState: boolea
     true
   );
 
+  // Held back (#8200): "Blocked · …" as its mark, or as a note under another mark.
+  const held = blockedMark("Automations are switched off in Settings.").text;
+  add(
+    "blocked",
+    macro.name,
+    automationRowTooltip(macro, names, { state: held, lastRun: run }),
+    true
+  );
+  add(
+    "blocked while running",
+    macro.name,
+    automationRowTooltip(macro, names, { state: "Running", notes: [held], lastRun: run }),
+    true
+  );
+
   // Connections: a remote agent's header (its first line is the name).
   const [agentName, ...agentLines] = agentHeaderTooltipLines(
     { name: "Build Box", config: { host: "build.example", port: 22, username: "ci" } as never },
@@ -355,6 +371,11 @@ describe("the row-tooltip recipe (#8199)", () => {
       expect(rowTooltipProblems(name, lines, { hasState })).toEqual([]);
     }
   );
+
+  it('says a held-back row\'s state as "Blocked · …" (#8200)', () => {
+    const held = blockedMark("Automations are switched off in Settings.").text;
+    expect(held.startsWith("Blocked · ")).toBe(true);
+  });
 
   it("leaves out empty parts and a fact the state or an earlier fact already says", () => {
     expect(
