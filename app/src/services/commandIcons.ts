@@ -39,7 +39,6 @@ import {
   Rows2,
   Search,
   Settings,
-  Square,
   SquareStack,
   TextSelect,
   X,
@@ -56,6 +55,7 @@ import {
   ToggleRight,
   type LucideIcon,
 } from "lucide-react";
+import { StopIcon } from "@/components/ui/StopIcon";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 /** The glyph of a command that has none of its own. */
@@ -67,7 +67,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "new-window": AppWindow,
   "quit-app": Power,
   "show-services": MEANING_ICONS.service,
-  "stop-all-services": Square,
+  "stop-all-services": StopIcon,
   "lock-passwords": Lock,
   "show-shortcuts": Keyboard,
   "new-terminal": MEANING_ICONS.terminal,

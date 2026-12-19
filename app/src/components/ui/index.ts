@@ -218,3 +218,5 @@ export { TrustPrompt } from "./TrustPrompt";
 export { FingerprintText } from "./FingerprintText";
 export type { TrustPromptProps, TrustFact } from "./TrustPrompt";
 export type { FingerprintTextProps } from "./FingerprintText";
+
+export { StopIcon } from "./StopIcon";

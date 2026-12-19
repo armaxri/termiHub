@@ -1,7 +1,16 @@
 import { useState, useCallback, useMemo } from "react";
-import { CircleCheck, CircleMinus, Play, ShieldAlert, StopCircle } from "lucide-react";
+import { CircleCheck, CircleMinus, Play, ShieldAlert } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { Button, ConfirmDialog, Field, Input, NumberInput, Select, Tooltip } from "@/components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  Field,
+  Input,
+  NumberInput,
+  Select,
+  Tooltip,
+  StopIcon,
+} from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, portScanResultsTable, portScanResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -431,7 +440,7 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
             <Button
               variant="danger"
               size="sm"
-              icon={<StopCircle size={ICON_SIZE.sm} />}
+              icon={<StopIcon size={ICON_SIZE.sm} />}
               pendingLabel="Stopping…"
               errorToast={false}
               onClick={stop}

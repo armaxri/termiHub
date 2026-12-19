@@ -1,4 +1,4 @@
-import { CalendarClock, ListChecks, Play, Plus, Settings, Square, Zap, ZapOff } from "lucide-react";
+import { CalendarClock, ListChecks, Play, Plus, Settings, Zap, ZapOff } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import {
   DeleteMenuItem,
@@ -9,6 +9,7 @@ import {
   MoveMenuItems,
   RenameMenuItem,
   ShowInHistoryMenuItem,
+  StopIcon,
 } from "@/components/ui";
 import { MoveToFolderSubmenu } from "@/components/Sidebar/MoveToFolderSubmenu";
 import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
@@ -116,7 +117,7 @@ export function AutomationRowMenu({
         ? targets.map((target) => (
             <MenuItem
               key={`stop-${target.key}`}
-              icon={<Square size={ICON_SIZE.sm} />}
+              icon={<StopIcon size={ICON_SIZE.sm} />}
               onSelect={target.onStop}
               data-testid={`automation-target-stop-${target.key}`}
             >
@@ -142,7 +143,7 @@ export function AutomationRowMenu({
       {running || failed || blockingSetting ? <MenuSeparator /> : null}
       {running ? (
         <MenuItem
-          icon={<Square size={ICON_SIZE.sm} />}
+          icon={<StopIcon size={ICON_SIZE.sm} />}
           onSelect={() => actions.onStop(id)}
           data-testid={`automation-menu-stop-${id}`}
         >
