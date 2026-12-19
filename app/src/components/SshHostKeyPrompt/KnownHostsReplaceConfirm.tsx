@@ -88,25 +88,30 @@ export function KnownHostsReplaceConfirm({
   const revokedLines = preview?.revoked_lines ?? [];
   const revoked = revokedLines.length > 0;
 
+  // A failure is shown in place, with the fallback command; throwing it on
+  // keeps the confirm button from flashing success (no toast: the dialog says
+  // it).
   const replace = async () => {
     setFailure(null);
+    let reason: string;
     try {
       const result = await sshKnownHostsReplace(
         promptId,
         keys.map((k) => k.fingerprint)
       );
-      if (result.outcome === "failed") {
-        setFailure(result.reason);
+      if (result.outcome === "replaced") {
+        onReplaced();
         return;
       }
-      if (result.outcome === "nothingReplaced") {
-        setFailure(tf("sshHostKey.knownHosts.replace.nothing", { file }));
-        return;
-      }
-      onReplaced();
+      reason =
+        result.outcome === "failed"
+          ? result.reason
+          : tf("sshHostKey.knownHosts.replace.nothing", { file });
     } catch (err: unknown) {
-      setFailure(errorMessage(err));
+      reason = errorMessage(err);
     }
+    setFailure(reason);
+    throw new Error(reason);
   };
 
   const nothingToReplace = preview !== null && !readError && keys.length === 0;

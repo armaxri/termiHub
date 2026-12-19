@@ -554,7 +554,7 @@ const en = {
   "sshHostKey.knownHosts.replace.revoked":
     "Line {lines} of {file} marks a key for this host as revoked. termiHub never changes a revoked entry, so it does not replace the key. If the new key is right, edit the file yourself.",
   "sshHostKey.knownHosts.replace.manual":
-    "Nothing was changed. To remove the old key yourself, run this command, then connect again:",
+    "To remove the old key yourself, run this command, then connect again:",
   // ── SSH host-key prompt: known_hosts trusts a CA for the host (#7769) ──
   // An @cert-authority line covers the host; termiHub does not verify host
   // certificates, so the plain key is checked and the user compares it.
