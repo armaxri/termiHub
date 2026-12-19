@@ -8,7 +8,6 @@ import {
   RefreshCw,
   Upload,
   FolderPlus,
-  AlertCircle,
   Download,
   Pencil,
   Trash2,
@@ -29,6 +28,7 @@ import {
   CopyPlus,
   FileWarning,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { FileBrowserEmptyActions } from "./FileBrowserEmptyActions";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
@@ -1894,7 +1894,7 @@ export function FileBrowser() {
           />
         ) : error ? (
           <EmptyState
-            icon={<AlertCircle size={ICON_SIZE.md} aria-hidden />}
+            icon={<MEANING_ICONS.failure size={ICON_SIZE.md} aria-hidden />}
             title={error}
             role="alert"
             action={
@@ -2016,7 +2016,7 @@ export function FileBrowser() {
           {error && (
             <div className="file-browser__error">
               <div className="file-browser__error-message">
-                <AlertCircle size={ICON_SIZE.sm} />
+                <MEANING_ICONS.failure size={ICON_SIZE.sm} />
                 <span>{error}</span>
               </div>
               <FileBrowserErrorActions

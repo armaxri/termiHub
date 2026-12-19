@@ -17,7 +17,6 @@ import { logSettingsShown } from "./settingsShownLog";
 import { frontendLog } from "@/utils/frontendLog";
 import {
   Accessibility,
-  AlertCircle,
   Cable,
   CalendarClock,
   Check,
@@ -980,7 +979,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
             )}
             {saveAck === "failed" && (
               <>
-                <AlertCircle size={ICON_SIZE.xs} aria-hidden="true" />
+                <MEANING_ICONS.failure size={ICON_SIZE.xs} aria-hidden="true" />
                 Not saved
                 <span className="sr-only">: the change was undone</span>
               </>

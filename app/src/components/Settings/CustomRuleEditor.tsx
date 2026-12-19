@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Controller } from "react-hook-form";
 import { z } from "zod";
-import { AlertCircle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useZodEditorForm } from "@/hooks/useZodEditorForm";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
 import { Button, Checkbox, ColorInput, Field, Input, TOAST_AVOID_PROPS } from "@/components/ui";
@@ -300,7 +300,7 @@ export function CustomRuleEditor({ rule, config, onSave, onCancel }: CustomRuleE
             role="alert"
             data-testid="custom-rule-color-error"
           >
-            <AlertCircle className="ui-field__msg-icon" aria-hidden="true" />
+            <MEANING_ICONS.failure className="ui-field__msg-icon" aria-hidden="true" />
             {colorError}
           </span>
         )}

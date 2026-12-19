@@ -178,6 +178,12 @@ describe("ConnectProgress", () => {
     expect(q("[aria-busy=true]")).toBeNull();
   });
 
+  it("draws a failed connect with the failure octagon, like its toast (#8235)", () => {
+    render(base({ phase: "failed", error: <span>boom</span> }));
+    expect(q("svg.lucide-octagon-x")).not.toBeNull();
+    expect(q("svg.lucide-circle-alert")).toBeNull();
+  });
+
   it("renders an abort neutrally: heading once, no error box (#8041)", () => {
     render(
       base({

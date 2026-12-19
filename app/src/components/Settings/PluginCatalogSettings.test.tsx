@@ -283,6 +283,9 @@ describe("PluginCatalogSettings", () => {
     expect((q("plugin-catalog-install-alpha") as HTMLButtonElement).disabled).toBe(false);
 
     expect(q("plugin-catalog-abi-beta")!.dataset.tone).toBe("bad");
+    // Held back on this computer, not failed: the Blocked "no" sign (#8235).
+    expect(q("plugin-catalog-abi-beta")!.querySelector("svg.lucide-ban")).not.toBeNull();
+    expect(q("plugin-catalog-abi-beta")!.querySelector("svg.lucide-circle-alert")).toBeNull();
     expect(q("plugin-catalog-toolchain-beta")!.textContent).toContain("Toolchain mismatch");
     expect(q("plugin-catalog-native-beta")).not.toBeNull();
     expect((q("plugin-catalog-install-beta") as HTMLButtonElement).disabled).toBe(true);

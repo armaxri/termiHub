@@ -1,5 +1,4 @@
 import React, { useId } from "react";
-import { AlertCircle } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import "./ui.css";
 
@@ -281,7 +280,7 @@ export function Field({
       role="alert"
       data-testid={errorTestId ?? classes.errorTestId}
     >
-      <AlertCircle className="ui-field__msg-icon" aria-hidden="true" />
+      <MEANING_ICONS.failure className="ui-field__msg-icon" aria-hidden="true" />
       {error}
     </span>
   ) : null;

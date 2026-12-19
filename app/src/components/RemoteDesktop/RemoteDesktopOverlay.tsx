@@ -1,5 +1,6 @@
 import { useId, useRef, type ReactNode } from "react";
-import { AlertCircle, Power, Ban, Monitor, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { Power, Ban, Monitor, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, ContentOverlay } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
@@ -325,7 +326,7 @@ export function RemoteDesktopOverlay({
           closed ? (
             <Power size={ICON_SIZE.hero} className="rd-overlay__icon" />
           ) : (
-            <AlertCircle
+            <MEANING_ICONS.failure
               size={ICON_SIZE.hero}
               className="rd-overlay__icon rd-overlay__icon--error"
             />

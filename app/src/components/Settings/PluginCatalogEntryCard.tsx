@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleArrowUp, Cpu, Download } from "lucide-react";
+import { Ban, CircleCheck, CircleArrowUp, Cpu, Download } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { PluginIndexEntryView } from "@/types/plugin";
 import { Button } from "@/components/ui";
@@ -90,7 +90,13 @@ function installState(
   return { status: null, action: "Install…" };
 }
 
-const TONE_ICON = { ok: CircleCheck, warn: MEANING_ICONS.warning, bad: CircleAlert } as const;
+/**
+ * A badge's glyph by tone. A "bad" badge says this computer cannot install
+ * the listed version (wrong ABI, platform or toolchain): nothing failed, the
+ * install is held back, so it draws the Blocked "no" sign the sidebar's
+ * held-back mark draws, not the failure octagon or the circle-! (#8235).
+ */
+const TONE_ICON = { ok: CircleCheck, warn: MEANING_ICONS.warning, bad: Ban } as const;
 
 /**
  * One plugin listed in the curated plugin index: name, version,

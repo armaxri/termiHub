@@ -1,5 +1,6 @@
 import React from "react";
-import { AlertCircle, ArrowUp } from "lucide-react";
+import { ArrowUp } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ConfirmDialog, toast } from "@/components/ui";
 import { formatRelativeTime } from "@/utils/formatters";
 import { frontendLog } from "@/utils/frontendLog";
@@ -273,7 +274,7 @@ export function UpdateAgentDialog({
 
       {hasOtherHosts ? (
         <div className="update-agent-dialog__warning" data-testid="update-agent-other-hosts">
-          <AlertCircle
+          <MEANING_ICONS.warning
             className="update-agent-dialog__warning-icon"
             size={ICON_SIZE.md}
             aria-hidden="true"
