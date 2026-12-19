@@ -164,9 +164,10 @@
 
 /* The second line, filtered or not (#6318): how it started · terminal · time
    · outcome, on one line that never wraps (#8076). When the parts do not all
-   fit, the row leaves out the terminal, whole, then cuts the trigger in its
-   name, then leaves it out, then the time (historyLineFit.ts); the outcome
-   word stays, cut only when it alone is too long. What is left out or cut is
+   fit, the row cuts the trigger in its name, then leaves it out, then cuts
+   the terminal in its middle and leaves it out (#8118), then the time
+   (historyLineFit.ts); the outcome word stays, cut only when it alone is too
+   long. A twin run (#7246) keeps its terminal last of all. What is left out or cut is
    in the line's tooltip. Each part carries the separator before it; the parts sit
    one separator's width to the left and the line clips that strip, so the
    line never opens with a "·". */

@@ -408,7 +408,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
                 expanded={expanded.has(entry.run.id)}
                 onToggle={handleToggle}
                 showSeconds={sameMinute.has(entry.run.id)}
-                targetFirst={twins.has(entry.run.id)}
+                twinTargets={twins.get(entry.run.id)}
                 nameKeepEnd={keepEnds.get(entry.run.automationName)}
                 onShowRun={
                   entry.run.startedByRunId && knownRunIds.has(entry.run.startedByRunId)

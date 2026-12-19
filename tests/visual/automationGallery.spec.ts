@@ -131,6 +131,8 @@ const STATES = {
   "run--history-filtered": "One automation's runs: tell each run apart without opening it.",
   "run--history-twins":
     "One automation ran on two terminals at once: tell which row is which terminal (#7246).",
+  "run--history-twins-narrow":
+    "The narrowest sidebar: still tell which of the two runs went to which terminal (#8118).",
   "run--history-list-closed":
     "The list was closed for the History: see the automations are still there.",
   "run--history-narrow":
@@ -333,8 +335,8 @@ const RUNS = [
 
 /** One automation run on two terminals at once: same trigger, same second (#7246). */
 const TWIN_RUNS = [
-  run({ id: "t1", endedAt: "2026-10-01T12:01:14Z", targetLabel: "pr-auto-ssh" }),
-  run({ id: "t2", endedAt: "2026-10-01T12:01:14Z", targetLabel: "pr-auto-local" }),
+  run({ id: "t1", endedAt: "2026-10-01T12:01:14Z", targetLabel: "pr-auto-ssh-0c243c7e" }),
+  run({ id: "t2", endedAt: "2026-10-01T12:01:14Z", targetLabel: "pr-auto-local-0c243c7e" }),
   ...RUNS,
 ];
 
@@ -810,6 +812,26 @@ function historyRowProblems(): string[] {
   return problems;
 }
 /**
+ * What each run's terminal reads on screen (#8118): `null` when its part gave
+ * way, else "on", and of a cut name only the end it keeps after "…" (the cut
+ * head reads the same for every name that shares its start).
+ */
+function shownTwinTargets(ids: string[]): (string | null)[] {
+  return ids.map((rid) => {
+    const target = document.querySelector<HTMLElement>(
+      `[data-testid="automation-run-row-target-${rid}"]`
+    );
+    if (!target || target.closest<HTMLElement>(".automation-history__part")!.hidden) return null;
+    const name = target.querySelector<HTMLElement>(".automation-history__terminal-name")!;
+    const head = name.querySelector<HTMLElement>(".ui-truncate__head");
+    const tail = name.querySelector<HTMLElement>(".ui-truncate__tail");
+    const cut = head !== null && head.scrollWidth > head.clientWidth + 1;
+    const fixed = target.querySelector(".automation-history__terminal-fixed")!.textContent;
+    return cut ? `${fixed}…${tail?.textContent ?? ""}` : `${fixed}${name.textContent}`;
+  });
+}
+
+/**
  * What is wrong with the history rows' two lines at this width (#8076): a row
  * that is not exactly two lines tall, a second line that wraps, or an outcome
  * word or time cut or pushed out of its line. Runs in the page.
@@ -835,12 +857,19 @@ function historyTwoLineProblems(): string[] {
     heights.add(Math.round(row.getBoundingClientRect().height));
     const box = line.getBoundingClientRect();
     // The outcome is never left out, nor clipped: only cut with its "…" when
-    // it alone is too long. The time is whole, or left out (#8076).
+    // it alone is too long. The time is whole, or left out (#8076). A twin
+    // run's word gives way to the terminal that tells it apart, and its icon
+    // then names it (#8118).
+    const target = line.querySelector<HTMLElement>('[data-part="target"]');
+    const icon = row.querySelector<HTMLElement>(".automation-history__outcome-icon");
     for (const part of ["time", "outcome"]) {
       const el = line.querySelector<HTMLElement>(`[data-part="${part}"]`);
       if (!el) continue;
       if (el.hidden) {
-        if (part === "outcome") problems.push(`${name}: no outcome`);
+        const twin = target !== null && !target.hidden;
+        const word = el.querySelector(".automation-history__outcome")?.textContent;
+        if (part === "outcome" && !(twin && icon?.getAttribute("aria-label") === word))
+          problems.push(`${name}: no outcome`);
         continue;
       }
       if (el.getBoundingClientRect().right > box.right + 1)
@@ -1776,9 +1805,11 @@ for (const viewport of WINDOWS) {
         await page.locator(id("automation-history-toggle")).click();
         await page.locator(id("automation-run-toggle-t2")).waitFor();
         // Same name, trigger and second: the terminal is what tells them apart.
-        await expect(page.locator(id("automation-run-row-target-t1"))).toHaveText("on pr-auto-ssh");
+        await expect(page.locator(id("automation-run-row-target-t1"))).toHaveText(
+          "on pr-auto-ssh-0c243c7e"
+        );
         await expect(page.locator(id("automation-run-row-target-t2"))).toHaveText(
-          "on pr-auto-local"
+          "on pr-auto-local-0c243c7e"
         );
         const line = (rid: string) =>
           page.locator(id(`automation-run-toggle-${rid}`)).locator(".automation-history__line");
@@ -1794,7 +1825,22 @@ for (const viewport of WINDOWS) {
           expect(await fixed.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         }
         expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
+        // The rows read apart on screen, not only in their tooltips (#8118).
+        const shown = () => page.evaluate(shownTwinTargets, ["t1", "t2"]);
+        const wide = await shown();
+        expect(wide.every((text) => text !== null)).toBe(true);
+        expect(wide[0]).not.toBe(wide[1]);
         await shot(page, "run--history-twins", SIDEBAR);
+        // At the narrowest sidebar the terminal outlasts the trigger and the
+        // time, cut so the part where the two names part stays (#8118).
+        await sizeSidebarToMin(page);
+        await settle(page);
+        const narrow = await shown();
+        expect(narrow.every((text) => text !== null)).toBe(true);
+        expect(narrow[0]).not.toBe(narrow[1]);
+        expect.soft(await page.evaluate(historyTwoLineProblems)).toEqual([]);
+        expect.soft(await page.evaluate(historyRowProblems)).toEqual([]);
+        await shot(page, "run--history-twins-narrow", id("automation-history"));
       });
 
       test("history, two-line rows at the narrowest sidebar (#8076)", async ({ page }) => {

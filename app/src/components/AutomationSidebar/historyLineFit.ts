@@ -3,6 +3,7 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 import {
   minCutHead,
   nameSplitLadder,
+  splitNameAmongSiblings,
   splitNameForMiddleTruncation,
 } from "@/utils/middleTruncation";
 import { textMeasurer } from "@/utils/textMeasure";
@@ -97,14 +98,27 @@ export function historyTagMin(
 
 /**
  * The least of a terminal worth showing (#7246, #8076): "on" and its name cut
- * in its middle as the row cuts it, keeping the end that tells terminals apart
- * ({@link cutNameMin}).
+ * in its middle as the row cuts it, its readable start and the end that tells
+ * terminals apart. Among `siblings`, the terminals of runs it is told apart
+ * from only by its terminal (#8118), the cut keeps the part where the names
+ * part (`pr-a…local-1` beside `pr-a…ssh-1`), as the row's name does with the
+ * same siblings; never less, or the two would read the same. A terminal's
+ * name is a name (#6413): one too short to cut in its middle shows whole or
+ * not at all, never cut at its end.
  */
 export function historyTargetMin(
   parts: { before: string; name: string; after: string },
-  keepEnd: number
+  keepEnd: number,
+  siblings?: readonly string[]
 ): string {
-  return `${parts.before}${cutNameMin(parts.name, keepEnd)}${parts.after}`;
+  const { name } = parts;
+  const ladder =
+    siblings && siblings.length > 1
+      ? [splitNameAmongSiblings(name, siblings, keepEnd)]
+      : nameSplitLadder(name, splitNameForMiddleTruncation(name, keepEnd), keepEnd);
+  const { head, tail } = ladder[ladder.length - 1];
+  const least = head && tail ? `${minCutHead(head)}${tail}` : name;
+  return `${parts.before}${least}${parts.after}`;
 }
 
 /** A part to measure: its key, its whole text, and the least of it when cut. */

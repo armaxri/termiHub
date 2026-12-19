@@ -247,9 +247,11 @@ export function runsSharingAMinute(
 
 /**
  * The runs told apart from another run of their automation only by their
- * terminal (#7246, #8076): one automation, started the same way, that ended
- * in the same minute on two terminals. Their rows keep the terminal before the trigger when line 2
- * is short of room.
+ * terminal (#7246, #8076, #8118): one automation, started the same way, that
+ * ended in the same minute on two terminals. Each such run maps to the
+ * terminals its group's rows show, its own included: its row keeps the
+ * terminal longest when line 2 is short of room, cut so the part where those
+ * names part stays.
  */
 export function runsToldApartByTarget(
   runs: readonly Pick<
@@ -257,21 +259,25 @@ export function runsToldApartByTarget(
     "id" | "automationId" | "endedAt" | "origin" | "startedByName" | "targetLabel" | "targetLabels"
   >[],
   now?: Date
-): ReadonlySet<string> {
-  const groups = new Map<string, { id: string; target: string }[]>();
+): ReadonlyMap<string, readonly string[]> {
+  const groups = new Map<string, { id: string; target: string; shown: string }[]>();
   for (const run of runs) {
     const minute = formatDayTime(run.endedAt, now);
     if (!minute) continue;
     // Same automation, same minute, same trigger: only the terminal differs.
     const key = [run.automationId, minute, run.origin, run.startedByName ?? ""].join("\u0000");
     const target = automationRunTargets(run).join(", ");
-    groups.set(key, [...(groups.get(key) ?? []), { id: run.id, target }]);
+    const shown = automationRunTargetParts(run)?.name ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), { id: run.id, target, shown }]);
   }
-  return new Set(
-    [...groups.values()]
-      .filter((group) => new Set(group.map((r) => r.target)).size > 1)
-      .flatMap((group) => group.map((r) => r.id))
-  );
+  const twins = new Map<string, readonly string[]>();
+  for (const group of groups.values()) {
+    if (new Set(group.map((r) => r.target)).size < 2) continue;
+    // One list per group, so the rows share one sibling split (#6585).
+    const shown = [...new Set(group.map((r) => r.shown).filter((name) => name !== ""))];
+    for (const r of group) twins.set(r.id, shown);
+  }
+  return twins;
 }
 
 /** The run's duration as a compact string (`2s`, `1m 5s`); empty when unknown. */

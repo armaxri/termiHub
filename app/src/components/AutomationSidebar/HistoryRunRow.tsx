@@ -61,10 +61,12 @@ export interface HistoryRunRowProps {
    */
   showSeconds?: boolean;
   /**
-   * Another run of its automation ended in the same minute on another
-   * terminal: line 2 keeps the terminal before the trigger (#7246, #8076).
+   * Another run of its automation, started the same way, ended in the same
+   * minute on another terminal (#7246, #8118): the terminals those rows show,
+   * this one's included. Line 2 then keeps the terminal longer than the time,
+   * cut so the part where the names part stays.
    */
-  targetFirst?: boolean;
+  twinTargets?: readonly string[];
   /** How deep it sits under the run that started it (#6342); `0` = a top-level run. */
   depth?: number;
   /** Remove the run from the history, with Undo (Delete, the menu's last item). */
@@ -75,10 +77,19 @@ export interface HistoryRunRowProps {
   rowProps?: HTMLAttributes<HTMLDivElement>;
 }
 
-/** The order in which line 2's parts give way when it is short of room (#8076). */
-const GIVE_WAY = ["target", "tag", "time", "outcome"];
-/** A twin run's (#7246): its terminal is what tells it apart, so it goes later. */
-const TWIN_GIVE_WAY = ["tag", "target", "time", "outcome"];
+/**
+ * The order in which line 2's parts give way when it is short of room (#8076):
+ * the trigger first, then the terminal, which tells runs of one automation
+ * apart (#8118), then the time; the outcome word stays.
+ */
+const GIVE_WAY = ["tag", "target", "time", "outcome"];
+/**
+ * A twin run's (#7246, #8118): only its terminal tells it from a run that
+ * ended with it, so the terminal is the part that stays. The time and the
+ * outcome word give way first; the outcome icon, of its own shape (#6214),
+ * still says how it ended, and the word is in the tooltip.
+ */
+const TWIN_GIVE_WAY = ["tag", "time", "outcome", "target"];
 
 /** The icon beside a run's outcome word: its shape, not only its colour, differs (#6214). */
 const OUTCOME_ICON: Record<AutomationRun["status"], typeof Zap> = {
@@ -117,8 +128,8 @@ function originMark(origin: AutomationRun["origin"]): {
  * palette", "by History caller") · the terminal it ran on ("on pr-auto-ssh",
  * #7246) · time · outcome, so rows that all completed still read apart
  * (#6700), and so do two runs of one automation on two terminals that ended
- * together (#7246). Line 2 never wraps: when it is too long, the names in the
- * trigger and the terminal are cut, the time and the outcome word stay whole,
+ * together (#7246). Line 2 never wraps: when it is too long, the trigger gives
+ * way before the terminal (#8118), the time and the outcome word stay whole,
  * and the whole line is in its tooltip (#8076). Every outcome is a
  * word with an
  * icon of its own shape, so colour is never the only signal (#6214);
@@ -137,7 +148,7 @@ export function HistoryRunRow({
   onToggle,
   onShowRun,
   showSeconds = false,
-  targetFirst = false,
+  twinTargets,
   depth = 0,
   nameKeepEnd = MIDDLE_TRUNCATION_TAIL_CHARS,
   onRemove,
@@ -200,7 +211,8 @@ export function HistoryRunRow({
         text: automationRunTargetText(run),
         node: target ? (
           // Cut like the trigger: only the name, in its middle, so the end
-          // that tells terminals apart ("…-ssh-1" / "…-ssh-2") stays (#7246).
+          // that tells terminals apart ("…-ssh-1" / "…-ssh-2") stays (#7246);
+          // a twin's keeps where its name parts from its twins' (#8118).
           <span
             className="automation-history__terminal"
             data-testid={`automation-run-row-target-${run.id}`}
@@ -209,6 +221,7 @@ export function HistoryRunRow({
             <TruncatedText
               className="automation-history__terminal-name"
               keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+              siblings={twinTargets}
             >
               {target.name}
             </TruncatedText>
@@ -250,9 +263,9 @@ export function HistoryRunRow({
     (part) => part.text
   );
 
-  // Line 2 never wraps (#8076): the terminal goes first, whole (a twin run's,
-  // #7246, last but the time, cut in its middle); the trigger is cut in its
-  // name, then goes; then the time. The outcome word stays.
+  // Line 2 never wraps (#8076): the trigger is cut in its name, then goes;
+  // then the terminal, cut in its middle (#8118); then the time. The outcome
+  // word stays, except on a twin run (#7246), whose terminal stays instead.
   const fit = useHistoryLineFit(
     line,
     lineParts.map((part) => ({
@@ -261,11 +274,11 @@ export function HistoryRunRow({
       min:
         part.key === "tag"
           ? historyTagMin(triggerParts, tagKeepEnd)
-          : part.key === "target" && target && targetFirst
-            ? historyTargetMin(target, MIDDLE_TRUNCATION_TAIL_CHARS)
+          : part.key === "target" && target
+            ? historyTargetMin(target, MIDDLE_TRUNCATION_TAIL_CHARS, twinTargets)
             : undefined,
     })),
-    targetFirst ? TWIN_GIVE_WAY : GIVE_WAY
+    twinTargets ? TWIN_GIVE_WAY : GIVE_WAY
   );
 
   return (
@@ -317,7 +330,10 @@ export function HistoryRunRow({
             />
             <OutcomeIcon
               size={ICON_SIZE.xs}
-              aria-hidden="true"
+              // The word gave way on a twin run (#8118): the icon says it instead.
+              {...(fit?.outcome === "hidden"
+                ? { role: "img", "aria-label": outcome }
+                : { "aria-hidden": true })}
               className="automation-history__outcome-icon"
               data-tone={tone}
               data-testid={`automation-run-outcome-icon-${run.id}`}
