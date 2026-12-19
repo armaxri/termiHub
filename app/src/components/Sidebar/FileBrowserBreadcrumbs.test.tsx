@@ -376,17 +376,17 @@ describe("CollapsingBreadcrumbs", () => {
       expect(visible()).toEqual([LEAF]);
     });
 
-    it("keeps the root and cuts the leaf a little rather than fold the root (#6396)", () => {
+    it("folds the root rather than cut a leaf that fits beside the fold (#8119)", () => {
       // The whole leaf and "…" fit (379), the root beside them does not (397):
-      // the root stays and the leaf gives way, keeping well over its minimum.
+      // the root gives way and the leaf stays whole.
       width.value = 385;
       render(DEEP);
-      expect(visible()).toEqual(["/", "…", LEAF]);
+      expect(visible()).toEqual(["…", LEAF]);
       const leaf = container.querySelector<HTMLElement>(
         `[data-testid="file-browser-crumb-${LEAF}"]`
       )!;
-      expect(leaf.querySelector(".file-browser__crumb-tail")).not.toBeNull();
-      expect(leaf.getAttribute("title")).toBe(DEEP);
+      expect(leaf.querySelector(".file-browser__crumb-tail")).toBeNull();
+      expect(leaf.getAttribute("title")).toBeNull();
     });
 
     it("navigates to the root from the '…' menu", async () => {
@@ -427,6 +427,64 @@ describe("CollapsingBreadcrumbs", () => {
       expect(css).not.toMatch(/overflow-wrap:\s*anywhere/);
       expect(css).not.toMatch(/line-clamp/);
       expect(css).not.toMatch(/white-space:\s*normal/);
+    });
+  });
+  describe("a short current folder at the minimum width (#8119)", () => {
+    /** The product run's long-path step: deep long folders, a short leaf. */
+    const PATH = `/Users/tester/breadcrumb-deep/${Array.from(
+      { length: 5 },
+      (_, i) => `${i + 1}-a-rather-long-folder-name-for-the-path-bar-check`
+    ).join("/")}/breadcrumb-leaf`;
+    const LEAF = "breadcrumb-leaf";
+
+    /** Separators rendered before the first visible segment (none expected). */
+    function leadingSeparator(): boolean {
+      const nav = container.querySelector('[data-testid="file-browser-current-path"]')!;
+      const first = nav.querySelector(":scope > .file-browser__crumb-group");
+      return !!first?.querySelector(":scope > .file-browser__crumb-sep");
+    }
+
+    function leafIsWhole(): boolean {
+      const leaf = container.querySelector<HTMLElement>(
+        `[data-testid="file-browser-crumb-${LEAF}"]`
+      )!;
+      return leaf.querySelector(".file-browser__crumb-tail") === null && leaf.textContent === LEAF;
+    }
+
+    it("keeps root, fold and the whole leaf when all three fit", () => {
+      // "/" 18 + "…" 18 + leaf 116 = 152.
+      width.value = 160;
+      render(PATH);
+      expect(visible()).toEqual(["/", "…", LEAF]);
+      expect(leafIsWhole()).toBe(true);
+    });
+
+    it("folds the drive first, keeping the fold and the whole leaf", () => {
+      width.value = 140;
+      render(PATH);
+      expect(visible()).toEqual(["…", LEAF]);
+      expect(leafIsWhole()).toBe(true);
+      expect(leadingSeparator()).toBe(false);
+    });
+
+    it("drops the fold next and never cuts a leaf that fits the row", () => {
+      width.value = 120;
+      render(PATH);
+      expect(visible()).toEqual([LEAF]);
+      expect(leafIsWhole()).toBe(true);
+      // Nothing precedes the leaf, so no stray "›" either.
+      expect(leadingSeparator()).toBe(false);
+      // The full path stays the row's tooltip.
+      const nav = container.querySelector('[data-testid="file-browser-current-path"]')!;
+      expect(nav.getAttribute("title")).toBe(PATH);
+    });
+
+    it("cuts the leaf only once it is wider than the row on its own", () => {
+      width.value = 100;
+      render(PATH);
+      expect(visible()).toEqual([LEAF]);
+      expect(leafIsWhole()).toBe(false);
+      expect(leadingSeparator()).toBe(false);
     });
   });
 });
