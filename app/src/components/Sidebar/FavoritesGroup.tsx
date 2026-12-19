@@ -8,7 +8,8 @@ import { agentDefinitionRenameError, savedConnectionRenameError } from "@/utils/
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
-import type { SavedConnection } from "@/types/connection";
+import type { ConnectionFolder, SavedConnection } from "@/types/connection";
+import { connectionFolderPath } from "@/utils/jumpHost";
 import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
 import { listAgentConnections } from "@/services/api";
 import {
@@ -33,6 +34,8 @@ export interface FavoritesGroupProps {
   onConnect: (connection: SavedConnection) => void;
   /** Open a saved connection's editor. */
   onEdit: (connectionId: string) => void;
+  /** The tree's folders: a saved favorite's tooltip names its folder (#8229). */
+  folders?: readonly ConnectionFolder[];
 }
 
 /** What the group is for, said in its header's tooltip. */
@@ -149,7 +152,7 @@ const FAVORITES_TREE_ID = "connection-list-favorites-tree";
  * Delete removes the row from the favorites, and Shift+F10 opens its menu,
  * the same one as right-click and the row's "…".
  */
-export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupProps) {
+export function FavoritesGroup({ entries, onConnect, onEdit, folders = [] }: FavoritesGroupProps) {
   const section = useSidebarSection("connections.favorites");
   const collapsed = !section.open;
   const [activeIndex, setActiveIndex] = useState(0);
@@ -291,6 +294,11 @@ export function FavoritesGroup({ entries, onConnect, onEdit }: FavoritesGroupPro
               <FavoriteRow
                 key={entry.key}
                 entry={entry}
+                folder={
+                  entry.kind === "saved"
+                    ? connectionFolderPath(entry.connection.folderId, folders)
+                    : null
+                }
                 tabStop={index === tabStop}
                 buttonRef={(el) => {
                   rows.current[index] = el;

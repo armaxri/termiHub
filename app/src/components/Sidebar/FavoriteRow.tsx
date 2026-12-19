@@ -27,6 +27,10 @@ import {
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { connectionStateWord } from "@/utils/connectionStateCopy";
+import { connectAutomationsLine } from "@/utils/automationDependents";
+import { getJumpHosts } from "@/utils/jumpHost";
+import { useAppStore } from "@/store/appStore";
+import { connectionRowTitle, connectionRowTooltip } from "./connectionRowTooltip";
 import { ConnectMenuItems, useConnectInNewPanel } from "./ConnectMenuItems";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { TreeItemRenameRow, TreeRowMenu } from "./TreeRowMenu";
@@ -47,6 +51,8 @@ export interface FavoriteRowMoves {
 /** Props of {@link FavoriteRow}. */
 export interface FavoriteRowProps {
   entry: FavoriteEntry;
+  /** A saved favorite's folder path, which the flat list does not show (#8229). */
+  folder?: string | null;
   /** The row is the group's tab stop. */
   tabStop: boolean;
   /** The row button's element, for the group's arrow keys. */
@@ -84,12 +90,50 @@ export function agentFavoriteStateWord(
 }
 
 /**
+ * A favorite's tooltip lines under its name (#8229): the Connections row's, so
+ * a starred connection says what its tree row says, plus its folder; an agent
+ * favorite says its agent's state when it is not connected and the agent it
+ * is saved on.
+ */
+function useFavoriteTooltip(
+  entry: FavoriteEntry,
+  stateWord: string | null,
+  folder: string | null | undefined
+): string[] {
+  const savedId = entry.kind === "saved" ? entry.connection.id : null;
+  const type = entry.kind === "saved" ? entry.connection.config.type : entry.details.sessionType;
+  const typeName = useAppStore(
+    (s) => s.connectionTypes.find((t) => t.typeId === type)?.displayName
+  );
+  const connectLine = useAppStore((s) =>
+    savedId === null ? null : connectAutomationsLine(s.automations, savedId)
+  );
+  if (entry.kind === "saved") {
+    return connectionRowTooltip({
+      type,
+      config: entry.connection.config.config as Record<string, unknown> | undefined,
+      typeName,
+      jumpHosts: getJumpHosts(entry.connection.config),
+      folder,
+      connectLine,
+    });
+  }
+  return connectionRowTooltip({
+    type,
+    config: entry.definition?.config as Record<string, unknown> | undefined,
+    state: stateWord,
+    agentName: entry.agent.name,
+  });
+}
+
+/**
  * One row of the Favorites group (#7230): Connect on double-click and Enter,
  * the row menu, the star, and the shared reorder row (#7977), so it drags onto
  * another favorite and moves with the move keys and Move up / Move down.
  */
 export function FavoriteRow({
   entry,
+  folder,
   tabStop,
   buttonRef,
   rename,
@@ -124,6 +168,7 @@ export function FavoriteRow({
   // state after its name (#7237).
   const stateWord =
     entry.kind === "agent" ? agentFavoriteStateWord(entry.agent.connectionState) : null;
+  const tooltipLines = useFavoriteTooltip(entry, stateWord, folder);
   const icon = (
     <ConnectionIcon
       config={config}
@@ -194,7 +239,9 @@ export function FavoriteRow({
             reorderOver={reorder.reorderOver}
             dragAttributes={reorder.attributes}
             dragListeners={reorder.listeners}
-            title={`Double-click to connect: ${name}`}
+            title={connectionRowTitle(name, tooltipLines)}
+            // The lines under the name, as every list row's (#8199).
+            aria-description={tooltipLines.join("\n") || undefined}
             testId={`favorite-item-${entry.key}`}
             onClick={onActivate}
             onDoubleClick={onOpen}

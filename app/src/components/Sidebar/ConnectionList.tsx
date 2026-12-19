@@ -107,6 +107,7 @@ import {
 } from "@/utils/agentTreeSearch";
 import { getJumpHosts, jumpHostTooltip, jumpHostGatewayConnection } from "@/utils/jumpHost";
 import { connectAutomationsLine } from "@/utils/automationDependents";
+import { connectionRowTitle, connectionRowTooltip } from "./connectionRowTooltip";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { describeConnectionDelete, type ConnectionDeleteTarget } from "./connectionDeleteCopy";
 import {
@@ -722,6 +723,22 @@ const ConnectionItem = memo(function ConnectionItem({
   // What runs when it connects (#7159): a string, so other rows don't re-render.
   const connectLine = useAppStore((s) => connectAutomationsLine(s.automations, connection.id));
   const [showConnectionPath, setShowConnectionPath] = useState(false);
+  // The row's tooltip (#8229): the one row recipe, as the Recent row says the same host.
+  const typeName = useAppStore(
+    (s) => s.connectionTypes.find((t) => t.typeId === connection.config.type)?.displayName
+  );
+  const tooltipLines = useMemo(
+    () =>
+      connectionRowTooltip({
+        type: connection.config.type,
+        config: connection.config.config as Record<string, unknown> | undefined,
+        typeName,
+        state: pluginIssue ? `Unavailable · ${pluginIssue.message}` : null,
+        jumpHosts: getJumpHosts(connection.config),
+        connectLine,
+      }),
+    [connection.config, typeName, pluginIssue, connectLine]
+  );
   // "Browse files" and "Open transfer view" (#7099): file-capable types only.
   const connectionTypes = useAppStore((s) => s.connectionTypes);
   const globalFileBrowserEnabled = useProjectedSettings().fileBrowserEnabled;
@@ -848,12 +865,9 @@ const ConnectionItem = memo(function ConnectionItem({
                 reorderOver={isConnectionReorderOver}
                 unavailable={pluginIssue !== null}
                 described={!!filterHit.subline}
-                title={
-                  (pluginIssue
-                    ? `${connection.name}: ${pluginIssue.message}`
-                    : `Double-click to connect: ${connection.name}`) +
-                  (connectLine ? `\n${connectLine}` : "")
-                }
+                title={connectionRowTitle(connection.name, tooltipLines)}
+                // The lines under the name, as every list row's (#8199).
+                aria-description={tooltipLines.join("\n") || undefined}
                 testId={`connection-item-${connection.id}`}
                 dragAttributes={attributes}
                 dragListeners={listeners}
@@ -2113,7 +2127,12 @@ function ConnectionListView() {
         clearTestId="connection-filter-clear"
         countTestId="connection-filter-count"
       />
-      <FavoritesGroup entries={favorites} onConnect={stableConnect} onEdit={stableEdit} />
+      <FavoritesGroup
+        entries={favorites}
+        onConnect={stableConnect}
+        onEdit={stableEdit}
+        folders={folders}
+      />
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
