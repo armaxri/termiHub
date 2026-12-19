@@ -115,7 +115,7 @@ also obey Settings ▸ Accessibility ▸ Reduce motion, #6550 — read motion in
 A sidebar or list row shows the user's name for the item, its optional short description
 (muted, one line) and only state markers that need attention. Configuration and history
 (host/user/port, trigger, target, step previews, last run, tags) go in the row tooltip
-(`SidebarListItem`'s `tooltip` prop), the editor or a detail view. See
+(`TreeListRow`'s `details`), the editor or a detail view. See
 `docs/copy-style.md` → "List rows: names, not settings" (#5757).
 
 ## Coding standards (inherit the repo's)

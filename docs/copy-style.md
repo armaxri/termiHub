@@ -496,7 +496,7 @@ connections alike, and says "No connections match" only when neither shows a mat
 Everything else is configuration or history and goes in the row's **tooltip**, the editor or a
 detail view, never on the row: host, user and port, the trigger and its target, step or command
 previews, the last run and where it went, prefixes, tags. Pass these lines to
-`TreeListRow`'s `details` (or `SidebarListItem`'s `tooltip`); they show in a tooltip on the row and
+`TreeListRow`'s `details` (or `TreeItemRow`'s `title`); they show in a tooltip on the row and
 are its accessible description.
 
 | Do                                   | Don't                                             |
