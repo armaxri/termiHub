@@ -305,6 +305,8 @@ export function ServicesSidebar() {
           {
             id: "new",
             label: t("service.new"),
+            // A menu of kinds, so it reads "New ▾" like every such New (#8144).
+            shortLabel: t("sidebar.toolbar.new"),
             icon: <Plus size={ICON_SIZE.sm} />,
             primary: true,
             testId: "service-new-btn",

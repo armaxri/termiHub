@@ -245,9 +245,9 @@ describe("automation folders (#7907)", () => {
     expect(calls("delete_automation_folder")).toEqual([{ folderId: "deploy" }]);
   });
 
-  it("collapses and expands every folder from the tree menu", async () => {
+  it("collapses and expands every folder from the toolbar's one '…' (#8144)", async () => {
     await render(undefined, [folder("deploy", "Deploy"), folder("nested", "Nested", "deploy")]);
-    openMenu("automation-list-tree-menu");
+    openMenu("automation-toolbar-overflow");
     act(() => q("automation-list-collapse-all")!.click());
     await flushAsync();
     expect(rows()).toEqual(["folder:deploy", "b", "c"]);

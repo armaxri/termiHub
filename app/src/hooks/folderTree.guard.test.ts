@@ -12,7 +12,8 @@ import { fileURLToPath } from "url";
  * - the folder row: `TreeFolderRow`, its drag wiring `useFolderRowDnd`, its menu
  *   `FolderRowMenuItems`, the inline name `InlineFolderInput` + `useFolderRename`;
  * - the folder keys: `handleFolderTreeKey`;
- * - the empty folder: `EmptyFolderHint`; Collapse/Expand all and Sort: `FolderTreeMenu`;
+ * - the empty folder: `EmptyFolderHint`; Collapse/Expand all and Sort: `FolderTreeMenu.tsx`
+ *   (`folderTreeMenuEntries` in a toolbar's "…", `FolderTreeMenuItems` in an agent's);
  * - "Move to folder ▸": `MoveToFolderSubmenu`; the delete details: `folderDeleteDetails`.
  *
  * A new foldered list joins {@link FOLDERED_LISTS}.
@@ -54,7 +55,7 @@ const SHARED_PIECES = [
   "useFolderRename",
   "handleFolderTreeKey",
   "EmptyFolderHint",
-  "FolderTreeMenu",
+  '/FolderTreeMenu"',
   "folderDeleteDetails",
 ];
 

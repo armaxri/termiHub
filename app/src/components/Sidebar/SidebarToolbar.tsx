@@ -1,6 +1,6 @@
 import React from "react";
 import { ResponsiveToolbar } from "@/components/ui";
-import type { ToolbarAction } from "@/components/ui";
+import type { ToolbarAction, ToolbarMenuEntry } from "@/components/ui";
 import "./SidebarToolbar.css";
 
 /**
@@ -18,8 +18,13 @@ import "./SidebarToolbar.css";
  * {@link ResponsiveToolbar} — labelled buttons while they all fit, otherwise the
  * `primary` action next to a single overflow "…" menu holding the rest (#4824) —
  * so no control is ever clipped or hidden in a narrow sidebar. `children` remains for
- * content that is not a list of actions; it renders verbatim, and after `actions`
- * it ends the strip (a foldered list's tree menu, #7907).
+ * content that is not a list of actions; it renders verbatim, and never next to
+ * `actions`.
+ *
+ * One layout for every view (#8144): **New…** first, the other actions after
+ * it, and exactly one "…" at the right edge. That "…" holds both the actions
+ * that do not fit and the list's own tools (`menuEntries`, e.g. a foldered
+ * list's Collapse all, #7907), so a view never shows two "…" side by side.
  */
 export interface SidebarToolbarProps {
   /** Free-form content laid out in the strip (prefer `actions`). */
@@ -32,6 +37,13 @@ export interface SidebarToolbarProps {
   overflowLabel?: string;
   /** `data-testid` of the overflow "…" trigger (with `actions`). */
   overflowTestId?: string;
+  /** `data-testid` of the overflow "…" menu's content (with `actions`). */
+  overflowMenuTestId?: string;
+  /**
+   * The list's own tools, always in the one "…" menu after any folded actions
+   * (with `actions`; #8144). With them the "…" shows at every width.
+   */
+  menuEntries?: ToolbarMenuEntry[];
   /**
    * `align-items` override. Default is the flex initial (`stretch`); pass
    * `"center"` to vertically centre controls of differing heights.
@@ -55,6 +67,8 @@ export function SidebarToolbar({
   "aria-label": ariaLabel,
   overflowLabel,
   overflowTestId,
+  overflowMenuTestId,
+  menuEntries,
   align,
   justify,
   className,
@@ -64,20 +78,6 @@ export function SidebarToolbar({
   if (align === "center") classes.push("sidebar-toolbar--align-center");
   if (justify === "end") classes.push("sidebar-toolbar--justify-end");
   if (className) classes.push(className);
-  if (actions && children) {
-    return (
-      <div className={[...classes, "sidebar-toolbar--trailing"].join(" ")} data-testid={testId}>
-        <ResponsiveToolbar
-          actions={actions}
-          aria-label={ariaLabel ?? "Actions"}
-          overflowLabel={overflowLabel}
-          overflowTestId={overflowTestId}
-          className="sidebar-toolbar__responsive"
-        />
-        {children}
-      </div>
-    );
-  }
   if (actions) {
     return (
       <ResponsiveToolbar
@@ -85,6 +85,8 @@ export function SidebarToolbar({
         aria-label={ariaLabel ?? "Actions"}
         overflowLabel={overflowLabel}
         overflowTestId={overflowTestId}
+        overflowMenuTestId={overflowMenuTestId}
+        menuEntries={menuEntries}
         className={classes.join(" ")}
         data-testid={testId}
       />

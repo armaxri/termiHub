@@ -169,6 +169,20 @@ describe("computeToolbarLayout", () => {
   });
 });
 
+describe("computeToolbarLayout with list menu entries (#8144)", () => {
+  const input = { fullWidths: [119, 112, 28, 28], iconWidth: 28, gap: 4, primaryIndex: 0 };
+
+  it("leaves room for the always-shown trigger before keeping every label", () => {
+    // 299 for the labels + gap (4) + trigger (28) = 331.
+    const always = { ...input, alwaysOverflow: true };
+    expect(computeToolbarLayout({ ...always, available: 331 }).mode).toBe("full");
+    expect(computeToolbarLayout({ ...always, available: 330 })).toEqual({
+      mode: "overflow",
+      inlineIndex: 0,
+    });
+  });
+});
+
 describe("ResponsiveToolbar", () => {
   it("renders labelled buttons while there is room", () => {
     render();

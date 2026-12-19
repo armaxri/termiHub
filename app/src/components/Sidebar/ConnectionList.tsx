@@ -154,8 +154,8 @@ import { useSidebarSection, useSidebarSections } from "./sidebarSections";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { FavoritesGroup } from "./FavoritesGroup";
 import { favoriteEntries, toggleConnectionFavorite } from "@/utils/connectionFavorites";
-import { ConnectionsNewMenu } from "./ConnectionsNewMenu";
-import { FolderTreeMenu } from "./FolderTreeMenu";
+import { connectionsNewAction } from "./ConnectionsNewMenu";
+import { folderTreeMenuEntries } from "./FolderTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import "./ConnectionList.css";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -2070,23 +2070,27 @@ function ConnectionListView() {
         align="center"
         aria-label="Connection actions"
         data-testid="connections-toolbar"
-      >
-        <ConnectionsNewMenu
-          onNewConnection={handleNewConnection}
-          onNewFolder={() => {
-            savedSection.setOpen(true);
-            setCreatingFolder(true);
-          }}
-          onImport={handleOpenImportSettings}
-        />
-        <FolderTreeMenu
-          testIdPrefix="connection-list"
-          hasFolders={folders.length > 0}
-          onCollapseAll={() => handleSetAllFoldersExpanded(false)}
-          onExpandAll={() => handleSetAllFoldersExpanded(true)}
-          onSortByName={() => sortFolderByName(null)}
-        />
-      </SidebarToolbar>
+        overflowLabel="More connection actions"
+        overflowTestId="connection-list-tree-menu"
+        overflowMenuTestId="connection-list-tree-menu-content"
+        actions={[
+          connectionsNewAction({
+            onNewConnection: handleNewConnection,
+            onNewFolder: () => {
+              savedSection.setOpen(true);
+              setCreatingFolder(true);
+            },
+            onImport: handleOpenImportSettings,
+          }),
+        ]}
+        menuEntries={folderTreeMenuEntries({
+          testIdPrefix: "connection-list",
+          hasFolders: folders.length > 0,
+          onCollapseAll: () => handleSetAllFoldersExpanded(false),
+          onExpandAll: () => handleSetAllFoldersExpanded(true),
+          onSortByName: () => sortFolderByName(null),
+        })}
+      />
       {/* One search for the saved and the agents' connections. */}
       <SidebarSearch
         things="connections"
