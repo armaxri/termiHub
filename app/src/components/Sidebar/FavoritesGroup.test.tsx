@@ -37,6 +37,8 @@ const store = vi.hoisted(() => ({
   updateAgentDef: vi.fn(() => Promise.resolve()),
   updateConnection: vi.fn(() => Promise.resolve("c1")),
   requestPassword: vi.fn(),
+  connectionTypes: [] as { typeId: string; displayName: string }[],
+  automations: [] as unknown[],
 }));
 /** The shared "Connect agent" path (#6063); the real one asks and unlocks. */
 const connectAgentWithCredentials = vi.hoisted(() =>
@@ -119,7 +121,11 @@ const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${
 
 const onConnect = vi.fn();
 
-function render(entries: FavoriteEntry[], connectionState = "connected") {
+function render(
+  entries: FavoriteEntry[],
+  connectionState = "connected",
+  folders: { id: string; name: string; parentId: string | null; isExpanded: boolean }[] = []
+) {
   state.connectionState = connectionState;
   const shown = entries.map((e) =>
     e.kind === "agent"
@@ -139,6 +145,7 @@ function render(entries: FavoriteEntry[], connectionState = "connected") {
           entries: shown,
           onConnect,
           onEdit: vi.fn(),
+          folders,
         }),
       })
     )
@@ -406,5 +413,37 @@ describe("FavoritesGroup — one row menu and keys (#7966)", () => {
     rightClick(row);
     const item = document.querySelector(`[data-testid="context-favorite-rename"]`);
     expect(item!.getAttribute("data-disabled")).not.toBeNull();
+  });
+});
+
+describe("FavoritesGroup — the row tooltip (#8229)", () => {
+  const saved: SavedConnection = {
+    id: "c1",
+    name: "web-01",
+    folderId: "infra",
+    favorite: true,
+    config: { type: "ssh", config: { host: "web.example.com", username: "deploy", port: 2222 } },
+  };
+  const savedEntry: FavoriteEntry = { kind: "saved", key: "saved:c1", connection: saved };
+  const folders = [
+    { id: "work", name: "Work", parentId: null, isExpanded: true },
+    { id: "infra", name: "Infra", parentId: "work", isExpanded: true },
+  ];
+
+  it("starts with the name, then the type and address, then the folder", () => {
+    render([savedEntry], "connected", folders);
+    const row = q("favorite-item-saved:c1")!;
+    expect(row.getAttribute("title")).toBeNull();
+    expect(row.getAttribute("aria-description")).toBe(
+      "SSH · deploy@web.example.com:2222\nIn Work / Infra"
+    );
+    expect(row.getAttribute("aria-description")).not.toContain("Double-click");
+  });
+
+  it("says an agent favorite's state and the agent it is on", () => {
+    render([offlineEntry], "disconnected");
+    expect(q("favorite-item-agent:x:d1")!.getAttribute("aria-description")).toBe(
+      "Not connected\nShell\nOn Lab"
+    );
   });
 });

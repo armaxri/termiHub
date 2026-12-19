@@ -28,6 +28,7 @@ import { scheduleRowTooltip } from "@/components/Schedules/ScheduleRow";
 import { automationRowTooltip } from "@/components/AutomationSidebar/automationRowInfo";
 import { agentHeaderTooltipLines } from "@/components/Sidebar/AgentNode/agentHeaderHelpers";
 import { blockedMark } from "@/components/Sidebar/wordMark";
+import { connectionRowTooltip } from "@/components/Sidebar/connectionRowTooltip";
 
 const NOW = 1_700_000_100_000;
 const STATS = { bytesSent: 2048, bytesReceived: 8192, activeConnections: 1, totalConnections: 3 };
@@ -352,6 +353,37 @@ function rows(): { list: string; name: string; lines: string[]; hasState: boolea
     "blocked while running",
     macro.name,
     automationRowTooltip(macro, names, { state: "Running", notes: [held], lastRun: run }),
+    true
+  );
+
+  // Connections and Favorites (#8229): the busiest saved connection, a plugin
+  // one its plugin is missing for, and a favorite saved on an agent offline.
+  add(
+    "connection",
+    "Build Box",
+    connectionRowTooltip({
+      type: "ssh",
+      config: { host: "build.example.com", username: "deploy", port: 2222 },
+      jumpHosts: [{ host: "bastion.example.com" } as never, { host: "edge" } as never],
+      folder: "Work / Infra",
+      connectLine: "When it connects: runs “Nightly cleanup”",
+    }),
+    false
+  );
+  add(
+    "connection unavailable",
+    "kube",
+    connectionRowTooltip({
+      type: "plugin:acme:k8s",
+      config: { host: "k8s.example.com" },
+      state: "Unavailable · Plugin 'acme' is not installed",
+    }),
+    true
+  );
+  add(
+    "agent favorite offline",
+    "bench shell",
+    connectionRowTooltip({ type: "shell", config: {}, state: "Not connected", agentName: "Lab" }),
     true
   );
 

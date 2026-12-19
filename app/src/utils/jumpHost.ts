@@ -218,24 +218,33 @@ export interface SavedConnectionOption {
   ambiguous?: boolean;
 }
 
+/** The folder path `Work / Infra` of `folderId` among `folders`; `null` at the root. */
+export function connectionFolderPath(
+  folderId: string | null | undefined,
+  folders: readonly ConnectionFolder[]
+): string | null {
+  const byId = new Map(folders.map((f) => [f.id, f]));
+  const parts: string[] = [];
+  let id = folderId;
+  // Walk parents to the root, guarding against malformed cycles.
+  const seen = new Set<string>();
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const folder = byId.get(id);
+    if (!folder) break;
+    parts.unshift(folder.name);
+    id = folder.parentId;
+  }
+  return parts.length > 0 ? parts.join(" / ") : null;
+}
+
 /** Build the `Folder / Sub / Name` path label for a connection. */
 export function connectionPathLabel(
   connection: SavedConnection,
   folders: ConnectionFolder[]
 ): string {
-  const byId = new Map(folders.map((f) => [f.id, f]));
-  const parts: string[] = [connection.name];
-  let folderId = connection.folderId;
-  // Walk parents to the root, guarding against malformed cycles.
-  const seen = new Set<string>();
-  while (folderId && !seen.has(folderId)) {
-    seen.add(folderId);
-    const folder = byId.get(folderId);
-    if (!folder) break;
-    parts.unshift(folder.name);
-    folderId = folder.parentId;
-  }
-  return parts.join(" / ");
+  const folder = connectionFolderPath(connection.folderId, folders);
+  return folder ? `${folder} / ${connection.name}` : connection.name;
 }
 
 /**

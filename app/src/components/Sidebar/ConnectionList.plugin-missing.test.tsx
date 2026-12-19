@@ -88,7 +88,7 @@ describe("ConnectionList — missing-plugin marker", () => {
     expect(badge("kube")?.getAttribute("data-reason")).toBe("not-installed");
     expect(row("kube")?.className).toContain("connection-tree__item--unavailable");
     expect(row("kube")?.getAttribute("aria-description")).toBe(
-      "kube: Plugin 'acme' is not installed"
+      "Unavailable · Plugin 'acme' is not installed"
     );
     // Built-in connections are never marked.
     expect(badge("shell")).toBeNull();
