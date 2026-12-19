@@ -214,3 +214,56 @@ test("plugins: held back by a switch draws the one Blocked mark, not the Error m
     .locator(id("sidebar"))
     .screenshot({ path: join(DIR, "plugins--blocked-vs-error.png") });
 });
+
+test("plugins: the page says the row's state with the row's mark (#8227)", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await boot(page, { installedPlugins: true }, "plugins", "dark");
+  const pill = page.locator(id("plugin-detail-status"));
+  for (const { kind, word, tone, glyph, banner } of [
+    {
+      kind: "invalid",
+      word: "Error",
+      tone: "error",
+      glyph: "svg[data-icon=failure]",
+      banner: "plugin-detail-error-icon",
+    },
+    {
+      kind: "nativeWaiting",
+      word: "Blocked",
+      tone: "warning",
+      glyph: "svg.lucide-ban",
+      banner: "plugin-detail-gate-wait-icon",
+    },
+    {
+      kind: "disabled",
+      word: "Crashed",
+      tone: "warning",
+      glyph: null,
+      banner: "plugin-detail-disabled-reason-icon",
+    },
+  ] as const) {
+    const pid = INSTALLED_PLUGIN_IDS[kind];
+    const mark = page.locator(id(`plugin-marker-${pid}`));
+    await mark.waitFor();
+    await page.locator(id(`plugin-row-${pid}`)).click();
+    await page.mouse.move(799, 599);
+    await settle(page);
+    // The row's tone and word on the pill…
+    await expect(mark).toHaveClass(new RegExp(`tree-row-mark--${tone}`));
+    await expect(pill).toHaveClass(new RegExp(`plugin-detail__status--${tone}`));
+    await expect(pill).toHaveText(word);
+    // …the row's glyph on the pill and the banner (Crashed: a word, and the triangle).
+    if (glyph) {
+      await expect(mark.locator(glyph)).toHaveCount(1);
+      await expect(pill.locator(glyph)).toHaveCount(1);
+      await expect(page.locator(id(banner)).locator(glyph)).toHaveCount(1);
+    } else {
+      await expect(pill.locator("svg")).toHaveCount(0);
+      await expect(page.locator(id(banner)).locator("svg[data-icon=warning]")).toHaveCount(1);
+    }
+    await expect(
+      page.locator(id("plugin-detail")).locator("svg.lucide-info, svg.lucide-circle-alert")
+    ).toHaveCount(0);
+    await page.screenshot({ path: join(DIR, `plugins--state-detail--${word.toLowerCase()}.png`) });
+  }
+});
