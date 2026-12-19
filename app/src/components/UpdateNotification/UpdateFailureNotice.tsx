@@ -1,5 +1,5 @@
-import { XCircle } from "lucide-react";
 import { Disclosure } from "@/components/ui";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./UpdateFailureNotice.css";
 
@@ -35,7 +35,11 @@ export function UpdateFailureNotice({
 }: UpdateFailureNoticeProps) {
   return (
     <div className="update-failure" role="alert" data-testid={testId} data-kind={kind}>
-      <XCircle size={ICON_SIZE.xs} className="update-failure__icon" aria-hidden="true" />
+      <MEANING_ICONS.failure
+        size={ICON_SIZE.xs}
+        className="update-failure__icon"
+        aria-hidden="true"
+      />
       <div className="update-failure__body">
         <p className="update-failure__text" data-testid={`${testId}-summary`}>
           {summary} {nextStep}

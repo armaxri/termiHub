@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { open } from "@/services/nativeDialog";
-import { CheckCircle2, XCircle, HardDrive, Info } from "lucide-react";
+import { CheckCircle2, HardDrive, Info } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { listConfigFiles, exportConfigToPortable, importConfigFromPortable } from "@/services/api";
 import type { ConfigFileStatus } from "@/types/connection";
@@ -293,7 +294,7 @@ export function PortableModeSettings() {
           {migrationResult.success ? (
             <CheckCircle2 size={ICON_SIZE.sm} />
           ) : (
-            <XCircle size={ICON_SIZE.sm} />
+            <MEANING_ICONS.failure size={ICON_SIZE.sm} />
           )}
           {migrationResult.message}
         </div>

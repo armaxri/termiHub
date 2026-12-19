@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Loader2, CheckCircle2, XCircle, Ban, X } from "lucide-react";
+import { Loader2, CheckCircle2, Ban, X } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
@@ -20,7 +20,11 @@ const STATUS_META: Record<
     className: "workflow-run-output--completed",
   },
   cancelled: { label: "Stopped", Icon: Ban, className: "workflow-run-output--cancelled" },
-  failed: { label: "Failed", Icon: XCircle, className: "workflow-run-output--failed" },
+  failed: {
+    label: "Failed",
+    Icon: MEANING_ICONS.failure,
+    className: "workflow-run-output--failed",
+  },
 };
 
 /**

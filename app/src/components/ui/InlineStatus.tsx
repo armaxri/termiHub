@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { CheckCircle2, Info, XCircle } from "lucide-react";
+import { CheckCircle2, Info } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 /** Props for {@link InlineStatus}. */
 export interface InlineStatusProps {
@@ -39,7 +40,7 @@ export function InlineStatus({
   testId,
   role = "status",
 }: InlineStatusProps) {
-  const Icon = kind === "success" ? CheckCircle2 : kind === "error" ? XCircle : Info;
+  const Icon = kind === "success" ? CheckCircle2 : kind === "error" ? MEANING_ICONS.failure : Info;
   return (
     <div
       className="ui-inline-status"

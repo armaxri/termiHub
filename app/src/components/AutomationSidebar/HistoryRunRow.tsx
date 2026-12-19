@@ -5,7 +5,6 @@ import {
   ChevronRight,
   CircleStop,
   CornerDownRight,
-  XCircle,
   Zap,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -94,7 +93,7 @@ const TWIN_GIVE_WAY = ["tag", "time", "outcome", "target"];
 /** The icon beside a run's outcome word: its shape, not only its colour, differs (#6214). */
 const OUTCOME_ICON: Record<AutomationRun["status"], typeof Zap> = {
   completed: CheckCircle2,
-  failed: XCircle,
+  failed: MEANING_ICONS.failure,
   cancelled: CircleStop,
 };
 

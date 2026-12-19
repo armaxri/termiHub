@@ -312,6 +312,11 @@ for (const viewport of WINDOWS) {
           "Saved ",
         ]);
         await expectNoOverlap(page, 3, "stack");
+        // A failure toast draws the shared failure glyph, the crossed octagon,
+        // like every other failure (#8221), never the crossed circle.
+        const failed = page.locator(id("visual-toast-error"));
+        await expect(failed.locator("[data-icon] svg.lucide-octagon-x")).toHaveCount(1);
+        await expect(failed.locator("svg.lucide-circle-x")).toHaveCount(0);
         await shot(page, "stack");
 
         // The middle toast grows after it mounted, behind sonner's back: it
@@ -364,6 +369,8 @@ for (const viewport of WINDOWS) {
         await expect(rows).toHaveCount(3);
         await expect(rows.nth(0)).toContainText("Deleted “prod-db”");
         await expect(rows.nth(2)).toContainText("Couldn't stop tunnel “db”");
+        // Its history row draws the same failure glyph as the toast (#8221).
+        await expect(rows.nth(2).locator("svg.lucide-octagon-x")).toHaveCount(1);
         // The failure's Retry stands, and so does the undo offer's Undo: the
         // offer is only hidden while the panel is open (#5914).
         await expect(rows.nth(2).locator(id("notification-history-action"))).toHaveText("Retry");
