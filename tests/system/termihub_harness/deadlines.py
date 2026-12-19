@@ -66,6 +66,10 @@ UI_WAIT = 20.0
 #: Budget of a failure-artifact probe — outlives ``LIVE_COMMAND`` so evidence is
 #: captured from a slow (not hung) webview (#2460).
 DIAGNOSTIC_PROBE = 60.0
+#: Budget of the hung-webview check before a test (#8104). It runs only after a
+#: command of the previous test timed out, so a page that still cannot answer one
+#: cheap ``exists`` within it is hung and the app is relaunched.
+HUNG_WEBVIEW_PROBE = 20.0
 
 #: Op name of ``FilesUi.wait_for_file_row`` (its own poll loop, #4216). Matches
 #: its ``timed out waiting for file row '<name>'`` message once normalised.

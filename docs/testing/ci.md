@@ -376,6 +376,16 @@ raise a budget for it.
 Nothing in the harness files issues. The machinery tests are in
 `tests/system/tests/test_rerun_budget.py`.
 
+**A hung page does not cascade.** A suite shares one app across its tests, so a
+webview that stops answering would make every later test and rerun of the
+class wait out the command timeout on the same frozen page. Before each test and
+attempt, if a command timed out since the last check, the harness sends the page
+one cheap command. If that times out too, it relaunches the app and prints a
+`[hung-webview]` line. Only the test that hit the hang fails. The failure bundle
+of a hung page skips the terminal and screenshot probes after the state probe
+times out (`probe-diagnostics.txt` says so). The checks are in
+`tests/system/tests/test_rerun_hung_webview.py`.
+
 ## Stress repeat
 
 A flake that shows up once in many nightlies cannot be counted there: the

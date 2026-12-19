@@ -361,6 +361,48 @@ class SystemTest:
                 ) from exc
         yield
 
+    def recover_hung_webview(self, nodeid: str) -> None:
+        """Relaunch the app when an earlier test left its webview hung (#8104).
+
+        A page that stops answering keeps its bridge socket open, so
+        :meth:`_recover_dead_driver` does not see it, and every later test of the
+        class (and every rerun) would wait out the full command timeout on the
+        same frozen page: nightly 50178119237 lost 11 tests and about two hours of
+        the Windows lane to one WebView2 renderer that hung after Save & connect.
+
+        Called before every test and attempt by the ``_hung_webview_guard``
+        fixture in ``conftest.py``. A conftest fixture sets up before every
+        class-level autouse fixture; pytest orders those by name, so a suite's
+        own setup such as ``_connection_suite`` would otherwise drive the hung
+        page first.
+
+        It does nothing unless a command timed out since the last check. Then
+        one cheap round trip within
+        :data:`~termihub_harness.deadlines.HUNG_WEBVIEW_PROBE` tells a slow page
+        (it answers, nothing happens) from a hung one (it does not, so the app
+        is relaunched and a ``[hung-webview]`` line names the test that
+        inherited it). The test that hit the hang has already failed and kept
+        its bundle, and the crash guard still counts the app's
+        ``renderer-process-gone`` line, so the hang itself is never hidden.
+        """
+        driver = getattr(type(self), "driver", None)
+        take = getattr(driver, "take_timeouts", None)
+        if driver is None or not callable(take) or not getattr(driver, "is_connected", True):
+            return
+        if take() == 0:
+            return
+        try:
+            driver.ping(timeout=deadlines.HUNG_WEBVIEW_PROBE)
+        except BridgeError as exc:
+            if "timed out" not in str(exc):
+                return  # a closed socket: _recover_dead_driver handles it
+            print(
+                f"\n[hung-webview] {nodeid}: the page did not answer a "
+                f"{deadlines.HUNG_WEBVIEW_PROBE:.0f}s health probe after a command of "
+                "an earlier test timed out; relaunching the app (#8104)"
+            )
+            self.restart_app()
+
     def _answer_leaked_prompts(self, nodeid: str) -> None:
         """Answer an app-wide prompt an earlier test left open (#6256).
 
