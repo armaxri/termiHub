@@ -90,7 +90,17 @@ const actions = {
 };
 
 const q = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-const press = (testId: string) => act(async () => q(testId)!.click());
+/** Press a step: since #8114 the steps on are entries of the row's "…" menu. */
+async function press(testId: string) {
+  if (!q(testId)) {
+    const more = q(testId.startsWith("tunnel-") ? "tunnel-more-t" : "server-more-s")!;
+    act(() => {
+      more.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+    });
+    await act(async () => void (await Promise.resolve()));
+  }
+  await act(async () => q(testId)!.click());
+}
 
 async function tunnel(over: Partial<TunnelConfig>, state: Partial<TunnelState>) {
   useAppStore.setState({
@@ -227,7 +237,9 @@ describe("the others", () => {
 
   it("Let devices reach it opens the settings of a server no device reaches (#6076)", async () => {
     await server({ serverType: "tftp" }, { status: "running" });
-    expect(document.body.textContent).toContain("Only this computer, no device can reach it.");
+    expect(q("server-item-s")!.getAttribute("aria-description")).toContain(
+      "Only this computer, no device can reach it."
+    );
     await press("server-let-reach-s");
     expect(actions.openServerEditorTab).toHaveBeenCalledWith("s");
   });
@@ -260,9 +272,10 @@ describe("the others", () => {
   it("a tunnel on an agent that could not reach its SSH server offers Edit connection (#6217)", async () => {
     const why = "Its agent could not connect to Build Box: no route to host";
     await tunnel({ host: EDGE }, { status: "error", error: why, cause: "connection" });
-    const row = q("tunnel-item-t") ?? document.body;
-    expect(row.textContent).toContain(why);
-    expect(row.textContent).not.toContain("Remote agent error");
+    // The reason is the row's tooltip since #8114.
+    const tip = q("tunnel-item-t")!.getAttribute("aria-description");
+    expect(tip).toContain(why);
+    expect(tip).not.toContain("Remote agent error");
     await press("tunnel-edit-connection-t");
     expect(actions.openConnectionEditorTab).toHaveBeenCalledWith("conn");
   });

@@ -9,6 +9,8 @@ export type ServiceActionTestIds = Record<ServiceActionId, { "data-testid": stri
 
 export interface ServiceRowTestIds {
   rowTestId: string;
+  /** The shared row's box around the row, its run control and its "…" (#8114). */
+  wrapperTestId: string;
   nameTestId: string;
   statusTestId: string;
   descriptionTestId: string;
@@ -43,6 +45,7 @@ export interface ServiceRowTestIds {
 function tunnelTestIds(id: string): ServiceRowTestIds {
   return {
     rowTestId: `tunnel-item-${id}`,
+    wrapperTestId: `tunnel-row-${id}`,
     nameTestId: `tunnel-name-${id}`,
     statusTestId: `tunnel-status-${id}`,
     descriptionTestId: `tunnel-description-${id}`,
@@ -121,6 +124,7 @@ function tunnelTestIds(id: string): ServiceRowTestIds {
 function serverTestIds(id: string): ServiceRowTestIds {
   return {
     rowTestId: `server-item-${id}`,
+    wrapperTestId: `server-row-${id}`,
     nameTestId: `server-name-${id}`,
     statusTestId: `server-status-${id}`,
     descriptionTestId: `server-description-${id}`,

@@ -24,6 +24,7 @@ import type { EmbeddedServerConfig, ServerStatus } from "@/types/embeddedServer"
 import type { TunnelConfig, TunnelStatus } from "@/types/tunnel";
 import { ServicesSidebar } from "./ServicesSidebar";
 import { useServicesView } from "./servicesView";
+import { chooseInRowMore, openRowMore, rowMark, rowTip } from "@/test/sharedRow";
 
 const EDGE = { kind: "agent", agentId: "edge" } as const;
 const STATS = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
@@ -411,7 +412,7 @@ describe("an offline agent", () => {
     }
     // What is only the row's own stays on it.
     expect(q("tunnel-reason-a")).toBeNull();
-    expect(q("tunnel-reason-b")?.textContent).toBe("Starts until 14:32.");
+    expect(rowMark("tunnel-item-b")).toContain("Starts until 14:32.");
     await click("service-agent-connect-edge");
     expect(connectAgent.mock.calls[0]).toEqual([
       expect.objectContaining({ id: "edge" }),
@@ -456,7 +457,7 @@ describe("an offline agent", () => {
     await render();
     expect(q("service-agent-note-edge")?.textContent).toBe("Its services start when it connects.");
     // The row says only what it waits for and until when (#6888).
-    expect(q("tunnel-kind-a")?.textContent).toBe("Waiting for agent · until 02:28 Don't start");
+    expect(rowMark("tunnel-item-a")).toBe("Waiting for agent · until 02:28");
     // Which ones, by kind, are in the line's tooltip; a keyboard user hears
     // them as the row's description (a SidebarListItem row, #7916).
     expect(q("service-agent-edge")?.getAttribute("aria-description")).toBe(
@@ -486,9 +487,8 @@ describe("an offline agent", () => {
     ]);
     await render();
     const stop = q("tunnel-stop-a")!;
-    // In words on the state line, not a bare square (services-1, #7524).
+    // Its name says it, not a bare square (services-1, #7524).
     expect(stop.getAttribute("aria-label")).toBe("Stop when back");
-    expect(stop.textContent).toBe("Stop when back");
     await act(async () => stop.focus());
     await flushAsync();
     expect(document.querySelector("[role=tooltip]")?.textContent).toBe(
@@ -557,11 +557,10 @@ describe("an offline agent", () => {
     expect(q("service-agent-edge")?.textContent).toContain(
       "Its services stop when it connects. Connect agent · Keep all running"
     );
-    // A button at the end of its state line, not a link in its reason (#6320),
-    // and not in the one-icon run slot (#6326).
+    // Keep running is the row's menu's first entry, not in the run slot (#8114).
     expect(q("tunnel-reason-a")).toBeNull();
-    expect(q("tunnel-primary-a")).toBeNull();
-    expect(q("tunnel-kind-a")?.textContent).toBe("Stopping Keep running");
+    expect(rowMark("tunnel-item-a")).toMatch(/^Stopping/);
+    expect((await openRowMore("tunnel-more-a"))[0]).toBe("Keep running");
     await click("service-agent-keep-edge");
     expect(keepTunnelRunning.mock.calls).toEqual([["a"], ["b"]]);
     expect(keepEmbeddedServerRunning).toHaveBeenCalledWith("s");
@@ -581,7 +580,8 @@ describe("an offline agent", () => {
     seed([[tunnel("a", { host: EDGE }), "notReachable", AWAY]]);
     await render();
     expect(shown()).toEqual(["service-group-tunnels", "tunnel-item-a"]);
-    expect(q("tunnel-machine-a")?.textContent).toBe("Edge box");
+    expect(rowTip("tunnel-item-a").join("\n")).toContain("Edge box");
+    await openRowMore("tunnel-more-a");
     expect(q("tunnel-connect-agent-a")).not.toBeNull();
   });
 });
@@ -613,10 +613,10 @@ describe("the keys", () => {
   });
 
   it("Activity opens the editor of either kind on Activity, Edit on Settings (slice 9)", async () => {
-    await act(async () => q("tunnel-activity-a")!.click());
+    await chooseInRowMore("tunnel-more-a", "tunnel-more-activity-a");
     expect(openTunnelEditorTab).toHaveBeenLastCalledWith("a");
     expect(useEditorViews.getState().views.a).toBe("activity");
-    await act(async () => q("server-open-activity-s")!.click());
+    await chooseInRowMore("server-more-s", "server-more-activity-s");
     expect(openServerEditorTab).toHaveBeenLastCalledWith("s");
     expect(useEditorViews.getState().views.s).toBe("activity");
     act(() => q("tunnel-item-a")!.focus());

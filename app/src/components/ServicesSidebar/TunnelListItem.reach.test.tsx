@@ -73,10 +73,6 @@ function renderItem(tunnel: TunnelConfig, state: TunnelState): void {
   });
 }
 
-function address(): string | null | undefined {
-  return container.querySelector('[data-testid="tunnel-address-tun-1"]')?.textContent;
-}
-
 function rowTooltip(): string {
   const row = container.querySelector('[data-testid="tunnel-item-tun-1"]');
   return row?.getAttribute("aria-description") ?? "";
@@ -101,11 +97,9 @@ describe("TunnelListItem — reported reachability note (#2199)", () => {
 
   it("says on which machine a loopback bind on the agent opens (#6028)", () => {
     renderItem(AGENT_TUNNEL, stateWith("agentOnly", "connected", "127.0.0.1:8080"));
-    // Named on its machine line, so it is not pasted here (#6320, #6326).
-    expect(address()).toBe("localhost:8080");
-    expect(container.querySelector('[data-testid^="tunnel-machine"]')?.textContent).toContain(
-      "build-box"
-    );
+    // Its tooltip names the address and the one machine it opens on (#8114).
+    expect(rowTooltip()).toContain("localhost:8080");
+    expect(rowTooltip()).toContain("only on build-box");
     expect(rowTooltip()).toContain("Bound localhost:8080: reachable only on build-box");
   });
 
@@ -129,7 +123,6 @@ describe("TunnelListItem — reported reachability note (#2199)", () => {
 
   it("claims neither address nor reach once the tunnel is no longer running", () => {
     renderItem(AGENT_TUNNEL, stateWith("agentOnly", "disconnected"));
-    expect(address()).toBeUndefined();
     expect(rowTooltip()).not.toContain("reachable");
   });
 });

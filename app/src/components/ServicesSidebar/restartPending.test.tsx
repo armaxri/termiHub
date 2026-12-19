@@ -12,6 +12,7 @@ import { NO_CONTEXT } from "@/test/serviceContext";
 import { withTooltip } from "@/test/tooltip";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
 import type { EmbeddedServerConfig, ServerState } from "@/types/embeddedServer";
+import { chooseInRowMore, rowMark, rowTip } from "@/test/sharedRow";
 
 const STATS = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
 
@@ -101,7 +102,7 @@ afterEach(() => {
 });
 
 describe("a running tunnel with saved changes (#6774)", () => {
-  it("keeps its address, marks the row and restarts from it", () => {
+  it("keeps its address, marks the row and restarts from its menu", async () => {
     renderTunnel({
       tunnelId: "tun-1",
       status: "connected",
@@ -109,10 +110,10 @@ describe("a running tunnel with saved changes (#6774)", () => {
       boundAddress: "127.0.0.1:15432",
       restartPending: true,
     });
-    expect(q("tunnel-address-tun-1")?.textContent).toContain("localhost:15432");
-    expect(q("tunnel-address-tun-1")?.textContent).not.toContain("15433");
-    expect(q("tunnel-reason-tun-1")?.textContent).toContain("Restart to apply your changes.");
-    act(() => q("tunnel-restart-to-apply-tun-1")!.click());
+    const tip = rowTip("tunnel-item-tun-1").join("\n");
+    expect(tip).toContain("localhost:15432");
+    expect(rowMark("tunnel-item-tun-1")).toContain("Restart to apply your changes.");
+    await chooseInRowMore("tunnel-more-tun-1", "tunnel-restart-to-apply-tun-1");
     expect(onReconnect).toHaveBeenCalledWith("tun-1");
   });
 
@@ -123,14 +124,14 @@ describe("a running tunnel with saved changes (#6774)", () => {
       stats: STATS,
       boundAddress: "127.0.0.1:15433",
     });
-    expect(q("tunnel-address-tun-1")?.textContent).toContain("localhost:15433");
-    expect(q("tunnel-reason-tun-1")).toBeNull();
+    expect(rowTip("tunnel-item-tun-1").join("\n")).toContain("localhost:15433");
+    expect(rowMark("tunnel-item-tun-1")).not.toContain("Restart");
     expect(q("tunnel-restart-to-apply-tun-1")).toBeNull();
   });
 });
 
 describe("a running file server with saved changes (#6774)", () => {
-  it("keeps its address and reach, marks the row and restarts from it", async () => {
+  it("keeps its address and reach, marks the row and restarts from its menu", async () => {
     renderServer({
       serverId: "srv-1",
       status: "running",
@@ -138,11 +139,11 @@ describe("a running file server with saved changes (#6774)", () => {
       boundAddress: "127.0.0.1:8080",
       restartPending: true,
     });
-    const address = q("server-address-srv-1")?.textContent ?? "";
-    expect(address).toContain("http://localhost:8080");
-    expect(address).toContain("only this computer");
-    expect(q("server-reason-srv-1")?.textContent).toContain("Restart to apply your changes.");
-    await act(async () => q("server-restart-to-apply-srv-1")!.click());
+    const tip = rowTip("server-item-srv-1").join("\n");
+    expect(tip).toContain("http://localhost:8080");
+    expect(tip).toContain("only this computer");
+    expect(rowMark("server-item-srv-1")).toContain("Restart to apply your changes.");
+    await chooseInRowMore("server-more-srv-1", "server-restart-to-apply-srv-1");
     expect(onRestart).toHaveBeenCalledWith("srv-1");
   });
 });

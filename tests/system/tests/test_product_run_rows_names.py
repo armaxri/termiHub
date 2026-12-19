@@ -263,12 +263,11 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.tunnel",
-            "A tunnel row shows its name and description; the forwarding, SSH connection and "
-            "host are in the tooltip",
-            expect="the Tunnels sidebar: 'Rows tunnel …' with a grey dot and 'Reaches the DB' "
-            "muted under the name; no "
-            "'Local' badge, no '127.0.0.1:…' mapping, no 'via …' and no 'this computer' on "
-            "the row (#5770); 'Stopped' on its own line; the running count once (#6320)",
+            "A tunnel row shows its icon and name on one line; its description, state, "
+            "forwarding, SSH connection and host are in the tooltip",
+            expect="the Services sidebar: 'Rows tunnel …' on one line with its tunnel icon; no "
+            "description, 'Local' badge, '127.0.0.1:…' mapping, 'via …' or 'this computer' "
+            "on the row (#5770, #8114); the running count once (#6320)",
         ):
             self.require("rows-names.items")
             ssh = f"pr-rows-ssh-{t}"
@@ -304,24 +303,19 @@ class TestProductRunRowsNames(
                 what="the tunnel to save",
             )
             self.open_services_sidebar()
+            # #8114: one line, its name; what it is for and its state are its tooltip.
             self._grade_row(
                 f"tunnel-item-{tunnel['id']}",
+                [name],
                 [
-                    name,
-                    # What it is for in the user's words on its own line, and its
-                    # state on the next (#6063, #6320).
                     "Reaches the DB",
                     "Stopped",
-                ],
-                [
                     "Local (ssh -L) · localhost:18577 → db.internal:5432",
                     "Use something on the SSH server's side as if it ran here.",
                     f"Via {ssh}",
                     "Runs on this computer",
                 ],
             )
-            desc = self.driver.get_text(f"tunnel-description-{tunnel['id']}").strip()
-            assert desc == "Reaches the DB", f"the tunnel description reads {desc!r}"  # unbound: the description this step typed
             # How many run is said once, not by the counts and the group line;
             # with one group there are no counts above it (#6320).
             counts = (
@@ -338,12 +332,11 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.service",
-            "A file server's row shows its name, its protocol and its description; the address "
-            "and folder are in the tooltip, and Run on is in the editor",
-            expect="the Services sidebar: 'Rows service …' with a grey dot and 'HTTP' at its "
-            "end, 'Lab firmware' muted under the name and 'Stopped' under it; no "
-            "':port → folder' line and no 'Run on' selector on the row "
-            "(#5770, #6063)",
+            "A file server's row shows its icon and name on one line; its description, state, "
+            "address and folder are in the tooltip, and Run on is in the editor",
+            expect="the Services sidebar: 'Rows service …' on one line with its server icon, "
+            "no mark while stopped; no description, ':port → folder' line or 'Run on' "
+            "selector on the row (#5770, #6063, #8114)",
         ):
             self.require("rows-names.items")
             name = f"Rows service {t}"
@@ -356,10 +349,13 @@ class TestProductRunRowsNames(
             )
             row = f"server-item-{server['id']}"
             self.wait(lambda: self.driver.exists(row), what="the service row")
+            # #8114: one line, its name; its description and state are its tooltip.
             self._grade_row(
                 row,
-                [name, "HTTP", "Lab firmware", "Stopped"],
+                [name],
                 [
+                    "Lab firmware",
+                    "Stopped",
                     f"HTTP · http://localhost:{port}",
                     "Share a folder that others open in a web browser.",
                     f"Serves {root}",

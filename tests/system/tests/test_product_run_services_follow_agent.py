@@ -47,6 +47,7 @@ from termihub_harness import (
 from termihub_harness.product_run import ProductRunUi
 from termihub_harness.product_run.agent_deploy import AgentDeployUi, reap_agents_under
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
+from termihub_harness.product_run.row_controls import service_row_said
 
 INSTALL_DIR = "services-follow-agent"
 #: The deployed binary's name while the agent is held away.
@@ -423,7 +424,7 @@ class TestProductRunServicesFollowAgent(
                 self.wait(lambda: self._status(server_id, "notReachable"), timeout=60.0,
                           what="the row to read Not reachable")
             )
-            reason = self.driver.get_text(f"server-reason-{server_id}").strip()
+            reason = service_row_said(self.driver, "server", server_id)
             self.shot(label="not-reachable")
 
             self.driver.click(f"server-stop-{server_id}")
@@ -479,7 +480,7 @@ class TestProductRunServicesFollowAgent(
                 self.wait(lambda: self._tunnel_is(tunnel_id, "notReachable"), timeout=60.0,
                           what="the tunnel to read Not reachable")
             )
-            reason = self.driver.get_text(f"tunnel-reason-{tunnel_id}").strip()
+            reason = service_row_said(self.driver, "tunnel", tunnel_id)
             self.shot(label="tunnel-not-reachable")
             self._bring_agent_back()
             self.open_services_sidebar()

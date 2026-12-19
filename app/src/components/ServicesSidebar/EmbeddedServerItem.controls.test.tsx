@@ -1,8 +1,6 @@
 /**
- * Run controls and labelled dots on service rows (#5852): Start / Stop is
- * always visible on the row's trailing edge; the other actions are a hover
- * group; the status dot names its state in a tooltip and as its accessible
- * name.
+ * Run controls and marks on file-server rows (#5852, #8114): Start / Stop is
+ * the row's one hover action beside the "…"; its one mark names its state.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -55,12 +53,14 @@ function render(status?: ServerStatus) {
 }
 
 const q = (sel: string) => container.querySelector<HTMLElement>(sel);
-const labels = (sel: string) =>
-  Array.from(container.querySelectorAll(`${sel} button[aria-label]`)).map((b) =>
+const runLabels = () =>
+  Array.from(container.querySelectorAll(".connection-tree__connect[aria-label]")).map((b) =>
     b.getAttribute("aria-label")
   );
+const marks = () =>
+  Array.from(container.querySelectorAll(".tree-row-mark")).map((m) => m.getAttribute("aria-label"));
 
-describe("EmbeddedServerItem — run control and labelled dot (#5852)", () => {
+describe("EmbeddedServerItem — run control and its one mark (#5852, #8114)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -71,29 +71,27 @@ describe("EmbeddedServerItem — run control and labelled dot (#5852)", () => {
     container.remove();
   });
 
-  it.each<[ServerStatus | undefined, string, string]>([
-    [undefined, "Start", "Stopped"],
-    ["stopped", "Start", "Stopped"],
+  it.each<[ServerStatus | undefined, string, string | undefined]>([
+    [undefined, "Start", undefined],
+    ["stopped", "Start", undefined],
     ["starting", "Cancel start", "Starting"],
     ["running", "Stop", "Running"],
     ["error", "Retry", "Error"],
     ["waiting", "Don't start", "Waiting"],
     ["notReachable", "Stop when back", "Not reachable"],
-  ])("status %s: the run control is %s and the dot reads %s", (status, control, dot) => {
+  ])("status %s: the run control is %s and the mark says %s", (status, control, mark) => {
     render(status);
-    expect(labels('[data-testid="server-primary-srv-1"]')).toEqual([control]);
-    const dotEl = q('[data-testid="server-status-srv-1"]')!;
-    expect(dotEl.getAttribute("aria-label")).toBe(dot);
-    expect(dotEl.getAttribute("title")).toBe(dot);
+    expect(runLabels()).toEqual([control]);
+    const said = marks();
+    expect(said.length).toBeLessThanOrEqual(1);
+    if (mark) expect(said[0]).toMatch(new RegExp(`^${mark}`));
+    else expect(said).toEqual([]);
   });
 
-  it("puts activity, edit and the menu in the hover group", () => {
+  it("shows its run control and menu on hover; Activity and Edit are menu entries", () => {
     render("running");
-    expect(labels(".sidebar-list-item__more")).toEqual([
-      "Activity",
-      "Edit",
-      expect.stringMatching(/^More actions for /),
-    ]);
-    expect(q('[role="group"]')!.getAttribute("aria-label")).toBe("More actions for Docs share");
+    expect(q(".connection-tree__connect")!.classList.contains("ui-row-actions")).toBe(true);
+    expect(q('[data-testid="server-more-srv-1"]')).not.toBeNull();
+    expect(q('[data-testid="server-activity-srv-1"]')).toBeNull();
   });
 });

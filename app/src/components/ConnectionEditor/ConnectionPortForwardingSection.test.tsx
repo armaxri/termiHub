@@ -19,6 +19,7 @@ import { serviceMenuItem } from "@/test/serviceMenu";
 import { withTooltip } from "@/test/tooltip";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
 import { ConnectionPortForwardingSection } from "./ConnectionPortForwardingSection";
+import { chooseInRowMore, rowTip } from "@/test/sharedRow";
 
 vi.mock("@/services/embeddedServerApi", () => ({
   listNetworkInterfaces: vi.fn(() => Promise.resolve([])),
@@ -125,10 +126,10 @@ describe("the tunnels of a connection (#6028, slice 13)", () => {
     expect(byTestId("tunnel-item-t1")).not.toBeNull();
     expect(byTestId("tunnel-item-t3")).not.toBeNull();
     expect(byTestId("tunnel-item-t2")).toBeNull();
-    // The row's own words: state, address with Copy.
-    expect(byTestId("tunnel-kind-t1")!.textContent).toContain("Running");
-    expect(byTestId("tunnel-address-t1")!.textContent).toContain("localhost:5432");
-    expect(byTestId("tunnel-kind-t3")!.textContent).toContain("Stopped");
+    // The row of Services (#8114): its state in its name, its address in its tooltip.
+    expect(byTestId("tunnel-item-t1")!.getAttribute("aria-label")).toContain("Running");
+    expect(rowTip("tunnel-item-t1").join("\n")).toContain("localhost:5432");
+    expect(byTestId("tunnel-item-t3")!.getAttribute("aria-label")).toContain("Stopped");
     expect(document.querySelector("h3")!.textContent).toBe("SSH tunnels");
     expect(await checkA11y(container)).toHaveNoViolations();
   });
@@ -149,10 +150,10 @@ describe("the tunnels of a connection (#6028, slice 13)", () => {
     await render("conn-1");
     await click(byTestId("tunnel-start-t1"));
     expect(actions.startTunnel).toHaveBeenCalledWith("t1");
-    await click(byTestId("tunnel-edit-t1"));
+    await chooseInRowMore("tunnel-more-t1", "tunnel-more-edit-t1");
     expect(actions.openTunnelEditorTab).toHaveBeenLastCalledWith("t1");
     expect(useEditorViews.getState().views.t1).toBe("settings");
-    await click(byTestId("tunnel-activity-t1"));
+    await chooseInRowMore("tunnel-more-t1", "tunnel-more-activity-t1");
     expect(useEditorViews.getState().views.t1).toBe("activity");
   });
 

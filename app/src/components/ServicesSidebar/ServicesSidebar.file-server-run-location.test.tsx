@@ -11,6 +11,7 @@ import { useAppStore } from "@/store/appStore";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { TooltipProvider } from "@/components/ui";
 import { ServicesSidebar } from "./ServicesSidebar";
+import { rowMark } from "@/test/sharedRow";
 
 const toastError = vi.fn();
 
@@ -147,6 +148,6 @@ describe("where a file server runs", () => {
       },
     });
     await render();
-    expect(q("server-item-srv-1")?.textContent).toContain(error);
+    expect(rowMark("server-item-srv-1")).toContain(error);
   });
 });

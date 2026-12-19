@@ -83,7 +83,6 @@ function renderItem(overrides: Partial<React.ComponentProps<typeof EmbeddedServe
 const CONVERTED_ACTIONS: Array<{ testid: string; label: string; running: boolean }> = [
   { testid: "server-start-srv-1", label: "Start", running: false },
   { testid: "server-stop-srv-1", label: "Stop", running: true },
-  { testid: "server-edit-srv-1", label: "Edit", running: false },
   { testid: "server-more-srv-1", label: "More actions for My HTTP", running: false },
 ];
 

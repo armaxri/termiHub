@@ -84,10 +84,9 @@ describe("TunnelListItem — tooltip adoption (#1114)", () => {
 
     // Disconnected → Start is shown (not Stop).
     const start = container.querySelector<HTMLButtonElement>('[data-testid="tunnel-start-tun-1"]');
-    const edit = container.querySelector<HTMLButtonElement>('[data-testid="tunnel-edit-tun-1"]');
     const more = container.querySelector<HTMLButtonElement>('[data-testid="tunnel-more-tun-1"]');
 
-    for (const btn of [start, edit, more]) {
+    for (const btn of [start, more]) {
       expect(btn).not.toBeNull();
       expect(btn?.getAttribute("aria-label")).toBeTruthy();
       // The tooltip must not leak into the accessible name as a bare title.
@@ -108,11 +107,11 @@ describe("TunnelListItem — tooltip adoption (#1114)", () => {
     expect(stop?.getAttribute("title")).toBeNull();
   });
 
-  it("wires the Edit button to its tooltip via aria-describedby on focus", async () => {
+  it("wires the run control to its tooltip via aria-describedby on focus", async () => {
     renderItem(undefined);
     await flush();
 
-    const edit = container.querySelector<HTMLButtonElement>('[data-testid="tunnel-edit-tun-1"]')!;
+    const edit = container.querySelector<HTMLButtonElement>('[data-testid="tunnel-start-tun-1"]')!;
     act(() => {
       edit.focus();
       edit.dispatchEvent(new FocusEvent("focus", { bubbles: true }));

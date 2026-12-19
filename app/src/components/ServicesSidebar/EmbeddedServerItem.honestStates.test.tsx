@@ -15,6 +15,7 @@ import { EmbeddedServerItem } from "./EmbeddedServerItem";
 import { NO_CONTEXT } from "@/test/serviceContext";
 import { TooltipProvider } from "@/components/ui";
 import type { EmbeddedServerConfig, ServerState, ServerStatus } from "@/types/embeddedServer";
+import { rowMark, rowTip } from "@/test/sharedRow";
 
 const config: EmbeddedServerConfig = {
   id: "srv-1",
@@ -78,8 +79,8 @@ describe("EmbeddedServerItem — honest states (#6028)", () => {
     ["notReachable", "Not reachable", "Stop when back"],
   ])("%s says so, says why, and can be stopped", (status, word, control) => {
     render(status);
-    expect(q("server-status-srv-1")?.getAttribute("aria-label")).toBe(word);
-    expect(q("server-reason-srv-1")?.textContent).toBe(WHY);
+    // Its one mark says its state and why (#8114).
+    expect(rowMark("server-item-srv-1")).toBe(`${word} · ${WHY}`);
     const stop = q("server-stop-srv-1")!;
     expect(stop.getAttribute("aria-label")).toBe(control);
     act(() => stop.click());
@@ -100,16 +101,14 @@ describe("EmbeddedServerItem — honest states (#6028)", () => {
 
   it("stopping says so and says why, and is not stopped a second time", () => {
     render("stopping");
-    expect(q("server-status-srv-1")?.getAttribute("aria-label")).toBe("Stopping");
-    expect(q("server-reason-srv-1")?.textContent).toBe(WHY);
-    expect(q("server-primary-srv-1")).toBeNull();
+    expect(rowMark("server-item-srv-1")).toBe(`Stopping · ${WHY}`);
+    expect(container.querySelector(".connection-tree__connect")).toBeNull();
   });
 
-  it("a ring, not a green dot, when it is not known whether it runs", () => {
+  it("an unplugged mark, not a green dot, when it is not known whether it runs", () => {
     render("notReachable");
-    const classes = q("server-status-srv-1")!.classList;
-    expect(classes.contains("status-dot--hollow")).toBe(true);
-    expect(classes.contains("status-dot--success")).toBe(false);
+    expect(q("server-reason-srv-1")!.querySelector("svg")).not.toBeNull();
+    expect(container.querySelector(".status-dot--success")).toBeNull();
   });
 
   it.each<ServerStatus>(["running", "stopped", "starting"])("%s has no reason line", (status) => {
@@ -119,7 +118,7 @@ describe("EmbeddedServerItem — honest states (#6028)", () => {
 
   it("an error says why once", () => {
     render("error");
-    expect(q("server-reason-srv-1")?.textContent).toBe(WHY);
-    expect(container.textContent?.split(WHY)).toHaveLength(2);
+    expect(rowMark("server-item-srv-1")).toBe(`Error · ${WHY}`);
+    expect(rowTip("server-item-srv-1").join("\n").split(WHY)).toHaveLength(2);
   });
 });

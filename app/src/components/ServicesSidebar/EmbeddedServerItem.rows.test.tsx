@@ -16,6 +16,7 @@ import { EmbeddedServerItem } from "./EmbeddedServerItem";
 import { NO_CONTEXT } from "@/test/serviceContext";
 import { TooltipProvider } from "@/components/ui";
 import type { EmbeddedServerConfig, ServerState } from "@/types/embeddedServer";
+import { rowMark, rowTip } from "@/test/sharedRow";
 
 const config: EmbeddedServerConfig = {
   id: "srv-1",
@@ -87,7 +88,7 @@ describe("EmbeddedServerItem — names, not settings (#5770)", () => {
     expect(row().getAttribute("aria-description")).toContain("3 connections");
   });
 
-  it("shows the description muted under the name (#5770)", () => {
+  it("says the description first in its tooltip (#5770, #8114)", () => {
     act(() => {
       root.render(
         <TooltipProvider delayDuration={0}>
@@ -106,18 +107,17 @@ describe("EmbeddedServerItem — names, not settings (#5770)", () => {
         </TooltipProvider>
       );
     });
-    expect(container.querySelector('[data-testid="server-description-srv-1"]')?.textContent).toBe(
-      "Lab firmware"
-    );
+    // The first line of its tooltip (#8114).
+    expect(rowTip("server-item-srv-1")[0]).toBe("Lab firmware");
   });
 
-  it("keeps an error on the row", () => {
+  it("says an error in its mark", () => {
     render({
       serverId: "srv-1",
       status: "error",
       error: "Port 8080 is in use",
       stats: { activeConnections: 0, totalConnections: 0, bytesSent: 0, bytesReceived: 0 },
     });
-    expect(row().textContent).toContain("Port 8080 is in use");
+    expect(rowMark("server-item-srv-1")).toContain("Port 8080 is in use");
   });
 });

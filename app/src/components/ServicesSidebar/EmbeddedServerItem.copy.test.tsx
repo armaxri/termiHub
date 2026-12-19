@@ -38,6 +38,7 @@ import { EmbeddedServerItem } from "./EmbeddedServerItem";
 import { NO_CONTEXT } from "@/test/serviceContext";
 import { TooltipProvider } from "@/components/ui";
 import { EmbeddedServerConfig, ServerState } from "@/types/embeddedServer";
+import { rowTip } from "@/test/sharedRow";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -126,14 +127,10 @@ describe("EmbeddedServerItem — copy address feedback (#1342)", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it("the row's Copy copies the same, and its button is the feedback (#5859)", async () => {
+  it("has no Copy on the row: its address is its tooltip, Copy its menu's (#8114)", () => {
     render(<EmbeddedServerItem {...baseProps()} state={RUNNING} />);
-    const copy = container.querySelector<HTMLElement>('[data-testid="server-copy-address-srv-1"]');
-    expect(copy?.getAttribute("aria-label")).toBe("Copy address");
-    act(() => copy!.click());
-    await flush();
-    expect(writeText).toHaveBeenCalledWith("http://localhost:8080");
-    expect(toastSuccess).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="server-copy-address-srv-1"]')).toBeNull();
+    expect(rowTip("server-item-srv-1").join("\n")).toContain("http://localhost:8080");
   });
 
   it("there is no address to copy while it does not run", async () => {

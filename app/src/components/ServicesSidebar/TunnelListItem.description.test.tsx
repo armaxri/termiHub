@@ -11,6 +11,7 @@ import { TunnelListItem } from "./TunnelListItem";
 import { NO_CONTEXT } from "@/test/serviceContext";
 import { withTooltip } from "@/test/tooltip";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
+import { rowTip } from "@/test/sharedRow";
 
 const noop = () => {};
 
@@ -72,16 +73,15 @@ describe("TunnelListItem — description (#5770)", () => {
     container.remove();
   });
 
-  it("shows the description muted under the name", () => {
+  it("says the description first in its tooltip, not on the row (#8114)", () => {
     renderItem({ ...BASE, description: "Reaches the dev DB" } as TunnelConfig);
-    const desc = container.querySelector('[data-testid="tunnel-description-tun-1"]');
-    expect(desc?.textContent).toBe("Reaches the dev DB");
+    expect(rowTip("tunnel-item-tun-1")[0]).toBe("Reaches the dev DB");
+    expect(container.querySelector('[data-testid="tunnel-description-tun-1"]')).toBeNull();
   });
 
-  it("shows no description line without one", () => {
+  it("says what it is for in its place without one (#6320)", () => {
     renderItem({ ...BASE } as TunnelConfig);
-    expect(container.querySelector('[data-testid="tunnel-description-tun-1"]')).toBeNull();
-    // What it is for stands in its place, on its own line (#6320).
-    expect(container.querySelector('[data-testid="tunnel-purpose-tun-1"]')).not.toBeNull();
+    expect(rowTip("tunnel-item-tun-1")[0]).not.toBe("");
+    expect(rowTip("tunnel-item-tun-1")[0]).not.toBe("Reaches the dev DB");
   });
 });

@@ -91,11 +91,11 @@ describe("TunnelListItem — shared Button primitive (#1259)", () => {
     vi.clearAllMocks();
   });
 
-  it("renders every action as a shared ghost Button primitive", async () => {
+  it("renders its run control and its menu button as shared ghost Buttons", async () => {
     renderItem(undefined);
     await flush();
 
-    const ids = ["tunnel-start-tun-1", "tunnel-edit-tun-1", "tunnel-more-tun-1"];
+    const ids = ["tunnel-start-tun-1", "tunnel-more-tun-1"];
     for (const id of ids) {
       const btn = container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
       expect(btn, id).not.toBeNull();

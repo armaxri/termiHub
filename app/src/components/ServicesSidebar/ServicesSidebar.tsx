@@ -20,6 +20,8 @@ import {
 import type { InlineRenameInputProps, ToolbarMenuEntry } from "@/components/ui";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useSiblingNames } from "@/hooks/useSiblingNames";
+import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { serviceItemKey } from "@/store/savedRows";
@@ -174,7 +176,11 @@ export function ServicesSidebar() {
         )
       ),
   });
-  const nav = useFlatRovingNav<ServiceRow, HTMLDivElement>(rows, rowLabel, activate, {
+  // The rows' names side by side: the shared cut keeps what parts them (#8114).
+  const serviceNames = useSiblingNames(
+    rows.flatMap((row) => (row.type === "service" ? [row.entry.model.name] : []))
+  );
+  const nav = useFlatRovingNav<ServiceRow, HTMLElement>(rows, rowLabel, activate, {
     onRename: (row) => {
       if (row.type === "service")
         renaming.start(serviceItemKey(row.entry.model.kind, row.entry.model.id));
@@ -238,7 +244,7 @@ export function ServicesSidebar() {
     })),
   ]);
 
-  const tunnelRow = (row: ServiceRow & { type: "service" }, props: RowProps) => {
+  const tunnelRow = (row: ServiceRow & { type: "service" }, props: ServiceRowProps) => {
     const tunnel = tunnels.find((item) => item.id === row.entry.model.id);
     if (!tunnel) return null;
     const parent = tunnels.find((item) => item.id === row.entry.parentId);
@@ -266,7 +272,7 @@ export function ServicesSidebar() {
     );
   };
 
-  const serverRow = (row: ServiceRow & { type: "service" }, props: RowProps) => {
+  const serverRow = (row: ServiceRow & { type: "service" }, props: ServiceRowProps) => {
     const server: EmbeddedServerConfig | undefined = servers.find(
       (item) => item.id === row.entry.model.id
     );
@@ -428,8 +434,8 @@ export function ServicesSidebar() {
                     const level = row.entry.parentId !== undefined ? 3 : 2;
                     const { kind, id, name } = row.entry.model;
                     const props = {
-                      rowRef: ref,
-                      rowProps: { ...item, "aria-level": level, "aria-keyshortcuts": rowKeys },
+                      rowProps: { ...item, ref, "aria-level": level, "aria-keyshortcuts": rowKeys },
+                      siblingNames: serviceNames,
                       onRename: () => renaming.start(serviceItemKey(kind, id)),
                       rename: renaming.fieldFor(serviceItemKey(kind, id), name),
                       justSaved: justSaved?.id === serviceItemKey(kind, id),
@@ -467,9 +473,16 @@ export function ServicesSidebar() {
 }
 
 interface RowProps {
-  rowRef: (el: HTMLDivElement | null) => void;
-  rowProps: React.HTMLAttributes<HTMLDivElement>;
-  /** A service row's inline rename (#7908); headers have none. */
+  rowRef: (el: HTMLElement | null) => void;
+  rowProps: React.HTMLAttributes<HTMLElement>;
+}
+
+/** A service row's list wiring: the shared tree row's roving props (#8114). */
+interface ServiceRowProps {
+  rowProps: TreeListRowRoving;
+  /** The names of the services shown, for the shared name cut. */
+  siblingNames?: readonly string[];
+  /** Its inline rename (#7908). */
   onRename?: () => void;
   rename?: InlineRenameInputProps;
   /** The service was just saved from its editor (#8029). */

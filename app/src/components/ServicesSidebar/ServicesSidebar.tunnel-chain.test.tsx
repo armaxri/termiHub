@@ -126,7 +126,8 @@ describe("Services, tunnels — chained pair (#2597)", () => {
       "tunnel-item-p1-hop",
     ]);
     // The companion row is the nested variant.
-    expect(rows[1].classList.contains("tunnel-item--nested")).toBe(true);
+    expect(rows[1].closest(".tunnel-item--nested")).not.toBeNull();
+    expect(rows[1].querySelector('svg[data-icon="hop"]')).not.toBeNull();
   });
 
   it("names the linked hop in the parent's cascade delete confirmation", async () => {

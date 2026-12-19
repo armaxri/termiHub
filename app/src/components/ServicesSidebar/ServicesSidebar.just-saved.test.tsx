@@ -93,8 +93,11 @@ async function renderSidebar() {
   await flush();
 }
 
+/** The shared row's box, which carries its states (#8114). */
 const rowOf = (id: string) =>
-  document.querySelector<HTMLElement>(`[data-testid="tunnel-item-${id}"]`)!;
+  document
+    .querySelector<HTMLElement>(`[data-testid="tunnel-item-${id}"]`)!
+    .closest<HTMLElement>(".tree-list-row")!;
 const marked = (id: string) => rowOf(id).classList.contains("ui-row--just-saved");
 
 describe("Services — the just-saved row (#8029)", () => {

@@ -103,19 +103,23 @@ export function ConnectionPortForwardingSection({
                 const toggleId = `port-forward-start-${tunnel.id}`;
                 return (
                   <li key={tunnel.id} className="port-forwarding__row">
-                    <TunnelListItem
-                      tunnel={tunnel}
-                      state={tunnelStates[tunnel.id]}
-                      context={context}
-                      onStart={actions.start}
-                      onStop={actions.stop}
-                      onReconnect={actions.restart}
-                      onEdit={actions.edit}
-                      onActivity={actions.activity}
-                      onDuplicate={actions.duplicate}
-                      onDelete={actions.remove}
-                      onUsePort={actions.usePort}
-                    />
+                    {/* The Services row (#8114) is a tree item: a one-row tree here. */}
+                    <div role="tree" aria-label={tunnel.name} className="port-forwarding__item">
+                      <TunnelListItem
+                        tunnel={tunnel}
+                        state={tunnelStates[tunnel.id]}
+                        context={context}
+                        onStart={actions.start}
+                        onStop={actions.stop}
+                        onReconnect={actions.restart}
+                        onEdit={actions.edit}
+                        onActivity={actions.activity}
+                        onDuplicate={actions.duplicate}
+                        onDelete={actions.remove}
+                        onUsePort={actions.usePort}
+                        rowProps={{ tabIndex: 0, "aria-level": 1 }}
+                      />
+                    </div>
                     {tunnel.companionOf ? (
                       <span className="settings-form__hint port-forwarding__start">
                         {t("connection.tunnels.followsParent")}

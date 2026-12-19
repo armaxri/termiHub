@@ -1,31 +1,33 @@
-"""Grade the run control and status dot of tunnel and service rows (#5852), without an app.
+"""Grade the run control and state of tunnel and service rows (#5852, #8114), without an app.
 
-The UI review of run ``20261123T215628Z`` found tunnel and service
-rows with no visible Start / Stop: the controls were revealed on hover only,
-so starting a tunnel had no affordance on the row, and the grey dot did not say
-what it meant. Now each row keeps its run control visible at rest on the
-trailing edge (like a macro's Play) and its dot names its state in a tooltip
-and as its accessible name.
+The UI review of run ``20261123T215628Z`` found tunnel and service rows whose
+grey dot did not say what it meant. Since #8114 a service row is the shared
+Connections row: its accessible name says its state ("Docs, Running"), and its
+one run control (Start, Stop, Retry, ...) shows beside the "…" while the row is
+pointed at, focused or selected, as a connection's Connect does.
 
 :func:`row_control_problems` grades one row from what the app reports: the
-dot's ``aria-label`` and ``title``, the labels of the buttons in the row's
-run-control wrapper (``<kind>-primary-<id>``) and the row's class list.
+state its accessible name ends in, the labels of the run controls in the row's
+box (``<kind>-row-<id>``) other than its "…", and their class lists.
 """
 
 from __future__ import annotations
 
 from typing import Optional, Sequence
 
-#: The class that keeps the run control in the row's flow, visible at rest.
-PRIMARY_ACTION_CLASS = "sidebar-list-item--primary-action"
+#: The class that hides a row's actions at rest and shows them on hover/focus.
+ROW_ACTIONS_CLASS = "ui-row-actions"
 
-#: States whose control is a word ("Cancel", "Don't start", "Stop when back"):
-#: it ends the state line, in the same ``<kind>-primary-<id>`` wrapper, while
-#: the row's run slot holds one icon (#6326, #7524), so the row has no
-#: primary-action class.
-WORD_CONTROL_STATES = frozenset({"Starting", "Waiting", "Not reachable"})
 
-#: Dot label → the run control the row must offer, per row kind.
+def row_state(aria_label: Optional[str], name: str) -> Optional[str]:
+    """The state a row's accessible name ``"<name>, <state>"`` says, or ``None``."""
+    prefix = f"{name}, "
+    if not aria_label or not aria_label.startswith(prefix):
+        return None
+    return aria_label[len(prefix) :]
+
+
+#: State → the run control the row must offer, per row kind.
 EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
     "tunnel": {
         "Stopped": "Start",
@@ -53,37 +55,45 @@ def row_control_problems(
     kind: str,
     item: str,
     *,
-    dot_label: Optional[str],
-    dot_title: Optional[str],
-    primary_labels: Sequence[Optional[str]],
-    row_class: Optional[str],
+    state: Optional[str],
+    run_labels: Sequence[Optional[str]],
+    run_classes: Sequence[Optional[str]] = (),
 ) -> list[str]:
-    """Problems with one row's run control and status dot (empty = pass).
+    """Problems with one row's run control and state (empty = pass).
 
     ``kind`` is ``"tunnel"`` or ``"server"``; ``item`` names the row in the
-    messages.
+    messages; ``run_classes`` are the class lists of the run controls.
     """
     states = EXPECTED_CONTROL[kind]
     problems: list[str] = []
-    if not dot_label:
-        problems.append(f"{item}: the status dot has no accessible name")
-    elif dot_label not in states:
-        problems.append(f"{item}: the status dot reads {dot_label!r}, not a known state")
-    if dot_title != dot_label:
-        problems.append(f"{item}: the dot's tooltip {dot_title!r} differs from {dot_label!r}")
-    labels = [label for label in primary_labels if label]
-    if states.get(dot_label or "", "") is None:
+    if not state:
+        problems.append(f"{item}: the row's name does not say its state")
+    elif state not in states:
+        problems.append(f"{item}: the row says {state!r}, not a known state")
+    labels = [label for label in run_labels if label]
+    if states.get(state or "", "") is None:
         # Stop was pressed already: nothing to run.
         if labels:
-            problems.append(f"{item}: a {dot_label!r} row offers {labels!r}, not nothing")
+            problems.append(f"{item}: a {state!r} row offers {labels!r}, not nothing")
         return problems
-    in_slot = dot_label not in WORD_CONTROL_STATES
-    if in_slot and PRIMARY_ACTION_CLASS not in (row_class or "").split():
-        problems.append(f"{item}: the run control is hover-only, not visible at rest")
     if len(labels) != 1:
         problems.append(f"{item}: expected one run control on the row, found {labels!r}")
-    elif dot_label in states and labels[0] != states[dot_label]:
-        problems.append(
-            f"{item}: a {dot_label!r} row offers {labels[0]!r}, not {states[dot_label]!r}"
-        )
+    elif state in states and labels[0] != states[state]:
+        problems.append(f"{item}: a {state!r} row offers {labels[0]!r}, not {states[state]!r}")
+    for classes in run_classes:
+        if ROW_ACTIONS_CLASS not in (classes or "").split():
+            problems.append(f"{item}: the run control shows at rest, not beside the …")
     return problems
+
+
+def service_row_said(driver, kind: str, item_id: str) -> str:
+    """What a service row's one mark says: its state and why (#8114), or ``""``.
+
+    The mark is the reason's (``<kind>-reason-<id>``) when the row says why,
+    else its state's (``<kind>-status-<id>``); a stopped row has none.
+    """
+    for part in ("reason", "status"):
+        test_id = f"{kind}-{part}-{item_id}"
+        if driver.exists(test_id):
+            return (driver.get_attribute(test_id, "aria-label") or "").strip()
+    return ""

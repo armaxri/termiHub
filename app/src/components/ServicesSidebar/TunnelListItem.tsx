@@ -1,7 +1,6 @@
-import type React from "react";
-import { AlertTriangle, Link2 } from "lucide-react";
 import { useServiceNextStep } from "@/hooks/useServiceNextStep";
 import { ServiceListItem, type ServiceRowAction } from "@/components/ServiceListItem";
+import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import type { InlineRenameInputProps } from "@/components/ui";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
 import { useByteRate } from "@/hooks/useByteRate";
@@ -14,8 +13,6 @@ import {
 } from "@/utils/tunnelHost";
 import type { PairStatus } from "@/utils/tunnelChain";
 import { tunnelRowTooltip } from "./tunnelRowTooltip";
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import "./TunnelListItem.css";
 
 interface TunnelListItemProps {
   tunnel: TunnelConfig;
@@ -39,10 +36,10 @@ interface TunnelListItemProps {
   onDelete: (tunnelId: string) => void;
   /** Listen on another port of this computer, and start. */
   onUsePort: (tunnelId: string, port: number) => void | Promise<void>;
-  /** Roving-tabindex ref wiring the row into the sidebar's keyboard navigation. */
-  rowRef?: (el: HTMLDivElement | null) => void;
-  /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus) for keyboard nav. */
-  rowProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** The list's roving props for the row (ref, tabIndex, role, aria-level, onFocus). */
+  rowProps?: TreeListRowRoving;
+  /** The names of the services beside it, for the shared name cut (#8114). */
+  siblingNames?: readonly string[];
   /** Rename it in place (F2, the menu's Rename, #7908). */
   onRename?: () => void;
   /** The inline rename field while the row is being renamed. */
@@ -87,8 +84,8 @@ export function TunnelListItem({
   onDuplicate,
   onDelete,
   onUsePort,
-  rowRef,
   rowProps,
+  siblingNames,
   onRename,
   rename,
   justSaved = false,
@@ -157,27 +154,19 @@ export function TunnelListItem({
     }
   };
 
-  const extras = (
-    <>
-      {companionRedundant && onRemoveCompanion && (
-        <span className="tunnel-item__redundant" data-testid={`tunnel-redundant-${tunnel.id}`}>
-          <AlertTriangle size={ICON_SIZE.xs} className="tunnel-item__redundant-icon" />
-          <span>Linked hop is now redundant.</span>
-          <button
-            type="button"
-            className="tunnel-item__inline-action"
-            onClick={(e) => {
-              e.stopPropagation();
-              onRemoveCompanion();
-            }}
-            data-testid={`tunnel-remove-redundant-${tunnel.id}`}
-          >
-            Remove hop
-          </button>
-        </span>
-      )}
-    </>
-  );
+  // A redundant hop (#2597) is the row's warning, its tooltip line and a menu entry.
+  const extra =
+    companionRedundant && onRemoveCompanion
+      ? {
+          text: "Linked hop is now redundant.",
+          testId: `tunnel-redundant-${tunnel.id}`,
+          action: {
+            label: "Remove hop",
+            testId: `tunnel-remove-redundant-${tunnel.id}`,
+            onSelect: onRemoveCompanion,
+          },
+        }
+      : undefined;
 
   return (
     <ServiceListItem
@@ -185,15 +174,11 @@ export function TunnelListItem({
       tooltip={tooltip}
       onAction={onAction}
       onNextStep={onNextStep}
-      extras={extras}
+      extra={extra}
+      hop={nested}
       className={nested ? "tunnel-item--nested" : undefined}
-      nameMark={
-        nested && (
-          <Link2 size={ICON_SIZE.xs} className="tunnel-item__link-icon" aria-hidden="true" />
-        )
-      }
-      rowRef={rowRef}
       rowProps={rowProps}
+      siblingNames={siblingNames}
       onRename={onRename}
       rename={rename}
       justSaved={justSaved}

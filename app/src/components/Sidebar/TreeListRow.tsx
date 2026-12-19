@@ -73,6 +73,9 @@ export interface TreeListRowRoving {
   "data-roving-index"?: number;
 }
 
+/** A row that is not in a roving list: focusable, at the first level. */
+const LONE_ROW: TreeListRowRoving = { tabIndex: 0 };
+
 /** Props of {@link TreeListRow}. */
 export interface TreeListRowProps {
   /** The row's one menu: right-click, "…" and Shift+F10 show these items. */
@@ -96,7 +99,8 @@ export interface TreeListRowProps {
   /** The row's accessible name ("Nightly, Off"); the name by default. */
   ariaLabel?: string;
   /** The list's roving props for the row. */
-  rowProps: TreeListRowRoving;
+  /** Outside a roving list it is a lone focusable row. */
+  rowProps?: TreeListRowRoving;
   /** Selected: the list's current row. Defaults to the roving row (`tabIndex` 0). */
   selected?: boolean;
   /** It was just saved from its editor (#7954). */
@@ -153,7 +157,7 @@ export function TreeListRow({
   action,
   details,
   ariaLabel,
-  rowProps,
+  rowProps = LONE_ROW,
   selected,
   justSaved = false,
   indentPx,
