@@ -10,7 +10,6 @@ import {
   Ban,
   Check,
   Download,
-  Globe,
   HardDrive,
   Loader2,
   MonitorCog,
@@ -28,6 +27,7 @@ import {
 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
 import { ServiceKindGlyph } from "@/components/ServiceListItem/ServiceKindGlyph";
 import {
   Modal,
@@ -121,6 +121,9 @@ import { withLoggedFallback } from "@/utils/loggedFallback";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./OpenConnectionsModal.css";
 import { CutName } from "@/components/ui/TruncatedText";
+
+/** An HTTP monitor draws the HTTP monitor tool's glyph, as in Network tools (#8202). */
+const HttpMonitorIcon = NETWORK_TOOL_ICON["http-monitor"];
 
 interface OpenConnectionsModalProps {
   open: boolean;
@@ -1482,7 +1485,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         {httpMonitors.length > 0 && (
           <Section
             title="HTTP monitors"
-            icon={<Globe size={ICON_SIZE.sm} />}
+            icon={<HttpMonitorIcon size={ICON_SIZE.sm} />}
             count={httpMonitors.length}
             onKillAll={handleStopAllHttpMonitors}
             killAllLabel="Stop all"
@@ -1491,7 +1494,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
             {httpMonitors.map((m) => (
               <ConnectionRow
                 key={m.config.id}
-                icon={<Globe size={ICON_SIZE.sm} />}
+                icon={<HttpMonitorIcon size={ICON_SIZE.sm} />}
                 title={m.config.url}
                 badge={
                   !m.running

@@ -1,4 +1,4 @@
-import { EthernetPort, Globe, HeartPulse, Power, Radar, Route, ScanLine } from "lucide-react";
+import { EthernetPort, HeartPulse, Power, Radar, Route, ScanLine, Signpost } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { LucideIcon } from "lucide-react";
 import type { NetworkTool } from "@/types/terminal";
@@ -12,7 +12,7 @@ export const NETWORK_TOOL_ICON: Record<NetworkTool, LucideIcon> = {
   ping: MEANING_ICONS.ping,
   "ping-sweep": Radar,
   "port-scanner": ScanLine,
-  "dns-lookup": Globe,
+  "dns-lookup": Signpost,
   traceroute: Route,
   "http-monitor": HeartPulse,
   wol: Power,
