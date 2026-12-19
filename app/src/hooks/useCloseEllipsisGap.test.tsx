@@ -79,4 +79,29 @@ describe("useCloseEllipsisGap (#6405)", () => {
     });
     await vi.waitFor(() => expect(closed).toContain(tail));
   });
+  it("hears the class of the row around a name wrapped in a tooltip trigger", async () => {
+    // A service or workspace row wraps its name in the row tooltip's trigger
+    // (#8147): the label's parent is that span, whose class never changes. The
+    // shared row (`ui-row`) carries the selection, so the cut hears it there
+    // (run 50455569215: a selected tunnel row kept a gap after its "…").
+    await act(async () =>
+      root.render(
+        <div className="ui-row">
+          <span className="connection-tree__label-tip">
+            <TruncatedText keepEnd={8}>
+              SOCKS proxy through the build box for the staging network
+            </TruncatedText>
+          </span>
+        </div>
+      )
+    );
+    const tail = container.querySelector<HTMLElement>(".ui-truncate__tail");
+    const row = container.querySelector<HTMLElement>(".ui-row") as HTMLElement;
+    await vi.waitFor(() => expect(closed).toContain(tail));
+    closed.length = 0;
+    await act(async () => {
+      row.className = "ui-row ui-row--selected";
+    });
+    await vi.waitFor(() => expect(closed).toContain(tail));
+  });
 });

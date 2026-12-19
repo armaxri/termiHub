@@ -87,3 +87,23 @@ describe("tailWithHeadRoom on a label with no room (#8135 follow-up)", () => {
     }
   });
 });
+
+describe("tailWithHeadRoom for a tail that keeps a sibling's parting word (#6461)", () => {
+  // Names that share their start part at one word (`staging network` beside
+  // `production network`): that word is what tells the rows apart, so the
+  // reserve does not cost it while the head keeps its readable start at rest
+  // and two characters and "…" beside the shown action ("SO…", 18px), as a
+  // crowded strip's chip does (GIVE_WAY_HEAD_CHARS). Run 50455569215: on
+  // Linux a production row kept only `cluster` at the default width.
+  it("keeps the parting tail where the head keeps two characters beside the action", () => {
+    expect(tailWithHeadRoom(cutLabel(150, 60, "40px"), TAILS, true)).toBe(0);
+  });
+
+  it("gives it up when the shown action would leave the head less than that", () => {
+    expect(tailWithHeadRoom(cutLabel(150, 60, "50px"), TAILS, true)).toBe(1);
+  });
+
+  it("gives it up when the head has no readable start even at rest", () => {
+    expect(tailWithHeadRoom(cutLabel(118, 60, "4px"), TAILS, true)).toBe(1);
+  });
+});
