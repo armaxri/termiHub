@@ -18,6 +18,9 @@ const holderState = vi.hoisted(() => ({
 }));
 
 vi.mock("./ConnectTypeIcon", () => ({ ConnectTypeIcon: () => null }));
+// The network step's glyph comes from the shared tool-icon map (#8177),
+// covered by networkToolIcon's own tests; stub it like the type glyph.
+vi.mock("@/components/NetworkTools/networkToolIcon", () => ({ networkToolIcon: () => () => null }));
 vi.mock("./SerialPortQuickPicks", () => ({ SerialPortQuickPicks: () => null }));
 vi.mock("./useSerialPortHolder", () => ({
   useSerialPortHolder: (_tabId: string, active: boolean) => (active ? holderState.holder : null),
