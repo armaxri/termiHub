@@ -13,6 +13,8 @@ from typing import Any, Mapping, Optional, Sequence
 
 IMPORT_BUTTON = "import-migration-automations-import-btn"
 EXPORT_BUTTON = "import-migration-automations-export-btn"
+#: The export picker's Export (#8203): the button opens the picker, all ticked.
+EXPORT_SUBMIT = "automation-export-submit"
 IMPORT_DIALOG = "automation-import-dialog"
 IMPORT_COPIES = "automation-import-copies"
 CHOICE_DIALOG = "automation-import-choice-dialog"

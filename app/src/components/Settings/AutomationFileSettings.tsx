@@ -1,19 +1,61 @@
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { Button } from "@/components/ui";
 import { AutomationImportChoiceDialog } from "@/components/Automations/AutomationImportChoiceDialog";
 import { AutomationImportDialog } from "@/components/Automations/AutomationImportDialog";
 import { useAutomationFiles, type AskExisting } from "@/components/Automations/useAutomationFiles";
-import type { AutomationImport, ExistingChoice, ImportConflict } from "@/services/automationFileIo";
+import {
+  withCalledAutomations,
+  type AutomationImport,
+  type ExistingChoice,
+  type ImportConflict,
+} from "@/services/automationFileIo";
+import { ExportPickerDialog } from "@/components/ExportImport/ExportPickerDialog";
+import type { PickItem } from "@/utils/exportPick";
 import { useAppStore } from "@/store/appStore";
 import { SettingsField } from "./SettingsField";
 import { IMPORT_AUTOMATIONS_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-/** Settings → Import & migration → automations (#5818, slice 11). */
+
+const AUTOMATION_NOUN = { one: "automation", many: "automations" };
+
+/**
+ * Settings → Import & migration → automations (#5818, slice 11). The export
+ * opens the shared picker (#8203): ticking an automation ticks the ones it runs.
+ */
 export function AutomationFileSettings() {
-  const empty = useAppStore((s) => s.automations.length === 0);
+  const automations = useAppStore((s) => s.automations);
+  const folders = useAppStore((s) => s.automationFolders);
+  const empty = automations.length === 0;
   const files = useAutomationFiles();
+  const [picking, setPicking] = useState(false);
+  const items = useMemo<PickItem[]>(
+    () =>
+      automations.map((a) => {
+        const runs = withCalledAutomations(a, automations).slice(1);
+        return {
+          id: a.id,
+          name: a.name,
+          folderId: a.folderId ?? null,
+          ...(runs.length > 0
+            ? { detail: `Runs ${runs.map((r) => `“${r.name}”`).join(", ")}` }
+            : {}),
+        };
+      }),
+    [automations]
+  );
+  const includes = useCallback(
+    (id: string) => {
+      const root = automations.find((a) => a.id === id);
+      return root
+        ? withCalledAutomations(root, automations)
+            .slice(1)
+            .map((a) => a.id)
+        : [];
+    },
+    [automations]
+  );
   const [imported, setImported] = useState<AutomationImport | null>(null);
   // The question what to do with names that exist, open until it is answered (#6224).
   const [asking, setAsking] = useState<{
@@ -62,7 +104,7 @@ export function AutomationFileSettings() {
               variant="secondary"
               size="sm"
               icon={<ExportIcon size={ICON_SIZE.sm} />}
-              onClick={files.exportAll}
+              onClick={() => setPicking(true)}
               disabled={empty}
               data-testid="import-migration-automations-export-btn"
             >
@@ -70,6 +112,18 @@ export function AutomationFileSettings() {
             </Button>
           </>
         }
+      />
+      <ExportPickerDialog
+        open={picking}
+        onOpenChange={setPicking}
+        title="Export automations"
+        description="Pick the automations to export. Ticking one also ticks the automations it runs."
+        items={items}
+        folders={folders}
+        includes={includes}
+        noun={AUTOMATION_NOUN}
+        onExport={files.exportPicked}
+        testIdPrefix="automation-export"
       />
       <AutomationImportChoiceDialog
         conflicts={asking?.conflicts ?? null}

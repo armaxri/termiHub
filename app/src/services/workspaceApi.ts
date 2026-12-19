@@ -63,9 +63,12 @@ export async function getCliWorkspace(): Promise<string | null> {
  * Export all workspaces as portable JSON (connection IDs replaced with names).
  * Returns the JSON plus any non-fatal warnings (e.g. a tab bound to an id that
  * several connection files hold, exported without a portable name).
+ * `workspaceIds` picks the workspaces to export (#8203); `null` exports all.
  */
-export async function exportWorkspaces(): Promise<WorkspaceExportResult> {
-  return await invoke<WorkspaceExportResult>("export_workspaces");
+export async function exportWorkspaces(
+  workspaceIds: readonly string[] | null = null
+): Promise<WorkspaceExportResult> {
+  return await invoke<WorkspaceExportResult>("export_workspaces", { workspaceIds });
 }
 
 /**
