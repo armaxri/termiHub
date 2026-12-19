@@ -19,9 +19,10 @@ import {
 import type { NetworkTool } from "@/types/terminal";
 import type { HttpMonitorState } from "@/types/network";
 import { frontendLog } from "@/utils/frontendLog";
-import { SidebarEmptyState, toast } from "@/components/ui";
+import { SidebarEmptyState, SidebarNoResults, SidebarSearch, toast } from "@/components/ui";
 import { rowClassName } from "@/components/ui/rowState";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useListMoves } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
@@ -63,6 +64,15 @@ function monitorItems(monitors: readonly HttpMonitorState[]): MonitorItem[] {
 /** A monitor item's name, for the drag preview and the announcement. */
 const monitorItemName = (item: MonitorItem) => monitorRowName(item.monitor);
 
+/**
+ * Searchable text of a monitor (#8161): the name its row shows and its web
+ * address. Module-level so the shared list search's memo stays stable.
+ */
+const monitorSearchFields: ListFilterFields<HttpMonitorState> = (monitor) => [
+  monitorRowName(monitor),
+  monitor.config.url,
+];
+
 interface QuickActionProps {
   label: string;
   tool: NetworkTool;
@@ -97,16 +107,24 @@ function QuickAction({ label, tool }: QuickActionProps) {
  * Sidebar panel for the Network Tools activity bar entry.
  *
  * Shows quick-action launchers, running HTTP monitors, and local utilities.
+ * The one sidebar search (#8161) finds monitors by name and web address; the
+ * launchers are tools, not list items, and stay shown.
  */
 export function NetworkToolsSidebar() {
   // A deleted monitor is gone from the list at once; Undo brings it back (#6831).
   const httpMonitors = useShownMonitors(useAppStore((s) => s.httpMonitors));
+  // The one sidebar search (#8161), over the monitors in the user's order.
+  const {
+    query,
+    setQuery,
+    filtered: shownMonitors,
+  } = useListFilter(httpMonitors, monitorSearchFields);
   // The monitor just saved on the monitor page shows the shared mark (#8029).
   const justSaved = useJustSavedRowOf("monitors", (id) =>
     httpMonitors.some((m) => m.config.id === id)
   );
   // The names the list shows side by side: each is cut against them (#6461).
-  const monitorNames = useSiblingNames(httpMonitors.map(monitorRowName));
+  const monitorNames = useSiblingNames(shownMonitors.map(monitorRowName));
   const setHttpMonitors = useAppStore((s) => s.setHttpMonitors);
   const openNetworkDiagnosticTab = useAppStore((s) => s.openNetworkDiagnosticTab);
   const { remoteAgents } = useProjectedAgents();
@@ -304,13 +322,13 @@ export function NetworkToolsSidebar() {
         toast.failure({ title: "Couldn't rename monitor", reason: err });
       }
     },
-    focusRow: (id) => monitorNav.focusRow(httpMonitors.findIndex((m) => m.config.id === id)),
+    focusRow: (id) => monitorNav.focusRow(shownMonitors.findIndex((m) => m.config.id === id)),
   });
   // The user's order (#7977): drag, the move keys and the menu's Move up /
   // down, the same as in Connections (#7906).
   const allMonitors = useAppStore((s) => s.httpMonitors);
   const reorderHttpMonitors = useAppStore((s) => s.reorderHttpMonitors);
-  const shownItems = useMemo(() => monitorItems(httpMonitors), [httpMonitors]);
+  const shownItems = useMemo(() => monitorItems(shownMonitors), [shownMonitors]);
   const allItems = useMemo(() => monitorItems(allMonitors), [allMonitors]);
   const moves = useListMoves({
     visible: shownItems,
@@ -320,7 +338,7 @@ export function NetworkToolsSidebar() {
   });
   // Roving keys over the monitors (#7908): Enter opens, F2 renames, Delete deletes.
   const monitorNav = useFlatRovingNav<HttpMonitorState, HTMLElement>(
-    httpMonitors,
+    shownMonitors,
     monitorRowName,
     (m) => handleOpenMonitor(m.config.id),
     {
@@ -346,6 +364,14 @@ export function NetworkToolsSidebar() {
           },
         ]}
         data-testid="network-tools-toolbar"
+      />
+      {/* The one search, under the toolbar and above the sections (#8161). */}
+      <SidebarSearch
+        things="monitors"
+        hasItems={httpMonitors.length > 0}
+        value={query}
+        onValueChange={setQuery}
+        data-testid="network-monitor-search"
       />
       {/* Quick Actions */}
       <div className="network-sidebar__section">
@@ -401,7 +427,16 @@ export function NetworkToolsSidebar() {
             data-testid="network-monitors-empty"
           />
         )}
-        {httpMonitors.length > 0 && (
+        {httpMonitors.length > 0 && shownMonitors.length === 0 && (
+          <SidebarNoResults
+            things="monitors"
+            query={query}
+            onClear={() => setQuery("")}
+            clearTestId="network-monitors-clear-search"
+            data-testid="network-monitors-no-results"
+          />
+        )}
+        {shownMonitors.length > 0 && (
           // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
           <div
             role="tree"
@@ -419,7 +454,7 @@ export function NetworkToolsSidebar() {
                 return item ? monitorItemName(item) : id;
               }}
             >
-              {httpMonitors.map((m, index) => {
+              {shownMonitors.map((m, index) => {
                 return (
                   <MonitorRow
                     onMove={(delta) => moves.moveBy(m.config.id, delta)}

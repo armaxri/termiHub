@@ -7,6 +7,9 @@
  * size. Checked at 800x600 with the sidebar at its minimum width and at
  * 1280x800, dark and light (docs/design-system.md, "Header order").
  *
+ * #8161: every list view shows the one search (`SidebarSearch`) right under
+ * its toolbar, at one left edge and one width, before its sections.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
  * sidebarToolbarLayout --workers=1`. The shots land in
  * `test-results/screens/sidebar-toolbar-layout/`.
@@ -169,6 +172,89 @@ for (const [width, height] of [
       }
       if (iconSizes.size > 1)
         problems.push(`toolbar icons differ in size: ${JSON.stringify([...iconSizes])}`);
+      expect(problems).toEqual([]);
+    });
+  }
+}
+
+/**
+ * The list views whose list has items in the harness, and what sits directly
+ * above their search (#8161). Plugins and Recent are left out: the harness
+ * has no plugins and no recent sessions, and the search never shows over an
+ * empty list.
+ */
+const SEARCH_VIEWS: { view: string; above: string }[] = [
+  { view: "connections", above: ".sidebar-toolbar" },
+  { view: "workspaces", above: ".sidebar-toolbar" },
+  { view: "automations", above: ".sidebar-toolbar" },
+  { view: "services", above: ".sidebar-toolbar" },
+  { view: "network-tools", above: ".sidebar-toolbar" },
+];
+
+/** Where a view's search sits, against what is above it and its first section. */
+interface SearchReading {
+  found: boolean;
+  left: number;
+  width: number;
+  /** Gap from the bottom of what sits above to the search's top. */
+  gap: number;
+  /** Whether the first section header (if any) comes after the search. */
+  sectionsBelow: boolean;
+}
+
+for (const [width, height] of [
+  [800, 600],
+  [1280, 800],
+] as const) {
+  for (const theme of ["dark", "light"] as const) {
+    test(`every list view has its search under the toolbar (${width}x${height}, ${theme})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      if (width === 800) await sizeSidebarToMin(page);
+
+      const problems: string[] = [];
+      const readings: Record<string, SearchReading> = {};
+      for (const { view, above } of SEARCH_VIEWS) {
+        await showView(page, view);
+        await page
+          .locator("[data-testid=sidebar]")
+          .screenshot({ path: join(DIR, `search-${view}-${width}-${theme}.png`) });
+        const reading = await page.evaluate((aboveSelector) => {
+          const sidebar = document.querySelector<HTMLElement>("[data-testid=sidebar]")!;
+          const search = sidebar.querySelector<HTMLElement>(".sidebar-search");
+          if (!search) return { found: false, left: 0, width: 0, gap: 0, sectionsBelow: true };
+          const box = search.getBoundingClientRect();
+          const over = sidebar.querySelector<HTMLElement>(aboveSelector);
+          const overBottom = over ? over.getBoundingClientRect().bottom : Number.NaN;
+          const section = sidebar.querySelector<HTMLElement>(".sidebar-section-header");
+          return {
+            found: true,
+            left: Math.round(box.left),
+            width: Math.round(box.width),
+            gap: Math.round(box.top - overBottom),
+            sectionsBelow: !section || section.getBoundingClientRect().top >= box.bottom - 0.5,
+          };
+        }, above);
+        readings[view] = reading;
+        if (!reading.found) {
+          problems.push(`${view}: no search`);
+          continue;
+        }
+        if (!(reading.gap >= 0 && reading.gap <= 1))
+          problems.push(`${view}: the search is ${reading.gap}px below ${above}, want 0`);
+        if (!reading.sectionsBelow)
+          problems.push(`${view}: a section header sits above the search`);
+      }
+      const found = Object.entries(readings).filter(([, r]) => r.found);
+      const lefts = new Set(found.map(([, r]) => r.left));
+      const widths = new Set(found.map(([, r]) => r.width));
+      if (lefts.size > 1 || widths.size > 1)
+        problems.push(`the searches differ in place or width: ${JSON.stringify(readings)}`);
       expect(problems).toEqual([]);
     });
   }

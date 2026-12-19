@@ -39,7 +39,7 @@ const VIEWS: { file: string; toolbar: boolean; search: boolean; sections: boolea
   {
     file: "components/WorkspaceSidebar/WorkspaceSidebar.tsx",
     toolbar: true,
-    search: false,
+    search: true,
     sections: false,
   },
   {
@@ -51,7 +51,7 @@ const VIEWS: { file: string; toolbar: boolean; search: boolean; sections: boolea
   {
     file: "components/NetworkTools/NetworkToolsSidebar.tsx",
     toolbar: true,
-    search: false,
+    search: true,
     sections: true,
   },
 ];
@@ -97,6 +97,12 @@ describe("every sidebar view has the one header layout (#7904)", () => {
       });
     });
   }
+
+  it("every view lists something, so every view has the search (#8161)", () => {
+    // docs/design-system.md, "Header order": the search is shown whenever the
+    // list has items. A view listed here without it is a missing search.
+    expect(VIEWS.filter((view) => !view.search).map((view) => view.file)).toEqual([]);
+  });
 
   it("Recent keeps quick connect directly under its toolbar", () => {
     const source = code("components/RecentSessionsSidebar/RecentSessionsSidebar.tsx");
