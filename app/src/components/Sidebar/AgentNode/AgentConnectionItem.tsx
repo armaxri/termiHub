@@ -24,6 +24,7 @@ import { agentDefinitionRowKey } from "@/store/savedRows";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { agentDefinitionRenameError } from "@/utils/connectionRename";
 import { TreeItemRenameRow, TreeRowMenu } from "../TreeRowMenu";
+import { TreeRowActions } from "../TreeRowActions";
 import { useAppStore } from "@/store/appStore";
 import { AgentDefinitionInfo } from "@/services/api";
 import { AgentDefFileMenuItems } from "../AgentDefFileMenuItems";
@@ -429,72 +430,78 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
               )}
             </TreeItemRow>
             {/* Beside the row button, not in it (#7270): a button holds no other.
-                Left of the star, in the row's flow; Tab reaches each one. */}
-            {definition.persistent ? (
-              <span className={`connection-tree__persistent-actions ${rowActionsClassName()}`}>
-                {!runState || runState === "stopped" || runState === "error" ? (
-                  <Tooltip content="Start session" side="top">
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      iconOnly
-                      icon={<Play size={ICON_SIZE.xs} />}
-                      aria-label="Start session"
-                      // Tab reaches only the current row's actions (#7915).
-                      tabIndex={tabStop ? undefined : -1}
-                      data-testid={`persistent-start-${definition.id}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onStartPersistent(agentId, definition);
-                      }}
-                    />
-                  </Tooltip>
-                ) : isRunning ? (
-                  <>
-                    <Tooltip content="Attach new tab" side="top">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        icon={<Link size={ICON_SIZE.xs} />}
-                        aria-label="Attach new tab"
-                        // Tab reaches only the current row's actions (#7915).
-                        tabIndex={tabStop ? undefined : -1}
-                        data-testid={`persistent-attach-${definition.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onAttachPersistent(agentId, definition);
-                        }}
-                      />
-                    </Tooltip>
-                    <Tooltip content="Stop session" side="top">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        iconOnly
-                        icon={<Square size={ICON_SIZE.xs} />}
-                        aria-label="Stop session"
-                        // Tab reaches only the current row's actions (#7915).
-                        tabIndex={tabStop ? undefined : -1}
-                        data-testid={`persistent-stop-${definition.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onStopPersistent(agentId, definition);
-                        }}
-                      />
-                    </Tooltip>
-                  </>
-                ) : null}
-              </span>
-            ) : null}
-            {/* Beside the row button, not in it: a button holds no other. */}
-            <FavoriteToggleButton
-              starred={starred}
-              pinned={starred}
-              onToggle={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
-              testId={`agent-definition-favorite-${definition.id}`}
+                One order in every state (#8115): the star, a background
+                session's Start or Attach and Stop (Tab reaches each), the "…". */}
+            <TreeRowActions
+              star={
+                <FavoriteToggleButton
+                  starred={starred}
+                  pinned={starred}
+                  onToggle={() => toggleAgentDefinitionFavorite(agentId, definition.id)}
+                  testId={`agent-definition-favorite-${definition.id}`}
+                />
+              }
+              action={
+                definition.persistent ? (
+                  <span className={`connection-tree__persistent-actions ${rowActionsClassName()}`}>
+                    {!runState || runState === "stopped" || runState === "error" ? (
+                      <Tooltip content="Start session" side="top">
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          icon={<Play size={ICON_SIZE.xs} />}
+                          aria-label="Start session"
+                          // Tab reaches only the current row's actions (#7915).
+                          tabIndex={tabStop ? undefined : -1}
+                          data-testid={`persistent-start-${definition.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onStartPersistent(agentId, definition);
+                          }}
+                        />
+                      </Tooltip>
+                    ) : isRunning ? (
+                      <>
+                        <Tooltip content="Attach new tab" side="top">
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            iconOnly
+                            icon={<Link size={ICON_SIZE.xs} />}
+                            aria-label="Attach new tab"
+                            // Tab reaches only the current row's actions (#7915).
+                            tabIndex={tabStop ? undefined : -1}
+                            data-testid={`persistent-attach-${definition.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onAttachPersistent(agentId, definition);
+                            }}
+                          />
+                        </Tooltip>
+                        <Tooltip content="Stop session" side="top">
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            iconOnly
+                            icon={<Square size={ICON_SIZE.xs} />}
+                            aria-label="Stop session"
+                            // Tab reaches only the current row's actions (#7915).
+                            tabIndex={tabStop ? undefined : -1}
+                            data-testid={`persistent-stop-${definition.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onStopPersistent(agentId, definition);
+                            }}
+                          />
+                        </Tooltip>
+                      </>
+                    ) : null}
+                  </span>
+                ) : null
+              }
+              more={more}
             />
-            {more}
           </div>
         )}
       </TreeRowMenu>

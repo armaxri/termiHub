@@ -2,6 +2,7 @@ import React, { useCallback } from "react";
 import { Tooltip, type InlineRenameInputProps } from "@/components/ui";
 import type { RowMenuItems } from "@/components/ui/RowMenu";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
+import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import { TreeItemRow, TreeLabel, treeItemRowClassName } from "@/components/Sidebar/TreeRow";
 import type { ReorderRow } from "@/hooks/useListReorder";
 
@@ -242,8 +243,7 @@ export function TreeListRow({
             {mark}
           </TreeItemRow>
           {/* Beside the row button, not in it: a button holds no other. */}
-          {action}
-          {more}
+          <TreeRowActions action={action} more={more} />
         </div>
       )}
     </TreeRowMenu>

@@ -8,6 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { treeRowPaddingLeft } from "./TreeRow";
+import { treeRowActionSlots } from "@/test/treeRowActionSlots";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
@@ -330,14 +331,15 @@ describe("FavoritesGroup — the hover Connect button (#7307)", () => {
     expect(openAgentDefinition).toHaveBeenCalledWith("x", definition);
   });
 
-  it("sits beside the row button, before the star, out of the tab order", () => {
+  it("sits beside the row button, after the star, out of the tab order", () => {
     const connect = q("favorite-connect-agent:x:d1")!;
     const star = q("favorite-unstar-agent:x:d1")!;
     expect(connect.parentElement!.closest("button")).toBeNull();
     expect(connect.closest(".connection-tree__item-row")).not.toBeNull();
     expect(connect.tabIndex).toBe(-1);
-    // The row button keeps its double-click; the button never opens twice.
-    expect(connect.compareDocumentPosition(star) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The tree row's one order (#8115): the star, Connect, then the "…".
+    expect(star.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(treeRowActionSlots(q("favorite-item-agent:x:d1")!)).toEqual(["star", "action", "more"]);
   });
 });
 

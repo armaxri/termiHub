@@ -25,6 +25,7 @@ import type { RemoteAgentDefinition } from "@/types/connection";
 import { connectionStateWord } from "@/utils/connectionStateCopy";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { TreeItemRenameRow, TreeRowMenu } from "./TreeRowMenu";
+import { TreeRowActions } from "./TreeRowActions";
 import { TreeItemRow, TreeLabel, treeItemRowClassName, treeRowPaddingLeft } from "./TreeRow";
 
 /** The drag type of a Favorites row (#7977). */
@@ -212,31 +213,37 @@ export function FavoriteRow({
               <TreeLabel>{name}</TreeLabel>
             )}
           </TreeItemRow>
-          {/* Beside the row button, not in it: a button holds no other. */}
-          {/* The tree row's hover Connect, with the star after it (#7307). */}
-          <Tooltip content="Connect" side="right">
-            <Button
-              variant="ghost"
-              size="xs"
-              iconOnly
-              className={`connection-tree__connect ${rowActionsClassName()}`}
-              icon={<Play size={ICON_SIZE.sm} />}
-              aria-label={`Connect to ${name}`}
-              tabIndex={-1}
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpen();
-              }}
-              onDoubleClick={(e) => e.stopPropagation()}
-              data-testid={`favorite-connect-${entry.key}`}
-            />
-          </Tooltip>
-          <FavoriteToggleButton
-            starred
-            onToggle={onUnstar}
-            testId={`favorite-unstar-${entry.key}`}
+          {/* Beside the row button, not in it: a button holds no other. The
+              tree row's one order (#7307, #8115): star, Connect, "…". */}
+          <TreeRowActions
+            star={
+              <FavoriteToggleButton
+                starred
+                onToggle={onUnstar}
+                testId={`favorite-unstar-${entry.key}`}
+              />
+            }
+            action={
+              <Tooltip content="Connect" side="right">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  iconOnly
+                  className={`connection-tree__connect ${rowActionsClassName()}`}
+                  icon={<Play size={ICON_SIZE.sm} />}
+                  aria-label={`Connect to ${name}`}
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpen();
+                  }}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  data-testid={`favorite-connect-${entry.key}`}
+                />
+              </Tooltip>
+            }
+            more={more}
           />
-          {more}
         </div>
       )}
     </TreeRowMenu>
