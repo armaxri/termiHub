@@ -5,9 +5,12 @@
 // exactly that twice on a degraded runner. Pinned here:
 //   - every job in code-quality.yml sets a numeric `timeout-minutes`, well
 //     under GitHub's 360 min default;
-//   - Rendered Visual Checks nests its bounds: Playwright's CI globalTimeout <
-//     the step's timeout < the job's timeout, so the run ends with a report and
-//     the screenshots are still uploaded.
+//   - Rendered Visual Checks nests its bounds per shard: Playwright's CI
+//     globalTimeout < the step's timeout < the job's timeout, so the run ends
+//     with a report and the screenshots are still uploaded;
+//   - it runs as two shards (#8250) that one merge job reports on, under the
+//     job name and with the `visual-check-screenshots` artifact the unsharded
+//     job had.
 // Text-based like the other workflow tests: the workflow layout is the contract.
 
 import { readFileSync } from "node:fs";
@@ -94,7 +97,7 @@ describe("code-quality.yml job timeouts (#7475)", () => {
 describe("Rendered Visual Checks time bounds (#7475)", () => {
   const jobMinutes = parseWorkflowJobs(CODE_QUALITY).get("visual-checks").timeoutMinutes;
   const step = jobText("visual-checks").match(
-    /- name: Run rendered visual checks\n {8}timeout-minutes: (\d+)\n {8}run: pnpm test:visual\n/
+    /- name: Run rendered visual checks\n {8}timeout-minutes: (\d+)\n(?: {8,}.*\n)*? {8}run: pnpm test:visual --shard=/
   );
   const global = VISUAL_CONFIG.match(/globalTimeout: process\.env\.CI \? (\d+) \* 60_000 : 0,/);
 
@@ -116,6 +119,47 @@ describe("Rendered Visual Checks time bounds (#7475)", () => {
   it("still uploads the screenshots after a failed or timed-out run", () => {
     expect(jobText("visual-checks")).toMatch(
       /- name: Upload screenshots\n {8}if: \$\{\{ !cancelled\(\) \}\}\n/
+    );
+  });
+});
+
+describe("Rendered Visual Checks shards (#8250)", () => {
+  const jobs = parseWorkflowJobs(CODE_QUALITY);
+  const shards = jobText("visual-checks");
+  const report = jobText("visual-checks-report");
+
+  it("runs every shard to the end, each with its own artifacts", () => {
+    expect(shards).toMatch(/\n {6}fail-fast: false\n/);
+    expect(shards).toMatch(/\n {8}shard: \[1, 2\]\n/);
+    expect(shards).toMatch(/\n {6}VISUAL_SHARDS: '2'\n/);
+    expect(shards).toContain('run: pnpm test:visual --shard="${SHARD}/${VISUAL_SHARDS}"');
+    expect(shards).toContain("name: visual-check-screenshots-${{ matrix.shard }}");
+    expect(shards).toContain("name: visual-check-blob-${{ matrix.shard }}");
+    expect(shards).toContain("VISUAL_BLOB_REPORT:");
+  });
+
+  it("merges them under the unsharded job's name and artifact", () => {
+    expect(report).toMatch(/\n {4}name: Rendered Visual Checks\n/);
+    expect(report).toMatch(/\n {4}needs: visual-checks\n/);
+    expect(report).toMatch(/\n {6}VISUAL_SHARDS: '2'\n/);
+    expect(report).toMatch(/\n {10}name: visual-check-screenshots\n/);
+    expect(report).toContain("pattern: visual-check-screenshots-*");
+    expect(report).toContain("pattern: visual-check-blob-*");
+    expect(report).toContain("playwright merge-reports -c tests/visual/merge.config.ts");
+    expect(jobs.get("visual-checks-report").timeoutMinutes).toBeLessThan(
+      jobs.get("visual-checks").timeoutMinutes
+    );
+  });
+
+  it("is red when a shard is red or did not report", () => {
+    expect(report).toContain("SHARDS_RESULT: ${{ needs.visual-checks.result }}");
+    expect(report).toMatch(/if \[ "\$SHARDS_RESULT" != "success" \]; then/);
+    expect(report).toMatch(/if \[ "\$found" -ne "\$VISUAL_SHARDS" \]; then/);
+  });
+
+  it("writes a blob report only when the workflow asks for one", () => {
+    expect(VISUAL_CONFIG).toMatch(
+      /process\.env\.VISUAL_BLOB_REPORT\n\s*\? \[\["blob", \{ outputDir: process\.env\.VISUAL_BLOB_REPORT \}\]/
     );
   });
 });

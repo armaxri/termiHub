@@ -783,27 +783,41 @@ jobs:
   #
   # POST-MERGE ONLY, not a PR gate (pr-gate.mjs GATE_EXCLUDED). It is a
   # rendered UI grade, not a build/lint/unit check, and it would be a large
-  # share of every PR's jobs and runner minutes. Every push to develop/main and workflow_dispatch run it as
-  # one complete job with the `visual-check-screenshots` artifact and the
-  # stale-allowlist warning (globalTeardown.ts); a red develop run is the alarm
+  # share of every PR's jobs and runner minutes. Every push to develop/main and
+  # workflow_dispatch run it; a red develop run is the alarm
   # (docs/contributing.md, "Post-merge lane"). Locally: `pnpm test:visual`.
   #
-  # Time bounds (#7475). A green run takes about an hour. On a degraded runner
-  # every test can take several times longer, and an unbounded run would hold
-  # develop's Code Quality group for hours. Three nested bounds stop that:
-  # Playwright's globalTimeout (100 min on CI, playwright.config.ts) ends the run
-  # with a report, the step's 105 min stops a Playwright that never exits, and
-  # the job's 120 min is the backstop. A step timeout fails the step without
-  # cancelling it, so the screenshots are still uploaded. If the suite grows
-  # past these, raise all three together.
+  # Two parallel shards (#8250). As one job the suite reached its 105 min cap
+  # (~101 min green) and the tests past it never ran. Each shard
+  # (`--shard=N/2`) uploads its own screenshots and Playwright blob report;
+  # the `Rendered Visual Checks` job below merges them into one report, the
+  # complete `visual-check-screenshots` artifact and the stale-allowlist
+  # warning (staleAllowlist.ts), and is red when any shard is.
+  #
+  # Time bounds (#7475), per shard. On a degraded runner every test can take
+  # several times longer, and an unbounded run would hold develop's Code
+  # Quality group for hours. Three nested bounds stop that: Playwright's
+  # globalTimeout (100 min on CI, playwright.config.ts) ends the run with a
+  # report, the step's 105 min stops a Playwright that never exits, and the
+  # job's 120 min is the backstop. A step timeout fails the step without
+  # cancelling it, so the screenshots are still uploaded. If a shard grows
+  # past these, add a shard (VISUAL_SHARDS and the matrix) before raising them.
   visual-checks:
-    name: Rendered Visual Checks
+    name: Rendered Visual Checks (shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     needs: changes
     if: >-
       ${{ !cancelled() && github.event_name != 'pull_request' &&
       needs.changes.outputs.frontend != 'false' }}
+    strategy:
+      # Both shards always finish, so a red one still leaves the other's
+      # results and screenshots for the merged report.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      VISUAL_SHARDS: '2'
 
     steps:
       - name: Checkout code
@@ -831,7 +845,74 @@ jobs:
 
       - name: Run rendered visual checks
         timeout-minutes: 105
-        run: pnpm test:visual
+        env:
+          VISUAL_BLOB_REPORT: ${{ github.workspace }}/tests/visual/blob-report
+          SHARD: ${{ matrix.shard }}
+        run: pnpm test:visual --shard="${SHARD}/${VISUAL_SHARDS}"
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: visual-check-screenshots-${{ matrix.shard }}
+          path: tests/visual/test-results/
+          if-no-files-found: warn
+          # The merged visual-check-screenshots artifact is the one to read.
+          retention-days: 3
+
+      - name: Upload the blob report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: visual-check-blob-${{ matrix.shard }}
+          path: tests/visual/blob-report/
+          if-no-files-found: warn
+          retention-days: 3
+
+  # Merges the Rendered Visual Checks shards (#8250) and carries the job name
+  # the unsharded job had. It prints every failure like a single run would,
+  # writes the whole suite's counts, failed and did-not-run tests to the job
+  # summary (tests/visual/mergeSummary.ts), reports stale allowlist entries,
+  # and uploads both shards' screenshots as one `visual-check-screenshots`
+  # artifact. It fails when a shard failed or did not report. Post-merge only,
+  # like the shards (pr-gate.mjs GATE_EXCLUDED).
+  visual-checks-report:
+    name: Rendered Visual Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: visual-checks
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' &&
+      needs.visual-checks.result != 'skipped' }}
+    env:
+      VISUAL_SHARDS: '2'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          cache: "true"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '22'
+
+      # @playwright/test for merge-reports; no browser is needed.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download the shards' screenshots
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: visual-check-screenshots-*
+          path: tests/visual/test-results
+          merge-multiple: true
 
       - name: Upload screenshots
         if: ${{ !cancelled() }}
@@ -840,6 +921,36 @@ jobs:
           name: visual-check-screenshots
           path: tests/visual/test-results/
           if-no-files-found: warn
+
+      - name: Download the shards' blob reports
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: visual-check-blob-*
+          path: tests/visual/blob-report
+          merge-multiple: true
+
+      # A missing blob would merge to fewer tests without saying why, so the
+      # merge runs on whatever arrived and the check after it names the gap.
+      - name: Merge the shards' reports
+        run: pnpm exec playwright merge-reports -c tests/visual/merge.config.ts tests/visual/blob-report
+
+      - name: Check every shard reported and passed
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          SHARDS_RESULT: ${{ needs.visual-checks.result }}
+        run: |
+          set -euo pipefail
+          found="$(find tests/visual/blob-report -maxdepth 1 -name '*.zip' | wc -l | tr -d ' ')"
+          echo "blob reports: ${found} of ${VISUAL_SHARDS}; shards: ${SHARDS_RESULT}"
+          if [ "$found" -ne "$VISUAL_SHARDS" ]; then
+            echo "::error::expected ${VISUAL_SHARDS} visual blob reports, found ${found}"
+            exit 1
+          fi
+          if [ "$SHARDS_RESULT" != "success" ]; then
+            echo "::error::a Rendered Visual Checks shard failed; its failures are listed above"
+            exit 1
+          fi
 
   # The terminal glyph grade (#6380) on the Windows and macOS font stacks.
   # `-` drew as a cell-wide dash and `:` faint on Windows; the visual-checks job
@@ -2467,6 +2578,7 @@ jobs:
       - rdp-sidecar-quality
       - frontend-quality
       - visual-checks
+      - visual-checks-report
       - terminal-glyph-checks
       - bundle-size
       - plugin-fuzz-check
