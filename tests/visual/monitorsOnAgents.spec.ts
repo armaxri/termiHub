@@ -260,14 +260,14 @@ for (const viewport of WINDOWS) {
         // it does not run and its next step are its tooltip and menu.
         await expect(page.locator(id("monitor-row-edge"))).toHaveAttribute(
           "aria-label",
-          /, Agent offline$/
+          /, Offline$/
         );
         await expect(mark(page, "owed")).toHaveAttribute("aria-label", /will be stopped/);
         expect.soft(await tip(page, "lab")).toContain("Raspberry Pi");
         expect.soft(await tip(page, "here")).not.toContain("Checks from");
         expect.soft(await tip(page, "cloud")).toContain("Location unknown");
         await expect(mark(page, "here")).toHaveCount(0);
-        await expect(mark(page, "edge")).toHaveAttribute("aria-label", /^Agent offline/);
+        await expect(mark(page, "edge")).toHaveAttribute("aria-label", /^Offline/);
         await expect(mark(page, "cloud")).toHaveAttribute("aria-label", /^Not started/);
         // Nothing to run while a stop is owed: no hover action, only "…".
         await expect(

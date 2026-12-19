@@ -174,10 +174,10 @@ export function NativePluginGateSettings() {
         await enablePlugin(plugin.manifest.id);
         await load();
         // toast-policy: no-in-place-surface — a restart leaves the plugin's row unchanged
-        toast.success(reenable ? `Re-enabled ${name}` : `Restarted ${name}`);
+        toast.success(reenable ? `Switched on ${name}` : `Restarted ${name}`);
       } catch (err) {
         toast.failure({
-          title: `Couldn't ${reenable ? "re-enable" : "restart"} ${name}`,
+          title: `Couldn't ${reenable ? "switch on" : "restart"} ${name}`,
           reason: err,
         });
         throw err;

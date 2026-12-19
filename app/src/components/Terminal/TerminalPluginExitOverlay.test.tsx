@@ -118,7 +118,7 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
     expect(reconnectTerminal).toHaveBeenCalledWith(TAB);
   });
 
-  it("offers Re-enable… instead of a dead Restart once the plugin was disabled after crashes (#7160)", async () => {
+  it("offers Switch on… instead of a dead Restart once the plugin was switched off after crashes (#7160)", async () => {
     mockSandbox = {
       plugins: {
         acme: {
@@ -131,19 +131,19 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
             sessions: 0,
             crashes: 4,
             maxRestarts: 3,
-            autoDisabled: "Disabled after 3 crashes",
+            autoDisabled: "Switched off after 3 crashes",
           },
         },
       },
     };
     await renderWith(pluginExit("crashed", "plugin process exited"));
-    expect(q("terminal-plugin-exit")!.textContent).toContain("Disabled after 3 crashes");
+    expect(q("terminal-plugin-exit")!.textContent).toContain("Switched off after 3 crashes");
     expect(q("terminal-plugin-exit")!.textContent).toContain(
-      "Re-enable it in Settings ▸ Plugins to use it again."
+      "Switch it on in Settings ▸ Plugins to use it again."
     );
     expect(q("terminal-plugin-exit-restart-btn")).toBeNull();
     const reenable = q("terminal-plugin-exit-reenable-btn") as HTMLButtonElement;
-    expect(reenable.textContent).toBe("Re-enable…");
+    expect(reenable.textContent).toBe("Switch on…");
     expect(reenable.disabled).toBe(false);
     act(() => reenable.click());
     expect(openSettingsTab).toHaveBeenCalledWith({
