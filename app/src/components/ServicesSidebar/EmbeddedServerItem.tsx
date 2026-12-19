@@ -1,6 +1,6 @@
-import type React from "react";
 import { ServiceListItem, type ServiceRowAction } from "@/components/ServiceListItem";
 import type { InlineRenameInputProps } from "@/components/ui";
+import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { isAgentHost } from "@/utils/runLocation";
@@ -29,10 +29,10 @@ interface Props {
   onUsePort: (id: string, port: number) => void | Promise<void>;
   /** Whether the row stands under its agent's line, which says what it shares. */
   underAgent?: boolean;
-  /** Roving-tabindex ref wiring the row into the sidebar's keyboard navigation. */
-  rowRef?: (el: HTMLDivElement | null) => void;
-  /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus) for keyboard nav. */
-  rowProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** The list's roving props for the row (ref, tabIndex, role, aria-level, onFocus). */
+  rowProps?: TreeListRowRoving;
+  /** The names of the services beside it, for the shared name cut (#8114). */
+  siblingNames?: readonly string[];
   /** Rename it in place (F2, the menu's Rename, #7908). */
   onRename?: () => void;
   /** The inline rename field while the row is being renamed. */
@@ -69,8 +69,8 @@ export function EmbeddedServerItem({
   onDelete,
   onUsePort,
   underAgent = false,
-  rowRef,
   rowProps,
+  siblingNames,
   onRename,
   rename,
   justSaved = false,
@@ -117,8 +117,8 @@ export function EmbeddedServerItem({
       tooltip={tooltip}
       onAction={onAction}
       onNextStep={onNextStep}
-      rowRef={rowRef}
       rowProps={rowProps}
+      siblingNames={siblingNames}
       onRename={onRename}
       rename={rename}
       justSaved={justSaved}

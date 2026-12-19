@@ -1,8 +1,7 @@
 /**
  * A monitor row's URL is cut to fit the sidebar; the cut URL must still be
- * readable in full from a tooltip (#4954, MT-UI-53). It used to be sliced to
- * 24 characters in JS with the full URL only in the button's accessible name,
- * so a sighted user had no way to see it.
+ * readable in full from a tooltip (#4954, MT-UI-53): the shared row's
+ * tooltip says it (#8114).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -11,6 +10,7 @@ import { networkHttpMonitorList } from "@/services/networkApi";
 import type { HttpMonitorState } from "@/types/network";
 import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
+import { rowTip } from "@/test/sharedRow";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 
 vi.mock("@/services/networkApi", () => ({
@@ -79,17 +79,9 @@ describe("NetworkToolsSidebar — a cut monitor URL keeps a tooltip (#4954)", ()
     expect(urlEl().textContent).toBe("api.staging.example.com/v2/health/readiness");
   });
 
-  it("shows the full URL in a tooltip when the URL is cut", async () => {
+  it("says the full URL in the row's tooltip, however it is cut (#8114)", async () => {
     await render();
     clip(urlEl());
-    act(() => {
-      urlEl().dispatchEvent(new MouseEvent("pointerover", { bubbles: true }));
-    });
-    // The tooltip root mounts on the first clipped hover; re-query the span.
-    clip(urlEl());
-    act(() => {
-      urlEl().dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-    });
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(URL);
+    expect(rowTip("monitor-row-m1").join("\n")).toContain(URL);
   });
 });

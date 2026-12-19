@@ -48,23 +48,6 @@ async function hover(page: Page, target: Locator): Promise<void> {
 }
 
 /** Boot the seeded app on the Tunnels sidebar in `theme`. */
-/**
- * Wait until Radix has placed `content`. Until then its wrapper sits off the page
- * at `translate(0, -200%)` (above the window, where nobody sees it) while it is
- * measured; its box there is not where it will show.
- */
-async function placed(content: Locator): Promise<void> {
-  await expect
-    .poll(() =>
-      content.evaluate(
-        (el) =>
-          (el.closest("[data-radix-popper-content-wrapper]") as HTMLElement | null)?.style
-            .transform ?? ""
-      )
-    )
-    .not.toContain("-200%");
-}
-
 async function boot(page: Page, theme: string): Promise<void> {
   await page.addInitScript(() => {
     window.__VISUAL_SCENARIO__ = { populated: true };
@@ -216,62 +199,30 @@ for (const viewport of [
         await shoot(page, "agent-hover");
       });
 
-      // A tooltip below its row lay on the next one and took its hover: on the way
-      // down the list, or with the pointer resting on a row it crosses, the row
-      // that is pointed at said nothing.
-      test("a row's tooltip leaves the next row its own", async ({ page }) => {
-        await boot(page, theme);
-        const tooltip = (tunnel: string) => page.locator(id(`tunnel-tooltip-${tunnel}`)).first();
-        const next = page.locator(id("tunnel-name-tun-socks"));
-        await hover(page, page.locator(id("tunnel-name-tun-db")));
-        await expect(tooltip("tun-db")).toBeVisible();
-        await placed(tooltip("tun-db"));
-        const row = (await page.locator(id("tunnel-item-tun-db")).boundingBox())!;
-        // Beside the row, not over the next one. Polled: Radix may still be
-        // moving the content from its first measure when the wrapper is placed
-        // (CI saw x = 0 at 800x600 dark).
-        await expect
-          .poll(async () => (await tooltip("tun-db").boundingBox())?.x ?? -1)
-          .toBeGreaterThanOrEqual(row.x + row.width);
-        await hover(page, next);
-        await expect(tooltip("tun-socks")).toBeVisible();
-        await expect(tooltip("tun-db")).toHaveCount(0);
-      });
-
+      // #8114: a Services row is the Connections row: what its kind does is a
+      // line of its native tooltip (its title) and its accessible description.
       test("the sidebar row's tooltip and the connection editor's tunnels", async ({ page }) => {
         await boot(page, theme);
-        await hover(page, page.locator(id("tunnel-name-tun-socks")));
-        await expect(page.locator(id("tunnel-tooltip-tun-socks")).first()).toContainText(
-          "Use the SSH server as a proxy for many destinations."
+        await expect(page.locator(id("tunnel-item-tun-socks"))).toHaveAttribute(
+          "title",
+          /Use the SSH server as a proxy for many destinations\./
         );
+        await hover(page, page.locator(id("tunnel-item-tun-socks")));
         await shoot(page, "row-tooltip");
-        // Away along the top edge, so the way to the editor crosses no row: a row
-        // passed on it would show its tooltip over the editor.
         await page.mouse.move(viewport.width - 1, 0, { steps: 20 });
-        await expect(page.locator(id("tunnel-tooltip-tun-socks"))).toHaveCount(0);
         await page.evaluate(() => {
           void window.__visual.store.getState().openConnectionEditorTab("Work/Build Box");
         });
         // The same row as in Services (#6028, slice 13).
         const section = page.locator(id("connection-port-forwarding-section"));
-        const type = section.locator(id("tunnel-name-tun-db"));
+        const type = section.locator(id("tunnel-item-tun-db"));
         await type.scrollIntoViewIfNeeded();
         const issues = await page.evaluate(auditLayout, {
           root: id("connection-port-forwarding-section"),
           styledClasses: STYLED_CLASSES,
         });
         expect.soft(issues).toEqual([]);
-        await hover(page, type);
-        const help = page.locator(id("tunnel-tooltip-tun-db")).first();
-        await expect(help).toContainText("Use something on the SSH server's side");
-        // Beside the row, as in Services, never over it.
-        const row = (await section.locator(id("tunnel-item-tun-db")).boundingBox())!;
-        await expect
-          .poll(async () => {
-            const box = (await help.boundingBox())!;
-            return box.x + box.width <= row.x || box.x >= row.x + row.width;
-          })
-          .toBe(true);
+        await expect(type).toHaveAttribute("title", /Use something on the SSH server's side/);
         await shoot(page, "port-forwarding");
       });
     });

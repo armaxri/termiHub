@@ -1,31 +1,11 @@
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-} from "react";
-import { monitorServiceState, serviceStateDot } from "@/utils/serviceState";
-import { t, tf } from "@/i18n/catalog";
-import { hostChoice, type HostChoice } from "@/utils/hostChoice";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { hostChoice } from "@/utils/hostChoice";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import "./NetworkTools.css";
-import {
-  Activity,
-  Play,
-  Pause,
-  RefreshCw,
-  Plus,
-  StopCircle,
-  AlertTriangle,
-  HardDrive,
-} from "lucide-react";
+import { Activity, RefreshCw, Plus } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import {
   networkHttpMonitorList,
@@ -39,47 +19,19 @@ import {
 import type { NetworkTool } from "@/types/terminal";
 import type { HttpMonitorState } from "@/types/network";
 import { frontendLog } from "@/utils/frontendLog";
-import {
-  BreakableToken,
-  Button,
-  DeleteMenuItem,
-  EditMenuItem,
-  MenuItem,
-  MenuSeparator,
-  MoveMenuItems,
-  RenameMenuItem,
-  RowMenu,
-  SidebarEmptyState,
-  StatusDot,
-  type InlineRenameInputProps,
-  toast,
-  Tooltip,
-} from "@/components/ui";
-import type { StatusTone } from "@/components/ui";
-import { SidebarListItem } from "@/components/SidebarListItem";
-import { useFlatRovingNav, type FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
+import { Button, SidebarEmptyState, toast } from "@/components/ui";
+import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useInlineRename } from "@/hooks/useInlineRename";
-import { useListMoves, useReorderRow } from "@/hooks/useListReorder";
+import { useListMoves } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
-import { localKeyShortcut } from "@/services/localKeys";
-import { UrlCut } from "@/components/ui/UrlCut";
-import { isMonitorStale } from "./monitorStaleness";
 import { NETWORK_TOOL_ICON } from "./networkToolIcon";
+import { MONITOR_REORDER_TYPE, MonitorRow } from "./MonitorListRow";
 import { useMonitorEditRequest } from "./monitorEditRequest";
 import { openMonitor, openNewMonitor } from "./monitorShowRequest";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { rescueMonitorFocus } from "./monitorDeleteFocus";
-import {
-  monitorFailure,
-  monitorFailureSteps,
-  monitorNextSteps,
-  monitorRowMarker,
-  monitorRowName,
-  monitorRowTooltip,
-  monitorRunActions,
-  type MonitorNextStep,
-} from "./monitorRow";
+import { monitorRowName, type MonitorNextStep } from "./monitorRow";
 import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
 
@@ -93,9 +45,6 @@ import { NETWORK_TOOL_QUICK_ACTIONS } from "@/utils/networkToolActions";
  * polls.
  */
 const STALENESS_TICK_MS = 5_000;
-
-/** The drag type of a monitor row (#7977). */
-const MONITOR_REORDER_TYPE = "http-monitor";
 
 /** A monitor as the shared reorder sees it: by its config's id. */
 interface MonitorItem {
@@ -134,379 +83,6 @@ function QuickAction({ label, tool }: QuickActionProps) {
     </Button>
   );
 }
-
-interface MonitorRowProps {
-  monitor: HttpMonitorState;
-  now: number;
-  onStop: (id: string) => void;
-  onPause: (id: string) => void;
-  onResume: (id: string) => void;
-  onRemove: (id: string) => void;
-  onOpen: (id: string) => void;
-  /** Open the monitor page with it in the form, to change it in place (#6343). */
-  onEdit: (id: string) => void;
-  /** The machine it checks from, by name; none for this computer (#6039). */
-  runsOn?: string;
-  /** Where it runs, as stored. */
-  host: HostChoice;
-  /** Whether the agent it runs on is connected. */
-  agentConnected: boolean;
-  onNextStep: (step: MonitorNextStep["id"], id: string) => void;
-  /** The list's monitor names, for a named row's sibling-aware cut (#6461). */
-  siblingNames?: readonly string[];
-  /** Rename it in place (F2, the menu's Rename, #7908). */
-  onRename: (id: string) => void;
-  /** The list's roving-focus props for this row (without its ref). */
-  rovingProps?: Omit<FlatRovingItemProps<HTMLDivElement>, "ref">;
-  /** The inline rename field while the row is being renamed. */
-  rename?: InlineRenameInputProps;
-  /** Move it one place up (`-1`) or down (`1`) in the user's order (#7977). */
-  onMove?: (delta: -1 | 1) => void;
-  /** Whether it can move that way among the shown rows. */
-  canMove?: (delta: -1 | 1) => boolean;
-  /** It was just saved from the monitor page: the shared just-saved mark (#8029). */
-  justSaved?: boolean;
-}
-
-/** Tone and accessible name of a monitor's status dot. */
-function monitorStatus(
-  monitor: HttpMonitorState,
-  stale: boolean
-): { tone: StatusTone; label: string; pulse?: boolean; hollow?: boolean } {
-  const { running, paused, lastResult } = monitor;
-  // On an agent, the states of a service (#6052).
-  const state = monitorServiceState(monitor);
-  // Its agent is gone: nothing is known, grey, unlike Stopping (round 2).
-  if (state === "notReachable") {
-    return { tone: "neutral", label: t("monitor.state.agentOffline"), hollow: true };
-  }
-  if (state === "error") return { tone: "error", label: t("monitor.state.notStarted") };
-  if (state !== "running" && state !== "stopped") {
-    const dot = serviceStateDot(state);
-    return { tone: dot.tone, label: dot.label, pulse: dot.pulse };
-  }
-  if (!running) {
-    // Stopped: grey, as nothing checks; a red dot is for one that runs and
-    // fails. A failed last check is said in words beside it (#6215, rows-1).
-    return {
-      tone: "neutral",
-      label: t(
-        lastResult && !lastResult.ok ? "monitor.state.lastCheckFailed" : "monitor.marker.stopped"
-      ),
-    };
-  }
-  if (paused) return { tone: "neutral", label: "Paused" };
-  if (!lastResult) return { tone: "neutral", label: "Checking", pulse: true };
-  if (stale) return { tone: "warning", label: "Overdue" };
-  return lastResult.ok ? { tone: "success", label: "Up" } : { tone: "error", label: "Down" };
-}
-
-/**
- * One HTTP monitor in the sidebar, built on the shared {@link SidebarListItem}
- * like the tunnel and service rows (#5193). Per the list-row rule (#5789,
- * docs/copy-style.md -> "List rows"): the status dot, the monitor's name (its
- * URL when it has none), and its state with its description on one line, as a
- * Services row says them. The URL, method, interval and the latest reading are
- * in the row's tooltip.
- */
-const MonitorRow = forwardRef<HTMLDivElement, MonitorRowProps>(function MonitorRow(
-  {
-    monitor,
-    now,
-    onStop,
-    onPause,
-    onResume,
-    onRemove,
-    onOpen,
-    onEdit,
-    runsOn,
-    siblingNames,
-    host,
-    agentConnected,
-    onNextStep,
-    onRename,
-    rovingProps,
-    rename,
-    onMove,
-    canMove,
-    justSaved = false,
-  },
-  ref
-) {
-  const { config, lastResult } = monitor;
-  // The shared reorder row (#7977): drag it onto another monitor to put it
-  // there, as in Connections. Not while its name is being edited.
-  const reorder = useReorderRow({
-    id: config.id,
-    type: MONITOR_REORDER_TYPE,
-    disabled: rename !== undefined,
-  });
-  // Only what can be done now, and what helps with why it does not check.
-  const runs = monitorRunActions(monitor, host);
-  const nextSteps = monitorNextSteps(monitor, host, agentConnected);
-  // Why its last check failed, with the fix and Start, as a failed service
-  // says its reason with its fix and Retry (#7955).
-  const failure = monitorFailure(monitor);
-  const failureSteps = monitorFailureSteps(monitor, runs);
-  const state = monitorServiceState(monitor);
-  const where =
-    runsOn ?? t(host.kind === "thisComputer" ? "monitor.where.here" : "monitor.where.unknown");
-  const stale = isMonitorStale(lastResult?.timestampMs, config.intervalMs, now);
-  const status = monitorStatus(monitor, stale);
-  const marker = monitorRowMarker(monitor, now);
-  const label = config.name?.trim() || config.url;
-  const description = config.description?.trim();
-  // The marker reads as the Open button's description, its name being the
-  // monitor's name or full URL (#4349).
-  const idBase = useId();
-  const markerId = `${idBase}-marker`;
-
-  /** Run a row action without the click also opening the monitor. */
-  const act = (fn: (id: string) => void) => (e: MouseEvent) => {
-    e.stopPropagation();
-    fn(config.id);
-  };
-
-  const markerEl =
-    marker.kind === "overdue" ? (
-      <Tooltip
-        content={`Overdue: last check was more than 2× the ${Math.round(
-          config.intervalMs / 1000
-        )}s interval ago; this reading may be out of date`}
-        side="left"
-      >
-        <span
-          id={markerId}
-          className="network-sidebar__monitor-stale"
-          data-testid={`monitor-stale-${config.id}`}
-        >
-          <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
-          {marker.label}
-        </span>
-      </Tooltip>
-    ) : (
-      <span
-        id={markerId}
-        className={
-          marker.kind === "down" || marker.kind === "lastCheckFailed"
-            ? "network-sidebar__monitor-down"
-            : undefined
-        }
-        data-testid={`monitor-marker-${config.id}`}
-      >
-        {marker.label}
-      </span>
-    );
-
-  // One item list for the right-click menu, "…" and Shift+F10 (#7908).
-  const id = config.id;
-  const menu = (
-    <>
-      <MenuItem
-        icon={<Activity size={ICON_SIZE.sm} />}
-        shortcut={localKeyShortcut("listRow", "activate")}
-        onSelect={() => onOpen(id)}
-        data-testid={`monitor-menu-open-${id}`}
-      >
-        {t("monitor.action.open")}
-      </MenuItem>
-      <MenuSeparator />
-      <EditMenuItem onSelect={() => onEdit(id)} testId={`monitor-menu-edit-${id}`} />
-      <RenameMenuItem onSelect={() => onRename(id)} testId={`monitor-menu-rename-${id}`} />
-      {onMove && (
-        <MoveMenuItems
-          onMove={onMove}
-          canMoveUp={canMove?.(-1) ?? true}
-          canMoveDown={canMove?.(1) ?? true}
-          testIdOf={(d) => `monitor-menu-move-${d}-${id}`}
-        />
-      )}
-      <DeleteMenuItem onSelect={() => onRemove(id)} testId={`monitor-menu-delete-${id}`} />
-    </>
-  );
-
-  return (
-    <RowMenu
-      items={menu}
-      label={tf("rowMenu.more", { name: label })}
-      buttonTestId={`monitor-more-${id}`}
-      contextLabel={tf("monitor.menu", { name: label })}
-      disabled={rename !== undefined}
-    >
-      {(more) => (
-        <SidebarListItem
-          ref={ref}
-          {...rovingProps}
-          reorder={reorder}
-          rename={rename}
-          justSaved={justSaved}
-          testId={`monitor-row-${config.id}`}
-          nameTestId={`monitor-url-${config.id}`}
-          // A URL as its name keeps its domain and last segment (#6439).
-          name={
-            config.name?.trim() ? (
-              monitorRowName(monitor)
-            ) : (
-              <UrlCut text={monitorRowName(monitor)} />
-            )
-          }
-          nameTooltip={label}
-          nameSiblings={siblingNames}
-          tooltip={monitorRowTooltip(monitor, now, runsOn)}
-          tooltipTestId={`monitor-tooltip-${config.id}`}
-          description={description}
-          descriptionTestId={`monitor-description-${config.id}`}
-          onClick={() => onOpen(config.id)}
-          status={
-            <StatusDot
-              tone={status.tone}
-              label={status.label}
-              pulse={status.pulse}
-              hollow={status.hollow}
-              testId={`monitor-status-${config.id}`}
-            />
-          }
-          actions={
-            <>
-              <Tooltip content="Open monitor" side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  aria-label={`Open monitor ${label}`}
-                  aria-describedby={marker ? markerId : undefined}
-                  data-testid={`monitor-open-${config.id}`}
-                  icon={<Activity size={ICON_SIZE.xs} />}
-                  onClick={act(onOpen)}
-                />
-              </Tooltip>
-              {runs.pause && (
-                <Tooltip content="Pause monitor" side="top">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    aria-label="Pause monitor"
-                    icon={<Pause size={ICON_SIZE.xs} />}
-                    onClick={act(onPause)}
-                  />
-                </Tooltip>
-              )}
-              {/* Start after a failed check is the word on its reason line. */}
-              {runs.resume && !failureSteps.start && (
-                <Tooltip content="Resume monitor" side="top">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    aria-label="Resume monitor"
-                    icon={<Play size={ICON_SIZE.xs} />}
-                    onClick={act(onResume)}
-                  />
-                </Tooltip>
-              )}
-              {runs.stop && (
-                <Tooltip content="Stop monitor" side="top">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    aria-label="Stop monitor"
-                    icon={<StopCircle size={ICON_SIZE.xs} />}
-                    onClick={act(onStop)}
-                  />
-                </Tooltip>
-              )}
-              {more}
-            </>
-          }
-          details={
-            <>
-              {/* Where it runs when that is not this computer, as on a Services row
-              (live review 2026-11-28); a long name is cut at its end. */}
-              {host.kind !== "thisComputer" && (
-                <Tooltip content={tf("monitor.tooltip.runsOn", { machine: where })} side="right">
-                  <span
-                    className="service-row__machine"
-                    data-testid={`monitor-machine-${config.id}`}
-                  >
-                    <HardDrive
-                      size={ICON_SIZE.xs}
-                      className="service-row__machine-icon"
-                      aria-hidden="true"
-                    />
-                    <span className="network-sidebar__monitor-where">{where}</span>
-                  </span>
-                </Tooltip>
-              )}
-              {/* Its state on its own line, under the description, as on the other
-              rows: an error then never reads into what the monitor is for (#6327). */}
-              <span
-                className="network-sidebar__monitor-meta"
-                data-testid={`monitor-meta-${config.id}`}
-              >
-                {markerEl}
-              </span>
-              {(monitor.reason || failure || nextSteps.length > 0) && (
-                <span
-                  className="service-row__reason network-sidebar__monitor-reason"
-                  data-state={failure ? "error" : state}
-                  data-testid={`monitor-reason-${config.id}`}
-                >
-                  {monitor.reason && <BreakableToken text={monitor.reason} />}
-                  {failure && <BreakableToken text={failure} />}
-                  {failureSteps.edit && (
-                    <>
-                      {" "}
-                      <span className="service-row__control">
-                        <Button
-                          variant="secondary"
-                          size="xs"
-                          data-testid={`monitor-step-edit-${config.id}`}
-                          onClick={act(onEdit)}
-                        >
-                          {t("monitor.next.edit")}
-                        </Button>
-                        {failureSteps.start && (
-                          <Button
-                            variant="link"
-                            size="xs"
-                            aria-label={tf("monitor.action.startNamed", { name: label })}
-                            errorToast={false}
-                            data-testid={`monitor-step-start-${config.id}`}
-                            onClick={act(onResume)}
-                          >
-                            {t("service.action.start")}
-                          </Button>
-                        )}
-                      </span>
-                    </>
-                  )}
-                  {nextSteps.map((step) => (
-                    <span key={step.id}>
-                      {" "}
-                      <button
-                        type="button"
-                        className="service-row__next"
-                        data-testid={`monitor-step-${step.id}-${config.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onNextStep(step.id, config.id);
-                        }}
-                      >
-                        {step.label}
-                      </button>
-                    </span>
-                  ))}
-                </span>
-              )}
-            </>
-          }
-        />
-      )}
-    </RowMenu>
-  );
-});
 
 /**
  * Sidebar panel for the Network Tools activity bar entry.
@@ -734,7 +310,7 @@ export function NetworkToolsSidebar() {
     nameOf: monitorItemName,
   });
   // Roving keys over the monitors (#7908): Enter opens, F2 renames, Delete deletes.
-  const monitorNav = useFlatRovingNav<HttpMonitorState, HTMLDivElement>(
+  const monitorNav = useFlatRovingNav<HttpMonitorState, HTMLElement>(
     httpMonitors,
     monitorRowName,
     (m) => handleOpenMonitor(m.config.id),
@@ -820,14 +396,12 @@ export function NetworkToolsSidebar() {
               }}
             >
               {httpMonitors.map((m, index) => {
-                const { ref, ...rovingProps } = monitorNav.getItemProps(index);
                 return (
                   <MonitorRow
                     onMove={(delta) => moves.moveBy(m.config.id, delta)}
                     canMove={(delta) => moves.canMoveBy(m.config.id, delta)}
                     key={m.config.id}
-                    ref={ref}
-                    rovingProps={rovingProps}
+                    rowProps={monitorNav.getItemProps(index)}
                     rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
                     onRename={monitorRename.start}
                     monitor={m}

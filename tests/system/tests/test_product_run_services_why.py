@@ -57,7 +57,7 @@ def why_problems(
     if REFUSED not in reason:
         problems.append(f"the row does not say who refused: {reason!r}")
     if "editConnection" not in steps:
-        problems.append(f"no 'Edit connection' beside the reason: {steps}")
+        problems.append(f"no 'Edit connection' in the row's menu: {steps}")
     if failing != "server":
         problems.append(f"Activity marks {failing!r} as failing, not the SSH server")
     if after_retry != "connected":
@@ -134,7 +134,18 @@ class TestProductRunServicesWhy(
     }
 
     def _steps(self, tunnel_id: str) -> list[str]:
-        return [s for s, tid in self.STEPS.items() if self.driver.exists(f"{tid}-{tunnel_id}")]
+        """The next steps the row's menu offers first (#8114)."""
+        self.driver.context_menu(f"tunnel-item-{tunnel_id}")
+        try:
+            self.wait(
+                lambda: self.driver.exists(f"tunnel-ctx-activity-{tunnel_id}"),
+                what="the tunnel's menu",
+            )
+            return [
+                s for s, tid in self.STEPS.items() if self.driver.exists(f"{tid}-{tunnel_id}")
+            ]
+        finally:
+            self.driver.close_menus()
 
     def test_10_server_down_then_retry(self):
         with self.step(
@@ -142,8 +153,9 @@ class TestProductRunServicesWhy(
             "A tunnel whose SSH server is down says who refused, with 'Edit connection'; "
             "its Activity marks the SSH server; once the server is back, Retry starts it "
             "(#6028 slice 10)",
-            expect="the row 'Error' with '<bastion> refused the connection. Is its SSH "
-            "server running? Edit connection' and a labelled Retry button (#6734); Activity's "
+            expect="the row with a red error mark that says '<bastion> refused the connection. "
+            "Is its SSH server running?', 'Edit connection' first in its menu and Retry on "
+            "hover (#6734, #8114); Activity's "
             "path with 'Fails here' on the SSH server; after Retry the row 'Running' with its "
             "address",
         ):
@@ -181,7 +193,8 @@ class TestProductRunServicesWhy(
                 self.driver.click(f"tunnel-start-{tid}")
                 self.wait(lambda: self._status(tid) == "error" or None, timeout=60.0,
                           what="the start to fail")
-                reason = self.driver.get_text(f"tunnel-reason-{tid}").strip()
+                # The row's one mark says the state and why (#8114).
+                reason = (self.driver.get_attribute(f"tunnel-reason-{tid}", "aria-label") or "").strip()
                 steps = self._steps(tid)
                 self.shot(label="server-down")
                 self.driver.context_menu(f"tunnel-item-{tid}")

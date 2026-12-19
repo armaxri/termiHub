@@ -25,7 +25,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 const rowOf = (id: string) =>
-  container.querySelector<HTMLElement>(`[data-testid="workspace-item-${id}"]`)!;
+  container.querySelector<HTMLElement>(`[data-testid="workspace-row-${id}"]`)!;
 const marked = (id: string) => rowOf(id).classList.contains("ui-row--just-saved");
 
 describe("WorkspaceSidebar — the just-saved row (#8029)", () => {

@@ -20,6 +20,8 @@ export interface ToggleProps {
   "aria-describedby"?: string;
   /** Associates the switch with a `<label htmlFor>`. */
   id?: string;
+  /** Tab order; `-1` keeps a row's hover switch out of it (the row menu has it too). */
+  tabIndex?: number;
   /** Test hook forwarded to the switch root. */
   "data-testid"?: string;
 }

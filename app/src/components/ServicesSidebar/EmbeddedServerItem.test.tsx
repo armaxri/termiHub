@@ -39,6 +39,7 @@ import { NO_CONTEXT } from "@/test/serviceContext";
 import { serviceMenuItem } from "@/test/serviceMenu";
 import { TooltipProvider } from "@/components/ui";
 import { EmbeddedServerConfig, ServerState } from "@/types/embeddedServer";
+import { chooseInRowMore, rowMark } from "@/test/sharedRow";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -112,22 +113,24 @@ describe("EmbeddedServerItem", () => {
     container.remove();
   });
 
-  it("exposes a non-colour accessible name on the status dot for each state", () => {
-    // Running state.
+  it("says its state in words in its one mark (#8114)", () => {
+    // Running: the dot, named.
     render(<EmbeddedServerItem {...baseProps({ state: runningState })} />);
-    let dot = container.querySelector('[data-testid="server-status-srv-1"]');
+    const dot = container.querySelector('[data-testid="server-status-srv-1"]');
     expect(dot?.getAttribute("role")).toBe("img");
-    expect(dot?.getAttribute("aria-label")).toBe("Running");
+    expect(dot?.getAttribute("aria-label")).toMatch(/^Running/);
     act(() => root.unmount());
 
-    // Never-started (no state) → Stopped.
+    // Never started: no mark, as a closed connection; the row's name says it.
     root = createRoot(container);
     render(<EmbeddedServerItem {...baseProps({ state: undefined })} />);
-    dot = container.querySelector('[data-testid="server-status-srv-1"]');
-    expect(dot?.getAttribute("aria-label")).toBe("Stopped");
+    expect(rowMark("server-item-srv-1")).toBeNull();
+    expect(
+      container.querySelector('[data-testid="server-item-srv-1"]')!.getAttribute("aria-label")
+    ).toBe("My HTTP, Stopped");
     act(() => root.unmount());
 
-    // Error state.
+    // Error: the reason.
     root = createRoot(container);
     render(
       <EmbeddedServerItem
@@ -141,8 +144,7 @@ describe("EmbeddedServerItem", () => {
         })}
       />
     );
-    dot = container.querySelector('[data-testid="server-status-srv-1"]');
-    expect(dot?.getAttribute("aria-label")).toBe("Error");
+    expect(rowMark("server-item-srv-1")).toBe("Error · boom");
   });
 
   it("surfaces a toast.error when starting fails", async () => {
@@ -248,12 +250,10 @@ describe("EmbeddedServerItem", () => {
     expect(title).toBe("Couldn't restart My HTTP — no");
   });
 
-  it("opens its Activity in the editor, not in the row (#6028, slice 9)", () => {
+  it("opens its Activity from its menu in the editor, not in the row (#6028, #8114)", async () => {
     const onActivity = vi.fn();
     render(<EmbeddedServerItem {...baseProps({ state: runningState, onActivity })} />);
-    const button = container.querySelector('[data-testid="server-open-activity-srv-1"]')!;
-    expect(button.getAttribute("aria-pressed")).toBeNull();
-    click(button);
+    await chooseInRowMore("server-more-srv-1", "server-more-activity-srv-1");
     expect(onActivity).toHaveBeenCalledWith("srv-1");
     expect(container.querySelector('[data-testid="server-activity-srv-1"]')).toBeNull();
   });

@@ -134,6 +134,7 @@ import {
   type ConnectionMoveActions,
 } from "./ConnectionRowMenuItems";
 import { TreeItemRenameRow, TreeRowMenu } from "./TreeRowMenu";
+import { TreeRowActions } from "./TreeRowActions";
 import { useInlineRename, type InlineRename } from "@/hooks/useInlineRename";
 import { savedConnectionRenameError } from "@/utils/connectionRename";
 import type { InlineRenameInputProps } from "@/components/ui";
@@ -942,90 +943,100 @@ const ConnectionItem = memo(function ConnectionItem({
                   only; the type is the icon (#5757). */}
               </TreeItemRow>
               {/* Beside the row button, not in it (#7270): a button holds no other.
-                Left of the star, in the row's flow; Tab reaches each one. */}
-              {persistentCapable && !isPersistentTransitioning && (
-                <span className={`connection-tree__persistent-actions ${rowActionsClassName()}`}>
-                  {isPersistentStopped ? (
-                    <Tooltip content="Start session" side="top">
+                One order in every state (#8115): the star, the row's action
+                (Connect, or a background session's Start or Attach and Stop,
+                which Tab reaches), then the "…". */}
+              <TreeRowActions
+                star={
+                  <FavoriteToggleButton
+                    starred={connection.favorite === true}
+                    pinned={connection.favorite === true}
+                    onToggle={() => void toggleConnectionFavorite(connection.id)}
+                    testId={`connection-favorite-${connection.id}`}
+                  />
+                }
+                action={
+                  persistentCapable ? (
+                    isPersistentTransitioning ? null : (
+                      <span
+                        className={`connection-tree__persistent-actions ${rowActionsClassName()}`}
+                      >
+                        {isPersistentStopped ? (
+                          <Tooltip content="Start session" side="top">
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              iconOnly
+                              icon={<Play size={ICON_SIZE.xs} />}
+                              aria-label="Start session"
+                              // Tab reaches only the current row's actions (#7915).
+                              tabIndex={tabStop ? undefined : -1}
+                              data-testid={`persistent-start-${connection.id}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleStartPersistent();
+                              }}
+                            />
+                          </Tooltip>
+                        ) : (
+                          <>
+                            <Tooltip content="Attach new tab" side="top">
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                iconOnly
+                                icon={<Link size={ICON_SIZE.xs} />}
+                                aria-label="Attach new tab"
+                                // Tab reaches only the current row's actions (#7915).
+                                tabIndex={tabStop ? undefined : -1}
+                                data-testid={`persistent-attach-${connection.id}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleAttachPersistent();
+                                }}
+                              />
+                            </Tooltip>
+                            <Tooltip content="Stop session" side="top">
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                iconOnly
+                                icon={<Square size={ICON_SIZE.xs} />}
+                                aria-label="Stop session"
+                                // Tab reaches only the current row's actions (#7915).
+                                tabIndex={tabStop ? undefined : -1}
+                                data-testid={`persistent-stop-${connection.id}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleStopPersistent();
+                                }}
+                              />
+                            </Tooltip>
+                          </>
+                        )}
+                      </span>
+                    )
+                  ) : (
+                    <Tooltip content="Connect" side="right">
                       <Button
                         variant="ghost"
                         size="xs"
                         iconOnly
-                        icon={<Play size={ICON_SIZE.xs} />}
-                        aria-label="Start session"
-                        // Tab reaches only the current row's actions (#7915).
-                        tabIndex={tabStop ? undefined : -1}
-                        data-testid={`persistent-start-${connection.id}`}
+                        className={`connection-tree__connect ${rowActionsClassName()}`}
+                        icon={<Play size={ICON_SIZE.sm} />}
+                        aria-label={`Connect to ${connection.name}`}
+                        tabIndex={-1}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleStartPersistent();
+                          onConnect(connection);
                         }}
+                        data-testid={`connection-connect-${connection.id}`}
                       />
                     </Tooltip>
-                  ) : (
-                    <>
-                      <Tooltip content="Attach new tab" side="top">
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          iconOnly
-                          icon={<Link size={ICON_SIZE.xs} />}
-                          aria-label="Attach new tab"
-                          // Tab reaches only the current row's actions (#7915).
-                          tabIndex={tabStop ? undefined : -1}
-                          data-testid={`persistent-attach-${connection.id}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleAttachPersistent();
-                          }}
-                        />
-                      </Tooltip>
-                      <Tooltip content="Stop session" side="top">
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          iconOnly
-                          icon={<Square size={ICON_SIZE.xs} />}
-                          aria-label="Stop session"
-                          // Tab reaches only the current row's actions (#7915).
-                          tabIndex={tabStop ? undefined : -1}
-                          data-testid={`persistent-stop-${connection.id}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleStopPersistent();
-                          }}
-                        />
-                      </Tooltip>
-                    </>
-                  )}
-                </span>
-              )}
-              {/* Beside the row button, not in it: a button holds no other. */}
-              <FavoriteToggleButton
-                starred={connection.favorite === true}
-                pinned={connection.favorite === true}
-                onToggle={() => void toggleConnectionFavorite(connection.id)}
-                testId={`connection-favorite-${connection.id}`}
+                  )
+                }
+                more={more}
               />
-              {!persistentCapable && (
-                <Tooltip content="Connect" side="right">
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    iconOnly
-                    className={`connection-tree__connect ${rowActionsClassName()}`}
-                    icon={<Play size={ICON_SIZE.sm} />}
-                    aria-label={`Connect to ${connection.name}`}
-                    tabIndex={-1}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onConnect(connection);
-                    }}
-                    data-testid={`connection-connect-${connection.id}`}
-                  />
-                </Tooltip>
-              )}
-              {more}
             </div>
           )}
         </TreeRowMenu>

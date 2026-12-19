@@ -60,7 +60,7 @@ async function render(monitors: HttpMonitorState[]) {
 }
 
 const rowOf = (id: string) =>
-  container.querySelector<HTMLElement>(`[data-testid="monitor-row-${id}"]`)!;
+  container.querySelector<HTMLElement>(`[data-testid="monitor-item-${id}"]`)!;
 const marked = (id: string) => rowOf(id).classList.contains("ui-row--just-saved");
 
 describe("NetworkToolsSidebar — the just-saved monitor row (#8029)", () => {
@@ -81,7 +81,8 @@ describe("NetworkToolsSidebar — the just-saved monitor row (#8029)", () => {
   });
 
   it("marks the monitor the monitor page saved with the shared mark, then unmarks it", async () => {
-    await render([monitor("api"), monitor("web")]);
+    // Not the first row: that one is the selected one, and the mark is its own.
+    await render([monitor("web"), monitor("api")]);
     expect(marked("api")).toBe(false);
 
     act(() => markRowSaved("monitors", "api"));

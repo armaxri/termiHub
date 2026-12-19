@@ -19,6 +19,7 @@ import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { useMonitorShowRequest } from "./monitorShowRequest";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 import { withTooltip } from "@/test/tooltip";
+import { rowMark } from "@/test/sharedRow";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorStart: vi.fn(() => Promise.resolve("mon-1")),
@@ -114,8 +115,7 @@ describe("HttpMonitorPanel — keeps the sidebar slice in sync (#5814)", () => {
     expect(networkHttpMonitorStop).toHaveBeenCalledWith("mon-2");
     expect(useAppStore.getState().httpMonitors[0]?.running).toBe(false);
     // Its last check failed, so the row says that rather than "Stopped" (#6215).
-    const marker = container.querySelector('[data-testid="monitor-marker-mon-2"]');
-    expect(marker?.textContent).toBe("Stopped, last check failed");
+    expect(rowMark("monitor-row-mon-2")).toMatch(/^Stopped, last check failed/);
   });
 
   it("pausing from the panel updates the shared slice", async () => {

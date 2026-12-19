@@ -1,7 +1,7 @@
 /**
- * The monitor row's info area opens the monitor's detail view; it used to be a
- * click-only `<div>`, unreachable from the keyboard (#4349).
- * It is now a real, named `<button>`.
+ * The monitor row opens the monitor's detail view; it used to be a
+ * click-only `<div>`, unreachable from the keyboard (#4349). It is now the
+ * shared tree row (#8114): a named, focusable treeitem that Enter opens.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -65,19 +65,18 @@ describe("NetworkToolsSidebar — monitor info is a button (#4349)", () => {
     useAppStore.setState({ httpMonitors: [] });
   });
 
-  it("renders the info area as a named, focusable button that opens the monitor", async () => {
+  it("renders the row as a named, focusable treeitem that opens the monitor", async () => {
     await render();
-    const info = container.querySelector<HTMLElement>('[data-testid="monitor-open-m1"]');
-    expect(info).not.toBeNull();
-    expect(info!.tagName).toBe("BUTTON");
-    expect(info!.getAttribute("type")).toBe("button");
-    expect(info!.getAttribute("aria-label")).toBe("Open monitor https://example.com/health");
-    expect(info!.tabIndex).toBe(0);
-    // Every row says its state in a word (round 2), which describes the button.
-    const said = document.getElementById(info!.getAttribute("aria-describedby")!);
-    expect(said?.textContent).toBe("Checking");
-    // Enter/Space on a native button dispatch click.
-    act(() => info!.click());
+    const row = container.querySelector<HTMLElement>('[data-testid="monitor-row-m1"]');
+    expect(row).not.toBeNull();
+    expect(row!.getAttribute("role")).toBe("treeitem");
+    // Its name, then its state in a word (round 2).
+    expect(row!.getAttribute("aria-label")).toBe("example.com/health, Checking");
+    expect(row!.tabIndex).toBe(0);
+    act(() => {
+      row!.focus();
+      row!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
     expect(openTab).toHaveBeenCalledWith("http-monitor");
     // It opens that monitor, not an empty form (#6830).
     expect(useMonitorShowRequest.getState().showId).toBe("m1");

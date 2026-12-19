@@ -1,8 +1,6 @@
 /**
- * Run controls and labelled dots on tunnel rows (#5852): the row's Start /
- * Stop / Retry is always visible on the trailing edge (like a macro's Play);
- * the other actions are a hover group; the status dot names its state in a
- * tooltip and as its accessible name.
+ * Run controls and marks on tunnel rows (#5852, #8114): the row's Start / Stop
+ * / Retry is its one hover action beside the "…"; its one mark names its state.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -51,16 +49,16 @@ function render(status?: TunnelStatus) {
 }
 
 const q = (sel: string) => container.querySelector<HTMLElement>(sel);
-const primaryLabels = () =>
-  Array.from(
-    container.querySelectorAll('[data-testid="tunnel-primary-tun-1"] button[aria-label]')
-  ).map((b) => b.getAttribute("aria-label"));
-const moreLabels = () =>
-  Array.from(container.querySelectorAll(".sidebar-list-item__more button[aria-label]")).map((b) =>
+/** The run control: the row's one hover action (#8114). */
+const runLabels = () =>
+  Array.from(container.querySelectorAll(".connection-tree__connect[aria-label]")).map((b) =>
     b.getAttribute("aria-label")
   );
+/** The row's one mark, and what it says. */
+const marks = () =>
+  Array.from(container.querySelectorAll(".tree-row-mark")).map((m) => m.getAttribute("aria-label"));
 
-describe("TunnelListItem — run control and labelled dot (#5852)", () => {
+describe("TunnelListItem — run control and its one mark (#5852, #8114)", () => {
   beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -71,59 +69,52 @@ describe("TunnelListItem — run control and labelled dot (#5852)", () => {
     container.remove();
   });
 
-  it.each<[TunnelStatus | undefined, string, string]>([
-    [undefined, "Start", "Stopped"],
-    ["disconnected", "Start", "Stopped"],
+  it.each<[TunnelStatus | undefined, string, string | undefined]>([
+    [undefined, "Start", undefined],
+    ["disconnected", "Start", undefined],
     ["connecting", "Cancel start", "Starting"],
     ["connected", "Stop", "Running"],
     ["reconnecting", "Stop", "Reconnecting"],
     ["error", "Retry", "Error"],
     ["waiting", "Don't start", "Waiting"],
     ["notReachable", "Stop when back", "Not reachable"],
-  ])("status %s: the run control is %s and the dot reads %s", (status, control, dot) => {
+  ])("status %s: the run control is %s and the mark says %s", (status, control, mark) => {
     render(status);
-    expect(primaryLabels()).toEqual([control]);
-    const dotEl = q('[data-testid="tunnel-status-tun-1"]')!;
-    expect(dotEl.getAttribute("aria-label")).toBe(dot);
-    expect(dotEl.getAttribute("title")).toBe(dot);
-    expect(dotEl.getAttribute("role")).toBe("img");
+    expect(runLabels()).toEqual([control]);
+    const said = marks();
+    expect(said.length).toBeLessThanOrEqual(1);
+    if (mark) expect(said[0]).toMatch(new RegExp(`^${mark}`));
+    else expect(said).toEqual([]);
   });
 
   it("stopping has no run control: it was pressed already", () => {
     render("stopping");
-    expect(primaryLabels()).toEqual([]);
-    expect(q('[data-testid="tunnel-status-tun-1"]')!.getAttribute("title")).toBe("Stopping");
+    expect(runLabels()).toEqual([]);
+    expect(q('[data-testid="tunnel-status-tun-1"]')!.getAttribute("aria-label")).toMatch(
+      /^Stopping/
+    );
   });
 
-  it("keeps the run control out of the hover group, and Edit and the menu in it", () => {
+  it("shows the run control and the menu on hover only, out of the tab order", () => {
     render("connected");
-    expect(moreLabels()).toEqual(["Activity", "Edit", expect.stringMatching(/^More actions for /)]);
-    const row = q('[data-testid="tunnel-item-tun-1"]')!;
-    expect(row.classList.contains("sidebar-list-item--primary-action")).toBe(true);
-    expect(q('[role="group"]')!.getAttribute("aria-label")).toBe("More actions for Prod DB");
+    const run = q(".connection-tree__connect")!;
+    expect(run.classList.contains("ui-row-actions")).toBe(true);
+    expect(run.getAttribute("tabindex")).toBe("-1");
+    expect(q('[data-testid="tunnel-more-tun-1"]')).not.toBeNull();
   });
 
-  it("an errored row offers Retry as the run control, and says why on the row", () => {
+  it("an errored row offers Retry as the run control, and says why in its mark", () => {
     render("error");
-    expect(primaryLabels()).toEqual(["Retry"]);
-    // Retry is a labelled button on the state line (#6734), so the row's
-    // header keeps Activity, Edit and More.
-    const header = q(".sidebar-list-item__header .sidebar-list-item__actions")!;
-    expect(
-      Array.from(header.querySelectorAll("button[aria-label]")).map((b) =>
-        b.getAttribute("aria-label")
-      )
-    ).toEqual(["Activity", "Edit", expect.stringMatching(/^More actions for /)]);
-    expect(q('[data-testid="tunnel-retry-tun-1"]')!.textContent).toBe("Retry");
-    expect(q('[data-testid="tunnel-reason-tun-1"]')!.textContent).toBe("boom");
+    expect(q('[data-testid="tunnel-retry-tun-1"]')!.getAttribute("aria-label")).toBe("Retry");
+    expect(q('[data-testid="tunnel-reason-tun-1"]')!.getAttribute("aria-label")).toContain("boom");
   });
 
   it("a tunnel whose SSH connection was deleted has no run control", () => {
     render("missingConnection");
-    expect(q('[data-testid="tunnel-primary-tun-1"]')).toBeNull();
+    expect(runLabels()).toEqual([]);
     expect(q('[data-testid="tunnel-start-tun-1"]')).toBeNull();
-    expect(q('[data-testid="tunnel-status-tun-1"]')!.getAttribute("title")).toBe(
-      "Needs a connection"
+    expect(q('[data-testid="tunnel-status-tun-1"]')!.getAttribute("aria-label")).toMatch(
+      /^Needs a connection/
     );
   });
 });

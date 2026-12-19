@@ -16,6 +16,7 @@ import type { VisualScenario } from "./harness/mockBackend";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { busyRestRows } from "./sharedRowAudit";
 
 declare global {
   interface Window {
@@ -231,34 +232,45 @@ for (const viewport of WINDOWS) {
         await page.screenshot({ path: join(DIR, `${state}--${size}--${theme}.png`) });
         const issues = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
         expect.soft(issues, state).toEqual([]);
+        // Every monitor row at rest is a Connections row (#8114).
+        expect.soft(await page.evaluate(busyRestRows, undefined), state).toEqual([]);
+      }
+
+      /** The one mark a monitor row says its state with (#8114). */
+      const mark = (page: Page, monitorId: string) =>
+        page.locator(`${id(`monitor-row-${monitorId}`)} .tree-row-mark`);
+      /** A row's tooltip lines, as its accessible description says them. */
+      const tip = (page: Page, monitorId: string) =>
+        page.locator(id(`monitor-row-${monitorId}`)).getAttribute("aria-description");
+      /**
+       * Open a row's menu by right-click, and wait for it. A narrow row with a
+       * hover action hides its "…" while that shows, as a connection does
+       * (#8026); the right-click menu is the same one.
+       */
+      async function openMore(page: Page, monitorId: string): Promise<void> {
+        await page.locator(id(`monitor-row-${monitorId}`)).click({ button: "right" });
+        await page.locator('[role="menu"]').waitFor();
       }
 
       test("sidebar", async ({ page }) => {
         await boot(page, theme);
-        await expect(page.locator(id("monitor-status-edge"))).toHaveAttribute(
+        // One line each: its name and one mark (#8114); where it runs, why
+        // it does not run and its next step are its tooltip and menu.
+        await expect(page.locator(id("monitor-row-edge"))).toHaveAttribute(
           "aria-label",
-          "Agent offline"
+          /, Agent offline$/
         );
-        await expect(page.locator(id("monitor-row-owed"))).toContainText("will be stopped");
-        // Where it runs, the reason with its next step, nothing to run while stopping.
-        await expect(page.locator(id("monitor-machine-lab"))).toContainText("Raspberry Pi");
-        // Like a Services row, it names its machine only off this computer (live
-        // review 2026-11-28), and one state word.
-        await expect(page.locator(id("monitor-machine-here"))).toHaveCount(0);
-        await expect(page.locator(id("monitor-machine-cloud"))).toHaveText("Location unknown");
-        await expect(page.locator(id("monitor-marker-here"))).toHaveText("Up");
-        await expect(page.locator(id("monitor-marker-edge"))).toHaveText("Agent offline");
-        await expect(page.locator(id("monitor-marker-cloud"))).toHaveText("Not started");
-        await expect(page.locator(id("monitor-step-connectAgent-edge"))).toBeVisible();
-        await expect(page.locator(id("monitor-step-setUpAgain-cloud"))).toBeVisible();
-        const owedActions = page.locator(
-          `${id("monitor-row-owed")} .sidebar-list-item__actions button:not([data-row-menu-button])`
-        );
-        // Open only: Delete is in the row's menu, not beside Stop (#6831); "…" opens it (#7908).
-        await expect(owedActions).toHaveCount(1);
-        // The whole reason is there, on as many lines as it needs.
-        const reason = page.locator(id("monitor-reason-edge"));
-        expect.soft(await reason.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await expect(mark(page, "owed")).toHaveAttribute("aria-label", /will be stopped/);
+        expect.soft(await tip(page, "lab")).toContain("Raspberry Pi");
+        expect.soft(await tip(page, "here")).not.toContain("Checks from");
+        expect.soft(await tip(page, "cloud")).toContain("Location unknown");
+        await expect(mark(page, "here")).toHaveCount(0);
+        await expect(mark(page, "edge")).toHaveAttribute("aria-label", /^Agent offline/);
+        await expect(mark(page, "cloud")).toHaveAttribute("aria-label", /^Not started/);
+        // Nothing to run while a stop is owed: no hover action, only "…".
+        await expect(
+          page.locator(`${id("monitor-item-owed")} .connection-tree__connect`)
+        ).toHaveCount(0);
         await shot(page, "sidebar", id("sidebar"));
       });
 
@@ -283,15 +295,16 @@ for (const viewport of WINDOWS) {
       test("sidebar--failed", async ({ page }) => {
         await boot(page, theme, { network_http_monitor_list: [FAILED, ...MONITORS] });
         // Why it failed and what to do, as a failed Services row says it (#7955).
-        await expect(page.locator(id("monitor-marker-failed"))).toHaveText(
-          "Stopped, last check failed"
+        await expect(mark(page, "failed")).toHaveAttribute(
+          "aria-label",
+          /^Stopped, last check failed: Connection refused: nothing is listening on 127\.0\.0\.1:65381/
         );
-        await expect(page.locator(id("monitor-reason-failed"))).toContainText(
-          "Connection refused: nothing is listening on 127.0.0.1:65381"
-        );
-        await expect(page.locator(id("monitor-step-edit-failed"))).toHaveText("Edit…");
-        await expect(page.locator(id("monitor-step-start-failed"))).toHaveText("Start");
+        await expect(page.locator(id("monitor-start-failed"))).toHaveCount(1);
         await shot(page, "sidebar--failed", id("sidebar"));
+        // Its menu has the fix (#7955).
+        await openMore(page, "failed");
+        await expect(page.locator(id("monitor-menu-edit-failed"))).toBeVisible();
+        await expect(page.locator(id("monitor-menu-start-failed"))).toBeVisible();
       });
 
       test("panel", async ({ page }) => {
@@ -356,8 +369,9 @@ for (const viewport of WINDOWS) {
           network_http_monitor_list: [FAILED, ...MONITORS],
           network_http_monitor_update: null,
         });
-        // Edit… on the failed row's reason line opens its form (#7955).
-        await page.locator(id("monitor-step-edit-failed")).click();
+        // Edit… in the failed row's menu opens its form (#7955).
+        await openMore(page, "failed");
+        await page.locator(id("monitor-menu-edit-failed")).click();
         await expect(page.locator(id("http-monitor-form-title"))).toHaveText("Edit Shop health");
         await page.locator(id("http-monitor-save")).click();
         // Saved: the form folds and the edited monitor stays in view.
@@ -396,7 +410,8 @@ for (const viewport of WINDOWS) {
 
       test("panel--set-up-again", async ({ page }) => {
         await boot(page, theme);
-        // Set it up again on its sidebar row opens the form (#7955).
+        // Set it up again in its sidebar row's menu opens the form (#7955).
+        await openMore(page, "cloud");
         await page.locator(id("monitor-step-setUpAgain-cloud")).click();
         await expect(page.locator(id("http-monitor-url"))).toHaveValue("https://status.cloud/");
         // A repair screen: what it repairs, where it runs still to choose (round 2).
@@ -483,7 +498,7 @@ for (const viewport of WINDOWS) {
         await expect(toast).toContainText("Deleted monitor “Shop” and its 6 recorded checks.");
         await expect(row).toHaveCount(0);
         // Focus stays in the list, on the next row (#6850).
-        await expect(page.locator(id("monitor-open-here"))).toBeFocused();
+        await expect(page.locator(id("monitor-row-here"))).toBeFocused();
         // Its ring overlaps the row's kept name tail, a known gap (#6853):
         // blur for the layout audit until that lands.
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

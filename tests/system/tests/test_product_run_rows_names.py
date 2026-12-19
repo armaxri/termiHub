@@ -231,12 +231,11 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.schedule",
-            "A schedule row shows its name and description, and answers when, what and where",
-            expect="Automations ▸ Schedules: 'Rows schedule …' in full beside only Edit and "
-            "More, 'Smoke-tests the build' muted under the name, 'Off until you switch it on · "
-            "Every minute' with the switch at that line's end, and 'Rows macro … on "
-            "pr-rows-local-…' on one line, a long connection name cut in its middle; nothing "
-            "else is cut (#5757, the schedule exception of #6024, #6327)",
+            "A schedule row is the shared row: its name and 'Off'; when, what and where are in "
+            "the tooltip (#8114)",
+            expect="Automations ▸ Schedules: 'Rows schedule …' as one line, a struck calendar "
+            "icon, its name and a muted 'Off', as a connection row; no description, rule, "
+            "switch or pencil on the row at rest",
         ):
             self.require("rows-names.items")
             # The one schedules list since #5860.
@@ -251,24 +250,24 @@ class TestProductRunRowsNames(
                 automation_name=(self.macro(self.ids["macro"]) or {}).get("name", ""),
                 targets=self.ids["conn_name"],
             )
-            self.evidence(f"row {texts}")
-            text = self.row_text(row)
-            shown = [f"Rows schedule {t}", "Smoke-tests the build", "·", *texts.values()]
-            left = row_leftover_text(text, shown)
+            self.evidence(f"tooltip {texts}")
+            self._grade_row(
+                row,
+                [f"Rows schedule {t}", "Off"],
+                ["Smoke-tests the build", texts["what"], texts["rule"]],
+            )
             self.shot(label="schedule")
             assert not problems, problems
-            assert left == "", f"{row} shows something else: {left!r}"
 
     def test_50_tunnel_row(self):
         t = self.tag
         with self.step(
             "rows-names.tunnel",
-            "A tunnel row shows its name and description; the forwarding, SSH connection and "
-            "host are in the tooltip",
-            expect="the Tunnels sidebar: 'Rows tunnel …' with a grey dot and 'Reaches the DB' "
-            "muted under the name; no "
-            "'Local' badge, no '127.0.0.1:…' mapping, no 'via …' and no 'this computer' on "
-            "the row (#5770); 'Stopped' on its own line; the running count once (#6320)",
+            "A tunnel row shows its icon and name on one line; its description, state, "
+            "forwarding, SSH connection and host are in the tooltip",
+            expect="the Services sidebar: 'Rows tunnel …' on one line with its tunnel icon; no "
+            "description, 'Local' badge, '127.0.0.1:…' mapping, 'via …' or 'this computer' "
+            "on the row (#5770, #8114); the running count once (#6320)",
         ):
             self.require("rows-names.items")
             ssh = f"pr-rows-ssh-{t}"
@@ -304,24 +303,19 @@ class TestProductRunRowsNames(
                 what="the tunnel to save",
             )
             self.open_services_sidebar()
+            # #8114: one line, its name; what it is for and its state are its tooltip.
             self._grade_row(
                 f"tunnel-item-{tunnel['id']}",
+                [name],
                 [
-                    name,
-                    # What it is for in the user's words on its own line, and its
-                    # state on the next (#6063, #6320).
                     "Reaches the DB",
                     "Stopped",
-                ],
-                [
                     "Local (ssh -L) · localhost:18577 → db.internal:5432",
                     "Use something on the SSH server's side as if it ran here.",
                     f"Via {ssh}",
                     "Runs on this computer",
                 ],
             )
-            desc = self.driver.get_text(f"tunnel-description-{tunnel['id']}").strip()
-            assert desc == "Reaches the DB", f"the tunnel description reads {desc!r}"  # unbound: the description this step typed
             # How many run is said once, not by the counts and the group line;
             # with one group there are no counts above it (#6320).
             counts = (
@@ -338,12 +332,11 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.service",
-            "A file server's row shows its name, its protocol and its description; the address "
-            "and folder are in the tooltip, and Run on is in the editor",
-            expect="the Services sidebar: 'Rows service …' with a grey dot and 'HTTP' at its "
-            "end, 'Lab firmware' muted under the name and 'Stopped' under it; no "
-            "':port → folder' line and no 'Run on' selector on the row "
-            "(#5770, #6063)",
+            "A file server's row shows its icon and name on one line; its description, state, "
+            "address and folder are in the tooltip, and Run on is in the editor",
+            expect="the Services sidebar: 'Rows service …' on one line with its server icon, "
+            "no mark while stopped; no description, ':port → folder' line or 'Run on' "
+            "selector on the row (#5770, #6063, #8114)",
         ):
             self.require("rows-names.items")
             name = f"Rows service {t}"
@@ -356,10 +349,13 @@ class TestProductRunRowsNames(
             )
             row = f"server-item-{server['id']}"
             self.wait(lambda: self.driver.exists(row), what="the service row")
+            # #8114: one line, its name; its description and state are its tooltip.
             self._grade_row(
                 row,
-                [name, "HTTP", "Lab firmware", "Stopped"],
+                [name],
                 [
+                    "Lab firmware",
+                    "Stopped",
                     f"HTTP · http://localhost:{port}",
                     "Share a folder that others open in a web browser.",
                     f"Serves {root}",
@@ -374,9 +370,10 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.workspace",
-            "A workspace row shows its name and description; the tab count is in the tooltip",
-            expect="the Workspaces sidebar: 'Rows workspace …' with 'Morning layout' muted "
-            "under it and the 'Active' marker (#6523), nothing else (#5770)",
+            "A workspace row shows its icon, its name and its 'Active' mark on one line; "
+            "the description and the tab count are in the tooltip",
+            expect="the Workspaces sidebar: 'Rows workspace …' on one line with its workspace "
+            "icon and the muted 'Active' mark (#6523), nothing else (#5770, #8114)",
         ):
             self.require("rows-names.items")
             self.switch_to_connections_sidebar()
@@ -402,12 +399,12 @@ class TestProductRunRowsNames(
                 what="the workspace to save",
             )
             # Just saved from the current layout, it is the active workspace:
-            # its row carries the "Active" marker (#6523), a state, not a setting.
-            self._grade_row(
-                f"workspace-item-{ws['id']}", [name, "Morning layout", "Active"], ["Opens"]
-            )
-            desc = self.driver.get_text(f"workspace-description-{ws['id']}").strip()
-            assert desc == "Morning layout", f"the workspace description reads {desc!r}"  # unbound: the description this step typed
+            # its row carries the "Active" mark (#6523), a state, not a setting;
+            # what it is for is its tooltip (#8114).
+            row = f"workspace-item-{ws['id']}"
+            self._grade_row(row, [name, "Active"], ["Morning layout", "Opens"])
+            current = self.driver.get_attribute(row, "aria-current")
+            assert current == "true", f"the active row's aria-current is {current!r}"
             self.shot(label="workspace")
 
     def test_80_agent_row(self):
@@ -505,21 +502,21 @@ class TestProductRunRowsNames(
         with self.step(
             "rows-names.monitor",
             "Save and start on a new monitor folds the form and shows it; a monitor row shows "
-            "its name, its description muted under it and, stopped after its check failed, 'Stopped, last check failed' on a line of its own with why it "
-            "failed, Edit… and Start; the URL, method and interval are in the tooltip",
+            "its icon, its name and one mark on one line; its description, why it failed, the "
+            "URL, method and interval are in the tooltip, Edit… and Start in its menu",
             expect="Save and start folds the form behind 'New monitor' with 'Saved and started "
             "“Rows monitor …”' beside it and the new monitor's checks in view, as after an "
-            "edit; the Network Tools sidebar: 'Rows monitor …' with a grey dot, 'Shop health' "
-            "muted under it, 'Stopped, last check failed' on its own line below and under it "
-            "the reason ('Connection refused …') with an 'Edit…' button and a 'Start' link, as "
-            "a failed Services row; the page titled 'HTTP monitor' shows its checks by its "
+            "edit; the Network Tools sidebar: 'Rows monitor …' on one line with its monitor "
+            "icon and a red error mark whose tooltip says 'Stopped, last check failed' and "
+            "the reason ('Connection refused …'); its menu offers 'Edit…' and 'Start', as a "
+            "failed Services row; the page titled 'HTTP monitor' shows its checks by its "
             "name with Edit, Start and Delete on that header and no second list of monitors; "
             "its summary shows only the counts ('Checks: 1 · Success: 0 · Loss: 100.0%'); no "
             "'127.0.0.1:…' URL, no status code, latency or 'checked … ago' on the row; the "
-            "chart says 'No successful checks yet'; Edit… on the row titles the form 'Edit "
-            "Rows monitor …', and Save renames its row in place, still stopped, folds the form "
-            "behind 'New monitor' and keeps the renamed monitor's checks in view (#5789, "
-            "#6215, #6249, #6327, #6341, #6343, #7955, #7999)",
+            "chart says 'No successful checks yet'; Edit… in the row's menu titles the form "
+            "'Edit Rows monitor …', and Save renames its row in place, still stopped, folds "
+            "the form behind 'New monitor' and keeps the renamed monitor's checks in view "
+            "(#5789, #6215, #6249, #6327, #6341, #6343, #7955, #7999, #8114)",
         ):
             self.require("rows-names.items")
             name = f"Rows monitor {t}"
@@ -565,36 +562,39 @@ class TestProductRunRowsNames(
             mid = monitor["config"]["id"]
             row = f"monitor-row-{mid}"
             self.wait(
-                lambda: self.driver.exists(f"monitor-marker-{mid}"), what="the row's marker"
+                lambda: self.driver.exists(f"monitor-marker-{mid}"), what="the row's mark"
             )
-            marker = self.driver.get_text(f"monitor-marker-{mid}").strip()
-            assert marker == "Stopped, last check failed", f"the marker reads {marker!r}"
-            # Why it failed, with Edit… and Start, as a failed Services row (#7955).
+            # #8114: one line, its name and one mark that says its state and why.
+            said = self.driver.get_attribute(f"monitor-marker-{mid}", "aria-label") or ""
+            assert said.startswith("Stopped, last check failed"), f"the mark says {said!r}"
             failure = (monitor["lastResult"].get("error") or "").strip()
-            reason = self.driver.get_text(f"monitor-reason-{mid}") or ""
-            assert failure and failure in reason, f"the row's reason reads {reason!r}"
-            edit_step = self.driver.get_text(f"monitor-step-edit-{mid}").strip()
-            start_step = self.driver.get_text(f"monitor-step-start-{mid}").strip()
-            assert (edit_step, start_step) == ("Edit…", "Start"), (edit_step, start_step)
-            # Every monitor row says where it runs (monitors on agents, #6052).
+            assert failure and failure in said, f"the mark says {said!r}"
+            # Edit… and Start are in its menu, as for a failed Services row (#7955).
+            self.driver.context_menu(row)
+            self.wait(
+                lambda: self.driver.exists(f"monitor-menu-edit-{mid}"), what="the row's menu"
+            )
+            edit_item = self.driver.get_text(f"monitor-menu-edit-{mid}").strip()
+            start_item = self.driver.get_text(f"monitor-menu-start-{mid}").strip()
+            self.driver.close_menus()
+            assert edit_item.startswith("Edit…") and start_item.startswith("Start"), (
+                edit_item,
+                start_item,
+            )
             self._grade_row(
                 row,
-                [name, "Shop health", "This computer", marker, failure, edit_step, start_step],
+                [name],
                 [
+                    "Shop health",
                     url,
+                    failure,
                     "Stopped. It checks again once you start it.",
                     "GET every 30s · expects 200",
                 ],
             )
-            desc = self.driver.get_text(f"monitor-description-{mid}").strip()
-            assert desc == "Shop health", f"the monitor description reads {desc!r}"
-            # The description on its own line under the name, the state below it (#6327).
-            meta = self.driver.get_text(f"monitor-meta-{mid}")
-            assert "Shop health" not in meta, f"the description reads into the state: {meta!r}"
-            desc_box = self.driver.measure_element(f"monitor-description-{mid}")["rect"]
-            meta_box = self.driver.measure_element(f"monitor-meta-{mid}")["rect"]
-            assert meta_box["y"] >= desc_box["y"] + desc_box["height"] - 1, (
-                f"the state {meta_box} is not under the description {desc_box}"
+            tip = self.row_tooltip(row)
+            assert tip.index("Shop health") < tip.index(failure), (
+                f"the description is not first in the tooltip {tip!r}"
             )
             # The page: sentence-case title, the open monitor by its name with its
             # actions on its header, and no second list of monitors (#7955).
@@ -618,10 +618,14 @@ class TestProductRunRowsNames(
             self.open_network_tools_sidebar()
             self.shot(label="monitor")
 
-            # Edited in place (#6343): Edit… on its row's reason line loads it into
-            # the form, Save keeps it stopped, and its row shows the new name under
+            # Edited in place (#6343): Edit… in its row's menu loads it into the
+            # form, Save keeps it stopped, and its row shows the new name under
             # the same id.
-            self.driver.click(f"monitor-step-edit-{mid}")
+            self.driver.context_menu(row)
+            self.wait(
+                lambda: self.driver.exists(f"monitor-menu-edit-{mid}"), what="the row's menu"
+            )
+            self.driver.click(f"monitor-menu-edit-{mid}")
             self.wait(
                 lambda: self.driver.exists("http-monitor-form-title"), what="the edit form"
             )

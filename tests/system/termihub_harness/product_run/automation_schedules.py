@@ -113,6 +113,25 @@ def linked_run_problems(attempt: Any, stored_runs: Any, automation_id: str) -> l
     return problems
 
 
+def schedule_tooltip_texts(tooltip: str, description: str = "") -> dict[str, str]:
+    """A schedule row's tooltip by line (#8114): ``status``, ``rule``, ``what``, ``last``.
+
+    The tooltip is the row's accessible description: its description (when it has
+    one), "<state> · <rule>", "<automation> on <targets>", why it will not run
+    (when it will not) and how its last run ended (when it ran).
+    """
+    lines = [line.strip() for line in tooltip.splitlines() if line.strip()]
+    if description.strip() and lines and lines[0] == description.strip():
+        lines = lines[1:]
+    status, _, rule = (lines[0] if lines else "").partition(" · ")
+    return {
+        "status": status,
+        "rule": rule,
+        "what": lines[1] if len(lines) > 1 else "",
+        "last": next((line for line in lines[2:] if line.startswith("Last run ")), ""),
+    }
+
+
 def schedule_row_problems(
     texts: dict[str, str],
     schedule: dict[str, Any],

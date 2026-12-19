@@ -116,7 +116,6 @@ describe("WorkspaceSidebar — active workspace marker (#6523)", () => {
     render();
     const row = q("workspace-item-ws-1")!;
     expect(row.getAttribute("aria-current")).toBe("true");
-    expect(row.classList.contains("workspace-list-item--active")).toBe(true);
     expect(q("workspace-active-ws-1")!.textContent).toBe("Active");
     expect(q("workspace-item-ws-2")!.getAttribute("aria-current")).toBeNull();
     expect(q("workspace-active-ws-2")).toBeNull();

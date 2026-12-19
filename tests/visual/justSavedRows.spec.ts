@@ -151,8 +151,8 @@ test("a saved workspace shows the shared mark (#8029)", async ({ page }, testInf
     page,
     "workspaces",
     "ws-2",
-    page.locator(id("workspace-item-ws-2")),
-    page.locator(id("workspace-item-ws-1"))
+    page.locator(id("workspace-row-ws-2")),
+    page.locator(id("workspace-row-ws-1"))
   );
   await shot(page, "workspaces", testInfo);
 });
@@ -165,8 +165,8 @@ test("a saved service shows the shared mark (#8029)", async ({ page }, testInfo)
     page,
     "services",
     "tunnel:tun-db",
-    page.locator(id("tunnel-item-tun-db")),
-    page.locator(id("tunnel-item-tun-socks"))
+    page.locator(id("tunnel-row-tun-db")),
+    page.locator(id("tunnel-row-tun-socks"))
   );
   await shot(page, "services", testInfo);
 });
@@ -179,8 +179,8 @@ test("a saved monitor shows the shared mark (#8029)", async ({ page }, testInfo)
     page,
     "monitors",
     "mon-api",
-    page.locator(id("monitor-row-mon-api")),
-    page.locator(id("monitor-row-mon-docs"))
+    page.locator(id("monitor-item-mon-api")),
+    page.locator(id("monitor-item-mon-docs"))
   );
   await shot(page, "monitors", testInfo);
 });

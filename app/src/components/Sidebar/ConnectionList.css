@@ -805,9 +805,9 @@
   right: calc(var(--spacing-sm) + var(--control-height-sm) + var(--spacing-xs));
 }
 
-/* A background session's Start/Attach/Stop stay in the row, left of the star. */
-.connection-tree__item-row:has(> .connection-tree__favorite-toggle)
-  > .connection-tree__persistent-actions {
+/* A background session's Start/Attach/Stop stay in the row, after the star
+   and left of the "…", which keeps the row's end (#8115). */
+.connection-tree__item-row:has(.connection-tree__more) > .connection-tree__persistent-actions {
   padding-right: calc(var(--spacing-sm) + var(--control-height-sm) + var(--spacing-xs));
 }
 
@@ -885,27 +885,32 @@
   --row-hover-reserve: calc(3 * var(--tree-row-slot));
 }
 
-/* While a background session's Start, Attach and Stop show, its "…" steps
-   back, as it does beside Connect on a narrow row (#8026): with the star and
-   the "…" beside them, a running row's name kept only "Nig…" (#8100).
-   Right-click and Shift+F10 still open the same menu. The star keeps the
-   row's end and the actions stay left of it. */
+/* A background session's ∞ steps back while its actions show, at every
+   width: the actions and the state dot already say it is a background
+   session, and with the star and the "…" beside them (#8115) the name keeps
+   a readable start. */
 .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(
     :hover,
     :focus-within,
     .ui-row--selected
   )
-  .connection-tree__more {
+  .connection-tree__persistent-badge {
   display: none;
 }
 
+/* A background session's row keeps the one order every tree row has (#8115):
+   the star, its Start or Attach and Stop, then the "…". Shown, the star
+   stands in the row's flow before the actions, as they do, and the "…" keeps
+   the row's end (the actions' end padding is its slot). Only a narrow row
+   lets the "…" step back (below). */
 .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(
     :hover,
     :focus-within,
     .ui-row--selected
   )
   > .connection-tree__favorite-toggle {
-  right: var(--spacing-sm);
+  position: static;
+  flex-shrink: 0;
 }
 
 /* A folder row's name and count end before its "…" while it shows. */
@@ -960,8 +965,7 @@
   }
 
   .connection-tree__item-row > .connection-tree__persistent-actions,
-  .connection-tree__item-row:has(> .connection-tree__favorite-toggle)
-    > .connection-tree__persistent-actions {
+  .connection-tree__item-row:has(.connection-tree__more) > .connection-tree__persistent-actions {
     padding-right: var(--spacing-xs);
   }
 
@@ -982,17 +986,6 @@
   .connection-tree__item-row > .connection-tree__persistent-actions {
     gap: 0;
   }
-
-  /* And its ∞ while they show: the actions and the state dot already say it
-     is a background session, and the name keeps a readable start. */
-  .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(
-      :hover,
-      :focus-within,
-      .ui-row--selected
-    )
-    .connection-tree__persistent-badge {
-    display: none;
-  }
 }
 
 /* Narrow, the row keeps one action beside its name (#6721), as above: with
@@ -1000,9 +993,16 @@
    row's end and the name its one-slot reserve. Right-click and Shift+F10
    still open the same menu. Connect and the "…" both beside it left a cut
    name at the minimum width only "P…datacenter" (#8026). A background
-   session's actions hide the "…" at every width (above). */
+   session's Start, Attach and Stop are its action the same way: one rule for
+   every tree row (#8115), never one per state. */
 @container tree-row (max-width: 239px) {
   .connection-tree__item-row:has(> .connection-tree__connect):is(
+      :hover,
+      :focus-within,
+      .ui-row--selected
+    )
+    .connection-tree__more,
+  .connection-tree__item-row:has(> .connection-tree__persistent-actions):is(
       :hover,
       :focus-within,
       .ui-row--selected
@@ -1065,4 +1065,62 @@
    header's aria-controls names, and lays out as if it were not there. */
 .connection-list__group-content {
   display: contents;
+}
+
+/*
+ * The one mark of a list row built on TreeListRow (#8114), as an automation
+ * row's (#8097): a small icon for a live state, or one muted word for a state
+ * that must read at rest ("Off", "Stopped"). Its words are its tooltip.
+ */
+.tree-row-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: 1;
+}
+
+.tree-row-mark--strong {
+  color: var(--text-primary);
+}
+
+.tree-row-mark--error {
+  color: var(--color-error);
+}
+
+.tree-row-mark--warning {
+  color: var(--color-warning);
+}
+
+.tree-row-mark--run {
+  color: var(--run-tone, var(--text-secondary));
+}
+
+/* While the action and "…" show, the mark steps left of them instead of
+   lying under them: it takes the name's hover reserve. */
+.connection-tree__item-row.tree-list-row:is(:hover, :focus-within, .ui-row--selected)
+  .tree-row-mark {
+  margin-right: var(--row-hover-reserve);
+}
+
+.connection-tree__item-row.tree-list-row:is(:hover, :focus-within, .ui-row--selected)
+  .connection-tree__label:not(.ui-truncate--middle):has(~ .tree-row-mark) {
+  padding-right: 0;
+}
+
+.connection-tree__item-row.tree-list-row:is(:hover, :focus-within, .ui-row--selected)
+  .connection-tree__label.ui-truncate--middle:has(~ .tree-row-mark)::after {
+  flex-basis: 0;
+}
+
+/* A row's switch (a schedule's on and off) is wider than an icon button:
+   its slot is, too. */
+.connection-tree__item-row.tree-list-row:has(> .tree-list-row__switch) {
+  --tree-row-slot: calc(var(--control-height-sm) + var(--spacing-md));
+}
+
+.tree-list-row__switch {
+  display: inline-flex;
+  align-items: center;
 }

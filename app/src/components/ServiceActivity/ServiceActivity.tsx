@@ -127,16 +127,18 @@ function ServiceActivity({
       {(model.reason || steps.length > 0) && (
         <p className="service-activity__reason" role="status" data-testid="service-activity-reason">
           {model.reason}
+          {/* A step on is the one small row Button, as Retry and Start are (#8114). */}
           {steps.map((step) => (
-            <button
+            <Button
               key={step.id}
-              type="button"
+              variant="ghost"
+              size="sm"
               className="service-activity__next"
               onClick={() => take(step)}
               data-testid={`service-activity-next-${step.id}`}
             >
               {step.label}
-            </button>
+            </Button>
           ))}
         </p>
       )}

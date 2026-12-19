@@ -19,6 +19,7 @@ import type { HttpMonitorState } from "@/types/network";
 import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
+import { rowMark, rowTip } from "@/test/sharedRow";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
@@ -67,14 +68,11 @@ async function render(monitors: HttpMonitorState[]) {
 }
 
 const q = <T extends Element = HTMLElement>(sel: string) => container.querySelector<T>(sel);
-const actionLabels = (id: string) =>
-  [
-    ...container.querySelectorAll(
-      `[data-testid="monitor-row-${id}"] .sidebar-list-item__actions button`
-    ),
-  ].map((b) => b.getAttribute("aria-label"));
+/** The row's one hover action (#8114): its run control. */
+const runLabel = (id: string) =>
+  q(`[data-testid="monitor-item-${id}"] .connection-tree__connect`)?.getAttribute("aria-label");
 
-describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () => {
+describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8114)", () => {
   beforeEach(() => {
     vi.spyOn(Date, "now").mockReturnValue(NOW);
     openTab.mockReset();
@@ -92,26 +90,23 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     useAppStore.setState({ httpMonitors: [] });
   });
 
-  it("puts dot, URL and actions on the header line and the reading in the tooltip", async () => {
+  it("one line: its icon, its name and its actions beside it; the reading in the tooltip", async () => {
     await render([monitor("up")]);
     const row = q('[data-testid="monitor-row-up"]')!;
-    expect(row.classList.contains("sidebar-list-item")).toBe(true);
-    const header = row.querySelector(".sidebar-list-item__header")!;
-    expect(header.querySelector('[data-testid="monitor-status-up"]')).not.toBeNull();
-    expect(header.querySelector('[data-testid="monitor-url-up"]')?.textContent).toBe(
-      "up.example.com/health"
-    );
-    expect(header.querySelector(".sidebar-list-item__actions")).not.toBeNull();
-    // Like a Services row, it names the machine only when that is not this
-    // computer (live review 2026-11-28); its state is one word.
+    expect(row.getAttribute("role")).toBe("treeitem");
+    expect(q('[data-testid="monitor-item-up"]')!.classList.contains("tree-list-row")).toBe(true);
+    expect(q('[data-testid="monitor-url-up"]')?.textContent).toBe("up.example.com/health");
+    // Up needs no mark, as an open connection; a machine is named only in
+    // the tooltip, and only when it is not this computer.
+    expect(rowMark("monitor-row-up")).toBeNull();
     expect(q('[data-testid="monitor-machine-up"]')).toBeNull();
-    expect(q('[data-testid="monitor-marker-up"]')?.textContent).toBe("Up");
-    expect(row.getAttribute("aria-description")).toBe(
-      "GET every 30s · expects 200. Last check: 200 in 42 ms, just now"
-    );
+    expect(row.getAttribute("aria-label")).toBe("up.example.com/health, Up");
+    const tip = rowTip("monitor-row-up").join("\n");
+    expect(tip).toContain("GET every 30s · expects 200");
+    expect(tip).toContain("Last check: 200 in 42 ms, just now");
   });
 
-  it("shows a named monitor's name and description, its URL in the tooltip (#5789)", async () => {
+  it("shows a named monitor's name; its description and URL are its tooltip (#5789)", async () => {
     await render([
       monitor("shop", {
         config: {
@@ -123,19 +118,14 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
     ]);
     const row = q('[data-testid="monitor-row-shop"]')!;
     expect(q('[data-testid="monitor-url-shop"]')?.textContent).toBe("Shop front");
-    expect(q('[data-testid="monitor-description-shop"]')?.textContent).toBe("Landing page health");
+    expect(rowTip("monitor-row-shop")[0]).toBe("Landing page health");
+    expect(rowTip("monitor-row-shop").join("\n")).toContain("https://shop.example.com/health");
     expect(row.textContent).not.toContain("example.com");
     expect(row.textContent).not.toContain("42");
-    expect(row.getAttribute("aria-description")).toBe(
-      "https://shop.example.com/health. GET every 30s · expects 200. " +
-        "Last check: 200 in 42 ms, just now"
-    );
-    expect(q('[data-testid="monitor-open-shop"]')?.getAttribute("aria-label")).toBe(
-      "Open monitor Shop front"
-    );
+    expect(row.getAttribute("aria-label")).toBe("Shop front, Up");
   });
 
-  it("puts its description under the name and its state on a line of its own (#6327)", async () => {
+  it("says its description first in its tooltip, then its state (#6327)", async () => {
     await render([
       monitor("shop", {
         running: false,
@@ -143,14 +133,9 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
         config: { ...monitor("shop").config, name: "Shop front", description: "Shop health" },
       }),
     ]);
-    const meta = q('[data-testid="monitor-meta-shop"]')!;
-    expect(meta.textContent).toBe("Stopped, last check failed");
-    const desc = q('[data-testid="monitor-description-shop"]')!;
-    // The muted description line every row has, not a part of the state line.
-    expect(desc.classList.contains("sidebar-list-item__description")).toBe(true);
-    expect(meta.contains(desc)).toBe(false);
-    // Description first, then the state, as on a tunnel or service row.
-    expect(desc.compareDocumentPosition(meta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const tip = rowTip("monitor-row-shop");
+    expect(tip[0]).toBe("Shop health");
+    expect(tip.some((line) => line.startsWith("Stopped, last check failed"))).toBe(true);
   });
 
   it.each([
@@ -161,83 +146,41 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
       monitor("a", { running: false, lastResult: { ...monitor("a").lastResult!, ok: false } }),
       "Stopped, last check failed",
     ],
-  ])("marks a %s monitor on the row", async (_name, m, label) => {
-    await render([m]);
-    expect(q('[data-testid="monitor-marker-a"]')?.textContent).toBe(label);
-  });
-
-  it("says Checking while the first check runs", async () => {
-    await render([monitor("a", { lastResult: undefined })]);
-    expect(q('[data-testid="monitor-marker-a"]')?.textContent).toBe("Checking");
-  });
-
-  it.each([
-    ["up", monitor("a"), "success", "Up"],
-    [
-      "down",
-      monitor("a", { lastResult: { ...monitor("a").lastResult!, ok: false } }),
-      "error",
-      "Down",
-    ],
-    ["paused", monitor("a", { paused: true }), "neutral", "Paused"],
-    ["stopped", monitor("a", { running: false }), "neutral", "Stopped"],
-    // A stopped one whose last check failed says both; its dot is grey, as
-    // a red dot is for one that runs and fails (#6215, rows-1).
-    [
-      "stopped, last check failed",
-      monitor("a", { running: false, lastResult: { ...monitor("a").lastResult!, ok: false } }),
-      "neutral",
-      "Stopped, last check failed",
-    ],
-    ["checking", monitor("a", { lastResult: undefined }), "neutral", "Checking"],
+    ["checking", monitor("a", { lastResult: undefined }), "Checking"],
+    ["down", monitor("a", { lastResult: { ...monitor("a").lastResult!, ok: false } }), "Down"],
     // On an agent, the states of a service (#6052).
-    [
-      "agent offline",
-      monitor("a", { running: false, status: "notReachable" }),
-      "neutral",
-      "Agent offline",
-    ],
-    ["stopping", monitor("a", { running: false, status: "stopping" }), "warning", "Stopping"],
-  ])("labels the %s status dot", async (_name, m, tone, label) => {
+    ["agent offline", monitor("a", { running: false, status: "notReachable" }), "Agent offline"],
+    ["stopping", monitor("a", { running: false, status: "stopping" }), "Stopping"],
+  ])("marks a %s monitor with one mark that says so", async (_name, m, label) => {
     await render([m]);
-    const dot = q('[data-testid="monitor-status-a"]')!;
-    expect(dot.classList.contains(`status-dot--${tone}`)).toBe(true);
-    expect(dot.getAttribute("aria-label")).toBe(label);
-  });
-
-  // Delete is in the row's menu only, not beside Stop (#6831); "…" opens it (#7908).
-  it("offers Open, Pause and Stop on a running monitor, Resume when paused", async () => {
-    await render([monitor("run"), monitor("halt", { paused: true })]);
-    expect(actionLabels("run")).toEqual([
-      "Open monitor https://run.example.com/health",
-      "Pause monitor",
-      "Stop monitor",
-      "More actions for https://run.example.com/health",
-    ]);
-    expect(actionLabels("halt")).toEqual([
-      "Open monitor https://halt.example.com/health",
-      "Resume monitor",
-      "Stop monitor",
-      "More actions for https://halt.example.com/health",
-    ]);
-  });
-
-  it("keeps every action in the tab order", async () => {
-    await render([monitor("run")]);
-    const buttons = container.querySelectorAll<HTMLButtonElement>(
-      '[data-testid="monitor-row-run"] .sidebar-list-item__actions button'
+    expect(rowMark("monitor-row-a")).toMatch(new RegExp(`^${label}`));
+    expect(container.querySelectorAll(".tree-row-mark")).toHaveLength(1);
+    expect(q('[data-testid="monitor-row-a"]')!.getAttribute("aria-label")).toMatch(
+      new RegExp(`, ${label}$`)
     );
-    for (const b of buttons) expect(b.tabIndex).toBe(0);
+  });
+
+  // Delete is in the row's menu only (#6831); "…" opens it (#7908).
+  it("offers Pause on a running monitor, Resume when paused, on hover", async () => {
+    await render([monitor("run"), monitor("halt", { paused: true })]);
+    expect(runLabel("run")).toBe("Pause monitor");
+    expect(runLabel("halt")).toBe("Resume monitor");
+  });
+
+  it("keeps the row the tab stop: its hover action is the menu's too", async () => {
+    await render([monitor("run")]);
+    expect(q('[data-testid="monitor-row-run"]')!.tabIndex).toBe(0);
+    expect(q<HTMLButtonElement>('[data-testid="monitor-pause-run"]')!.tabIndex).toBe(-1);
   });
 
   it("opens the monitor on a row click, but a row action does not open it", async () => {
     await render([monitor("run")]);
-    act(() => q('[data-testid="monitor-url-run"]')!.click());
+    act(() => q('[data-testid="monitor-row-run"]')!.click());
     expect(openTab).toHaveBeenCalledTimes(1);
     expect(openTab).toHaveBeenCalledWith("http-monitor");
 
     await act(async () => {
-      q<HTMLButtonElement>('[data-testid="monitor-row-run"] [aria-label="Pause monitor"]')!.click();
+      q<HTMLButtonElement>('[data-testid="monitor-pause-run"]')!.click();
     });
     expect(networkHttpMonitorPause).toHaveBeenCalledWith("run");
     expect(openTab).toHaveBeenCalledTimes(1);
@@ -249,9 +192,8 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
         lastResult: { ...monitor("dn").lastResult!, ok: false, error: "connection refused" },
       }),
     ]);
-    const down = q('[data-testid="monitor-meta-dn"] .network-sidebar__monitor-down');
-    expect(down?.textContent).toBe("Down");
-    expect(q('[data-testid="monitor-row-dn"]')?.getAttribute("aria-description")).toContain(
+    expect(rowMark("monitor-row-dn")).toMatch(/^Down/);
+    expect(rowTip("monitor-row-dn").join("\n")).toContain(
       "Last check failed just now: connection refused"
     );
   });
@@ -267,6 +209,8 @@ describe("NetworkToolsSidebar — monitor rows on SidebarListItem (#5193)", () =
       // Move up / Move down: the user's order (#7977).
       expect(words).toEqual([
         "Open",
+        "Pause",
+        "Stop",
         "---",
         "Edit…",
         "Rename",

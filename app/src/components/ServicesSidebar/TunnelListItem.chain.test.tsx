@@ -13,6 +13,7 @@ import { TunnelListItem } from "./TunnelListItem";
 import { NO_CONTEXT } from "@/test/serviceContext";
 import { withTooltip } from "@/test/tooltip";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
+import { chooseInRowMore, rowMark, rowTip } from "@/test/sharedRow";
 
 const noop = () => {};
 
@@ -108,7 +109,7 @@ describe("TunnelListItem — chained pair (#2597)", () => {
       />
     );
     expect(q('[data-testid="tunnel-name-p1-hop"]')?.textContent).toBe("On this computer");
-    expect(q('[data-testid="tunnel-address-p1-hop"]')?.textContent).toContain("only this computer");
+    expect(rowTip("tunnel-item-p1-hop").join("\n")).toContain("only this computer");
     expect(q('[data-testid="tunnel-item-p1-hop"]')?.getAttribute("aria-description")).toContain(
       "Runs on this computer"
     );
@@ -124,7 +125,7 @@ describe("TunnelListItem — chained pair (#2597)", () => {
       />
     );
     expect(q('[data-testid="tunnel-reason-p1"]')).toBeNull();
-    expect(q('[data-testid="tunnel-status-p1"]')?.className).toContain("success");
+    expect(q('[data-testid="tunnel-status-p1"] .status-dot--success')).not.toBeNull();
   });
 
   it("says on the parent row that it cannot be used here, and is not green", () => {
@@ -136,16 +137,14 @@ describe("TunnelListItem — chained pair (#2597)", () => {
         pairStatus="degraded"
       />
     );
-    expect(q('[data-testid="tunnel-reason-p1"]')?.textContent).toBe(
-      "Does not work on this computer, see below."
-    );
-    expect(q('[data-testid="tunnel-status-p1"]')?.className).toContain("warning");
+    expect(rowMark("tunnel-item-p1")).toContain("Does not work on this computer, see below.");
+    expect(q('[data-testid="tunnel-status-p1"] [class*="warning"]')).not.toBeNull();
     // Its address is another program's on this computer.
     expect(q('[data-testid="tunnel-copy-address-p1"]')).toBeNull();
     expect(container.textContent).not.toMatch(/linked|degraded|hop down/i);
   });
 
-  it("offers a taken port's remedies on the companion, each once", () => {
+  it("offers a taken port's remedies on the companion's menu, each once", async () => {
     const onStart = vi.fn();
     const onEdit = vi.fn();
     const onUsePort = vi.fn();
@@ -162,18 +161,18 @@ describe("TunnelListItem — chained pair (#2597)", () => {
       />
     );
     const port = COMPANION.tunnelType.config.localPort as number;
-    act(() => (q('[data-testid="tunnel-use-port-p1-hop"]') as HTMLButtonElement).click());
+    await chooseInRowMore("tunnel-more-p1-hop", "tunnel-use-port-p1-hop");
     expect(onUsePort).toHaveBeenCalledWith("p1-hop", port + 1);
-    act(() => (q('[data-testid="tunnel-edit-port-p1-hop"]') as HTMLButtonElement).click());
+    await chooseInRowMore("tunnel-more-p1-hop", "tunnel-edit-port-p1-hop");
     expect(onEdit).toHaveBeenCalledWith("p1-hop");
     // The remedies are not repeated as a "Retry now" step; the run control's
     // labelled Retry (#6734) is the one way to start it again.
     expect(q('[data-testid="tunnel-retry-now-p1-hop"]')).toBeNull();
-    expect(container.textContent?.match(/Retry/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(document.body.textContent?.match(/Retry/g)?.length ?? 0).toBeLessThanOrEqual(1);
     expect(onStart).not.toHaveBeenCalled();
   });
 
-  it("offers to remove a redundant companion on the parent row", () => {
+  it("offers to remove a redundant companion on the parent row's menu", async () => {
     const onRemoveCompanion = vi.fn();
     render(
       <TunnelListItem
@@ -185,9 +184,8 @@ describe("TunnelListItem — chained pair (#2597)", () => {
         onRemoveCompanion={onRemoveCompanion}
       />
     );
-    const remove = q('[data-testid="tunnel-remove-redundant-p1"]') as HTMLButtonElement | null;
-    expect(remove).toBeTruthy();
-    act(() => remove!.click());
+    expect(rowMark("tunnel-item-p1")).toBe("Linked hop is now redundant.");
+    await chooseInRowMore("tunnel-more-p1", "tunnel-remove-redundant-p1");
     expect(onRemoveCompanion).toHaveBeenCalledOnce();
   });
 });

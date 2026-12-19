@@ -17,6 +17,7 @@ import { useAppStore } from "@/store/appStore";
 import { toast } from "@/components/ui";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 import { withTooltip } from "@/test/tooltip";
+import { chooseInRowMore } from "@/test/sharedRow";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
@@ -85,13 +86,8 @@ describe("NetworkToolsSidebar — stop feedback (#1147 gap #10)", () => {
     });
     await flush();
 
-    const stopBtn = container.querySelector<HTMLButtonElement>(
-      '[data-testid="monitor-row-mon-1"] [aria-label="Stop monitor"]'
-    );
-    expect(stopBtn).not.toBeNull();
-    await act(async () => {
-      stopBtn!.click();
-    });
+    // Stop is in the row's menu; its hover action is Pause (#8114).
+    await chooseInRowMore("monitor-more-mon-1", "monitor-menu-stop-mon-1");
     await flush();
 
     expect(toast.success).not.toHaveBeenCalled();
@@ -106,12 +102,7 @@ describe("NetworkToolsSidebar — stop feedback (#1147 gap #10)", () => {
     });
     await flush();
 
-    const stopBtn = container.querySelector<HTMLButtonElement>(
-      '[data-testid="monitor-row-mon-1"] [aria-label="Stop monitor"]'
-    );
-    await act(async () => {
-      stopBtn!.click();
-    });
+    await chooseInRowMore("monitor-more-mon-1", "monitor-menu-stop-mon-1");
     await flush();
 
     expect(toast.error).toHaveBeenCalledWith("Couldn't stop monitor — boom");
@@ -126,12 +117,7 @@ describe("NetworkToolsSidebar — stop feedback (#1147 gap #10)", () => {
     });
     await flush();
 
-    const stopBtn = container.querySelector<HTMLButtonElement>(
-      '[data-testid="monitor-row-mon-1"] [aria-label="Stop monitor"]'
-    );
-    await act(async () => {
-      stopBtn!.click();
-    });
+    await chooseInRowMore("monitor-more-mon-1", "monitor-menu-stop-mon-1");
     await flush();
     const { retry } = vi.mocked(toast.failure).mock.calls[0][0];
     await act(async () => {

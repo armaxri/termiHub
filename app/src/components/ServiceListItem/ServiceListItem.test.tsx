@@ -1,6 +1,6 @@
 /**
- * The one row of a service (#6028): the same layout, words, order, keys and
- * accessible names for a tunnel and a file server.
+ * The one row of a service (#6028), on the shared tree row (#8114): the same
+ * look, words, order, keys and accessible names for a tunnel and a file server.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToastFailure } from "@/components/ui/Toast/toast";
@@ -75,6 +75,9 @@ const serverIn = (status: ServerStatus, over: Partial<EmbeddedServerConfig> = {}
     CONTEXT
   );
 
+/** The list's roving props for a selected row at the list's second level. */
+const ROW = { tabIndex: 0, role: "treeitem", "aria-level": 2 };
+
 let container: HTMLDivElement;
 let root: Root;
 const onAction = vi.fn<ServiceListItemProps["onAction"]>();
@@ -83,7 +86,13 @@ function render(model: ServiceModel, props: Partial<ServiceListItemProps> = {}) 
   act(() => {
     root.render(
       withTooltip(
-        <ServiceListItem model={model} tooltip={["a", "b"]} onAction={onAction} {...props} />
+        <ServiceListItem
+          model={model}
+          tooltip={["a", "b"]}
+          onAction={onAction}
+          rowProps={ROW}
+          {...props}
+        />
       )
     );
   });
@@ -94,11 +103,12 @@ const rowOf = (model: ServiceModel) =>
   q(model.kind === "tunnel" ? "tunnel-item-t" : "server-item-s")!;
 const flush = () => act(async () => void (await Promise.resolve()));
 
-/** Every action the row shows, in the order it shows them. */
-const onRow = () =>
-  Array.from(container.querySelectorAll(".sidebar-list-item__more button")).map((b) =>
-    b.getAttribute("aria-label")
-  );
+/** The row's tooltip lines: its accessible description. */
+const tipOf = (model: ServiceModel) =>
+  (rowOf(model).getAttribute("aria-description") ?? "").split("\n");
+/** The row's marks. */
+const marksOf = (model: ServiceModel) =>
+  Array.from(rowOf(model).querySelectorAll(".tree-row-mark"));
 
 async function openMenu(model: ServiceModel): Promise<string[]> {
   act(() => {
@@ -140,323 +150,137 @@ afterEach(() => {
 });
 
 describe("what the row says", () => {
-  it.each([
-    ["tunnel", tunnelIn("connected"), "Running", "Reach db through the SSH server"],
-    ["server", serverIn("running"), "Running", "Open a folder in a browser"],
-    [
-      "server",
-      serverIn("stopped", { host: { kind: "agent", agentId: "edge" } }),
-      "Stopped",
-      "Open a folder in a browser",
-    ],
-  ])(
-    "what it is for on its own line, the state alone on its (%s, #6320)",
-    (kind, model, state, what) => {
+  it.each([tunnelIn("connected"), serverIn("stopped"), serverIn("error")])(
+    "one line: its icon, its name and at most one mark; its actions beside it (%#)",
+    (model) => {
       render(model);
-      const purpose = q(`${kind}-purpose-${model.id}`);
-      expect(purpose?.textContent).toBe(what);
-      expect(purpose?.className).toContain("sidebar-list-item__description");
-      expect(q(`${kind}-kind-${model.id}`)?.textContent).toBe(state);
-      expect(q(`${kind}-description-${model.id}`)).toBeNull();
+      const row = rowOf(model);
+      const wrapper = row.parentElement!;
+      expect(wrapper.classList.contains("tree-list-row")).toBe(true);
+      expect(row.getAttribute("role")).toBe("treeitem");
+      expect(
+        row.querySelector(`svg[data-icon=${model.kind === "tunnel" ? "tunnel" : "server"}]`)
+      ).not.toBeNull();
+      expect(row.querySelector(".connection-tree__label")?.textContent).toBe(model.name);
+      expect(marksOf(model).length).toBeLessThanOrEqual(1);
+      // No description, state or address line on the row (#8114).
+      expect(row.querySelector(".sidebar-list-item__description")).toBeNull();
+      for (const button of Array.from(wrapper.querySelectorAll("button")).filter((b) => b !== row))
+        expect(button.closest(".ui-row-actions, .connection-tree__more")).not.toBeNull();
     }
   );
 
-  it("the state line says the state and why, nothing else (#6320)", () => {
-    render(serverIn("notReachable", { host: { kind: "agent", agentId: "edge" } }));
-    const line = q("server-kind-s")!;
-    // The queued stop ends the line in words (services-1, #7524).
-    expect(line.textContent).toBe("Not reachable · why Stop when back");
-    expect(line.contains(q("server-reason-s"))).toBe(true);
-    expect(line.textContent).not.toContain("Open a folder in a browser");
-    expect(q("server-purpose-s")?.textContent).toBe("Open a folder in a browser");
+  it("what it is for, where, its state and why, and its address are its tooltip", () => {
+    const model = serverIn("running", { host: { kind: "agent", agentId: "edge" } });
+    render(model);
+    const tip = tipOf(model);
+    expect(tip[0]).toBe("Open a folder in a browser");
+    expect(tip).toContain(model.where.label);
+    expect(tip).toContain("HTTP");
+    expect(tip.some((line) => line.startsWith("Running"))).toBe(true);
+    expect(tip.some((line) => line.startsWith("http://localhost:8080"))).toBe(true);
+    expect(tip.slice(-2)).toEqual(["a", "b"]);
+    expect(rowOf(model).getAttribute("aria-label")).toBe("Docs, Running");
+    expect(rowOf(model).title.split("\n")[0]).toBe("Docs");
   });
 
-  it("a file server's protocol, running or not; no type on a tunnel (#5770)", () => {
+  it("the user's description in place of what its type is for", () => {
+    const model = tunnelModel({ ...TUNNEL, description: "Reaches the DB" }, undefined, CONTEXT);
+    render(model);
+    expect(tipOf(model)[0]).toBe("Reaches the DB");
+  });
+
+  it("a stopped one shows no mark, as a closed connection; a running one its dot", () => {
     render(serverIn("stopped"));
-    expect(q("server-technical-s")?.textContent).toBe("HTTP");
-    render(tunnelIn("connected"));
-    expect(q("tunnel-technical-t")).toBeNull();
-  });
-
-  it("the machine in one place, and only when it is another one", () => {
-    const edge = { kind: "agent", agentId: "edge" } as const;
-    for (const status of ["stopped", "running", "notReachable"] as const) {
-      render(serverIn(status, { host: edge }));
-      // Always on its own machine line, with its icon; running too (#6326).
-      expect(q("server-machine-s")?.textContent).toContain("Edge box");
-      expect(q("server-machine-s")?.querySelector("svg")).not.toBeNull();
-      expect(q("server-address-on-s")).toBeNull();
-      expect(rowOf(serverIn(status)).textContent!.split("Edge box")).toHaveLength(2);
-    }
+    expect(marksOf(serverIn("stopped"))).toEqual([]);
     render(serverIn("running"));
-    expect(q("server-machine-s")).toBeNull();
+    const mark = q("server-status-s")!;
+    expect(mark.querySelector(".status-dot--success")).not.toBeNull();
+    expect(mark.getAttribute("aria-label")).toBe("Running");
   });
 
-  it("keeps the end of a long machine's name, and all of it for a screen reader", () => {
-    const tailOf = (machine: string) => {
-      render({ ...serverIn("stopped"), machine });
-      const chip = q("server-machine-s")!;
-      expect(chip.textContent).toBe(machine);
-      return chip.querySelector(".middle-ellipsis__tail")?.textContent;
-    };
-    // Not cut inside a word (#6076), when there are words, and the tail never
-    // starts with the space between them (#6388).
-    expect(tailOf("Edge gateway in the Frankfurt rack")).toBe("Frankfurt rack");
-    expect(tailOf("Edge gateway, Frankfurt datacenter rack")).toBe("datacenter rack");
-    // An id keeps whole segments (#6413): never "urt-rack".
-    expect(tailOf("edge-gateway-frankfurt-rack")).toBe("frankfurt-rack");
-    expect(tailOf("edge gateway-frankfurt-rack")).toBe("frankfurt-rack");
-    // Prose is never cut inside a word (#6388), even when its last word is short.
-    expect(tailOf("edge-gateway-frankfurt rack")).toBe("rack");
-    expect(tailOf("Edge box")).toBeUndefined();
-  });
-
-  it("says the state once to a screen reader: the dot's name", () => {
-    const model = serverIn("running");
-    render(model);
-    expect(q("server-status-s")?.getAttribute("aria-label")).toBe("Running");
-    expect(container.querySelector(".service-row__state")?.getAttribute("aria-hidden")).toBe(
-      "true"
-    );
-  });
-
-  it("never tells a state by colour alone", () => {
-    for (const status of ["stopped", "waiting", "running", "error", "notReachable"] as const) {
-      render(serverIn(status));
-      const word = container.querySelector(".service-row__state")?.textContent;
-      expect(word).toBeTruthy();
-      expect(q("server-status-s")?.getAttribute("title")).toBe(word);
-    }
-  });
-
-  it("the address with Copy only while it runs, else why not", () => {
-    render(tunnelIn("connected"));
-    expect(q("tunnel-address-t")?.textContent).toBe("localhost:5432only this computer");
-    expect(q("tunnel-copy-address-t")?.getAttribute("aria-label")).toBe("Copy address");
-    expect(q("tunnel-reason-t")).toBeNull();
-    for (const status of ["waiting", "error", "notReachable", "stopping"] as const) {
+  it("an error is its mark, with the reason in words", () => {
+    for (const status of ["error", "notReachable"] as const) {
       render(tunnelIn(status));
-      expect(q("tunnel-address-t")).toBeNull();
-      expect(q("tunnel-copy-address-t")).toBeNull();
-      expect(q("tunnel-reason-t")?.textContent).toBe("why");
+      expect(q("tunnel-reason-t")?.getAttribute("aria-label")).toContain("why");
+      expect(marksOf(tunnelIn(status))).toHaveLength(1);
     }
+    expect(q("tunnel-reason-t")!.getAttribute("role")).toBe("img");
+    render(tunnelIn("error"));
+    expect(q("tunnel-reason-t")!.classList.contains("tree-row-mark--error")).toBe(true);
   });
 
-  it("keeps the address on one line, never broken inside the host, Copy beside it (#6117)", () => {
-    render(tunnelIn("connected"));
-    const code = q("tunnel-address-t")!.querySelector("code")!;
-    expect(code.getAttribute("title")).toBe("localhost:5432");
-    // A short host is never cut in its middle (#6388).
-    expect(code.querySelector('[data-part="host"]')?.textContent).toBe("localhost");
-    expect(code.querySelector('[data-part="port"]')?.textContent).toBe(":5432");
-    expect(code.querySelector("wbr")).toBeNull();
-    expect(code.nextElementSibling?.getAttribute("data-testid")).toBe("tunnel-copy-address-t");
+  it("starting and stopping spin", () => {
+    render(tunnelIn("connecting"));
+    expect(q("tunnel-status-t")?.querySelector(".ui-spinner, [class*=spinner]")).not.toBeNull();
   });
 
-  it("who reaches it, and says so when a copied address works only there", async () => {
-    render(serverIn("running", { host: { kind: "agent", agentId: "edge" } }));
-    // The machine on its own line above, so nobody pastes it here (#6320, #6326).
-    expect(q("server-address-s")?.textContent).toBe("http://localhost:8080");
-    expect(q("server-machine-s")?.textContent).toBe("Edge box");
-    expect(q("server-address-on-s")).toBeNull();
-    expect(q("server-copy-address-s")?.getAttribute("aria-label")).toBe(
-      "Copy address (works only on Edge box)"
-    );
-    await act(async () => q("server-copy-address-s")!.click());
-    expect(writeText).toHaveBeenCalledWith("http://localhost:8080");
-    const warned = ["Copied. Works only on Edge box"];
-    expect(toastSuccess.mock.calls).toEqual([warned]);
-    // From the menu, too, and nothing more.
-    await openMenu(serverIn("running"));
-    await act(async () => q("ctx-copy-url-s")!.click());
-    await flush();
-    expect(toastSuccess.mock.calls).toEqual([warned, warned]);
-  });
-
-  it("no address, and nothing to copy, while nobody knows it", async () => {
-    const model = serverIn("running", { bindHost: "0.0.0.0" });
-    render(model);
-    expect(q("server-address-s")?.textContent).toContain(
-      "This computer has no network address now; it appears here once you are connected. Port 8080."
-    );
-    expect(q("server-copy-address-s")).toBeNull();
-    expect(await openMenu(model)).not.toContain(" Copy address");
-  });
-
-  it("that anyone may upload", () => {
+  it("that anyone may upload is the mark of a running one", () => {
     render({ ...serverIn("running"), risk: "Anyone on your network can upload" });
-    expect(q("server-risk-s")?.textContent).toBe("Anyone on your network can upload");
-    // It says who reaches it, so nothing else does.
-    expect(q("server-address-s")?.textContent).toBe("http://localhost:8080");
-    // Without an address, why there is none is said, too.
-    const open = serverIn("running", { bindHost: "0.0.0.0" });
-    render({ ...open, risk: "Anyone on your network can upload" });
-    expect(q("server-address-s")?.textContent).toContain("no network address now");
-    expect(q("server-risk-s")).not.toBeNull();
-    render(serverIn("running"));
-    expect(q("server-risk-s")).toBeNull();
+    expect(q("server-risk-s")?.getAttribute("aria-label")).toBe(
+      "Anyone on your network can upload"
+    );
+    expect(tipOf(serverIn("running"))).toContain("Anyone on your network can upload");
   });
 
-  it("the remedies beside the reason, each a button", () => {
-    const onNextStep = vi.fn();
-    const model = serverIn("error");
-    const nextSteps = [
-      { id: "usePort" as const, label: "Use 8081", port: 8081 },
-      { id: "edit" as const, label: "Edit" },
-    ];
-    render({ ...model, nextSteps }, { onNextStep });
-    expect(q("server-reason-s")?.textContent).toBe("why Use 8081 · Edit");
-    act(() => q("server-use-port-s")!.click());
-    act(() => q("server-edit-port-s")!.click());
-    expect(onNextStep.mock.calls.map(([step]) => step)).toEqual(nextSteps);
-    expect(onAction).not.toHaveBeenCalled();
-  });
-
-  it("a stop that waits for its agent offers Keep running on its state line (#6320, #6326)", () => {
-    const onNextStep = vi.fn();
-    const model = serverIn("stopping", { host: { kind: "agent", agentId: "edge" } });
-    const nextSteps = [
-      { id: "keepRunning" as const, label: "Keep running" },
-      { id: "connectAgent" as const, label: "Connect" },
-    ];
-    render({ ...model, nextSteps }, { onNextStep });
-    const keep = q("server-keep-running-s")!;
-    expect(keep.tagName).toBe("BUTTON");
-    expect(keep.className).toContain("ui-btn");
-    // Not in the run slot, which holds one icon (#6326).
-    expect(q("server-primary-s")).toBeNull();
-    expect(q("server-kind-s")?.contains(keep)).toBe(true);
-    // Not a second time in the reason.
-    expect(q("server-reason-s")?.textContent).toBe("why Connect");
-    act(() => keep.click());
-    expect(onNextStep).toHaveBeenCalledWith(nextSteps[0]);
-  });
-
-  it("a remedy that fails is not an unhandled rejection, and does not select the row", async () => {
-    const onClick = vi.fn();
-    render(tunnelIn("missingConnection"), {
-      onNextStep: () => Promise.reject(new Error("no")),
-      rowProps: { onClick },
+  it("one kind's extra: a warning mark, a tooltip line and its menu item", async () => {
+    const onSelect = vi.fn();
+    const model = tunnelIn("connected");
+    render(model, {
+      extra: {
+        text: "Linked hop is now redundant.",
+        testId: "extra",
+        action: { label: "Remove hop", testId: "extra-action", onSelect },
+      },
     });
-    expect(q("tunnel-reason-t")?.textContent).toContain("Its SSH connection was deleted.");
-    act(() => q("tunnel-choose-connection-t")!.click());
-    await flush();
-    expect(onClick).not.toHaveBeenCalled();
-  });
-
-  it("the icons: a filled square stops; giving up what has not started is a word", () => {
-    const button = (model: ServiceModel) => {
-      render(model);
-      return q("server-primary-s")!.querySelector("button")!;
-    };
-    const icon = (model: ServiceModel) => {
-      const svg = button(model).querySelector("svg")!;
-      return `${svg.getAttribute("class")?.match(/lucide-(square|play|rotate-cw)/)?.[1]} ${svg.getAttribute("fill")}`;
-    };
-    expect(icon(serverIn("running"))).toBe("square currentColor");
-    expect(icon(serverIn("notReachable"))).toBe("square currentColor");
-    // An outline, like the automations' run button (#6342).
-    expect(icon(serverIn("stopped"))).toBe("play none");
-    expect(icon(serverIn("error"))).toBe("rotate-cw none");
-    for (const [status, label, word] of [
-      ["starting", "Cancel start", "Cancel"],
-      // Says what it gives up: the start when the agent connects (#6326).
-      ["waiting", "Don't start", "Don't start"],
-    ] as const) {
-      const cancel = button(serverIn(status));
-      expect(cancel.textContent).toBe(word);
-      // At the end of the state line, not in the one-icon run slot (#6326).
-      expect(q("server-kind-s")?.contains(cancel)).toBe(true);
-      expect(cancel.querySelector("svg")).toBeNull();
-      expect(cancel.getAttribute("aria-label")).toBe(label);
-      // A button to look at, like "Keep running", not plain text (#6342).
-      expect(cancel.className).toContain("ui-btn--secondary");
-    }
-  });
-
-  it.each([
-    [tunnelIn("error"), "tunnel"],
-    [serverIn("error"), "server"],
-  ])("labels Retry after an error, on the state line (#6734, %#)", (model, kind) => {
-    const id = kind === "tunnel" ? "t" : "s";
-    render(model);
-    const retry = q(`${kind}-retry-${id}`)!;
-    // A word beside the reason's labelled next step, not an unlabelled icon.
-    expect(retry.textContent).toBe("Retry");
-    expect(retry.querySelector("svg")).not.toBeNull();
-    expect(retry.className).toContain("ui-btn--secondary");
-    expect(q(`${kind}-kind-${id}`)?.contains(retry)).toBe(true);
-    act(() => retry.click());
-    expect(onAction).toHaveBeenCalledWith("retry");
-  });
-
-  it("an error with a fix: the fix is the button, Retry a quiet word after it (#7874)", () => {
-    const onNextStep = vi.fn();
-    const nextSteps = [
-      { id: "usePort" as const, label: "Use 8081", port: 8081, fix: true },
-      { id: "edit" as const, label: "Edit" },
-    ];
-    render({ ...serverIn("error"), nextSteps }, { onNextStep });
-    const fix = q("server-use-port-s")!;
-    const retry = q("server-retry-s")!;
-    expect(fix.className).toContain("ui-btn--secondary");
-    expect(retry.className).not.toContain("ui-btn--secondary");
-    expect(retry.textContent).toBe("Retry");
-    expect(fix.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Exactly one bordered button on the row.
-    expect(rowOf(serverIn("error")).querySelectorAll(".ui-btn--secondary")).toHaveLength(1);
-    // The other step stays beside the reason; the fix is not said twice.
-    expect(q("server-reason-s")?.textContent).toBe("why Edit");
-    act(() => fix.click());
-    expect(onNextStep).toHaveBeenCalledWith(nextSteps[0]);
-    act(() => retry.click());
-    expect(onAction).toHaveBeenCalledWith("retry");
-  });
-
-  it("an error without a fix keeps Retry as the button (#7874)", () => {
-    const nextSteps = [{ id: "openTerminal" as const, label: "Open a terminal" }];
-    render({ ...tunnelIn("error"), nextSteps }, { onNextStep: vi.fn() });
-    expect(q("tunnel-retry-t")!.className).toContain("ui-btn--secondary");
-    expect(q("tunnel-open-terminal-t")!.className).not.toContain("ui-btn--secondary");
-  });
-
-  it("keeps Start and Stop as icons in the run slot", () => {
-    for (const status of ["stopped", "running"] as const) {
-      render(serverIn(status));
-      const button = q("server-primary-s")!.querySelector("button")!;
-      expect(button.textContent).toBe("");
-      expect(q("server-kind-s")?.contains(button)).toBe(false);
-    }
-  });
-
-  it("only Copy flashes: a Stop may only have asked", async () => {
-    render(serverIn("running"));
-    await act(async () => q("server-stop-s")!.click());
-    expect(q("server-stop-s")!.className).not.toContain("success");
-    await act(async () => q("server-copy-address-s")!.click());
-    expect(q("server-copy-address-s")!.className).toContain("success");
-  });
-
-  it("the user's description and the extras", () => {
-    render(tunnelModel({ ...TUNNEL, description: "Reaches the DB" }, undefined, CONTEXT), {
-      extras: <i data-testid="extra" />,
-    });
-    expect(q("tunnel-description-t")?.textContent).toBe("Reaches the DB");
-    // In the place of what its type is for, on its own line (#6320).
-    expect(q("tunnel-purpose-t")).toBeNull();
-    expect(q("tunnel-kind-t")?.textContent).toBe("Stopped");
-    expect(q("extra")).not.toBeNull();
-    expect(rowOf(tunnelIn("connected")).getAttribute("aria-description")).toContain("a");
+    expect(q("extra")?.getAttribute("aria-label")).toBe("Linked hop is now redundant.");
+    expect(tipOf(model)).toContain("Linked hop is now redundant.");
+    expect((await openMore(model))[0]).toBe("Remove hop");
+    act(() => q("extra-action")!.click());
+    expect(onSelect).toHaveBeenCalled();
   });
 });
 
 describe("what the row offers", () => {
-  it("the run control at rest, the rest on hover, all in the model's order", () => {
-    render(tunnelIn("connected"));
-    expect(q("tunnel-primary-t")?.querySelector("button")?.getAttribute("aria-label")).toBe("Stop");
-    expect(onRow()).toEqual(["Activity", "Edit", expect.stringMatching(/^More actions for /)]);
-    render(serverIn("running"));
-    expect(onRow()).toEqual(["Activity", "Edit", expect.stringMatching(/^More actions for /)]);
+  it("its run control on hover beside the … (Start, Stop, Retry, Cancel)", () => {
+    const run = (model: ServiceModel) => {
+      render(model);
+      const button = rowOf(model).parentElement!.querySelector<HTMLElement>(
+        ".connection-tree__connect"
+      )!;
+      return [
+        button.getAttribute("aria-label"),
+        button.className.includes("ui-row-actions"),
+        button.getAttribute("tabindex"),
+      ];
+    };
+    expect(run(serverIn("stopped"))).toEqual(["Start", true, "-1"]);
+    expect(run(serverIn("running"))).toEqual(["Stop", true, "-1"]);
+    expect(run(serverIn("error"))).toEqual(["Retry", true, "-1"]);
+    expect(run(serverIn("starting"))).toEqual(["Cancel start", true, "-1"]);
+    expect(run(serverIn("waiting"))).toEqual(["Don't start", true, "-1"]);
+  });
+
+  it("Retry and Start are the one icon button of the row, run once", async () => {
+    for (const [model, id, action] of [
+      [tunnelIn("error"), "tunnel-retry-t", "retry"],
+      [serverIn("stopped"), "server-start-s", "start"],
+    ] as const) {
+      onAction.mockClear();
+      render(model);
+      const button = q(id)!;
+      expect(button.className).toContain("ui-btn--ghost");
+      expect(button.textContent).toBe("");
+      await act(async () => button.click());
+      expect(onAction.mock.calls).toEqual([[action]]);
+    }
+  });
+
+  it("no run control where there is nothing to run", () => {
+    render(tunnelIn("missingConnection"));
+    expect(
+      rowOf(tunnelIn("missingConnection")).parentElement!.querySelector(".connection-tree__connect")
+    ).toBeNull();
   });
 
   it.each([tunnelIn("connected"), serverIn("running"), serverIn("error"), tunnelIn("waiting")])(
@@ -465,7 +289,9 @@ describe("what the row offers", () => {
       render(model);
       // Edit… and Delete… are the shared row-menu words (#7908); key hints aside.
       const shared: Partial<Record<string, string>> = { edit: "Edit…", delete: "Delete…" };
-      const words = model.actions.map((a) => shared[a.id] ?? a.label);
+      const words = model.actions.flatMap((a) =>
+        a.id === "edit" ? [shared.edit!] : [shared[a.id] ?? a.label]
+      );
       const bare = (texts: string[]) =>
         texts.map((text) => text.trim().replace(/(Space|Enter|Delete)$/, ""));
       expect(bare(await openMenu(model))).toEqual(words);
@@ -475,17 +301,40 @@ describe("what the row offers", () => {
     }
   );
 
-  it("no run control where there is nothing to run", () => {
-    render(tunnelIn("missingConnection"));
-    expect(q("tunnel-primary-t")).toBeNull();
+  it("the steps that help come first in its menu, the fix first (#7874)", async () => {
+    const onNextStep = vi.fn();
+    const nextSteps = [
+      { id: "edit" as const, label: "Edit" },
+      { id: "usePort" as const, label: "Use 8081", port: 8081, fix: true },
+    ];
+    const model = { ...serverIn("error"), nextSteps };
+    render(model, { onNextStep });
+    const items = await openMore(model);
+    expect(items.slice(0, 2)).toEqual(["Use 8081", "Edit"]);
+    act(() => q("server-use-port-s")!.click());
+    await flush();
+    expect(onNextStep).toHaveBeenCalledWith(nextSteps[1]);
   });
 
-  it("a button runs its action once, and does not select the row", async () => {
-    const onClick = vi.fn();
-    render(serverIn("running"), { rowProps: { onClick } });
-    await act(async () => q("server-stop-s")!.click());
-    expect(onAction.mock.calls).toEqual([["stop"]]);
-    expect(onClick).not.toHaveBeenCalled();
+  it("a stop that waits for its agent offers Keep running in its menu (#6320)", async () => {
+    const onNextStep = vi.fn();
+    const model = {
+      ...serverIn("stopping", { host: { kind: "agent", agentId: "edge" } }),
+      nextSteps: [{ id: "keepRunning" as const, label: "Keep running" }],
+    };
+    render(model, { onNextStep });
+    await openMore(model);
+    act(() => q("server-keep-running-s")!.click());
+    await flush();
+    expect(onNextStep).toHaveBeenCalledWith(model.nextSteps[0]);
+  });
+
+  it("a remedy that fails is not an unhandled rejection", async () => {
+    const model = tunnelIn("missingConnection");
+    render(model, { onNextStep: () => Promise.reject(new Error("no")) });
+    await openMore(model);
+    act(() => q("tunnel-choose-connection-t")!.click());
+    await flush();
   });
 
   it("opens the address in a browser", async () => {
@@ -497,32 +346,32 @@ describe("what the row offers", () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 
-  it("says that a copy failed", async () => {
-    writeText.mockRejectedValueOnce(new Error("no clipboard"));
-    render(serverIn("running"));
-    await act(async () => q("server-copy-address-s")!.click());
-    await flush();
-    expect(toastError).toHaveBeenCalledWith("Couldn't copy the address — no clipboard");
-    // Nor does the menu say that it was copied.
-    writeText.mockRejectedValueOnce(new Error("no clipboard"));
+  it("copies the address from its menu, and says where it works", async () => {
+    render(serverIn("running", { host: { kind: "agent", agentId: "edge" } }));
     await openMenu(serverIn("running"));
     await act(async () => q("ctx-copy-url-s")!.click());
     await flush();
-    expect(toastError).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenCalledWith("http://localhost:8080");
+    expect(toastSuccess.mock.calls).toEqual([["Copied. Works only on Edge box"]]);
+  });
+
+  it("says that a copy failed", async () => {
+    writeText.mockRejectedValueOnce(new Error("no clipboard"));
+    render(serverIn("running"));
+    await openMenu(serverIn("running"));
+    await act(async () => q("ctx-copy-url-s")!.click());
+    await flush();
+    expect(toastError).toHaveBeenCalledWith("Couldn't copy the address — no clipboard");
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
-  it("says it was copied only from the menu, where nothing on screen changes", async () => {
-    const model = serverIn("running");
+  it("no Copy while nobody knows its address", async () => {
+    const model = serverIn("running", { bindHost: "0.0.0.0" });
     render(model);
-    await openMenu(model);
-    await act(async () => q("ctx-copy-url-s")!.click());
-    await flush();
-    expect(writeText).toHaveBeenCalledWith("http://localhost:8080");
-    expect(toastSuccess).toHaveBeenCalledOnce();
+    expect(await openMenu(model)).not.toContain(" Copy address");
   });
 
-  it("a rejected action from a key or the menu is not an unhandled rejection", async () => {
+  it("a rejected action from a key is not an unhandled rejection", async () => {
     onAction.mockRejectedValue(new Error("no"));
     const model = serverIn("stopped");
     render(model);
@@ -542,7 +391,15 @@ describe("keys on the focused row", () => {
     [serverIn("stopped"), "Delete", "delete"],
   ])("%#: %s does %s", (model, key, action) => {
     const list = vi.fn();
-    render(model, { rowProps: { onKeyDown: list } });
+    act(() => {
+      root.render(
+        withTooltip(
+          <div onKeyDown={list}>
+            <ServiceListItem model={model} tooltip={[]} onAction={onAction} rowProps={ROW} />
+          </div>
+        )
+      );
+    });
     const event = press(rowOf(model), key as string);
     expect(onAction.mock.calls).toEqual([[action]]);
     expect(event.defaultPrevented).toBe(true);
@@ -553,7 +410,15 @@ describe("keys on the focused row", () => {
   it("leaves Enter and the arrows to the list, and modified keys alone", () => {
     const list = vi.fn();
     const model = tunnelIn("connected");
-    render(model, { rowProps: { onKeyDown: list } });
+    act(() => {
+      root.render(
+        withTooltip(
+          <div onKeyDown={list}>
+            <ServiceListItem model={model} tooltip={[]} onAction={onAction} rowProps={ROW} />
+          </div>
+        )
+      );
+    });
     press(rowOf(model), "Enter");
     press(rowOf(model), "ArrowDown");
     press(rowOf(model), " ", { ctrlKey: true });
@@ -568,61 +433,6 @@ describe("keys on the focused row", () => {
     press(rowOf(model), " ");
     press(rowOf(model), " ", { repeat: true });
     expect(onAction).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([" ", "Enter", "Delete", "x"])("%j on a button inside is the button's", (key) => {
-    const list = vi.fn();
-    const model = tunnelIn("connected");
-    act(() => {
-      root.render(
-        withTooltip(
-          <div onKeyDown={list}>
-            <ServiceListItem model={model} tooltip={[]} onAction={onAction} />
-          </div>
-        )
-      );
-    });
-    const event = press(q("tunnel-edit-t")!, key);
-    expect(onAction).not.toHaveBeenCalled();
-    // The list would take Enter, edit, and keep the button from being pressed.
-    expect(list).not.toHaveBeenCalled();
-    expect(event.defaultPrevented).toBe(false);
-  });
-
-  it("the arrows on a button inside move in the list", () => {
-    const list = vi.fn();
-    const model = tunnelIn("connected");
-    act(() => {
-      root.render(
-        withTooltip(
-          <div onKeyDown={list}>
-            <ServiceListItem model={model} tooltip={[]} onAction={onAction} />
-          </div>
-        )
-      );
-    });
-    press(q("tunnel-edit-t")!, "ArrowDown");
-    expect(list).toHaveBeenCalledTimes(1);
-  });
-
-  it("the keys of an open menu stay in it", async () => {
-    const list = vi.fn();
-    const model = tunnelIn("connected");
-    act(() => {
-      root.render(
-        withTooltip(
-          <div onKeyDown={list}>
-            <ServiceListItem model={model} tooltip={[]} onAction={onAction} />
-          </div>
-        )
-      );
-    });
-    await openMore(model);
-    press(document.querySelector<HTMLElement>("[role=menu]")!, "ArrowDown");
-    await openMenu(model);
-    for (const menu of Array.from(document.querySelectorAll<HTMLElement>("[role=menu]")))
-      press(menu, "ArrowDown");
-    expect(list).not.toHaveBeenCalled();
   });
 
   it("announces them, and only those that act", () => {

@@ -75,8 +75,6 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const openScheduleEditor = useAppStore((s) => s.openScheduleEditor);
   const saveSchedule = useAppStore((s) => s.saveSchedule);
   const labels = useScheduleLabels();
-  // The automations the rows run, side by side on their sublines (#6494).
-  const actionNames = useSiblingNames(schedules.map((s) => labels.actionLabel(s.action)));
   const [confirming, setConfirming] = useState<ScheduleView | null>(null);
   const [headerRef, headerWidth] = useElementWidth<HTMLElement>();
   const compactHeader = headerWidth !== null && headerWidth < SCHEDULES_HEADER_COMPACT_WIDTH;
@@ -128,7 +126,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
     reorder: reorderSchedules,
     nameOf: scheduleName,
   });
-  const nav = useFlatRovingNav<ScheduleView, HTMLDivElement>(
+  const nav = useFlatRovingNav<ScheduleView, HTMLElement>(
     schedules,
     (s) => s.name,
     (s) => openScheduleEditor({ scheduleId: s.id }),
@@ -183,9 +181,8 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!justSaved || !rowExists || !open) return;
-    const rowTestId = `schedule-item-${justSaved.id}`;
-    Array.from(listRef.current?.children ?? [])
-      .find((row) => row.getAttribute("data-testid") === rowTestId)
+    listRef.current
+      ?.querySelector(`[data-testid="schedule-row-${justSaved.id}"]`)
       ?.scrollIntoView?.({ block: "nearest" });
   }, [justSaved, rowExists, open]);
 
@@ -347,19 +344,16 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
             nameOf={(id) => allSchedules.find((s) => s.id === id)?.name ?? id}
           >
             {schedules.map((s, index) => {
-              const { ref, ...rovingProps } = nav.getItemProps(index);
               return (
                 <ScheduleRow
                   key={s.id}
-                  ref={ref}
-                  rovingProps={rovingProps}
+                  rowProps={nav.getItemProps(index)}
                   rename={renaming.fieldFor(s.id, s.name)}
                   onRename={() => renaming.start(s.id)}
                   schedule={s}
                   paused={paused}
                   action={labels.actionLabel(s.action)}
                   targets={labels.targets(s.targets).label}
-                  actionSiblings={actionNames}
                   siblingNames={scheduleNames}
                   blocked={labels.blockedReason(s)}
                   repairable={labels.targets(s.targets).gone !== null}

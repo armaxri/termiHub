@@ -13,6 +13,7 @@ import { getAllLeaves } from "@/utils/panelTree";
 import { exportWorkspaces, importWorkspaces, loadWorkspace } from "@/services/workspaceApi";
 import { formatUntrustedImportNotice } from "@/services/workspaceImportTrust";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
+import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
@@ -319,7 +320,9 @@ export function WorkspaceSidebar() {
     reorder: reorderWorkspaces,
     nameOf: workspaceName,
   });
-  const nav = useFlatRovingNav<WorkspaceSummary, HTMLDivElement>(
+  // The names beside each other, for the shared sibling-aware cut (#6461).
+  const workspaceNames = useSiblingNames(workspaces.map((w) => w.name));
+  const nav = useFlatRovingNav<WorkspaceSummary, HTMLElement>(
     workspaces,
     (workspace) => workspace.name,
     handleActivate,
@@ -398,7 +401,6 @@ export function WorkspaceSidebar() {
             nameOf={(id) => allWorkspaces.find((w) => w.id === id)?.name ?? id}
           >
             {workspaces.map((workspace, index) => {
-              const { ref, ...itemProps } = nav.getItemProps(index);
               return (
                 <WorkspaceListItem
                   key={workspace.id}
@@ -412,8 +414,8 @@ export function WorkspaceSidebar() {
                   launchDisabled={launchingWorkspaceId !== null}
                   active={workspace.id === activeWorkspace?.id}
                   justSaved={workspace.id === justSaved?.id}
-                  rowRef={ref}
-                  rowProps={itemProps}
+                  rowProps={nav.getItemProps(index)}
+                  siblingNames={workspaceNames}
                   onMove={moves.moveBy}
                   canMove={moves.canMoveBy}
                 />

@@ -193,7 +193,8 @@ class TestEmbeddedServices(
         name = unique_name("edit")
         server = self.create_server(name, proto="http", port=self.free_port())
 
-        self.driver.click(f"server-edit-{server['id']}")
+        # The row's Enter or double click edits it (#8114).
+        self.driver.double_click(f"server-item-{server['id']}")
         self.wait(lambda: self.driver.exists(self.DIALOG_NAME), what="the editor")
         assert self.driver.get_value(self.DIALOG_NAME) == name, "the editor should pre-populate"
 
@@ -414,14 +415,12 @@ class TestEmbeddedServices(
         the check is that the item exists and the menu closes after selecting it.
         """
         server = self.create_server(unique_name("ctx-url"), proto="http", port=self.free_port())
-        assert not self.driver.exists(f"server-address-{server['id']}")
+        # The address is a line of the row's tooltip (#8114).
+        row = f"server-item-{server['id']}"
         self.start_server(server["id"])
         self.wait(
-            lambda: self.driver.exists(f"server-address-{server['id']}"),
+            lambda: "http://localhost:" in (self.driver.get_attribute(row, "aria-description") or ""),
             what="the address of the running server",
-        )
-        assert self.driver.get_text(f"server-address-{server['id']}").startswith(
-            "http://localhost:"
         )
         self.open_server_menu(server["id"])
         assert self.driver.exists(f"ctx-copy-url-{server['id']}")

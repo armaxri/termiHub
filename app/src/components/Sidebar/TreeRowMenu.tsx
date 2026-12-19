@@ -16,6 +16,8 @@ export interface TreeRowMenuProps {
   onCloseAutoFocus?: (event: Event) => void;
   /** Leave the row without its menu (it is being renamed). */
   disabled?: boolean;
+  /** Accessible name of the right-click menu's surface. */
+  contextLabel?: string;
   /**
    * Renders the row wrapper ({@link treeItemRowClassName}) with the row
    * button and, last among its inline actions, the "…" button it receives.
@@ -36,6 +38,7 @@ export function TreeRowMenu({
   buttonTestId,
   onCloseAutoFocus,
   disabled,
+  contextLabel,
   children,
 }: TreeRowMenuProps) {
   return (
@@ -48,6 +51,7 @@ export function TreeRowMenu({
       buttonPointerOnly
       onCloseAutoFocus={onCloseAutoFocus}
       disabled={disabled}
+      contextLabel={contextLabel}
     >
       {children}
     </RowMenu>

@@ -9,6 +9,7 @@ import { TunnelListItem } from "./TunnelListItem";
 import { NO_CONTEXT } from "@/test/serviceContext";
 import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
+import { chooseInRowMore, rowMark, rowTip } from "@/test/sharedRow";
 import type { TunnelConfig, TunnelState, TunnelStatus } from "@/types/tunnel";
 
 const TUNNEL: TunnelConfig = {
@@ -76,8 +77,8 @@ describe("TunnelListItem — honest states (#6028)", () => {
     ["notReachable", "Not reachable", "Stop when back"],
   ])("%s says so, says why, and can be stopped", (status, word, control) => {
     render(status);
-    expect(q("tunnel-status-tun-1")?.getAttribute("aria-label")).toBe(word);
-    expect(q("tunnel-reason-tun-1")?.textContent).toBe(WHY);
+    // Its one mark says its state and why (#8114).
+    expect(rowMark("tunnel-item-tun-1")).toBe(`${word} · ${WHY}`);
     const stop = q("tunnel-stop-tun-1")!;
     expect(stop.getAttribute("aria-label")).toBe(control);
     act(() => stop.click());
@@ -89,16 +90,14 @@ describe("TunnelListItem — honest states (#6028)", () => {
 
   it("stopping says so and says why, and is not stopped a second time", () => {
     render("stopping");
-    expect(q("tunnel-status-tun-1")?.getAttribute("aria-label")).toBe("Stopping");
-    expect(q("tunnel-reason-tun-1")?.textContent).toBe(WHY);
-    expect(q("tunnel-primary-tun-1")).toBeNull();
+    expect(rowMark("tunnel-item-tun-1")).toBe(`Stopping · ${WHY}`);
+    expect(container.querySelector(".connection-tree__connect")).toBeNull();
   });
 
-  it("a ring, not a green dot, when it is not known whether it runs", () => {
+  it("an unplugged mark, not a green dot, when it is not known whether it runs", () => {
     render("notReachable");
-    const classes = q("tunnel-status-tun-1")!.classList;
-    expect(classes.contains("status-dot--hollow")).toBe(true);
-    expect(classes.contains("status-dot--success")).toBe(false);
+    expect(q("tunnel-reason-tun-1")!.querySelector("svg")).not.toBeNull();
+    expect(container.querySelector(".status-dot--success")).toBeNull();
   });
 
   it("shows no address while it is not reachable", () => {
@@ -116,16 +115,16 @@ describe("TunnelListItem — honest states (#6028)", () => {
 
   it("an error says why once", () => {
     render("error");
-    expect(q("tunnel-reason-tun-1")?.textContent).toBe(WHY);
-    expect(container.textContent?.split(WHY)).toHaveLength(2);
+    expect(rowMark("tunnel-item-tun-1")).toBe(`Error · ${WHY}`);
+    expect(rowTip("tunnel-item-tun-1").join("\n").split(WHY)).toHaveLength(2);
   });
 
-  it("reconnecting says why, and can try again now", () => {
+  it("reconnecting says why, and can try again now from its menu", async () => {
     const retryTunnelNow = vi.fn(() => Promise.resolve());
     useAppStore.setState({ retryTunnelNow });
     render("reconnecting");
-    expect(q("tunnel-reason-tun-1")?.textContent).toBe(`${WHY} Retry now`);
-    act(() => q("tunnel-retry-now-tun-1")!.click());
+    expect(rowMark("tunnel-item-tun-1")).toBe(`Reconnecting · ${WHY}`);
+    await chooseInRowMore("tunnel-more-tun-1", "tunnel-retry-now-tun-1");
     expect(retryTunnelNow).toHaveBeenCalledWith("tun-1");
     useAppStore.setState(useAppStore.getInitialState());
   });

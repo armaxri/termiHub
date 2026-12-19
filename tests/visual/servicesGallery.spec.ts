@@ -19,6 +19,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
+import { busyRestRows } from "./sharedRowAudit";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
@@ -1039,68 +1040,29 @@ function openConnectionsProblems(): string[] {
   return problems;
 }
 
-/** What is wrong with a row: cut text, a missing state word, a wrong address. */
+/**
+ * What is wrong with a service row (#8114): it is the shared tree row, so its
+ * name and its one mark stay inside it, its accessible name says its state and
+ * nothing on it scrolls sideways or shows 0.0.0.0 (its tooltip may name the bind).
+ */
 function rowProblems(): string[] {
   const problems: string[] = [];
   for (const row of Array.from(document.querySelectorAll<HTMLElement>(".service-row"))) {
-    const name = row.querySelector(".sidebar-list-item__name")?.textContent ?? "?";
+    const item = row.querySelector<HTMLElement>("[role=treeitem]");
+    const name = row.querySelector(".connection-tree__label")?.textContent ?? "?";
+    if (!row.classList.contains("tree-list-row")) problems.push(`${name}: not the shared row`);
     const box = row.getBoundingClientRect();
-    for (const part of [
-      ".sidebar-list-item__name",
-      // Prose: two lines before its end is cut, never cut sideways (#6413).
-      ".sidebar-list-item__description",
-      ".service-row__kind",
-      ".service-row__address",
-      ".service-row__reason",
-      ".service-row__machine",
-      ".service-row__risk",
-      ".service-row__reach",
-      ".service-row__address button",
-      ".sidebar-list-item__primary",
-    ]) {
+    for (const part of [".connection-tree__label", ".tree-row-mark", ".connection-tree__more"]) {
       for (const el of Array.from(row.querySelectorAll<HTMLElement>(part))) {
         const own = el.getBoundingClientRect();
+        if (own.width === 0) continue;
         if (own.right > box.right + 1 || own.left < box.left - 1 || own.bottom > box.bottom + 1)
           problems.push(`${name}: ${part} leaves the row`);
-        if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
-          problems.push(`${name}: ${part} is cut`);
       }
     }
-    // #6469: a name takes two lines at most; the rest is cut in its middle.
-    const label = row.querySelector<HTMLElement>(".sidebar-list-item__name .ui-two-lines");
-    if (!label) problems.push(`${name}: the name is not a two-line name`);
-    else {
-      const lineHeight = parseFloat(getComputedStyle(label).lineHeight);
-      const lines = Math.round(label.getBoundingClientRect().height / lineHeight);
-      if (lines > 2) problems.push(`${name}: the name takes ${lines} lines`);
-    }
-    const word = row.querySelector(".service-row__state")?.textContent ?? "";
-    const dot = row.querySelector(".status-dot");
-    if (!word || dot?.getAttribute("aria-label") !== word)
-      problems.push(`${name}: the dot reads ${dot?.getAttribute("aria-label")}, the row ${word}`);
-    const address = row.querySelector(".service-row__address");
-    if ((word === "Running") !== (address !== null))
-      problems.push(`${name}: ${word} ${address ? "with" : "without"} an address`);
-    if (address?.textContent?.includes("0.0.0.0")) problems.push(`${name}: shows 0.0.0.0`);
-    // #6326 (svc-r1): Copy never covers the address, whose port always shows whole.
-    const code = address?.querySelector("code");
-    const copy = address?.querySelector<HTMLElement>(".service-row__address-text .ui-btn");
-    if (code && copy && copy.getBoundingClientRect().left < code.getBoundingClientRect().right - 1)
-      problems.push(`${name}: Copy covers the address`);
-    const port = code?.querySelector<HTMLElement>('[data-part="port"]');
-    if (port) {
-      const own = port.getBoundingClientRect();
-      if (own.width < 1 || own.right > code!.getBoundingClientRect().right + 1)
-        problems.push(`${name}: the port is cut`);
-    }
-    // The agent on a line of its own, above the address, never in it.
-    const machine = row.querySelector(".service-row__machine");
-    if (
-      machine &&
-      address &&
-      machine.getBoundingClientRect().bottom > address.getBoundingClientRect().top + 1
-    )
-      problems.push(`${name}: the machine shares the address's line`);
+    const label = item?.getAttribute("aria-label") ?? "";
+    if (!label.startsWith(`${name}, `)) problems.push(`${name}: its name says ${label}`);
+    if (row.textContent?.includes("0.0.0.0")) problems.push(`${name}: shows 0.0.0.0`);
     if (row.scrollWidth > row.clientWidth + 1) problems.push(`${name}: scrolls sideways`);
   }
   return problems;
@@ -1139,6 +1101,8 @@ for (const viewport of WINDOWS) {
         const issues = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
         expect.soft(issues, state).toEqual([]);
         expect.soft(await page.evaluate(rowProblems), state).toEqual([]);
+        // #8114: a service row at rest is a Connections row.
+        expect.soft(await page.evaluate(busyRestRows, undefined), state).toEqual([]);
         // #6388: no gap after "…", no word cut in two.
         expect.soft(await page.evaluate(middleEllipsisProblems), state).toEqual([]);
       }
@@ -1158,19 +1122,21 @@ for (const viewport of WINDOWS) {
               (window.__visual.store.getState() as unknown as GalleryState).setSidebarWidth(width);
             }, min);
           } else if (state.endsWith("--hover")) {
-            await page.locator(id(`${kind}-kind-${first}`)).hover();
+            await page.locator(id(`${kind}-item-${first}`)).hover();
           } else if (state.endsWith("--menu")) {
-            await page.locator(id(`${kind}-kind-${first}`)).hover();
+            await page.locator(id(`${kind}-item-${first}`)).hover();
             await page.locator(id(`${kind}-more-${first}`)).click();
             await page.locator("[role=menu]").waitFor();
           }
           if (state.endsWith("--tooltip")) {
-            await page.locator(id(`${kind}-name-${first}`)).hover();
-            await page
-              .locator(id(`${kind}-tooltip-${first}`))
-              .first()
-              .waitFor();
+            // #8114: the shared row's tooltip is its native title, as a connection's.
+            await page.locator(id(`${kind}-item-${first}`)).hover();
+            await expect(page.locator(id(`${kind}-item-${first}`))).toHaveAttribute(
+              "aria-description",
+              /\S/
+            );
           } else if (state.endsWith("--stop")) {
+            await page.locator(id(`${kind}-item-${first}`)).hover();
             await page.locator(id(`${kind}-stop-${first}`)).click();
             await page.locator("[role=alertdialog], [role=dialog]").waitFor();
           } else if (state.endsWith("--delete")) {
@@ -1187,32 +1153,35 @@ for (const viewport of WINDOWS) {
             await expect(page.locator(".service-row")).toHaveCount(1);
           }
           if (state.endsWith("--restart-to-apply")) {
-            // #6774: what runs, the marker, and its Restart step.
-            await expect(page.locator(id(`${kind}-address-${first}`))).toContainText(
-              kind === "tunnel" ? "localhost:15432" : "localhost:8080"
+            // #6774: what runs, the marker, and its Restart step (its menu's, #8114).
+            const row = page.locator(id(`${kind}-item-${first}`));
+            await expect(row).toHaveAttribute(
+              "aria-description",
+              kind === "tunnel" ? /localhost:15432/ : /localhost:8080/
             );
-            await expect(page.locator(id(`${kind}-reason-${first}`))).toContainText(
-              "Restart to apply your changes."
+            await expect(row).toHaveAttribute(
+              "aria-description",
+              /Restart to apply your changes\./
             );
-            await expect(page.locator(id(`${kind}-restart-to-apply-${first}`))).toBeVisible();
           }
-          if (/--(why|error)$/.test(state)) {
-            // #7874: an errored row has one bordered button, the step most likely
-            // to clear the error: its fix, else Retry.
-            const errored = page.locator(".service-row", {
-              has: page.locator('.service-row__reason[data-state="error"]'),
-            });
-            for (const row of await errored.all()) {
-              await expect(row.locator(".ui-btn--secondary")).toHaveCount(1);
+          if (state === "tunnels--why") {
+            // #7874, #8114: the step most likely to clear the error is the first
+            // entry of the row's menu: its fix, else Retry on the row.
+            for (const [row, step] of [
+              ["db", "tunnel-edit-connection-db"],
+              ["key", "tunnel-review-key-key"],
+              ["web", "tunnel-edit-port-web"],
+            ]) {
+              await page.locator(id(`tunnel-item-${row}`)).hover();
+              await page.locator(id(`tunnel-more-${row}`)).click();
+              await expect(page.locator("[role=menuitem]").first()).toHaveAttribute(
+                "data-testid",
+                step
+              );
+              await page.keyboard.press("Escape");
             }
-            if (state === "tunnels--why") {
-              const button = (testId: string) => page.locator(`${id(testId)}.ui-btn--secondary`);
-              await expect(button("tunnel-edit-connection-db")).toBeVisible();
-              await expect(button("tunnel-review-key-key")).toBeVisible();
-              await expect(button("tunnel-edit-port-web")).toBeVisible();
-              // Nothing the user changes helps a silent server: Retry stays.
-              await expect(button("tunnel-retry-silent")).toBeVisible();
-            }
+            await expect(page.locator(id("tunnel-retry-silent"))).toHaveCount(1);
+            await page.mouse.move(viewport.width - 20, viewport.height / 2);
           }
           const over = /--(hover|menu|tooltip|stop|delete)$/.test(state);
           await shot(page, state, id("services-sidebar"), over);
@@ -1225,12 +1194,10 @@ for (const viewport of WINDOWS) {
           const tunnel = ACTIVITY_ROWS[state]!.tunnels.length > 0;
           const first = (tunnel ? ACTIVITY_ROWS[state]!.tunnels : ACTIVITY_ROWS[state]!.servers)[0];
           const kind = tunnel ? "tunnel" : "server";
-          await page.locator(id(`${kind}-kind-${first.id}`)).hover();
-          await page
-            .locator(
-              id(tunnel ? `tunnel-activity-${first.id}` : `server-open-activity-${first.id}`)
-            )
-            .click();
+          // #8114: Activity is an entry of the row's menu.
+          await page.locator(id(`${kind}-item-${first.id}`)).hover();
+          await page.locator(id(`${kind}-more-${first.id}`)).click();
+          await page.locator(id(`${kind}-more-activity-${first.id}`)).click();
           await page.locator(id("service-activity")).waitFor();
           if (!tunnel) await page.locator(id(`server-activity-${first.id}`)).waitFor();
           await page.mouse.move(viewport.width - 20, viewport.height / 2);
@@ -1428,8 +1395,9 @@ for (const viewport of WINDOWS) {
               await expect(page.locator("[data-testid^=service-agent-note-]")).toHaveText(
                 "Services on this agent may still be running; termiHub cannot check until it connects."
               );
-              await expect(page.locator(id("tunnel-kind-late"))).toContainText(
-                "Waiting for agent · until 14:32"
+              await expect(page.locator(id("tunnel-status-late"))).toHaveAttribute(
+                "aria-label",
+                /^Waiting for agent · until 14:32/
               );
               break;
             }

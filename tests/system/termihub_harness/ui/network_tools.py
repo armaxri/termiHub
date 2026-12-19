@@ -51,10 +51,10 @@ class NetworkToolsUi(HarnessMixin):
         Pause, Start, Stop, Delete) on the open monitor's header."""
         self.open_network_tools_sidebar()
         self.wait(
-            lambda: self.driver.exists(f"monitor-open-{monitor_id}"),
+            lambda: self.driver.exists(f"monitor-row-{monitor_id}"),
             what=f"the sidebar row of monitor {monitor_id}",
         )
-        self.driver.click(f"monitor-open-{monitor_id}")
+        self.driver.click(f"monitor-row-{monitor_id}")
         self.wait(
             lambda: self.driver.exists("http-monitor-displayed-title"),
             what=f"the checks of monitor {monitor_id}",

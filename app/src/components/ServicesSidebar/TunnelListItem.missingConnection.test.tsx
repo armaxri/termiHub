@@ -13,6 +13,7 @@ import { NO_CONTEXT } from "@/test/serviceContext";
 import { withTooltip } from "@/test/tooltip";
 import { t } from "@/i18n/catalog";
 import type { TunnelConfig, TunnelState, TunnelStatus } from "@/types/tunnel";
+import { chooseInRowMore, openRowMore } from "@/test/sharedRow";
 
 const TUNNEL: TunnelConfig = {
   id: "tun-1",
@@ -78,12 +79,10 @@ describe("TunnelListItem — SSH connection deleted (#2850)", () => {
 
   it("says the SSH connection was deleted", () => {
     renderItem("missingConnection");
-    const notice = q("tunnel-reason-tun-1");
-    expect(notice).not.toBeNull();
-    expect(notice?.textContent).toContain(t("service.reason.needsConnection"));
-    expect(q("tunnel-status-tun-1")?.getAttribute("aria-label")).toBe(
-      t("service.state.needsConnection")
-    );
+    // Its one mark says so, and why (#8114).
+    const said = q("tunnel-status-tun-1")?.getAttribute("aria-label") ?? "";
+    expect(said.startsWith(t("service.state.needsConnection"))).toBe(true);
+    expect(said).toContain(t("service.reason.needsConnection"));
   });
 
   it("does not offer to start, stop or retry the tunnel", () => {
@@ -93,14 +92,12 @@ describe("TunnelListItem — SSH connection deleted (#2850)", () => {
     expect(q("tunnel-retry-tun-1")).toBeNull();
   });
 
-  it("opens the editor to choose another SSH connection", () => {
+  it("opens the editor to choose another SSH connection, first in its menu", async () => {
     const onEdit = vi.fn();
     renderItem("missingConnection", { onEdit });
-    const choose = q("tunnel-choose-connection-tun-1") as HTMLButtonElement;
-    expect(choose.textContent).toBe(t("service.next.chooseConnection"));
-    act(() => {
-      choose.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
+    const items = await openRowMore("tunnel-more-tun-1");
+    expect(items[0]).toBe(t("service.next.chooseConnection"));
+    await chooseInRowMore("tunnel-more-tun-1", "tunnel-choose-connection-tun-1");
     expect(onEdit).toHaveBeenCalledWith("tun-1");
   });
 

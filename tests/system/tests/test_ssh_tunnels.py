@@ -65,6 +65,7 @@ from termihub_harness import (
 from termihub_harness import dev_local
 from termihub_harness.local_agent import LocalAgentUnavailable, NativeSshdFixture
 from termihub_harness.shell import ShellCommands
+from termihub_harness.product_run.row_controls import service_row_said
 
 #: Local-forward listen ports are offset per checkout (parallel isolation).
 _TUNNEL_OFFSET = dev_local.port_offset()
@@ -356,9 +357,14 @@ class TestSshTunnels(
         tid = self._create_tunnel("tunnel-refused", local_port=18087 + _TUNNEL_OFFSET)["id"]
         self.driver.click(f"tunnel-start-{tid}")
         self.wait(lambda: self._tunnel_status(tid) == "error", what="the start to fail")
-        reason = self.driver.get_text(f"tunnel-reason-{tid}")
+        reason = service_row_said(self.driver, "tunnel", tid)
         assert "refused the connection. Is its SSH server running?" in reason, reason
-        assert self.driver.exists(f"tunnel-edit-connection-{tid}")
+        # The step is the first entry of the row's menu (#8114).
+        self.driver.context_menu(f"tunnel-item-{tid}")
+        self.wait(
+            lambda: self.driver.exists(f"tunnel-edit-connection-{tid}"), what="Edit connection"
+        )
+        self.driver.close_menus()
         # Activity marks the SSH server on the path.
         self._tunnel_menu(tid, "activity")
         self.wait(lambda: self.driver.exists("tunnel-diagram-fails"), what="the failing part")
@@ -393,7 +399,7 @@ class TestSshTunnels(
             what="the refusal to be counted",
         )
         self.wait(
-            lambda: "refused the connection. Last:" in self.driver.get_text(f"tunnel-reason-{tid}"),
+            lambda: "refused the connection. Last:" in service_row_said(self.driver, "tunnel", tid),
             what="the row to say so",
         )
         assert self._tunnel_status(tid) == "connected"

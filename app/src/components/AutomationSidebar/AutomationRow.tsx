@@ -15,6 +15,7 @@ import { Button, Spinner, Tooltip, type InlineRenameInputProps } from "@/compone
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rowActionsClassName } from "@/components/ui/rowState";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
+import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import {
   TreeItemRow,
   TreeLabel,
@@ -421,8 +422,7 @@ export function AutomationRow({
             {markNode}
           </TreeItemRow>
           {/* Beside the row button, not in it: a button holds no other. */}
-          {runAction}
-          {more}
+          <TreeRowActions action={runAction} more={more} />
         </div>
       )}
     </TreeRowMenu>

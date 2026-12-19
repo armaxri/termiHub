@@ -93,16 +93,17 @@ describe("TunnelListItem — errored resting state (#1240)", () => {
     vi.clearAllMocks();
   });
 
-  it("renders a red status dot and the persisted error inline", async () => {
+  it("marks the row with an error and says the persisted error in words", async () => {
     renderItem(ERROR_STATE);
     await flush();
 
-    const dot = container.querySelector('[data-testid="tunnel-status-tun-1"]');
-    expect(dot?.className).toContain("status-dot--error");
-    // The dot carries a non-colour accessible name for the state.
-    expect(dot?.getAttribute("role")).toBe("img");
-    expect(dot?.getAttribute("aria-label")).toBe("Error");
-    expect(container.textContent).toContain("SSH session closed by peer (bastion.corp)");
+    const mark = container.querySelector('[data-testid="tunnel-reason-tun-1"]');
+    expect(mark?.className).toContain("tree-row-mark--error");
+    // The mark carries a non-colour accessible name: the state and why.
+    expect(mark?.getAttribute("role")).toBe("img");
+    expect(mark?.getAttribute("aria-label")).toBe(
+      "Error · SSH session closed by peer (bastion.corp)"
+    );
   });
 
   it("replaces Start with Retry for an errored tunnel", async () => {

@@ -33,7 +33,6 @@ const ROW_HINT_OVERRIDES: [string, string][] = [
   ["LogViewer/LogViewer.css", ".log-viewer__entry:hover .log-viewer__target"],
   ["StatusBar/StatusBar.css", ".ui-menu__item:hover .monitoring-menu__radio-default"],
   ["StatusBar/StatusBar.css", ".ui-menu__item[data-highlighted] .monitoring-menu__radio-default"],
-  ["NetworkTools/NetworkTools.css", ".sidebar-list-item:hover .network-sidebar__monitor-meta"],
 ];
 
 /** Map each selector in `css` to the declarations of the rules it heads. */

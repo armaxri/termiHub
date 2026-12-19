@@ -214,10 +214,13 @@ class TestScheduledRuns(
         assert len(history) == 1, history
         self._assert_completed_run(history[0], slot1)
         assert self._schedule(schedule_id)["lastResult"] == history[0]
-        last = f"schedule-last-{schedule_id}"
-        self.wait(lambda: self.driver.exists(last), what="the last run on the row")
-        assert self.driver.get_text(last).startswith("Last run completed (today "), (  # unbound: the start of the catalog's "Last run completed ({when})"
-            self.driver.get_text(last)
+        # The last run is the row's tooltip line (#8114).
+        row = f"schedule-item-{schedule_id}"
+        self.wait(
+            lambda: "Last run " in self.row_tooltip(row), what="the last run in the row's tooltip"
+        )
+        assert "Last run completed (today " in self.row_tooltip(row), (  # unbound: the start of the catalog's "Last run completed ({when})"
+            self.row_tooltip(row)
         )
 
         # Slot 2: paused. The tick passes the slot — the next run moves past it —

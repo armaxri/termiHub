@@ -8,6 +8,7 @@ import { TunnelListItem } from "./TunnelListItem";
 import { NO_CONTEXT } from "@/test/serviceContext";
 import { withTooltip } from "@/test/tooltip";
 import type { TunnelConfig, TunnelStatus } from "@/types/tunnel";
+import { rowTip } from "@/test/sharedRow";
 
 const STATS = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
 const TUNNEL: TunnelConfig = {
@@ -46,8 +47,6 @@ function render(status: TunnelStatus, over: Partial<TunnelConfig> = {}) {
   });
 }
 
-const q = (testId: string) => container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-
 beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -61,14 +60,15 @@ afterEach(() => {
 describe("a stopped row that starts by itself (#6776)", () => {
   it("says when after its state", () => {
     render("disconnected");
-    expect(q("tunnel-kind-tun-1")?.textContent).toBe("Stopped · starts with termiHub");
-    expect(q("tunnel-starts-by-tun-1")).not.toBeNull();
+    // In its tooltip (#8114): a stopped row has no mark.
+    expect(rowTip("tunnel-item-tun-1")).toContain("Stopped · starts with termiHub");
   });
 
   it("says nothing more when it starts only by hand, or runs", () => {
     render("disconnected", { autoStart: false });
-    expect(q("tunnel-kind-tun-1")?.textContent).toBe("Stopped");
+    expect(rowTip("tunnel-item-tun-1")).toContain("Stopped");
+    expect(rowTip("tunnel-item-tun-1").join("\n")).not.toContain("starts with");
     render("connected");
-    expect(q("tunnel-starts-by-tun-1")).toBeNull();
+    expect(rowTip("tunnel-item-tun-1").join("\n")).not.toContain("starts with");
   });
 });

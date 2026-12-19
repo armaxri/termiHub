@@ -18,6 +18,7 @@ import type { HttpMonitorState } from "@/types/network";
 import { useAppStore } from "@/store/appStore";
 import { NetworkToolsSidebar } from "./NetworkToolsSidebar";
 import { withTooltip } from "@/test/tooltip";
+import { chooseInRowMore } from "@/test/sharedRow";
 
 vi.mock("@/services/networkApi", () => ({
   networkHttpMonitorList: vi.fn(() => Promise.resolve([])),
@@ -154,7 +155,7 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
     expect(refresh?.getAttribute("title")).toBeNull();
   });
 
-  it("renders the monitor Stop control as a ghost icon Button that stops the monitor", async () => {
+  it("renders the monitor's hover action as a ghost icon Button; Stop is in its menu", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-1")]);
     useAppStore.setState({ httpMonitors: [makeMonitor("mon-1")] });
     await act(async () => {
@@ -162,14 +163,13 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
     });
     await flush();
 
-    const stop = container.querySelector<HTMLButtonElement>('button[aria-label="Stop monitor"]');
-    expect(stop).not.toBeNull();
-    expect(stop?.classList.contains("ui-btn--ghost")).toBe(true);
-    expect(stop?.getAttribute("title")).toBeNull();
+    const pause = container.querySelector<HTMLButtonElement>('button[aria-label="Pause monitor"]');
+    expect(pause).not.toBeNull();
+    expect(pause?.classList.contains("ui-btn--ghost")).toBe(true);
+    expect(pause?.classList.contains("ui-btn--icon-only")).toBe(true);
+    expect(pause?.getAttribute("title")).toBeNull();
 
-    await act(async () => {
-      stop!.click();
-    });
+    await chooseInRowMore("monitor-more-mon-1", "monitor-menu-stop-mon-1");
     await flush();
     expect(networkHttpMonitorStop).toHaveBeenCalledWith("mon-1");
   });
