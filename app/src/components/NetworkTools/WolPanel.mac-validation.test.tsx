@@ -68,6 +68,22 @@ describe("WolPanel — MAC validation", () => {
     expect(sendButton().disabled).toBe(true);
   });
 
+  it("shows no error on a fresh or restored, untouched form (#8113)", async () => {
+    await renderPanel();
+    expect(container.textContent).not.toContain("MAC address is required");
+    expect(container.querySelector(".ui-field__msg")).toBeNull();
+  });
+
+  it("shows the required error once the user edits the MAC to empty (#8113)", async () => {
+    await renderPanel();
+    await act(async () => setInputValue(macInput(), "A"));
+    await act(async () => setInputValue(macInput(), ""));
+    await flush();
+    expect(container.querySelector(".ui-field__msg")?.textContent).toContain(
+      "MAC address is required"
+    );
+  });
+
   it("flags a malformed MAC inline and blocks Send", async () => {
     await renderPanel();
     await act(async () => setInputValue(macInput(), "zz:zz"));
