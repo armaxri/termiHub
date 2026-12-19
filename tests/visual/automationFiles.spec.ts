@@ -104,9 +104,10 @@ for (const viewport of [
         };
         if (state.sidebarView !== "automations") state.setSidebarView("automations");
       });
-      await page.locator(id("automation-new-btn")).click();
+      // "Import or export…" ends the toolbar's "…" (#8178).
+      await page.locator(id("automation-toolbar-overflow")).click();
       await page.locator(id("automation-files-btn")).waitFor();
-      await check(page, "new-menu", id("automation-sidebar"));
+      await check(page, "toolbar-menu", id("automation-sidebar"));
       await page.locator(id("automation-files-btn")).click();
       const section = page.locator(id("import-migration-automations"));
       await section.scrollIntoViewIfNeeded();
@@ -146,7 +147,7 @@ for (const viewport of [
         };
         if (state.sidebarView !== "automations") state.setSidebarView("automations");
       });
-      await page.locator(id("automation-new-btn")).click();
+      await page.locator(id("automation-toolbar-overflow")).click();
       await page.locator(id("automation-files-btn")).click();
       await page.locator(id("import-migration-automations-import-btn")).click();
       const CHOICE = id("automation-import-choice-dialog");

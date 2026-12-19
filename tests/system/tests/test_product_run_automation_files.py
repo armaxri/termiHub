@@ -61,8 +61,9 @@ from termihub_harness.product_run.automation_steps import AutomationPhaseUi
 from termihub_harness.product_run.automation_store import AUTOMATIONS_FILE, fingerprint
 from termihub_harness.product_run.ssh_steps import SshPhaseUi
 
-NEW_BUTTON = "automation-new-btn"
 FILES_ENTRY = "automation-files-btn"
+#: The Automations toolbar's one "…", which ends with FILES_ENTRY (#8178).
+TOOLBAR_MENU = "automation-toolbar-overflow"
 PALETTE_INPUT = "command-palette-input"
 #: The hotkey of the imported automation; bound by nothing else.
 HOTKEY = "Ctrl+Alt+Shift+F9"
@@ -205,8 +206,8 @@ class TestProductRunAutomationFiles(
 
     def _open_import_settings(self) -> None:
         self.show_automations()
-        self.driver.click(NEW_BUTTON)
-        self.wait(lambda: self.driver.exists(FILES_ENTRY), what="the New menu")
+        self.driver.click(TOOLBAR_MENU)
+        self.wait(lambda: self.driver.exists(FILES_ENTRY), what="the toolbar's '…' menu")
         self.driver.click(FILES_ENTRY)
         self.wait(lambda: self.driver.exists(IMPORT_BUTTON), what="the import settings")
 

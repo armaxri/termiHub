@@ -209,8 +209,10 @@ class TestProductRunAutomationLocalProgram(
             }
             path.write_text(json.dumps({"version": 1, "automations": [entry]}), encoding="utf-8")
             self.show_automations()
-            self.driver.click("automation-new-btn")
-            self.wait(lambda: self.driver.exists("automation-files-btn"), what="the New menu")
+            self.driver.click("automation-toolbar-overflow")
+            self.wait(
+                lambda: self.driver.exists("automation-files-btn"), what="the toolbar's '…' menu"
+            )
             self.driver.click("automation-files-btn")
             self.wait(lambda: self.driver.exists(IMPORT_BUTTON), what="the import settings")
             self.driver.stub_native_dialog("open", path)
