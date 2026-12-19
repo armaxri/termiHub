@@ -127,7 +127,7 @@ pub struct ProcessStatus {
     /// How the last runner ended, if one did.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_exit: Option<PluginExitInfo>,
-    /// Why the plugin was auto-disabled ("Disabled after 3 crashes").
+    /// Why the plugin was auto-disabled ("Switched off after 3 crashes").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_disabled: Option<String>,
 }
