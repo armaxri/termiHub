@@ -14,6 +14,10 @@
  *
  * #6416 adds a file server's transfer in flight (`CurrentTransfers`, split out
  * of `ServerAccessLog` so it renders without a backend), its path joined by `_`.
+ *
+ * #8137 put the service rows on the shared one-line tree row: their name is cut
+ * on one line and their reason is in the tooltip. Those cells now check that the
+ * row keeps one line and stays inside its box. They are no longer wrap cells.
  */
 
 import { join } from "node:path";
@@ -32,6 +36,8 @@ interface CellReport {
   lines: number;
   /** The narrowest width the cell is shown at: its text must wrap there. */
   narrow: boolean;
+  /** A sidebar row: it keeps one line at every width (#8137). */
+  oneLine: boolean;
   issues: string[];
 }
 
@@ -177,6 +183,7 @@ async function auditCells(page: Page): Promise<CellReport[]> {
           id: cell.dataset.testid!.replace("twg-cell-", ""),
           lines,
           narrow: cell.dataset.narrow !== undefined,
+          oneLine: cell.dataset.oneLine !== undefined,
           issues,
         };
       }
@@ -218,8 +225,12 @@ test("paths, hosts and URLs wrap only at their joints", async ({ page }, testInf
       expect.soft(c.issues, `${theme} / ${c.id}`).toEqual([]);
     }
     // The narrow cells really wrap, so the check above has breaks to judge.
-    const narrow = cells.filter((c) => c.narrow && !c.id.startsWith("agent-reason-"));
+    const narrow = cells.filter((c) => c.narrow && !c.oneLine && !c.id.startsWith("agent-reason-"));
     for (const c of narrow) expect.soft(c.lines, `${theme} / ${c.id} wraps`).toBeGreaterThan(1);
+    // A sidebar row keeps one line, its name cut, at every width (#8137).
+    const rows = cells.filter((c) => c.oneLine);
+    expect(rows.length, `${theme}: the service rows rendered`).toBe(4);
+    for (const c of rows) expect.soft(c.lines, `${theme} / ${c.id} keeps one line`).toBe(1);
 
     const file = join(SCREENS, "token-wrapping", `gallery-${theme}.png`);
     await gallery.screenshot({ path: file });
