@@ -15,6 +15,9 @@
  * view), no visible label is cut, and a destructive action (Recent's Clear
  * history…) lives in the "…" — the right edge is never a lone trash button.
  *
+ * #8179: Recent's first action is "Quick connect…", which opens its field in
+ * the toolbar strip; the search stays the one field under the toolbar.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts
  * sidebarToolbarLayout --workers=1`. The shots land in
  * `test-results/screens/sidebar-toolbar-layout/`.
@@ -65,6 +68,8 @@ const VIEWS: {
     view: "recent-sessions",
     hasNew: false,
     menuHolds: [{ testId: "recent-sessions-clear", text: "Clear history…" }],
+    // Recent's own first action (#8179): its "New".
+    fullLabels: ["Quick connect…"],
   },
   { view: "workspaces", hasNew: true },
   { view: "automations", hasNew: true },
@@ -428,6 +433,149 @@ for (const [width, height] of [
       }
       if (lefts.size > 1)
         problems.push(`section titles start at different x: ${JSON.stringify([...lefts])}`);
+      expect(problems).toEqual([]);
+    });
+  }
+}
+
+/** What the Recent quick-connect check reads from the sidebar (#8179). */
+interface RecentHeaderReading {
+  /** Text fields in the toolbar strip / below it: placeholder and test id. */
+  inToolbar: { testId: string | null; placeholder: string }[];
+  below: { testId: string | null; placeholder: string }[];
+  toolbarHeight: number;
+  /** Gap from the toolbar's bottom to the search's top. */
+  searchGap: number;
+  /** The focused element's test id. */
+  focused: string | null;
+  /** Placeholders that do not fit their field (cut). */
+  cutPlaceholders: string[];
+}
+
+async function readRecentHeader(page: Page): Promise<RecentHeaderReading> {
+  return page.evaluate(() => {
+    const sidebar = document.querySelector<HTMLElement>("[data-testid=sidebar]")!;
+    const toolbar = sidebar.querySelector<HTMLElement>(".sidebar-toolbar")!;
+    const field = (i: HTMLInputElement) => ({
+      testId: i.getAttribute("data-testid"),
+      placeholder: i.placeholder,
+    });
+    const visible = (i: HTMLInputElement) => i.getBoundingClientRect().height > 0;
+    const inputs = Array.from(sidebar.querySelectorAll<HTMLInputElement>("input")).filter(visible);
+    const search = sidebar.querySelector<HTMLElement>(".sidebar-search");
+    return {
+      inToolbar: inputs.filter((i) => toolbar.contains(i)).map(field),
+      below: inputs.filter((i) => !toolbar.contains(i)).map(field),
+      toolbarHeight: Math.round(toolbar.getBoundingClientRect().height),
+      searchGap: search
+        ? Math.round(search.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom)
+        : Number.NaN,
+      focused: document.activeElement?.getAttribute("data-testid") ?? null,
+      cutPlaceholders: inputs
+        .filter((i) => {
+          const style = getComputedStyle(i);
+          const ctx = document.createElement("canvas").getContext("2d")!;
+          ctx.font = style.font;
+          const room =
+            i.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return ctx.measureText(i.placeholder).width > room + 0.5;
+        })
+        .map((i) => i.placeholder),
+    };
+  });
+}
+
+for (const { width, height, sidebar } of SIZES) {
+  for (const theme of ["dark", "light"] as const) {
+    const size = sidebar === "wide" ? `${width}-wide` : `${width}`;
+    test(`Recent: quick connect is the toolbar's first action, the search the one field under it (${width}x${height}, ${sidebar} sidebar, ${theme})`, async ({
+      page,
+    }) => {
+      // #8179: no toolbar holding only the "…" above two look-alike fields.
+      await page.setViewportSize({ width, height });
+      await page.addInitScript((s) => {
+        window.__VISUAL_SCENARIO__ = s;
+      }, SCENARIO);
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      if (sidebar === "min") await sizeSidebarToMin(page);
+      if (sidebar === "wide") await setSidebarWidth(page, WIDE_SIDEBAR);
+      await showView(page, "recent-sessions");
+      await page.locator("[data-testid=recent-sessions-list]").waitFor();
+      await settle(page);
+      await page
+        .locator("[data-testid=sidebar]")
+        .screenshot({ path: join(DIR, `recent-quick-connect-${size}-${theme}-rest.png`) });
+
+      const problems: string[] = [];
+      const rest = await readToolbar(page);
+      const first = rest.buttons[0];
+      if (first?.testId !== "recent-sessions-quick-connect" || first.text !== "Quick connect…")
+        problems.push(`the first action is ${JSON.stringify(first)}, want "Quick connect…"`);
+      if (!rest.buttons[rest.buttons.length - 1]?.ellipsis)
+        problems.push(`the "…" does not end the strip`);
+      const atRest = await readRecentHeader(page);
+      if (atRest.inToolbar.length !== 0)
+        problems.push(`at rest the toolbar holds a field: ${JSON.stringify(atRest.inToolbar)}`);
+      if (atRest.below.length !== 1 || atRest.below[0]!.testId !== "recent-sessions-search")
+        problems.push(`below the toolbar: ${JSON.stringify(atRest.below)}, want the one search`);
+      if (!(atRest.searchGap >= 0 && atRest.searchGap <= 1))
+        problems.push(`the search is ${atRest.searchGap}px below the toolbar, want 0`);
+
+      // Opened: the field takes the strip (the "…" stays at its right edge) and
+      // is focused; it never reads like the search.
+      await page.locator("[data-testid=recent-sessions-quick-connect]").click();
+      await page.locator("[data-testid=quick-connect-input]").waitFor();
+      await settle(page);
+      await page
+        .locator("[data-testid=sidebar]")
+        .screenshot({ path: join(DIR, `recent-quick-connect-${size}-${theme}-open.png`) });
+      const open = await readRecentHeader(page);
+      if (open.inToolbar.length !== 1 || open.inToolbar[0]!.testId !== "quick-connect-input")
+        problems.push(`open, the toolbar holds ${JSON.stringify(open.inToolbar)}`);
+      if (open.below.length !== 1 || open.below[0]!.testId !== "recent-sessions-search")
+        problems.push(`open, below the toolbar: ${JSON.stringify(open.below)}`);
+      if (open.focused !== "quick-connect-input")
+        problems.push(`open, focus is on ${open.focused}, want the quick-connect field`);
+      if (open.toolbarHeight !== atRest.toolbarHeight)
+        problems.push(
+          `the strip is ${open.toolbarHeight}px open, ${atRest.toolbarHeight}px at rest`
+        );
+      if (open.inToolbar[0] && open.inToolbar[0].placeholder === open.below[0]?.placeholder)
+        problems.push(`both fields read "${open.inToolbar[0].placeholder}"`);
+      const opened = await readToolbar(page);
+      const more = opened.buttons[opened.buttons.length - 1];
+      if (!more?.ellipsis) problems.push(`open, the "…" does not end the strip`);
+      else if (Math.abs(more.right - opened.contentRight) > 1.5)
+        problems.push(`open, the "…" ends at ${more.right}, the toolbar at ${opened.contentRight}`);
+      for (const b of opened.buttons) if (b.clipped) problems.push(`open, "${b.text}" is cut`);
+      if (open.cutPlaceholders.length > 0)
+        problems.push(`open, placeholders are cut: ${JSON.stringify(open.cutPlaceholders)}`);
+
+      // Typed: the Connect ↵ joins the field, the "…" still ends the strip, and
+      // the history suggestions drop below it.
+      await page.keyboard.type("admin");
+      await page.locator("[data-testid=quick-connect-submit]").waitFor();
+      await settle(page);
+      await page
+        .locator("[data-testid=sidebar]")
+        .screenshot({ path: join(DIR, `recent-quick-connect-${size}-${theme}-typed.png`) });
+      const typed = await readToolbar(page);
+      if (!typed.buttons[typed.buttons.length - 1]?.ellipsis)
+        problems.push(`typed, the "…" does not end the strip`);
+      for (const b of typed.buttons) if (b.clipped) problems.push(`typed, "${b.text}" is cut`);
+
+      // The first Escape clears the field; on the empty field Escape gives the
+      // strip its action back, focused.
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await settle(page);
+      const closed = await readRecentHeader(page);
+      if (closed.inToolbar.length !== 0) problems.push(`Escape left the field open`);
+      if (closed.focused !== "recent-sessions-quick-connect")
+        problems.push(`after Escape, focus is on ${closed.focused}`);
       expect(problems).toEqual([]);
     });
   }

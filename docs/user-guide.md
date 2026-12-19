@@ -513,8 +513,10 @@ Open the **Workspaces** view in the Activity Bar.
 termiHub records each session you open, so you can reconnect without saving a connection first.
 Open the **Recent sessions** view in the Activity Bar.
 
-- **Quick connect** at the top takes `user@host`, `user@host:port` or `host` and opens an SSH
-  session on Enter, suggesting matches from your history as you type.
+- **Quick connect…** is the first button of the view's toolbar. It opens a ⚡ field in the
+  toolbar that takes `user@host`, `user@host:port` or `host` and opens an SSH session on Enter,
+  suggesting matches from your history as you type. Escape on the empty field closes it. The
+  search field under the toolbar only filters the list; Enter there never connects.
 - **Double-click** an entry (or press Enter, or click its Connect button) to reconnect; a single
   click only selects it. **Right-click** for Connect, Connect in new panel, Pin to top / Unpin,
   **Save as connection…**, Copy connection string and Remove from history. Use the search field

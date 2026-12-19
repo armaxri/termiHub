@@ -126,13 +126,19 @@ describe("every sidebar view has the one header layout (#7904)", () => {
     expect(VIEWS.filter((view) => !view.search).map((view) => view.file)).toEqual([]);
   });
 
-  it("Recent keeps quick connect directly under its toolbar", () => {
+  it("Recent keeps quick connect inside its toolbar, not over the search (#8179)", () => {
     const source = code("components/RecentSessionsSidebar/RecentSessionsSidebar.tsx");
     const toolbar = source.indexOf("<SidebarToolbar");
+    const toolbarEnd = source.indexOf("/>", source.indexOf("menuEntries=", toolbar));
     const quick = source.indexOf("<QuickConnectBar");
     const search = source.indexOf("<SidebarSearch");
+    // The field is the toolbar's leading control, so the one search is the
+    // only field under the toolbar.
     expect(toolbar).toBeLessThan(quick);
-    expect(quick).toBeLessThan(search);
+    expect(quick).toBeLessThan(toolbarEnd);
+    expect(source.indexOf("<QuickConnectBar", quick + 1)).toBe(-1);
+    expect(toolbarEnd).toBeLessThan(search);
+    expect(source).toContain('testId: "recent-sessions-quick-connect"');
   });
 
   it("Connections puts New first in its toolbar, above the search", () => {

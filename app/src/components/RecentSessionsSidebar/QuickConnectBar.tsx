@@ -27,15 +27,34 @@ interface QuickConnectBarProps {
   defaultUser?: string;
   /** Open a connection for the given config/title (quick-connect or a suggestion). */
   onConnect: (config: ConnectionConfig, title: string) => void;
+  /** Focus the field when it mounts (it was just opened from the toolbar). */
+  autoFocus?: boolean;
+  /**
+   * The field is done (#8179): it connected, Escape left it empty, or it lost
+   * focus while empty. The toolbar then shows its "Quick connect…" action again.
+   */
+  onClose?: (reason: QuickConnectCloseReason) => void;
 }
+
+/** Why the quick-connect field closed: see {@link QuickConnectBarProps.onClose}. */
+export type QuickConnectCloseReason = "connect" | "escape" | "blur";
 
 /**
  * A compact `user@host[:port]` entry bar for fast SSH re-connection, with an
  * autocomplete dropdown drawn from the session history. Pressing Enter (or the
  * connect button) parses the input and opens an SSH tab; a suggestion click
  * re-opens that exact history entry.
+ *
+ * It lives in Recent's toolbar strip, opened by its "Quick connect…" action, so
+ * it never stacks over the search as a second look-alike field (#8179).
  */
-export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnectBarProps) {
+export function QuickConnectBar({
+  history,
+  defaultUser,
+  onConnect,
+  autoFocus,
+  onClose,
+}: QuickConnectBarProps) {
   const [value, setValue] = useState("");
   const [focused, setFocused] = useState(false);
   const listId = `${useId()}-suggestions`;
@@ -54,6 +73,13 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
     },
     []
   );
+
+  // Opened from the toolbar's action: the caret goes straight into the field.
+  useEffect(() => {
+    if (autoFocus) inputRef.current?.focus();
+    // Only on mount: the field opens once per click of the action.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const suggestions = useMemo(() => {
     const q = value.trim();
@@ -74,6 +100,7 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
     setValue("");
     setFocused(false);
     inputRef.current?.blur();
+    onClose?.("connect");
   };
 
   const connectSuggestion = (entry: SessionHistoryEntry) => {
@@ -81,6 +108,7 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
     setValue("");
     setFocused(false);
     inputRef.current?.blur();
+    onClose?.("connect");
   };
 
   const showDropdown = focused && suggestions.length > 0;
@@ -100,7 +128,9 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
         e.preventDefault();
         submit();
       } else if (e.key === "Escape") {
-        setValue("");
+        // The first Escape clears what was typed; on an empty field it closes.
+        if (value === "") onClose?.("escape");
+        else setValue("");
       }
     },
   });
@@ -126,25 +156,32 @@ export function QuickConnectBar({ history, defaultUser, onConnect }: QuickConnec
             blurTimerRef.current = clock.setTimeout(() => {
               blurTimerRef.current = null;
               setFocused(false);
+              // Leaving an empty field closes it; typed text is kept open.
+              if (inputRef.current?.value === "") onClose?.("blur");
             }, 120);
           }}
+          // Unlike the search (#8179): ⚡ icon, address shape, and it sits in the toolbar.
           placeholder="user@host[:port]"
           aria-label="Quick connect"
           {...nav.inputProps}
           aria-expanded={showDropdown}
           data-testid="quick-connect-input"
         />
-        <Tooltip content="Connect" side="top">
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            icon={<CornerDownLeft size={ICON_SIZE.sm} />}
-            aria-label="Connect"
-            data-testid="quick-connect-submit"
-            onClick={submit}
-          />
-        </Tooltip>
+        {/* Shown once there is something to connect to: the empty field keeps
+            the strip's width for its placeholder at the minimum sidebar width. */}
+        {value !== "" && (
+          <Tooltip content="Connect" side="top">
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              icon={<CornerDownLeft size={ICON_SIZE.sm} />}
+              aria-label="Connect"
+              data-testid="quick-connect-submit"
+              onClick={submit}
+            />
+          </Tooltip>
+        )}
       </div>
       {showDropdown && (
         <ul
