@@ -299,7 +299,7 @@ export function FleetOnboardDialog({
                 <li key={`${row.host}-${i}`}>
                   {/* A skipped row is muted, so it never reads as one to add. */}
                   <label
-                    className={`bulk-ssh-import__row${skipped ? " fleet-onboard__row--skipped" : ""}`}
+                    className={`bulk-ssh-import__row${skipped ? " bulk-ssh-import__row--skipped" : ""}`}
                     data-testid={`fleet-onboard-host-${row.host}`}
                     data-skipped={skipped || undefined}
                   >

@@ -45,12 +45,18 @@ function targetSummary(conn: SshConfigImportConnection): string {
 
 /**
  * The line under the selection that says what Import does (#6698): why it is
- * disabled when nothing is selected or every selected host is already there,
- * and how many selected hosts are skipped.
+ * disabled when every host is already there or nothing new is selected, and
+ * how many hosts are skipped because they are already there (#8111).
  */
-function importSummary(adding: number, skipped: number, selected: number, direct: number): string {
-  if (selected === 0) return "Select the hosts to import.";
-  if (adding === 0) return `All ${plural(skipped)} selected are already in this folder.`;
+function importSummary(
+  adding: number,
+  skipped: number,
+  importable: number,
+  direct: number
+): string {
+  if (importable === 0)
+    return `All ${plural(skipped)} are already in this folder. Nothing new to import.`;
+  if (adding === 0) return "Select the hosts to import.";
   // A ticked ProxyCommand host connects directly once imported (#7820): say so
   // where the user confirms the import, not only on its row.
   const directNote =
@@ -147,19 +153,20 @@ export function BulkSshImportDialog({
         : new Set<string>(),
     [skipExisting, connections, folderId, existingConnections]
   );
-  // What Import would add: the selection minus the hosts already present.
-  const toImport = connections.filter((c) => selected.has(c.name) && !present.has(c.name));
-  const skippedCount = connections.filter(
-    (c) => selected.has(c.name) && present.has(c.name)
-  ).length;
-  // What "Select all" ticks: every host except a ProxyCommand one (#7820),
+  // A host already in the folder is not offered (#8111): its box is unticked
+  // and disabled, and the count and Import only cover the hosts that are new.
+  const importable = connections.filter((c) => !present.has(c.name));
+  // What Import would add: the ticked hosts that are not already there.
+  const toImport = importable.filter((c) => selected.has(c.name));
+  // What "Select all" ticks: every new host except a ProxyCommand one (#7820),
   // which imported connects directly and so is only ticked one at a time.
-  const selectable = connections.filter((c) => !c.proxyCommand);
-  const heldBackCount = connections.filter((c) => c.proxyCommand && !selected.has(c.name)).length;
+  const selectable = importable.filter((c) => !c.proxyCommand);
+  const heldBackCount = importable.filter((c) => c.proxyCommand && !selected.has(c.name)).length;
   const directCount = toImport.filter((c) => c.proxyCommand).length;
   const allSelected = selectable.length > 0 && selectable.every((c) => selected.has(c.name));
-  const someSelected = selected.size > 0 && !allSelected;
+  const someSelected = toImport.length > 0 && !allSelected;
   const heldBackId = `${baseId}-held-back`;
+  const summaryId = `${baseId}-summary`;
 
   const toggleOne = (name: string) => {
     setSelected((prev) => {
@@ -205,6 +212,8 @@ export function BulkSshImportDialog({
             variant="primary"
             onClick={handleImport}
             disabled={toImport.length === 0}
+            // The summary line says why Import is disabled (#8111).
+            aria-describedby={toImport.length === 0 ? summaryId : undefined}
             data-testid="bulk-ssh-import"
           >
             {toImport.length > 0 ? `Import ${toImport.length}` : "Import"}
@@ -277,12 +286,18 @@ export function BulkSshImportDialog({
               aria-describedby={heldBackCount > 0 ? heldBackId : undefined}
               data-testid="bulk-ssh-import-select-all"
             />
-            <span className="bulk-ssh-import__selectall-label">
-              {selected.size} of {connections.length} selected
+            <span className="bulk-ssh-import__selectall-label" data-testid="bulk-ssh-import-count">
+              {importable.length === 0
+                ? "Nothing new to import"
+                : `${toImport.length} of ${importable.length} selected`}
             </span>
           </div>
-          <p className="bulk-ssh-import__summary" data-testid="bulk-ssh-import-summary">
-            {importSummary(toImport.length, skippedCount, selected.size, directCount)}
+          <p
+            id={summaryId}
+            className="bulk-ssh-import__summary"
+            data-testid="bulk-ssh-import-summary"
+          >
+            {importSummary(toImport.length, present.size, importable.length, directCount)}
           </p>
           {heldBackCount > 0 && (
             <p
@@ -297,8 +312,8 @@ export function BulkSshImportDialog({
 
           <ul className="ssh-config-import__list" data-testid="bulk-ssh-import-list">
             {connections.map((conn, index) => {
-              const isSelected = selected.has(conn.name);
               const isPresent = present.has(conn.name);
+              const isSelected = !isPresent && selected.has(conn.name);
               // The checkbox keeps a short name; the target, the warnings and
               // the "already present" marker are its description (#7820).
               const rowId = `${baseId}-row-${index}`;
@@ -311,12 +326,16 @@ export function BulkSshImportDialog({
                 .join(" ");
               return (
                 <li key={conn.name}>
+                  {/* A host already there is muted and cannot be ticked (#8111),
+                      the same skipped row as the inventory importer's. */}
                   <label
-                    className="bulk-ssh-import__row"
+                    className={`bulk-ssh-import__row${isPresent ? " bulk-ssh-import__row--skipped" : ""}`}
+                    data-skipped={isPresent || undefined}
                     data-testid={`bulk-ssh-import-host-${conn.name}`}
                   >
                     <Checkbox
                       checked={isSelected}
+                      disabled={isPresent}
                       onCheckedChange={() => toggleOne(conn.name)}
                       aria-label={`Select ${conn.name}`}
                       aria-describedby={describedBy}

@@ -24,13 +24,3 @@
   font-family: var(--font-mono);
   color: var(--text-primary);
 }
-
-/* A host the skip filter drops reads as left out, not as one to add. */
-.fleet-onboard__row--skipped {
-  cursor: default;
-}
-
-.fleet-onboard__row--skipped .ssh-config-import__row-name {
-  color: var(--text-secondary);
-  font-weight: var(--font-weight-normal);
-}
