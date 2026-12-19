@@ -187,13 +187,12 @@ function rowMark({
   updateAvailable,
   updateCheckFailed,
 }: RowMarkInput): RowMark | null {
-  const markerId = `plugin-marker-${id}`;
   if (marker && dot === "error") {
     return {
       kind: "state",
       text: marker,
       node: (
-        <TreeRowMark text={marker} tone="error" testId={markerId}>
+        <TreeRowMark text={marker} tone="error" testId={`plugin-marker-${id}`}>
           <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
         </TreeRowMark>
       ),
@@ -204,7 +203,7 @@ function rowMark({
       kind: "state",
       text: marker,
       node: (
-        <TreeRowMark text={marker} tone="warning" testId={markerId}>
+        <TreeRowMark text={marker} tone="warning" testId={`plugin-marker-${id}`}>
           <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
         </TreeRowMark>
       ),
@@ -214,7 +213,7 @@ function rowMark({
     return {
       kind: "state",
       text: marker,
-      node: <TreeRowMark text={marker} word="treeRow.mark.off" testId={markerId} />,
+      node: <TreeRowMark text={marker} word="treeRow.mark.off" testId={`plugin-marker-${id}`} />,
     };
   }
   if (updateAvailable) {
