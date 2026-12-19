@@ -254,7 +254,7 @@ function firstStepLine(automation: Automation): string | null {
 export interface AutomationRowTooltipInput {
   /** What its one mark says (running, failed, cannot run, Off), or nothing. */
   state?: string | null;
-  /** Where its one run is and how far, while it runs on one terminal. */
+  /** Where its runs are and how far, while it runs ("in web-1, 75 % typed"). */
   progress?: string | null;
   /** Its triggers in words ("Triggers on · …"), when something could start it. */
   triggers?: string | null;

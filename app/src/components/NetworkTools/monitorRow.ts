@@ -2,7 +2,7 @@ import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { HttpMonitorState } from "@/types/network";
 import type { HostChoice } from "@/utils/hostChoice";
 import { monitorServiceState } from "@/utils/serviceState";
-import { isMonitorStale } from "./monitorStaleness";
+import { formatCheckedAgo, isMonitorStale } from "./monitorStaleness";
 import { rowTooltip } from "@/utils/rowTooltip";
 import { wordMark } from "@/components/Sidebar/wordMark";
 import type { TreeRowMarkWord } from "@/components/Sidebar/TreeListRow";
@@ -200,27 +200,39 @@ export function monitorMarkText(monitor: HttpMonitorState, now: number): string 
  * The monitor row's tooltip lines under its name (#5789, #8199), the shared
  * recipe: what its mark says, once ("Stopped, last check failed: …" after a
  * failed check, #6215), then its description, its URL when it has a
- * name (the name line already is the URL otherwise), where it checks from
- * when that is not this computer (#6039) and how it checks. Its readings are
- * on its page. See docs/design-system.md -> "Rows".
+ * name (the name line already is the URL otherwise) with where it checks
+ * from when that is not this computer (#6039), how it checks and, when it
+ * passed, how fresh its last reading is. Its history is on its page. See docs/design-system.md -> "Rows".
  */
 export function monitorRowTooltip(
   monitor: HttpMonitorState,
   now: number,
   runsOn?: string
 ): string[] {
-  const { config } = monitor;
+  const { config, lastResult } = monitor;
   return rowTooltip({
-    state: monitorMarkText(monitor, now),
+    state: monitorMarkText(monitor, now) ?? monitor.reason,
     facts: [
       config.description?.trim(),
-      config.name?.trim() ? config.url : null,
-      runsOn ? tf("monitor.tooltip.runsOn", { machine: runsOn }) : null,
+      [
+        config.name?.trim() ? config.url : null,
+        runsOn ? tf("monitor.tooltip.runsOn", { machine: runsOn }) : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       tf("monitor.tooltip.check", {
         method: config.method,
         interval: `${Math.round(config.intervalMs / 1000)}s`,
         status: config.expectedStatus,
       }),
+      // How fresh its reading is; a failed one is what its mark says.
+      lastResult?.ok
+        ? tf("monitor.tooltip.lastOk", {
+            status: lastResult.statusCode ?? "?",
+            latency: lastResult.latencyMs ?? "?",
+            age: formatCheckedAgo(lastResult.timestampMs, now),
+          })
+        : null,
     ],
   });
 }

@@ -4,6 +4,12 @@ import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import type { InlineRenameInputProps } from "@/components/ui";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
 import { tunnelModel, withoutAgent, type ServiceContext } from "@/utils/serviceModel";
+import {
+  isAgentHost,
+  reportedReachability,
+  resolveTunnelHost,
+  tunnelHostBadge,
+} from "@/utils/tunnelHost";
 import type { PairStatus } from "@/utils/tunnelChain";
 import { tunnelRowTooltip } from "./tunnelRowTooltip";
 
@@ -101,7 +107,20 @@ export function TunnelListItem({
     sshConnectionId: tunnel.sshConnectionId,
     restart: onReconnect,
   });
-  const tooltip = tunnelRowTooltip(tunnel);
+  // Who reaches it, as its agent reported (#2199): the tooltip's address line.
+  const tunnelHost = resolveTunnelHost(tunnel);
+  const hostAgentName = isAgentHost(tunnelHost)
+    ? (context.agents.find((a) => a.id === tunnelHost.agentId)?.name ?? tunnelHost.agentId)
+    : undefined;
+  const reach =
+    model.state === "running" && state?.reachableFrom
+      ? reportedReachability(
+          state.reachableFrom,
+          tunnelHostBadge(tunnelHost, hostAgentName).label,
+          state.boundAddress
+        )
+      : null;
+  const tooltip = tunnelRowTooltip(tunnel, reach?.label);
 
   const onAction = (action: ServiceRowAction): void | Promise<void> => {
     switch (action) {

@@ -1271,23 +1271,11 @@ const en = {
   "macro.tooltip.lastRun": "Last run: {when} on {target}",
   "schedule.marker.lastFailed": "Last run failed",
   // Tunnels, services, workspaces, agents and recent sessions (#5770).
-  "tunnel.tooltip.forward": "{type} ({flag}) · {mapping}",
-  "tunnel.tooltip.via": "Via {connection}",
-  "tunnel.tooltip.hostLocal": "Runs on this computer",
-  "tunnel.tooltip.hostAgent": "Runs on agent {agent}",
-  "tunnel.tooltip.socks":
-    "Set your browser's or system's proxy to SOCKS5, host {host}, port {port}.",
   "service.tooltip.traffic": "{active} now, {total} in all · sent {up} · received {down}",
   "service.tooltip.connection": "1 connection",
   "service.tooltip.connections": "{count} connections",
-  "tunnel.tooltip.bound": "Bound {address}: {reach}",
-  "server.tooltip.listen": "{protocol} · {url}",
   "server.tooltip.root": "Serves {path}",
   "service.tooltip.runsOn": "Runs on {machine}",
-  "server.tooltip.readOnly": "Download only",
-  "server.tooltip.here": "Runs on this computer",
-  "server.tooltip.agent": "Runs on agent {agent}",
-  "server.tooltip.agentRemoved": "Runs on an agent that was removed",
   // The states of a service (#6028), tunnels and file servers alike.
   "service.state.stopped": "Stopped",
   "service.state.waiting": "Waiting",
@@ -1778,9 +1766,6 @@ const en = {
   // HTTP monitors and plugins (#5789).
   "monitor.tooltip.check": "{method} every {interval} · expects {status}",
   "monitor.tooltip.lastOk": "Last check: {status} in {latency} ms, {age}",
-  "monitor.tooltip.lastDown": "Last check failed {age}",
-  "monitor.tooltip.lastDownError": "Last check failed {age}: {error}",
-  "monitor.tooltip.stopped": "Stopped. It checks again once you start it.",
   "monitor.marker.down": "Down",
   "monitor.tooltip.runsOn": "Checks from {machine}",
   "monitor.marker.overdue": "Overdue",

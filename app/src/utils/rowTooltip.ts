@@ -29,6 +29,9 @@ export interface RowTooltipParts {
   facts: readonly (string | null | undefined | false)[];
 }
 
+/** How long a fact must be to count as said inside a longer line. */
+const SAID_MIN = 12;
+
 /** Text compared case and spacing aside. */
 function norm(text: string): string {
   return text.toLowerCase().replace(/\s+/g, " ").trim();
@@ -41,7 +44,14 @@ function norm(text: string): string {
  */
 export function rowTooltip({ state, facts }: RowTooltipParts): string[] {
   const out: string[] = [];
-  const said = (line: string) => out.some((earlier) => norm(earlier).includes(norm(line)));
+  // Said already: the same line, or a longer phrase inside an earlier line
+  // ("Triggers off · …" inside the state); a short word ("SSH") stays.
+  const said = (line: string) =>
+    out.some(
+      (earlier) =>
+        norm(earlier) === norm(line) ||
+        (line.length >= SAID_MIN && norm(earlier).includes(norm(line)))
+    );
   const lead = typeof state === "string" ? state.trim() : "";
   if (lead) out.push(lead);
   for (const fact of facts) {

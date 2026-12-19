@@ -263,7 +263,7 @@ export function AutomationRow({
   // recipe (#8199): what its mark says once, then the rest; also its description.
   const details = automationRowTooltip(automation, connectionName, {
     state: mark === null ? null : markText,
-    progress: targets.length === 1 ? targets[0].progress : null,
+    progress: targets.map((target) => target.progress).join(" · ") || null,
     triggers: triggers?.text,
     nextRun,
     lastRun: runs?.last,

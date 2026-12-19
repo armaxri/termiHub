@@ -602,8 +602,9 @@ export interface PluginRowTooltipInput {
 
 /**
  * The plugin row's tooltip lines under its name (#5789, #8199), the shared
- * recipe: what its mark says, once, with an update it has beside it; then its
- * description, its type with its version, its author and its id. See
+ * recipe: what its mark says, once ("On" without one), with an update it has
+ * beside it; then its description, its type, its version with its author, and
+ * its id. See
  * docs/design-system.md -> "Rows".
  */
 export function pluginRowTooltip(
@@ -616,12 +617,16 @@ export function pluginRowTooltip(
       : updateCheckFailed && !updateAvailable && mark?.kind !== "updateFailed"
         ? t("plugin.row.updateCheckFailed")
         : null;
+  const version = tf("plugin.tooltip.version", { version: manifest.version });
   return rowTooltip({
-    state: [mark?.text, update].filter(Boolean).join(" · "),
+    // Without a mark it is on: the word its status pill says (#5931).
+    state: [mark?.text ?? pluginStatusLabel("active"), update].filter(Boolean).join(" · "),
     facts: [
       manifest.description.trim(),
-      `${typeName} · ${tf("plugin.tooltip.version", { version: manifest.version })}`,
-      manifest.author.trim() ? tf("plugin.tooltip.author", { author: manifest.author }) : null,
+      typeName,
+      manifest.author.trim()
+        ? `${version} · ${tf("plugin.tooltip.author", { author: manifest.author })}`
+        : version,
       tf("plugin.tooltip.id", { id: manifest.id }),
     ],
   });
