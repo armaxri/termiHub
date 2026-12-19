@@ -1,6 +1,6 @@
-/* The known_hosts note above the verdicts (#7819, #7860): the consequence, then
-   the ssh-keygen command on its own line, monospaced, never cut, with a copy
-   button beside. */
+/* The fallback when termiHub cannot replace a known_hosts key (#7819, #8252):
+   the reason, then the ssh-keygen command on its own line, monospaced, never
+   cut, with a copy button beside. */
 .ssh-hostkey-command {
   display: flex;
   flex-direction: column;
@@ -26,43 +26,39 @@
   overflow-wrap: anywhere;
 }
 
-/* The known_hosts removal confirmation (#7819): label above value, every
+/* The known_hosts replace confirmation (#8252): label above value, every
    fingerprint and the file path in full. */
-.ssh-known-hosts-remove__facts {
+.ssh-known-hosts-replace__facts {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-sm);
   margin: var(--spacing-sm) 0;
 }
 
-.ssh-known-hosts-remove__fact {
+.ssh-known-hosts-replace__fact {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-xxs);
 }
 
-.ssh-known-hosts-remove__fact dt {
+.ssh-known-hosts-replace__fact dt {
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
 }
 
-.ssh-known-hosts-remove__fact dd {
+.ssh-known-hosts-replace__fact dd {
   margin: 0;
   min-width: 0;
 }
 
-.ssh-known-hosts-remove__file {
+.ssh-known-hosts-replace__file {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   overflow-wrap: anywhere;
 }
 
-.ssh-known-hosts-remove__backup {
+.ssh-known-hosts-replace__backup {
   margin: 0 0 var(--spacing-sm);
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
-}
-
-.ssh-hostkey-command__remove {
-  align-self: flex-start;
 }

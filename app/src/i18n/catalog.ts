@@ -531,31 +531,30 @@ const en = {
   // ── SSH host-key prompt: the old key is in ~/.ssh/known_hosts (#7819) ────
   // termiHub checks known_hosts first, so remembering the new key in termiHub
   // does not stop the prompt. Say so, and how to fix it.
-  "sshHostKey.knownHosts.acceptForHost": "Remember in termiHub",
+  // The old key is in ~/.ssh/known_hosts (#7819). "Replace trusted key…"
+  // rewrites that entry, only after a confirm that names the file, the host
+  // and the old and new fingerprint (maintainer decision on #8252).
+  "sshHostKey.knownHosts.acceptForHost": "Replace trusted key…",
   "sshHostKey.knownHosts.hint":
-    "Verify the new fingerprint matches the one your server administrator reports. “Remember in termiHub” keeps the new key in termiHub only; it does not change known_hosts.",
-  // Pinned above the buttons, in view without scrolling (#7860).
-  "sshHostKey.knownHosts.consequence":
-    "Your ~/.ssh/known_hosts still has the old key, so termiHub will ask again until you remove it. Remove it here, or run:",
+    "Verify the new fingerprint matches the one your server administrator reports. The old key is in your ~/.ssh/known_hosts: “Replace trusted key…” shows what changes in that file and asks before writing it.",
   "sshHostKey.knownHosts.copyNoun": "ssh-keygen command",
-  // termiHub may remove the stale entry after a confirm that names the host,
-  // the old and new fingerprint and the file (maintainer decision on #7819).
-  "sshHostKey.knownHosts.removeButton": "Remove old key…",
-  "sshHostKey.knownHosts.remove.title": "Remove the old key from known_hosts?",
-  "sshHostKey.knownHosts.remove.message":
-    "termiHub removes the entry for {host} from {file}, then trusts the new key. Other entries stay as they are.",
-  "sshHostKey.knownHosts.remove.host": "Host",
-  "sshHostKey.knownHosts.remove.oldKey": "Old key to remove ({type})",
-  "sshHostKey.knownHosts.remove.newKey": "New key to trust ({type})",
-  "sshHostKey.knownHosts.remove.file": "File",
-  "sshHostKey.knownHosts.remove.backup": "The file as it is now is saved as {file}.old first.",
-  "sshHostKey.knownHosts.remove.confirm": "Remove and trust new key",
-  "sshHostKey.knownHosts.remove.nothing":
-    "{file} has no entry termiHub can remove for this host. The old key may be in the system-wide known_hosts file.",
-  "sshHostKey.knownHosts.remove.wildcard":
+  "sshHostKey.knownHosts.replace.title": "Replace the key in known_hosts?",
+  "sshHostKey.knownHosts.replace.message":
+    "termiHub writes the new key for {host} into {file} in place of the old one, then connects. Other entries stay as they are.",
+  "sshHostKey.knownHosts.replace.host": "Host",
+  "sshHostKey.knownHosts.replace.oldKey": "Old key to replace ({type})",
+  "sshHostKey.knownHosts.replace.newKey": "New key to write ({type})",
+  "sshHostKey.knownHosts.replace.file": "File",
+  "sshHostKey.knownHosts.replace.backup": "The file as it is now is saved as {file}.old first.",
+  "sshHostKey.knownHosts.replace.confirm": "Replace key in known_hosts",
+  "sshHostKey.knownHosts.replace.nothing":
+    "{file} has no entry termiHub can replace for this host. The old key may be in the system-wide known_hosts file.",
+  "sshHostKey.knownHosts.replace.wildcard":
     "Line {lines} covers this host with a wildcard pattern, which termiHub never changes. Edit it yourself if it holds the old key.",
-  "sshHostKey.knownHosts.remove.manual":
-    "Nothing was changed. You can run the ssh-keygen command yourself.",
+  "sshHostKey.knownHosts.replace.revoked":
+    "Line {lines} of {file} marks a key for this host as revoked. termiHub never changes a revoked entry, so it does not replace the key. If the new key is right, edit the file yourself.",
+  "sshHostKey.knownHosts.replace.manual":
+    "Nothing was changed. To remove the old key yourself, run this command, then connect again:",
   // ── SSH host-key prompt: known_hosts trusts a CA for the host (#7769) ──
   // An @cert-authority line covers the host; termiHub does not verify host
   // certificates, so the plain key is checked and the user compares it.

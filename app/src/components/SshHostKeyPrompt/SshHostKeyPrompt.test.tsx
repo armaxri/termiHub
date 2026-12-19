@@ -15,7 +15,7 @@ let emitPrompt: ((p: SshHostKeyPromptPayload) => void) | undefined;
 let emitClosed: ((p: { prompt_id: string }) => void) | undefined;
 const decisionMock = vi.fn().mockResolvedValue(true);
 const previewMock = vi.fn();
-const removeMock = vi.fn();
+const replaceMock = vi.fn();
 
 vi.mock("@/services/events", () => ({
   onSshHostKeyPrompt: (cb: (p: SshHostKeyPromptPayload) => void) => {
@@ -31,8 +31,8 @@ vi.mock("@/services/events", () => ({
 vi.mock("@/services/api", () => ({
   sshHostKeyDecision: (promptId: string, accept: boolean, remember: boolean) =>
     decisionMock(promptId, accept, remember),
-  sshKnownHostsRemovalPreview: (host: string, port: number) => previewMock(host, port),
-  sshKnownHostsRemove: (host: string, port: number, fps: string[]) => removeMock(host, port, fps),
+  sshKnownHostsReplacePreview: (host: string, port: number) => previewMock(host, port),
+  sshKnownHostsReplace: (promptId: string, fps: string[]) => replaceMock(promptId, fps),
 }));
 
 import { SshHostKeyPrompt } from "./SshHostKeyPrompt";
@@ -542,14 +542,11 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
     expect(dialog.split("Keys of a different type are already known").length - 1).toBe(1);
     expect(changes).not.toContain("Keys of a different type");
     expect(q("ssh-hostkey-mitm-warning")).not.toBeNull();
-    // known_hosts holds the other-type record, so remembering does not stop the prompt.
-    expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Remember in termiHub");
-    expect(q("ssh-hostkey-known-hosts-command")?.textContent).toBe(
-      "ssh-keygen -R '[server.example]:2222'"
-    );
+    // known_hosts holds the other-type record: replacing it there asks first.
+    expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Replace trusted key…");
   });
 
-  describe("an old key recorded in ~/.ssh/known_hosts (#7819)", () => {
+  describe("an old key recorded in ~/.ssh/known_hosts (#7819, #8252)", () => {
     const withSource = (source: "termihub" | "knownHosts" | "both", port = 2222) => ({
       ...changedWithPriorPrompt,
       port,
@@ -562,78 +559,62 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
       expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Replace trusted key");
       const dialog = q("ssh-hostkey-prompt")?.textContent ?? "";
       expect(dialog).toContain("so you are not asked again");
-      expect(q("ssh-hostkey-known-hosts-command")).toBeNull();
-      expect(q("ssh-hostkey-known-hosts-note")).toBeNull();
+      expect(q("ssh-hostkey-accept-remember")?.textContent).not.toContain("…");
     });
 
     it.each(["knownHosts", "both"] as const)(
-      "says termiHub will ask again and offers ssh-keygen -R (source %s)",
+      "offers to replace the key in known_hosts after a confirm (source %s)",
       async (source) => {
         render(<SshHostKeyPrompt />);
         await fire(withSource(source));
-        expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Remember in termiHub");
+        expect(q("ssh-hostkey-accept-remember")?.textContent).toBe("Replace trusted key…");
         const dialog = q("ssh-hostkey-prompt")?.textContent ?? "";
+        // No promise the file cannot keep: it says what happens to known_hosts.
         expect(dialog).not.toContain("so you are not asked again");
-        expect(dialog).not.toContain("Replace trusted key");
-        expect(dialog).toContain("it does not change known_hosts");
-        // The consequence and the fix sit in the footer, above the verdicts,
-        // not in the scrolling body (#7860).
-        const note = q("ssh-hostkey-known-hosts-note");
-        expect(note?.textContent).toContain("termiHub will ask again until you remove it");
-        expect(note?.closest(".ui-modal__foot")).not.toBeNull();
-        expect(note?.closest(".ui-modal__body")).toBeNull();
-        expect(note?.contains(q("ssh-hostkey-known-hosts-command"))).toBe(true);
-        // The note comes before the buttons it explains.
-        const remember = q("ssh-hostkey-accept-remember")!;
-        expect(
-          note!.compareDocumentPosition(remember) & Node.DOCUMENT_POSITION_FOLLOWING
-        ).toBeTruthy();
-        expect(q("ssh-hostkey-known-hosts-command")?.textContent).toBe(
-          "ssh-keygen -R '[server.example]:2222'"
-        );
+        expect(dialog).toContain("The old key is in your ~/.ssh/known_hosts");
+        expect(dialog).toContain("asks before writing it");
+        expect(q("ssh-hostkey-known-hosts-note")).toBeNull();
       }
     );
 
-    it("names the bare host for the default port", async () => {
-      render(<SshHostKeyPrompt />);
-      await fire(withSource("knownHosts", 22));
-      expect(q("ssh-hostkey-known-hosts-command")?.textContent).toBe(
-        "ssh-keygen -R server.example"
-      );
-    });
-
-    it("copies the command from its copy button", async () => {
-      render(<SshHostKeyPrompt />);
-      await fire(withSource("knownHosts", 22));
-      await act(async () => click("ssh-hostkey-known-hosts-command-copy"));
-      expect(writeClipboard).toHaveBeenCalledWith("ssh-keygen -R server.example");
-    });
-
-    it("describes the remember button with the honest hint", async () => {
+    it("describes the replace button with the known_hosts hint", async () => {
       render(<SshHostKeyPrompt />);
       await fire(withSource("knownHosts"));
       const btn = q("ssh-hostkey-accept-remember");
       const ids = (btn?.getAttribute("aria-describedby") ?? "").split(" ");
       const text = ids.map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
-      // The pinned note first (#7860), then the body hint.
-      expect(document.getElementById(ids[0])).toBe(q("ssh-hostkey-known-hosts-note"));
-      expect(text).toContain("termiHub will ask again until you remove it");
-      expect(text).toContain("keeps the new key in termiHub only");
+      expect(text).toContain("shows what changes in that file");
     });
 
-    describe("removing the old key from known_hosts", () => {
+    it("does not decide when the replace button is chosen: it opens the confirm", async () => {
+      previewMock.mockResolvedValue({
+        file: "/f",
+        keys: [],
+        wildcard_lines: [],
+        revoked_lines: [],
+        error: null,
+      });
+      render(<SshHostKeyPrompt />);
+      await fire(withSource("knownHosts"));
+      await act(async () => click("ssh-hostkey-accept-remember"));
+      expect(decisionMock).not.toHaveBeenCalled();
+      expect(q("ssh-known-hosts-replace")).not.toBeNull();
+    });
+
+    describe("replacing the old key in known_hosts (#8252)", () => {
       const FILE = "/home/ana/.ssh/known_hosts";
       const preview = {
         file: FILE,
         keys: [{ key_type: "ssh-ed25519", fingerprint: "SHA256:AABBCCDD" }],
-        wildcard_lines: [],
-        error: null,
+        wildcard_lines: [] as number[],
+        revoked_lines: [] as number[],
+        error: null as string | null,
       };
 
-      async function openConfirm() {
+      async function openConfirm(port = 2222) {
         render(<SshHostKeyPrompt />);
-        await fire(withSource("knownHosts"));
-        await act(async () => click("ssh-hostkey-known-hosts-remove"));
+        await fire(withSource("knownHosts", port));
+        await act(async () => click("ssh-hostkey-accept-remember"));
         await act(async () => {
           await Promise.resolve();
         });
@@ -643,85 +624,119 @@ describe("SshHostKeyPrompt — connection name and comparison aid (#5862)", () =
         previewMock.mockResolvedValue(preview);
         await openConfirm();
         expect(previewMock).toHaveBeenCalledWith("server.example", 2222);
-        expect(removeMock).not.toHaveBeenCalled();
-        expect(q("ssh-known-hosts-remove-host")?.textContent).toBe("[server.example]:2222");
-        expect(q("ssh-known-hosts-remove-old")?.textContent).toBe("SHA256:AABBCCDD");
-        expect(q("ssh-known-hosts-remove-new")?.textContent).toBe("SHA256:99887766");
-        expect(q("ssh-known-hosts-remove-file")?.textContent).toBe(FILE);
-        expect(q("ssh-known-hosts-remove-backup")?.textContent).toContain(`${FILE}.old`);
-        const confirm = q("ssh-known-hosts-remove-confirm") as HTMLButtonElement;
-        expect(confirm.textContent).toBe("Remove and trust new key");
+        expect(replaceMock).not.toHaveBeenCalled();
+        expect(q("ssh-known-hosts-replace-host")?.textContent).toBe("[server.example]:2222");
+        expect(q("ssh-known-hosts-replace-old")?.textContent).toBe("SHA256:AABBCCDD");
+        expect(q("ssh-known-hosts-replace-new")?.textContent).toBe("SHA256:99887766");
+        expect(q("ssh-known-hosts-replace-file")?.textContent).toBe(FILE);
+        expect(q("ssh-known-hosts-replace-backup")?.textContent).toContain(`${FILE}.old`);
+        const confirm = q("ssh-known-hosts-replace-confirm") as HTMLButtonElement;
+        expect(confirm.textContent).toBe("Replace key in known_hosts");
         expect(confirm.disabled).toBe(false);
+        // No fallback command while nothing went wrong.
+        expect(q("ssh-known-hosts-replace-command")).toBeNull();
         // Nothing decided yet: the prompt is still waiting.
         expect(decisionMock).not.toHaveBeenCalled();
       });
 
-      it("removes the confirmed keys, then trusts the new key", async () => {
+      it("replaces the confirmed keys for this prompt, then trusts the new key", async () => {
         previewMock.mockResolvedValue(preview);
-        removeMock.mockResolvedValue({
-          outcome: "removed",
+        replaceMock.mockResolvedValue({
+          outcome: "replaced",
           file: FILE,
           backup: `${FILE}.old`,
-          removed: preview.keys,
+          replaced: preview.keys,
         });
         await openConfirm();
-        await act(async () => click("ssh-known-hosts-remove-confirm"));
-        expect(removeMock).toHaveBeenCalledWith("server.example", 2222, ["SHA256:AABBCCDD"]);
+        await act(async () => click("ssh-known-hosts-replace-confirm"));
+        expect(replaceMock).toHaveBeenCalledWith("p-3", ["SHA256:AABBCCDD"]);
         expect(decisionMock).toHaveBeenCalledWith("p-3", true, true);
       });
 
       it("cancel changes nothing and keeps the prompt open", async () => {
         previewMock.mockResolvedValue(preview);
         await openConfirm();
-        click("ssh-known-hosts-remove-cancel");
-        expect(removeMock).not.toHaveBeenCalled();
+        click("ssh-known-hosts-replace-cancel");
+        expect(replaceMock).not.toHaveBeenCalled();
         expect(decisionMock).not.toHaveBeenCalled();
-        expect(q("ssh-known-hosts-remove")).toBeNull();
+        expect(q("ssh-known-hosts-replace")).toBeNull();
         expect(q("ssh-hostkey-prompt")).not.toBeNull();
       });
 
-      it("says honestly when the file cannot be written and decides nothing", async () => {
+      it("says honestly when the file cannot be written and offers the command", async () => {
         previewMock.mockResolvedValue(preview);
-        removeMock.mockResolvedValue({
+        replaceMock.mockResolvedValue({
           outcome: "failed",
           file: FILE,
           reason: `termiHub could not write ${FILE}: Permission denied. The file was not changed.`,
         });
         await openConfirm();
-        await act(async () => click("ssh-known-hosts-remove-confirm"));
-        const error = q("ssh-known-hosts-remove-error")?.textContent ?? "";
+        await act(async () => click("ssh-known-hosts-replace-confirm"));
+        const error = q("ssh-known-hosts-replace-error")?.textContent ?? "";
         expect(error).toContain("Permission denied");
         expect(error).toContain("The file was not changed");
-        expect(error).toContain("run the ssh-keygen command yourself");
+        expect(error).toContain("run this command");
+        expect(q("ssh-known-hosts-replace-command")?.textContent).toBe(
+          "ssh-keygen -R '[server.example]:2222'"
+        );
         expect(decisionMock).not.toHaveBeenCalled();
-        expect(q("ssh-known-hosts-remove")).not.toBeNull();
+        expect(q("ssh-known-hosts-replace")).not.toBeNull();
       });
 
-      it("cannot confirm when the file has no entry it can remove", async () => {
+      it("names the bare host in the fallback command for the default port", async () => {
+        previewMock.mockResolvedValue(preview);
+        replaceMock.mockRejectedValue(new Error("boom"));
+        await openConfirm(22);
+        await act(async () => click("ssh-known-hosts-replace-confirm"));
+        expect(q("ssh-known-hosts-replace-error")?.textContent).toContain("boom");
+        expect(q("ssh-known-hosts-replace-command")?.textContent).toBe(
+          "ssh-keygen -R server.example"
+        );
+        await act(async () => click("ssh-known-hosts-replace-command-copy"));
+        expect(writeClipboard).toHaveBeenCalledWith("ssh-keygen -R server.example");
+      });
+
+      it("reports when the entry vanished before the write and decides nothing", async () => {
+        previewMock.mockResolvedValue(preview);
+        replaceMock.mockResolvedValue({ outcome: "nothingReplaced", file: FILE });
+        await openConfirm();
+        await act(async () => click("ssh-known-hosts-replace-confirm"));
+        expect(q("ssh-known-hosts-replace-error")?.textContent).toContain(
+          "no entry termiHub can replace"
+        );
+        expect(decisionMock).not.toHaveBeenCalled();
+      });
+
+      it("refuses a host with an @revoked line and explains why", async () => {
+        previewMock.mockResolvedValue({ ...preview, revoked_lines: [4] });
+        await openConfirm();
+        const revoked = q("ssh-known-hosts-replace-revoked")?.textContent ?? "";
+        expect(revoked).toContain("Line 4");
+        expect(revoked).toContain("revoked");
+        expect(revoked).toContain("never changes a revoked entry");
+        expect((q("ssh-known-hosts-replace-confirm") as HTMLButtonElement).disabled).toBe(true);
+        expect(q("ssh-known-hosts-replace-backup")).toBeNull();
+      });
+
+      it("cannot confirm when the file has no entry it can replace", async () => {
         previewMock.mockResolvedValue({ ...preview, keys: [], wildcard_lines: [3] });
         await openConfirm();
-        expect((q("ssh-known-hosts-remove-confirm") as HTMLButtonElement).disabled).toBe(true);
-        expect(q("ssh-known-hosts-remove-nothing")?.textContent).toContain(FILE);
-        expect(q("ssh-known-hosts-remove-wildcard")?.textContent).toContain("Line 3");
+        expect((q("ssh-known-hosts-replace-confirm") as HTMLButtonElement).disabled).toBe(true);
+        expect(q("ssh-known-hosts-replace-nothing")?.textContent).toContain(FILE);
+        expect(q("ssh-known-hosts-replace-wildcard")?.textContent).toContain("Line 3");
       });
 
-      it("shows a read failure and cannot confirm", async () => {
+      it("shows a read failure with the command and cannot confirm", async () => {
         previewMock.mockResolvedValue({
           ...preview,
           keys: [],
           error: `termiHub could not read ${FILE}: Permission denied`,
         });
         await openConfirm();
-        expect(q("ssh-known-hosts-remove-error")?.textContent).toContain("could not read");
-        expect((q("ssh-known-hosts-remove-confirm") as HTMLButtonElement).disabled).toBe(true);
+        expect(q("ssh-known-hosts-replace-error")?.textContent).toContain("could not read");
+        expect(q("ssh-known-hosts-replace-command")).not.toBeNull();
+        expect((q("ssh-known-hosts-replace-confirm") as HTMLButtonElement).disabled).toBe(true);
       });
-    });
-
-    it("still remembers the key for the host when chosen", async () => {
-      render(<SshHostKeyPrompt />);
-      await fire(withSource("knownHosts"));
-      click("ssh-hostkey-accept-remember");
-      expect(decisionMock).toHaveBeenCalledWith("p-3", true, true);
     });
   });
 
