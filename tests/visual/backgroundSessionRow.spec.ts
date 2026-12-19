@@ -8,11 +8,15 @@
  * each row:
  *
  * - no button sits inside another anywhere in the sidebar;
- * - hovered, the actions show left of the star, in the row's flow, and the
- *   name is still cut in its middle (the nameCuts audit) and clear of every
- *   control (the layout audit, as rowActionFocus);
+ * - hovered, the actions show in the row's flow in the one order of every
+ *   tree row (#8115): the star, then the actions, then the "…" (which a
+ *   narrow row lets step back with the star), and the name is still cut in
+ *   its middle (the nameCuts audit) and clear of every control (the layout
+ *   audit, as rowActionFocus);
  * - from keyboard focus on the row, Tab reaches each action in turn, with
- *   its focus ring clear of the name.
+ *   its focus ring clear of the name;
+ * - hovered, focused and selected, the row shows the same actions in the same
+ *   slots, star, actions, "…" (#8115).
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts backgroundSessionRow --workers=1`.
  * The shots land in `test-results/screens/background-session-row/`.
@@ -26,6 +30,7 @@ import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
+import { rowActionOrderProblems, shownRowActions, type ShownRowAction } from "./sharedRowAudit";
 import { sizeSidebarToMin } from "./sidebarSize";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
@@ -127,6 +132,8 @@ function nestedButtons(): string[] {
 function placement(id: string): {
   actionsRight: number;
   starLeft: number | null;
+  starRight: number | null;
+  moreLeft: number | null;
   labelRight: number;
   actionsLeft: number;
   shown: string[];
@@ -138,6 +145,10 @@ function placement(id: string): {
     `[data-testid="agent-definition-favorite-${id}"]`
   );
   const label = row.querySelector<HTMLElement>(".connection-tree__label")!;
+  const more = wrap.querySelector<HTMLElement>(":scope > .connection-tree__more");
+  const moreBox = more?.getBoundingClientRect();
+  const moreShown =
+    more && moreBox && moreBox.width > 0 && getComputedStyle(more).display !== "none";
   const ab = actions.getBoundingClientRect();
   const shown = Array.from(actions.querySelectorAll<HTMLElement>("button"))
     .filter((b) => b.getBoundingClientRect().width > 0)
@@ -155,6 +166,14 @@ function placement(id: string): {
       ...Array.from(actions.querySelectorAll("button")).map((b) => b.getBoundingClientRect().right)
     ),
     starLeft,
+    starRight: starBox
+      ? Math.max(
+          ...Array.from(starBox.querySelectorAll("button")).map(
+            (b) => b.getBoundingClientRect().right
+          )
+        )
+      : null,
+    moreLeft: moreShown ? moreBox.left : null,
     labelRight: label.getBoundingClientRect().right,
     shown,
   };
@@ -188,7 +207,7 @@ for (const theme of THEMES) {
         const row = page.locator(tid(`agent-definition-${r.id}`));
         await row.scrollIntoViewIfNeeded();
 
-        // Pointer: the actions show in the row's flow, left of the star.
+        // Pointer: the actions show in the row's flow, after the star (#8115).
         await row.hover();
         await settle(page);
         const p = await page.evaluate(placement, r.id);
@@ -198,11 +217,18 @@ for (const theme of THEMES) {
         if (width === "default") {
           expect(p.starLeft, `${r.id}: the star shows`).not.toBeNull();
           expect
-            .soft(p.actionsRight, `${r.id}: actions end left of the star`)
-            .toBeLessThanOrEqual(p.starLeft! + 0.5);
+            .soft(p.starRight!, `${r.id}: the star ends left of the actions`)
+            .toBeLessThanOrEqual(p.actionsLeft + 0.5);
+          // The "…" stays, last (#8115).
+          expect(p.moreLeft, `${r.id}: the \u2026 shows`).not.toBeNull();
+          expect
+            .soft(p.actionsRight, `${r.id}: actions end left of the \u2026`)
+            .toBeLessThanOrEqual(p.moreLeft! + 0.5);
         } else {
-          // A narrow row keeps its name: the star steps back (row menu, palette).
+          // A narrow row keeps its name: the star and the "…" step back (row
+          // menu, palette, Shift+F10).
           expect(p.starLeft, `${r.id}: the star steps back`).toBeNull();
+          expect(p.moreLeft, `${r.id}: the \u2026 steps back`).toBeNull();
         }
         expect
           .soft(p.labelRight, `${r.id}: the name ends before the actions`)
@@ -231,4 +257,53 @@ for (const theme of THEMES) {
       }
     });
   }
+}
+
+/** The index of a definition row's wrapper among the tree row wrappers. */
+function wrapperIndex(id: string): number {
+  const wrap = document.querySelector(`[data-testid="agent-definition-${id}"]`)?.parentElement;
+  return Array.from(document.querySelectorAll(".connection-tree__item-row")).indexOf(wrap!);
+}
+
+for (const width of WIDTHS) {
+  test(`a background session's actions keep one order hovered, focused and selected (${width} width)`, async ({
+    page,
+  }) => {
+    await boot(page, "dark", width);
+    for (const r of ROWS) {
+      const row = page.locator(tid(`agent-definition-${r.id}`));
+      await row.scrollIntoViewIfNeeded();
+      const index = await page.evaluate(wrapperIndex, r.id);
+      await row.hover();
+      await settle(page);
+      const hovered: ShownRowAction[] = await page.evaluate(shownRowActions, index);
+      await page.mouse.move(0, 0);
+      await row.evaluate((el) => (el as HTMLElement).focus());
+      await page.keyboard.press("Shift");
+      await settle(page);
+      const focused: ShownRowAction[] = await page.evaluate(shownRowActions, index);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await row.evaluate((el) => el.parentElement!.classList.add("ui-row--selected"));
+      await settle(page);
+      const selected: ShownRowAction[] = await page.evaluate(shownRowActions, index);
+      await page
+        .locator(tid("sidebar"))
+        .screenshot({ path: join(DIR, `${r.id}--selected--${width}.png`) });
+      await row.evaluate((el) => el.parentElement!.classList.remove("ui-row--selected"));
+      expect
+        .soft(
+          [
+            ...rowActionOrderProblems(r.id, "hovered", hovered, hovered),
+            ...rowActionOrderProblems(r.id, "focused", focused, hovered),
+            ...rowActionOrderProblems(r.id, "selected", selected, hovered),
+          ],
+          r.id
+        )
+        .toEqual([]);
+      expect(
+        hovered.map((a) => a.slot),
+        `${r.id}: hovered slots`
+      ).toEqual(width === "default" ? ["star", "action", "more"] : ["action"]);
+    }
+  });
 }
