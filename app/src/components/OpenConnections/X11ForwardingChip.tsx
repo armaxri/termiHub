@@ -1,4 +1,5 @@
-import { AlertTriangle, MonitorCog, MonitorX } from "lucide-react";
+import { MonitorCog, MonitorX } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Chip } from "@/components/ui";
 import type { X11ForwardingMode } from "@/types/generated/X11ForwardingMode";
 import type { X11ForwardingReason } from "@/types/generated/X11ForwardingReason";
@@ -130,7 +131,7 @@ export function x11ChipHint(mode: X11ForwardingMode, reason?: X11ForwardingReaso
 
 const ICONS = {
   ok: <MonitorCog size={ICON_SIZE.xs} />,
-  fallback: <AlertTriangle size={ICON_SIZE.xs} />,
+  fallback: <MEANING_ICONS.warning size={ICON_SIZE.xs} />,
   failed: <MonitorX size={ICON_SIZE.xs} />,
 } as const;
 

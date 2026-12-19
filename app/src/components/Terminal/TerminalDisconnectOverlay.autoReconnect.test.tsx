@@ -34,7 +34,8 @@ vi.mock("lucide-react", async (importOriginal) => ({
   WifiOff: () => null,
   RefreshCw: () => null,
   X: () => null,
-  AlertTriangle: () => null,
+  OctagonX: () => null,
+  TriangleAlert: () => null,
   Loader2: () => null,
   CheckCircle2: () => null,
 }));

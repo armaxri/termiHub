@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { open } from "@/services/nativeDialog";
-import { ChevronDown, Info, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
+import { ChevronDown, Info, Plus, RefreshCw, X } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { SettingsField, FieldType } from "@/types/schema";
 import { SshKeyActions } from "./SshKeyActions";
 import { BrowseButton, FilePathInput } from "./FilePathInput";
@@ -593,7 +594,7 @@ function NoticeField({
   severity: "info" | "warning";
   testIdBase: string;
 }) {
-  const Icon = severity === "warning" ? TriangleAlert : Info;
+  const Icon = severity === "warning" ? MEANING_ICONS.warning : Info;
   return (
     <div
       className={`settings-form__notice settings-form__notice--${severity}`}

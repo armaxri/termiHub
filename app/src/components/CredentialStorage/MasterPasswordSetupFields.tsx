@@ -1,5 +1,6 @@
 import { useId } from "react";
-import { Check, Circle, TriangleAlert } from "lucide-react";
+import { Check, Circle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { SecretField } from "@/components/ui";
 import {
   MASTER_PASSWORD_MISMATCH_TEXT,
@@ -73,7 +74,7 @@ export function MasterPasswordSetupFields({
   return (
     <>
       <p className="credential-storage-warning" role="note" data-testid={`${testIdPrefix}-warning`}>
-        <TriangleAlert
+        <MEANING_ICONS.warning
           size={ICON_SIZE.sm}
           className="credential-storage-warning__icon"
           aria-hidden="true"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, FileSearch, FolderOpen } from "lucide-react";
+import { FileSearch, FolderOpen } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, EmptyState, Modal, Select, Spinner } from "@/components/ui";
 import type {
   ConnectionFolder,
@@ -275,7 +276,7 @@ export function PuttyImportDialog({
         {state.status === "error" && (
           <EmptyState
             variant="panel"
-            icon={<AlertTriangle size={ICON_SIZE.lg} aria-hidden />}
+            icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
             title="Could not read the PuTTY sessions."
             description={state.message}
             role="alert"

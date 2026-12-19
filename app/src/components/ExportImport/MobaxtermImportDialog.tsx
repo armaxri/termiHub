@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, FileSearch, FolderOpen } from "lucide-react";
+import { FileSearch, FolderOpen } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, EmptyState, Modal, Select, Spinner, TruncatedText, toast } from "@/components/ui";
 import { pathTailStart } from "@/components/Sidebar/agentSetupPathCut";
 import type {
@@ -339,7 +340,7 @@ export function MobaxtermImportDialog({
         {state.status === "error" && (
           <EmptyState
             variant="panel"
-            icon={<AlertTriangle size={ICON_SIZE.lg} aria-hidden />}
+            icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
             title="Could not read that file."
             description={state.message}
             role="alert"
@@ -363,7 +364,7 @@ export function MobaxtermImportDialog({
           <ul className="mobaxterm-import__file-notes" data-testid="mobaxterm-import-file-notes">
             {state.notes.map((note) => (
               <li key={note} className="mobaxterm-import__note">
-                <AlertTriangle size={ICON_SIZE.xs} aria-hidden />
+                <MEANING_ICONS.warning size={ICON_SIZE.xs} aria-hidden />
                 {note}
               </li>
             ))}

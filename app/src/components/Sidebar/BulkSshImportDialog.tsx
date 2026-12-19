@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { AlertTriangle, TriangleAlert } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Checkbox, Modal, Select, EmptyState } from "@/components/ui";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
@@ -230,7 +229,7 @@ export function BulkSshImportDialog({
       {state.status === "error" && (
         <EmptyState
           variant="panel"
-          icon={<AlertTriangle size={ICON_SIZE.lg} aria-hidden />}
+          icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
           title="Could not read ~/.ssh/config."
           role="alert"
           data-testid="bulk-ssh-import-error"
@@ -305,7 +304,10 @@ export function BulkSshImportDialog({
               className="bulk-ssh-import__held-back"
               data-testid="bulk-ssh-import-held-back"
             >
-              <TriangleAlert className="bulk-ssh-import__held-back-icon" aria-hidden="true" />
+              <MEANING_ICONS.warning
+                className="bulk-ssh-import__held-back-icon"
+                aria-hidden="true"
+              />
               <span>{heldBackSummary(heldBackCount)}</span>
             </p>
           )}

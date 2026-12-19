@@ -102,6 +102,10 @@ for (const win of CAPTURE_WINDOWS) {
         );
         const strip = page.locator(STRIP);
         await expect(strip).toHaveAttribute("data-variant", "agent-setup-failed");
+        // #8214: a failed setup draws the shared failure glyph, not the warning triangle.
+        const glyph = strip.locator(".ui-pane-notice__icon svg");
+        await expect(glyph).toHaveClass(/lucide-octagon-x/);
+        await expect(glyph).not.toHaveClass(/lucide-triangle-alert/);
         // #7881: the dialog's plain words, not the raw HTTP line.
         await expect(strip).toContainText("No agent build is published for this version");
         await expect(strip).toContainText("Use a local file");

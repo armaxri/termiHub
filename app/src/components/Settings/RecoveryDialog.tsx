@@ -5,7 +5,7 @@
  * provides expandable technical details for each warning.
  */
 
-import { AlertTriangle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal, Button, Disclosure } from "@/components/ui";
 import { RecoveryWarning } from "@/types/connection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -27,7 +27,7 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
       data-testid="recovery-dialog"
       title={
         <span className="recovery-dialog__title-row">
-          <AlertTriangle size={ICON_SIZE.lg} className="recovery-dialog__icon" />
+          <MEANING_ICONS.failure size={ICON_SIZE.lg} className="recovery-dialog__icon" />
           Configuration recovery
         </span>
       }

@@ -18,7 +18,8 @@
  */
 
 import { useRef } from "react";
-import { AlertTriangle, Info } from "lucide-react";
+import { Info } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal, Button, Disclosure } from "@/components/ui";
 import { ClassifiedAgentError } from "@/utils/classifyAgentError";
 import { CommandBlock } from "@/components/Terminal/ConnectFailure";
@@ -70,7 +71,7 @@ export function ConnectionErrorDialog({
 
   const notInstalled = error.category === "agent-missing";
   const copy = notInstalled && host ? agentMissingCopy(host) : error;
-  const Icon = notInstalled ? Info : AlertTriangle;
+  const Icon = notInstalled ? Info : MEANING_ICONS.failure;
 
   // An agent too old to connect is updated, not set up (#7127).
   const outdated = error.category === "agent-outdated";

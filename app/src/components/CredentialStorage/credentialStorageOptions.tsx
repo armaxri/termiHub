@@ -1,4 +1,5 @@
-import { KeyRound, LockKeyhole, ShieldOff, TriangleAlert, type LucideIcon } from "lucide-react";
+import { KeyRound, LockKeyhole, ShieldOff, type LucideIcon } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { RadioGroupOption } from "@/components/ui";
 import type { CredentialStorageMode } from "@/types/credential";
 import { credentialStorageChoices } from "@/utils/credentialStorageCopy";
@@ -59,7 +60,7 @@ export function credentialStorageRadioOptions(
             className="credential-storage-option__note"
             data-testid={`${testIdFor(option.mode)}-note`}
           >
-            <TriangleAlert
+            <MEANING_ICONS.warning
               size={ICON_SIZE.sm}
               aria-hidden="true"
               className="credential-storage-option__note-icon"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileDown, AlertTriangle } from "lucide-react";
+import { FileDown } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal, EmptyState } from "@/components/ui";
 import type { JumpHostConfig, SshConfigImportHost } from "@/types/connection";
@@ -83,7 +83,7 @@ export function SshConfigImportDialog({
       {state.status === "error" && (
         <EmptyState
           variant="panel"
-          icon={<AlertTriangle size={ICON_SIZE.lg} aria-hidden />}
+          icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
           title="Could not read ~/.ssh/config."
           role="alert"
           data-testid="ssh-config-import-error"

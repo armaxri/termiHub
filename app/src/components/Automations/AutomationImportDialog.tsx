@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Ban, Check, SkipForward, TriangleAlert } from "lucide-react";
+import { Ban, Check, SkipForward } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Modal } from "@/components/ui";
 import {
   describeLeftOut,
@@ -237,7 +238,7 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
                 {state === "imported" ? (
                   <Check size={ICON_SIZE.sm} aria-hidden="true" />
                 ) : (
-                  <TriangleAlert size={ICON_SIZE.sm} aria-hidden="true" />
+                  <MEANING_ICONS.warning size={ICON_SIZE.sm} aria-hidden="true" />
                 )}
                 <div>
                   <p>

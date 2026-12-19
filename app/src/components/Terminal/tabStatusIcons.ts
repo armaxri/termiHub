@@ -6,9 +6,9 @@ import {
   CircleStop,
   LoaderCircle,
   MonitorX,
-  TriangleAlert,
   Unplug,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { LucideIcon } from "lucide-react";
 import type { TabStatus } from "@/utils/tabStatus";
 import { connectionStateWord, processExitedWord } from "@/utils/connectionStateCopy";
@@ -36,7 +36,7 @@ export const STATUS_LABELS: Record<TabStatus, string> = {
  * A distinct icon shape per status. The status indicator was previously
  * a colour-only dot, legible only on hover — failing the WCAG "use of colour"
  * criterion and unclear at a glance. Each state now has its own silhouette
- * (filled disc / spinner / warning triangle / unplugged) so it is distinguishable
+ * (filled disc / spinner / the failure glyph, `MEANING_ICONS.failure` / unplugged) so it is distinguishable
  * without relying on colour or a tooltip; colour and the persistent `aria-label`
  * remain as redundant cues.
  */
@@ -44,7 +44,7 @@ export const STATUS_ICON: Record<TabStatus, LucideIcon> = {
   connecting: LoaderCircle,
   starting: CircleDashed,
   connected: Circle,
-  failed: TriangleAlert,
+  failed: MEANING_ICONS.failure,
   disconnected: Unplug,
   // A process that exited is no lost connection (#5955): a neutral stop sign.
   exited: CircleStop,

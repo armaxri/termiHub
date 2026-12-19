@@ -101,6 +101,11 @@ for (const theme of ["dark", "light"]) {
     );
     await expect(dialog).not.toContainText("stopped");
     await expect(page.locator(id("confirm-dialog-confirm"))).toHaveText("Shut down");
+    // #8214: a danger confirm draws the failure glyph, a warn one the triangle, so
+    // the two differ by more than their tint.
+    const titleIcon = dialog.locator(".ui-confirm__title-icon--danger");
+    await expect(titleIcon.locator("svg.lucide-octagon-x")).toHaveCount(1);
+    await expect(titleIcon.locator("svg.lucide-triangle-alert")).toHaveCount(0);
     await settle(page);
     await page.screenshot({ path: join(DIR, `confirm-${theme}.png`) });
 

@@ -1,5 +1,5 @@
 import { useState, useMemo, useId, useRef } from "react";
-import { AlertTriangle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal, SearchInput, EmptyState } from "@/components/ui";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -221,7 +221,7 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
                       >
                         <div className="connection-picker__agent-header">
                           <span className="connection-picker__item-name">{agent.name}</span>
-                          <AlertTriangle
+                          <MEANING_ICONS.warning
                             size={ICON_SIZE.xs}
                             className="connection-picker__agent-warning-icon"
                             aria-hidden="true"

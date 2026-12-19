@@ -1,4 +1,4 @@
-import { Info, RotateCw, TriangleAlert } from "lucide-react";
+import { Info, RotateCw } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Spinner, Tooltip } from "@/components/ui";
 import type { MonitorStatusReason } from "@/types/monitoring";
@@ -77,7 +77,7 @@ function UnavailableChip({
     >
       <span className="status-bar__item monitoring-status__muted">
         {tone === "warning" ? (
-          <TriangleAlert
+          <MEANING_ICONS.warning
             size={ICON_SIZE.xs}
             className="monitoring-status__warn-icon"
             data-tone="warning"

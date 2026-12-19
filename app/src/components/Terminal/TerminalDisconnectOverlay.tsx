@@ -1,5 +1,6 @@
 import { useCallback, useId } from "react";
-import { RefreshCw, AlertTriangle, Unplug, Plus, RotateCcw } from "lucide-react";
+import { RefreshCw, Unplug, Plus, RotateCcw } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   connectionIdentityForTabId,
   isAutoReconnectOffTabId,
@@ -333,7 +334,7 @@ export function TerminalDisconnectOverlay({
         dismissLabel={DISMISS_LABEL}
         data-testid={NOTICE_TESTID}
         dismissTestId={DISMISS_TESTID}
-        icon={<AlertTriangle size={PANE_NOTICE_ICON_SIZE} />}
+        icon={<MEANING_ICONS.failure size={PANE_NOTICE_ICON_SIZE} />}
         heading={errorHeading}
         announce="assertive"
         announcement={`${errorHeading}. ${authHint ? authHint.text : disconnectError}`}

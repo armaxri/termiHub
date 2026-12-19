@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Modal, RadioGroup, type RadioGroupOption } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { ExistingChoice, ImportConflict } from "@/services/automationFileIo";
@@ -172,7 +172,7 @@ export function AutomationImportChoiceDialog({
           role="note"
           data-testid="automation-import-choice-replace-note"
         >
-          <AlertTriangle
+          <MEANING_ICONS.warning
             size={ICON_SIZE.sm}
             aria-hidden="true"
             className="automation-import-choice__note-icon"
