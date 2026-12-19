@@ -41,6 +41,7 @@ import {
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
+import { useEditedFieldError } from "./useEditedFieldError";
 import { NETWORK_TOOL_TAB_LABEL } from "@/utils/networkToolTabTitle";
 /** Probe count above which the scanner warns before starting. */
 const LARGE_SCAN_THRESHOLD = 1000;
@@ -150,6 +151,8 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
     label: "Concurrency",
   });
   const hostError = validateHost(host);
+  // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
+  const { shown: hostShown, markEdited: markHostEdited } = useEditedFieldError(hostError);
   const portsError = ports.trim() ? null : "Enter at least one port";
   const canRun = !hostError && !portsError && !timeoutError && !concurrencyError;
 
@@ -330,15 +333,18 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
           className="network-panel__field"
           label="Host / CIDR"
           htmlFor="port-scanner-host"
-          error={hostError ?? undefined}
+          error={hostShown ?? undefined}
         >
           <Input
             ref={hostRef}
             id="port-scanner-host"
             value={host}
-            onChange={(e) => setHost(e.target.value)}
+            onChange={(e) => {
+              setHost(e.target.value);
+              markHostEdited();
+            }}
             placeholder="192.168.1.1, 10.0.0.0/24, example.com"
-            error={!!hostError}
+            error={!!hostShown}
             data-testid="port-scanner-host"
           />
         </Field>

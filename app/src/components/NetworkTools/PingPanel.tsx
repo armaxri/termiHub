@@ -31,6 +31,7 @@ import { formatLatencyMs } from "@/utils/formatters";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
+import { useEditedFieldError } from "./useEditedFieldError";
 interface PingPanelProps {
   prefillHost?: string;
 }
@@ -100,6 +101,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
     allowEmpty: true,
   });
   const hostError = validateHost(host);
+  // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
+  const { shown: hostShown, markEdited: markHostEdited } = useEditedFieldError(hostError);
   const canStart = !hostError && !intervalError && !countError;
 
   const handleStart = useCallback(async () => {
@@ -274,15 +277,18 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
           className="network-panel__field"
           label="Host"
           htmlFor="ping-host"
-          error={hostError ?? undefined}
+          error={hostShown ?? undefined}
         >
           <Input
             ref={hostRef}
             id="ping-host"
             value={host}
-            onChange={(e) => setHost(e.target.value)}
+            onChange={(e) => {
+              setHost(e.target.value);
+              markHostEdited();
+            }}
             placeholder="example.com"
-            error={!!hostError}
+            error={!!hostShown}
             data-testid="ping-host"
           />
         </Field>
