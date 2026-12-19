@@ -335,10 +335,12 @@ Every sidebar view stacks the same parts in the same order (#7904):
 
   A history run is a two-line row (#8076): line 1 is the outcome icon and the automation's name;
   line 2 is how it started · the terminal · the time · the outcome word, on one line that never
-  wraps. When the parts do not fit, the terminal goes first (whole), then the trigger is cut in its
-  name and goes, then the time; the outcome word stays. A run told apart from a twin only by its
-  terminal (#7246) keeps the terminal, cut in its middle, before the trigger. The whole line is in
-  its tooltip. Its opened details keep each value's pieces whole: a piece moves down whole or is
+  wraps. When the parts do not fit, the trigger is cut in its name and goes first, then the
+  terminal is cut in its middle and goes (#8118), then the time; the outcome word stays. A run told
+  apart from a twin only by its terminal (#7246) keeps the terminal last of all, cut so the part
+  where the twins' names part stays (`pr-a…local-1` beside `pr-a…ssh-1`); its time and outcome
+  word give way first, and the outcome icon then names the outcome. The whole line is in its
+  tooltip. Its opened details keep each value's pieces whole: a piece moves down whole or is
   cut with the shared `TruncatedText`, never broken mid-word.
 
   File lists (the File browser and the Transfer panes) are the one dense list, with their own
