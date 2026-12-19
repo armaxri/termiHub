@@ -23,6 +23,10 @@
  * - hovered, focused and selected, the row shows the same actions in the same
  *   slots, star, actions, "…" (#8115).
  *
+ * #8164: at rest, a running session's ∞ is the shared success tone (the green
+ * of Services' running dot) and a stopped one's stays muted, in dark and
+ * light, so the two read apart without hovering.
+ *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts backgroundSessionRow --workers=1`.
  * The shots land in `test-results/screens/background-session-row/`.
  */
@@ -386,3 +390,37 @@ test("a 20-character background session name stays whole while hovered (default 
     .locator(tid("sidebar"))
     .screenshot({ path: join(DIR, `${SHORT.id}--hover--default.png`) });
 });
+
+/** The colour of a row's mark at rest, its tone class, and the success token's colour. */
+function markTone(id: string): { color: string; tone: string | null; success: string } {
+  const mark = document.querySelector<HTMLElement>(
+    `[data-testid="agent-definition-${id}"] .tree-row-mark`
+  )!;
+  // The token resolved the way the browser paints it, to compare like with like.
+  const probe = document.createElement("span");
+  probe.style.color = "var(--color-success)";
+  document.body.appendChild(probe);
+  const success = getComputedStyle(probe).color;
+  probe.remove();
+  const tone = Array.from(mark.classList).find((c) => c.startsWith("tree-row-mark--")) ?? null;
+  return { color: getComputedStyle(mark).color, tone, success };
+}
+
+// #8164: running and stopped read apart at rest by colour, not brightness alone.
+for (const theme of ["dark", "light"]) {
+  test(`a running background session's mark is the success tone, a stopped one muted (${theme})`, async ({
+    page,
+  }) => {
+    await boot(page, theme, "default");
+    await page.mouse.move(0, 0);
+    await settle(page);
+    await page.locator(tid("sidebar")).screenshot({ path: join(DIR, `marks--rest--${theme}.png`) });
+    const running = await page.evaluate(markTone, "bg-running");
+    const stopped = await page.evaluate(markTone, "bg-stopped");
+    expect(running.tone, "running: the success tone").toBe("tree-row-mark--success");
+    expect(running.color, "running: painted with --color-success").toBe(running.success);
+    expect(stopped.tone, "stopped: muted").toBe("tree-row-mark--muted");
+    expect(stopped.color, "stopped: not the success colour").not.toBe(running.success);
+    expect(running.color, "the two marks differ in colour").not.toBe(stopped.color);
+  });
+}
