@@ -21,6 +21,7 @@ import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { sizeSidebarToMin } from "./sidebarSize";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
+import { busyRestRows } from "./sharedRowAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -725,41 +726,6 @@ function wholeInList(selector: string): string | null {
 }
 
 /**
- * #8097: what makes an automation row at rest more than a Connections row: a
- * second line, a height other than a folder row's, or a control that shows
- * without the row being pointed at, focused or selected. Runs in the page.
- */
-function busyRestRows(): string[] {
-  const out: string[] = [];
-  const folder = document.querySelector<HTMLElement>(".connection-tree__folder");
-  const lineHeight = folder?.getBoundingClientRect().height;
-  for (const row of Array.from(document.querySelectorAll<HTMLElement>(".automation-item"))) {
-    const item = row.querySelector<HTMLElement>("[role=treeitem]");
-    if (!item) continue;
-    const name = item.getAttribute("aria-label") ?? "";
-    const box = item.getBoundingClientRect();
-    const tops = new Set(
-      Array.from(item.querySelectorAll<HTMLElement>("svg, .connection-tree__label")).map((el) =>
-        Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)
-      )
-    );
-    if ([...tops].some((top) => Math.abs(top - (box.top + box.height / 2)) > 2))
-      out.push(`${name}: more than one line`);
-    if (lineHeight !== undefined && Math.abs(box.height - lineHeight) > 0.5)
-      out.push(`${name}: ${box.height}px tall, a folder row is ${lineHeight}px`);
-    if (item.querySelectorAll(".automation-item__mark").length > 1)
-      out.push(`${name}: more than one mark`);
-    const active = row.matches(":hover, :focus-within, .ui-row--selected");
-    for (const control of Array.from(row.querySelectorAll<HTMLElement>("button, input"))) {
-      if (control === item || active) continue;
-      if (Number(getComputedStyle(control).opacity) > 0)
-        out.push(`${name}: "${control.getAttribute("aria-label")}" shows at rest`);
-    }
-  }
-  return out;
-}
-
-/**
  * The history rows wholly in view in the history's scrolled list (#6418): at
  * the smallest window it showed about one.
  */
@@ -1024,8 +990,9 @@ for (const viewport of WINDOWS) {
         // #6413: the row the user watches (selected, running, failed) keeps a
         // name of up to 20 characters whole.
         expect.soft(await page.evaluate(watchedNamesCut), state).toEqual([]);
-        // #8097: an automation row at rest is a Connections row: one line, no controls.
-        expect.soft(await page.evaluate(busyRestRows), state).toEqual([]);
+        // #8097, #8114: an automation or schedule row at rest is a Connections row:
+        // one line, no controls.
+        expect.soft(await page.evaluate(busyRestRows, undefined), state).toEqual([]);
         const box = (await page.locator(root).first().boundingBox())!;
         expect.soft(box.x, state).toBeGreaterThanOrEqual(0);
         expect.soft(box.x + box.width, state).toBeLessThanOrEqual(viewport.width);

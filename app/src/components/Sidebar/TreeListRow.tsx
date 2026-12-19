@@ -1,0 +1,247 @@
+import React, { useCallback } from "react";
+import { Tooltip, type InlineRenameInputProps } from "@/components/ui";
+import type { RowMenuItems } from "@/components/ui/RowMenu";
+import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
+import { TreeItemRow, TreeLabel, treeItemRowClassName } from "@/components/Sidebar/TreeRow";
+import type { ReorderRow } from "@/hooks/useListReorder";
+
+/**
+ * The class every list row built on {@link TreeListRow} carries on its wrapper,
+ * beside the tree's own `connection-tree__item-row`: the hook of the shared
+ * row guard (#8114) and of the mark's hover step.
+ */
+export const TREE_LIST_ROW_CLASS = "tree-list-row";
+
+/** The tone of a {@link TreeRowMark}: its colour, never its words. */
+export type TreeRowMarkTone = "muted" | "strong" | "error" | "warning" | "run";
+
+/** Props of {@link TreeRowMark}. */
+export interface TreeRowMarkProps {
+  /** What the mark says: its tooltip and accessible name. */
+  text: string;
+  /** Its colour; `muted` by default (a word such as "Off"). */
+  tone?: TreeRowMarkTone;
+  /** The mark: a small icon, a spinner or one muted word. */
+  children: React.ReactNode;
+  /** Extra classes (a list's own hooks). */
+  className?: string;
+  /** Test hook. */
+  testId?: string;
+  /** Extra data attributes for the mark. */
+  dataAttributes?: Record<`data-${string}`, string | undefined>;
+}
+
+/**
+ * The one mark a sidebar row may show after its name (#8097, #8114): a live
+ * state (running, failed, cannot run) as a small icon, or a muted word for a
+ * state that must read at rest ("Off", "Stopped"). Its words are its tooltip
+ * and accessible name.
+ */
+export function TreeRowMark({
+  text,
+  tone = "muted",
+  children,
+  className,
+  testId,
+  dataAttributes,
+}: TreeRowMarkProps) {
+  return (
+    <Tooltip content={text} side="top">
+      <span
+        className={["tree-row-mark", `tree-row-mark--${tone}`, className ?? ""]
+          .filter(Boolean)
+          .join(" ")}
+        role="img"
+        aria-label={text}
+        data-testid={testId}
+        {...dataAttributes}
+      >
+        {children}
+      </span>
+    </Tooltip>
+  );
+}
+
+/** The roving-tabindex props a list hands its row (ref included). */
+export interface TreeListRowRoving {
+  ref?: (el: HTMLElement | null) => void;
+  tabIndex: number;
+  onFocus?: () => void;
+  role?: string;
+  "aria-level"?: number;
+  "aria-keyshortcuts"?: string;
+  "data-roving-index"?: number;
+}
+
+/** Props of {@link TreeListRow}. */
+export interface TreeListRowProps {
+  /** The row's one menu: right-click, "…" and Shift+F10 show these items. */
+  menu: RowMenuItems;
+  /** The row's name: its label, the menu button's name and the tooltip's first line. */
+  name: string;
+  /** The names beside it, for the name's sibling-aware cut (#6461). */
+  siblingNames?: readonly string[];
+  /** The leading icon, as a connection row leads with its type. */
+  icon: React.ReactNode;
+  /** At most one {@link TreeRowMark} after the name. */
+  mark?: React.ReactNode;
+  /**
+   * The row's one hover action (Start, a switch), revealed with "…" on hover,
+   * focus and selection. It carries `connection-tree__connect` and
+   * `rowActionsClassName()`, and stays out of the Tab order.
+   */
+  action?: React.ReactNode;
+  /** Everything else the row knows, one line each: its tooltip and description. */
+  details: readonly (string | null | undefined | false)[];
+  /** The row's accessible name ("Nightly, Off"); the name by default. */
+  ariaLabel?: string;
+  /** The list's roving props for the row. */
+  rowProps: TreeListRowRoving;
+  /** Selected: the list's current row. Defaults to the roving row (`tabIndex` 0). */
+  selected?: boolean;
+  /** It was just saved from its editor (#7954). */
+  justSaved?: boolean;
+  /** The row's indent (px). */
+  indentPx: number;
+  /** It cannot run right now: muted, still selectable. */
+  unavailable?: boolean;
+  /** The shared reorder row, where the list has a user order (#7906). */
+  reorder?: ReorderRow;
+  /** The inline rename field while the row is renamed in place (#7908). */
+  rename?: InlineRenameInputProps;
+  /** Double-click: the row's editor. */
+  onDoubleClick?: () => void;
+  /** Click on the row (besides selecting it). */
+  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Keys on the row button, before the list's. */
+  onKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
+  /** Accessible name of the right-click menu's surface. */
+  contextLabel?: string;
+  /** Class of the wrapper, for the list's own hooks. */
+  className?: string;
+  /** Test hook of the wrapper. */
+  wrapperTestId?: string;
+  /** Test hook of the row button. */
+  testId: string;
+  /** Test hook of the name. */
+  nameTestId?: string;
+  /** Test hook of the "…" button. */
+  moreTestId: string;
+  /** Test hook of the rename row. */
+  renameTestId?: string;
+  /** Extra data attributes for the row button. */
+  dataAttributes?: Record<`data-${string}`, string | undefined>;
+  /** The current one of its kind (the open workspace): `aria-current`, a marker only. */
+  current?: boolean;
+}
+
+/**
+ * One row of a flat sidebar list (Schedules, Services, monitors, workspaces;
+ * #8114), built from the Connections tree row as the automation row is
+ * (#8097): its icon, its name on one line, at most one mark, and on hover,
+ * focus or selection its one action and "…". What the row no longer shows is
+ * its tooltip and accessible description; what it no longer offers on its face
+ * is in its menu or its editor. Enter, F2, Delete and Shift+F10 are the list's
+ * roving keys.
+ */
+export function TreeListRow({
+  menu,
+  name,
+  siblingNames,
+  icon,
+  mark,
+  action,
+  details,
+  ariaLabel,
+  rowProps,
+  selected,
+  justSaved = false,
+  indentPx,
+  unavailable = false,
+  reorder,
+  rename,
+  onDoubleClick,
+  onClick,
+  onKeyDown,
+  contextLabel,
+  className,
+  wrapperTestId,
+  testId,
+  nameTestId,
+  moreTestId,
+  renameTestId,
+  dataAttributes,
+  current = false,
+}: TreeListRowProps) {
+  const { ref, role: _role, "aria-level": level, tabIndex, ...rovingProps } = rowProps;
+  const setReorderNode = reorder?.setNodeRef;
+  const setRowNode = useCallback(
+    (el: HTMLButtonElement | null) => {
+      setReorderNode?.(el);
+      ref?.(el);
+    },
+    [setReorderNode, ref]
+  );
+  const isSelected = selected ?? tabIndex === 0;
+  const lines = details.filter((line): line is string => Boolean(line));
+  const title = [name, ...lines].join("\n");
+
+  if (rename) {
+    return (
+      <TreeItemRenameRow indentPx={indentPx} icon={icon} rename={rename} testId={renameTestId} />
+    );
+  }
+
+  return (
+    <TreeRowMenu items={menu} name={name} buttonTestId={moreTestId} contextLabel={contextLabel}>
+      {(more) => (
+        <div
+          className={[
+            treeItemRowClassName({ selected: isSelected, justSaved }),
+            TREE_LIST_ROW_CLASS,
+            className ?? "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          data-just-saved={justSaved ? "true" : undefined}
+          data-testid={wrapperTestId}
+          role="none"
+        >
+          <TreeItemRow
+            {...rovingProps}
+            {...dataAttributes}
+            buttonRef={setRowNode}
+            indentPx={indentPx}
+            ariaLevel={level ?? 1}
+            tabIndex={tabIndex}
+            ariaSelected={isSelected}
+            selected={isSelected}
+            unavailable={unavailable}
+            dragging={reorder?.dragging}
+            reorderOver={reorder?.reorderOver}
+            dragAttributes={reorder?.attributes}
+            dragListeners={reorder?.listeners}
+            title={title}
+            // The lines also as the row's description, as every sidebar row has (#5757).
+            aria-description={lines.join("\n") || undefined}
+            aria-label={ariaLabel ?? name}
+            aria-current={current ? "true" : undefined}
+            testId={testId}
+            onClick={onClick}
+            onKeyDown={onKeyDown}
+            onDoubleClick={onDoubleClick}
+          >
+            {icon}
+            <TreeLabel siblings={siblingNames} testId={nameTestId}>
+              {name}
+            </TreeLabel>
+            {mark}
+          </TreeItemRow>
+          {/* Beside the row button, not in it: a button holds no other. */}
+          {action}
+          {more}
+        </div>
+      )}
+    </TreeRowMenu>
+  );
+}

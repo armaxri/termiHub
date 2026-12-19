@@ -1066,3 +1066,61 @@
 .connection-list__group-content {
   display: contents;
 }
+
+/*
+ * The one mark of a list row built on TreeListRow (#8114), as an automation
+ * row's (#8097): a small icon for a live state, or one muted word for a state
+ * that must read at rest ("Off", "Stopped"). Its words are its tooltip.
+ */
+.tree-row-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: 1;
+}
+
+.tree-row-mark--strong {
+  color: var(--text-primary);
+}
+
+.tree-row-mark--error {
+  color: var(--color-error);
+}
+
+.tree-row-mark--warning {
+  color: var(--color-warning);
+}
+
+.tree-row-mark--run {
+  color: var(--run-tone, var(--text-secondary));
+}
+
+/* While the action and "…" show, the mark steps left of them instead of
+   lying under them: it takes the name's hover reserve. */
+.connection-tree__item-row.tree-list-row:is(:hover, :focus-within, .ui-row--selected)
+  .tree-row-mark {
+  margin-right: var(--row-hover-reserve);
+}
+
+.connection-tree__item-row.tree-list-row:is(:hover, :focus-within, .ui-row--selected)
+  .connection-tree__label:not(.ui-truncate--middle):has(~ .tree-row-mark) {
+  padding-right: 0;
+}
+
+.connection-tree__item-row.tree-list-row:is(:hover, :focus-within, .ui-row--selected)
+  .connection-tree__label.ui-truncate--middle:has(~ .tree-row-mark)::after {
+  flex-basis: 0;
+}
+
+/* A row's switch (a schedule's on and off) is wider than an icon button:
+   its slot is, too. */
+.connection-tree__item-row.tree-list-row:has(> .tree-list-row__switch) {
+  --tree-row-slot: calc(var(--control-height-sm) + var(--spacing-md));
+}
+
+.tree-list-row__switch {
+  display: inline-flex;
+  align-items: center;
+}
