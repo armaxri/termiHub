@@ -89,7 +89,7 @@ describe("Tool tab icons (#6479)", () => {
   it.each([
     ["ping", "lucide-activity"],
     ["port-scanner", "lucide-scan-line"],
-    ["dns-lookup", "lucide-globe"],
+    ["dns-lookup", "lucide-signpost"],
     ["http-monitor", "lucide-heart-pulse"],
   ] as const)("a %s tab shows its tool icon, not the terminal icon", (tool, cls) => {
     root = createRoot(document.body.appendChild(document.createElement("div")));
