@@ -161,7 +161,9 @@ describe("AgentNode — Active Sessions reattach", () => {
       );
     });
 
-    const sessionBtn = container.querySelector<HTMLButtonElement>('button[title^="Build Shell"]');
+    const sessionBtn = container.querySelector<HTMLButtonElement>(
+      'button[aria-description^="Build Shell"]'
+    );
     expect(sessionBtn).not.toBeNull();
     act(() => {
       sessionBtn!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
@@ -202,7 +204,9 @@ describe("AgentNode — Active Sessions reattach", () => {
       );
     });
 
-    const sessionBtn = container.querySelector<HTMLButtonElement>('button[title^="Build Shell"]');
+    const sessionBtn = container.querySelector<HTMLButtonElement>(
+      'button[aria-description^="Build Shell"]'
+    );
     expect(sessionBtn).not.toBeNull();
     act(() => {
       sessionBtn!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));

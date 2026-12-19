@@ -350,6 +350,19 @@
   text-overflow: ellipsis;
 }
 
+/* The name of a row with a tooltip (#8147): the hover target of the shared
+   styled tooltip, taking the name's place and room in the row. */
+.connection-tree__label-tip {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.connection-tree__text .connection-tree__label-tip {
+  flex: none;
+}
+
 /* A connection with a description (#5757): the name, then the user's short
    description muted on a second line; the row grows to fit both. */
 /* Two classes: it overrides the tree density's fixed height (ui/row.css). */

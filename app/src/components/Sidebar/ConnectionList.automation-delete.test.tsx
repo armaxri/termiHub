@@ -166,9 +166,11 @@ describe("ConnectionList — automation dependents in the delete confirm", () =>
       automations: [onConnect("a1", "Nightly cleanup", ["build-box"])],
     });
     await renderWith([sshConnection("build-box"), sshConnection("other")]);
-    expect(q("connection-item-build-box").getAttribute("title")).toBe(
+    expect(q("connection-item-build-box").getAttribute("aria-description")).toBe(
       "Double-click to connect: build-box\nWhen it connects: runs “Nightly cleanup”"
     );
-    expect(q("connection-item-other").getAttribute("title")).toBe("Double-click to connect: other");
+    expect(q("connection-item-other").getAttribute("aria-description")).toBe(
+      "Double-click to connect: other"
+    );
   });
 });

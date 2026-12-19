@@ -154,7 +154,9 @@ describe("AgentNode — active session type icons (#5622)", () => {
       );
     });
 
-    const row = container.querySelector<HTMLButtonElement>(`button[title^="Sess ${type}"]`);
+    const row = container.querySelector<HTMLButtonElement>(
+      `button[aria-description^="Sess ${type}"]`
+    );
     expect(row).not.toBeNull();
     expect(row!.querySelector("svg")?.getAttribute("data-icon")).toBe(expected);
   });

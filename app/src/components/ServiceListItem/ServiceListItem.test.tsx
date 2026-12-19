@@ -181,7 +181,6 @@ describe("what the row says", () => {
     expect(tip.some((line) => line.startsWith("http://localhost:8080"))).toBe(true);
     expect(tip.slice(-2)).toEqual(["a", "b"]);
     expect(rowOf(model).getAttribute("aria-label")).toBe("Docs, Running");
-    expect(rowOf(model).title.split("\n")[0]).toBe("Docs");
   });
 
   it("the user's description in place of what its type is for", () => {

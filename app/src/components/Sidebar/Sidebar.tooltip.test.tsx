@@ -8,8 +8,8 @@
  * when focused. These assertions pin all three across the ConnectionList group
  * actions and the AgentNode persistent-session controls.
  *
- * The truncation `title=` on connection/host/session *names* (non-interactive
- * full-text hovers) is intentionally kept and is asserted to remain.
+ * A tree row names itself in the same styled tooltip, on its name, never in a
+ * native `title=` (#8147).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
@@ -191,10 +191,11 @@ describe("Sidebar AgentNode persistent controls — tooltip adoption (#1159)", (
     );
   });
 
-  it("keeps the truncation title on the session-definition row (non-interactive name hover)", () => {
+  it("names the session-definition row in its styled tooltip, not a native title (#8147)", () => {
     renderAgent();
 
-    const row = container.querySelector<HTMLElement>('[title^="Persistent Shell"]');
-    expect(row).not.toBeNull();
+    expect(container.querySelector('[title^="Persistent Shell"]')).toBeNull();
+    const row = container.querySelector<HTMLElement>('[aria-description^="Persistent Shell"]');
+    expect(row?.querySelector(".connection-tree__label-tip")).not.toBeNull();
   });
 });

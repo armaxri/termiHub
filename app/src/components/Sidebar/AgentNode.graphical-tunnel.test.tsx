@@ -105,7 +105,7 @@ function renderAndOpen(title: string) {
       })
     );
   });
-  const row = container.querySelector<HTMLButtonElement>(`button[title^="${title}"]`);
+  const row = container.querySelector<HTMLButtonElement>(`button[aria-description^="${title}"]`);
   expect(row).not.toBeNull();
   act(() => {
     row!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));

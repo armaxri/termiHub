@@ -6,6 +6,8 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rowClassName } from "@/components/ui/rowState";
 import { dropTargetClassName, reorderRowClassName } from "@/hooks/useListReorder";
 import { TruncatedText } from "@/components/ui/TruncatedText";
+import { Tooltip, TooltipLines } from "@/components/ui/Tooltip";
+import { rowTooltipPlacement, type RowTooltipPlacement } from "@/components/ui/rowTooltipPlacement";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { connectionCountLabel } from "@/utils/connectionTreeTools";
 // The tree rows' look; every foldered list shows them (#7907).
@@ -229,7 +231,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
       containsActiveLabel && typeof label === "string"
         ? `${label}\n${containsActiveLabel}`
         : containsActiveLabel;
-    const titled = (rest.title ?? rowTitle) !== undefined;
+    const tooltip = rest.title ?? rowTitle;
     const labelTestId = testId ? `${testId}-label` : undefined;
     // The count joins the name as "Dev, 12 connections" (#6842). An explicit
     // name, because the browser would put a space before the comma between
@@ -239,6 +241,7 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         ? [label, countLabel(count), containsActiveLabel].filter(Boolean).join(", ")
         : undefined;
     return (
+      // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet
       <button
         ref={composedRef}
         {...mergedProps}
@@ -251,8 +254,10 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         aria-expanded={expanded}
         aria-level={ariaLevel}
         aria-label={rest["aria-label"] ?? countedName}
+        aria-description={rest["aria-description"] ?? rest.title}
         tabIndex={tabIndex}
-        title={rest.title ?? rowTitle}
+        // The tooltip is the shared styled one, on the name (#8147): never a native title.
+        title={undefined}
       >
         <Chevron
           size={ICON_SIZE.md}
@@ -263,10 +268,11 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         {icon ?? <Folder size={ICON_SIZE.md} />}
         {/* A name loses its middle, never its distinguishing end (#6413). A cut
             name shows itself whole on hover, like other sidebar rows (#6393),
-            unless the row's native title already does. */}
+            unless the row's tooltip already does (#8147). */}
         <TreeLabel
           testId={labelTestId}
-          noTooltip={titled}
+          noTooltip={tooltip !== undefined}
+          tooltip={tooltip}
           siblings={labelSiblings}
           highlight={labelHighlight}
         >
@@ -312,7 +318,15 @@ export interface TreeLabelProps {
   siblings?: readonly string[];
   /** Part of the name a filter matched, highlighted without touching its cut (#6840). */
   highlight?: MatchRange | null;
+  /**
+   * The row's tooltip, one line per `\n` (#8147): shown in the shared styled
+   * tooltip on hover over the name. Defaults to its {@link TreeItemRow}'s `title`.
+   */
+  tooltip?: string;
 }
+
+/** The `title` of the {@link TreeItemRow} a label sits in: its row's tooltip (#8147). */
+const RowTooltipContext = React.createContext<string | undefined>(undefined);
 
 /**
  * The name of a tree row (connection, folder, agent session): cut in its
@@ -325,25 +339,68 @@ export function TreeLabel({
   noTooltip = true,
   siblings,
   highlight,
+  tooltip,
 }: TreeLabelProps) {
-  if (typeof children !== "string") {
-    return (
+  const rowTooltip = React.useContext(RowTooltipContext);
+  const tip = tooltip ?? rowTooltip;
+  const label =
+    typeof children !== "string" ? (
       <span className="connection-tree__label" data-testid={testId}>
         {children}
       </span>
+    ) : (
+      <TruncatedText
+        className="connection-tree__label"
+        data-testid={testId}
+        keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
+        siblings={siblings}
+        noTooltip={noTooltip || tip !== undefined}
+        highlight={highlight}
+      >
+        {children}
+      </TruncatedText>
     );
-  }
-  return (
-    <TruncatedText
-      className="connection-tree__label"
-      data-testid={testId}
-      keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}
-      siblings={siblings}
-      noTooltip={noTooltip}
-      highlight={highlight}
+  return tip ? <RowNameTooltip text={tip}>{label}</RowNameTooltip> : label;
+}
+
+/**
+ * The tooltip of a tree row (#8147): the shared styled tooltip, beside the
+ * row, on hover over its name, as every sidebar row shows it. It is mounted
+ * on the first hover, so a long tree costs no tooltip until then, and it
+ * never opens on keyboard focus: the row's accessible description says it.
+ */
+function RowNameTooltip({ text, children }: { text: string; children: React.ReactNode }) {
+  const ref = React.useRef<HTMLSpanElement | null>(null);
+  const [armed, setArmed] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
+  const [placement, setPlacement] = React.useState<RowTooltipPlacement | null>(null);
+  const span = (
+    <span
+      ref={ref}
+      className="connection-tree__label-tip"
+      // The audit reads it: the tooltip starts with the row's full name (#6413).
+      data-full-text-tooltip=""
+      onPointerEnter={() => setArmed(true)}
     >
       {children}
-    </TruncatedText>
+    </span>
+  );
+  if (!armed) return span;
+  const side = placement?.side ?? "right";
+  return (
+    <Tooltip
+      content={<TooltipLines lines={text.split("\n").filter((line) => line.trim() !== "")} />}
+      side={side}
+      align={side === "left" || side === "right" ? "start" : "center"}
+      sideOffset={placement?.sideOffset}
+      open={open}
+      onOpenChange={(next) => {
+        if (next && ref.current) setPlacement(rowTooltipPlacement(ref.current));
+        setOpen(next);
+      }}
+    >
+      {span}
+    </Tooltip>
   );
 }
 
@@ -414,7 +471,11 @@ export interface TreeItemRowProps extends Omit<
    * its name (#5757), so it grows past the single-line height.
    */
   described?: boolean;
-  /** Native `title` (hover help). */
+  /**
+   * The row's tooltip, one line per `\n` (#8147): the shared styled tooltip
+   * on its name ({@link TreeLabel}) and its accessible description. Never a
+   * native `title`.
+   */
   title?: string;
   /** Optional `data-testid` for the button. */
   testId?: string;
@@ -474,19 +535,22 @@ export const TreeItemRow = React.forwardRef<HTMLButtonElement, TreeItemRowProps>
       rest as unknown as Record<string, unknown>
     );
     return (
+      // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet
       <button
         ref={composedRef}
         {...mergedProps}
         className={className}
         style={{ paddingLeft: indentPx }}
-        title={title}
         data-testid={testId}
         role="treeitem"
         aria-level={ariaLevel}
         aria-selected={ariaSelected}
+        // What the tooltip says, for the keyboard: it shows on hover only (#8147).
+        aria-description={rest["aria-description"] ?? title}
         tabIndex={tabIndex}
       >
-        {children}
+        {/* The row's tooltip is the shared styled one, on its name (#8147). */}
+        <RowTooltipContext.Provider value={title}>{children}</RowTooltipContext.Provider>
       </button>
     );
   }
