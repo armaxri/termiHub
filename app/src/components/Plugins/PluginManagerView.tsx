@@ -175,7 +175,6 @@ export function PluginManagerView() {
             {
               id: "browse",
               label: "Browse plugins…",
-              shortLabel: "Browse…",
               icon: <Store size={ICON_SIZE.sm} />,
               primary: true,
               onClick: handleBrowse,
@@ -185,9 +184,6 @@ export function PluginManagerView() {
               id: "install",
               label: "Install from file…",
               icon: <FileUp size={ICON_SIZE.sm} />,
-              // Icons beside the labelled primary, so all three stay in reach
-              // in a narrow sidebar; the tooltip names each.
-              iconOnly: true,
               onClick: () => void handlePickFile(),
               testId: "plugin-install-from-file",
             },
@@ -197,7 +193,6 @@ export function PluginManagerView() {
               id: "updates",
               label: "Check for updates",
               icon: <RefreshCw size={ICON_SIZE.sm} />,
-              iconOnly: true,
               disabled: checkingAll,
               onClick: () => void handleCheckUpdates(),
               testId: "plugin-check-updates",

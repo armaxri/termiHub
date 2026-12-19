@@ -19,6 +19,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
+import { clickToolbarAction } from "./toolbarAction";
 
 declare global {
   interface Window {
@@ -161,7 +162,7 @@ test("a failed update check names the plugins, offers Retry and marks their rows
     },
   });
   await showPlugins(page);
-  await page.locator("[data-testid=plugin-check-updates]").click();
+  await clickToolbarAction(page, "plugin-check-updates", "plugin-toolbar-overflow");
 
   const toast = page.locator("[data-testid=plugin-check-updates-failed]");
   await expect(toast).toContainText("Couldn't check “Docker Exec” and “Serial Tools” for updates");
