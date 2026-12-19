@@ -15,7 +15,6 @@ import {
   Square,
   Trash2,
   TriangleAlert,
-  Unplug,
   type LucideIcon,
 } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
@@ -152,19 +151,14 @@ function stateMark(
           <Spinner size={ICON_SIZE.xs} label={null} />
         </TreeRowMark>
       );
+    // One word each at rest (#8146); the sentence ("Waiting for agent · until
+    // 14:32", "Needs a connection · …") is the mark's tooltip.
     case "notReachable":
-      return (
-        <TreeRowMark text={said} testId={reasonId}>
-          <Unplug size={ICON_SIZE.xs} aria-hidden="true" />
-        </TreeRowMark>
-      );
+      return <TreeRowMark text={said} word="treeRow.mark.offline" testId={reasonId} />;
     case "waiting":
+      return <TreeRowMark text={said} word="service.state.waiting" testId={ids.statusTestId} />;
     case "needsConnection":
-      return (
-        <TreeRowMark text={said} testId={ids.statusTestId}>
-          <span aria-hidden="true">{model.stateLabel}</span>
-        </TreeRowMark>
-      );
+      return <TreeRowMark text={said} word="treeRow.mark.unlinked" testId={ids.statusTestId} />;
     case "running":
       if (model.risk || extra) {
         return (

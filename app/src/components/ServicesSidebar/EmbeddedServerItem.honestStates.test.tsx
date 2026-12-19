@@ -105,9 +105,9 @@ describe("EmbeddedServerItem — honest states (#6028)", () => {
     expect(container.querySelector(".connection-tree__connect")).toBeNull();
   });
 
-  it("an unplugged mark, not a green dot, when it is not known whether it runs", () => {
+  it("the word Offline, not a green dot, when it is not known whether it runs (#8146)", () => {
     render("notReachable");
-    expect(q("server-reason-srv-1")!.querySelector("svg")).not.toBeNull();
+    expect(q("server-reason-srv-1")!.textContent).toBe("Offline");
     expect(container.querySelector(".status-dot--success")).toBeNull();
   });
 

@@ -160,6 +160,15 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
     );
   });
 
+  it.each([
+    ["agent offline", monitor("a", { running: false, status: "notReachable" }), "Offline"],
+    ["paused", monitor("a", { paused: true }), "Paused"],
+    ["stopped", monitor("a", { running: false }), "Stopped"],
+  ])("shows a %s monitor's mark as one word (#8146)", async (_name, m, word) => {
+    await render([m]);
+    expect(container.querySelector(".tree-row-mark")!.textContent).toBe(word);
+  });
+
   // Delete is in the row's menu only (#6831); "…" opens it (#7908).
   it("offers Pause on a running monitor, Resume when paused, on hover", async () => {
     await render([monitor("run"), monitor("halt", { paused: true })]);

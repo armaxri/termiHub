@@ -1299,6 +1299,12 @@ const en = {
   "service.state.notReachable": "Not reachable",
   // A waiting row under its offline agent's line (#6888): "Waiting for agent · until 14:32".
   "service.state.waitingForAgent": "Waiting for agent",
+  // The one-word marks of a sidebar row (#8146); the full state is the mark's tooltip.
+  // A tunnel whose SSH connection was deleted ("Needs a connection").
+  "treeRow.mark.unlinked": "Unlinked",
+  // It runs on an agent that is not connected: a service ("Not reachable") or a monitor
+  // ("Agent offline"), the same word in both lists.
+  "treeRow.mark.offline": "Offline",
   "service.reason.waitingUntil": "until {time}",
   // What a file server is for (#6028, #6036), in the same words everywhere.
   "share.type.label": "What it is for",

@@ -1,6 +1,7 @@
 import React, { useCallback } from "react";
 import { Tooltip, type InlineRenameInputProps } from "@/components/ui";
 import type { RowMenuItems } from "@/components/ui/RowMenu";
+import { t, type MessageId } from "@/i18n/catalog";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import { TreeItemRow, TreeLabel, treeItemRowClassName } from "@/components/Sidebar/TreeRow";
@@ -16,14 +17,44 @@ export const TREE_LIST_ROW_CLASS = "tree-list-row";
 /** The tone of a {@link TreeRowMark}: its colour, never its words. */
 export type TreeRowMarkTone = "muted" | "strong" | "error" | "warning" | "run";
 
+/**
+ * Every word a row may show as its mark (#8146): one word each, with the same
+ * meaning in every list. A state that needs a sentence says it in the mark's
+ * tooltip. The shared row guard checks each is one word, and that no mark
+ * spells its word any other way.
+ */
+export const TREE_ROW_MARK_WORDS = [
+  // A recurring job switched off or held: schedules, monitors, workflows.
+  "schedule.state.off",
+  "schedule.state.paused",
+  "monitor.marker.paused",
+  "monitor.marker.stopped",
+  // The workspace that is open.
+  "workspace.activeMarker",
+  // A service that waits: for its time, or for its agent.
+  "service.state.waiting",
+  // A tunnel whose SSH connection was deleted.
+  "treeRow.mark.unlinked",
+  // It runs on an agent that is not connected: services and monitors alike.
+  "treeRow.mark.offline",
+] as const satisfies readonly MessageId[];
+
+/** One of {@link TREE_ROW_MARK_WORDS}. */
+export type TreeRowMarkWord = (typeof TREE_ROW_MARK_WORDS)[number];
+
 /** Props of {@link TreeRowMark}. */
 export interface TreeRowMarkProps {
   /** What the mark says: its tooltip and accessible name. */
   text: string;
   /** Its colour; `muted` by default (a word such as "Off"). */
   tone?: TreeRowMarkTone;
-  /** The mark: a small icon, a spinner or one muted word. */
-  children: React.ReactNode;
+  /**
+   * The one word it shows at rest ("Off", "Offline"), from
+   * {@link TREE_ROW_MARK_WORDS}. A mark with a word has no `children`.
+   */
+  word?: TreeRowMarkWord;
+  /** The mark when it is not a word: a small icon or a spinner. */
+  children?: React.ReactNode;
   /** Extra classes (a list's own hooks). */
   className?: string;
   /** Test hook. */
@@ -34,13 +65,14 @@ export interface TreeRowMarkProps {
 
 /**
  * The one mark a sidebar row may show after its name (#8097, #8114): a live
- * state (running, failed, cannot run) as a small icon, or a muted word for a
- * state that must read at rest ("Off", "Stopped"). Its words are its tooltip
- * and accessible name.
+ * state (running, failed, cannot run) as a small icon, or one muted word for
+ * a state that must read at rest ("Off", "Stopped", "Offline", #8146). Its
+ * `text` is its tooltip and accessible name.
  */
 export function TreeRowMark({
   text,
   tone = "muted",
+  word,
   children,
   className,
   testId,
@@ -57,7 +89,7 @@ export function TreeRowMark({
         data-testid={testId}
         {...dataAttributes}
       >
-        {children}
+        {word ? <span aria-hidden="true">{t(word)}</span> : children}
       </span>
     </Tooltip>
   );
@@ -97,7 +129,7 @@ export interface TreeListRowProps {
   /** At most one {@link TreeRowMark} after the name. */
   mark?: React.ReactNode;
   /**
-   * The row's one hover action (Start, a switch), revealed with "…" on hover,
+   * The row's one hover action (Start, Pause, Switch off), revealed with "…" on hover,
    * focus and selection. It carries `connection-tree__connect` and
    * `rowActionsClassName()`, and stays out of the Tab order.
    */
