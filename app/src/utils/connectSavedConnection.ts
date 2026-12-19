@@ -153,12 +153,14 @@ import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateC
 function toastConnectCanceled(
   connection: SavedConnection,
   options: ConnectSavedConnectionOptions,
-  after: "unlock" | "prompt"
+  after: "unlock" | "prompt",
+  message?: string
 ): void {
   showConnectCanceledToast(connection.name, after, {
     retry: () => void connectSavedConnection(connection, options),
     typePasswordInstead: () =>
       void connectSavedConnection(connection, { ...options, skipStoredCredential: true }),
+    ...(message ? { message } : {}),
   });
 }
 
@@ -318,8 +320,8 @@ export async function connectSavedConnection(
       label: connection.name,
     });
     if (fieldSecrets.status === "canceled") {
-      // toast-policy: explains-outcome — no tab opens, and this says the secret prompt was canceled
-      toast.info(fieldSecrets.reason);
+      // Names the secret that was missing (#4429); one toast for the cancel (#8116).
+      toastConnectCanceled(connection, options, "prompt", fieldSecrets.reason);
       return { status: "canceled" };
     }
     if (fieldSecrets.status === "refused") {

@@ -95,6 +95,25 @@ function reopenAll(closed: readonly ReopenTabPayload[]): void {
 }
 
 /**
+ * Take the closed tabs titled `title` out of the reopen toast (#8116): a
+ * canceled connect to that connection offers Retry, which starts it again just
+ * as Reopen would, so one cancel shows one toast. The toast stays for the
+ * other closed tabs and goes when none is left, also while a dialog hides it.
+ * The "Reopen closed tab" shortcut keeps them.
+ */
+export function withdrawReopenOffer(title: string): void {
+  if (!toast.isActive(REOPEN_TOAST_ID)) return;
+  const rest = closedBatch.filter((p) => p.title !== title);
+  if (rest.length === closedBatch.length) return;
+  closedBatch = [];
+  if (rest.length === 0) {
+    toast.dismiss(REOPEN_TOAST_ID);
+    return;
+  }
+  for (const payload of rest) showReopenToast(payload);
+}
+
+/**
  * Show an undo toast for a closed tab, with a Reopen action that opens a fresh
  * tab from the saved connection config. No-op when `payload` is null (nothing
  * reconnectable to offer). Like every undo offer it uses the neutral info

@@ -23,7 +23,11 @@ vi.mock("@/store/appStore", () => ({
 }));
 
 import { resetReopenToastBatch, showReopenToast } from "./reopenTab";
-import { CONNECT_CANCELED_TOAST_TEST_ID, toastConnectCanceled } from "./connectCanceledToast";
+import {
+  CONNECT_CANCELED_TOAST_TEST_ID,
+  toastConnectCanceled,
+  toastConnectCanceledNotice,
+} from "./connectCanceledToast";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -54,7 +58,12 @@ function toastCount(): number {
 }
 
 /** Close tabs, open a connect's prompt over their undo, cancel the prompt. */
-async function cancelPromptAfterClosing(closed: string[], canceled: string) {
+async function cancelPromptAfterClosing(
+  closed: string[],
+  canceled: string,
+  notify: (name: string) => void = (name) =>
+    toastConnectCanceled(name, "prompt", { retry: vi.fn() })
+) {
   for (const title of closed) act(() => showReopenToast(payload(title)));
   await settle();
   // The prompt: any modal dialog hides the undo offers (#5914).
@@ -67,7 +76,7 @@ async function cancelPromptAfterClosing(closed: string[], canceled: string) {
   // notice, and the toast hub brings back the offers the prompt hid.
   act(() => {
     prompt.remove();
-    toastConnectCanceled(canceled, "prompt", { retry: vi.fn() });
+    notify(canceled);
   });
   await settle();
 }
@@ -129,5 +138,39 @@ describe("a canceled connect raises one toast (#8116)", () => {
 
     expect(live(CONNECT_CANCELED_TOAST_TEST_ID)).toHaveLength(1);
     expect(live("reopen-tab-toast")).toHaveLength(0);
+  });
+
+  it("a field-secret cancel names the secret and is the one toast", async () => {
+    await cancelPromptAfterClosing(["desk"], "desk", (name) =>
+      toastConnectCanceled(name, "prompt", {
+        retry: vi.fn(),
+        message: "Connect canceled — SSH Password is required.",
+      })
+    );
+
+    const canceled = live(CONNECT_CANCELED_TOAST_TEST_ID);
+    expect(canceled).toHaveLength(1);
+    expect(canceled[0].textContent).toContain("SSH Password is required.");
+    expect(toastCount()).toBe(1);
+  });
+
+  it("the connection editor's cancel notice is the one toast", async () => {
+    await cancelPromptAfterClosing(["desk"], "desk", (name) =>
+      toastConnectCanceledNotice(name, "Connect canceled — your changes were saved.")
+    );
+
+    expect(live(CONNECT_CANCELED_TOAST_TEST_ID)).toHaveLength(1);
+    expect(live("reopen-tab-toast")).toHaveLength(0);
+    expect(toastCount()).toBe(1);
+  });
+
+  it("a second cancel replaces the first one's toast", async () => {
+    act(() => toastConnectCanceled("prod-db", "prompt", { retry: vi.fn() }));
+    await settle();
+    act(() => toastConnectCanceledNotice("desk", "Connect canceled — your changes were saved."));
+    await settle();
+
+    expect(live(CONNECT_CANCELED_TOAST_TEST_ID)).toHaveLength(1);
+    expect(toastCount()).toBe(1);
   });
 });
