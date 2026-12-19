@@ -110,10 +110,10 @@ describe("SchedulesSettings (#5860)", () => {
 
   it.each([
     [0, "", ""],
-    [1, "", "1 will not run"],
-    [1, "1 failed", "1 will not run · 1 failed"],
+    [1, "", "1 blocked"],
+    [1, "1 failed", "1 blocked · 1 failed"],
     [0, "2 not run", "2 not run"],
-  ])("names %i that will not run and %j", (blocked, concern, text) => {
+  ])("names %i blocked and %j", (blocked, concern, text) => {
     expect(schedulesTroubleText(blocked, concern)).toBe(text);
   });
 

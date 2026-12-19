@@ -117,8 +117,8 @@ def schedule_tooltip_texts(tooltip: str, description: str = "") -> dict[str, str
     """A schedule row's tooltip by line (#8114): ``status``, ``rule``, ``what``, ``last``.
 
     The tooltip is the row's accessible description: "<state> · <rule>", its
-    description (when it has one), "<automation> on <targets>", why it will not
-    run (when it will not) and how its last run ended (when it ran).
+    description (when it has one), "<automation> on <targets>", why it is blocked
+    ("Blocked · …", when it is) and how its last run ended (when it ran).
     """
     lines = [line.strip() for line in tooltip.splitlines() if line.strip()]
     # The description is a fact after the state line (#8199).

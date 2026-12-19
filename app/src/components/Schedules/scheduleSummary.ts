@@ -75,7 +75,7 @@ export interface ScheduleSummaryInput {
   next: string | null;
   rule: ScheduleRule;
   targets: TargetNames;
-  /** The automation itself will not run; its field says why. */
+  /** The automation itself is blocked; its field says why. */
   cannotRun: boolean;
   /**
    * Something still keeps it from being saved: the shared still-needed line

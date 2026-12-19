@@ -53,6 +53,17 @@ export const BLOCKED_WORD = "treeRow.mark.blocked" satisfies TreeRowMarkWord;
 export const BLOCKED_TONE: TreeRowMarkTone = "warning";
 
 /**
+ * What a held-back thing says, wherever it says it (#8205): "Blocked · <why>",
+ * the words of a {@link blockedMark}. The editor footer, the run dialog, the
+ * palette, step badges and the reasons a run is refused with lead with it, so
+ * "cannot run until something changes" has one word, never "Will not run" or
+ * "Cannot run". A first detail that already says "Blocked" stands as it is.
+ */
+export function blockedText(...details: readonly (string | null | undefined | false)[]): string {
+  return wordMark(BLOCKED_WORD, ...details).text;
+}
+
+/**
  * The one mark for a row held back until something changes (#8200): an
  * automation that cannot run (experimental features or local programs off, a
  * deleted step) and a plugin a switch or trust step holds back. Both lists
@@ -66,7 +77,7 @@ export function blockedMark(
   ...details: readonly (string | null | undefined | false)[]
 ): BlockedMark {
   return {
-    text: wordMark(BLOCKED_WORD, ...details).text,
+    text: blockedText(...details),
     tone: BLOCKED_TONE,
     children: createElement(Ban, { size: ICON_SIZE.xs, "aria-hidden": true }),
   };

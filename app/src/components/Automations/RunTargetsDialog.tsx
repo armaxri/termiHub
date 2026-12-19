@@ -26,6 +26,7 @@ import {
   type RunTargetOptions,
 } from "./runTargetChoice";
 import { missingCalleeNotice, missingCalleeNoticeText, runBlockedReason } from "@/utils/runBlocked";
+import { blockedText } from "@/components/Sidebar/wordMark";
 import { useRunTargets } from "./useRunTargets";
 import { RUN_PREVIEW_STEPS, runPreview, stepCountText } from "./runPreview";
 import "./RunTargetsDialog.css";
@@ -241,7 +242,7 @@ export function RunTargetsDialog({
 
   const hint =
     blocked !== null
-      ? `Cannot run: ${blocked}`
+      ? blockedText(blocked)
       : selected && selected.stepCount === 0
         ? "This automation has no steps to run."
         : count === 0

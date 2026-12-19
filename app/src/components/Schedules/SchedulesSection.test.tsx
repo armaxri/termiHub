@@ -358,7 +358,7 @@ describe("SchedulesSection", () => {
       expect(tip("gone")[0]).toBe("On · Every 15 minutes");
       expect(tip("gone")).toContain("Uptime on Deleted connection “Old Box”");
       expect(query("schedule-blocked-gone")!.getAttribute("aria-label")).toBe(
-        "Will not run: its connections were deleted."
+        "Blocked · its connections were deleted."
       );
       // The way to repair it is the row menu's.
       await chooseFrom("schedule-more-gone", "schedule-repair-gone");
@@ -371,7 +371,7 @@ describe("SchedulesSection", () => {
       expect(query("schedule-repair-noauto")).toBeNull();
       expect(tip("noauto").some((l) => l.includes("Deleted automation on"))).toBe(true);
       expect(query("schedule-blocked-noauto")!.getAttribute("aria-label")).toBe(
-        "Will not run: its automation was deleted."
+        "Blocked · its automation was deleted."
       );
     });
 

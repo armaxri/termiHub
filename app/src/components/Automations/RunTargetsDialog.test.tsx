@@ -336,7 +336,7 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     );
     const onRun = render();
     expect(runButton().disabled || runButton().getAttribute("aria-disabled") === "true").toBe(true);
-    expect(q("run-targets-dialog").textContent).toContain("Cannot run: ");
+    expect(q("run-targets-dialog").textContent).toContain("Blocked · ");
     pressEnter("run-targets-target-active");
     expect(onRun).not.toHaveBeenCalled();
   });
@@ -373,7 +373,7 @@ describe("RunTargetsDialog (#5818 slice 5)", () => {
     );
     render();
     expect(q("run-targets-notice")).toBeNull();
-    expect(q("run-targets-hint").textContent).toContain("Cannot run: ");
+    expect(q("run-targets-hint").textContent).toContain("Blocked · ");
   });
 
   it("a double click on Run does not pass the confirmation", () => {

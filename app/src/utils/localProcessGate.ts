@@ -6,24 +6,25 @@
  */
 import { reachesLocalProcess } from "@/services/automationRunner";
 import type { Automation } from "@/types/generated/Automation";
+import { blockedText } from "@/components/Sidebar/wordMark";
 import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
 
 /** The Settings ▸ Local programs switch that lets automations run local programs (#6677). */
 export const LOCAL_PROGRAMS_SETTING_LABEL = "Allow automations to run local programs";
 
 /** Why such a run does not start. */
-export const LOCAL_PROCESS_REASON =
-  `Will not run: it runs a local process, which is experimental. ` +
-  `Turn on ${EXPERIMENTAL_SETTING_PATH} to run it.`;
+export const LOCAL_PROCESS_REASON = blockedText(
+  `it runs a local process, which is experimental. Turn on ${EXPERIMENTAL_SETTING_PATH} to run it.`
+);
 
 /** Where the switch for local programs lives: Automation ▸ Local programs (#6178, #6677). */
 export const LOCAL_PROGRAMS_SETTING_PATH =
   "Settings ▸ Local programs ▸ Allow automations to run local programs";
 
 /** Why such a run does not start while the local-programs switch is off (#6178). */
-export const LOCAL_PROGRAMS_OFF_REASON =
-  `Will not run: it runs a local program, and ${LOCAL_PROGRAMS_SETTING_PATH} is off. ` +
-  "Turn it on to run it.";
+export const LOCAL_PROGRAMS_OFF_REASON = blockedText(
+  `it runs a local program, and ${LOCAL_PROGRAMS_SETTING_PATH} is off. Turn it on to run it.`
+);
 
 /**
  * The two switches a local program needs: experimental features, then the switch

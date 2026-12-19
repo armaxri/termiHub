@@ -5,6 +5,8 @@ import { useScheduleTrouble } from "@/components/Schedules/useScheduleTrouble";
 import { showSchedulesInSidebar } from "@/components/AutomationSidebar/automationSections";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { BLOCKED_WORD } from "@/components/Sidebar/wordMark";
+import { t } from "@/i18n/catalog";
 import { StatusBarCount } from "./StatusBarLabel";
 /**
  * Status-bar indicator for scheduled runs: "N schedules on"
@@ -14,7 +16,7 @@ import { StatusBarCount } from "./StatusBarLabel";
  * the Automations sidebar, where the schedules are managed. Renders nothing when no schedule is enabled.
  */
 export function ScheduleStatus() {
-  // One that will not run is on, but nothing starts.
+  // One that is blocked is on, but nothing starts.
   const { on, blocked, concern } = useScheduleTrouble();
   const enabled = on.length;
   const running = useAppStore((s) => s.schedules.some((x) => x.running));
@@ -22,14 +24,14 @@ export function ScheduleStatus() {
 
   if (enabled === 0) return null;
 
-  // Something will not run: the bar says so first, in the warning colour
+  // Something is blocked: the bar says so first, in the warning colour
   // (#6390), so its short form is that colour and the warning count (#6421).
   const warning = !paused && (blocked > 0 || !!concern);
   const onText = `${enabled} schedule${enabled === 1 ? "" : "s"} on${running ? " · running" : ""}`;
   const label = paused
     ? "Schedules paused"
     : blocked > 0
-      ? `${blocked} schedule${blocked === 1 ? "" : "s"} will not run · ${enabled} on${
+      ? `${blocked} schedule${blocked === 1 ? "" : "s"} ${t(BLOCKED_WORD).toLowerCase()} · ${enabled} on${
           running ? " · running" : ""
         }${concern ? ` · ${concern}` : ""}`
       : concern

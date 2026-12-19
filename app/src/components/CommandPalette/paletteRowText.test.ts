@@ -54,7 +54,7 @@ describe("automationTargetText (#6700)", () => {
         "bash",
         true
       )
-    ).toBe("Cannot run: short · triggers off");
+    ).toBe("Blocked · short · triggers off");
     expect(automationTargetText(automation({ notice: "stops at x" }), "bash", true)).toBe(
       "Run in bash · stops at x"
     );

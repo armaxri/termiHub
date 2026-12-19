@@ -1,6 +1,5 @@
 import {
   AlertTriangle,
-  Ban,
   CalendarClock,
   CalendarOff,
   Link2Off,
@@ -28,7 +27,7 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { wordMark } from "@/components/Sidebar/wordMark";
+import { blockedMark, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -47,7 +46,7 @@ export interface ScheduleRowProps {
   targets: string;
   /** The list's schedule names, for the name's sibling-aware cut (#6461). */
   siblingNames?: readonly string[];
-  /** Why it will not run, or `null`. */
+  /** Why it is blocked ("Blocked · …"), or `null`. */
   blocked: string | null;
   /** Choosing another connection would let it run. */
   repairable?: boolean;
@@ -159,14 +158,13 @@ export function ScheduleRow({
     <TreeRowMark text={state} tone="strong" testId={`schedule-running-${s.id}`}>
       <Spinner size={ICON_SIZE.xs} label={null} />
     </TreeRowMark>
-  ) : blocked ? (
+  ) : blocked && repairable ? (
     <TreeRowMark text={blocked} tone="warning" testId={`schedule-blocked-${s.id}`}>
-      {repairable ? (
-        <Link2Off size={ICON_SIZE.xs} aria-hidden="true" />
-      ) : (
-        <Ban size={ICON_SIZE.xs} aria-hidden="true" />
-      )}
+      <Link2Off size={ICON_SIZE.xs} aria-hidden="true" />
     </TreeRowMark>
+  ) : blocked ? (
+    // Held back until something changes: the one "Blocked" mark of every list (#8205).
+    <TreeRowMark {...blockedMark(blocked)} testId={`schedule-blocked-${s.id}`} />
   ) : attention && lastText ? (
     <TreeRowMark
       text={lastText}

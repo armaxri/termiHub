@@ -72,7 +72,7 @@ describe("the Run local process step", () => {
 
   it("without the switch: shows, says why it will not run, and can be edited", async () => {
     await open(false);
-    expect(query("automation-editor-step-summary-1")?.textContent).toContain("Will not run");
+    expect(query("automation-editor-step-summary-1")?.textContent).toContain("Blocked");
     click("automation-editor-step-toggle-1");
     expect(query("automation-editor-step-blocked-1")?.textContent).toContain(
       LOCAL_PROCESS_STEP_REASON
@@ -87,14 +87,14 @@ describe("the Run local process step", () => {
 
   it("both blocked kinds say that nothing of the automation runs", () => {
     for (const reason of [LOCAL_PROCESS_STEP_REASON, UNKNOWN_STEP_REASON]) {
-      expect(reason).toMatch(/^Will not run: .* Nothing of the automation runs until you /);
+      expect(reason).toMatch(/^Blocked · .* Nothing of the automation runs until you /);
     }
   });
 
   it("without the switch: Save and run is unavailable and says why; Save works", async () => {
     await open(false);
     expect(query("automation-editor-footer-note")?.textContent).toBe(
-      "Cannot run: local programs are switched off."
+      "Blocked · local programs are switched off."
     );
     expect(query("automation-editor-save-run")?.getAttribute("aria-disabled")).toBe("true");
     typeText("automation-editor-name", "Renamed");
@@ -125,13 +125,13 @@ describe("the Run local process step", () => {
     await open(true, false);
     const openSettingsTab = vi.fn();
     act(() => useAppStore.setState({ openSettingsTab }));
-    expect(query("automation-editor-step-summary-1")?.textContent).toContain("Will not run");
+    expect(query("automation-editor-step-summary-1")?.textContent).toContain("Blocked");
     click("automation-editor-step-toggle-1");
     expect(query("automation-editor-step-blocked-1")?.textContent).toContain(
       "Settings ▸ Local programs ▸ Allow automations to run local programs"
     );
     expect(query("automation-editor-footer-note")?.textContent).toBe(
-      "Cannot run: local programs are switched off."
+      "Blocked · local programs are switched off."
     );
     click("automation-editor-step-open-settings-1");
     expect(openSettingsTab).toHaveBeenCalledWith({ category: "local-programs" });
@@ -155,7 +155,7 @@ describe("the Run local process step", () => {
 
 it.each(["take-snapshot", "constructor"])("a step of the unknown kind %s says so", async (kind) => {
   editor = await mountEditor(automationWith([{ kind, volume: "data" } as never]));
-  expect(query("automation-editor-step-summary-0")?.textContent).toContain("Will not run");
+  expect(query("automation-editor-step-summary-0")?.textContent).toContain("Blocked");
   expect(query("automation-editor-step-0")?.textContent).toContain(kind);
   click("automation-editor-step-toggle-0");
   expect(query("automation-editor-step-blocked-0")?.textContent).toContain(

@@ -2,7 +2,9 @@ import type React from "react";
 import { flushSync } from "react-dom";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronRight, GripVertical, TriangleAlert } from "lucide-react";
+import { Ban, ChevronRight, GripVertical } from "lucide-react";
+import { BLOCKED_WORD } from "@/components/Sidebar/wordMark";
+import { t } from "@/i18n/catalog";
 import { Button } from "@/components/ui";
 import { useLocalProcessSwitches } from "@/hooks/useExperimentalFeatures";
 import { localProcessSwitchOff } from "@/utils/localProcessGate";
@@ -167,7 +169,7 @@ export function StepRow({
             )}
             {blocked !== null && (
               <span className="automation-step__blocked">
-                <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" /> Will not run
+                <Ban size={ICON_SIZE.xs} aria-hidden="true" /> {t(BLOCKED_WORD)}
               </span>
             )}
           </span>
