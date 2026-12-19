@@ -76,7 +76,7 @@ export const INSTALLED_PLUGINS = [
       },
     },
     state: "disabled",
-    errorMessage: "Disabled after 3 crashes",
+    errorMessage: "Switched off after 3 crashes",
     installedAt: INSTALLED_AT,
   },
   {

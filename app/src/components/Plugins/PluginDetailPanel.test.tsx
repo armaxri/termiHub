@@ -511,7 +511,7 @@ describe("PluginDetailPanel (#1997)", () => {
 
     it("shows the reason for a plugin the host disabled after crashes", () => {
       useAppStore.setState({
-        plugins: [{ ...plugin("disabled"), errorMessage: "Disabled after 3 crashes" }],
+        plugins: [{ ...plugin("disabled"), errorMessage: "Switched off after 3 crashes" }],
       });
       render();
       expect(reason()?.textContent).toBe("Switched off after 3 crashes");

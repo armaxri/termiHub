@@ -61,8 +61,8 @@ const ASSUMED_VERSION: u32 = persist::ASSUMED_VERSION;
 /// Why a plugin is disabled after its record was rebuilt from a corrupt
 /// `plugin-state.json`.
 pub(crate) const RECOVERED_REASON: &str =
-    "Disabled because the plugin state file was damaged and has been rebuilt; \
-     re-enable it to use it again";
+    "Switched off because the plugin state file was damaged and has been rebuilt; \
+     switch it on to use it again";
 
 /// What the manager verified about a plugin's **backend library** at install
 /// time, persisted so the host can bind a load to it (#2796).
@@ -104,7 +104,7 @@ pub(crate) struct PluginStateRecord {
     /// without a native backend and for installs that predate schema v2.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verified_backend: Option<VerifiedBackend>,
-    /// Why the host auto-disabled the plugin (#4184, "Disabled after 3
+    /// Why the host auto-disabled the plugin (#4184, "Switched off after 3
     /// crashes"); set together with `enabled = false`, cleared on re-enable.
     /// An additive optional field: older builds carry it forward unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -374,12 +374,12 @@ mod tests {
         store.plugins.insert("p".into(), record());
         write(tmp.path(), &store).unwrap();
 
-        record_auto_disable(tmp.path(), "p", "Disabled after 3 crashes").unwrap();
+        record_auto_disable(tmp.path(), "p", "Switched off after 3 crashes").unwrap();
         let back = read_record(tmp.path(), "p").unwrap().unwrap();
         assert!(!back.enabled);
         assert_eq!(
             back.auto_disabled_reason.as_deref(),
-            Some("Disabled after 3 crashes")
+            Some("Switched off after 3 crashes")
         );
         // Everything else is kept.
         assert_eq!(back.verified_backend, record().verified_backend);
@@ -388,7 +388,7 @@ mod tests {
                 .unwrap();
         assert_eq!(
             raw["plugins"]["p"]["autoDisabledReason"],
-            "Disabled after 3 crashes"
+            "Switched off after 3 crashes"
         );
 
         // A plugin without a record gets one.

@@ -147,7 +147,7 @@ pub struct PluginHealth {
     pub max_restarts: u32,
     /// How the last runner ended, if one did.
     pub last_exit: Option<RunnerExitCause>,
-    /// Why the plugin was auto-disabled ("Disabled after 3 crashes").
+    /// Why the plugin was auto-disabled ("Switched off after 3 crashes").
     pub auto_disabled: Option<String>,
 }
 
