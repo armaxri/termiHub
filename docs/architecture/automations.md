@@ -248,7 +248,7 @@ sequenceDiagram
   Security lists the confirmed commands per automation, with revoke one, all of an automation and all,
   and warns at an allowed program of that kind.
 - **Schedules in the UI** (`app/src/components/Schedules/`) — a row says its state with the next
-  run, the rule, the automation, the connections, why it will not run and how the last run ended
+  run, the rule, the automation, the connections, why it is blocked and how the last run ended
   with the whole reason (`scheduleStatus.ts`). The editor asks the scheduler for the next run before
   saving (`preview_schedule_next_run`), so its clock and daylight-saving rules decide, and says
   whether saving switches the schedule off (`scheduleSummary.ts` mirrors `ScheduleManager::save`).

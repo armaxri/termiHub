@@ -512,7 +512,7 @@ are its accessible description.
 **A schedule's row** (#6024, #8114) is the shared row: its name and one mark for why it will not
 run or how its last run failed. Its tooltip answers when it runs by itself, what, where, and
 whether the last run happened: its state with the next run and the rule, the automation and the
-connections, why it will not run, and the last run with the whole reason. Its switch shows on hover
+connections, why it is **Blocked**, and the last run with the whole reason. Its switch shows on hover
 and the menu has Switch on / Switch off. A schedule is **On**, **Off** or **Paused**, never
 "enabled" or "armed".
 
