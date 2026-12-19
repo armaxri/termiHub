@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { AlertTriangle, HeartPulse, Pause, Play, TriangleAlert } from "lucide-react";
+import { HeartPulse, Pause, Play } from "lucide-react";
 import {
   Button,
   DeleteMenuItem,
@@ -25,7 +25,7 @@ import {
   type TreeListRowRoving,
   type TreeRowMarkWord,
 } from "@/components/Sidebar/TreeListRow";
-import { wordMark } from "@/components/Sidebar/wordMark";
+import { failureGlyph, warningGlyph, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -181,9 +181,9 @@ export function MonitorRow({
         {look.icon === "spinner" ? (
           <Spinner size={ICON_SIZE.xs} label={null} />
         ) : look.icon === "error" ? (
-          <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
+          failureGlyph()
         ) : look.icon === "warning" ? (
-          <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
+          warningGlyph()
         ) : null}
       </TreeRowMark>
     );

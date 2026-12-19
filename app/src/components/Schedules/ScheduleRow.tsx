@@ -1,12 +1,4 @@
-import {
-  AlertTriangle,
-  CalendarClock,
-  CalendarOff,
-  Link2Off,
-  Power,
-  PowerOff,
-  TriangleAlert,
-} from "lucide-react";
+import { CalendarClock, CalendarOff, Link2Off, Power, PowerOff } from "lucide-react";
 import {
   Button,
   DeleteMenuItem,
@@ -27,7 +19,7 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { blockedMark, wordMark } from "@/components/Sidebar/wordMark";
+import { blockedMark, failureMark, warningMark, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -131,17 +123,10 @@ export function ScheduleRow({
     <TreeRowMark {...blockedMark(blocked)} testId={`schedule-blocked-${s.id}`} />
   ) : attention && lastText ? (
     <TreeRowMark
-      text={lastText}
-      tone={attention}
+      {...(attention === "error" ? failureMark(lastText) : warningMark(lastText))}
       testId={`schedule-attention-${s.id}`}
       dataAttributes={{ "data-kind": last?.kind }}
-    >
-      {attention === "error" ? (
-        <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
-      ) : (
-        <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
-      )}
-    </TreeRowMark>
+    />
   ) : !s.enabled || paused ? (
     <TreeRowMark
       {...wordMark(!s.enabled ? "schedule.state.off" : "schedule.state.paused", state, rule)}

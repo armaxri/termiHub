@@ -1,5 +1,5 @@
 import type React from "react";
-import { AlertTriangle, Power, PowerOff, RefreshCw } from "lucide-react";
+import { Power, PowerOff, RefreshCw } from "lucide-react";
 import { Button, DeleteMenuItem, MenuItem, StatusDot, Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
@@ -8,7 +8,7 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { blockedMark, wordMark } from "@/components/Sidebar/wordMark";
+import { blockedMark, failureMark, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { t, tf } from "@/i18n/catalog";
 import type { InstalledPlugin } from "@/types/plugin";
@@ -255,16 +255,12 @@ function rowMark({
     return {
       kind: "state",
       text: marker,
-      node: (
-        <TreeRowMark text={marker} tone="error" testId={`plugin-marker-${id}`}>
-          <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
-        </TreeRowMark>
-      ),
+      node: <TreeRowMark {...failureMark(marker)} testId={`plugin-marker-${id}`} />,
     };
   }
   if (marker && dot === "waiting") {
     // Held back by a switch: the one "Blocked" mark of every list (#8200), not
-    // the failure's triangle above in another colour.
+    // the failure's mark above in another colour.
     const blocked = blockedMark(held);
     return {
       kind: "state",

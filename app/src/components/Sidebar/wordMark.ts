@@ -1,6 +1,7 @@
 import { createElement, type ReactElement } from "react";
 import { Ban } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { t } from "@/i18n/catalog";
 import type { TreeRowMarkTone, TreeRowMarkWord } from "./TreeListRow";
 
@@ -42,7 +43,7 @@ export interface BlockedMark {
   text: string;
   /** Amber: it waits for the user to change something; it did not fail. */
   tone: TreeRowMarkTone;
-  /** The one glyph for the state, never a failure's triangle. */
+  /** The one glyph for the state, never a failure's or a warning's glyph. */
   children: ReactElement;
 }
 
@@ -81,4 +82,49 @@ export function blockedMark(
     tone: BLOCKED_TONE,
     children: createElement(Ban, { size: ICON_SIZE.xs, "aria-hidden": true }),
   };
+}
+
+/** What a {@link failureMark} or {@link warningMark} is given: what it says, its tone, its glyph. */
+export type StateMark = BlockedMark;
+
+/** The tone of every {@link failureMark}: red, it failed. */
+export const FAILURE_TONE: TreeRowMarkTone = "error";
+
+/** The tone of every {@link warningMark}: amber, it wants a look but did not fail. */
+export const WARNING_TONE: TreeRowMarkTone = "warning";
+
+/** A row mark's glyph for a meaning, tagged with it (`data-icon`) for the tests. */
+function meaningGlyph(meaning: "failure" | "warning"): ReactElement {
+  const props = { size: ICON_SIZE.xs, "aria-hidden": true, "data-icon": meaning };
+  return createElement(MEANING_ICONS[meaning], props);
+}
+
+/** The failure glyph (`MEANING_ICONS.failure`, the crossed octagon), for a mark's child. */
+export function failureGlyph(): ReactElement {
+  return meaningGlyph("failure");
+}
+
+/** The warning glyph (`MEANING_ICONS.warning`, the triangle), as {@link failureGlyph}. */
+export function warningGlyph(): ReactElement {
+  return meaningGlyph("warning");
+}
+
+/**
+ * The one mark for a row whose last attempt failed (#8206): a service that
+ * did not start, a schedule's or an automation's failed run, a monitor that is
+ * down, a broken plugin. Red, and its own glyph, so it differs from a
+ * {@link warningMark} by more than colour (WCAG 1.4.1). Spread it on the mark:
+ * `<TreeRowMark {...failureMark(said)} testId="…" />`.
+ */
+export function failureMark(text: string): StateMark {
+  return { text, tone: FAILURE_TONE, children: failureGlyph() };
+}
+
+/**
+ * The one mark for a row that wants a look but did not fail (#8206): a
+ * running service's risk, a schedule's run that did not happen, an overdue
+ * monitor. Amber, with the warning triangle every list shares.
+ */
+export function warningMark(text: string): StateMark {
+  return { text, tone: WARNING_TONE, children: warningGlyph() };
 }

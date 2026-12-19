@@ -1,8 +1,9 @@
-import { AlertTriangle, Infinity as InfinityIcon } from "lucide-react";
+import { Infinity as InfinityIcon } from "lucide-react";
 import { getComposedLayout, useAppStore } from "@/store/appStore";
 import type { PersistentRunState } from "@/types/connection";
 import { Spinner } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { failureGlyph } from "@/components/Sidebar/wordMark";
 import { TreeRowMark, type TreeRowMarkTone } from "@/components/Sidebar/TreeListRow";
 import { persistentRunStateLabel } from "@/utils/statusLabel";
 import {
@@ -93,7 +94,7 @@ export function BackgroundSessionMark({
       {look.icon === "spinner" ? (
         <Spinner size={ICON_SIZE.xs} label={null} />
       ) : look.icon === "error" ? (
-        <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
+        failureGlyph()
       ) : (
         <InfinityIcon size={ICON_SIZE.xs} aria-hidden="true" data-icon="infinity" />
       )}

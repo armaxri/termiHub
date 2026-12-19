@@ -24,6 +24,11 @@
  * says a thing is held back (the editor footer, the run dialog, the palette,
  * a step's badge, the reasons a run is refused, the status bar's count) leads
  * with "Blocked", never "Will not run" or "Cannot run".
+ *
+ * A warning is not a failure by its colour alone (#8206): a failure draws the
+ * one `failureMark()` (the crossed octagon), a warning the one `warningMark()`
+ * (the triangle), in every list, and no glyph a row mark draws is drawn in
+ * two tones.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import * as lucide from "lucide-react";
@@ -41,11 +46,18 @@ import { TREE_ROW_MARK_WORDS } from "./TreeListRow";
 import {
   BLOCKED_TONE,
   BLOCKED_WORD,
+  FAILURE_TONE,
+  WARNING_TONE,
   blockedMark,
   blockedText,
+  failureGlyph,
+  failureMark,
   startsWithWord,
+  warningGlyph,
+  warningMark,
   wordMark,
 } from "./wordMark";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 /** The file that defines the mark and draws its word. */
@@ -230,15 +242,28 @@ function glyphName(name: string): string | null {
   return Object.keys(ICONS).find((key) => ICONS[key] === icon) ?? name;
 }
 
+/** The lucide name of a component, by identity. */
+function nameOf(icon: unknown): string {
+  return Object.keys(ICONS).find((key) => ICONS[key] === icon)!;
+}
+
+/**
+ * The shared marks and glyphs a row spreads or calls, with the glyph and the
+ * tone each draws: `{...blockedMark(…)}`, `{...failureMark(…)}`, `failureGlyph()`.
+ */
+const SHARED = [
+  { call: /\bblockedMark\(|\{\.\.\.(held|blocked)\}/, glyph: "Ban", tone: BLOCKED_TONE },
+  { call: /\bfailure(?:Mark|Glyph)\(/, glyph: nameOf(MEANING_ICONS.failure), tone: FAILURE_TONE },
+  { call: /\bwarning(?:Mark|Glyph)\(/, glyph: nameOf(MEANING_ICONS.warning), tone: WARNING_TONE },
+];
+
 /** Every glyph a row mark draws, with the tone it draws it in: `[file, glyph, tone]`. */
 function markGlyphs(): [string, string, string][] {
   const out: [string, string, string][] = [];
-  const blockedGlyph = glyphName("Ban")!;
   for (const { file, text } of USERS) {
     for (const { tag, children } of markElements(text)) {
-      if (/\{\.\.\.blockedMark\(|\{\.\.\.(held|blocked)\}/.test(tag) && !/<[A-Z]/.test(children)) {
-        out.push([file, blockedGlyph, BLOCKED_TONE]);
-        continue;
+      for (const { call, glyph, tone } of SHARED) {
+        if (call.test(tag) || call.test(children)) out.push([file, glyphName(glyph)!, tone]);
       }
       const tone = /\stone=(?:"(\w+)"|\{([^}]+)\})/.exec(tag);
       const said = tone ? (tone[1] ?? `{${tone[2]}}`) : "muted";
@@ -261,6 +286,14 @@ describe("one mark per state across lists (#8200)", () => {
     ].join("\n");
     const elements = markElements(sample);
     expect(elements).toHaveLength(2);
+    // A conditional spread of the shared marks is read as both.
+    const either = markElements(
+      `<TreeRowMark {...(bad ? failureMark(x) : warningMark(x))} testId="c" />`
+    )[0];
+    expect(SHARED.filter(({ call }) => call.test(either.tag)).map(({ tone }) => tone)).toEqual([
+      FAILURE_TONE,
+      WARNING_TONE,
+    ]);
     expect(elements[0].tag).toContain('tone="error"');
     expect(elements[0].children).toContain("<AlertTriangle");
     expect(elements[1].children).toBe("");
@@ -356,13 +389,13 @@ describe("one mark per state across lists (#8200)", () => {
 
   it("never tells two states apart by colour alone", () => {
     const tones = new Map<string, Set<string>>();
-    for (const [, glyph, tone] of markGlyphs()) {
-      tones.set(glyph, (tones.get(glyph) ?? new Set()).add(tone));
+    for (const [file, glyph, tone] of markGlyphs()) {
+      tones.set(glyph, (tones.get(glyph) ?? new Set()).add(`${tone} (${path.basename(file)})`));
     }
-    const colourOnly = [...tones].filter(([, said]) => said.size > 1).map(([glyph]) => glyph);
-    // The one left (#8206): a failure's red triangle and a warning's amber one
-    // in Services, Schedules and monitors. No other glyph may join it.
-    expect(colourOnly).toEqual([glyphName("TriangleAlert")]);
+    const colourOnly = [...tones]
+      .filter(([, said]) => new Set([...said].map((s) => s.split(" ")[0])).size > 1)
+      .map(([glyph, said]) => `${glyph}: ${[...said].join(", ")}`);
+    expect(colourOnly).toEqual([]);
   });
 
   it("draws Plugins' states with no glyph in two colours", () => {
@@ -373,7 +406,64 @@ describe("one mark per state across lists (#8200)", () => {
     }
     expect([...byGlyph].filter(([, said]) => said.size > 1)).toEqual([]);
     expect(plugin.map(([, glyph]) => glyph)).toEqual(
-      expect.arrayContaining([glyphName("TriangleAlert"), glyphName("Ban")])
+      expect.arrayContaining([nameOf(MEANING_ICONS.failure), glyphName("Ban")])
     );
+  });
+});
+
+describe("a warning differs from a failure by more than colour (#8206)", () => {
+  const ROWS = [
+    path.join("components", "ServiceListItem", "ServiceListItem.tsx"),
+    path.join("components", "Schedules", "ScheduleRow.tsx"),
+    path.join("components", "NetworkTools", "MonitorListRow.tsx"),
+    path.join("components", "AutomationSidebar", "AutomationRow.tsx"),
+    path.join("components", "Plugins", "PluginRow.tsx"),
+    path.join("components", "Sidebar", "AgentNode", "BackgroundSessionMark.tsx"),
+  ];
+
+  it("gives a failure and a warning their own glyph and tone", () => {
+    expect(failureMark("Failed").text).toBe("Failed");
+    expect(failureMark("x").tone).toBe(FAILURE_TONE);
+    expect(warningMark("x").tone).toBe(WARNING_TONE);
+    expect(FAILURE_TONE).toBe("error");
+    expect(WARNING_TONE).toBe("warning");
+    expect(failureMark("x").children.type).toBe(MEANING_ICONS.failure);
+    expect(warningMark("x").children.type).toBe(MEANING_ICONS.warning);
+    expect(failureGlyph().type).toBe(MEANING_ICONS.failure);
+    expect(warningGlyph().type).toBe(MEANING_ICONS.warning);
+    expect(nameOf(MEANING_ICONS.failure)).not.toBe(nameOf(MEANING_ICONS.warning));
+    // Neither is the held-back mark's glyph.
+    for (const meaning of [MEANING_ICONS.failure, MEANING_ICONS.warning]) {
+      expect(meaning).not.toBe(lucide.Ban);
+    }
+    // A failure is the crossed octagon, a warning the triangle: three outlines
+    // with the held-back mark's circle, so none reads as another at a glance.
+    expect(MEANING_ICONS.failure).toBe(lucide.OctagonX);
+    expect(MEANING_ICONS.warning).toBe(lucide.AlertTriangle);
+  });
+
+  it.each(ROWS)("%s draws failures and warnings only through the shared helpers", (row) => {
+    const text = readFileSync(path.join(SRC, row), "utf8");
+    const own = [MEANING_ICONS.failure, MEANING_ICONS.warning].flatMap((glyph) =>
+      Object.keys(ICONS).filter(
+        (key) => ICONS[key] === glyph && new RegExp(`<${key}\\b|\\b${key}[,\\s]`).test(text)
+      )
+    );
+    expect({ row, own }).toEqual({ row, own: [] });
+    expect(/\b(?:failure|warning)(?:Mark|Glyph)\(/.test(text)).toBe(true);
+  });
+
+  it("finds the failure and the warning in the lists that show both", () => {
+    const drawn = markGlyphs();
+    for (const file of ["ServiceListItem.tsx", "ScheduleRow.tsx", "MonitorListRow.tsx"]) {
+      const glyphs = drawn.filter(([f]) => f.endsWith(file)).map(([, glyph]) => glyph);
+      expect({ file, glyphs }).toEqual({
+        file,
+        glyphs: expect.arrayContaining([
+          nameOf(MEANING_ICONS.failure),
+          nameOf(MEANING_ICONS.warning),
+        ]),
+      });
+    }
   });
 });
