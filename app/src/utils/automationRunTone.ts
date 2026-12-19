@@ -7,8 +7,11 @@
  * `--run-tone`. A surface paints with `var(--run-tone)` and nothing else.
  */
 
-/** The run states a surface colours. */
-export const AUTOMATION_RUN_STATES = ["running", "waiting", "failed", "blocked"] as const;
+/**
+ * The run states a surface colours. One that cannot run is not a run state:
+ * it draws the one "Blocked" mark of every list (`blockedMark`, #8200).
+ */
+export const AUTOMATION_RUN_STATES = ["running", "waiting", "failed"] as const;
 
 /** One of {@link AUTOMATION_RUN_STATES}. */
 export type AutomationRunState = (typeof AUTOMATION_RUN_STATES)[number];

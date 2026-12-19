@@ -30,6 +30,7 @@ import { TreeRowActions } from "../TreeRowActions";
 import { useAppStore } from "@/store/appStore";
 import { AgentDefinitionInfo } from "@/services/api";
 import { AgentDefFileMenuItems } from "../AgentDefFileMenuItems";
+import { ConnectMenuItems, useConnectInNewPanel } from "../ConnectMenuItems";
 import { AgentReconnectingMenuNote, useAgentChangesBlocked } from "../AgentReconnectingMenuNote";
 import { refuseAgentChangeWhileReconnecting } from "@/utils/agentReconnectingGate";
 import {
@@ -175,6 +176,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
   // The agent is reconnecting (#7346): it refuses changes to its saved
   // connections, so Edit, Duplicate, Move and Delete are disabled and say why.
   const changesBlocked = useAgentChangesBlocked();
+  const connectInNewPanel = useConnectInNewPanel();
 
   const rowRef = getRowRef(rowIndex);
   const rowElRef = useRef<HTMLButtonElement | null>(null);
@@ -258,13 +260,13 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
         </>
       )}
       {!definition.persistent && (
-        <MenuItem
-          onSelect={() => onOpen(definition)}
+        <ConnectMenuItems
+          onConnect={() => onOpen(definition)}
+          onConnectInNewPanel={() => connectInNewPanel(() => onOpen(definition))}
           shortcut={localKeyShortcut("treeRow", "activate")}
-        >
-          <Play size={ICON_SIZE.sm} />
-          Connect
-        </MenuItem>
+          connectTestId="context-agent-def-connect"
+          newPanelTestId="context-agent-def-connect-new-panel"
+        />
       )}
       {/* The tools run on this agent, where the connection connects from (#6878). */}
       {hasNetworkTarget && (

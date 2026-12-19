@@ -167,7 +167,6 @@ const STATES = {
   "palette--cannot-run": "Find one that cannot run: why?",
   "import--entry": "Get to the import.",
   "import--shown": "The imported ones in the list: which one needs a look?",
-  "import--export": "Give an automation to somebody else.",
   "import--notes": "After an import: what came in, was switched off, left out, refused.",
 } as const;
 type State = keyof typeof STATES;
@@ -1037,11 +1036,15 @@ for (const viewport of WINDOWS) {
         // to the switch that blocks it is in its menu.
         await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
           "aria-description",
-          /Cannot run: .* is off\./
+          /Blocked · .* is off\./
         );
+        // #8200: the one held-back mark of every list, the amber "no" sign.
         await expect(page.locator(id("automation-blocked-full"))).toHaveAttribute(
           "aria-label",
-          /^Cannot run: /
+          /^Blocked · /
+        );
+        await expect(page.locator(id("automation-blocked-full"))).toHaveClass(
+          /tree-row-mark--warning/
         );
         await shot(page, "sidebar--filled", SIDEBAR);
         await openRowMenu(page, "full");
@@ -1253,7 +1256,7 @@ for (const viewport of WINDOWS) {
         );
         await expect(page.locator(id("automation-blocked-full"))).toHaveAttribute(
           "aria-label",
-          /^Cannot run: /
+          /^Blocked · /
         );
         await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
           "aria-description",
@@ -1719,7 +1722,7 @@ for (const viewport of WINDOWS) {
 
       test("run, a deleted automation (#6925)", async ({ page }) => {
         await bootWithTerminals(page, theme, 1, { automationData: running });
-        // Refused before step 1: "Cannot run" and the step to fix, never Run.
+        // Refused before step 1: "Blocked" and the step to fix, never Run.
         await expect(page.locator(id("automation-blocked-missing"))).toBeVisible();
         await expect(page.locator(id("automation-item-missing"))).toHaveAttribute(
           "aria-description",
@@ -1888,7 +1891,7 @@ for (const viewport of WINDOWS) {
             0.45 * (listBox.height + historyBox.height)
           );
         // #6431: the list keeps two rows: the first whole, the second's name and
-        // its "Cannot run" (1.5 rows cut "Release" mid-line and hid its warning).
+        // its "Blocked" mark (1.5 rows cut "Release" mid-line and hid its warning).
         for (const part of [
           "automation-item-keys",
           "automation-name-full",
@@ -2268,9 +2271,6 @@ for (const viewport of WINDOWS) {
         await expect(attention).toHaveAttribute("aria-label", /Imported in part/);
         await attention.scrollIntoViewIfNeeded();
         await shot(page, "import--shown", SIDEBAR);
-        await page.locator(id("automation-item-keys")).click({ button: "right" });
-        await page.locator(id("automation-menu-export-keys")).waitFor();
-        await shot(page, "import--export", "[role=menu]");
       });
     });
   }

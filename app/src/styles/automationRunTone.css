@@ -13,7 +13,6 @@
   --run-tone: var(--color-warning);
 }
 
-.run-tone--failed,
-.run-tone--blocked {
+.run-tone--failed {
   --run-tone: var(--color-error);
 }

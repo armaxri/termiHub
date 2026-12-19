@@ -83,7 +83,7 @@ function gateWaitSection(wait: PluginGateWait, pluginId: string): string {
  *
  * A plugin held back by a Settings ▸ Plugins switch or trust step (#6922) —
  * a native plugin while native plugins are off or it is not trusted, or a
- * JavaScript plugin while frontend plugins are off — reads "Not running" with
+ * JavaScript plugin while frontend plugins are off — reads "Blocked" (#8200) with
  * the reason and a button that opens that switch or trust row, instead of a
  * red Error with a Retry that could only fail again. The panel never changes
  * the gate itself.

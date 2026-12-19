@@ -22,16 +22,6 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve([])
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(vi.fn()) }));
 vi.mock("@/themes", () => ({ applyTheme: vi.fn(), onThemeChange: vi.fn() }));
 
-const dialogSave = vi.fn();
-vi.mock("@tauri-apps/plugin-dialog", () => ({
-  save: (...args: unknown[]) => dialogSave(...args),
-}));
-const apiSaveExportFile = vi.fn();
-vi.mock("@/services/api", async (orig) => ({
-  ...(await orig<typeof import("@/services/api")>()),
-  saveExportFile: (...args: unknown[]) => apiSaveExportFile(...args),
-}));
-
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
 const toastInfo = vi.fn();
@@ -54,7 +44,6 @@ import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { automationLibraryState } from "@/store/slices/automationStoreState";
 import { setWorkflowRunViewForTest } from "@/store/workflowRunBridge";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
-import { parseAutomationFile } from "@/services/automationFileIo";
 import { resetRememberedRunTargetChoice } from "@/components/Automations/runTargetChoice";
 import { ROW_JUST_SAVED_MS } from "@/components/ui/rowState";
 import { AutomationEditorHost, useAutomationEditor } from "@/components/AutomationEditor";
@@ -669,7 +658,7 @@ describe("markers", () => {
     expect(item.getAttribute("aria-description")).toContain(
       "Step 1 runs an automation that is not in your library"
     );
-    // The run would stop there, so it cannot run (#6925): "Cannot run", no Run.
+    // The run would stop there, so it cannot run (#6925): "Blocked", no Run.
     expect(query("automation-start-workflow-1")).toBeNull();
     expect(query("automation-blocked-workflow-1")).not.toBeNull();
     key(item, "Enter", { ctrlKey: true });
@@ -700,16 +689,18 @@ describe("markers", () => {
     expect(query("automation-start-workflow-1")).toBeNull();
     const item = query("automation-item-workflow-1")!;
     expect(item.getAttribute("aria-description")).toMatch(
-      /Cannot run: .*Allow experimental features/
+      /Blocked · .*Allow experimental features/
     );
-    expect(query("automation-blocked-workflow-1")!.getAttribute("aria-label")).toMatch(
-      /^Cannot run: /
-    );
+    // The one held-back mark of every list (#8200): its word, never a failure's.
+    const blocked = query("automation-blocked-workflow-1")!;
+    expect(blocked.getAttribute("aria-label")).toMatch(/^Blocked · /);
+    expect(blocked.classList).toContain("tree-row-mark--warning");
+    expect(blocked.querySelector("svg.lucide-ban")).not.toBeNull();
     // Muted, as a connection that cannot be used now.
     expect(item.classList).toContain("connection-tree__item--unavailable");
     key(item, "Enter", { ctrlKey: true });
     expect(storeFns.runAutomation).not.toHaveBeenCalled();
-    expect(item.getAttribute("aria-label")).toContain("Cannot run");
+    expect(item.getAttribute("aria-label")).toContain("Blocked");
   });
 
   it("a run that waits for the user says so, and is not Running (#6026)", async () => {
@@ -775,9 +766,9 @@ describe("markers", () => {
     expect(item.querySelectorAll(".automation-item__mark")).toHaveLength(1);
     expect(item.getAttribute("data-mark")).toBe("failed");
     // The others are still said: in the tooltip and the accessible name.
-    expect(item.getAttribute("aria-description")).toContain("Cannot run");
+    expect(item.getAttribute("aria-description")).toContain("Blocked");
     expect(item.getAttribute("aria-description")).toContain("Imported in part");
-    expect(item.getAttribute("aria-label")).toContain("Cannot run");
+    expect(item.getAttribute("aria-label")).toContain("Blocked");
   });
 });
 
@@ -899,7 +890,6 @@ describe("row actions", () => {
       "Rename",
       "Duplicate",
       "New automation from this…",
-      "Export…",
       "Move to folder",
       "Move up",
       "Move down",
@@ -1104,46 +1094,11 @@ describe("files (#5818, slice 11)", () => {
     });
   });
 
-  it.each([
-    ["macro-1", "termihub-automation-sudo-login.json", "Sudo login"],
-    ["workflow-1", "termihub-automation-deploy-prep.json", "Deploy prep"],
-  ])("exports %s on its own", async (id, path, name) => {
-    dialogSave.mockResolvedValue("/tmp/a.json");
+  it("has no export of its own on a row: the list moves to a file from Settings (#8201)", async () => {
     await render();
-    choose(id, "export");
-    await flushAsync();
-    expect(dialogSave.mock.calls[0][0].defaultPath).toBe(path);
-    const file = parseAutomationFile(apiSaveExportFile.mock.calls[0][1] as string);
-    expect(file.entries.automations.map((e) => e.automation.name)).toEqual([name]);
-    expect(toastSuccess).toHaveBeenCalledWith(`Exported “${name}”`);
-  });
-
-  it("exports the automations one runs with it, and says so", async () => {
-    dialogSave.mockResolvedValue("/tmp/a.json");
-    const caller: Automation = {
-      ...library[1],
-      id: "caller",
-      name: "Caller",
-      steps: [{ kind: "run-automation", automationId: "macro-1" }],
-    };
-    await render([...library, caller]);
-    choose("caller", "export");
-    await flushAsync();
-    const file = parseAutomationFile(apiSaveExportFile.mock.calls[0][1] as string);
-    expect(file.entries.automations.map((e) => e.automation.name)).toEqual([
-      "Caller",
-      "Sudo login",
-    ]);
-    expect(toastSuccess).toHaveBeenCalledWith("Exported “Caller” and the automation it runs");
-  });
-
-  it("does nothing when the dialog is canceled", async () => {
-    dialogSave.mockResolvedValue(null);
-    await render();
-    choose("macro-1", "export");
-    await flushAsync();
-    expect(apiSaveExportFile).not.toHaveBeenCalled();
-    expect(toastError).not.toHaveBeenCalled();
+    openAutomationRowMenu("macro-1");
+    expect(query("automation-menu-delete-macro-1")).not.toBeNull();
+    expect(query("automation-menu-export-macro-1")).toBeNull();
   });
 });
 

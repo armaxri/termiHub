@@ -41,7 +41,7 @@ export function WorkspaceFileSettings() {
               onClick={files.exportAll}
               data-testid="import-migration-workspaces-export-btn"
             >
-              Export all workspaces…
+              Export workspaces…
             </Button>
           </>
         }

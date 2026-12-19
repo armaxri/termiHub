@@ -45,10 +45,21 @@ export const TREE_ROW_MARK_WORDS = [
   "treeRow.mark.off",
   // A plugin the host switched off after it crashed (#8176).
   "plugin.mark.crashed",
+  // Held back until something changes (#8200): an automation that cannot run, a
+  // plugin a switch holds back. Drawn as blockedMark()'s icon; the tooltip says it.
+  "treeRow.mark.blocked",
 ] as const satisfies readonly MessageId[];
 
 /** One of {@link TREE_ROW_MARK_WORDS}. */
 export type TreeRowMarkWord = (typeof TREE_ROW_MARK_WORDS)[number];
+
+/**
+ * The class of a mark that shows a word ("Off", "Crashed"), on every list's
+ * row: a narrow row's word mark yields its room to the shown actions, so the
+ * name keeps a readable start beside them (ConnectionList.css, run
+ * 50488966423). An automation's "Off" word carries it too.
+ */
+export const TREE_ROW_MARK_WORD_CLASS = "tree-row-mark--word";
 
 /** Props of {@link TreeRowMark}. */
 export interface TreeRowMarkProps {
@@ -89,7 +100,12 @@ export function TreeRowMark({
   return (
     <Tooltip content={text} side="top">
       <span
-        className={["tree-row-mark", `tree-row-mark--${tone}`, className ?? ""]
+        className={[
+          "tree-row-mark",
+          `tree-row-mark--${tone}`,
+          word ? TREE_ROW_MARK_WORD_CLASS : "",
+          className ?? "",
+        ]
           .filter(Boolean)
           .join(" ")}
         role="img"

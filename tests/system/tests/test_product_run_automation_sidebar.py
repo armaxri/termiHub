@@ -385,7 +385,7 @@ class TestProductRunAutomationSidebar(
             "automation-sidebar.actions",
             "A row's menu offers every action the two old sidebars had, as text",
             expect="an automation row with its '…' menu open: Run, Run on…, Schedule…, Recent "
-            "runs, Edit…, Duplicate, New automation from this…, Export… and Delete…",
+            "runs, Edit…, Duplicate, New automation from this… and Delete…",
         ):
             self.require("automation-sidebar.list")
             self.show_automations()

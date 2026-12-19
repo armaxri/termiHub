@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 import {
   AlertTriangle,
-  Ban,
   Hand,
   Keyboard,
   ListOrdered,
@@ -17,8 +16,11 @@ import {
   ROW_ACTION_ICON_SIZE,
   rowActionsClassName,
 } from "@/components/ui/rowState";
+import { TREE_ROW_MARK_WORD_CLASS } from "@/components/Sidebar/TreeListRow";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
+import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
+import { BLOCKED_WORD, blockedMark } from "@/components/Sidebar/wordMark";
 import {
   TreeItemRow,
   TreeLabel,
@@ -210,13 +212,15 @@ export function AutomationRow({
     .filter(Boolean)
     .join(" ");
   const blockedText = blocked === null ? null : blockedReasonParts(blocked).text;
+  // Held back until something changes: the one "Blocked" mark of every list (#8200).
+  const held = blocked === null ? null : blockedMark(blockedText);
 
   // The row's own name says its state, so moving through the list reads
   // "Deploy prep, Running" instead of every line the row used to show.
   const rowLabel = [
     name,
     running ? runningText : null,
-    blocked && !running ? t("automation.marker.blocked") : null,
+    blocked && !running ? t(BLOCKED_WORD) : null,
     failed ? t("automation.marker.failed") : null,
     triggers
       ? t(
@@ -251,7 +255,7 @@ export function AutomationRow({
       : mark === "failed"
         ? t("automation.marker.failed")
         : mark === "blocked"
-          ? `${t("automation.marker.blocked")}: ${blockedText}`
+          ? (held?.text ?? "")
           : mark === "triggers-off"
             ? `${
                 triggers?.triggersLength !== undefined
@@ -268,21 +272,31 @@ export function AutomationRow({
     nextRun,
     lastRun: runs?.last,
     notes: [
-      mark !== "blocked" && blockedText
-        ? `${t("automation.marker.blocked")}: ${blockedText}`
-        : null,
+      // Held back but showing another mark: the one "Blocked · …" line (#8200).
+      mark !== "blocked" && held ? held.text : null,
       mark !== "attention" ? attentionText : null,
     ],
   });
   const title = [name, ...details].join("\n");
   const markNode =
-    mark === null ? null : (
+    mark === null ? null : mark === "blocked" ? (
+      held && (
+        <TreeRowMark
+          {...held}
+          className="automation-item__mark automation-item__mark--blocked"
+          testId={`automation-blocked-${id}`}
+        />
+      )
+    ) : (
       <Tooltip content={markText} side="top">
         <span
           className={`automation-item__mark automation-item__mark--${mark}${
-            mark === "running" || mark === "attention" || mark === "triggers-off"
+            mark === "running" || mark === "attention"
               ? ""
-              : ` ${runToneClass(mark)}`
+              : mark === "triggers-off"
+                ? // A word: it yields a narrow row's room as every word mark does.
+                  ` ${TREE_ROW_MARK_WORD_CLASS}`
+                : ` ${runToneClass(mark)}`
           }`}
           role="img"
           aria-label={markText}
@@ -301,8 +315,6 @@ export function AutomationRow({
             <Spinner size={ICON_SIZE.xs} label={null} />
           ) : mark === "failed" ? (
             <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
-          ) : mark === "blocked" ? (
-            <Ban size={ICON_SIZE.xs} aria-hidden="true" />
           ) : mark === "triggers-off" ? (
             <span aria-hidden="true">{t("automation.marker.triggersOff")}</span>
           ) : (

@@ -126,6 +126,7 @@ import {
   PasteMenuItem,
   type ConnectionMoveActions,
 } from "./ConnectionRowMenuItems";
+import { useConnectInNewPanel } from "./ConnectMenuItems";
 import { TreeItemRenameRow, TreeRowMenu } from "./TreeRowMenu";
 import { TreeRowActions } from "./TreeRowActions";
 import { useInlineRename, type InlineRename } from "@/hooks/useInlineRename";
@@ -738,6 +739,7 @@ const ConnectionItem = memo(function ConnectionItem({
     (then: (tabId: string) => void) => onConnect(connection, then),
     [onConnect, connection]
   );
+  const connectInNewPanel = useConnectInNewPanel();
 
   // The row's one item list (#7966): right-click, "…" and Shift+F10.
   const menu = (
@@ -763,6 +765,7 @@ const ConnectionItem = memo(function ConnectionItem({
       hasNetworkTarget={networkTarget !== null}
       hasJumpHosts={jumpHosts.length > 0}
       onConnect={() => onConnect(connection)}
+      onConnectInNewPanel={() => connectInNewPanel(() => onConnect(connection))}
       onEdit={() => onEdit(connection.id)}
       onRename={() => onRename(connection.id)}
       onDuplicate={() => onDuplicate(connection.id)}

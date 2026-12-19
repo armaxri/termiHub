@@ -101,7 +101,7 @@ export function missingCalleeStep(
 
 /**
  * Whether what keeps `automation` from running is a deleted automation one of its
- * steps runs (#6925). Its row then says "Cannot run" and shows the missing step
+ * steps runs (#6925). Its row then says "Blocked" and shows the missing step
  * with its "Choose one" instead of repeating the reason. A **pure** helper.
  */
 export function blockedByMissingCallee(

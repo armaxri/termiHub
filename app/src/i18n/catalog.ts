@@ -1124,7 +1124,6 @@ const en = {
   "automation.blocked.turnOn": "Turn it on.",
   "automation.blocked.turnOnLabel": "Turn on {setting} in Settings ▸ Local programs",
   "automation.blocked.label": "Cannot run. Edit {name}",
-  "automation.marker.blocked": "Cannot run",
   "automation.marker.waiting": "Waiting for you",
   "automation.running.step": "in {tab}, step {step} of {total}",
   "automation.running.typed": "in {tab}, {percent} % typed",
@@ -1297,6 +1296,9 @@ const en = {
   "treeRow.mark.offline": "Offline",
   // A plugin the user switched off (#8147); its tooltip says "Off" too (#8163).
   "treeRow.mark.off": "Off",
+  // Held back until something changes (#8200): a switch, a trust step, a deleted
+  // step. One mark in every list (blockedMark); its tooltip starts with this word.
+  "treeRow.mark.blocked": "Blocked",
   "service.reason.waitingUntil": "until {time}",
   // What a file server is for (#6028, #6036), in the same words everywhere.
   "share.type.label": "What it is for",

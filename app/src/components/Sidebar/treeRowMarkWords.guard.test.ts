@@ -13,16 +13,27 @@
  * "Disabled". Every word mark takes its `word` and `text` from one
  * `wordMark()` call, and the Services counts name the offline state by the
  * same word as its rows.
+ *
+ * One mark per state across lists (#8200): a row held back until something
+ * changes (an automation that cannot run, a plugin a switch holds back) draws
+ * the one `blockedMark()`, and no glyph says two states by its colour alone
+ * (WCAG 1.4.1): Plugins drew "waiting for a switch" as the amber twin of its
+ * red "Error" triangle.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import * as lucide from "lucide-react";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { t } from "@/i18n/catalog";
-import { pluginDotLabel, pluginStatusLabel } from "@/components/Plugins/pluginPresentation";
+import {
+  pluginDotLabel,
+  pluginGateWaitCopy,
+  pluginStatusLabel,
+} from "@/components/Plugins/pluginPresentation";
 import { serviceStateLabel } from "@/utils/serviceState";
 import { serviceCountLabel } from "@/utils/serviceModel";
 import { TREE_ROW_MARK_WORDS } from "./TreeListRow";
-import { startsWithWord, wordMark } from "./wordMark";
+import { BLOCKED_TONE, BLOCKED_WORD, blockedMark, startsWithWord, wordMark } from "./wordMark";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 /** The file that defines the mark and draws its word. */
@@ -174,5 +185,149 @@ describe("one word per row mark (#8146)", () => {
       }
     }
     expect(words).toEqual([]);
+  });
+});
+
+/** The end of the JSX opening tag that starts at `start`: its `>`, braces skipped. */
+function openingTagEnd(text: string, start: number): number {
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") depth++;
+    else if (c === "}") depth--;
+    else if (c === ">" && depth === 0) return i;
+  }
+  return text.length;
+}
+
+/** Every `<TreeRowMark>` in `text`: its opening tag and, if it has them, its children. */
+function markElements(text: string): { tag: string; children: string }[] {
+  const found: { tag: string; children: string }[] = [];
+  const open = /<TreeRowMark\b/g;
+  let match: RegExpExecArray | null;
+  while ((match = open.exec(text))) {
+    const tagEnd = openingTagEnd(text, match.index);
+    const tag = text.slice(match.index, tagEnd + 1);
+    const close = tag.endsWith("/>") ? -1 : text.indexOf("</TreeRowMark>", tagEnd);
+    found.push({ tag, children: close === -1 ? "" : text.slice(tagEnd + 1, close) });
+  }
+  return found;
+}
+
+/** A lucide icon component, by any of its names (`AlertTriangle` is `TriangleAlert`). */
+const ICONS = lucide as unknown as Record<string, unknown>;
+
+/** One name for a glyph: the first export of lucide that is the same component. */
+function glyphName(name: string): string | null {
+  const icon = ICONS[name];
+  if (!icon || typeof icon !== "object" || !/^[A-Z]/.test(name)) return null;
+  return Object.keys(ICONS).find((key) => ICONS[key] === icon) ?? name;
+}
+
+/** Every glyph a row mark draws, with the tone it draws it in: `[file, glyph, tone]`. */
+function markGlyphs(): [string, string, string][] {
+  const out: [string, string, string][] = [];
+  const blockedGlyph = glyphName("Ban")!;
+  for (const { file, text } of USERS) {
+    for (const { tag, children } of markElements(text)) {
+      if (/\{\.\.\.blockedMark\(|\{\.\.\.(held|blocked)\}/.test(tag) && !/<[A-Z]/.test(children)) {
+        out.push([file, blockedGlyph, BLOCKED_TONE]);
+        continue;
+      }
+      const tone = /\stone=(?:"(\w+)"|\{([^}]+)\})/.exec(tag);
+      const said = tone ? (tone[1] ?? `{${tone[2]}}`) : "muted";
+      for (const icon of children.matchAll(/<([A-Z]\w*)\b/g)) {
+        const glyph = glyphName(icon[1]);
+        if (glyph) out.push([file, glyph, said]);
+      }
+    }
+  }
+  return out;
+}
+
+describe("one mark per state across lists (#8200)", () => {
+  it("knows a mark's tone and glyphs, a spread blocked mark included", () => {
+    const sample = [
+      `<TreeRowMark text={x} tone="error" testId="a">`,
+      `  {ok ? <AlertTriangle size={1} /> : <StatusDot tone="notice" />}`,
+      `</TreeRowMark>`,
+      `<TreeRowMark {...blockedMark(why)} testId="b" />`,
+    ].join("\n");
+    const elements = markElements(sample);
+    expect(elements).toHaveLength(2);
+    expect(elements[0].tag).toContain('tone="error"');
+    expect(elements[0].children).toContain("<AlertTriangle");
+    expect(elements[1].children).toBe("");
+    expect(glyphName("AlertTriangle")).toBe(glyphName("TriangleAlert"));
+    expect(glyphName("StatusDot")).toBeNull();
+  });
+
+  it("says a held-back row with one word, one glyph and one tone", () => {
+    const mark = blockedMark("Native plugins are switched off.");
+    expect(mark.text).toBe(`${t(BLOCKED_WORD)} · Native plugins are switched off.`);
+    expect(blockedMark().text).toBe(t(BLOCKED_WORD));
+    expect(mark.tone).toBe(BLOCKED_TONE);
+    expect(mark.children.type).toBe(lucide.Ban);
+    expect(TREE_ROW_MARK_WORDS).toContain(BLOCKED_WORD);
+    // A held-back row is not a failure: neither its glyph nor its colour.
+    expect(glyphName("Ban")).not.toBe(glyphName("TriangleAlert"));
+    expect(BLOCKED_TONE).not.toBe("error");
+  });
+
+  it("draws Automations' and Plugins' held-back rows with the one blockedMark()", () => {
+    for (const row of [
+      path.join("components", "AutomationSidebar", "AutomationRow.tsx"),
+      path.join("components", "Plugins", "PluginRow.tsx"),
+    ]) {
+      const text = readFileSync(path.join(SRC, row), "utf8");
+      // Neither draws the glyph itself, nor a word of its own for the state.
+      expect({
+        row,
+        shared: /\bblockedMark\(/.test(text),
+        ownGlyph: /<Ban\b/.test(text),
+        ownWord: /Cannot run|Not running/.test(text),
+      }).toEqual({ row, shared: true, ownGlyph: false, ownWord: false });
+    }
+  });
+
+  it("names a held-back plugin by the row's word in its pill and detail panel", () => {
+    const blocked = t(BLOCKED_WORD);
+    expect(pluginStatusLabel("waiting")).toBe(blocked);
+    expect(pluginDotLabel("waiting")).toBe(blocked);
+    for (const wait of ["nativeOff", "nativeUntrusted", "frontendOff"] as const) {
+      const copy = pluginGateWaitCopy(wait, "Docker Exec");
+      expect(copy.reason).toBe(blockedMark(copy.why).text);
+    }
+  });
+
+  it("draws the held-back glyph only through blockedMark()", () => {
+    const own = USERS.filter(({ text }) => /<Ban\b/.test(text)).map(({ file }) =>
+      path.basename(file)
+    );
+    // The Schedules row still draws its own (#8205).
+    expect(own).toEqual(["ScheduleRow.tsx"]);
+  });
+
+  it("never tells two states apart by colour alone", () => {
+    const tones = new Map<string, Set<string>>();
+    for (const [, glyph, tone] of markGlyphs()) {
+      tones.set(glyph, (tones.get(glyph) ?? new Set()).add(tone));
+    }
+    const colourOnly = [...tones].filter(([, said]) => said.size > 1).map(([glyph]) => glyph);
+    // The one left (#8206): a failure's red triangle and a warning's amber one
+    // in Services, Schedules and monitors. No other glyph may join it.
+    expect(colourOnly).toEqual([glyphName("TriangleAlert")]);
+  });
+
+  it("draws Plugins' states with no glyph in two colours", () => {
+    const plugin = markGlyphs().filter(([file]) => file.endsWith("PluginRow.tsx"));
+    const byGlyph = new Map<string, Set<string>>();
+    for (const [, glyph, tone] of plugin) {
+      byGlyph.set(glyph, (byGlyph.get(glyph) ?? new Set()).add(tone));
+    }
+    expect([...byGlyph].filter(([, said]) => said.size > 1)).toEqual([]);
+    expect(plugin.map(([, glyph]) => glyph)).toEqual(
+      expect.arrayContaining([glyphName("TriangleAlert"), glyphName("Ban")])
+    );
   });
 });
