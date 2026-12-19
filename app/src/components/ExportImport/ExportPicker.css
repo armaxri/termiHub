@@ -7,12 +7,6 @@
   min-width: 0;
 }
 
-.export-picker__list .bulk-ssh-import__row {
-  padding-inline-start: calc(
-    var(--spacing-sm-md) + var(--export-picker-depth, 0) * var(--spacing-lg)
-  );
-}
-
 .export-picker__children {
   list-style: none;
   margin: 0;

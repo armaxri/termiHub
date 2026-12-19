@@ -1,7 +1,8 @@
-import { useMemo, type CSSProperties } from "react";
+import { useMemo } from "react";
 import { Folder } from "lucide-react";
 import { Button, Checkbox } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import {
   buildPickTree,
   folderChecked,
@@ -64,7 +65,8 @@ export function ExportPicker({
     onChange(setPicked(selected, pickIds, on, includes));
 
   const renderNode = (node: PickNode, depth: number) => {
-    const indent = { "--export-picker-depth": depth } as CSSProperties;
+    // Nested like the sidebars' folder trees.
+    const indent = { paddingLeft: treeRowPaddingLeft(depth) };
     if (node.kind === "folder") {
       const { folder, itemIds, children } = node;
       return (
