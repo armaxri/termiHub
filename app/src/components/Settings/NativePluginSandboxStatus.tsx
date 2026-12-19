@@ -1,4 +1,4 @@
-import { Activity, Box, Cpu, Folder, Globe, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
+import { Box, Cog, Cpu, Folder, Globe, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 import type { ReactNode } from "react";
 import { Chip } from "@/components/ui";
 import type { PluginSandboxStatus } from "@/store/pluginSandboxBridge";
@@ -77,7 +77,7 @@ export function NativePluginSandboxStatus({
             className="settings-panel__status-indicator settings-panel__status-indicator--checking native-plugin-sandbox__indicator"
             data-testid={`native-plugin-process-${id}`}
           >
-            <Activity size={ICON_SIZE.sm} aria-hidden="true" /> {process}
+            <Cog size={ICON_SIZE.sm} aria-hidden="true" /> {process}
           </span>
         )}
       </div>

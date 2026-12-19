@@ -35,6 +35,9 @@ vi.mock("lucide-react", () => ({
 // The type glyph comes from the shared connection-type map (#5622), covered by
 // ConnectTypeIcon.test.tsx; stub it so this lucide mock stays minimal.
 vi.mock("./ConnectTypeIcon", () => ({ ConnectTypeIcon: () => null }));
+// The network step's glyph comes from the shared tool-icon map (#8177),
+// covered by networkToolIcon's own tests; stub it like the type glyph.
+vi.mock("@/components/NetworkTools/networkToolIcon", () => ({ networkToolIcon: () => () => null }));
 
 const TAB_ID = "tab-test";
 const PANEL_ID = "panel-test";

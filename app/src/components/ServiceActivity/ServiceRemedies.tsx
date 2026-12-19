@@ -1,4 +1,5 @@
-import { Activity } from "lucide-react";
+import {} from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useEditorViews } from "@/components/ServiceEditor/editorView";
 import { Button } from "@/components/ui";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
@@ -86,7 +87,7 @@ export function ServiceRemedies({
       <Button
         variant="ghost"
         size="sm"
-        icon={<Activity size={ICON_SIZE.xs} />}
+        icon={<MEANING_ICONS.serviceActivity size={ICON_SIZE.xs} />}
         onClick={() => open("activity")}
         data-testid={`${ids}-activity`}
       >

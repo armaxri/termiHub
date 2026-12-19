@@ -1,5 +1,4 @@
 import {
-  Activity,
   ClipboardCopy,
   ClipboardPaste,
   Link,
@@ -185,7 +184,7 @@ export function ConnectionRowMenuItems({
       {hasNetworkTarget && (
         <MenuSub>
           <MenuSubTrigger data-testid="context-connection-network-tools">
-            <Activity size={ICON_SIZE.sm} /> Network tools
+            <MEANING_ICONS.networkTools size={ICON_SIZE.sm} /> Network tools
           </MenuSubTrigger>
           <MenuSubContent data-testid="context-connection-network-tools-submenu">
             {CONNECTION_NETWORK_TOOLS.map(({ tool, label, testId }) => (
