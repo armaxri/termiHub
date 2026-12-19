@@ -157,8 +157,11 @@ agent host and survive closing termiHub and restarting this computer (see
   attached tab detaches it; the last detach leaves the session running.
 - **Stop** ends the session; attached tabs stay open, marked disconnected, so their scrollback is
   kept. A session that ends without a Stop moves to error.
-- **Markers.** Only agent persistent shells show the ∞ badge and the run-state dot, on the agent
-  row (`AgentConnectionItem.tsx`) and their tab (`Tab.tsx`). The status bar's
+- **Markers.** Only agent persistent shells show the ∞, on the agent row and their tab (`Tab.tsx`).
+  On the row (`AgentConnectionItem.tsx`) it is the row's one `TreeRowMark` after the name
+  (`BackgroundSessionMark.tsx`, #8148), its tone the run state: a spinner while it starts or
+  stops, a warning when it failed. The row's one inline action is Start or Attach; Stop is in its
+  menu. The status bar's
   `PersistentSessionsIndicator` counts running sessions that no tab in any window shows.
 
 ## Reconnection
