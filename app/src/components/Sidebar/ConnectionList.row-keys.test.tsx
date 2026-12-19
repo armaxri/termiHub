@@ -161,6 +161,28 @@ describe("ConnectionList — row action keys (#5181)", () => {
       expect(shortcut("context-folder-new-connection")).toBeUndefined();
     });
 
+    it("offers Connect in new panel under Connect, the Recent list's entries (#8201)", async () => {
+      const calls: string[] = [];
+      useAppStore.setState({
+        splitPanel: vi.fn(() => void calls.push("split")),
+        addTab: vi.fn(() => {
+          calls.push("tab");
+          return "t1";
+        }),
+      });
+      await render();
+      press(focused(connRow("b")), "F10", { shiftKey: true });
+      await flushAsync();
+      const connect = q("context-connection-connect");
+      const newPanel = q("context-connection-connect-new-panel");
+      expect(newPanel.textContent).toContain("Connect in new panel");
+      expect(connect.nextElementSibling).toBe(newPanel);
+      act(() => newPanel.click());
+      await flushAsync();
+      expect(calls[0]).toBe("split");
+      expect(calls).toContain("tab");
+    });
+
     it("the menu takes focus and Escape returns it to the row", async () => {
       await render();
       const row = focused(connRow("b"));

@@ -168,3 +168,20 @@ describe("one row menu in the connection and agent trees (#7966)", () => {
     expect(read(file)).toMatch(/\buseInlineRename\(/);
   });
 });
+
+/** Every row you connect to: a saved connection, a favorite, an agent's connection, a recent session. */
+const CONNECT_ROW_FILES = [
+  "components/Sidebar/ConnectionRowMenuItems.tsx",
+  "components/Sidebar/FavoriteRow.tsx",
+  "components/Sidebar/AgentNode/AgentConnectionItem.tsx",
+  "components/RecentSessionsSidebar/RecentSessionItem.tsx",
+];
+
+describe("one set of connect entries in every row you connect to (#8201)", () => {
+  it.each(CONNECT_ROW_FILES)("%s takes its connect entries from ConnectMenuItems", (file) => {
+    const source = read(file);
+    expect(source).toMatch(/<ConnectMenuItems\b/);
+    expect(source).not.toContain("Connect in new panel");
+    expect(source).not.toMatch(/>\s*Connect\s*</);
+  });
+});

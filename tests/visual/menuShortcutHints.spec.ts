@@ -92,6 +92,9 @@ test("the connection and folder menus show Enter, F2 and Delete", async ({ page 
   await page.locator("[data-testid=context-connection-connect]").waitFor();
 
   await expect(shortcut(page, "context-connection-connect")).toHaveText("Enter");
+  // Connect in new panel follows Connect, as in Recent (#8201), with no key of its own.
+  await expect(page.locator("[data-testid=context-connection-connect-new-panel]")).toBeVisible();
+  await expect(shortcut(page, "context-connection-connect-new-panel")).toHaveCount(0);
   // Edit… opens the editor; Rename carries F2 (#7966).
   await expect(shortcut(page, "context-connection-edit")).toHaveCount(0);
   await expect(shortcut(page, "context-connection-rename")).toHaveText("F2");
