@@ -54,8 +54,10 @@ export function ConnectionsNewMenu({
           </Button>
         </DropdownMenuTrigger>
       </Tooltip>
+      {/* Aligned to the trigger's start so it opens into the sidebar, never
+          leftwards over the activity bar (#8120). */}
       <DropdownMenuContent
-        align="end"
+        align="start"
         sideOffset={4}
         onCloseAutoFocus={newFolder.onCloseAutoFocus}
         data-testid="connection-list-new-menu-content"

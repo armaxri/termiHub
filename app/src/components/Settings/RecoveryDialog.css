@@ -58,11 +58,6 @@
   color: var(--text-secondary);
 }
 
-.recovery-dialog__details summary {
-  cursor: pointer;
-  user-select: none;
-}
-
 .recovery-dialog__raw {
   display: block;
   margin-top: var(--spacing-xs);

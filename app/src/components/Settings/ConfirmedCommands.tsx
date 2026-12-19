@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { BreakableToken, Button, ConfirmDialog } from "@/components/ui";
+import { BreakableToken, Button, ConfirmDialog, Disclosure } from "@/components/ui";
 import {
   listConfirmedLocalCommands,
   revokeConfirmedLocalCommands,
@@ -109,16 +109,16 @@ export function ConfirmedCommands() {
                 {command.path === undefined ? (
                   <span className="confirmed-commands__command">{commandLine(command)}</span>
                 ) : (
-                  <details className="confirmed-commands__command">
-                    <summary>
-                      <code>{commandLine(command)}</code>
-                    </summary>
+                  <Disclosure
+                    className="confirmed-commands__command"
+                    summary={<code>{commandLine(command)}</code>}
+                  >
                     <code className="confirmed-commands__full">
                       {[command.path, ...command.args].map((part, i) => (
                         <span key={i}>{part === "" ? "(empty)" : showExactly(part)}</span>
                       ))}
                     </code>
-                  </details>
+                  </Disclosure>
                 )}
                 <Button
                   variant="ghost"

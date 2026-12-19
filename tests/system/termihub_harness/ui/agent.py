@@ -789,9 +789,12 @@ class AgentUi(HarnessMixin):
     def start_local_agent_setup(self, binary_path: str) -> None:
         """From the ready setup form, pick a local binary and click Start Setup.
 
-        Waits until the dialog enters its running phase (the live-step row with
-        the Cancel Setup button), which happens once the backend opened the setup
-        SSH session and the background upload is under way.
+        Waits until the setup has started: the dialog shows its running phase
+        (the live-step row with the Cancel Setup button) once the backend opened
+        the setup SSH session, and closes itself when the background steps are
+        done. A fast local upload ends the running phase within a second (a
+        46 MB binary in 0.5 s on Linux, #6353), so the closed dialog counts too:
+        Start Setup is gone either way, and the setup tab reports the outcome.
         """
         self.driver.click(self.SETUP_SOURCE_LOCAL)
         self.wait(
@@ -807,8 +810,9 @@ class AgentUi(HarnessMixin):
         )
         self.submit_agent_setup()
         self.wait(
-            lambda: self.driver.exists(self.SETUP_CANCEL_RUNNING),
-            what="the agent setup to enter its running phase",
+            lambda: self.driver.exists(self.SETUP_CANCEL_RUNNING)
+            or not self.driver.exists(self.SETUP_SUBMIT),
+            what="the agent setup to start",
             timeout=40.0,
         )
 
