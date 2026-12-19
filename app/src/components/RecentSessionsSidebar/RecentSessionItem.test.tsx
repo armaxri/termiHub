@@ -74,7 +74,7 @@ describe("RecentSessionItem", () => {
     expect(query(`recent-session-name-${KEY}`)?.textContent).toBe("admin@prod");
     expect(query(`recent-session-type-${KEY}`)).toBeNull();
     expect(query(`recent-session-meta-${KEY}`)).toBeNull();
-    expect(tooltip()).toMatch(/^SSH\. Last used /);
+    expect(tooltip()).toMatch(/^SSH\nLast used /);
   });
 
   it("puts the use-count in the tooltip only when connected more than once", () => {
@@ -92,9 +92,28 @@ describe("RecentSessionItem", () => {
     render(entry({ pinned: true, promoted: true }));
     openMoreMenu(query(`recent-session-${KEY}`)!);
     expect(openMenuEntries()).toContain("Unpin");
-    expect(query(`recent-session-meta-${KEY}`)?.textContent).toBe("Pinned");
+    // One mark after the name, the pin icon (#8147), and the first tooltip line.
+    expect(query(`recent-session-meta-${KEY}`)?.getAttribute("aria-label")).toBe("Pinned");
+    expect(query(`recent-session-meta-${KEY}`)?.querySelector("svg")).not.toBeNull();
+    expect(tooltip().split("\n")[0]).toBe("Pinned");
+    expect(query(`recent-session-${KEY}`)?.getAttribute("aria-label")).toBe("admin@prod, Pinned");
     expect(query(`recent-session-${KEY}`)?.textContent).not.toContain("Saved");
     expect(tooltip()).toContain("Saved as a connection");
+  });
+
+  it("is the shared tree row: one line, a 16px type icon, Connect as its hover action (#8147)", () => {
+    render(entry());
+    const row = query(`recent-session-${KEY}`)!;
+    expect(row.getAttribute("role")).toBe("treeitem");
+    expect(row.closest(".tree-list-row")).not.toBeNull();
+    expect(row.querySelector("svg")?.getAttribute("width")).toBe("16");
+    // Connect is the Connections ▷, beside the row and revealed like it.
+    const connect = query(`recent-session-connect-${KEY}`)!;
+    expect(row.contains(connect)).toBe(false);
+    expect(connect.classList.contains("connection-tree__connect")).toBe(true);
+    expect(connect.classList.contains("ui-row-actions")).toBe(true);
+    expect(connect.getAttribute("tabindex")).toBe("-1");
+    expect(connect.getAttribute("aria-label")).toBe("Connect to admin@prod");
   });
 
   it("labels the pin action Pin to top for an unpinned entry", () => {

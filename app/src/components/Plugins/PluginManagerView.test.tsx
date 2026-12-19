@@ -110,7 +110,7 @@ describe("PluginManagerView (#1997)", () => {
     vi.useRealTimers();
   });
 
-  it("renders each installed plugin with its state dot, description and markers", () => {
+  it("renders each installed plugin on the shared tree row, its state the one mark (#8147)", () => {
     useAppStore.setState({
       plugins: [
         plugin("k8s", "Kubernetes Exec", "1.2.0", "active"),
@@ -120,29 +120,27 @@ describe("PluginManagerView (#1997)", () => {
     });
     render();
 
-    expect(container.querySelector('[data-testid="plugin-row-k8s"]')).not.toBeNull();
-    // The dot renders via the shared StatusDot primitive: enabled → connected,
-    // disabled → disabled, error → disconnected tone.
-    expect(container.querySelector('[data-testid="plugin-state-dot-k8s"]')?.className).toContain(
-      "status-dot--connected"
+    const row = (id: string) =>
+      container.querySelector<HTMLElement>(`[data-testid="plugin-row-${id}"]`)!;
+    const mark = (id: string) =>
+      container.querySelector<HTMLElement>(`[data-testid="plugin-marker-${id}"]`);
+    // One line: the name only; no dot before the icon, no description line.
+    expect(row("k8s").closest(".tree-list-row")).not.toBeNull();
+    expect(row("k8s").textContent).toBe("Kubernetes Exec");
+    expect(container.querySelector('[data-testid^="plugin-state-dot-"]')).toBeNull();
+    expect(container.querySelector('[data-testid^="plugin-description-"]')).toBeNull();
+    // The description, type, state, version, author and id are its tooltip.
+    expect(row("k8s").getAttribute("aria-description")).toBe(
+      "desc\nTerminal backend\nEnabled\nVersion 1.2.0\nBy author\nID k8s"
     );
-    expect(container.querySelector('[data-testid="plugin-state-dot-logcol"]')?.className).toContain(
-      "status-dot--disabled"
-    );
-    expect(container.querySelector('[data-testid="plugin-state-dot-aws"]')?.className).toContain(
-      "status-dot--disconnected"
-    );
-    // The row shows the name, the plugin's own description and a marker when
-    // the state needs attention; version, author and id are in the tooltip
-    // (#5789, docs/copy-style.md -> "List rows").
-    const k8s = container.querySelector('[data-testid="plugin-row-k8s"]')!;
-    expect(k8s.textContent).toBe("Kubernetes Execdesc");
-    expect(k8s.getAttribute("aria-description")).toBe("Version 1.2.0. By author. ID k8s");
-    expect(container.querySelector('[data-testid="plugin-marker-k8s"]')).toBeNull();
-    expect(container.querySelector('[data-testid="plugin-marker-logcol"]')?.textContent).toBe(
-      "Disabled"
-    );
-    expect(container.querySelector('[data-testid="plugin-marker-aws"]')?.textContent).toBe("Error");
+    // An enabled plugin shows no mark; a disabled one "Off", a failed one the
+    // error icon; the mark's own name says the state.
+    expect(mark("k8s")).toBeNull();
+    expect(mark("logcol")?.textContent).toBe("Off");
+    expect(mark("logcol")?.getAttribute("aria-label")).toBe("Disabled");
+    expect(row("logcol").getAttribute("aria-label")).toBe("Log Colorizer, Disabled");
+    expect(mark("aws")?.getAttribute("aria-label")).toBe("Error");
+    expect(mark("aws")?.classList.contains("tree-row-mark--error")).toBe(true);
     // Installed count header reflects total.
     expect(container.querySelector('[data-testid="plugin-installed-header"] h3')?.textContent).toBe(
       "Installed (3)"
@@ -268,9 +266,9 @@ describe("PluginManagerView (#1997)", () => {
     });
     expect(container.querySelector('[data-testid="plugin-row-k8s"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="plugin-row-logcol"]')).toBeNull();
-    expect(container.querySelector('[data-testid="plugin-description-k8s"]')?.textContent).toBe(
-      "Shells into pods"
-    );
+    expect(
+      container.querySelector('[data-testid="plugin-row-k8s"]')?.getAttribute("aria-description")
+    ).toMatch(/^Shells into pods\n/);
   });
 
   it("clears the query and restores the full list via the SearchInput clear button", () => {
@@ -670,7 +668,7 @@ describe("PluginManagerView (#1997)", () => {
     });
   });
 
-  it("labels the row's state dot and type icon for hover and screen readers (#5931)", () => {
+  it("names the row's state mark and type icon for screen readers (#5931, #8147)", () => {
     useAppStore.setState({
       plugins: [
         plugin("k8s", "Kubernetes Exec", "1.2.0", "active"),
@@ -680,26 +678,22 @@ describe("PluginManagerView (#1997)", () => {
     });
     render();
 
-    const dot = (id: string) =>
-      container.querySelector<HTMLElement>(`[data-testid="plugin-state-dot-${id}"]`)!;
     for (const [id, word] of [
-      ["k8s", "Enabled"],
       ["logcol", "Disabled"],
       ["aws", "Error"],
     ] as const) {
-      expect(dot(id).getAttribute("role")).toBe("img");
-      expect(dot(id).getAttribute("aria-label")).toBe(word);
-      expect(dot(id).getAttribute("title")).toBe(word);
-      expect(dot(id).getAttribute("aria-hidden")).toBeNull();
+      const mark = container.querySelector<HTMLElement>(`[data-testid="plugin-marker-${id}"]`)!;
+      expect(mark.getAttribute("role")).toBe("img");
+      expect(mark.getAttribute("aria-label")).toBe(word);
     }
 
     const icon = container.querySelector<HTMLElement>('[data-testid="plugin-type-icon-k8s"]')!;
     expect(icon.getAttribute("role")).toBe("img");
     expect(icon.getAttribute("aria-label")).toBe("Terminal backend");
-    expect(icon.getAttribute("title")).toBe("Terminal backend");
-    // The labels add no visible text: the row still reads name + description.
+    // No native title: the row's styled tooltip names the type (#8147).
+    expect(icon.hasAttribute("title")).toBe(false);
     expect(container.querySelector('[data-testid="plugin-row-k8s"]')!.textContent).toBe(
-      "Kubernetes Execdesc"
+      "Kubernetes Exec"
     );
   });
 });

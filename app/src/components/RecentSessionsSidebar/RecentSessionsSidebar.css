@@ -90,23 +90,7 @@
   padding: var(--spacing-xs) 0;
 }
 
-.recent-sessions__item-icon {
-  display: inline-flex;
-  align-items: center;
-  color: var(--text-secondary);
-}
-
-.recent-sessions__item-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs-sm);
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-}
-
-.recent-sessions__item-pin {
-  color: var(--text-accent);
-}
+/* A row is the shared tree row (#8147): its look is the Connections tree's. */
 
 /* --- Save-as-connection dialog: icon row --- */
 .recent-sessions__save-icon-row {

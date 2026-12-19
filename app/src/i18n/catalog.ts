@@ -1305,6 +1305,8 @@ const en = {
   // It runs on an agent that is not connected: a service ("Not reachable") or a monitor
   // ("Agent offline"), the same word in both lists.
   "treeRow.mark.offline": "Offline",
+  // A plugin the user switched off ("Disabled"), #8147.
+  "treeRow.mark.off": "Off",
   "service.reason.waitingUntil": "until {time}",
   // What a file server is for (#6028, #6036), in the same words everywhere.
   "share.type.label": "What it is for",
@@ -1780,6 +1782,9 @@ const en = {
   "plugin.tooltip.version": "Version {version}",
   "plugin.tooltip.author": "By {author}",
   "plugin.tooltip.id": "ID {id}",
+  // A plugin row's update mark and tooltip line (#6901, #7160, #8147).
+  "plugin.row.updateAvailable": "Update available",
+  "plugin.row.updateCheckFailed": "Update check failed",
 
   // ── Latest-output pill (#6752) ──────────────────────────────────────────
   // Shown while the user is scrolled up and new output arrived below.
