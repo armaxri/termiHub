@@ -9,19 +9,19 @@
 //! [`ssh_keyboard_interactive_respond`] answers the sibling
 //! `ssh-keyboard-interactive-prompt` (OTP / 2FA, #3371) the same way.
 //!
-//! [`ssh_known_hosts_removal_preview`] / [`ssh_known_hosts_remove`] let the
-//! changed-key prompt remove a stale entry from the user's `known_hosts`
-//! after a confirmation (#7819).
+//! [`ssh_known_hosts_replace_preview`] / [`ssh_known_hosts_replace`] let the
+//! changed-key prompt replace a stale key in the user's `known_hosts` with the
+//! presented one after a confirmation (#7819, #8252).
 
 use std::path::Path;
 use std::sync::Arc;
 
 use tauri::State;
 use termihub_core::backends::ssh::host_key::{
-    preview_known_host_removal, remove_known_host_keys, user_known_hosts_file, RecordedHostKey,
+    preview_known_host_replacement, replace_known_host_keys, user_known_hosts_file, RecordedHostKey,
 };
 
-use crate::session::ssh_host_key_verifier::SshHostKeyVerifier;
+use crate::session::ssh_host_key_verifier::{PromptedHostKey, SshHostKeyVerifier};
 use crate::session::ssh_keyboard_interactive::SshKeyboardInteractivePrompter;
 use crate::utils::errors::TerminalError;
 
@@ -128,8 +128,8 @@ pub async fn ssh_trust_forget(
     })
 }
 
-/// A host key recorded in known_hosts, as the removal confirmation shows it
-/// (#7819).
+/// A host key recorded in known_hosts, as the replace confirmation shows it
+/// (#7819, #8252).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -149,39 +149,42 @@ impl From<RecordedHostKey> for SshKnownHostKey {
     }
 }
 
-/// What removing a host's entries from the user's known_hosts would remove
-/// (#7819), for the confirmation shown before anything is written.
+/// What replacing a host's key in the user's known_hosts would change
+/// (#8252), for the confirmation shown before anything is written.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
-pub struct SshKnownHostsRemovalPreview {
+pub struct SshKnownHostsReplacePreview {
     /// The file that would change; `null` when the home directory is unknown.
     pub file: Option<String>,
-    /// The keys recorded for the host that would be removed.
+    /// The keys recorded for the host that the new key would replace.
     pub keys: Vec<SshKnownHostKey>,
     /// Lines that cover the host only through a wildcard pattern; termiHub
-    /// never removes them.
+    /// never changes them.
     pub wildcard_lines: Vec<u32>,
+    /// `@revoked` lines that cover the host; while there is one, termiHub
+    /// replaces nothing.
+    pub revoked_lines: Vec<u32>,
     /// Why the file could not be read, in words for the user.
     pub error: Option<String>,
 }
 
-/// The outcome of removing a host's entries from the user's known_hosts
-/// (#7819).
+/// The outcome of replacing a host's key in the user's known_hosts (#8252).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "outcome", rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
-pub enum SshKnownHostsRemoval {
-    /// The keys were removed; the file before the change is in `backup`.
-    Removed {
+pub enum SshKnownHostsReplacement {
+    /// The old keys now read as the new key; the file before the change is
+    /// in `backup`.
+    Replaced {
         file: String,
         backup: String,
-        removed: Vec<SshKnownHostKey>,
+        replaced: Vec<SshKnownHostKey>,
     },
     /// No confirmed key is recorded for the host any more; nothing was
     /// written.
-    NothingRemoved { file: String },
+    NothingReplaced { file: String },
     /// The file could not be changed and is as it was; `reason` says why.
     Failed {
         file: Option<String>,
@@ -189,106 +192,120 @@ pub enum SshKnownHostsRemoval {
     },
 }
 
-/// Preview removing `host:port` from the user's known_hosts (#7819).
+/// Preview replacing the key of `host:port` in the user's known_hosts
+/// (#8252).
 #[tauri::command]
-pub async fn ssh_known_hosts_removal_preview(
+pub async fn ssh_known_hosts_replace_preview(
     host: String,
     port: u16,
-) -> Result<SshKnownHostsRemovalPreview, TerminalError> {
+) -> Result<SshKnownHostsReplacePreview, TerminalError> {
     Ok(preview_at(user_known_hosts_file().as_deref(), &host, port))
 }
 
-/// Remove the keys with the confirmed `fingerprints` recorded for `host:port`
-/// from the user's known_hosts, after the user confirmed it (#7819). A backup
-/// is written first; on failure the file is unchanged.
+/// Replace the keys with the confirmed `fingerprints` recorded for the host of
+/// the pending prompt `prompt_id` in the user's known_hosts by the key that
+/// prompt asks about, after the user confirmed it (#8252). The key comes from
+/// the prompt, never from the caller. A backup is written first; on failure
+/// the file is unchanged.
 #[tauri::command]
-pub async fn ssh_known_hosts_remove(
-    host: String,
-    port: u16,
+pub async fn ssh_known_hosts_replace(
+    prompt_id: String,
     fingerprints: Vec<String>,
-) -> Result<SshKnownHostsRemoval, TerminalError> {
-    Ok(remove_at(
-        user_known_hosts_file().as_deref(),
-        &host,
-        port,
-        &fingerprints,
-    ))
+    verifier: State<'_, Arc<SshHostKeyVerifier>>,
+) -> Result<SshKnownHostsReplacement, TerminalError> {
+    let file = user_known_hosts_file();
+    let Some(key) = verifier.prompted_key(&prompt_id) else {
+        return Ok(SshKnownHostsReplacement::Failed {
+            file: file.as_deref().map(display),
+            reason: PROMPT_GONE.to_string(),
+        });
+    };
+    Ok(replace_at(file.as_deref(), &key, &fingerprints))
 }
 
 /// The reason given when there is no home directory to find known_hosts in.
 const NO_HOME: &str =
     "termiHub could not find your home directory, so it cannot change known_hosts.";
 
+/// The reason given when the prompt was answered or its connect ended.
+const PROMPT_GONE: &str =
+    "The connection attempt behind this prompt has ended, so termiHub did not change known_hosts.";
+
 fn display(path: &Path) -> String {
     path.display().to_string()
 }
 
-/// [`ssh_known_hosts_removal_preview`] for an injected `file`.
-fn preview_at(file: Option<&Path>, host: &str, port: u16) -> SshKnownHostsRemovalPreview {
+fn line_numbers(lines: Vec<usize>) -> Vec<u32> {
+    lines
+        .into_iter()
+        .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
+        .collect()
+}
+
+/// [`ssh_known_hosts_replace_preview`] for an injected `file`.
+fn preview_at(file: Option<&Path>, host: &str, port: u16) -> SshKnownHostsReplacePreview {
     let Some(file) = file else {
-        return SshKnownHostsRemovalPreview {
+        return SshKnownHostsReplacePreview {
             file: None,
             keys: Vec::new(),
             wildcard_lines: Vec::new(),
+            revoked_lines: Vec::new(),
             error: Some(NO_HOME.to_string()),
         };
     };
-    let (keys, wildcard_lines, error) = match preview_known_host_removal(file, host, port) {
-        Ok(preview) => (
-            preview.keys.into_iter().map(Into::into).collect(),
-            preview
-                .wildcard_lines
-                .into_iter()
-                .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
-                .collect(),
-            None,
-        ),
-        Err(e) => (Vec::new(), Vec::new(), Some(e.to_string())),
-    };
-    SshKnownHostsRemovalPreview {
+    let mut out = SshKnownHostsReplacePreview {
         file: Some(display(file)),
-        keys,
-        wildcard_lines,
-        error,
+        keys: Vec::new(),
+        wildcard_lines: Vec::new(),
+        revoked_lines: Vec::new(),
+        error: None,
+    };
+    match preview_known_host_replacement(file, host, port) {
+        Ok(preview) => {
+            out.keys = preview.keys.into_iter().map(Into::into).collect();
+            out.wildcard_lines = line_numbers(preview.wildcard_lines);
+            out.revoked_lines = line_numbers(preview.revoked_lines);
+        }
+        Err(e) => out.error = Some(e.to_string()),
     }
+    out
 }
 
-/// [`ssh_known_hosts_remove`] for an injected `file`.
-fn remove_at(
+/// [`ssh_known_hosts_replace`] for an injected `file` and prompted `key`.
+fn replace_at(
     file: Option<&Path>,
-    host: &str,
-    port: u16,
+    key: &PromptedHostKey,
     fingerprints: &[String],
-) -> SshKnownHostsRemoval {
+) -> SshKnownHostsReplacement {
     let Some(file) = file else {
-        return SshKnownHostsRemoval::Failed {
+        return SshKnownHostsReplacement::Failed {
             file: None,
             reason: NO_HOME.to_string(),
         };
     };
-    match remove_known_host_keys(file, host, port, fingerprints) {
+    match replace_known_host_keys(file, &key.host, key.port, fingerprints, &key.public_key) {
         Ok(done) => match done.backup {
-            Some(backup) if !done.removed.is_empty() => {
+            Some(backup) if !done.replaced.is_empty() => {
                 tracing::info!(
                     file = %file.display(),
-                    host,
-                    port,
-                    removed = done.removed.len(),
-                    "removed a stale host key from known_hosts after confirmation"
+                    host = %key.host,
+                    port = key.port,
+                    replaced = done.replaced.len(),
+                    "replaced a stale host key in known_hosts after confirmation"
                 );
-                SshKnownHostsRemoval::Removed {
+                SshKnownHostsReplacement::Replaced {
                     file: display(file),
                     backup: display(&backup),
-                    removed: done.removed.into_iter().map(Into::into).collect(),
+                    replaced: done.replaced.into_iter().map(Into::into).collect(),
                 }
             }
-            _ => SshKnownHostsRemoval::NothingRemoved {
+            _ => SshKnownHostsReplacement::NothingReplaced {
                 file: display(file),
             },
         },
         Err(e) => {
             tracing::warn!(file = %file.display(), error = %e, "could not change known_hosts");
-            SshKnownHostsRemoval::Failed {
+            SshKnownHostsReplacement::Failed {
                 file: Some(display(file)),
                 reason: e.to_string(),
             }
@@ -306,7 +323,8 @@ mod known_hosts_tests {
 
     const OLD_KEY: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGvPs1dLFaPzeD8R5jSSrKLm3WqqOHx4W3e7VGFqojXJ";
-    const OLD_FP: &str = "SHA256:";
+    const NEW_KEY: &str =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICiH/XInTaWEkjc02WF1n/O5ypuoc/j8XMLlY9CRkplT";
 
     fn temp_known_hosts(contents: &str) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().unwrap();
@@ -315,43 +333,74 @@ mod known_hosts_tests {
         (dir, file)
     }
 
+    fn prompted(host: &str) -> PromptedHostKey {
+        PromptedHostKey {
+            host: host.to_string(),
+            port: 22,
+            public_key: NEW_KEY.to_string(),
+        }
+    }
+
     #[test]
-    fn preview_then_remove_names_the_file_and_the_backup() {
+    fn preview_then_replace_names_the_file_and_the_backup() {
         let (_dir, file) = temp_known_hosts(&format!("server.example {OLD_KEY}\n"));
         let preview = preview_at(Some(&file), "server.example", 22);
         assert_eq!(preview.error, None);
         assert_eq!(preview.file, Some(display(&file)));
         assert_eq!(preview.keys.len(), 1);
-        assert!(preview.keys[0].fingerprint.starts_with(OLD_FP));
+        assert!(preview.revoked_lines.is_empty());
         let fps = vec![preview.keys[0].fingerprint.clone()];
-        match remove_at(Some(&file), "server.example", 22, &fps) {
-            SshKnownHostsRemoval::Removed {
-                backup, removed, ..
+        match replace_at(Some(&file), &prompted("server.example"), &fps) {
+            SshKnownHostsReplacement::Replaced {
+                backup, replaced, ..
             } => {
                 assert!(backup.ends_with("known_hosts.old"));
-                assert_eq!(removed, preview.keys);
+                assert_eq!(replaced, preview.keys);
             }
-            other => panic!("expected Removed, got {other:?}"),
+            other => panic!("expected Replaced, got {other:?}"),
         }
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            format!("server.example {NEW_KEY}\n")
+        );
     }
 
     #[test]
     fn nothing_matching_writes_nothing() {
         let (_dir, file) = temp_known_hosts(&format!("other.example {OLD_KEY}\n"));
-        let outcome = remove_at(Some(&file), "server.example", 22, &["SHA256:x".into()]);
+        let outcome = replace_at(
+            Some(&file),
+            &prompted("server.example"),
+            &["SHA256:x".into()],
+        );
         assert!(matches!(
             outcome,
-            SshKnownHostsRemoval::NothingRemoved { .. }
+            SshKnownHostsReplacement::NothingReplaced { .. }
         ));
     }
 
     #[test]
+    fn a_revoked_line_previews_and_fails_with_its_reason() {
+        let (_dir, file) = temp_known_hosts(&format!(
+            "server.example {OLD_KEY}\n@revoked server.example {NEW_KEY}\n"
+        ));
+        let preview = preview_at(Some(&file), "server.example", 22);
+        assert_eq!(preview.revoked_lines, vec![2]);
+        let fps = vec![preview.keys[0].fingerprint.clone()];
+        match replace_at(Some(&file), &prompted("server.example"), &fps) {
+            SshKnownHostsReplacement::Failed { reason, .. } => {
+                assert!(reason.contains("revoked (line 2)"), "{reason}")
+            }
+            other => panic!("expected Failed, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn no_home_directory_fails_honestly() {
-        let outcome = remove_at(None, "server.example", 22, &[]);
+        let outcome = replace_at(None, &prompted("server.example"), &[]);
         assert_eq!(
             outcome,
-            SshKnownHostsRemoval::Failed {
+            SshKnownHostsReplacement::Failed {
                 file: None,
                 reason: NO_HOME.to_string()
             }
@@ -369,13 +418,13 @@ mod known_hosts_tests {
             .clone()];
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
         let writable = std::fs::write(dir.path().join("probe"), b"").is_ok();
-        let outcome = remove_at(Some(&file), "server.example", 22, &fps);
+        let outcome = replace_at(Some(&file), &prompted("server.example"), &fps);
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         if writable {
             return;
         }
         match outcome {
-            SshKnownHostsRemoval::Failed { reason, .. } => {
+            SshKnownHostsReplacement::Failed { reason, .. } => {
                 assert!(reason.contains("not changed"), "{reason}")
             }
             other => panic!("expected Failed, got {other:?}"),

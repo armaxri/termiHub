@@ -226,6 +226,7 @@ fn host_key(fingerprint: &str) -> HostKeyInfo {
         port: 22,
         key_type: "ssh-ed25519".to_string(),
         fingerprint: fingerprint.to_string(),
+        public_key: String::new(),
         known_hosts: KnownHostsStatus::Unknown,
         known_hosts_previous: Vec::new(),
         known_hosts_cert_authority: false,
