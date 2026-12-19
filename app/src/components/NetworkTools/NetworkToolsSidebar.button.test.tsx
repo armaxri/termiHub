@@ -159,24 +159,17 @@ describe("NetworkToolsSidebar — Button primitive migration (#1109)", () => {
     expect(openTab).toHaveBeenCalledWith("http-monitor");
   });
 
-  it("renders the Refresh control as a labelled shared section action (#6503, #8145)", async () => {
+  it("has no Refresh: the Monitors list is live (#8180)", async () => {
     await act(async () => {
       root.render(withTooltip(<NetworkToolsSidebar />));
     });
     await flush();
 
-    const refresh = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Refresh monitors"]'
-    );
-    expect(refresh).not.toBeNull();
-    expect(refresh?.classList.contains("ui-btn--ghost")).toBe(true);
-    // A visible label, not an icon the user has to hover to read.
-    expect(refresh?.classList.contains("ui-btn--icon-only")).toBe(false);
-    expect(refresh?.textContent).toBe("Refresh");
-    // The tooltip must not leak into the accessible name as a bare title.
-    expect(refresh?.getAttribute("title")).toBeNull();
-    // The shared responsive section actions, as other section headers use.
-    expect(refresh?.closest(".sidebar-section-header__toolbar")).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Refresh monitors"]')).toBeNull();
+    const header = container.querySelector('[data-testid="network-monitors-header"]');
+    // The header is the title alone: no inline action, no "…".
+    expect(header?.querySelectorAll("button")).toHaveLength(1);
+    expect(header?.querySelector("[aria-expanded]")).not.toBeNull();
   });
 
   it("renders the monitor's hover action as a ghost icon Button; Stop is in its menu", async () => {

@@ -5,7 +5,7 @@ import { useSiblingNames } from "@/hooks/useSiblingNames";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import "./NetworkTools.css";
-import { HeartPulse, Plus, RefreshCw } from "lucide-react";
+import { HeartPulse, Plus } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import {
   networkHttpMonitorList,
@@ -193,8 +193,8 @@ export function NetworkToolsSidebar() {
   // Stay live: a monitor started while the sidebar is already mounted emits
   // `network-http-monitor-check` events (the first fires immediately on start).
   // Refetch on every check so a newly started monitor appears, and so running
-  // monitors' status/latency stay current — without this the list only updated
-  // on mount, manual Refresh, or stop (#986).
+  // monitors' status/latency stay current (#986). With the agent events below
+  // this keeps the list live, so it has no manual Refresh (#8180).
   useEffect(() => {
     let unlisten: (() => void) | null = null;
     let disposed = false;
@@ -442,9 +442,9 @@ export function NetworkToolsSidebar() {
         hidden={nothingMatches}
       >
         {/* The h3 holds the title only (#6626), so the heading's name is
-            "Monitors" and the Refresh button stays outside it. Focusable by
-            script only: focus lands there once the last monitor is deleted
-            (#6850). Refresh is a shared responsive section action (#8145). */}
+            "Monitors". Focusable by script only: focus lands there once the
+            last monitor is deleted (#6850). No Refresh (#8180): the list is
+            live, refetched on every check and on agent changes (#986, #6052). */}
         <SidebarSectionHeader
           title="Monitors"
           // Closed, the header says how many there are, as All automations does.
@@ -459,18 +459,6 @@ export function NetworkToolsSidebar() {
           }}
           headingTabIndex={-1}
           headingTestId="network-monitors-heading"
-          actionsLabel="Monitor actions"
-          actions={[
-            {
-              // Labelled, not icon-only (#6503); the name says what it refreshes.
-              id: "refresh",
-              label: "Refresh monitors",
-              shortLabel: "Refresh",
-              icon: <RefreshCw size={ICON_SIZE.xs} />,
-              onClick: refreshMonitors,
-              testId: "network-refresh-monitors",
-            },
-          ]}
           data-testid="network-monitors-header"
         />
         {monitorsSection.open && (

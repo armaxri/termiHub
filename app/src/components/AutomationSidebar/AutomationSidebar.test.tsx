@@ -3,6 +3,7 @@
  * workflows, with every action the two old sidebars had.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { openMenu } from "@/test/automationRowMenu";
 import type { ToastFailure } from "@/components/ui/Toast/toast";
 import { failureTo } from "@/test/toastFailure";
 import { act } from "react";
@@ -1267,8 +1268,11 @@ describe("sections", () => {
 
   it("offers Clear only while the runs it clears are in view", async () => {
     await render();
-    expect(query("automation-history-clear")).toBeNull();
+    // Closed, the header has no "…" at all: nothing destructive (#8180).
+    expect(query("automation-history-header-overflow")).toBeNull();
     click("automation-history-toggle");
+    expect(query("automation-history-header-overflow")).not.toBeNull();
+    openMenu("automation-history-header-overflow");
     expect(query("automation-history-clear")).not.toBeNull();
   });
 });

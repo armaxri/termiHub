@@ -1241,7 +1241,7 @@ const en = {
   "automationHistory.target.one": "on {name}",
   "automationHistory.target.many": "on {name} +{more}",
   "automationHistory.clear.filtered": "Clear runs…",
-  "automationHistory.clear.all": "Clear all…",
+  "automationHistory.clear.all": "Clear history…",
   // One wording from the header action to the dialog's button, with the count (#6318).
   "automationHistory.clear.runOne": "1 run",
   "automationHistory.clear.runMany": "{count} runs",

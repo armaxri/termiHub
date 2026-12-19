@@ -176,12 +176,10 @@ describe("NetworkToolsSidebar section titles (#6626)", () => {
     });
   }
 
-  it("are h3s; the Monitors heading leaves its Refresh button outside", async () => {
+  it("are h3s; the Monitors header has no Refresh (#8180)", async () => {
     await renderView();
     expect(h3s()).toEqual(["Quick actions", "Monitors", "This computer"]);
-    const refresh = container.querySelector('[data-testid="network-refresh-monitors"]');
-    expect(refresh).not.toBeNull();
-    expect(refresh?.closest("h3")).toBeNull();
+    expect(container.querySelector('[data-testid="network-refresh-monitors"]')).toBeNull();
     expect(
       container.querySelectorAll(".network-sidebar__section > .sidebar-section-header")
     ).toHaveLength(3);

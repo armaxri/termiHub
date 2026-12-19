@@ -514,9 +514,6 @@ test("a monitor's row runs to the sidebar's edge (#6503, #8114)", async ({ page 
     expect.soft(row.rowInset, `${row.text}: the row runs to the sidebar's edge`).toBeLessThan(2);
   }
 
-  const refresh = page.locator("[data-testid=network-refresh-monitors]");
-  await expect.soft(refresh, "Refresh is labelled, not an icon only").toHaveText("Refresh");
-  await expect.soft(refresh).toBeInViewport();
   await page
     .locator("[data-testid=network-monitors-section]")
     .screenshot({ path: join(DIR, "monitor-url-wide.png") });

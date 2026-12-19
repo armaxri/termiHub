@@ -1,7 +1,7 @@
 import React from "react";
 import { ChevronRight } from "lucide-react";
 import { ResponsiveToolbar, Tooltip, TruncatedText } from "@/components/ui";
-import type { ToolbarAction } from "@/components/ui";
+import type { ToolbarAction, ToolbarMenuEntry } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./SidebarSectionHeader.css";
 
@@ -57,6 +57,14 @@ export interface SidebarSectionHeaderProps {
    * title, else fold into one "…" menu. Other content never shrinks or clips.
    */
   actions?: React.ReactNode | ToolbarAction[];
+  /**
+   * The section's own tools, always in the header's one "…" menu (with array
+   * or no `actions`; #8180), as `SidebarToolbar`'s `menuEntries`. A
+   * destructive one (Clear history…) goes here with `danger`, never as an
+   * inline button: a section header follows the toolbar rules, so its right
+   * edge is never a lone trash button.
+   */
+  menuEntries?: ToolbarMenuEntry[];
   /** Accessible name of the responsive action group (array `actions` only). */
   actionsLabel?: string;
   /** The header is a row of a roving tree (see {@link SidebarSectionTreeItem}). */
@@ -117,6 +125,7 @@ export const SidebarSectionHeader = React.forwardRef<HTMLElement, SidebarSection
       hint,
       collapse,
       actions,
+      menuEntries,
       actionsLabel,
       treeItem,
       headingTabIndex,
@@ -223,7 +232,8 @@ export const SidebarSectionHeader = React.forwardRef<HTMLElement, SidebarSection
       </h3>
     );
 
-    if (Array.isArray(actions)) {
+    const hasMenu = menuEntries !== undefined && menuEntries.length > 0;
+    if (Array.isArray(actions) || hasMenu) {
       return (
         <header ref={ref} className={classes} data-testid={testId}>
           <ResponsiveToolbar
@@ -233,7 +243,9 @@ export const SidebarSectionHeader = React.forwardRef<HTMLElement, SidebarSection
             leadingMinWidth={TITLE_MIN_WIDTH}
             overflowLabel={actionsLabel ? `More ${actionsLabel.toLowerCase()}` : undefined}
             overflowTestId={testId ? `${testId}-overflow` : undefined}
-            actions={actions}
+            overflowMenuTestId={testId ? `${testId}-overflow-menu` : undefined}
+            actions={Array.isArray(actions) ? actions : []}
+            menuEntries={menuEntries}
           />
         </header>
       );

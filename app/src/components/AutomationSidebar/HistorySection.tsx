@@ -69,8 +69,8 @@ export interface HistorySectionProps {
  * macro playback, a workflow run or the migration, in one newest-first list
  * with one set of origin labels. Rows show the name, a status dot and when the
  * run ended; a row opens to show who started it, its outcome, its steps and
- * its terminals. The list can be narrowed to one automation, and "Clear…"
- * clears that automation's runs (or every run) after a confirmation. The times
+ * its terminals. The list can be narrowed to one automation, and the header's
+ * "…" ▸ "Clear history…" (or "Clear runs…") clears that automation's runs (or every run) after a confirmation. The times
  * a schedule did not run stand between the runs (#6024), so one list answers
  * what happened.
  * Metadata only: neither the typed input nor the terminal output is stored.
@@ -287,28 +287,28 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
               }
             : undefined
         }
-        actions={
-          // Clear belongs to the runs it clears: nothing destructive on a closed section.
-          !open ? null : (
-            <Tooltip content={clearWords.action} side="top">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="automation-history__clear"
-                aria-label={clearWords.action}
-                data-testid="automation-history-clear"
-                data-scope={automationId ? "filtered" : "all"}
-                icon={<Trash2 size={ICON_SIZE.xs} />}
-                disabled={clearDisabled}
-                onClick={() => setConfirmClear(true)}
-              >
-                {/* It names what it clears (#6247): the shown runs, or all. */}
-                {automationId
-                  ? t("automationHistory.clear.filtered")
-                  : t("automationHistory.clear.all")}
-              </Button>
-            </Tooltip>
-          )
+        // The section's tools sit in its one "…", as the toolbars' do (#8180):
+        // the destructive clear never shows inline at the right edge. Clear
+        // belongs to the runs it clears: nothing destructive on a closed section.
+        actionsLabel="History actions"
+        menuEntries={
+          open
+            ? [
+                {
+                  id: "clear",
+                  // It names what it clears (#6247): the shown runs, or the
+                  // whole history, in Recent's words (#8180).
+                  label: automationId
+                    ? t("automationHistory.clear.filtered")
+                    : t("automationHistory.clear.all"),
+                  icon: <Trash2 size={ICON_SIZE.sm} />,
+                  onSelect: () => setConfirmClear(true),
+                  disabled: clearDisabled,
+                  danger: true,
+                  testId: "automation-history-clear",
+                },
+              ]
+            : undefined
         }
       />
       {last ? (

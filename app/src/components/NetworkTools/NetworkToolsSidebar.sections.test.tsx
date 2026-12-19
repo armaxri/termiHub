@@ -121,11 +121,10 @@ describe("NetworkToolsSidebar — sections fold like every view's (#8162)", () =
     expect(el("network-monitors-toggle")!.getAttribute("aria-expanded")).toBe("true");
   });
 
-  it("closed, Monitors says how many there are and keeps Refresh", async () => {
+  it("closed, Monitors says how many there are", async () => {
     await render();
     click("network-monitors-toggle");
     expect(el("network-monitors-header")!.textContent).toContain("Monitors (2)");
-    expect(el("network-refresh-monitors")).not.toBeNull();
   });
 
   it("a search opens a closed Monitors to show its matches", async () => {
