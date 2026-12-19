@@ -57,7 +57,7 @@ const REORDERABLE_LISTS: { name: string; row: string; list: string }[] = [
   },
   {
     name: "Network monitors",
-    row: "components/NetworkTools/NetworkToolsSidebar.tsx",
+    row: "components/NetworkTools/MonitorListRow.tsx",
     list: "components/NetworkTools/NetworkToolsSidebar.tsx",
   },
   {
