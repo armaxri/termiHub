@@ -188,7 +188,7 @@ test("plugins: an Off plugin reveals Switch on, and its row and detail say one w
   }
 });
 
-test("plugins: held back by a switch draws the one Blocked mark, not the Error triangle (#8200)", async ({
+test("plugins: held back by a switch draws the one Blocked mark, not the Error mark (#8200)", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 800, height: 600 });
@@ -202,11 +202,12 @@ test("plugins: held back by a switch draws the one Blocked mark, not the Error t
     await expect(mark(pid)).toHaveAttribute("aria-label", /^Blocked · /);
     await expect(mark(pid).locator("svg.lucide-ban")).toHaveCount(1);
   }
-  // The invalid plugin keeps the failure's triangle: it differs by glyph too.
+  // The invalid plugin draws the one failure mark (#8206): it differs by glyph too.
   const invalid = mark(INSTALLED_PLUGIN_IDS.invalid);
   await expect(invalid).toHaveClass(/tree-row-mark--error/);
   await expect(invalid.locator("svg.lucide-ban")).toHaveCount(0);
-  await expect(invalid.locator("svg.lucide-triangle-alert")).toHaveCount(1);
+  await expect(invalid.locator("svg[data-icon=failure]")).toHaveCount(1);
+  await expect(invalid.locator("svg.lucide-triangle-alert")).toHaveCount(0);
   await page.mouse.move(799, 599);
   await settle(page);
   await page

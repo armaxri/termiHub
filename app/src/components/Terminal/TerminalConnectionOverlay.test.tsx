@@ -15,7 +15,9 @@ import {
 } from "@/test/sessionLifecycleRegionTestHarness";
 import { flushAsync } from "@/test/flushAsync";
 
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  // The real glyphs the shared maps (MEANING_ICONS) import, then the stubs.
+  ...(await importOriginal<typeof import("lucide-react")>()),
   ChevronRight: () => null,
   ServerCrash: () => null,
   RefreshCw: () => null,

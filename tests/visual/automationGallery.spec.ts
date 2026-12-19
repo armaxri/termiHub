@@ -1254,6 +1254,10 @@ for (const viewport of WINDOWS) {
           "aria-label",
           "Failed"
         );
+        // #8206: a failed run draws the failure mark, not the warning triangle.
+        await expect(
+          page.locator(`${id("automation-failed-failed")} svg[data-icon=failure]`)
+        ).toHaveCount(1);
         await expect(page.locator(id("automation-blocked-full"))).toHaveAttribute(
           "aria-label",
           /^Blocked · /
@@ -2094,6 +2098,11 @@ for (const viewport of WINDOWS) {
       test("schedules, missed and failed", async ({ page }) => {
         await bootSchedules(page, TROUBLED, { runs: TROUBLED_RUNS });
         await page.locator(id("schedule-attention-s1")).waitFor();
+        // #8206: a missed run is a warning (triangle), never the failure's glyph in amber.
+        const missed = page.locator(id("schedule-attention-s1"));
+        await expect(missed).toHaveClass(/tree-row-mark--warning/);
+        await expect(missed.locator("svg[data-icon=warning]")).toHaveCount(1);
+        await expect(missed.locator("svg[data-icon=failure]")).toHaveCount(0);
         await shot(page, "schedules--missed", SIDEBAR);
         // #8114: Show in History is the row menu's.
         await page.locator(id("schedule-item-s1")).hover();

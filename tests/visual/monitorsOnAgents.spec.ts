@@ -450,6 +450,10 @@ for (const viewport of WINDOWS) {
         await row("down").click();
         await expect(page.locator(id("http-monitor-displayed-title"))).toContainText("Shop");
         await expect(page.locator(".tab", { hasText: "HTTP monitor" })).toHaveCount(1);
+        // #8206: a monitor that is down draws the failure mark, never the warning triangle.
+        const down = page.locator(id("monitor-marker-down"));
+        await expect(down).toHaveClass(/tree-row-mark--error/);
+        await expect(down.locator("svg[data-icon=failure]")).toHaveCount(1);
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--open-down", ".network-panel");
       });

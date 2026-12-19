@@ -21,7 +21,9 @@ vi.mock("@/utils/platform", () => ({
   isMac: () => platformMock.value === "macos",
 }));
 
-vi.mock("lucide-react", () => ({
+vi.mock("lucide-react", async (importOriginal) => ({
+  // The real glyphs the shared maps (MEANING_ICONS) import, then the stubs.
+  ...(await importOriginal<typeof import("lucide-react")>()),
   ServerCrash: () => null,
   RefreshCw: () => null,
   Loader2: () => null,

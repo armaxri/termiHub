@@ -1,6 +1,5 @@
 import type React from "react";
 import {
-  AlertTriangle,
   Copy,
   CopyPlus,
   ExternalLink,
@@ -10,7 +9,6 @@ import {
   RefreshCw,
   RotateCw,
   Trash2,
-  TriangleAlert,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
@@ -38,7 +36,7 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { wordMark } from "@/components/Sidebar/wordMark";
+import { failureMark, warningMark, wordMark } from "@/components/Sidebar/wordMark";
 import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { localKeyShortcut } from "@/services/localKeys";
 import { fireAndForget } from "@/utils/frontendLog";
@@ -137,11 +135,7 @@ function stateMark(
   const reasonId = model.reason ? ids.reasonTestId : ids.statusTestId;
   switch (model.state) {
     case "error":
-      return (
-        <TreeRowMark text={said} tone="error" testId={reasonId}>
-          <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
-        </TreeRowMark>
-      );
+      return <TreeRowMark {...failureMark(said)} testId={reasonId} />;
     case "starting":
     case "stopping":
     case "reconnecting":
@@ -169,12 +163,9 @@ function stateMark(
       if (model.risk || extra) {
         return (
           <TreeRowMark
-            text={model.risk ?? extra?.text ?? ""}
-            tone="warning"
+            {...warningMark(model.risk ?? extra?.text ?? "")}
             testId={model.risk ? ids.riskTestId : extra?.testId}
-          >
-            <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
-          </TreeRowMark>
+          />
         );
       }
       return (
@@ -183,11 +174,7 @@ function stateMark(
         </TreeRowMark>
       );
     case "stopped":
-      return extra ? (
-        <TreeRowMark text={extra.text} tone="warning" testId={extra.testId}>
-          <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
-        </TreeRowMark>
-      ) : null;
+      return extra ? <TreeRowMark {...warningMark(extra.text)} testId={extra.testId} /> : null;
   }
 }
 

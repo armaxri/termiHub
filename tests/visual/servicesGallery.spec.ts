@@ -1188,6 +1188,25 @@ for (const viewport of WINDOWS) {
             await expect(page.locator(id("tunnel-retry-silent"))).toHaveCount(1);
             await page.mouse.move(viewport.width - 20, viewport.height / 2);
           }
+          // #8206: a failure (crossed octagon) and a warning (triangle) differ by
+          // glyph, never by colour alone.
+          const sidebar = page.locator(id("services-sidebar"));
+          await expect(
+            sidebar.locator(".tree-row-mark--error svg:not([data-icon=failure])")
+          ).toHaveCount(0);
+          await expect(
+            sidebar.locator(".tree-row-mark--warning svg:not([data-icon=warning])")
+          ).toHaveCount(0);
+          if (/--error$/.test(state)) {
+            await expect(
+              sidebar.locator(".tree-row-mark--error [data-icon=failure]").first()
+            ).toBeVisible();
+          }
+          if (state === "servers--open") {
+            await expect(
+              sidebar.locator(".tree-row-mark--warning [data-icon=warning]").first()
+            ).toBeVisible();
+          }
           const over = /--(hover|menu|tooltip|stop|delete)$/.test(state);
           await shot(page, state, id("services-sidebar"), over);
         });

@@ -1,14 +1,5 @@
 import { useCallback } from "react";
-import {
-  AlertTriangle,
-  Hand,
-  Keyboard,
-  ListOrdered,
-  Play,
-  TriangleAlert,
-  Zap,
-  ZapOff,
-} from "lucide-react";
+import { Hand, Keyboard, ListOrdered, Play, Zap, ZapOff } from "lucide-react";
 import { Button, Spinner, Tooltip, type InlineRenameInputProps, StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
@@ -20,7 +11,12 @@ import { TREE_ROW_MARK_WORD_CLASS } from "@/components/Sidebar/TreeListRow";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
-import { BLOCKED_WORD, blockedMark } from "@/components/Sidebar/wordMark";
+import {
+  BLOCKED_WORD,
+  blockedMark,
+  failureGlyph,
+  warningGlyph,
+} from "@/components/Sidebar/wordMark";
 import {
   TreeItemRow,
   TreeLabel,
@@ -314,11 +310,11 @@ export function AutomationRow({
           ) : mark === "running" ? (
             <Spinner size={ICON_SIZE.xs} label={null} />
           ) : mark === "failed" ? (
-            <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
+            failureGlyph()
           ) : mark === "triggers-off" ? (
             <span aria-hidden="true">{t("automation.marker.triggersOff")}</span>
           ) : (
-            <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
+            warningGlyph()
           )}
         </span>
       </Tooltip>

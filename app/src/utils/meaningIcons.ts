@@ -5,10 +5,12 @@ import {
   Code,
   FileClock,
   MonitorCloud,
+  OctagonX,
   PanelBottom,
   RadioTower,
   Signal,
   Stethoscope,
+  TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 
@@ -39,6 +41,14 @@ import {
  * - `serviceActivity`: a service's Activity, what it did and who used it.
  * - `hostStats`: a host's live system stats (CPU, memory, disk): the status
  *   bar's host item, Settings ▸ Monitoring and the overview's Monitoring section.
+ * - `failure`: something failed (a service that did not start, a failed run, a
+ *   monitor that is down, a broken plugin): the crossed octagon, a stop sign,
+ *   so its outline differs from the warning's triangle and the held-back
+ *   mark's "no" circle. A sidebar row draws it through `failureMark()` (#8206).
+ * - `warning`: something wants a look but did not fail (a running service's
+ *   risk, a run that did not happen, an overdue check): the triangle. A row
+ *   draws it through `warningMark()`, so a warning never differs from a
+ *   failure by its colour alone (WCAG 1.4.1).
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -56,6 +66,8 @@ export const MEANING_ICONS = {
   openConnections: Signal,
   serviceActivity: FileClock,
   hostStats: ChartColumn,
+  failure: OctagonX,
+  warning: TriangleAlert,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */
