@@ -12,6 +12,7 @@ import { useAppStore } from "@/store/appStore";
 import type { ScheduleView } from "@/types/schedule";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { freezeDate } from "@/test/frozenDate";
+import { openMenu } from "@/test/automationRowMenu";
 
 freezeDate();
 
@@ -78,9 +79,16 @@ function render(runs: AutomationRun[], automationId: string | null = null) {
   });
 }
 
+/** The header's "…" ▸ clear entry (#8180): opens the menu, returns the item. */
+function clearItem(): HTMLElement {
+  if (!query("automation-history-clear")) openMenu("automation-history-header-overflow");
+  return query("automation-history-clear")!;
+}
+
 async function openClearConfirm() {
+  const item = clearItem();
   await act(async () => {
-    query("automation-history-clear")!.click();
+    item.click();
   });
 }
 
@@ -109,7 +117,7 @@ describe("HistorySection (#5818, slice 9)", () => {
   it("shows an empty state, no filter and a disabled Clear with no runs", () => {
     render([]);
     expect(query("automation-history-empty")!.textContent).toBe("No runs yet.");
-    expect((query("automation-history-clear") as HTMLButtonElement).disabled).toBe(true);
+    expect(clearItem().hasAttribute("data-disabled")).toBe(true);
     expect(query("automation-history-filter")).toBeNull();
   });
 
@@ -576,7 +584,7 @@ describe("HistorySection (#5818, slice 9)", () => {
   it("shows a filtered empty state for an automation that has not run yet", () => {
     render(RUNS, "never-ran");
     expect(query("automation-history-empty")!.textContent).toBe("No runs of this automation yet.");
-    expect((query("automation-history-clear") as HTMLButtonElement).disabled).toBe(true);
+    expect(clearItem().hasAttribute("data-disabled")).toBe(true);
   });
 
   it("asks before clearing every run, and clears them all on confirm", async () => {
@@ -599,7 +607,8 @@ describe("HistorySection (#5818, slice 9)", () => {
       [...RUNS, run({ id: "run-4", automationId: "a2", automationName: "Rotate logs" })],
       "a2"
     );
-    expect(query("automation-history-clear")!.textContent?.trim()).toBe("Clear runs…");
+    expect(clearItem().textContent?.trim()).toBe("Clear runs…");
+    act(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     await openClearConfirm();
     // One wording at every step, with the count of what goes.
     expect(document.body.textContent).toContain("Clear 2 runs of “Rotate logs”?");
@@ -615,15 +624,29 @@ describe("HistorySection (#5818, slice 9)", () => {
     expect(clearAutomationRuns).toHaveBeenCalledWith(["run-2", "run-4"]);
   });
 
-  it("names the scope of the header's clear action (#6247)", () => {
+  it("names the scope of the header's clear action (#6247), in Recent's words (#8180)", () => {
     render(RUNS);
-    const all = query("automation-history-clear")!;
-    expect(all.textContent?.trim()).toBe("Clear all…");
-    expect(all.getAttribute("aria-label")).toBe("Clear all 3 runs…");
+    const all = clearItem();
+    expect(all.textContent?.trim()).toBe("Clear history…");
+    expect(all.getAttribute("role")).toBe("menuitem");
+    expect(all.className).toContain("ui-menu__item--danger");
+    act(() => root.unmount());
+    root = createRoot(container);
     render(RUNS, "a2");
-    const shown = query("automation-history-clear")!;
-    expect(shown.textContent?.trim()).toBe("Clear runs…");
-    expect(shown.getAttribute("aria-label")).toBe("Clear the 1 run of “Rotate logs”…");
+    expect(clearItem().textContent?.trim()).toBe("Clear runs…");
+  });
+
+  it("keeps the clear in the header's one '…', never inline (#8180)", () => {
+    render(RUNS);
+    const header = query("automation-history-header")!;
+    const buttons = Array.from(header.querySelectorAll("button")).filter(
+      (b) => !b.closest(".ui-toolbar__measure")
+    );
+    expect(buttons.map((b) => b.getAttribute("data-testid"))).toEqual([
+      "automation-history-header-overflow",
+    ]);
+    expect(buttons[0].getAttribute("aria-label")).toBe("More history actions");
+    expect(header.querySelector('[data-testid="automation-history-clear"]')).toBeNull();
   });
 
   it("details say when to the second and how long it took, not the row's words again", () => {
