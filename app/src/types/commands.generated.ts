@@ -427,7 +427,10 @@ export interface Commands {
     };
     result: DiagnosticsExportResult;
   };
-  export_workspaces: { args: undefined; result: WorkspaceExportResult };
+  export_workspaces: {
+    args: { workspaceIds: null | Array<string> };
+    result: WorkspaceExportResult;
+  };
   fetch_plugin_index: { args: undefined; result: PluginIndexResult };
   focus_window: { args: { label: string }; result: unknown };
   folder_paste_begin: {
