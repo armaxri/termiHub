@@ -2,21 +2,21 @@ import { useServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useServicesAttention } from "@/components/ServicesSidebar/servicesAttention";
 import { useAgentsAttention } from "@/components/Sidebar/agentAttention";
 import {
-  Settings,
-  FileText,
-  LayoutDashboard,
-  Activity,
-  RefreshCw,
+  AppWindow,
+  BookOpen,
+  Bug,
   FileArchive,
+  FileText,
   Info,
   Keyboard,
-  BookOpen,
-  ScrollText,
-  Bug,
-  Search,
-  AppWindow,
+  LayoutDashboard,
   Power,
+  RefreshCw,
+  ScrollText,
+  Search,
+  Settings,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { openDocumentation, openReleaseNotes, runHelpAction } from "@/services/helpActions";
@@ -200,7 +200,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   onSelect={() => setConnectionsModalOpen(true)}
                   data-testid="settings-menu-open-connections"
                 >
-                  <Activity size={ICON_SIZE.sm} />
+                  <MEANING_ICONS.openConnections size={ICON_SIZE.sm} />
                   Open connections
                 </MenuItem>
                 <MenuSeparator />

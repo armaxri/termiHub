@@ -1,16 +1,23 @@
 import type React from "react";
-import { AlertTriangle, Power, RefreshCw, TriangleAlert } from "lucide-react";
-import { DeleteMenuItem, MenuItem, StatusDot } from "@/components/ui";
+import { AlertTriangle, Power, PowerOff, RefreshCw, TriangleAlert } from "lucide-react";
+import { Button, DeleteMenuItem, MenuItem, StatusDot, Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { t, tf } from "@/i18n/catalog";
 import type { InstalledPlugin } from "@/types/plugin";
 import {
+  pluginCrashed,
   pluginDisplayState,
   pluginDotLabel,
   pluginDotState,
+  pluginOffReason,
   pluginRowMarker,
   type PluginDotState,
   pluginRowTooltip,
@@ -23,6 +30,11 @@ export interface PluginRowProps {
   plugin: InstalledPlugin;
   /** Whether frontend plugins may run: a held-back plugin reads "Not running". */
   frontendPluginsEnabled: boolean;
+  /**
+   * Why the host switched it off ("Disabled after 3 crashes"), from
+   * `autoDisabledReason`; `undefined` when the user switched it off (#8176).
+   */
+  offReason?: string;
   /** The plugin's detail panel is the one shown. */
   selected: boolean;
   /** The names of the listed plugins, so a cut name keeps what tells it apart. */
@@ -48,13 +60,16 @@ export interface PluginRowProps {
  * (#8147): its type icon, its name on one line and at most one mark after it
  * (failed, held back, "Off", an update). The description, type, state,
  * version, author and id are its tooltip and the detail panel. Its actions are in the one row menu
- * (#7967), opened by right-click, "…" and Shift+F10: Enable or Disable, Check
- * for update, and Uninstall… last. Enter and a click show its detail panel;
- * Delete uninstalls. A plugin's name is its manifest's, so there is no Rename.
+ * (#7967), opened by right-click, "…" and Shift+F10: Switch on or Switch off
+ * (as a schedule, #8176), Check for update, and Uninstall… last. An Off
+ * plugin's Switch on is also its one hover action. Enter and a click show its
+ * detail panel; Delete uninstalls. A plugin's name is its manifest's, so there
+ * is no Rename.
  */
 export function PluginRow({
   plugin,
   frontendPluginsEnabled,
+  offReason,
   selected,
   siblings,
   updateAvailable,
@@ -72,24 +87,28 @@ export function PluginRow({
   const dot = pluginDotState(state);
   const TypeIcon = pluginTypeIcon(manifest.extensions);
   const typeName = pluginTypeName(manifest.extensions);
-  const dotLabel = pluginDotLabel(state);
-  const marker = pluginRowMarker(state);
+  const reason = pluginOffReason(offReason);
+  const crashed = pluginCrashed(state, reason);
+  const dotLabel = pluginDotLabel(state, crashed);
+  const marker = pluginRowMarker(state, crashed);
   const tooltip = pluginRowTooltip(manifest);
   const description = manifest.description.trim() || null;
   // Switched on, even while a switch or trust step holds it back (#6922).
   const enabled = plugin.state === "active";
-  const enableWord = dot === "error" ? "Retry" : "Enable";
+  const switchOn = t("plugin.menu.switchOn");
+  const enableWord = dot === "error" ? "Retry" : switchOn;
+  // A manifest that no longer validates can never be switched on (#4392).
+  const canSwitchOn = plugin.invalidManifest !== true;
 
   const menu = (
     <>
       <MenuItem
-        icon={<Power size={ICON_SIZE.sm} />}
+        icon={enabled ? <PowerOff size={ICON_SIZE.sm} /> : <Power size={ICON_SIZE.sm} />}
         onSelect={() => (enabled ? onDisable(plugin) : onEnable(plugin))}
-        // A manifest that no longer validates can never be enabled (#4392).
-        disabled={!enabled && plugin.invalidManifest === true}
+        disabled={!enabled && !canSwitchOn}
         data-testid={`plugin-menu-${enabled ? "disable" : "enable"}-${id}`}
       >
-        {enabled ? "Disable" : enableWord}
+        {enabled ? t("plugin.menu.switchOff") : enableWord}
       </MenuItem>
       <MenuItem
         icon={<RefreshCw size={ICON_SIZE.sm} />}
@@ -106,10 +125,39 @@ export function PluginRow({
     </>
   );
 
+  // The row's one hover action (#8176): an Off plugin's Switch on, as a
+  // schedule's, the menu's first item. Pointer-only: the menu and the detail
+  // panel reach it too. An On plugin needs none; a failed one retries from
+  // its menu.
+  const action =
+    !enabled && dot === "disabled" && canSwitchOn ? (
+      <Tooltip content={switchOn} side="top">
+        <Button
+          variant="ghost"
+          size={ROW_ACTION_BUTTON_SIZE}
+          iconOnly
+          className={`connection-tree__connect ${rowActionsClassName()}`}
+          aria-label={tf("plugin.toggle.on", { name: manifest.name })}
+          aria-hidden="true"
+          tabIndex={-1}
+          errorToast={false}
+          data-testid={`plugin-switch-on-${id}`}
+          icon={<Power size={ROW_ACTION_ICON_SIZE} />}
+          onClick={(e) => {
+            e.stopPropagation();
+            onEnable(plugin);
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        />
+      </Tooltip>
+    ) : undefined;
+
   const mark = rowMark({
     id,
     dot,
     marker,
+    crashed,
+    reason,
     updateAvailable,
     updateCheckFailed,
   });
@@ -130,6 +178,7 @@ export function PluginRow({
         </span>
       }
       mark={mark?.node}
+      action={action}
       // The description, the type and the state are its tooltip and the detail
       // panel (#8147), then version, author and id (#6342).
       details={[
@@ -164,6 +213,10 @@ interface RowMarkInput {
   id: string;
   dot: PluginDotState;
   marker: string | null;
+  /** The host switched it off after it crashed (#8176). */
+  crashed: boolean;
+  /** Why the host switched it off, in the list's words. */
+  reason: string | undefined;
   updateAvailable: boolean;
   updateCheckFailed: boolean;
 }
@@ -177,7 +230,8 @@ interface RowMark {
 
 /**
  * The plugin row's one mark (#8147), the most urgent first: a failure, a
- * plugin a switch holds back, a switched-off one ("Off"), then an update
+ * plugin a switch holds back, one the host switched off after crashes
+ * ("Crashed", in the warning colour, #8176), a switched-off one ("Off"), then an update
  * waiting or a failed update check. An enabled plugin with nothing to say
  * shows none, as a closed connection.
  */
@@ -185,6 +239,8 @@ function rowMark({
   id,
   dot,
   marker,
+  crashed,
+  reason,
   updateAvailable,
   updateCheckFailed,
 }: RowMarkInput): RowMark | null {
@@ -210,9 +266,25 @@ function rowMark({
       ),
     };
   }
+  if (marker && crashed) {
+    // Not the muted "Off" of a plugin the user switched off (#8176).
+    const word = wordMark("plugin.mark.crashed", reason);
+    return {
+      kind: "state",
+      text: word.text,
+      node: (
+        <TreeRowMark
+          {...word}
+          tone="warning"
+          testId={`plugin-marker-${id}`}
+          dataAttributes={{ "data-state": "crashed" }}
+        />
+      ),
+    };
+  }
   if (marker) {
     // The word the row shows is what its tooltip and accessible name say (#8163).
-    const off = wordMark("treeRow.mark.off");
+    const off = wordMark("treeRow.mark.off", reason);
     return {
       kind: "state",
       text: off.text,

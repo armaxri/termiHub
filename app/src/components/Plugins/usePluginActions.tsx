@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactElement } from "react";
 import { ConfirmDialog } from "@/components/ui";
+import { t, tf } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import { useLayoutRenderTree } from "@/store/layoutSelectors";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -98,9 +99,9 @@ export function usePluginActions(): PluginActions {
       />
       <ConfirmDialog
         open={disabling !== null}
-        title={`Disable ${disabling?.manifest.name ?? ""}?`}
+        title={tf("plugin.confirm.switchOff", { name: disabling?.manifest.name ?? "" })}
         variant="warn"
-        confirmLabel="Disable"
+        confirmLabel={t("plugin.menu.switchOff")}
         message={`This ends its ${openSessionsText(countPluginSessions(disabling ?? undefined, rootPanel))}.`}
         confirmErrorToast={false}
         onConfirm={handleConfirmDisable}

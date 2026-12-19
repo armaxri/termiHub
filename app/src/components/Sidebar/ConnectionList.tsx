@@ -170,7 +170,11 @@ import {
 } from "@/utils/connectionKeyboardMove";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { useWindowEmpty } from "@/store/layoutSelectors";
 import { clock } from "@/utils/clock";
@@ -965,9 +969,9 @@ const ConnectionItem = memo(function ConnectionItem({
                           <Tooltip content="Start session" side="top">
                             <Button
                               variant="ghost"
-                              size="xs"
+                              size={ROW_ACTION_BUTTON_SIZE}
                               iconOnly
-                              icon={<Play size={ICON_SIZE.xs} />}
+                              icon={<Play size={ROW_ACTION_ICON_SIZE} />}
                               aria-label="Start session"
                               // Tab reaches only the current row's actions (#7915).
                               tabIndex={tabStop ? undefined : -1}
@@ -982,9 +986,9 @@ const ConnectionItem = memo(function ConnectionItem({
                           <Tooltip content="Attach new tab" side="top">
                             <Button
                               variant="ghost"
-                              size="xs"
+                              size={ROW_ACTION_BUTTON_SIZE}
                               iconOnly
-                              icon={<Link size={ICON_SIZE.xs} />}
+                              icon={<Link size={ROW_ACTION_ICON_SIZE} />}
                               aria-label="Attach new tab"
                               // Tab reaches only the current row's actions (#7915).
                               tabIndex={tabStop ? undefined : -1}
@@ -1002,10 +1006,10 @@ const ConnectionItem = memo(function ConnectionItem({
                     <Tooltip content="Connect" side="right">
                       <Button
                         variant="ghost"
-                        size="xs"
+                        size={ROW_ACTION_BUTTON_SIZE}
                         iconOnly
                         className={`connection-tree__connect ${rowActionsClassName()}`}
-                        icon={<Play size={ICON_SIZE.sm} />}
+                        icon={<Play size={ROW_ACTION_ICON_SIZE} />}
                         aria-label={`Connect to ${connection.name}`}
                         tabIndex={-1}
                         onClick={(e) => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Activity, AppWindow } from "lucide-react";
+import { AppWindow } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { HiddenStatusItem, ShownGroupedItem } from "./StatusBarLayout";
@@ -237,7 +238,7 @@ export function StatusBarOverflowPanel({
           data-testid="status-bar-overflow-host-heading"
           title={heading ?? undefined}
         >
-          <Activity size={ICON_SIZE.xs} aria-hidden />
+          <MEANING_ICONS.hostStats size={ICON_SIZE.xs} aria-hidden />
           <StatusBarName text={heading ?? ""} host />
         </div>
         <div className="status-bar__overflow-list">

@@ -1786,6 +1786,14 @@ const en = {
   "plugin.tooltip.version": "Version {version}",
   "plugin.tooltip.author": "By {author}",
   "plugin.tooltip.id": "ID {id}",
+  // A plugin's one on/off word and verb, as a schedule's (#8176).
+  "plugin.state.on": "On",
+  // A plugin the host switched off after it crashed: its own row word (#8176).
+  "plugin.mark.crashed": "Crashed",
+  "plugin.menu.switchOn": "Switch on",
+  "plugin.menu.switchOff": "Switch off",
+  "plugin.toggle.on": "Switch on {name}",
+  "plugin.confirm.switchOff": "Switch off {name}?",
   // A plugin row's update mark and tooltip line (#6901, #7160, #8147).
   "plugin.row.updateAvailable": "Update available",
   "plugin.row.updateCheckFailed": "Update check failed",

@@ -1,4 +1,5 @@
-import { Activity, Info, RotateCw, TriangleAlert } from "lucide-react";
+import { Info, RotateCw, TriangleAlert } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Spinner, Tooltip } from "@/components/ui";
 import type { MonitorStatusReason } from "@/types/monitoring";
 import {
@@ -30,7 +31,7 @@ export function MonitoringStopped({ onStart }: MonitoringStoppedProps) {
           data-testid="monitoring-start-btn"
           onClick={onStart}
         >
-          <Activity size={ICON_SIZE.xs} />
+          <MEANING_ICONS.hostStats size={ICON_SIZE.xs} />
           Monitoring off
           <span className="monitoring-status__action">· Start monitoring</span>
         </button>

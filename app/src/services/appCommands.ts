@@ -11,7 +11,6 @@
  * The transfer view and the Transfers panel have entries too (#7099).
  */
 import {
-  Activity,
   ArrowDownUp,
   Bell,
   BookOpen,
@@ -21,12 +20,13 @@ import {
   FileText,
   Info,
   LayoutDashboard,
+  type LucideIcon,
   Plus,
   Puzzle,
   RefreshCw,
   ScrollText,
-  type LucideIcon,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { openNotificationHistory } from "@/components/ui/Toast/toastHistory";
 import { useServicesView } from "@/components/ServicesSidebar/servicesView";
@@ -71,7 +71,7 @@ function gearCommands(): AppCommand[] {
     {
       id: "open-connections",
       label: "Open connections",
-      icon: Activity,
+      icon: MEANING_ICONS.openConnections,
       run: () => useServicesView.getState().setOpenConnections(true),
     },
     {

@@ -1,21 +1,21 @@
 import type React from "react";
 import {
-  Activity,
   AlertTriangle,
   ArrowRightLeft,
   Copy,
   CopyPlus,
   ExternalLink,
+  FolderOpen,
   Link2,
+  type LucideIcon,
   Pencil,
   Play,
   RefreshCw,
   RotateCw,
-  FolderOpen,
   Trash2,
   TriangleAlert,
-  type LucideIcon,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { openExternalUrl } from "@/services/openExternalUrl";
 import {
@@ -34,7 +34,11 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
@@ -96,7 +100,7 @@ const ICONS: Record<ServiceActionId, LucideIcon> = {
   retry: RotateCw,
   copyAddress: Copy,
   openInBrowser: ExternalLink,
-  activity: Activity,
+  activity: MEANING_ICONS.serviceActivity,
   edit: Pencil,
   restart: RefreshCw,
   duplicate: CopyPlus,
@@ -278,7 +282,7 @@ export function ServiceListItem({
         aria-hidden="true"
         tabIndex={-1}
         {...ids.actionTestIds[run.id]}
-        icon={<ActionIcon id={run.id} size={ICON_SIZE.sm} />}
+        icon={<ActionIcon id={run.id} size={ROW_ACTION_ICON_SIZE} />}
         // Whoever acts shows its own failure.
         errorToast={false}
         onClick={(e) => {

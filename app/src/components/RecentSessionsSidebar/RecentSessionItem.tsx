@@ -3,7 +3,11 @@ import { Button, DeleteMenuItem, MenuItem, MenuSeparator, Tooltip } from "@/comp
 import { localKeyShortcut } from "@/services/localKeys";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
-import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { formatRelativeTime } from "@/utils/formatters";
 import { sessionTypeBadge } from "@/utils/sessionHistoryTitle";
@@ -123,7 +127,7 @@ export function RecentSessionItem({
         aria-hidden="true"
         tabIndex={-1}
         data-testid={`recent-session-connect-${key}`}
-        icon={<Play size={ICON_SIZE.sm} />}
+        icon={<Play size={ROW_ACTION_ICON_SIZE} />}
         onClick={(e) => {
           e.stopPropagation();
           onConnect(entry);

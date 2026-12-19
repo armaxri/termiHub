@@ -78,7 +78,7 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     // The standard icon-text gap, not the icon touching the text (#6342).
     expect(indicator()!.classList.contains("status-bar__item--with-icon")).toBe(true);
     expect(indicator()!.getAttribute("aria-label")).toBe(
-      "1 plugin installed, 1 enabled — click to open the plugin list"
+      "1 plugin installed, 1 on — click to open the plugin list"
     );
   });
 
@@ -88,7 +88,7 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     expect(item.textContent).toBe("3 plugins");
     expect(item.textContent).not.toContain("·");
     expect(item.getAttribute("aria-label")).toBe(
-      "3 plugins installed, 1 enabled — click to open the plugin list"
+      "3 plugins installed, 1 on — click to open the plugin list"
     );
     act(() => item.click());
     expect(setSidebarView).toHaveBeenCalledWith("plugins");
@@ -110,7 +110,7 @@ describe("StatusBar — plugins indicator (#5931)", () => {
     expect(item.textContent).toBe("3 plugins · 1 update");
     // The accessible name starts with the visible text (label in name).
     expect(item.getAttribute("aria-label")).toBe(
-      "3 plugins · 1 update available, 2 enabled — click to open the plugin list"
+      "3 plugins · 1 update available, 2 on — click to open the plugin list"
     );
     expect(dot()!.classList.contains("status-dot--notice")).toBe(true);
   });

@@ -43,6 +43,8 @@ export const TREE_ROW_MARK_WORDS = [
   "treeRow.mark.offline",
   // A plugin switched off (#8147).
   "treeRow.mark.off",
+  // A plugin the host switched off after it crashed (#8176).
+  "plugin.mark.crashed",
 ] as const satisfies readonly MessageId[];
 
 /** One of {@link TREE_ROW_MARK_WORDS}. */
