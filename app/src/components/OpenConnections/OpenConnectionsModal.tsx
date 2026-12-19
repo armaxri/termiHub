@@ -27,7 +27,6 @@ import {
   Package,
   AppWindow,
   HardDrive,
-  Square,
 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -47,6 +46,7 @@ import {
   MenuLabel,
   MenuRadioGroup,
   MenuRadioItem,
+  StopIcon,
 } from "@/components/ui";
 import { formatBytes } from "@/utils/formatters";
 import {
@@ -1367,7 +1367,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   killLabel={companion ? "Stop pair" : stopLabel(model)}
                   killAriaLabel={`${companion ? "Stop pair" : stopLabel(model)} ${t.name}`}
                   killVariant="secondary"
-                  killIcon={<Square size={ICON_SIZE.xs} />}
+                  killIcon={<StopIcon size={ICON_SIZE.xs} />}
                   data-testid={`open-connections-tunnel-${t.id}`}
                   killTestId={`open-connections-tunnel-stop-${t.id}`}
                   actions={remedies(t.id, () => startTunnel(t.id), t.sshConnectionId)}
@@ -1411,7 +1411,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   killLabel={stopLabel(model)}
                   killAriaLabel={`${stopLabel(model)} ${s.name}`}
                   killVariant="secondary"
-                  killIcon={<Square size={ICON_SIZE.xs} />}
+                  killIcon={<StopIcon size={ICON_SIZE.xs} />}
                   actions={remedies(s.id, () => startEmbeddedServer(s.id))}
                   data-testid={`open-connections-embedded-server-${s.id}`}
                   killTestId={`open-connections-embedded-server-stop-${s.id}`}

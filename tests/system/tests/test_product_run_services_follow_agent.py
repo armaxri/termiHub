@@ -2,12 +2,12 @@
 
 The live grade is hand-triggered only (``scripts/internal/product-run.sh``;
 deselected without ``--product-run``). A file server runs on the run's agent.
-The agent's process is killed: the row reads "Not reachable" and says why. Stop
+The agent's process is killed: the row reads "Offline" and says why. Stop
 pressed while the agent is gone reads "Stopping"; once the agent is connected
 again the row reads "Stopped". The server's Activity (#6028, slice 9) then lists
 what happened in that order, newest first.
 
-A tunnel on the agent follows the same way: "Not reachable" with why while the
+A tunnel on the agent follows the same way: "Offline" with why while the
 agent is gone, and once it is back the row follows what the agent says (stopped
 for an agent started over SSH, which starts fresh; running for a ``--listen``
 agent that kept it).
@@ -55,7 +55,7 @@ INSTALL_DIR = "services-follow-agent"
 SELF_RECONNECT_WAIT = 20.0
 HELD_NAME = "termihub-agent.held"
 #: What happened, oldest first, as Activity names the states.
-FOLLOWED = ["Running", "Not reachable", "Stopping", "Stopped"]
+FOLLOWED = ["Running", "Offline", "Stopping", "Stopped"]
 
 
 def follow_problems(states: list[str], reason_while_gone: str) -> list[str]:
@@ -157,18 +157,18 @@ def test_grade_a_row_that_stays_running_fails():
 
 
 def test_grade_activity_in_order_passes():
-    lines = ["2:21 Stopped", "2:20 Stopping", "2:19 Not reachable Its agent…", "2:18 Running"]
+    lines = ["2:21 Stopped", "2:20 Stopping", "2:19 Offline Its agent…", "2:18 Running"]
     assert activity_problems(lines + ["2:17 Starting"]) == []
 
 
 def test_grade_activity_out_of_order_fails():
-    lines = ["2:21 Not reachable", "2:20 Stopped", "2:19 Stopping", "2:18 Running"]
+    lines = ["2:21 Offline", "2:20 Stopped", "2:19 Stopping", "2:18 Running"]
     assert activity_problems(lines)
 
 
 def test_grade_activity_missing_a_state_fails():
     assert activity_problems(["2:21 Stopped", "2:18 Running"]) == [
-        "Activity misses 'Not reachable' after ['Running']: ['2:21 Stopped', '2:18 Running']"
+        "Activity misses 'Offline' after ['Running']: ['2:21 Stopped', '2:18 Running']"
     ]
 
 
@@ -406,11 +406,11 @@ class TestProductRunServicesFollowAgent(
     def test_10_killed_and_restarted(self):
         with self.step(
             "services.follow-agent",
-            "A file server on an agent whose process is killed reads 'Not reachable' with "
+            "A file server on an agent whose process is killed reads 'Offline' with "
             "why; Stop then reads 'Stopping' and, once the agent is back, 'Stopped'. Its "
             "Activity lists those states in order (#6053, #6028 slice 9)",
-            expect="the row 'Not reachable' with 'Its agent is not connected…', then 'Stopping', "
-            "then 'Stopped'; the server's Activity tab with Stopped, Stopping, Not reachable "
+            expect="the row 'Offline' with 'Its agent is not connected…', then 'Stopping', "
+            "then 'Stopped'; the server's Activity tab with Stopped, Stopping, Offline "
             "and Running, newest first",
         ):
             self.need_native()
@@ -423,7 +423,7 @@ class TestProductRunServicesFollowAgent(
             self.evidence(f"killed agent processes {stopped}")
             states.append(
                 self.wait(lambda: self._status(server_id, "notReachable"), timeout=60.0,
-                          what="the row to read Not reachable")
+                          what="the row to read Offline")
             )
             reason = service_row_said(self.driver, "server", server_id)
             self.shot(label="not-reachable")
@@ -459,10 +459,10 @@ class TestProductRunServicesFollowAgent(
     def test_20_tunnel_killed_and_restarted(self):
         with self.step(
             "services.follow-agent-tunnel",
-            "A tunnel on an agent whose process is killed reads 'Not reachable' with why; "
+            "A tunnel on an agent whose process is killed reads 'Offline' with why; "
             "once the agent is back it follows what the agent says: stopped for an agent "
             "started over SSH, running for one that kept it (#6053)",
-            expect="the tunnel row 'Not reachable' with 'Its agent is not connected…', then "
+            expect="the tunnel row 'Offline' with 'Its agent is not connected…', then "
             "'Stopped' (or 'Running') after the agent is connected again",
         ):
             self.need_native()
@@ -479,7 +479,7 @@ class TestProductRunServicesFollowAgent(
             self.evidence(f"killed agent processes {stopped}")
             states.append(
                 self.wait(lambda: self._tunnel_is(tunnel_id, "notReachable"), timeout=60.0,
-                          what="the tunnel to read Not reachable")
+                          what="the tunnel to read Offline")
             )
             reason = service_row_said(self.driver, "tunnel", tunnel_id)
             self.shot(label="tunnel-not-reachable")

@@ -104,8 +104,8 @@ describe("a monitor row in the words of Services", () => {
       config: { ...monitor("far").config, host: { kind: "agent", agentId: "edge" } } as never,
     });
     await render([far]);
-    // About its site, not its agent: "Agent offline" (round 2).
-    expect(rowMark("monitor-row-far")).toMatch(/^Agent offline/);
+    // About its site, not its agent: "Offline" (round 2).
+    expect(rowMark("monitor-row-far")).toMatch(/^Offline/);
     expect(rowMark("monitor-row-far")).toContain(OFFLINE);
     expect(runLabel("far")).toBe("Stop monitor");
     const items = await openRowMore("monitor-more-far");

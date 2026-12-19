@@ -4,7 +4,7 @@
  * The state words are listed in `docs/user-guide.md#services`.
  *
  * The row says what the service *is*, not what termiHub hopes: an agent-hosted
- * service whose agent is gone is "Not reachable", never "Running".
+ * service whose agent is gone is "Offline", never "Running".
  */
 import type { HttpMonitorState } from "@/types/network";
 import type { HttpMonitorStatus } from "@/types/generated/HttpMonitorStatus";

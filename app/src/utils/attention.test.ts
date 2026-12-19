@@ -80,12 +80,12 @@ describe("the Services badge (#7091)", () => {
     expect(servicesBadge([model("notKnown")])).toEqual({
       count: 1,
       tone: "notice",
-      label: "1 not reachable",
+      label: "1 offline",
     });
     const mixed = [model("waiting"), model("notKnown"), model("error")];
     expect(servicesBadge(mixed)?.tone).toBe("error");
-    expect(servicesBadge(mixed)?.label).toBe("1 error, 1 not reachable, 1 waiting");
-    expect(serviceLookLabels(mixed)).toEqual(["1 error", "1 not reachable", "1 waiting"]);
+    expect(servicesBadge(mixed)?.label).toBe("1 error, 1 offline, 1 waiting");
+    expect(serviceLookLabels(mixed)).toEqual(["1 error", "1 offline", "1 waiting"]);
   });
 });
 

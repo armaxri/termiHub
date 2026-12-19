@@ -1,18 +1,15 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type React from "react";
-import {
-  ArrowDownUp,
-  CircleDot,
-  FolderPlus,
-  Keyboard,
-  ListPlus,
-  Plus,
-  Square,
-  Zap,
-} from "lucide-react";
+import { ArrowDownUp, CircleDot, FolderPlus, Keyboard, ListPlus, Plus, Zap } from "lucide-react";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import { SidebarEmptyState, SidebarNoResults, SidebarSearch, toast } from "@/components/ui";
+import {
+  SidebarEmptyState,
+  SidebarNoResults,
+  SidebarSearch,
+  toast,
+  StopIcon,
+} from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { RunTargetsDialog } from "@/components/Automations/RunTargetsDialog";
@@ -514,11 +511,7 @@ export function AutomationSidebar() {
                       ? "Open a terminal and record"
                       : `Record what you type in ${runTarget}`,
                   icon: recording ? (
-                    <Square
-                      size={ICON_SIZE.sm}
-                      fill="currentColor"
-                      className="automation-sidebar__stop-recording"
-                    />
+                    <StopIcon size={ICON_SIZE.sm} className="automation-sidebar__stop-recording" />
                   ) : (
                     <CircleDot size={ICON_SIZE.sm} />
                   ),

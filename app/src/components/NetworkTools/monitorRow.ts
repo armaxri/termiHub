@@ -46,9 +46,9 @@ const WORDS: Record<MonitorStateKind, MessageId> = {
 };
 
 /**
- * The one word every monitor row shows for its state (round 2). A
- * monitor is about its site, so the state of its agent being gone is "Agent
- * offline", never "Not reachable", which would read as the site being down.
+ * The one word every monitor row shows for its state (round 2). Its agent
+ * being gone is "Offline", the word of a service on that agent (#8163); the
+ * reason after it says that the agent, not the site, is gone.
  */
 export function monitorRowMarker(
   monitor: HttpMonitorState,

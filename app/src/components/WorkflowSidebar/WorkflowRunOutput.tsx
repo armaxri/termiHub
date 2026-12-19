@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { Loader2, CheckCircle2, XCircle, Ban, X, Square } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, Ban, X } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
-import { Button, Tooltip, EmptyState } from "@/components/ui";
+import { Button, Tooltip, EmptyState, StopIcon } from "@/components/ui";
 import type { WorkflowRunOutputState } from "@/store/appStore";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./WorkflowRunOutput.css";
@@ -101,7 +101,7 @@ export function WorkflowRunOutput() {
               iconOnly
               aria-label="Stop the automation"
               data-testid="workflow-run-output-stop"
-              icon={<Square size={ICON_SIZE.xs} fill="currentColor" />}
+              icon={<StopIcon size={ICON_SIZE.xs} />}
               onClick={() => cancelRun()}
             />
           </Tooltip>

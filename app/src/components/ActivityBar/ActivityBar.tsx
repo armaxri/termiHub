@@ -85,7 +85,7 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
   // One attention vocabulary (#6901): a count badge for what waits inside a
   // view, the gear's dot for an app-level step (an update, a restart).
   const pluginUpdates = usePluginUpdateCount();
-  // Services in error, not reachable or waiting, not yet seen (#7091).
+  // Services in error, offline or waiting, not yet seen (#7091).
   const servicesAttention = useServicesAttention();
   // Remote agents whose connection failed, not yet seen (#7128).
   const agentsAttention = useAgentsAttention();

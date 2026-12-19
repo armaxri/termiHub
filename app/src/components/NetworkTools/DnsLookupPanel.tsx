@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef } from "react";
-import { Play, StopCircle } from "lucide-react";
+import { Play } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { Button, Field, Input, Select } from "@/components/ui";
+import { Button, Field, Input, Select, StopIcon } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { dnsRecordsTable, dnsRecordsToCsv, exportNetworkResults } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -263,7 +263,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
             <Button
               variant="danger"
               size="sm"
-              icon={<StopCircle size={ICON_SIZE.sm} />}
+              icon={<StopIcon size={ICON_SIZE.sm} />}
               onClick={handleCancel}
               data-testid="dns-cancel"
             >

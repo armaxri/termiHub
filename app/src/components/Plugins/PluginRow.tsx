@@ -3,6 +3,7 @@ import { AlertTriangle, Power, RefreshCw, TriangleAlert } from "lucide-react";
 import { DeleteMenuItem, MenuItem, StatusDot } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { t, tf } from "@/i18n/catalog";
 import type { InstalledPlugin } from "@/types/plugin";
@@ -210,10 +211,12 @@ function rowMark({
     };
   }
   if (marker) {
+    // The word the row shows is what its tooltip and accessible name say (#8163).
+    const off = wordMark("treeRow.mark.off");
     return {
       kind: "state",
-      text: marker,
-      node: <TreeRowMark text={marker} word="treeRow.mark.off" testId={`plugin-marker-${id}`} />,
+      text: off.text,
+      node: <TreeRowMark {...off} testId={`plugin-marker-${id}`} />,
     };
   }
   if (updateAvailable) {

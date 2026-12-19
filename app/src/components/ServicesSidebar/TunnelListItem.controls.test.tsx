@@ -77,7 +77,7 @@ describe("TunnelListItem — run control and its one mark (#5852, #8114)", () =>
     ["reconnecting", "Stop", "Reconnecting"],
     ["error", "Retry", "Error"],
     ["waiting", "Don't start", "Waiting"],
-    ["notReachable", "Stop when back", "Not reachable"],
+    ["notReachable", "Stop when back", "Offline"],
   ])("status %s: the run control is %s and the mark says %s", (status, control, mark) => {
     render(status);
     expect(runLabels()).toEqual([control]);
@@ -114,7 +114,7 @@ describe("TunnelListItem — run control and its one mark (#5852, #8114)", () =>
     expect(runLabels()).toEqual([]);
     expect(q('[data-testid="tunnel-start-tun-1"]')).toBeNull();
     expect(q('[data-testid="tunnel-status-tun-1"]')!.getAttribute("aria-label")).toMatch(
-      /^Needs a connection/
+      /^Unlinked · Needs a connection/
     );
   });
 });

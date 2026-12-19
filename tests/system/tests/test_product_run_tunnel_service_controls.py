@@ -98,9 +98,9 @@ def test_grade_giving_up_a_start_is_not_a_stop():
 
 
 def test_grade_not_reachable_stop_says_when():
-    assert _grade("tunnel", "Not reachable", ["Stop when back"]) == []
-    assert _grade("server", "Not reachable", ["Stop"]) == [
-        "row: a 'Not reachable' row offers 'Stop', not 'Stop when back'"
+    assert _grade("tunnel", "Offline", ["Stop when back"]) == []
+    assert _grade("server", "Offline", ["Stop"]) == [
+        "row: a 'Offline' row offers 'Stop', not 'Stop when back'"
     ]
 
 

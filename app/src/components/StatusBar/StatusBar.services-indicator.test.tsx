@@ -133,13 +133,13 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
     // What is not reachable needs a look (#6028, slice 6), by the row's word (#6217).
-    expect(indicator()!.textContent).toBe("3 running · 1 not reachable");
+    expect(indicator()!.textContent).toBe("3 running · 1 offline");
     expect(indicator()!.getAttribute("aria-label")).toBe(
-      "2 tunnels and 1 file server running, 1 not reachable — click to open Services"
+      "2 tunnels and 1 file server running, 1 offline — click to open Services"
     );
 
     act(() => useAppStore.setState({ embeddedServerStates: {} }));
-    expect(indicator()!.textContent).toBe("2 running · 1 not reachable");
+    expect(indicator()!.textContent).toBe("2 running · 1 offline");
     act(() => indicator()!.click());
     expect(setSidebarView).toHaveBeenCalledWith("services");
 
@@ -175,7 +175,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
     // Each by the word its rows and the list's counts use (#6217).
-    expect(indicator()!.textContent).toBe("1 error · 1 not reachable");
+    expect(indicator()!.textContent).toBe("1 error · 1 offline");
   });
 
   it("marks what needs a look with the shared attention dot (#6901)", async () => {
@@ -191,7 +191,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     // All running: no dot, the chip rests.
     expect(dot()).toBeNull();
 
-    // Not reachable: amber.
+    // Offline: amber.
     act(() =>
       useAppStore.setState({
         tunnelStates: { a: at("connected"), b: at("notReachable") } as never,
@@ -205,7 +205,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     );
     expect(dot()!.classList.contains("status-dot--error")).toBe(true);
     expect(indicator()!.getAttribute("aria-label")).toBe(
-      "1 error, 1 not reachable — click to open Services"
+      "1 error, 1 offline — click to open Services"
     );
   });
 
@@ -216,6 +216,6 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
     // Not counted as running; it may run there.
-    expect(indicator()?.textContent).toBe("1 not reachable");
+    expect(indicator()?.textContent).toBe("1 offline");
   });
 });

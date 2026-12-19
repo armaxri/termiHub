@@ -2,7 +2,6 @@ import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import {
   Activity,
   AlertTriangle,
-  CircleStop,
   HardDrive,
   RotateCw,
   Pause,
@@ -64,6 +63,7 @@ import {
   MenuSeparator,
   TOAST_AVOID_PROPS,
   StatusDot,
+  StopIcon,
 } from "@/components/ui";
 import { MonitoringHistoryPanel } from "./MonitoringHistoryPanel";
 import { ProcessTablePanel } from "./ProcessTablePanel";
@@ -498,7 +498,7 @@ function ServicesIndicator() {
   const models = entries.map((entry) => entry.model);
   const running = models.filter((model) => model.health === "running");
   // What needs the user (#6028, slice 6), each part by the word its rows and the
-  // list's counts use: "1 error · 2 not reachable" (#6217).
+  // list's counts use: "1 error · 2 offline" (#6217, #8163).
   const attention = models.filter(needsLook);
   const looks = serviceLookLabels(attention);
   // A tunnel that lost its connection and tries again is down for now: the bar
@@ -1555,7 +1555,7 @@ function MonitoringDetailDropdown({
           {/* Only the readings stop, never the session (#5750), so not "Disconnect". */}
           <MenuItem
             onSelect={onStop}
-            icon={<CircleStop size={ICON_SIZE.sm} data-testid="monitoring-stop-icon" />}
+            icon={<StopIcon size={ICON_SIZE.sm} data-testid="monitoring-stop-icon" />}
             description={STOP_DESCRIPTION}
             data-testid="monitoring-stop"
           >

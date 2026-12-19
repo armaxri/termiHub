@@ -1,4 +1,5 @@
 /** The Services sidebar (#6028): groups, search, numbers, New, keys, held order. */
+import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useEditorViews } from "@/components/ServiceEditor/editorView";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -411,6 +412,14 @@ describe("an offline agent", () => {
       "May still run there: 1 tunnel",
     ]);
     expect(q("service-agent-edge")?.getAttribute("aria-level")).toBe("1");
+    // The icon and size of the same agent in Connections (#8163).
+    const icon = q("service-agent-edge")!.querySelector("svg")!;
+    expect(icon.getAttribute("class")).toContain("lucide-server");
+    expect(icon.getAttribute("width")).toBe(String(ICON_SIZE.sm));
+    // The line says "Offline" once: the offline row under it shows no mark of
+    // its own; the waiting one, whose state differs, keeps its own (#8163).
+    expect(q("tunnel-item-a")!.querySelector(".tree-row-mark")).toBeNull();
+    expect(q("tunnel-item-b")!.querySelector(".tree-row-mark")?.textContent).toBe("Waiting");
     // Connect agent is its hover action, as Connect is on a connection.
     expect(q("service-agent-connect-edge")?.classList).toContain("connection-tree__connect");
     for (const id of ["a", "b"]) {
