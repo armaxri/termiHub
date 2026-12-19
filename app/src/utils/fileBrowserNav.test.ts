@@ -388,24 +388,49 @@ describe("collapseCrumbs", () => {
     });
   });
 
-  it("keeps the root and cuts the leaf rather than fold the root (#6396)", () => {
-    // "C:" 15 + "…" 20 + leaf 107 = 142 > 140: the root stays, the leaf gives
-    // 2px (a font-metrics difference must not drop the drive, #6387's path).
+  it("folds the root before it cuts a leaf that fits beside the fold (#8119)", () => {
+    // "C:" 15 + "…" 20 + leaf 107 = 142 > 140: the leaf stays whole and the
+    // drive gives way (it used to cut the leaf to keep the drive, #6396).
     const win = [15, 44, 61, 41, 136, 107];
     expect(collapseCrumbs({ available: 140, widths: win, ellipsisWidth })).toEqual({
-      hiddenStart: 1,
+      hiddenStart: 0,
       hiddenEnd: 5,
-      leafCut: true,
     });
-    // Only once the leaf would drop below its minimum does the root fold.
     expect(collapseCrumbs({ available: 100, widths: [15, 44, 70], ellipsisWidth })).toEqual({
-      hiddenStart: 1,
+      hiddenStart: 0,
       hiddenEnd: 2,
+    });
+  });
+
+  it("drops the fold before it cuts a leaf that fits the row on its own (#8119)", () => {
+    // Leaf 50 fits 65, "…" 20 beside it does not: the fold goes, the leaf stays
+    // whole, and the root 10 stays beside it while it fits (#7252).
+    expect(hidden(65)).toEqual({ hiddenStart: 1, hiddenEnd: 4, foldDropped: true });
+    expect(hidden(59)).toEqual({ hiddenStart: 0, hiddenEnd: 4, foldDropped: true });
+    expect(hidden(50)).toEqual({ hiddenStart: 0, hiddenEnd: 4, foldDropped: true });
+    // Only a leaf wider than the row is cut.
+    expect(hidden(49).leafCut).toBe(true);
+  });
+
+  it("folds the root of a two-segment path before it cuts the leaf (#8119)", () => {
+    // "/" 15 + leaf 70 = 85 > 80, the leaf alone fits: the root goes.
+    expect(collapseCrumbs({ available: 80, widths: [15, 70], ellipsisWidth })).toEqual({
+      hiddenStart: 0,
+      hiddenEnd: 1,
+      foldDropped: true,
+    });
+    // A leaf wider than the row keeps the root beside it while a minimum leaf fits.
+    expect(collapseCrumbs({ available: 80, widths: [15, 200], ellipsisWidth })).toEqual({
+      hiddenStart: 0,
+      hiddenEnd: 0,
       leafCut: true,
     });
-    expect(collapseCrumbs({ available: 98, widths: [15, 44, 70], ellipsisWidth }).hiddenStart).toBe(
-      0
-    );
+    expect(collapseCrumbs({ available: 70, widths: [15, 200], ellipsisWidth })).toEqual({
+      hiddenStart: 0,
+      hiddenEnd: 1,
+      leafCut: true,
+      foldDropped: true,
+    });
   });
 
   it("does not flag a leaf that fits beside the fold (#6396)", () => {
@@ -419,11 +444,13 @@ describe("collapseCrumbs", () => {
     ).not.toEqual({ hiddenStart: 0, hiddenEnd: 0 });
   });
 
-  it("never folds a two-segment path (the leaf is cut instead)", () => {
+  it("never shows a fold in a two-segment path", () => {
+    // Too narrow for the root beside a minimum leaf: the leaf takes the row.
     expect(collapseCrumbs({ available: 10, widths: [10, 300], ellipsisWidth })).toEqual({
       hiddenStart: 0,
-      hiddenEnd: 0,
+      hiddenEnd: 1,
       leafCut: true,
+      foldDropped: true,
     });
     expect(collapseCrumbs({ available: 400, widths: [10, 300], ellipsisWidth })).toEqual({
       hiddenStart: 0,

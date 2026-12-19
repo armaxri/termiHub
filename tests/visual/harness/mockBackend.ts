@@ -260,6 +260,8 @@ export interface VisualScenario {
    * browser has rows (#5591).
    */
   fileListing?: boolean;
+  /** The folder the seeded local file browser shows (default `/home/visual`, #8119). */
+  fileBrowserPath?: string;
   /** The `transfers` region (#6543): the Transfers panel's rows, by transfer id. */
   transfers?: Record<string, unknown>;
   /**
@@ -1430,7 +1432,7 @@ function regionView(region: string, populated: boolean): unknown {
       // A spec's own listing (`answers.local_list_dir`, #6439) is shown too.
       local: {
         ...pane,
-        path: "/home/visual",
+        path: window.__VISUAL_SCENARIO__?.fileBrowserPath ?? "/home/visual",
         entries: window.__VISUAL_SCENARIO__?.answers?.local_list_dir ?? LOCAL_ENTRIES,
       },
       session: pane,
