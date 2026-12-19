@@ -1,4 +1,5 @@
-import { Activity, Search } from "lucide-react";
+import {} from "lucide-react";
+import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 
 import { Button } from "@/components/ui/Button";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -43,7 +44,8 @@ export function NetworkStepButton({
   const step = networkToolStepFor(errorKind);
   const target = host?.trim();
   if (!step || !target) return null;
-  const Icon = step.tool === "dns-lookup" ? Search : Activity;
+  // The tool's own glyph, as on its tab and its quick action (#8177).
+  const Icon = networkToolIcon(step.tool);
   return (
     <Button
       size="sm"

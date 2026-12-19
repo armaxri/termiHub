@@ -180,6 +180,7 @@ export {
   ROW_REVEAL_CLASS,
   rowActionsClassName,
   ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
   rowClassName,
 } from "./rowState";
 export type { RowDensity, RowState } from "./rowState";

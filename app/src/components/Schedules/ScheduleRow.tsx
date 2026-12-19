@@ -22,7 +22,11 @@ import {
   type InlineRenameInputProps,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
@@ -198,7 +202,13 @@ export function ScheduleRow({
         errorToast={false}
         data-testid={`schedule-enable-${s.id}`}
         data-enabled={s.enabled ? "true" : "false"}
-        icon={s.enabled ? <PowerOff size={ICON_SIZE.sm} /> : <Power size={ICON_SIZE.sm} />}
+        icon={
+          s.enabled ? (
+            <PowerOff size={ROW_ACTION_ICON_SIZE} />
+          ) : (
+            <Power size={ROW_ACTION_ICON_SIZE} />
+          )
+        }
         onClick={(e) => {
           e.stopPropagation();
           onToggle(!s.enabled);

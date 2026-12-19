@@ -1,18 +1,17 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import {
-  Activity,
   AlertTriangle,
-  HardDrive,
-  RotateCw,
-  Pause,
-  Play,
-  X,
-  Monitor,
-  Highlighter,
   AppWindow,
-  Puzzle,
+  HardDrive,
+  Highlighter,
   LineChart,
   ListTree,
+  Monitor,
+  Pause,
+  Play,
+  Puzzle,
+  RotateCw,
+  X,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
@@ -1412,7 +1411,11 @@ function MonitoringDetailDropdown({
             aria-label={hostTitle ? `Host stats: ${hostTitle}` : "Host stats"}
             data-testid="monitoring-host"
           >
-            {showSpinner ? <Spinner size="xs" label={null} /> : <Activity size={ICON_SIZE.xs} />}
+            {showSpinner ? (
+              <Spinner size="xs" label={null} />
+            ) : (
+              <MEANING_ICONS.hostStats size={ICON_SIZE.xs} />
+            )}
             <StatusBarName
               text={displayHost}
               className="monitoring-status__host-label"
