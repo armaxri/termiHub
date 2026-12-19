@@ -149,7 +149,7 @@ describe("NetworkToolsSidebar — monitor rows on the shared tree row (#5193, #8
     ["checking", monitor("a", { lastResult: undefined }), "Checking"],
     ["down", monitor("a", { lastResult: { ...monitor("a").lastResult!, ok: false } }), "Down"],
     // On an agent, the states of a service (#6052).
-    ["agent offline", monitor("a", { running: false, status: "notReachable" }), "Agent offline"],
+    ["agent offline", monitor("a", { running: false, status: "notReachable" }), "Offline"],
     ["stopping", monitor("a", { running: false, status: "stopping" }), "Stopping"],
   ])("marks a %s monitor with one mark that says so", async (_name, m, label) => {
     await render([m]);

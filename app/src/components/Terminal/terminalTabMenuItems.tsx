@@ -1,7 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import {
   ArrowRightLeft,
-  CircleStop,
   ClipboardCopy,
   Eraser,
   FileDown,
@@ -13,7 +12,7 @@ import {
   Unplug,
   type LucideIcon,
 } from "lucide-react";
-import { MenuCheckboxItem, MenuItem, MenuSeparator } from "@/components/ui";
+import { MenuCheckboxItem, MenuItem, MenuSeparator, StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { getActionAccelerator } from "@/services/keybindings";
 import type { TerminalTab } from "@/types/terminal";
@@ -196,7 +195,7 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       kind: "item",
       testId: "tab-context-stop-recording",
       label: "Stop recording",
-      icon: CircleStop,
+      icon: StopIcon,
       onSelect: input.onStopRecording,
     });
   }
@@ -205,7 +204,7 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       kind: "item",
       testId: "tab-context-stop-automation",
       label: "Stop automation",
-      icon: CircleStop,
+      icon: StopIcon,
       onSelect: input.onStopAutomation,
     });
   }
@@ -227,7 +226,7 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       testId: "tab-context-disconnect",
       label: endSessionMenuLabel(input.config),
       // A local shell is ended, not disconnected (#7077).
-      icon: isLocalProcessTab(input.config) ? CircleStop : Unplug,
+      icon: isLocalProcessTab(input.config) ? StopIcon : Unplug,
       onSelect: input.onEndSession,
     });
   }

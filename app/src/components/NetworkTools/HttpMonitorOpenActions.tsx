@@ -1,5 +1,5 @@
-import { Pause, Pencil, Play, StopCircle, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { Button, StopIcon } from "@/components/ui";
 import type { HttpMonitorState } from "@/types/network";
 import { t } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -76,7 +76,7 @@ export function HttpMonitorOpenActions({
         <Button
           variant="danger"
           size="sm"
-          icon={<StopCircle size={ICON_SIZE.sm} />}
+          icon={<StopIcon size={ICON_SIZE.sm} />}
           pendingLabel="Stopping…"
           errorToast={false}
           onClick={onStop}

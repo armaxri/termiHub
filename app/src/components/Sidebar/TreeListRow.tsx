@@ -14,8 +14,12 @@ import type { ReorderRow } from "@/hooks/useListReorder";
  */
 export const TREE_LIST_ROW_CLASS = "tree-list-row";
 
-/** The tone of a {@link TreeRowMark}: its colour, never its words. */
-export type TreeRowMarkTone = "muted" | "strong" | "error" | "warning" | "run";
+/**
+ * The tone of a {@link TreeRowMark}: its colour, never its words. `success` is
+ * the one "running" colour of every list (#8164), the green of a running
+ * service's dot; `run` is the automation run tone.
+ */
+export type TreeRowMarkTone = "muted" | "strong" | "success" | "error" | "warning" | "run";
 
 /**
  * Every word a row may show as its mark (#8146): one word each, with the same

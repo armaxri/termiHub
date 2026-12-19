@@ -12,7 +12,6 @@ import {
   RefreshCw,
   RotateCw,
   FolderOpen,
-  Square,
   Trash2,
   TriangleAlert,
   type LucideIcon,
@@ -29,6 +28,7 @@ import {
   RenameMenuItem,
   Spinner,
   StatusDot,
+  StopIcon,
   type InlineRenameInputProps,
   toast,
   Tooltip,
@@ -36,6 +36,7 @@ import {
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { localKeyShortcut } from "@/services/localKeys";
 import { fireAndForget } from "@/utils/frontendLog";
@@ -90,8 +91,8 @@ export interface ServiceListItemProps {
 
 const ICONS: Record<ServiceActionId, LucideIcon> = {
   start: Play,
-  stop: Square,
-  stopWaiting: Square,
+  stop: StopIcon,
+  stopWaiting: StopIcon,
   retry: RotateCw,
   copyAddress: Copy,
   openInBrowser: ExternalLink,
@@ -102,16 +103,10 @@ const ICONS: Record<ServiceActionId, LucideIcon> = {
   delete: Trash2,
 };
 
-/**
- * Stop is drawn solid: an empty square reads as a box to tick. Play stays an
- * outline, as on every other sidebar's run button (#6342, rows-5).
- */
-const SOLID: ReadonlySet<LucideIcon> = new Set([Square]);
-
-/** The icon of `action`. */
+/** The icon of `action`; Stop is the shared solid {@link StopIcon} (#6342, #8163). */
 export function ActionIcon({ id, size }: { id: ServiceActionId; size: number }) {
   const Icon = ICONS[id];
-  return <Icon size={size} fill={SOLID.has(Icon) ? "currentColor" : "none"} />;
+  return <Icon size={size} />;
 }
 
 /**
@@ -133,7 +128,8 @@ function stateMark(
   ids: ReturnType<typeof serviceRowTestIds>,
   extra: ServiceRowExtra | undefined
 ): React.ReactNode {
-  const said = [model.stateLabel, model.startsBy, model.reason].filter(Boolean).join(" · ");
+  const says = [model.stateLabel, model.startsBy, model.reason];
+  const said = says.filter(Boolean).join(" · ");
   // Under its agent's line the agent says why once (#6888): the mark says the state.
   const reasonId = model.reason ? ids.reasonTestId : ids.statusTestId;
   switch (model.state) {
@@ -153,12 +149,19 @@ function stateMark(
       );
     // One word each at rest (#8146); the sentence ("Waiting for agent · until
     // 14:32", "Needs a connection · …") is the mark's tooltip.
+    // Under its offline agent's line the line says "Offline" once (#8163).
     case "notReachable":
-      return <TreeRowMark text={said} word="treeRow.mark.offline" testId={reasonId} />;
+      return model.underOfflineAgent ? null : (
+        <TreeRowMark {...wordMark("treeRow.mark.offline", ...says)} testId={reasonId} />
+      );
     case "waiting":
-      return <TreeRowMark text={said} word="service.state.waiting" testId={ids.statusTestId} />;
+      return (
+        <TreeRowMark {...wordMark("service.state.waiting", ...says)} testId={ids.statusTestId} />
+      );
     case "needsConnection":
-      return <TreeRowMark text={said} word="treeRow.mark.unlinked" testId={ids.statusTestId} />;
+      return (
+        <TreeRowMark {...wordMark("treeRow.mark.unlinked", ...says)} testId={ids.statusTestId} />
+      );
     case "running":
       if (model.risk || extra) {
         return (

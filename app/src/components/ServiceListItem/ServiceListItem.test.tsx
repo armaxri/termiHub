@@ -455,10 +455,15 @@ describe("keys on the focused row", () => {
 
 describe("one-word marks (#8146)", () => {
   it.each([
-    ["needs a connection", tunnelIn("missingConnection"), "Unlinked", /^Needs a connection/],
+    [
+      "needs a connection",
+      tunnelIn("missingConnection"),
+      "Unlinked",
+      /^Unlinked · Needs a connection/,
+    ],
     ["waiting", serverIn("waiting"), "Waiting", /^Waiting/],
-    ["not reachable", serverIn("notReachable"), "Offline", /^Not reachable/],
-    ["not reachable tunnel", tunnelIn("notReachable"), "Offline", /^Not reachable/],
+    ["not reachable", serverIn("notReachable"), "Offline", /^Offline/],
+    ["not reachable tunnel", tunnelIn("notReachable"), "Offline", /^Offline/],
   ])("%s shows one word; the phrase is its tooltip", (_name, model, word, said) => {
     render(model);
     const mark = container.querySelector<HTMLElement>(".tree-row-mark")!;

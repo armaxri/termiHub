@@ -6,7 +6,6 @@ import {
   Play,
   Puzzle,
   Route,
-  Square,
   Star,
   Waypoints,
 } from "lucide-react";
@@ -22,6 +21,7 @@ import {
   MenuSubTrigger,
   MoveMenuItems,
   RenameMenuItem,
+  StopIcon,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { localKeyShortcut } from "@/services/localKeys";
@@ -156,7 +156,7 @@ export function ConnectionRowMenuItems({
             onSelect={persistent.onStop}
             data-testid="context-connection-stop-persistent"
           >
-            <Square size={ICON_SIZE.sm} /> Stop session
+            <StopIcon size={ICON_SIZE.sm} /> Stop session
           </MenuItem>
         </>
       )}

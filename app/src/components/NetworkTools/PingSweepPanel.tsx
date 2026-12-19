@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
-import { Play, StopCircle } from "lucide-react";
-import { Button, ConfirmDialog, Field, Input, NumberInput } from "@/components/ui";
+import { Play } from "lucide-react";
+import { Button, ConfirmDialog, Field, Input, NumberInput, StopIcon } from "@/components/ui";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import {
   networkPingSweep,
@@ -286,7 +286,7 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
             <Button
               variant="danger"
               size="sm"
-              icon={<StopCircle size={ICON_SIZE.sm} />}
+              icon={<StopIcon size={ICON_SIZE.sm} />}
               pendingLabel="Stopping…"
               errorToast={false}
               onClick={stop}

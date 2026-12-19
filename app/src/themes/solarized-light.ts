@@ -83,8 +83,8 @@ export const solarizedLightTheme: ThemeDefinition = {
     colorError: "#c42d2a", // red
     colorInfo: "#1e6ca4", // blue
 
-    // State dots — #5399: nudged the same way to the 3:1 UI minimum.
-    stateConnected: "#4e943f", // green (#5639: rotated, see colorSuccess)
+    // State dots — connected is colorSuccess (#8165).
+    // #5399: nudged the same way to the 3:1 UI minimum.
     stateConnecting: "#a87f00", // yellow
     stateDisconnected: "#dc322f", // red, canonical (already 3.77:1)
 

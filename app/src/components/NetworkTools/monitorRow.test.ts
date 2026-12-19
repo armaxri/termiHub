@@ -32,7 +32,7 @@ function monitor(over: Partial<HttpMonitorState> = {}): HttpMonitorState {
 
 describe("a monitor on an agent reads like a service (#6052)", () => {
   it.each([
-    ["notReachable", "Agent offline"],
+    ["notReachable", "Offline"],
     ["stopping", "Stopping"],
     ["starting", "Starting"],
     ["error", "Not started"],
@@ -44,7 +44,7 @@ describe("a monitor on an agent reads like a service (#6052)", () => {
   it("the marker is the state word; the reason has its own line", () => {
     const why = "Its agent is not connected. It may still run there; termiHub cannot tell.";
     expect(monitorRowMarker(monitor({ status: "notReachable", reason: why }), NOW).label).toBe(
-      "Agent offline"
+      "Offline"
     );
   });
 
@@ -167,7 +167,7 @@ describe("why the last check failed (#7955)", () => {
   it("says nothing for a good check, none yet, or a reason of its own", () => {
     expect(monitorFailure(monitor())).toBeUndefined();
     expect(monitorFailure(monitor({ lastResult: undefined }))).toBeUndefined();
-    const offline = monitor({ lastResult: { ...at, error: "timed out" }, reason: "Agent offline" });
+    const offline = monitor({ lastResult: { ...at, error: "timed out" }, reason: "Offline" });
     expect(monitorFailure(offline)).toBeUndefined();
   });
 

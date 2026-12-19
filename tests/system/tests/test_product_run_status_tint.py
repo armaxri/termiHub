@@ -34,7 +34,6 @@ STATUS_TOKENS = (
     "--color-error",
     "--color-info",
     "--color-notice",
-    "--state-connected",
 )
 #: The tint strengths the stylesheets use (10%-18%); 18% is the darkest.
 ALPHAS = (0.1, 0.12, 0.15, 0.18)

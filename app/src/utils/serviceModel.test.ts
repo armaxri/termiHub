@@ -422,7 +422,7 @@ describe("state, reason and next step", () => {
     for (const model of models) {
       expect(model).toMatchObject({
         state: "notReachable",
-        stateLabel: "Not reachable",
+        stateLabel: "Offline",
         health: "notKnown",
         reason: "Its agent was removed from termiHub. It may still run there.",
         address: undefined,
@@ -476,7 +476,7 @@ describe("state, reason and next step", () => {
         at("error"),
         at("missingConnection")
       )
-    ).toEqual(["0 of 6 running", "2 errors", "2 not reachable", "1 reconnecting", "1 waiting"]);
+    ).toEqual(["0 of 6 running", "2 errors", "2 offline", "1 reconnecting", "1 waiting"]);
     expect(list(at("error"))).toEqual(["0 of 1 running", "1 error"]);
     // Not errors of their own when all of them only need a connection.
     const bare = at("missingConnection");

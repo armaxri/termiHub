@@ -69,7 +69,6 @@ const NON_TEXT_TOKENS = [
   "borderInput",
   "focusBorder",
   "accentColor",
-  "stateConnected",
   "stateConnecting",
   "stateDisconnected",
   "colorNotice",

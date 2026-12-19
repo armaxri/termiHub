@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { LoaderCircle, Play, StopCircle } from "lucide-react";
+import { LoaderCircle, Play } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { Button, Field, Input, NumberInput } from "@/components/ui";
+import { Button, Field, Input, NumberInput, StopIcon } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, pingResultsTable, pingResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -341,7 +341,7 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
             <Button
               variant="danger"
               size="sm"
-              icon={<StopCircle size={ICON_SIZE.sm} />}
+              icon={<StopIcon size={ICON_SIZE.sm} />}
               pendingLabel="Stopping…"
               errorToast={false}
               onClick={handleStop}

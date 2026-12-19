@@ -97,7 +97,6 @@ describe("solarized light selected row (#5639)", () => {
 
 describe("solarized success reads as green, not warning (#5639)", () => {
   const TEXT = ["bgPrimary", "bgSecondary", "sidebarBg", "bgDropdown"] as const;
-  const DOTS = ["bgPrimary", "bgSecondary", "sidebarBg"] as const;
 
   for (const theme of SOLARIZED) {
     const c = theme.colors;
@@ -110,26 +109,16 @@ describe("solarized success reads as green, not warning (#5639)", () => {
           1
         )
       );
-      expect(c.stateConnected).toBe(
-        adjustForContrast(
-          SOLARIZED_SUCCESS_GREEN,
-          DOTS.map((s) => c[s]),
-          UI_COMPONENT_MIN,
-          1
-        )
-      );
     });
 
     it(`${theme.id} success sits at least 45° of hue away from warning (was 23°)`, () => {
       expect(hueDistance(c.colorSuccess, c.colorWarning)).toBeGreaterThanOrEqual(45);
-      expect(hueDistance(c.stateConnected, c.stateConnecting)).toBeGreaterThanOrEqual(45);
+      expect(hueDistance(c.colorSuccess, c.stateConnecting)).toBeGreaterThanOrEqual(45);
     });
 
     it(`${theme.id} success reads as green (hue 90-150°)`, () => {
-      for (const token of [c.colorSuccess, c.stateConnected]) {
-        expect(hue(token)).toBeGreaterThanOrEqual(90);
-        expect(hue(token)).toBeLessThanOrEqual(150);
-      }
+      expect(hue(c.colorSuccess)).toBeGreaterThanOrEqual(90);
+      expect(hue(c.colorSuccess)).toBeLessThanOrEqual(150);
     });
   }
 

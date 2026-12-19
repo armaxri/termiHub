@@ -1,10 +1,11 @@
-import { AppWindow, RefreshCw, Square } from "lucide-react";
+import { AppWindow, RefreshCw } from "lucide-react";
 import {
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
   MenuItem,
   MenuSeparator,
+  StopIcon,
 } from "@/components/ui";
 import type { AgentSessionInfo } from "@/services/api";
 import type { TabStatus } from "@/utils/tabStatus";
@@ -163,7 +164,7 @@ export function AgentSessionRow({
         <MenuItem
           danger
           onSelect={() => onStop(session, label)}
-          icon={<Square size={ICON_SIZE.sm} />}
+          icon={<StopIcon size={ICON_SIZE.sm} />}
           data-testid={`context-agent-session-stop-${session.sessionId}`}
         >
           {t("agent.session.stop")}

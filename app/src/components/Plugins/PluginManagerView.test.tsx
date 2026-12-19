@@ -137,14 +137,12 @@ describe("PluginManagerView (#1997)", () => {
     // error icon; the mark's own name says the state.
     expect(mark("k8s")).toBeNull();
     expect(mark("logcol")?.textContent).toBe("Off");
-    expect(mark("logcol")?.getAttribute("aria-label")).toBe("Disabled");
-    expect(row("logcol").getAttribute("aria-label")).toBe("Log Colorizer, Disabled");
+    expect(mark("logcol")?.getAttribute("aria-label")).toBe("Off");
+    expect(row("logcol").getAttribute("aria-label")).toBe("Log Colorizer, Off");
     expect(mark("aws")?.getAttribute("aria-label")).toBe("Error");
     expect(mark("aws")?.classList.contains("tree-row-mark--error")).toBe(true);
-    // Installed count header reflects total.
-    expect(container.querySelector('[data-testid="plugin-installed-header"] h3')?.textContent).toBe(
-      "Installed (3)"
-    );
+    // One list, no section header (#8162), as Recent and Workspaces.
+    expect(container.querySelector(".sidebar-section-header")).toBeNull();
   });
 
   describe("nothing installed (#6476)", () => {
@@ -254,10 +252,8 @@ describe("PluginManagerView (#1997)", () => {
 
     expect(container.querySelector('[data-testid="plugin-row-logcol"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="plugin-row-k8s"]')).toBeNull();
-    // Header still shows the full installed count, not the filtered count.
-    expect(container.querySelector('[data-testid="plugin-installed-header"] h3')?.textContent).toBe(
-      "Installed (2)"
-    );
+    // A search adds no section header over the one list (#8162).
+    expect(container.querySelector(".sidebar-section-header")).toBeNull();
   });
 
   it("finds a plugin by its description (#5789)", () => {
@@ -689,7 +685,7 @@ describe("PluginManagerView (#1997)", () => {
     render();
 
     for (const [id, word] of [
-      ["logcol", "Disabled"],
+      ["logcol", "Off"],
       ["aws", "Error"],
     ] as const) {
       const mark = container.querySelector<HTMLElement>(`[data-testid="plugin-marker-${id}"]`)!;

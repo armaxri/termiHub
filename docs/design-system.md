@@ -41,24 +41,24 @@ All tokens are CSS custom properties on `:root`. Color tokens are theme tokens: 
 (`app/src/themes/engine.ts`, `COLOR_TO_CSS_VAR`) writes them at runtime for the active theme. The other
 tokens are static.
 
-| Group           | Tokens                                                                                                                                                                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Surfaces        | `--bg-primary`, `--bg-secondary`, `--bg-tertiary`, `--bg-hover`, `--bg-active`, `--bg-input`, `--bg-dropdown`, `--bg-selected`, `--bg-selected-hover`, `--bg-warning`, `--bg-banner-*`  |
-| Selected rows   | `--selected-row-bg`, `--selected-row-hover-bg`, `--selected-row-indicator`, `--selected-row-outline` and the `--selected-row-secondary-*` pair                                          |
-| Selected shadow | `--selected-row-shadow`: the left indicator bar plus the outline, drawn on every selected row                                                                                           |
-| Text            | `--text-primary`, `--text-secondary`, `--text-muted`, `--text-disabled` (disabled states only), `--text-accent`, `--text-link`, `--text-on-accent`, `--text-*-on-selection`             |
-| Borders, focus  | `--border-primary`, `--border-secondary`, `--border-input`, `--focus-border`, `--focus-ring-width`, `--focus-ring-offset`, `--shadow-focus`, `--shadow-focus-error`                     |
-| Status          | `--color-success`, `--color-warning`, `--color-error`, `--color-info`, `--color-notice`, `--state-connected`, `--state-connecting`, `--state-disconnected`                              |
-| Accents         | `--accent-color`, `--accent-hover`, `--broadcast-accent`, `--macro-accent`                                                                                                              |
-| Chrome          | `--activity-bar-*`, `--sidebar-*`, `--tab-*`, `--terminal-*`, `--scrollbar-*`, `--resize-handle-*`                                                                                      |
-| Spacing         | `--spacing-xxs` 2 · `xs` 4 · `xs-sm` 6 · `sm` 8 · `sm-md` 10 · `md` 12 · `lg` 16 · `xl` 24 · `2xl` 32 px                                                                                |
-| Type            | `--font-size-2xs` 10 (count badges only) · `xs` 11 · `sm` 12 · `md` 13 · `lg` 14 · `xl` 16 · `2xl` 20 · `3xl` 22 px; `--font-family`, `--font-mono`                                     |
-| Weight, spacing | `--font-weight-normal`/`medium`/`semibold`/`bold`; `--letter-spacing-ui`/`label`/`heading`                                                                                              |
-| Radius          | `--radius-xs` 2 · `sm` 4 · `md` 6 · `lg` 10 · `xl` 14 px; `--radius-full` (pills); `--radius-circle` (dots)                                                                             |
-| Icons           | `--icon-xs` 12 · `sm` 14 · `md` 16 · `lg` 20 · `xl` 24 · `hero` 32 px; in TSX the same scale is `ICON_SIZE` in `ui/iconSize.ts`                                                         |
-| Controls        | `--control-height-sm` 24 · `md` 28 · `lg` 32 px                                                                                                                                         |
-| Elevation       | `--shadow-sm`, `--shadow-md`, `--shadow-dropdown`, `--shadow-overlay`; `--overlay-bg` + `--overlay-blur` (modal scrim); `--overlay-content-bg` + `--overlay-blur-sm` (content overlays) |
-| Motion          | `--transition-fast` 130 ms, `--transition-normal` 220 ms, `--transition-slow` 380 ms                                                                                                    |
+| Group           | Tokens                                                                                                                                                                                             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Surfaces        | `--bg-primary`, `--bg-secondary`, `--bg-tertiary`, `--bg-hover`, `--bg-active`, `--bg-input`, `--bg-dropdown`, `--bg-selected`, `--bg-selected-hover`, `--bg-warning`, `--bg-banner-*`             |
+| Selected rows   | `--selected-row-bg`, `--selected-row-hover-bg`, `--selected-row-indicator`, `--selected-row-outline` and the `--selected-row-secondary-*` pair                                                     |
+| Selected shadow | `--selected-row-shadow`: the left indicator bar plus the outline, drawn on every selected row                                                                                                      |
+| Text            | `--text-primary`, `--text-secondary`, `--text-muted`, `--text-disabled` (disabled states only), `--text-accent`, `--text-link`, `--text-on-accent`, `--text-*-on-selection`                        |
+| Borders, focus  | `--border-primary`, `--border-secondary`, `--border-input`, `--focus-border`, `--focus-ring-width`, `--focus-ring-offset`, `--shadow-focus`, `--shadow-focus-error`                                |
+| Status          | `--color-success`, `--color-warning`, `--color-error`, `--color-info`, `--color-notice`, `--state-connecting`, `--state-disconnected`; `--color-success` is the one running / connected / OK green |
+| Accents         | `--accent-color`, `--accent-hover`, `--broadcast-accent`, `--macro-accent`                                                                                                                         |
+| Chrome          | `--activity-bar-*`, `--sidebar-*`, `--tab-*`, `--terminal-*`, `--scrollbar-*`, `--resize-handle-*`                                                                                                 |
+| Spacing         | `--spacing-xxs` 2 · `xs` 4 · `xs-sm` 6 · `sm` 8 · `sm-md` 10 · `md` 12 · `lg` 16 · `xl` 24 · `2xl` 32 px                                                                                           |
+| Type            | `--font-size-2xs` 10 (count badges only) · `xs` 11 · `sm` 12 · `md` 13 · `lg` 14 · `xl` 16 · `2xl` 20 · `3xl` 22 px; `--font-family`, `--font-mono`                                                |
+| Weight, spacing | `--font-weight-normal`/`medium`/`semibold`/`bold`; `--letter-spacing-ui`/`label`/`heading`                                                                                                         |
+| Radius          | `--radius-xs` 2 · `sm` 4 · `md` 6 · `lg` 10 · `xl` 14 px; `--radius-full` (pills); `--radius-circle` (dots)                                                                                        |
+| Icons           | `--icon-xs` 12 · `sm` 14 · `md` 16 · `lg` 20 · `xl` 24 · `hero` 32 px; in TSX the same scale is `ICON_SIZE` in `ui/iconSize.ts`                                                                    |
+| Controls        | `--control-height-sm` 24 · `md` 28 · `lg` 32 px                                                                                                                                                    |
+| Elevation       | `--shadow-sm`, `--shadow-md`, `--shadow-dropdown`, `--shadow-overlay`; `--overlay-bg` + `--overlay-blur` (modal scrim); `--overlay-content-bg` + `--overlay-blur-sm` (content overlays)            |
+| Motion          | `--transition-fast` 130 ms, `--transition-normal` 220 ms, `--transition-slow` 380 ms                                                                                                               |
 
 **Z-index** uses one strictly increasing scale; never write a raw `z-index` or a numeric inline
 `zIndex`:
@@ -232,6 +232,11 @@ import of a type's glyph.
 type's glyph (SSH, local shell, serial, Telnet, Docker, VNC, RDP or agent) outside the type map and
 that type's own surfaces, which it lists.
 
+Stopping a running thing (a session, a service, a monitor, a network tool's run, a recording, an
+automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a solid square, in every row, menu and
+panel. A state that is not an action (a tab that exited, a cancelled run) keeps its own glyph.
+`components/ui/stopIcon.guard.test.ts` fails on any other stop glyph.
+
 ## Token discipline
 
 `app/src/styles/tokenDiscipline.test.ts` fails the build when component CSS or TSX:
@@ -323,6 +328,10 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
    group's header is a row of its tree, so the arrow keys reach it with the services. The
    Automations list, History and Schedules keep theirs there too; `automationSections.ts` only
    adds their rules on top (one of History and Schedules open at a time).
+   Every section header folds: there is no flat header look. A view with one list and no sections
+   (Recent, Workspaces, Plugins) shows no section header at all. A header's state suffix (e.g.
+   "Schedules · Paused") is never cut while its actions still show labels: the labels fold to
+   icons first. `sidebarHeaderGuard.test.ts` fails on a `SidebarSectionHeader` without `collapse`.
 
 ### Rows
 
@@ -333,7 +342,11 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   icon, a one-line name, at most one mark (`TreeRowMark`) after the name, one hover action and
   the "…". A status is that mark, never a dot before the icon; a row that connects reveals the
   Connections ▷ as its hover action. `tests/visual/sharedRowAudit.ts` (`busyRestRows`) checks
-  every one of them at rest. There is no second row implementation.
+  every one of them at rest. There is no second row implementation. A mark that shows a word
+  ("Off", "Offline") takes its word and its tooltip from one `wordMark()` call
+  (`Sidebar/wordMark.ts`), so the tooltip and accessible name start with the word; counts, filter
+  lines and the status bar name that state by the same word. Rows under an offline agent's line
+  show no "Offline" of their own: the line says it once.
 - **Launcher rows** that open a tool and hold no menu (Network tools' quick actions and "View open
   ports") take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
   they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;

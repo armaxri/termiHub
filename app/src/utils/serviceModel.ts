@@ -160,6 +160,11 @@ export interface ServiceModel {
   startsBy?: string;
   /** A waiting one: until when, in epoch milliseconds, as the backend sent it (#6892). */
   waitsUntil?: number;
+  /**
+   * It stands under its offline agent's line, which shows "Offline" once: its
+   * row shows a mark only when its state differs from its agent's (#8163).
+   */
+  underOfflineAgent?: boolean;
 }
 
 /** How a service starts (#6776). */
@@ -546,6 +551,7 @@ export function withoutAgent(model: ServiceModel): ServiceModel {
   const base: ServiceModel = {
     ...model,
     machine: undefined,
+    underOfflineAgent: true,
     reason:
       model.state === "notReachable"
         ? undefined

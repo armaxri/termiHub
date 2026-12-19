@@ -1052,6 +1052,11 @@
   color: var(--text-primary);
 }
 
+/* Running (#8164): the green a running service's dot shows, in every list. */
+.tree-row-mark--success {
+  color: var(--color-success);
+}
+
 .tree-row-mark--error {
   color: var(--color-error);
 }

@@ -1,14 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  CircleDot,
-  Merge,
-  Columns3,
-  MoreHorizontal,
-  Play,
-  Radio,
-  ScrollText,
-  Square,
-} from "lucide-react";
+import { CircleDot, Merge, Columns3, MoreHorizontal, Play, Radio, ScrollText } from "lucide-react";
 import {
   Button,
   DropdownMenuContent,
@@ -20,6 +11,7 @@ import {
   MenuSeparator,
   Tooltip,
 } from "@/components/ui";
+import { StopIcon } from "@/components/ui/StopIcon";
 import { typedPercent } from "@/utils/runProgress";
 import { t, tf } from "@/i18n/catalog";
 import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
@@ -143,7 +135,7 @@ export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
             <ActiveChip
               label={recordingLabel}
               tooltip={withActionAccelerator(recordingLabel, "toggle-macro-recording")}
-              icon={<Square size={ICON_SIZE.xs} fill="currentColor" />}
+              icon={<StopIcon size={ICON_SIZE.xs} />}
               tone="recording"
               onClick={onToggleRecording}
               testId="terminal-view-active-recording"
@@ -153,7 +145,7 @@ export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
             <ActiveChip
               label={playbackLabel}
               tooltip={withActionAccelerator(playbackLabel, "play-macro")}
-              icon={<Square size={ICON_SIZE.xs} fill="currentColor" />}
+              icon={<StopIcon size={ICON_SIZE.xs} />}
               tone="run"
               onClick={onStopPlayback}
               testId="terminal-view-active-playback"
@@ -271,13 +263,7 @@ function MoreMenuItems({
       <MenuItem
         icon={
           <RowIcon
-            icon={
-              recording ? (
-                <Square size={ICON_SIZE.xs} fill="currentColor" />
-              ) : (
-                <CircleDot size={ICON_SIZE.sm} />
-              )
-            }
+            icon={recording ? <StopIcon size={ICON_SIZE.xs} /> : <CircleDot size={ICON_SIZE.sm} />}
           />
         }
         shortcut={getActionAccelerator("toggle-macro-recording")}
@@ -290,13 +276,7 @@ function MoreMenuItems({
       <MenuItem
         icon={
           <RowIcon
-            icon={
-              playback ? (
-                <Square size={ICON_SIZE.xs} fill="currentColor" />
-              ) : (
-                <Play size={ICON_SIZE.sm} />
-              )
-            }
+            icon={playback ? <StopIcon size={ICON_SIZE.xs} /> : <Play size={ICON_SIZE.sm} />}
           />
         }
         shortcut={getActionAccelerator("play-macro")}

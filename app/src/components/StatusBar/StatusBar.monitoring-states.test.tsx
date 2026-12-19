@@ -142,14 +142,14 @@ describe("StatusBar — monitoring states and host menu (#5840)", () => {
     expect(PAUSE_DESCRIPTION).not.toBe(STOP_DESCRIPTION);
   });
 
-  it("gives Stop a stop icon, not the empty square", async () => {
+  it("gives Stop the shared solid stop icon, not an empty square (#8163)", async () => {
     liveMonitor();
     await renderStatusBar();
     openMenu();
 
     const icon = q("monitoring-stop")!.querySelector("svg")!;
-    expect(icon.getAttribute("class")).toContain("lucide-circle-stop");
-    expect(icon.getAttribute("class")).not.toMatch(/lucide-square\b/);
+    expect(icon.getAttribute("class")).toMatch(/lucide-square\b/);
+    expect(icon.getAttribute("fill")).toBe("currentColor");
   });
 
   it("heads the menu with the configured host and mutes the resolved hostname", async () => {

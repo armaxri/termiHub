@@ -1,13 +1,5 @@
 import type { MouseEvent } from "react";
-import {
-  Activity,
-  AlertTriangle,
-  HeartPulse,
-  Pause,
-  Play,
-  StopCircle,
-  TriangleAlert,
-} from "lucide-react";
+import { Activity, AlertTriangle, HeartPulse, Pause, Play, TriangleAlert } from "lucide-react";
 import {
   Button,
   DeleteMenuItem,
@@ -19,6 +11,7 @@ import {
   Spinner,
   Tooltip,
   type InlineRenameInputProps,
+  StopIcon,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
@@ -28,6 +21,7 @@ import {
   type TreeListRowRoving,
   type TreeRowMarkWord,
 } from "@/components/Sidebar/TreeListRow";
+import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -101,8 +95,8 @@ function markOf(kind: MonitorStateKind): {
       return { tone: "error", icon: "error" };
     case "overdue":
       return { tone: "warning", icon: "warning" };
-    // Its agent is gone: the word a service under that agent shows (#8146);
-    // "Agent offline" is its tooltip.
+    // Its agent is gone: the word a service under that agent shows (#8146),
+    // and its tooltip starts with it (#8163).
     case "agentOffline":
       return { tone: "muted", icon: null, word: "treeRow.mark.offline" };
     case "paused":
@@ -168,13 +162,16 @@ export function MonitorRow({
   const stateLine = [marker.label, monitor.reason, failure].filter(Boolean).join(": ");
 
   const look = markOf(marker.kind);
+  // A word mark says its word first (#8163): "Offline: …", "Paused".
+  const said = look?.word
+    ? wordMark(look.word, overdue ?? stateLine)
+    : { text: overdue ?? stateLine };
   const mark =
     look === null ? null : (
       <TreeRowMark
-        text={overdue ?? stateLine}
+        {...said}
         tone={look.tone}
         testId={marker.kind === "overdue" ? `monitor-stale-${id}` : `monitor-marker-${id}`}
-        word={look.word}
         dataAttributes={{ "data-kind": marker.kind }}
       >
         {look.icon === "spinner" ? (
@@ -217,7 +214,7 @@ export function MonitorRow({
         ? {
             label: "Stop monitor",
             tip: "Stop monitor",
-            icon: <StopCircle size={ICON_SIZE.xs} />,
+            icon: <StopIcon size={ICON_SIZE.xs} />,
             testId: `monitor-stop-${id}`,
             on: onStop,
           }
@@ -273,7 +270,7 @@ export function MonitorRow({
       )}
       {runs.stop && (
         <MenuItem
-          icon={<StopCircle size={ICON_SIZE.sm} />}
+          icon={<StopIcon size={ICON_SIZE.sm} />}
           onSelect={() => onStop(id)}
           data-testid={`monitor-menu-stop-${id}`}
         >

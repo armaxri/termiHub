@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useRef } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Play, Square, Link, Activity, Star } from "lucide-react";
+import { Play, Link, Activity, Star } from "lucide-react";
 import { CONNECTION_NETWORK_TOOLS, connectionNetworkTarget } from "@/utils/networkToolActions";
 import type { NetworkTool } from "@/types/terminal";
 import { type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
@@ -17,6 +17,7 @@ import {
   MenuSubTrigger,
   RenameMenuItem,
   Tooltip,
+  StopIcon,
 } from "@/components/ui";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useIsJustSavedRow } from "@/hooks/useJustSavedRow";
@@ -245,7 +246,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
             onSelect={() => onStopPersistent(agentId, definition)}
             data-testid="context-agent-def-stop-persistent"
           >
-            <Square size={ICON_SIZE.sm} />
+            <StopIcon size={ICON_SIZE.sm} />
             Stop session
           </MenuItem>
           <MenuSeparator />

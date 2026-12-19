@@ -6,12 +6,11 @@ import {
   Keyboard,
   ListOrdered,
   Play,
-  Square,
   TriangleAlert,
   Zap,
   ZapOff,
 } from "lucide-react";
-import { Button, Spinner, Tooltip, type InlineRenameInputProps } from "@/components/ui";
+import { Button, Spinner, Tooltip, type InlineRenameInputProps, StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { rowActionsClassName } from "@/components/ui/rowState";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
@@ -325,7 +324,7 @@ export function AutomationRow({
         aria-hidden="true"
         tabIndex={-1}
         data-testid={`automation-stop-${id}`}
-        icon={<Square size={ICON_SIZE.xs} fill="currentColor" />}
+        icon={<StopIcon size={ICON_SIZE.xs} />}
         onClick={(e) => {
           e.stopPropagation();
           actions.onStop(id);

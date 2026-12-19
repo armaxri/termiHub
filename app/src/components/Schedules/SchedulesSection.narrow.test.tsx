@@ -14,7 +14,11 @@ import { useAppStore } from "@/store/appStore";
 import { withTooltip } from "@/test/tooltip";
 import { checkA11y } from "@/test/axe";
 import { installResizeObserverMock, type ResizeObserverMock } from "@/test/resizeObserver";
-import { SchedulesSection, SCHEDULES_HEADER_COMPACT_WIDTH } from "./SchedulesSection";
+import {
+  SchedulesSection,
+  SCHEDULES_HEADER_COMPACT_WIDTH,
+  SCHEDULES_HEADER_PAUSED_COMPACT_WIDTH,
+} from "./SchedulesSection";
 
 vi.mock("@/themes", () => ({ applyTheme: vi.fn(), onThemeChange: vi.fn() }));
 
@@ -59,11 +63,23 @@ describe("SchedulesSection header at narrow widths (#4709)", () => {
 
   it("shows the Pause all label when there is room", async () => {
     await render();
-    ro.resize(SCHEDULES_HEADER_COMPACT_WIDTH + 40);
+    ro.resize(SCHEDULES_HEADER_PAUSED_COMPACT_WIDTH + 40);
     expect(header().textContent).toContain("Resume");
     expect(header().textContent).toContain("Paused");
     expect(query("schedules-pause-toggle")).not.toBeNull();
     expect(query("schedules-new-btn")).not.toBeNull();
+  });
+
+  it("drops Resume's label before the paused title is cut (#8162)", async () => {
+    await render();
+    // Room for "Pause all" beside "Schedules (n)", not for "Resume" beside
+    // "Schedules · Paused": the action folds first, the state shows whole.
+    ro.resize(SCHEDULES_HEADER_COMPACT_WIDTH + 20);
+    expect(header().textContent).not.toContain("Resume");
+    expect(header().textContent).toContain("Paused");
+    expect(query("schedules-pause-toggle")?.getAttribute("aria-label")).toBe(
+      "Resume all schedules"
+    );
   });
 
   it("drops the label but keeps both controls named at the minimum width", async () => {

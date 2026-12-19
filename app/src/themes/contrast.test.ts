@@ -515,7 +515,6 @@ describe("solarized link and status colours (WCAG 2.2 AA, #5399)", () => {
     ["colorWarning", SOLARIZED_PALETTE.yellow, AA_NORMAL_TEXT, TEXT_SURFACES],
     // #5639: success starts from green rotated clear of the warning yellow.
     ["colorSuccess", SOLARIZED_SUCCESS_GREEN, AA_NORMAL_TEXT, TEXT_SURFACES],
-    ["stateConnected", SOLARIZED_SUCCESS_GREEN, UI_COMPONENT_MIN, DOT_SURFACES],
     ["stateConnecting", SOLARIZED_PALETTE.yellow, UI_COMPONENT_MIN, DOT_SURFACES],
     ["stateDisconnected", SOLARIZED_PALETTE.red, UI_COMPONENT_MIN, DOT_SURFACES],
     ["focusBorder", SOLARIZED_PALETTE.blue, UI_COMPONENT_MIN, FOCUS_SURFACES],

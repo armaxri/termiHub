@@ -63,14 +63,17 @@ export interface ThemeColors {
    */
   textOnAccent: string;
 
-  // Status colors
+  /**
+   * Status colors. `colorSuccess` is the one green for running, connected and
+   * OK: rows, state dots, marks and the status bar (#8165). There is no
+   * separate "connected" token.
+   */
   colorSuccess: string;
   colorWarning: string;
   colorError: string;
   colorInfo: string;
 
-  // State indicator dots
-  stateConnected: string;
+  // State indicator dots (connected is colorSuccess, #8165)
   stateConnecting: string;
   stateDisconnected: string;
 

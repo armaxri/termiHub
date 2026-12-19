@@ -1,7 +1,7 @@
 import { useState, useCallback } from "react";
-import { Play, StopCircle } from "lucide-react";
+import { Play } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { Button, Field, Input, NumberInput, Tooltip } from "@/components/ui";
+import { Button, Field, Input, NumberInput, Tooltip, StopIcon } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { exportNetworkResults, tracerouteHopsTable, tracerouteHopsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -207,7 +207,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
             <Button
               variant="danger"
               size="sm"
-              icon={<StopCircle size={ICON_SIZE.sm} />}
+              icon={<StopIcon size={ICON_SIZE.sm} />}
               pendingLabel="Stopping…"
               errorToast={false}
               onClick={stop}
