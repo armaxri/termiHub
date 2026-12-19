@@ -117,9 +117,11 @@ class TestEmbeddedServices(
         name = unique_name("http")
         server = self.create_server(name, proto="http", port=self.free_port())
         assert self.driver.exists(f"server-item-{server['id']}")
-        # The protocol is in the row's tooltip, not on the row (#5770).
-        tip = self.driver.get_attribute(f"server-item-{server['id']}", "aria-description") or ""
-        assert tip.startswith("HTTP · http://"), tip  # unbound: the protocol label joined with the server's own address
+        # The protocol is in the row's tooltip, not on the row (#5770): one of
+        # its lines, after what the server is for (#8114).
+        tip = self.row_tooltip(f"server-item-{server['id']}")
+        lines = tip.splitlines()
+        assert any(line.startswith("HTTP · http://") for line in lines), tip
 
     # ── SVC-03: start / stop HTTP + it actually responds ─────────────────────
     def test_start_and_stop_http_server(self):
@@ -223,8 +225,8 @@ class TestEmbeddedServices(
     @pytest.mark.parametrize("proto,badge", [("ftp", "FTP"), ("tftp", "TFTP")])
     def test_ftp_tftp_lifecycle(self, proto: str, badge: str):
         server = self.create_server(unique_name(proto), proto=proto, port=self.free_port(proto))
-        tip = self.driver.get_attribute(f"server-item-{server['id']}", "aria-description") or ""
-        assert tip.startswith(f"{badge} · {proto}://"), tip
+        tip = self.row_tooltip(f"server-item-{server['id']}")
+        assert any(line.startswith(f"{badge} · {proto}://") for line in tip.splitlines()), tip
         self.start_server(server["id"])
         assert self.server_running(server["id"])
 
@@ -521,6 +523,8 @@ class TestEmbeddedServices(
         self.open_services_sidebar()
         state = self.wait(refused, what="the refused start")
         assert "the agent it runs on was removed" in (state.get("error") or "")
-        assert "removed" in self.driver.get_text(f"server-item-{server['id']}")
+        # The row shows its name and one mark; the reason is its tooltip (#8137).
+        row = f"server-item-{server['id']}"
+        self.wait(lambda: "removed" in self.row_tooltip(row), what="the reason in the row's tooltip")
         with pytest.raises(OSError):
             urllib.request.urlopen(f"http://127.0.0.1:{port}/agent.txt", timeout=2)

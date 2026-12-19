@@ -94,7 +94,16 @@ interface NameRoom {
   tailClear: boolean;
   /** The row's name, as rendered. */
   name: string;
+  /**
+   * Room (px) between the row's mark and the first action shown after it; `0`
+   * without a mark. The mark steps left of the shown actions only, never a
+   * slot further, which the name would lose (plugins: "Sysl…", run 50473903973).
+   */
+  markGap: number;
 }
+
+/** The most room a mark may leave before the shown actions (a spacing step). */
+const MARK_GAP_MAX = 8;
 
 /**
  * Runs in the browser: for the focused connection row, count the characters
@@ -104,7 +113,7 @@ interface NameRoom {
 function connectionNameRoom(): NameRoom {
   const row = document.activeElement?.closest<HTMLElement>(".connection-tree__item-row");
   const name = row?.querySelector<HTMLElement>(".connection-tree__label");
-  if (!row || !name) return { readable: 0, tailClear: false, name: "" };
+  if (!row || !name) return { readable: 0, tailClear: false, name: "", markGap: 0 };
   let limit = name.getBoundingClientRect().right;
   for (const el of Array.from(row.querySelectorAll<HTMLElement>(":scope > .ui-row-actions"))) {
     const cs = getComputedStyle(el);
@@ -129,7 +138,17 @@ function connectionNameRoom(): NameRoom {
   }
   const tail = name.querySelector<HTMLElement>(".ui-truncate__tail");
   const tailClear = !tail || tail.getBoundingClientRect().right <= limit + 0.5;
-  return { readable, tailClear, name: name.textContent ?? "" };
+  const mark = row.querySelector<HTMLElement>(".tree-row-mark");
+  const markRight = mark ? mark.getBoundingClientRect().right : 0;
+  let actionLeft = Infinity;
+  for (const el of Array.from(row.querySelectorAll<HTMLElement>(":scope > .ui-row-actions"))) {
+    const cs = getComputedStyle(el);
+    const b = el.getBoundingClientRect();
+    if (cs.display === "none" || parseFloat(cs.opacity) === 0 || b.width === 0) continue;
+    if (b.left >= markRight - 0.5) actionLeft = Math.min(actionLeft, b.left);
+  }
+  const markGap = mark && Number.isFinite(actionLeft) ? Math.round(actionLeft - markRight) : 0;
+  return { readable, tailClear, name: name.textContent ?? "", markGap };
 }
 
 async function settle(page: Page): Promise<void> {
@@ -221,6 +240,9 @@ for (const theme of THEMES) {
           .soft(room.readable, `${list} row ${i} name start readable (${room.name})`)
           .toBeGreaterThanOrEqual(4);
         expect.soft(room.tailClear, `${list} row ${i} name tail clear (${room.name})`).toBe(true);
+        expect
+          .soft(room.markGap, `${list} row ${i} mark sits beside the shown actions (${room.name})`)
+          .toBeLessThanOrEqual(MARK_GAP_MAX);
       }
     });
   }
