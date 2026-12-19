@@ -14,6 +14,7 @@ import re
 from typing import TYPE_CHECKING, Any, Optional
 
 from ..ui.automation_sidebar import AutomationSidebarUi
+from .automation_schedules import schedule_tooltip_texts
 
 SCHEDULE_EDITOR = "schedule-editor-dialog"
 SCHEDULE_CONFIRM = "schedule-enable-confirm"
@@ -185,13 +186,15 @@ class AutomationPhaseUi(AutomationSidebarUi):
         return found["id"]
 
     def schedule_row_texts(self, schedule_id: str) -> dict[str, str]:
-        """What the schedule's row says, by line (#6024); a line it lacks is empty."""
-        texts = {}
-        for line in ("status", "rule", "what", "last"):
-            test_id = f"schedule-{line}-{schedule_id}"
-            shown = self.driver.exists(test_id)
-            texts[line] = self.driver.get_text(test_id).strip() if shown else ""
-        return texts
+        """What the schedule's row says, by line (#6024); a line it lacks is empty.
+
+        The row is the shared one-line tree row (#8114): its state, rule, what it
+        runs where and its last run are its tooltip, the row's accessible
+        description.
+        """
+        tip = self.row_tooltip(f"schedule-item-{schedule_id}")
+        description = (self.schedule(schedule_id) or {}).get("description") or ""
+        return schedule_tooltip_texts(tip, description)
 
     def set_schedule_enabled(self, schedule_id: str, enabled: bool) -> None:
         """The Schedules list: flip the switch (accepting the first-enable confirmation).

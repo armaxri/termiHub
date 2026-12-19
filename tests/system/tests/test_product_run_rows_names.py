@@ -231,12 +231,11 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.schedule",
-            "A schedule row shows its name and description, and answers when, what and where",
-            expect="Automations ▸ Schedules: 'Rows schedule …' in full beside only Edit and "
-            "More, 'Smoke-tests the build' muted under the name, 'Off until you switch it on · "
-            "Every minute' with the switch at that line's end, and 'Rows macro … on "
-            "pr-rows-local-…' on one line, a long connection name cut in its middle; nothing "
-            "else is cut (#5757, the schedule exception of #6024, #6327)",
+            "A schedule row is the shared row: its name and 'Off'; when, what and where are in "
+            "the tooltip (#8114)",
+            expect="Automations ▸ Schedules: 'Rows schedule …' as one line, a struck calendar "
+            "icon, its name and a muted 'Off', as a connection row; no description, rule, "
+            "switch or pencil on the row at rest",
         ):
             self.require("rows-names.items")
             # The one schedules list since #5860.
@@ -251,13 +250,14 @@ class TestProductRunRowsNames(
                 automation_name=(self.macro(self.ids["macro"]) or {}).get("name", ""),
                 targets=self.ids["conn_name"],
             )
-            self.evidence(f"row {texts}")
-            text = self.row_text(row)
-            shown = [f"Rows schedule {t}", "Smoke-tests the build", "·", *texts.values()]
-            left = row_leftover_text(text, shown)
+            self.evidence(f"tooltip {texts}")
+            self._grade_row(
+                row,
+                [f"Rows schedule {t}", "Off"],
+                ["Smoke-tests the build", texts["what"], texts["rule"]],
+            )
             self.shot(label="schedule")
             assert not problems, problems
-            assert left == "", f"{row} shows something else: {left!r}"
 
     def test_50_tunnel_row(self):
         t = self.tag

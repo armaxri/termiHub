@@ -1930,9 +1930,10 @@ for (const viewport of WINDOWS) {
 
       test("schedules", async ({ page }) => {
         await bootSchedules(page, SCHEDULES);
-        await page.locator(id("schedule-last-s1")).waitFor();
+        await page.locator(id("schedule-item-s1")).waitFor();
         await shot(page, "schedules--list", SIDEBAR);
-        await page.locator(id("schedule-edit-s1")).click();
+        // #8114: the shared row: double-click (or Enter, or its menu) edits it.
+        await page.locator(id("schedule-item-s1")).dblclick();
         await page.locator(SCHEDULE_EDITOR).waitFor();
         await page.getByText("On. Next run: tomorrow 02:00 on Build Box.").waitFor();
         await shot(page, "schedules--editor", SCHEDULE_EDITOR);
@@ -1940,6 +1941,8 @@ for (const viewport of WINDOWS) {
 
       test("schedules, switched on for the first time", async ({ page }) => {
         await bootSchedules(page, SCHEDULES);
+        // #8114: the switch shows on the row it belongs to.
+        await page.locator(id("schedule-item-s2")).hover();
         await page.locator(id("schedule-enable-s2")).click();
         await page.locator(id("schedule-confirm-next")).waitFor();
         await shot(page, "schedules--first-on", id("schedule-enable-confirm"));
@@ -1955,6 +1958,8 @@ for (const viewport of WINDOWS) {
               .schedules.map((s) => (s.id === "s2" ? { ...s, connectIfNeeded: true } : s)),
           });
         });
+        // #8114: the switch shows on the row it belongs to.
+        await page.locator(id("schedule-item-s2")).hover();
         await page.locator(id("schedule-enable-s2")).click();
         await page.locator(id("schedule-confirm-connects")).waitFor();
         await shot(page, "schedules--first-on-connects", id("schedule-enable-confirm"));
@@ -1994,6 +1999,8 @@ for (const viewport of WINDOWS) {
           },
           { automations: [...LIBRARY, long] }
         );
+        // #8114: the switch shows on the row it belongs to.
+        await page.locator(id("schedule-item-s1")).hover();
         await page.locator(id("schedule-enable-s1")).click();
         await page.locator(id("schedule-confirm-steps")).waitFor();
         await shot(page, "schedules--first-on-long", id("schedule-enable-confirm"));
@@ -2007,9 +2014,12 @@ for (const viewport of WINDOWS) {
 
       test("schedules, missed and failed", async ({ page }) => {
         await bootSchedules(page, TROUBLED, { runs: TROUBLED_RUNS });
-        await page.locator(id("schedule-last-s1")).waitFor();
+        await page.locator(id("schedule-attention-s1")).waitFor();
         await shot(page, "schedules--missed", SIDEBAR);
-        await page.locator(id("schedule-last-history-s1")).click();
+        // #8114: Show in History is the row menu's.
+        await page.locator(id("schedule-item-s1")).hover();
+        await page.locator(id("schedule-more-s1")).click();
+        await page.locator(id("schedule-menu-history-s1")).click();
         const gap = page.locator("[data-testid^='automation-gap-toggle-s1']");
         await gap.click();
         await page.locator("[data-testid^='automation-gap-reason-s1']").waitFor();
@@ -2088,7 +2098,7 @@ for (const viewport of WINDOWS) {
         // The row of its automation says the same, in view above it.
         await page.locator(id("automation-item-off-trigger")).scrollIntoViewIfNeeded();
         await shot(page, "schedules--deleted", SIDEBAR);
-        await page.locator(id("schedule-edit-s1")).click();
+        await page.locator(id("schedule-item-s1")).dblclick();
         await page.locator(id("schedule-editor-connection-deleted-0")).waitFor();
         await shot(page, "schedules--editor-deleted", SCHEDULE_EDITOR);
       });

@@ -1,14 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { readFileSync } from "fs";
-import { dirname, join } from "path";
-import { fileURLToPath } from "url";
 import {
   automationSectionOpen,
   useAutomationSections,
 } from "@/components/AutomationSidebar/automationSections";
 import { chooseFrom } from "@/test/automationEditorHarness";
+import { openMenu } from "@/test/automationRowMenu";
 import { flushAsync } from "@/test/flushAsync";
 import { expectOneRowMenu, keyDown, pressOnRow, renameField, typeIn } from "@/test/rowMenuContract";
 import { LOCAL_PROCESS_REASON } from "@/utils/localProcessGate";
@@ -220,7 +218,6 @@ describe("SchedulesSection", () => {
     });
   });
 
-  const line = (what: string, id = "s1") => query(`schedule-${what}-${id}`)?.textContent ?? null;
   const tomorrow = () => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
@@ -233,20 +230,48 @@ describe("SchedulesSection", () => {
     ...over,
   });
 
-  describe("a row answers when, what, where and how it went", () => {
+  describe("a row is the shared row; its tooltip answers when, what, where and how it went (#8114)", () => {
     const on = (over: Partial<ScheduleView> = {}) =>
       view({ enabled: true, confirmedAt: "x", nextRunAt: tomorrow(), ...over });
+    /** The row's tooltip lines: its accessible description. */
+    const tip = (id = "s1") =>
+      (query(`schedule-item-${id}`)?.getAttribute("aria-description") ?? "").split("\n");
+    /** The one mark after the name, if any. */
+    const marks = (id = "s1") => [
+      ...query(`schedule-item-${id}`)!.querySelectorAll(".tree-row-mark"),
+    ];
 
     it("says when it next runs, its rule, the automation and the connections", async () => {
       await render([on()]);
-      expect(line("status")).toBe("Next run tomorrow 02:00");
-      expect(line("rule")).toBe("Every 15 minutes");
-      expect(line("what")).toBe("Uptime on web-1, web-2");
-      expect(query("schedule-last-s1")).toBeNull();
-      expect(query("schedule-blocked-s1")).toBeNull();
+      expect(tip()).toEqual([
+        "Next run tomorrow 02:00 · Every 15 minutes",
+        "Uptime on web-1, web-2",
+      ]);
+      expect(query("schedule-item-s1")!.title.split("\n")[0]).toBe("Health");
+      // A schedule that is on and fine shows nothing but its name.
+      expect(marks()).toEqual([]);
     });
 
-    it("says off, paused and running", async () => {
+    it("is one line: its icon, its name and at most one mark; switch and … beside it", async () => {
+      await render([on(), view({ id: "off", confirmedAt: "x" })]);
+      const wrapper = query("schedule-row-s1")!;
+      const row = query("schedule-item-s1")!;
+      expect(wrapper.classList.contains("tree-list-row")).toBe(true);
+      expect(row.getAttribute("role")).toBe("treeitem");
+      expect(row.querySelector("svg[data-icon=on]")).not.toBeNull();
+      expect(query("schedule-item-off")!.querySelector("svg[data-icon=off]")).not.toBeNull();
+      // The switch and "…" sit beside the row button, revealed with the row.
+      for (const control of ["schedule-enable-s1", "schedule-more-s1"]) {
+        expect(row.contains(query(control))).toBe(false);
+        expect(wrapper.contains(query(control))).toBe(true);
+      }
+      expect(query("schedule-enable-s1")!.closest(".ui-row-actions")).not.toBeNull();
+      // No pencil: Edit is the menu's, double-click's and Enter's.
+      expect(query("schedule-edit-s1")).toBeNull();
+      expect(query("schedule-description-s1")).toBeNull();
+    });
+
+    it("says off, paused and running in its one mark", async () => {
       await render(
         [
           on({ id: "a" }),
@@ -256,13 +281,18 @@ describe("SchedulesSection", () => {
         ],
         true
       );
-      expect(line("status", "a")).toBe("Paused");
-      expect(line("status", "b")).toBe("Running now");
-      expect(line("status", "c")).toBe("Off");
-      expect(line("status", "d")).toBe("Off until you switch it on");
+      expect(query("schedule-status-a")!.textContent).toBe("Paused");
+      expect(query("schedule-running-b")!.getAttribute("aria-label")).toBe("Running now");
+      expect(query("schedule-status-c")!.textContent).toBe("Off");
+      expect(query("schedule-status-d")!.textContent).toBe("Off");
+      expect(query("schedule-status-d")!.getAttribute("aria-label")).toBe(
+        "Off until you switch it on · Every 15 minutes"
+      );
+      expect(query("schedule-item-c")!.getAttribute("aria-label")).toBe("Health, Off");
+      for (const id of ["a", "b", "c", "d"]) expect(marks(id)).toHaveLength(1);
     });
 
-    it("gives the whole reason of a missed run, which is never cut", async () => {
+    it("gives the whole reason of a missed run, in its mark and its tooltip", async () => {
       await render([
         on({
           lastResult: last({
@@ -272,60 +302,13 @@ describe("SchedulesSection", () => {
           }),
         }),
       ]);
-      expect(line("last")).toBe(
-        "Last run missed: termiHub was closed or the computer was asleep (due today 02:00) Show in History"
-      );
-      const css = readFileSync(
-        join(dirname(fileURLToPath(import.meta.url)), "Schedules.css"),
-        "utf8"
-      );
-      // The target line alone keeps one line and cuts a long connection name
-      // in its middle; the whole line is in the row's tooltip (#6327).
-      const lines = css.match(/\.schedules__line[^{]*\{[^}]*\}/g) ?? [];
-      for (const rule of lines.filter((r) => !r.startsWith(".schedules__line--what"))) {
-        expect(rule).not.toMatch(/ellipsis|nowrap|line-clamp/);
-      }
+      const text =
+        "Last run missed: termiHub was closed or the computer was asleep (due today 02:00)";
+      expect(query("schedule-attention-s1")!.getAttribute("aria-label")).toBe(text);
+      expect(tip()).toContain(text);
     });
 
-    it("keeps the name beside Edit and More only; the switch is on the state line (#6327)", async () => {
-      await render([on()]);
-      const header = query("schedule-item-s1")!.querySelector(".sidebar-list-item__header")!;
-      expect(header.contains(query("schedule-enable-s1"))).toBe(false);
-      expect(header.contains(query("schedule-edit-s1"))).toBe(true);
-      expect(header.contains(query("schedule-more-s1"))).toBe(true);
-      const state = query("schedule-status-s1")!.closest(".schedules__line")!;
-      expect(state.contains(query("schedule-enable-s1"))).toBe(true);
-    });
-
-    it("wraps state and cadence as units, never with a leading '·' (#6448)", async () => {
-      await render([on()]);
-      const state = query("schedule-status-s1")!;
-      const rule = query("schedule-rule-s1")!.closest(".schedules__part")!;
-      // Each is a part; the "·" before it is drawn by CSS, so a line the cadence
-      // starts on clips it instead of opening with it.
-      expect(state.classList.contains("schedules__part")).toBe(true);
-      expect(state.parentElement).toBe(rule.parentElement);
-      expect(rule.textContent).not.toContain("·");
-      const css = readFileSync(
-        join(dirname(fileURLToPath(import.meta.url)), "Schedules.css"),
-        "utf8"
-      );
-      expect(css).toMatch(/\.schedules__part::before \{[^}]*content: "·";/);
-      expect(css).toMatch(/\.schedules__parts-line \{[^}]*overflow: hidden;/);
-      expect(css).toMatch(
-        /\.schedules__parts \{[^}]*margin-left: calc\(-1 \* var\(--schedules-sep\)\);/
-      );
-    });
-
-    it("cuts a long connection name in its middle, never inside a wrap (#6327)", async () => {
-      await render([on()]);
-      const what = query("schedule-what-s1")!;
-      expect(what.classList.contains("schedules__line--what")).toBe(true);
-      // The whole name stays in the text; the middle ellipsis only hides its middle.
-      expect(what.querySelector(".middle-ellipsis")).not.toBeNull();
-    });
-
-    it("cuts automations that share their start where they part (#6494)", async () => {
+    it("names the automation and the connections in full in its tooltip", async () => {
       const automation = (id: string, name: string) => ({
         id,
         name,
@@ -335,45 +318,30 @@ describe("SchedulesSection", () => {
         createdAt: "",
         updatedAt: "",
       });
-      await render([
-        on({ id: "prod", action: { kind: "automation", automationId: "a-prod" } }),
-        on({ id: "stag", action: { kind: "automation", automationId: "a-stag" } }),
-      ]);
+      await render([on({ id: "prod", action: { kind: "automation", automationId: "a-prod" } })]);
       act(() => {
         useAppStore.setState({
           automations: [
             automation("a-prod", "Kubernetes exec for the Frankfurt production cluster"),
-            automation("a-stag", "Kubernetes exec for the Frankfurt staging cluster"),
           ],
         } as never);
       });
       await flushAsync();
-      const tail = (id: string) =>
-        query(`schedule-what-action-${id}`)!.querySelector(".ui-truncate__tail")?.textContent;
-      // The cut keeps the word each name parts at, never a shared "Kubernetes exec for…".
-      expect(tail("prod")).toBe("production cluster");
-      expect(tail("stag")).toBe("staging cluster");
-      // The whole name stays in the text, and the line still reads "… on …".
-      const what = query("schedule-what-prod")!;
-      expect(query("schedule-what-action-prod")!.textContent).toBe(
-        "Kubernetes exec for the Frankfurt production cluster"
+      expect(tip("prod")).toContain(
+        "Kubernetes exec for the Frankfurt production cluster on web-1, web-2"
       );
-      expect(what.querySelector(".schedules__what-joint")?.textContent).toBe("on");
     });
 
-    it("a coloured dot always means an outcome, never 'on'", async () => {
+    it("marks a failed last run, never one that completed", async () => {
       await render([
         on({ id: "ok", lastResult: last({}) }),
         on({ id: "bad", lastResult: last({ outcome: "failed", message: "web-1: it broke" }) }),
-        on({ id: "none" }),
       ]);
-      const dots = (id: string) =>
-        [...query(`schedule-item-${id}`)!.querySelectorAll(".status-dot")].map((d) => d.className);
-      expect(dots("none")).toEqual([]);
-      expect(dots("ok")).toHaveLength(1);
-      expect(dots("ok")[0]).toContain("status-dot--success");
-      expect(dots("bad")[0]).toContain("status-dot--error");
-      expect(line("last", "bad")).toContain("Last run failed: web-1: it broke");
+      expect(marks("ok")).toEqual([]);
+      expect(tip("ok").some((l) => l.startsWith("Last run completed"))).toBe(true);
+      const bad = query("schedule-attention-bad")!;
+      expect(bad.classList.contains("tree-row-mark--error")).toBe(true);
+      expect(bad.getAttribute("aria-label")).toContain("Last run failed: web-1: it broke");
     });
 
     it("says that it will not run, and then promises no next run", async () => {
@@ -381,20 +349,24 @@ describe("SchedulesSection", () => {
         on({ id: "gone", targets: { kind: "connections", connectionIds: ["Work/Old Box"] } }),
         on({ id: "noauto", action: { kind: "automation", automationId: "zz" } }),
       ]);
-      expect(line("status", "gone")).toBe("On");
-      expect(line("what", "gone")).toBe("Uptime on Deleted connection “Old Box”");
-      expect(line("blocked", "gone")).toBe(
-        "Will not run: its connections were deleted. Choose a connection"
+      expect(tip("gone")[0]).toBe("On · Every 15 minutes");
+      expect(tip("gone")).toContain("Uptime on Deleted connection “Old Box”");
+      expect(query("schedule-blocked-gone")!.getAttribute("aria-label")).toBe(
+        "Will not run: its connections were deleted."
       );
-      // The way to repair it, where the reason stands.
-      act(() => query("schedule-repair-gone")!.click());
+      // The way to repair it is the row menu's.
+      await chooseFrom("schedule-more-gone", "schedule-repair-gone");
       expect(openScheduleEditor).toHaveBeenCalledWith({
         scheduleId: "gone",
         startAtConnections: true,
       });
+      openMenu("schedule-more-noauto");
+      await flushAsync();
       expect(query("schedule-repair-noauto")).toBeNull();
-      expect(line("what", "noauto")).toContain("Deleted automation on");
-      expect(line("blocked", "noauto")).toBe("Will not run: its automation was deleted.");
+      expect(tip("noauto").some((l) => l.includes("Deleted automation on"))).toBe(true);
+      expect(query("schedule-blocked-noauto")!.getAttribute("aria-label")).toBe(
+        "Will not run: its automation was deleted."
+      );
     });
 
     it("says that an automation asking for a value cannot run by itself", async () => {
@@ -407,7 +379,9 @@ describe("SchedulesSection", () => {
           })),
         }));
       });
-      expect(line("blocked")).toContain("it asks for “env”");
+      expect(query("schedule-blocked-s1")!.getAttribute("aria-label")).toContain(
+        "it asks for “env”"
+      );
     });
 
     it("opens the History on the automation's runs", async () => {
@@ -417,13 +391,19 @@ describe("SchedulesSection", () => {
       expect(useAutomationSections.getState().historyAutomationId).toBe("wf-1");
     });
 
+    it("switches on and off from its menu as from its switch", async () => {
+      await render([on()]);
+      await chooseFrom("schedule-more-s1", "schedule-menu-toggle-s1");
+      expect(setScheduleEnabled).toHaveBeenCalledWith("s1", false, false);
+    });
+
     it("marks the schedule that was just saved, and only for a moment", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       try {
         await render([on(), on({ id: "s2" })]);
         const marked = () =>
           ["s1", "s2"].filter((id) =>
-            query(`schedule-item-${id}`)!.classList.contains("ui-row--just-saved")
+            query(`schedule-row-${id}`)!.classList.contains("ui-row--just-saved")
           );
         expect(marked()).toEqual([]);
         act(() => useAutomationSections.getState().markScheduleSaved("s2"));
@@ -454,13 +434,14 @@ describe("SchedulesSection", () => {
     }
   });
 
-  it("shows the user's description muted under the name, only when set (#5757)", async () => {
+  it("says the user's description first in its tooltip, only when set (#5757, #8114)", async () => {
     await render([
       view({ id: "a", description: "Checks the web hosts" }),
       view({ id: "b", description: undefined }),
     ]);
-    expect(query("schedule-description-a")!.textContent).toBe("Checks the web hosts");
-    expect(query("schedule-description-b")).toBeNull();
+    const tip = (id: string) => query(`schedule-item-${id}`)!.getAttribute("aria-description");
+    expect(tip("a")!.split("\n")[0]).toBe("Checks the web hosts");
+    expect(tip("b")).not.toContain("Checks the web hosts");
   });
 
   it("asks for confirmation listing the hosts before the first enable", async () => {
@@ -535,15 +516,18 @@ describe("SchedulesSection", () => {
         })),
       }));
     });
-    expect(query("schedule-blocked-s1")!.textContent).toBe(LOCAL_PROCESS_REASON);
+    expect(query("schedule-blocked-s1")!.getAttribute("aria-label")).toBe(LOCAL_PROCESS_REASON);
   });
 
   it("edits and deletes a schedule", async () => {
     await render([view()]);
-    act(() => query("schedule-edit-s1")!.click());
+    act(() => {
+      query("schedule-item-s1")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
     expect(openScheduleEditor).toHaveBeenCalledWith({ scheduleId: "s1" });
+    openScheduleEditor.mockClear();
     await chooseFrom("schedule-more-s1", "schedule-menu-edit-s1");
-    expect(openScheduleEditor).toHaveBeenCalledTimes(2);
+    expect(openScheduleEditor).toHaveBeenLastCalledWith({ scheduleId: "s1" });
     await chooseFrom("schedule-more-s1", "schedule-menu-delete-s1");
     expect(query("confirm-delete-dialog")!.textContent).toContain("Delete schedule “Health”?");
     await act(async () => query("confirm-delete-confirm")!.click());
@@ -578,6 +562,7 @@ describe("SchedulesSection", () => {
       expect(
         entries.map((e) => e.replace(/(Enter|F2|Delete|Ctrl\+Shift\+[↑↓]|⌘⇧[↑↓])$/, ""))
       ).toEqual([
+        "Switch on",
         "Show in History",
         "---",
         "Edit…",

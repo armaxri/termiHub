@@ -757,11 +757,8 @@ test("sibling names in automations and schedules keep the word where they part",
   await expectPartingWords(page, "schedules-siblings", schedules, parting);
   await expectDistinctCuts(page, "automations-siblings", automations);
   await expectDistinctCuts(page, "schedules-siblings", schedules);
-  // Their sublines name the same automations: each keeps the word it parts
-  // at too, never a shared "Kubernetes exec for…" (#6494).
-  const sublines = "[data-testid^=schedule-what-action-]";
-  await expectPartingWords(page, "schedule-sublines-siblings", sublines, parting);
-  await expectDistinctCuts(page, "schedule-sublines-siblings", sublines);
+  // A schedule row is the shared one-line row since #8114: the automation it
+  // runs is named in full in its tooltip, not on a subline.
   // An automation row is the tree's plain row since #8097 (PR #8099): like a
   // connection row it names itself in full in its native title, so its label
   // has no tooltip to hover (#6413). Audit and shoot it at rest.

@@ -403,10 +403,10 @@ class TestProductRunAutomations(
         with self.step(
             "automations.schedule",
             "A 1-minute schedule plays the macro on the local connection by itself",
-            expect="Settings -> Schedules with the schedule switched off after its run; the row "
-            "leads with its name, 'Off', the rule, the automation and the connection, and "
-            "'Last run completed (today …)' with a green dot are under it, and the switch, Edit "
-            "and the … menu are visible without a hover (#6024)",
+            expect="the Schedules list with the schedule switched off after its run: one line, "
+            "a struck calendar icon, its name and a muted 'Off', as a connection row; the rule, "
+            "the automation, the connection and 'Last run completed (today …)' are its tooltip, "
+            "and the switch and … show on hover (#6024, #8114)",
             screenshot=False,
         ):
             self.require("automations.macro.edit", "automations.targets")
@@ -434,10 +434,10 @@ class TestProductRunAutomations(
             self._grade_schedule_row(sid, enabled=False)
 
     def _grade_schedule_row(self, sid: str, *, enabled: bool) -> None:
-        """Grade a Settings -> Schedules row (#6024): when, what, where, how it went.
+        """Grade a schedule row (#6024, #8114): when, what, where, how it went.
 
-        The switch is the only sign of on and off; the switch, Edit and the "…"
-        menu are visible without a hover.
+        The row is the shared one-line tree row: what it says beyond its name is
+        its tooltip, and its switch and "…" menu are there, revealed on hover.
         """
         row_id = f"schedule-item-{sid}"
         texts = self.schedule_row_texts(sid)
@@ -449,15 +449,15 @@ class TestProductRunAutomations(
             targets=f"pr-auto-local-{self.tag}",
         )
         assert not problems, problems
-        row_class = self.driver.get_attribute(row_id, "class") or ""
-        assert "sidebar-list-item--actions-visible" in row_class, (
-            f"row actions hidden behind hover: {row_class}"
-        )
-        for control in (f"schedule-enable-{sid}", f"schedule-edit-{sid}", f"schedule-more-{sid}"):
-            assert self.driver.measure_element(control)["rect"]["width"] > 0, f"{control} not shown"
+        wrapper = self.driver.get_attribute(f"schedule-row-{sid}", "class") or ""
+        assert "tree-list-row" in wrapper, f"not the shared row: {wrapper}"
+        for control in (f"schedule-enable-{sid}", f"schedule-more-{sid}"):
+            assert self.driver.exists(control), f"{control} is not on the row"
+        row = self.driver.measure_element(row_id)["rect"]
         name = self.driver.measure_element(f"schedule-name-{sid}")["rect"]
-        state = self.driver.measure_element(f"schedule-status-{sid}")["rect"]
-        assert state["y"] >= name["y"] + name["height"] - 1, f"{state} is not under the name {name}"
+        assert name["y"] >= row["y"] - 1 and name["y"] + name["height"] <= row["y"] + row["height"] + 1, (
+            f"the name {name} is not on the row's one line {row}"
+        )
 
     # ── macro row + history header grade (#5636) ─────────────────────────────
     def test_70_macro_row_actions(self):
