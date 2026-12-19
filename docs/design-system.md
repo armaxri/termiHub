@@ -216,28 +216,32 @@ owns the type glyphs; a surface that shows a type draws `ConnectionIcon` or `Con
 Generic meanings take their glyph from `MEANING_ICONS` in `utils/meaningIcons.ts`, never a direct
 import of a type's glyph.
 
-| Meaning                                                                             | Glyph (lucide)                                   | Owner                           |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------- |
-| SSH connection                                                                      | `square-terminal`                                | `TYPE_ICONS.ssh`                |
-| A shell: a local shell connection or an agent shell session                         | `terminal` (`>_`)                                | `TYPE_ICONS.local`              |
-| Serial · Telnet · Docker                                                            | `cable` · `router` · `container`                 | `TYPE_ICONS`                    |
-| VNC · RDP · WSL · remote agent                                                      | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`                    |
-| A terminal: Settings ▸ Terminal, New/Show terminal, exited process, cd here         | `panel-bottom`                                   | `MEANING_ICONS.terminal`        |
-| A palette command without its own glyph                                             | `chevrons-right`                                 | `MEANING_ICONS.command`         |
-| A command line: the "Run command" step, a workflow run's command                    | `code`                                           | `MEANING_ICONS.commandLine`     |
-| A service (SSH tunnel, file server): Services view, indicator, rows, palette        | `radio-tower`                                    | `MEANING_ICONS.service`         |
-| A remote host that is not an agent: SSH host import, jump host, path hop, files     | `monitor-cloud`                                  | `MEANING_ICONS.host`            |
-| Ping: the tool, its tab and quick action, "Ping this host", a failed connect's step | `activity`                                       | `MEANING_ICONS.ping`            |
-| The Network tools view: activity bar, a row menu's "Network tools" submenu          | `stethoscope`                                    | `MEANING_ICONS.networkTools`    |
-| Open connections: gear menu, Services "…", palette                                  | `signal`                                         | `MEANING_ICONS.openConnections` |
-| A service's Activity                                                                | `file-clock`                                     | `MEANING_ICONS.serviceActivity` |
-| A host's live stats: status-bar host item, Settings ▸ Monitoring                    | `chart-column`                                   | `MEANING_ICONS.hostStats`       |
+| Meaning                                                                                                       | Glyph (lucide)                                   | Owner                           |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------- |
+| SSH connection                                                                                                | `square-terminal`                                | `TYPE_ICONS.ssh`                |
+| A shell: a local shell connection or an agent shell session                                                   | `terminal` (`>_`)                                | `TYPE_ICONS.local`              |
+| Serial · Telnet · Docker                                                                                      | `cable` · `router` · `container`                 | `TYPE_ICONS`                    |
+| VNC · RDP · WSL · remote agent                                                                                | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`                    |
+| A terminal: Settings ▸ Terminal, New/Show terminal, exited process, cd here                                   | `panel-bottom`                                   | `MEANING_ICONS.terminal`        |
+| A palette command without its own glyph                                                                       | `chevrons-right`                                 | `MEANING_ICONS.command`         |
+| A command line: the "Run command" step, a workflow run's command                                              | `code`                                           | `MEANING_ICONS.commandLine`     |
+| A service (SSH tunnel, file server): Services view, indicator, rows, palette                                  | `radio-tower`                                    | `MEANING_ICONS.service`         |
+| A remote host that is not an agent: SSH host import, jump host, path hop, files                               | `monitor-cloud`                                  | `MEANING_ICONS.host`            |
+| Ping: the tool, its tab and quick action, "Ping this host", a failed connect's step                           | `activity`                                       | `MEANING_ICONS.ping`            |
+| The Network tools view: activity bar, a row menu's "Network tools" submenu                                    | `stethoscope`                                    | `MEANING_ICONS.networkTools`    |
+| Open connections: gear menu, Services "…", palette                                                            | `signal`                                         | `MEANING_ICONS.openConnections` |
+| A service's Activity                                                                                          | `file-clock`                                     | `MEANING_ICONS.serviceActivity` |
+| A host's live stats: status-bar host item, Settings ▸ Monitoring                                              | `chart-column`                                   | `MEANING_ICONS.hostStats`       |
+| Something failed: a row's failure mark, a failed tab, a failed agent setup, a danger confirm, an error notice | `octagon-x`                                      | `MEANING_ICONS.failure`         |
+| Something wants a look but did not fail: a row's warning mark, a warn confirm, a caution hint                 | `triangle-alert`                                 | `MEANING_ICONS.warning`         |
 
 `utils/meaningIcons.guard.test.ts` fails when a production file imports a built-in connection
 type's glyph (SSH, local shell, serial, Telnet, Docker, VNC, RDP or agent) outside the type map and
 that type's own surfaces, which it lists. It also fails when two meanings share a glyph, or when a
 file other than the meaning map imports the Ping, Network tools, Open connections, service Activity
-or host-stats glyph (#8177): the pulse means Ping only.
+or host-stats glyph (#8177): the pulse means Ping only. The failure and warning glyphs are guarded
+the same way (#8214): every surface draws them as `MEANING_ICONS.failure` / `.warning`, so the
+triangle never says "failed" and no surface tells a failure from a warning by colour alone.
 
 Stopping a running thing (a session, a service, a monitor, a network tool's run, a recording, an
 automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a solid square, in every row, menu and
@@ -268,22 +272,22 @@ panel. A state that is not an action (a tab that exited, a cancelled run) keeps 
 action the user may not expect, and for a small decision that needs a form (the body slot). Do not
 hand-roll a confirmation on a raw `Modal`.
 
-| Prop                                  | Meaning                                                                                               |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `open`, `title`                       | Controlled; the caller closes it                                                                      |
-| `message`                             | Plain body text, also the dialog's accessible description                                             |
-| `children`                            | Body slot under the message, for a small form or extra controls                                       |
-| `variant`                             | `default` (no icon), `warn` (warning triangle), `danger` (error triangle); `icon` overrides the glyph |
-| `confirmLabel`, `cancelLabel`         | Default "Confirm" / "Cancel"; name the action ("Delete connection")                                   |
-| `confirmVariant`                      | Confirm button variant, default `danger`                                                              |
-| `confirmIcon`, `confirmDisabled`      | Icon inside the confirm button; disable it while the body form is invalid                             |
-| `onConfirm`                           | A returned promise drives the button's pending, success and error states                              |
-| `confirmErrorToast`                   | Default `true`; `false` when `onConfirm` reports its own failure                                      |
-| `onCancel`, `onDismiss`               | Cancel button; Escape, scrim and close go to `onDismiss` when given, else `onCancel`                  |
-| `confirmOnEnter`                      | Default `true`; `false` for a confirmation that needs a deliberate click                              |
-| `dontAskAgain`                        | `{ checked, onChange, label? }`: a "Don't ask again" checkbox                                         |
-| `alternateAction`, `secondaryActions` | Extra non-default choices between Cancel and confirm ("Keep both", "Skip"); Enter never runs them     |
-| `size`, `testIdBase`                  | `md` or `lg`; test ids `<base>-cancel`, `<base>-confirm`, `<base>-dont-ask-again`                     |
+| Prop                                  | Meaning                                                                                                          |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `open`, `title`                       | Controlled; the caller closes it                                                                                 |
+| `message`                             | Plain body text, also the dialog's accessible description                                                        |
+| `children`                            | Body slot under the message, for a small form or extra controls                                                  |
+| `variant`                             | `default` (no icon), `warn` (amber warning triangle), `danger` (red failure octagon); `icon` overrides the glyph |
+| `confirmLabel`, `cancelLabel`         | Default "Confirm" / "Cancel"; name the action ("Delete connection")                                              |
+| `confirmVariant`                      | Confirm button variant, default `danger`                                                                         |
+| `confirmIcon`, `confirmDisabled`      | Icon inside the confirm button; disable it while the body form is invalid                                        |
+| `onConfirm`                           | A returned promise drives the button's pending, success and error states                                         |
+| `confirmErrorToast`                   | Default `true`; `false` when `onConfirm` reports its own failure                                                 |
+| `onCancel`, `onDismiss`               | Cancel button; Escape, scrim and close go to `onDismiss` when given, else `onCancel`                             |
+| `confirmOnEnter`                      | Default `true`; `false` for a confirmation that needs a deliberate click                                         |
+| `dontAskAgain`                        | `{ checked, onChange, label? }`: a "Don't ask again" checkbox                                                    |
+| `alternateAction`, `secondaryActions` | Extra non-default choices between Cancel and confirm ("Keep both", "Skip"); Enter never runs them                |
+| `size`, `testIdBase`                  | `md` or `lg`; test ids `<base>-cancel`, `<base>-confirm`, `<base>-dont-ask-again`                                |
 
 Fixed behavior:
 
