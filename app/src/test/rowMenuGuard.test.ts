@@ -9,7 +9,9 @@
  *
  * The connection tree, the agent trees and Favorites (#7966) take the same
  * menu through `TreeRowMenu`, and F2 on their rows renames in place. So do
- * the Automations list's folder rows (#8022).
+ * the Automations list's folder rows (#8022), and the sidebar lists on the
+ * shared list row `TreeListRow` (#8114): Schedules, Workspaces, Services and
+ * HTTP monitors.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -20,11 +22,7 @@ const read = (path: string) => readFileSync(`${SRC}${path}`, "utf8");
 
 /** Each list's row component. */
 const ROW_FILES = [
-  "components/Schedules/ScheduleRow.tsx",
-  "components/WorkspaceSidebar/WorkspaceListItem.tsx",
   "components/RecentSessionsSidebar/RecentSessionItem.tsx",
-  "components/ServiceListItem/ServiceListItem.tsx",
-  "components/NetworkTools/NetworkToolsSidebar.tsx",
   // #7967: the plugin list and the automation history.
   "components/Plugins/PluginRow.tsx",
   "components/AutomationSidebar/HistoryRunRow.tsx",
@@ -73,6 +71,32 @@ describe("one row menu in every saved-item list (#7908)", () => {
     // The actions object is the hook's last argument, within its call.
     const args = call.slice(0, call.indexOf(");") + 2);
     for (const key of keys) expect(args).toContain(`${key}:`);
+  });
+});
+
+/** The sidebar lists' rows on the shared list row (#8114). */
+const LIST_ROW_FILES = [
+  "components/Schedules/ScheduleRow.tsx",
+  "components/WorkspaceSidebar/WorkspaceListItem.tsx",
+  "components/ServiceListItem/ServiceListItem.tsx",
+  "components/NetworkTools/MonitorListRow.tsx",
+];
+
+describe("one row menu on the shared list row (#8114)", () => {
+  it("TreeListRow builds its menus with TreeRowMenu, the shared RowMenu", () => {
+    const source = read("components/Sidebar/TreeListRow.tsx");
+    expect(source).toMatch(/<TreeRowMenu\b/);
+    expect(source).not.toMatch(/<(ContextMenuRoot|DropdownMenuRoot)\b/);
+  });
+
+  it.each(LIST_ROW_FILES)("%s builds its menus with TreeListRow", (file) => {
+    const source = read(file);
+    expect(source).toMatch(/<TreeListRow\b/);
+    expect(source).not.toMatch(/<(ContextMenuRoot|DropdownMenuRoot|RowMenu)\b/);
+  });
+
+  it.each(LIST_ROW_FILES)("%s says Delete… with the shared item", (file) => {
+    expect(read(file)).toMatch(/<DeleteMenuItem\b/);
   });
 });
 
