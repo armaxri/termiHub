@@ -307,6 +307,25 @@ def _is_webview2_for_data_dir(name: str, cmdline: list[str], user_data_dir: Path
     return needle in joined
 
 
+def _webview2_hosts_for(user_data_dir: Path) -> list:
+    """The live ``msedgewebview2.exe`` processes pinned to ``user_data_dir``."""
+    hosts = []
+    for proc in psutil.process_iter(["name"]):
+        try:
+            # Cheap name pre-filter first: reading a process's full command line
+            # (proc.cmdline()) is costly on Windows, so only pay it for the few
+            # msedgewebview2.exe hosts rather than the whole process table.
+            if (proc.info.get("name") or "").casefold() != "msedgewebview2.exe":
+                continue
+            if _is_webview2_for_data_dir(
+                "msedgewebview2.exe", proc.cmdline(), user_data_dir
+            ):
+                hosts.append(proc)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    return hosts
+
+
 def _terminate_webview2_children(user_data_dir: Path, timeout: float = 5.0) -> None:
     """Windows-only: reap the ``msedgewebview2.exe`` hosts for ``user_data_dir``.
 
@@ -318,21 +337,7 @@ def _terminate_webview2_children(user_data_dir: Path, timeout: float = 5.0) -> N
     """
     if platform.system() != "Windows":
         return
-    victims = []
-    for proc in psutil.process_iter(["name"]):
-        try:
-            # Cheap name pre-filter first: reading a process's full command line
-            # (proc.cmdline()) is costly on Windows, so only pay it for the few
-            # msedgewebview2.exe hosts rather than the whole process table.
-            if (proc.info.get("name") or "").casefold() != "msedgewebview2.exe":
-                continue
-            if _is_webview2_for_data_dir(
-                "msedgewebview2.exe", proc.cmdline(), user_data_dir
-            ):
-                victims.append(proc)
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            continue
-    _terminate_procs(victims, timeout)
+    _terminate_procs(_webview2_hosts_for(user_data_dir), timeout)
 
 
 #: WebView2's process-singleton lock inside a user-data folder. Chromium opens
@@ -341,24 +346,59 @@ def _terminate_webview2_children(user_data_dir: Path, timeout: float = 5.0) -> N
 WEBVIEW2_LOCKFILE = Path("EBWebView") / "lockfile"
 
 
-def _wait_webview2_unlocked(user_data_dir: Path, timeout: float = 10.0) -> bool:
-    """Windows-only: wait until no WebView2 browser process holds ``user_data_dir``.
+#: How long :func:`_wait_webview2_released` waits for a killed instance's
+#: WebView2 processes to exit and release the folder, seconds.
+WEBVIEW2_RELEASE_TIMEOUT = 30.0
 
-    Reaping the hosts does not release the folder instantly. A relaunch that
-    races the dying browser fails to create its webview with "The requested
-    resource is in use" (0x800700AA), leaving an app with no bridge (#4017).
-    Returns True once the lock is gone (or off Windows), False on timeout.
+
+def _process_type(proc) -> str:
+    """A WebView2 process's ``--type=`` (``browser`` without one), for diagnostics."""
+    try:
+        for arg in proc.cmdline():
+            if arg.startswith("--type="):
+                return arg.removeprefix("--type=")
+    except psutil.Error:
+        return "gone"
+    return "browser"
+
+
+def _wait_webview2_released(
+    user_data_dir: Path, timeout: float = WEBVIEW2_RELEASE_TIMEOUT
+) -> tuple[bool, float, str]:
+    """Windows-only: wait until no WebView2 process of ``user_data_dir`` is alive.
+
+    The folder's lockfile is not enough on its own. In nightly 50476990206 the
+    relaunch failed to create its webview with "The requested resource is in
+    use" (0x800700AA) while a process of the killed instance still lived: its
+    bridge sockets closed 1.3 s after the relaunch had started (#6353). So this
+    waits for both signals, no matching ``msedgewebview2.exe`` left and no
+    lockfile, killing any survivor again on each pass.
+
+    Returns ``(released, seconds waited, what still held the folder)``; the
+    last is empty once released, and everything is trivially released off
+    Windows.
     """
     if platform.system() != "Windows":
-        return True
+        return True, 0.0, ""
     lockfile = user_data_dir / WEBVIEW2_LOCKFILE
-    deadline = time.monotonic() + timeout
-    while lockfile.exists():
-        if time.monotonic() >= deadline:
-            print(f"[app] WebView2 data folder still locked after {timeout}s: {lockfile}")
-            return False
+    started = time.monotonic()
+    while True:
+        survivors = _webview2_hosts_for(user_data_dir)
+        locked = lockfile.exists()
+        waited = time.monotonic() - started
+        if not survivors and not locked:
+            return True, waited, ""
+        if waited >= timeout:
+            held = [f"pid {p.pid} ({_process_type(p)})" for p in survivors]
+            if locked:
+                held.append(f"lockfile {lockfile}")
+            return False, waited, ", ".join(held)
+        for proc in survivors:
+            try:
+                proc.kill()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                pass
         time.sleep(0.1)
-    return True
 
 
 class AppInstance:
@@ -796,7 +836,7 @@ class AppInstance:
             # WebView2 hosts live outside the app's process tree; reap the ones
             # pinned to this instance so they don't pile up (issue #1022).
             _terminate_webview2_children(self._webview2_data_dir)
-            _wait_webview2_unlocked(self._webview2_data_dir)
+            self._wait_webview2_released()
             self._close_output()
             self._process = None
         if self._pump is not None:
@@ -808,6 +848,28 @@ class AppInstance:
             except OSError:
                 pass
             self._log_file = None
+
+    def _wait_webview2_released(self) -> None:
+        """Wait for the killed instance's WebView2 to let go of its folder.
+
+        A relaunch into a held folder cannot create its webview (#4017, #6353).
+        A slow or failed release is noted in the app log, so the failure bundle
+        of a relaunch that crashes anyway says why.
+        """
+        released, waited, held = _wait_webview2_released(self._webview2_data_dir)
+        if released and waited < 1.0:
+            return
+        if released:
+            note = f"WebView2 folder released {waited:.1f}s after the kill"
+        else:
+            note = f"WebView2 folder still held {waited:.1f}s after the kill: {held}"
+        print(f"[app] {note}")
+        if self._log_file is not None:
+            try:
+                self._log_file.write(f"[harness] {note}\n")
+                self._log_file.flush()
+            except (OSError, ValueError):
+                pass
 
     def _report_stop_to_crash_guard(self) -> None:
         """Tell the crash guard how the app ended, before the harness kills it.

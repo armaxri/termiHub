@@ -196,16 +196,21 @@ fn unified_connections(
         .map_err(|e| TerminalError::WorkspaceError(format!("Cannot read connections: {e}")))
 }
 
-/// Export all workspaces as portable JSON (connection IDs replaced with names).
+/// Export workspaces as portable JSON (connection IDs replaced with names):
+/// the ones of `workspace_ids` the user picked (#8203), or all of them.
 /// Returns the JSON plus any non-fatal warnings (e.g. a tab bound to an id that
 /// several connection files hold, exported without a portable name).
 #[tauri::command]
 pub fn export_workspaces(
+    workspace_ids: Option<Vec<String>>,
     workspace_manager: State<'_, WorkspaceManager>,
     connection_manager: State<'_, ConnectionManager>,
 ) -> Result<WorkspaceExportResult, TerminalError> {
     let connections = unified_connections(&connection_manager)?;
-    workspace_manager.export_json(&ConnectionRefMap::for_export(&connections))
+    workspace_manager.export_json_selected(
+        &ConnectionRefMap::for_export(&connections),
+        workspace_ids.as_deref(),
+    )
 }
 
 /// Import workspaces from portable JSON (connection names resolved to IDs).

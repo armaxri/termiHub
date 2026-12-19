@@ -87,6 +87,21 @@ async function flush() {
   });
 }
 
+const WORKSPACES = [
+  { id: "ws-1", name: "Team", connectionCount: 2 },
+  { id: "ws-2", name: "Solo", description: "Just me", connectionCount: 1 },
+];
+
+/** Open the export picker and press Export with what is ticked (#8203). */
+async function exportVia(untick: string[] = []): Promise<void> {
+  act(() => (query("import-migration-workspaces-export-btn") as HTMLButtonElement).click());
+  for (const id of untick) {
+    act(() => (query(`workspace-export-picker-check-${id}`) as HTMLButtonElement).click());
+  }
+  act(() => (query("workspace-export-submit") as HTMLButtonElement).click());
+  await flush();
+}
+
 describe("WorkspaceFileSettings", () => {
   beforeEach(() => {
     container = document.createElement("div");
@@ -263,7 +278,7 @@ describe("WorkspaceFileSettings", () => {
   });
 
   it("surfaces a success toast when export succeeds", async () => {
-    useAppStore.setState({ workspaces: [] });
+    useAppStore.setState({ workspaces: WORKSPACES });
     apiExportWorkspaces.mockResolvedValue({ json: "{}", warnings: [], untrustedTabs: [] });
     dialogSave.mockResolvedValue("/tmp/out.json");
     apiSaveExportFile.mockResolvedValue(undefined);
@@ -272,8 +287,7 @@ describe("WorkspaceFileSettings", () => {
       root.render(withTooltip(<WorkspaceFileSettings />));
     });
 
-    act(() => (query("import-migration-workspaces-export-btn") as HTMLButtonElement).click());
-    await flush();
+    await exportVia();
 
     expect(apiSaveExportFile).toHaveBeenCalledWith("/tmp/out.json", "{}", { private: false });
     expect(toastSuccess).toHaveBeenCalledTimes(1);
@@ -281,7 +295,7 @@ describe("WorkspaceFileSettings", () => {
   });
 
   it("surfaces export warnings after the file is written", async () => {
-    useAppStore.setState({ workspaces: [] });
+    useAppStore.setState({ workspaces: WORKSPACES });
     apiExportWorkspaces.mockResolvedValue({
       json: "{}",
       warnings: ['Workspace "Team": connection "Web" exists in two files'],
@@ -293,8 +307,7 @@ describe("WorkspaceFileSettings", () => {
       root.render(withTooltip(<WorkspaceFileSettings />));
     });
 
-    act(() => (query("import-migration-workspaces-export-btn") as HTMLButtonElement).click());
-    await flush();
+    await exportVia();
 
     expect(apiSaveExportFile).toHaveBeenCalledWith("/tmp/out.json", "{}", { private: false });
     expect(toastSuccess).toHaveBeenCalledTimes(1);
@@ -304,7 +317,7 @@ describe("WorkspaceFileSettings", () => {
   });
 
   it("shows no export warnings when the export file dialog is cancelled", async () => {
-    useAppStore.setState({ workspaces: [] });
+    useAppStore.setState({ workspaces: WORKSPACES });
     apiExportWorkspaces.mockResolvedValue({ json: "{}", warnings: ["ambiguous"] });
     dialogSave.mockResolvedValue(null);
 
@@ -312,14 +325,13 @@ describe("WorkspaceFileSettings", () => {
       root.render(withTooltip(<WorkspaceFileSettings />));
     });
 
-    act(() => (query("import-migration-workspaces-export-btn") as HTMLButtonElement).click());
-    await flush();
+    await exportVia();
 
     expect(toastError).not.toHaveBeenCalled();
   });
 
   it("surfaces an error toast when export fails", async () => {
-    useAppStore.setState({ workspaces: [] });
+    useAppStore.setState({ workspaces: WORKSPACES });
     apiExportWorkspaces.mockResolvedValue({ json: "{}", warnings: [], untrustedTabs: [] });
     dialogSave.mockResolvedValue("/tmp/out.json");
     apiSaveExportFile.mockRejectedValue(new Error("permission denied"));
@@ -328,15 +340,14 @@ describe("WorkspaceFileSettings", () => {
       root.render(withTooltip(<WorkspaceFileSettings />));
     });
 
-    act(() => (query("import-migration-workspaces-export-btn") as HTMLButtonElement).click());
-    await flush();
+    await exportVia();
 
     expect(toastError).toHaveBeenCalledTimes(1);
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("shows no toast when the export file dialog is cancelled", async () => {
-    useAppStore.setState({ workspaces: [] });
+    useAppStore.setState({ workspaces: WORKSPACES });
     apiExportWorkspaces.mockResolvedValue({ json: "{}", warnings: [], untrustedTabs: [] });
     dialogSave.mockResolvedValue(null);
 
@@ -344,11 +355,48 @@ describe("WorkspaceFileSettings", () => {
       root.render(withTooltip(<WorkspaceFileSettings />));
     });
 
-    act(() => (query("import-migration-workspaces-export-btn") as HTMLButtonElement).click());
-    await flush();
+    await exportVia();
 
     expect(apiSaveExportFile).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
+  });
+  it("exports every workspace by default (#8203)", async () => {
+    useAppStore.setState({ workspaces: WORKSPACES });
+    apiExportWorkspaces.mockResolvedValue({ json: "{}", warnings: [] });
+    dialogSave.mockResolvedValue("/tmp/out.json");
+    apiSaveExportFile.mockResolvedValue(undefined);
+    act(() => {
+      root.render(withTooltip(<WorkspaceFileSettings />));
+    });
+    act(() => (query("import-migration-workspaces-export-btn") as HTMLButtonElement).click());
+    expect(query("workspace-export-picker-count")!.textContent).toBe("2 of 2 workspaces selected");
+    act(() => (query("workspace-export-submit") as HTMLButtonElement).click());
+    await flush();
+    expect(apiExportWorkspaces).toHaveBeenCalledWith(null);
+    expect(toastSuccess).toHaveBeenCalledWith("Exported workspaces");
+  });
+
+  it("exports only the ticked workspaces (#8203)", async () => {
+    useAppStore.setState({ workspaces: WORKSPACES });
+    apiExportWorkspaces.mockResolvedValue({ json: "{}", warnings: [] });
+    dialogSave.mockResolvedValue("/tmp/out.json");
+    apiSaveExportFile.mockResolvedValue(undefined);
+    act(() => {
+      root.render(withTooltip(<WorkspaceFileSettings />));
+    });
+    await exportVia(["ws-1"]);
+    expect(apiExportWorkspaces).toHaveBeenCalledWith(["ws-2"]);
+    expect(toastSuccess).toHaveBeenCalledWith("Exported 1 workspace");
+  });
+
+  it("is off without workspaces", () => {
+    useAppStore.setState({ workspaces: [] });
+    act(() => {
+      root.render(withTooltip(<WorkspaceFileSettings />));
+    });
+    expect((query("import-migration-workspaces-export-btn") as HTMLButtonElement).disabled).toBe(
+      true
+    );
   });
 });

@@ -83,8 +83,10 @@ describe("workspaceApi", () => {
     const exportResult = { json: '{"version":"1","workspaces":[]}', warnings: [] };
     mockedInvoke.mockResolvedValue(exportResult);
     const result = await exportWorkspaces();
-    expect(mockedInvoke).toHaveBeenCalledWith("export_workspaces");
+    expect(mockedInvoke).toHaveBeenCalledWith("export_workspaces", { workspaceIds: null });
     expect(result).toEqual(exportResult);
+    await exportWorkspaces(["ws-2"]);
+    expect(mockedInvoke).toHaveBeenLastCalledWith("export_workspaces", { workspaceIds: ["ws-2"] });
   });
 
   it("importWorkspaces invokes correct command with json", async () => {
