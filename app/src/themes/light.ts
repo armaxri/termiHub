@@ -68,8 +68,7 @@ export const lightTheme: ThemeDefinition = {
     colorError: "#cb2431",
     colorInfo: "#0366d6",
 
-    // State dots
-    stateConnected: "#22863a",
+    // State dots (connected is colorSuccess, #8165)
     stateConnecting: "#8a6d00", // #6154: 3:1 on every surface a dot sits on
     stateDisconnected: "#cb2431",
 

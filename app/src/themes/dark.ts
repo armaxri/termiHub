@@ -81,8 +81,7 @@ export const darkTheme: ThemeDefinition = {
     colorError: "#ef6b5a",
     colorInfo: "#6db0ff",
 
-    // State dots
-    stateConnected: "#2dd79c",
+    // State dots (connected is colorSuccess, #8165)
     stateConnecting: "#f0c040",
     stateDisconnected: "#e05555",
 

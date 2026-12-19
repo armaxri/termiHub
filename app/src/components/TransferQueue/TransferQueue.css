@@ -174,7 +174,7 @@
 }
 
 .transfer-row__status--completed {
-  color: var(--state-connected);
+  color: var(--color-success);
 }
 
 .transfer-row__status--failed {

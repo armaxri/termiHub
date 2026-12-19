@@ -477,7 +477,7 @@
 }
 
 .tab__state-dot--connected {
-  color: var(--state-connected);
+  color: var(--color-success);
 }
 
 /* Connected is a filled disc (the familiar "live" dot); the other states use

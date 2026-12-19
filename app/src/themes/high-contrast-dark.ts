@@ -87,8 +87,7 @@ export const highContrastDarkTheme: ThemeDefinition = {
     colorError: "#ffadad",
     colorInfo: "#8cd0ff",
 
-    // State dots
-    stateConnected: "#7ee787",
+    // State dots (connected is colorSuccess, #8165)
     stateConnecting: "#ffd75e",
     stateDisconnected: "#ffadad",
 
