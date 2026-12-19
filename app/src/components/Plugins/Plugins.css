@@ -166,17 +166,32 @@
   border-radius: var(--radius-full);
 }
 
-.plugin-detail__status--enabled {
+/* The pill says the row's mark (#8227): its tone class is the mark's tone. */
+.plugin-detail__status--success {
   /* #5740: status text misses AA on its own tint (Light, Solarized); the tint keeps
      the status cue, the label uses --text-primary. */
   color: var(--text-primary);
   background: color-mix(in srgb, var(--color-success) 16%, transparent);
 }
 
-.plugin-detail__status--disabled,
-.plugin-detail__status--waiting {
+.plugin-detail__status--muted {
   color: var(--text-secondary);
   background: var(--bg-tertiary);
+}
+
+/* Blocked and Crashed: the row's amber. The label keeps --text-primary for AA
+   on the tint (#5740); the glyph takes the tone. */
+.plugin-detail__status--warning {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+}
+
+.plugin-detail__status--warning > svg {
+  color: var(--color-warning);
+}
+
+.plugin-detail__status--error > svg {
+  color: var(--color-error);
 }
 
 .plugin-detail__status--error {
@@ -201,6 +216,7 @@
 }
 
 .plugin-detail__error-icon {
+  display: inline-flex;
   width: var(--icon-md);
   height: var(--icon-md);
   color: var(--color-error);
@@ -224,6 +240,7 @@
 }
 
 .plugin-detail__notice-icon {
+  display: inline-flex;
   width: var(--icon-md);
   height: var(--icon-md);
   color: var(--color-warning);
@@ -231,14 +248,11 @@
   margin-top: 1px;
 }
 
-/* A plugin that waits for a switch or trust step (#6922): neutral, not a warning. */
-.plugin-detail__notice--info {
-  border-color: color-mix(in srgb, var(--color-info) 40%, var(--border-secondary));
-  background: color-mix(in srgb, var(--color-info) 10%, transparent);
-}
-
-.plugin-detail__notice--info .plugin-detail__notice-icon {
-  color: var(--color-info);
+/* The banner draws the row mark's glyph (#8227) at the banner's size. */
+.plugin-detail__error-icon > svg,
+.plugin-detail__notice-icon > svg {
+  width: 100%;
+  height: 100%;
 }
 
 .plugin-detail__actions {

@@ -688,15 +688,39 @@ for (const win of WINDOWS) {
           );
           // #8176: the pill says the row's word for a plugin that crashed.
           await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveText("Crashed");
+          // #8227: the row's amber, and the warning triangle on the banner.
+          await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveClass(
+            /plugin-detail__status--warning/
+          );
+          await expect(
+            detail.locator(
+              "[data-testid=plugin-detail-disabled-reason-icon] svg[data-icon=warning]"
+            )
+          ).toHaveCount(1);
         }
         if (kind === "invalid") {
           await expect(detail.locator("[data-testid=plugin-detail-invalid-hint]")).toBeVisible();
+          // #8227: the row's failure mark on the pill and the banner, the crossed octagon.
+          await expect(
+            detail.locator("[data-testid=plugin-detail-status] svg[data-icon=failure]")
+          ).toHaveCount(1);
+          await expect(
+            detail.locator("[data-testid=plugin-detail-error-icon] svg[data-icon=failure]")
+          ).toHaveCount(1);
           await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
         }
         if (kind === "nativeWaiting" || kind === "frontendWaiting") {
           // #6922, #8200: "Blocked" with the next step, not Error with a dead Retry.
           await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveText("Blocked");
           await expect(detail.locator("[data-testid=plugin-detail-gate-wait]")).toBeVisible();
+          // #8227: the amber Blocked "no" sign on the pill and the banner, never "info".
+          await expect(
+            detail.locator("[data-testid=plugin-detail-status] svg.lucide-ban")
+          ).toHaveCount(1);
+          await expect(
+            detail.locator("[data-testid=plugin-detail-gate-wait-icon] svg.lucide-ban")
+          ).toHaveCount(1);
+          await expect(detail.locator("svg.lucide-info, svg.lucide-circle-alert")).toHaveCount(0);
           await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
           await expect(detail.locator("[data-testid=plugin-detail-error]")).toHaveCount(0);
           // The row's one mark is the Blocked mark, named with its reason (#8147, #8200).

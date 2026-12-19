@@ -40,6 +40,7 @@ import {
   pluginGateWaitCopy,
   pluginStatusLabel,
 } from "@/components/Plugins/pluginPresentation";
+import { pluginStateMark } from "@/components/Plugins/pluginStateMark";
 import { serviceStateLabel } from "@/utils/serviceState";
 import { serviceCountLabel } from "@/utils/serviceModel";
 import { TREE_ROW_MARK_WORDS } from "./TreeListRow";
@@ -322,7 +323,8 @@ describe("one mark per state across lists (#8200)", () => {
   it("draws Automations', Plugins' and Schedules' held-back rows with the one blockedMark()", () => {
     for (const row of [
       path.join("components", "AutomationSidebar", "AutomationRow.tsx"),
-      path.join("components", "Plugins", "PluginRow.tsx"),
+      // The plugin row and its page draw the mark pluginStateMark() gives (#8227).
+      path.join("components", "Plugins", "pluginStateMark.ts"),
       path.join("components", "Schedules", "ScheduleRow.tsx"),
     ]) {
       const text = readFileSync(path.join(SRC, row), "utf8");
@@ -405,13 +407,21 @@ describe("one mark per state across lists (#8200)", () => {
   });
 
   it("draws Plugins' states with no glyph in two colours", () => {
-    const plugin = markGlyphs().filter(([file]) => file.endsWith("PluginRow.tsx"));
+    // The plugin row and its page take their mark from pluginStateMark() (#8227).
+    const states = ["error", "incompatible", "waiting", "disabled", "installed"] as const;
+    const plugin = states.flatMap((state) =>
+      [false, true].flatMap((crashed) => {
+        const mark = pluginStateMark(state, { crashed, reason: "x", held: "y" })?.mark;
+        const glyph = mark?.children ? nameOf(mark.children.type) : null;
+        return glyph && mark ? [[glyph, mark.tone] as const] : [];
+      })
+    );
     const byGlyph = new Map<string, Set<string>>();
-    for (const [, glyph, tone] of plugin) {
+    for (const [glyph, tone] of plugin) {
       byGlyph.set(glyph, (byGlyph.get(glyph) ?? new Set()).add(tone));
     }
     expect([...byGlyph].filter(([, said]) => said.size > 1)).toEqual([]);
-    expect(plugin.map(([, glyph]) => glyph)).toEqual(
+    expect(plugin.map(([glyph]) => glyph)).toEqual(
       expect.arrayContaining([nameOf(MEANING_ICONS.failure), glyphName("Ban")])
     );
   });
@@ -423,7 +433,7 @@ describe("a warning differs from a failure by more than colour (#8206)", () => {
     path.join("components", "Schedules", "ScheduleRow.tsx"),
     path.join("components", "NetworkTools", "MonitorListRow.tsx"),
     path.join("components", "AutomationSidebar", "AutomationRow.tsx"),
-    path.join("components", "Plugins", "PluginRow.tsx"),
+    path.join("components", "Plugins", "pluginStateMark.ts"),
     path.join("components", "Sidebar", "AgentNode", "BackgroundSessionMark.tsx"),
   ];
 

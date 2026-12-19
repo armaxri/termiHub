@@ -282,3 +282,36 @@ describe("a failure never draws the crossed circle (#8221)", () => {
     expect(missing).toEqual([]);
   });
 });
+
+/**
+ * A plugin's page said its state another way than its row (#8227): a red
+ * circle-! for a broken plugin, a blue "info" for a held-back one. The page
+ * now draws the row's mark: the crossed octagon, the amber Blocked "no" sign,
+ * the warning triangle for Crashed, all from `pluginStateMark`.
+ */
+const PLUGIN_STATE_SURFACES = [
+  path.join("components", "Plugins", "PluginDetailPanel.tsx"),
+  path.join("components", "Plugins", "PluginRow.tsx"),
+  path.join("components", "Plugins", "pluginStateMark.ts"),
+];
+const OFF_MEANING_GLYPHS = new Set<unknown>([lucide.CircleAlert, lucide.Info]);
+
+describe("a plugin's state draws its row's mark (#8227)", () => {
+  it("no plugin state surface imports the circle-! or the info glyph", () => {
+    const offenders = PLUGIN_STATE_SURFACES.filter((file) =>
+      (SOURCES.find((s) => s.file === file)?.imports ?? []).some((n) =>
+        OFF_MEANING_GLYPHS.has(LUCIDE[n])
+      )
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("the row and the page take the state's mark from the one function", () => {
+    const uses: [string, RegExp][] = [
+      [path.join("components", "Plugins", "PluginRow.tsx"), /pluginStateMark\(/],
+      [path.join("components", "Plugins", "PluginDetailPanel.tsx"), /pluginStateMark\(/],
+    ];
+    const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([f]) => f);
+    expect(missing).toEqual([]);
+  });
+});

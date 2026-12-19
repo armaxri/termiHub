@@ -20,7 +20,6 @@ import {
   pluginDotLabel,
   pluginOffReason,
   pluginDotState,
-  pluginDotTone,
   pluginGateWait,
   pluginGateWaitCopy,
   pluginHasNativeCode,
@@ -401,9 +400,8 @@ describe("plugins waiting for a switch or trust (#6922)", () => {
     expect(pluginGateWait(installed(theme, "active"), false)).toBeNull();
   });
 
-  it("shows waiting as a neutral 'Blocked', not a red Error or green Enabled (#8200)", () => {
+  it("shows waiting as 'Blocked', not a red Error or green Enabled (#8200)", () => {
     expect(pluginDotState("waiting")).toBe("waiting");
-    expect(pluginDotTone("waiting")).toBe("neutral");
     expect(pluginStatusLabel("waiting")).toBe("Blocked");
     expect(pluginDotLabel("waiting")).toBe("Blocked");
     expect(pluginRowMarker("waiting")).toBe("Blocked");

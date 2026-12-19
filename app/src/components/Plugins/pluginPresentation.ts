@@ -28,7 +28,6 @@ import type {
   PluginTrustInfo,
   ResolvedFilesystemPath,
 } from "@/types/plugin";
-import type { StatusTone } from "@/components/ui";
 import { BLOCKED_WORD, blockedMark } from "@/components/Sidebar/wordMark";
 import { t, tf } from "@/i18n/catalog";
 import { updateCount } from "@/utils/attention";
@@ -213,24 +212,6 @@ function pluginGateWhy(wait: PluginGateWait, name: string): Omit<PluginGateWaitC
 export function pluginGateWaitCopy(wait: PluginGateWait, name: string): PluginGateWaitCopy {
   const copy = pluginGateWhy(wait, name);
   return { ...copy, reason: blockedMark(copy.why).text };
-}
-
-/**
- * Map a plugin dot-state to a shared {@link StatusDot} tone, preserving the
- * exact colours the bespoke `plugin-state-dot--*` classes used: enabled →
- * connected (green), error → disconnected (red), disabled → the muted off tone.
- */
-export function pluginDotTone(dot: PluginDotState): StatusTone {
-  switch (dot) {
-    case "enabled":
-      return "connected";
-    case "error":
-      return "disconnected";
-    case "waiting":
-      return "neutral";
-    default:
-      return "disabled";
-  }
 }
 
 /**
