@@ -1,18 +1,9 @@
-import { ChevronDown, FolderPlus, Plus } from "lucide-react";
+import { FolderPlus, Plus } from "lucide-react";
 import { ImportIcon } from "@/components/ui/transferIcons";
-import {
-  Button,
-  DropdownMenuContent,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
-  MenuItem,
-  MenuSeparator,
-  Tooltip,
-} from "@/components/ui";
-import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
-
+import type { ToolbarAction } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-/** Props for {@link ConnectionsNewMenu}. */
+
+/** Handlers of {@link connectionsNewAction}. */
 export interface ConnectionsNewMenuProps {
   /** Opens the new-connection editor. */
   onNewConnection: () => void;
@@ -23,68 +14,54 @@ export interface ConnectionsNewMenuProps {
 }
 
 /**
- * The Connections toolbar's one "New ▾" menu (#5848).
+ * The Connections toolbar's one "New ▾" action (#5848), the first action of
+ * its `SidebarToolbar` (#8144).
  *
  * It replaces three bare icons (new folder, "+", import) that a first-time
- * user could not tell apart without hovering each one. The trigger reads
- * "New", and each entry names what it creates. The item test ids are the ones
- * the icons had, so the harness keeps finding them once the menu is open.
+ * user could not tell apart without hovering each one. It opens a menu of
+ * kinds, so it reads "New ▾" (docs/design-system.md, "Header order"), and each
+ * entry names what it creates. The test ids are the ones the icons had, so the
+ * harness keeps finding them once the menu is open.
  */
-export function ConnectionsNewMenu({
+export function connectionsNewAction({
   onNewConnection,
   onNewFolder,
   onImport,
-}: ConnectionsNewMenuProps) {
-  // The folder input would lose focus to the trigger as the menu closes and
-  // cancel itself on blur, so it opens only after the menu has closed.
-  const newFolder = useOpenAfterMenuClose(onNewFolder);
-  return (
-    <DropdownMenuRoot>
-      <Tooltip content="New connection, folder or import" side="top">
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Plus size={ICON_SIZE.sm} />}
-            aria-label="New"
-            data-testid="connection-list-new-menu"
-          >
-            New
-            <ChevronDown size={ICON_SIZE.xs} aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-      </Tooltip>
-      {/* Aligned to the trigger's start so it opens into the sidebar, never
-          leftwards over the activity bar (#8120). */}
-      <DropdownMenuContent
-        align="start"
-        sideOffset={4}
-        onCloseAutoFocus={newFolder.onCloseAutoFocus}
-        data-testid="connection-list-new-menu-content"
-      >
-        <MenuItem
-          icon={<Plus size={ICON_SIZE.sm} />}
-          onSelect={onNewConnection}
-          data-testid="connection-list-new-connection"
-        >
-          New connection
-        </MenuItem>
-        <MenuItem
-          icon={<FolderPlus size={ICON_SIZE.sm} />}
-          onSelect={newFolder.request}
-          data-testid="connection-list-new-folder"
-        >
-          New folder
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem
-          icon={<ImportIcon size={ICON_SIZE.sm} />}
-          onSelect={onImport}
-          data-testid="connection-list-open-import-settings"
-        >
-          Import connections…
-        </MenuItem>
-      </DropdownMenuContent>
-    </DropdownMenuRoot>
-  );
+}: ConnectionsNewMenuProps): ToolbarAction {
+  return {
+    id: "new",
+    label: "New",
+    tooltip: "New connection, folder or import",
+    icon: <Plus size={ICON_SIZE.sm} />,
+    primary: true,
+    testId: "connection-list-new-menu",
+    menuTestId: "connection-list-new-menu-content",
+    menu: [
+      {
+        id: "connection",
+        label: "New connection",
+        icon: <Plus size={ICON_SIZE.sm} />,
+        onSelect: onNewConnection,
+        testId: "connection-list-new-connection",
+      },
+      {
+        id: "folder",
+        label: "New folder",
+        icon: <FolderPlus size={ICON_SIZE.sm} />,
+        onSelect: onNewFolder,
+        // The folder input would lose focus to the trigger as the menu closes
+        // and cancel itself on blur, so it opens only after the menu has closed.
+        afterClose: true,
+        testId: "connection-list-new-folder",
+      },
+      { type: "separator", id: "import-sep" },
+      {
+        id: "import",
+        label: "Import connections…",
+        icon: <ImportIcon size={ICON_SIZE.sm} />,
+        onSelect: onImport,
+        testId: "connection-list-open-import-settings",
+      },
+    ],
+  };
 }

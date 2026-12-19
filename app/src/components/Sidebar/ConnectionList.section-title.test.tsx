@@ -99,11 +99,12 @@ describe("Connections sidebar — no duplicate heading (#5559)", () => {
     await render();
     const header = container.querySelector("[data-testid='connections-toolbar']")!;
     // One "New ▾" trigger first, no bare icons (#5848); the one other button
-    // is the "⋯" overflow of tree actions (#6842), named for screen readers.
-    const buttons = header.querySelectorAll("button");
+    // is the toolbar's one "…" holding the tree actions (#6842, #8144), named
+    // for screen readers. (The disabled buttons are the toolbar's measuring copy.)
+    const buttons = header.querySelectorAll("button:not([disabled])");
     expect([...buttons].map((b) => b.getAttribute("aria-label"))).toEqual([
       "New",
-      "More tree actions",
+      "More connection actions",
     ]);
     expect(header.querySelector("[data-testid='connection-list-new-menu']")).not.toBeNull();
     await openConnectionsNewMenu();

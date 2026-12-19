@@ -1525,6 +1525,8 @@ const en = {
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",
   "sidebar.noResults": "No {things} match “{query}”.",
+  // A toolbar's New that opens a menu of kinds reads "New ▾" (#8144).
+  "sidebar.toolbar.new": "New",
   "service.palette.new": "New service: {what} · {technical}",
   "service.new": "New service",
   "service.actions": "Service actions",

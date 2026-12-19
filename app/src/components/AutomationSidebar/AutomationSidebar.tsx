@@ -38,7 +38,7 @@ import { reorderShortcutDelta } from "@/hooks/useListReorder";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { handleFolderTreeKey } from "@/hooks/folderTreeKeys";
 import { useFolderRename } from "@/hooks/useFolderRename";
-import { FolderTreeMenu } from "@/components/Sidebar/FolderTreeMenu";
+import { folderTreeMenuEntries } from "@/components/Sidebar/FolderTreeMenu";
 import { InlineFolderInput } from "@/components/Sidebar/InlineFolderInput";
 import { itemCountsByFolder } from "@/utils/folderTree";
 import { AutomationFolderNode } from "./AutomationFolderNode";
@@ -460,7 +460,7 @@ export function AutomationSidebar() {
             id: "new",
             label: "New automation",
             shortLabel: "New",
-            icon: <Plus size={ICON_SIZE.xs} />,
+            icon: <Plus size={ICON_SIZE.sm} />,
             primary: true,
             testId: "automation-new-btn",
             menu: [
@@ -515,12 +515,12 @@ export function AutomationSidebar() {
                       : `Record what you type in ${runTarget}`,
                   icon: recording ? (
                     <Square
-                      size={ICON_SIZE.xs}
+                      size={ICON_SIZE.sm}
                       fill="currentColor"
                       className="automation-sidebar__stop-recording"
                     />
                   ) : (
-                    <CircleDot size={ICON_SIZE.xs} />
+                    <CircleDot size={ICON_SIZE.sm} />
                   ),
                   // Without a terminal it opens one.
                   onClick:
@@ -531,22 +531,22 @@ export function AutomationSidebar() {
                 },
               ]),
         ]}
-      >
-        {/* Collapse / Expand all and Sort, as in Connections (#7907). */}
-        <FolderTreeMenu
-          testIdPrefix="automation-list"
-          hasFolders={folders.length > 0}
-          onCollapseAll={() => {
+        // Collapse / Expand all and Sort, as in Connections (#7907), share the
+        // toolbar's one "…" with any folded action (#8144).
+        menuEntries={folderTreeMenuEntries({
+          testIdPrefix: "automation-list",
+          hasFolders: folders.length > 0,
+          onCollapseAll: () => {
             setQuery("");
             tree.setAllExpanded(false);
-          }}
-          onExpandAll={() => {
+          },
+          onExpandAll: () => {
             setQuery("");
             tree.setAllExpanded(true);
-          }}
-          onSortByName={() => sortFolderByName(null)}
-        />
-      </SidebarToolbar>
+          },
+          onSortByName: () => sortFolderByName(null),
+        })}
+      />
       <SidebarSearch
         things="automations"
         hasItems={hasRows}
