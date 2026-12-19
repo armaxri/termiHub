@@ -310,9 +310,21 @@ impl WorkspaceManager {
     /// An id that `id_to_name` marks ambiguous (held by several connection
     /// files, #3625) is exported verbatim — it has no portable name — and a
     /// warning naming the workspace and the colliding files is returned.
+    #[cfg(test)]
     pub fn export_json(
         &self,
         id_to_name: &ConnectionRefMap,
+    ) -> Result<WorkspaceExportResult, TerminalError> {
+        self.export_json_selected(id_to_name, None)
+    }
+
+    /// Export the workspaces of `workspace_ids` (#8203), in the store's order,
+    /// as [`Self::export_json`] does for all of them; `None` exports every
+    /// workspace. An id that names no workspace is ignored.
+    pub fn export_json_selected(
+        &self,
+        id_to_name: &ConnectionRefMap,
+        workspace_ids: Option<&[String]>,
     ) -> Result<WorkspaceExportResult, TerminalError> {
         let store = self
             .store
@@ -323,6 +335,7 @@ impl WorkspaceManager {
         let entries: Vec<WorkspaceExportEntry> = store
             .workspaces
             .iter()
+            .filter(|ws| workspace_ids.is_none_or(|ids| ids.contains(&ws.id)))
             .map(|ws| {
                 let mut ambiguous: Vec<(String, String)> = Vec::new();
                 let entry = WorkspaceExportEntry {
@@ -1396,6 +1409,32 @@ mod tests {
         assert_eq!(tabs[0].initial_command.as_deref(), Some("npm start"));
         assert_eq!(tabs[0].pending_initial_command, None);
         assert!(!tabs[0].inline_config_unconfirmed);
+    }
+
+    /// #8203: an export of picked workspaces holds those, in the store's order;
+    /// no pick exports every workspace.
+    #[test]
+    fn export_selected_holds_only_the_picked_workspaces() {
+        let dir = TempDir::new().unwrap();
+        let mgr = create_test_manager(&dir);
+        for (id, name) in [("ws-1", "Alpha"), ("ws-2", "Beta"), ("ws-3", "Gamma")] {
+            mgr.save_workspace(sample_definition(id, name)).unwrap();
+        }
+        let names = |json: &str| -> Vec<String> {
+            let data: WorkspaceExportData = serde_json::from_str(json).unwrap();
+            data.workspaces.into_iter().map(|w| w.name).collect()
+        };
+        let picked = ["ws-3".to_string(), "ws-1".to_string(), "gone".to_string()];
+        let json = mgr
+            .export_json_selected(&ConnectionRefMap::default(), Some(&picked))
+            .unwrap()
+            .json;
+        assert_eq!(names(&json), vec!["Alpha", "Gamma"]);
+        let all = mgr
+            .export_json_selected(&ConnectionRefMap::default(), None)
+            .unwrap()
+            .json;
+        assert_eq!(names(&all), vec!["Alpha", "Beta", "Gamma"]);
     }
 
     /// #4434: re-importing your own export holds the commands again, so a

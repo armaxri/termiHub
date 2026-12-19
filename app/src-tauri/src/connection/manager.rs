@@ -1484,7 +1484,12 @@ impl ConnectionManager {
             None => store.connections.clone(),
         };
 
-        let folders = store.folders.clone();
+        // A pick of connections (#8203) takes only the folders they are in; the
+        // whole list takes every folder, the empty ones included.
+        let folders = match connection_ids {
+            Some(_) => folders_holding(&store.folders, &connections),
+            None => store.folders.clone(),
+        };
         let agents = store.agents.clone();
         drop(store);
 
@@ -2203,6 +2208,32 @@ fn write_external_store(file_path: &str, ext_store: &ExternalConnectionStore) ->
         .context("Failed to serialize external connection file")?;
     write_atomic_keeping_mode(std::path::Path::new(file_path), &data)
         .with_context(|| format!("Failed to write external file: {}", file_path))
+}
+
+/// The folders of `folders` that hold one of `connections`, directly or through
+/// a subfolder, in their stored order (#8203).
+fn folders_holding(
+    folders: &[ConnectionFolder],
+    connections: &[SavedConnection],
+) -> Vec<ConnectionFolder> {
+    let mut kept: HashSet<&str> = HashSet::new();
+    for connection in connections {
+        let mut parent = connection.folder_id.as_deref();
+        while let Some(id) = parent {
+            if !kept.insert(id) {
+                break;
+            }
+            parent = folders
+                .iter()
+                .find(|f| f.id == id)
+                .and_then(|f| f.parent_id.as_deref());
+        }
+    }
+    folders
+        .iter()
+        .filter(|f| kept.contains(f.id.as_str()))
+        .cloned()
+        .collect()
 }
 
 /// Test fixture: write an external connection file the way termiHub did
@@ -4026,3 +4057,7 @@ mod folder_move_tests;
 #[cfg(test)]
 #[path = "manager_favorite_tests.rs"]
 mod favorite_tests;
+
+#[cfg(test)]
+#[path = "manager_export_pick_tests.rs"]
+mod export_pick_tests;
