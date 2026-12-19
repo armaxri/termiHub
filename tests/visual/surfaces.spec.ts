@@ -50,6 +50,7 @@ import {
   type SidebarRowKind,
 } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
+import { clickToolbarAction } from "./toolbarAction";
 
 const STYLED_CLASSES = styledPrimitiveClasses();
 
@@ -785,7 +786,7 @@ for (const win of WINDOWS) {
       await boot(page, { pluginUpdate: true });
       await showSidebar(page, "plugins");
       // The real install-from-file flow: picker → preview → trust → dialog.
-      await page.locator("[data-testid=plugin-install-from-file]").click();
+      await clickToolbarAction(page, "plugin-install-from-file", "plugin-toolbar-overflow");
       await page.locator("[data-testid=plugin-install-access-more]").waitFor();
       // The "Validating plugin…" toast is dismissed once the preview is in,
       // even though the mocked preview answers at once (#4812).
@@ -856,7 +857,7 @@ for (const win of WINDOWS) {
       for (const pod of ["web-7f9c", "worker-2b1d"]) {
         await store(page, "addTab", pod, kubeType, { type: kubeType, config: {} });
       }
-      await page.locator("[data-testid=plugin-install-from-file]").click();
+      await clickToolbarAction(page, "plugin-install-from-file", "plugin-toolbar-overflow");
       const ends = page.locator("[data-testid=plugin-install-ends-sessions]");
       await ends.waitFor();
       await page.getByText("Validating plugin…").waitFor({ state: "hidden" });
@@ -878,7 +879,7 @@ for (const win of WINDOWS) {
         },
       });
       await showSidebar(page, "plugins");
-      await page.locator("[data-testid=plugin-install-from-file]").click();
+      await clickToolbarAction(page, "plugin-install-from-file", "plugin-toolbar-overflow");
       const note = page.locator("[data-testid=plugin-install-stays-disabled]");
       await note.waitFor();
       await page.getByText("Validating plugin…").waitFor({ state: "hidden" });
@@ -896,7 +897,7 @@ for (const win of WINDOWS) {
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page, { pluginJsInstall: true });
       await showSidebar(page, "plugins");
-      await page.locator("[data-testid=plugin-install-from-file]").click();
+      await clickToolbarAction(page, "plugin-install-from-file", "plugin-toolbar-overflow");
       const warning = page.locator("[data-testid=plugin-install-frontend-warning]");
       await warning.waitFor();
       await page.getByText("Validating plugin…").waitFor({ state: "hidden" });

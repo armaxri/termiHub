@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { chooseMenuItem, expectOneRowMenu, openMoreMenu, pressOnRow } from "@/test/rowMenuContract";
 import { flushAsync } from "@/test/flushAsync";
+import { openMenu } from "@/test/automationRowMenu";
 import { createRoot, Root } from "react-dom/client";
 import { RecentSessionsSidebar } from "./RecentSessionsSidebar";
 import { withTooltip } from "@/test/tooltip";
@@ -255,10 +256,37 @@ describe("RecentSessionsSidebar", () => {
     await act(() => flushPendingDeletes());
     expect(removeHistoryEntry).not.toHaveBeenCalled();
   });
+  it("keeps Clear history… in the toolbar's one '…', the strip's only control (#8160)", async () => {
+    useAppStore.setState({ sessionHistory: entries });
+    await render();
+    const toolbar = container.querySelector<HTMLElement>(".sidebar-toolbar")!;
+    const buttons = Array.from(toolbar.querySelectorAll("button")).filter(
+      (b) => !b.closest(".ui-toolbar__measure")
+    );
+    expect(buttons.map((b) => b.getAttribute("data-testid"))).toEqual([
+      "recent-sessions-toolbar-overflow",
+    ]);
+    expect(buttons[0].getAttribute("aria-label")).toBe("More recent session actions");
+    openMenu("recent-sessions-toolbar-overflow");
+    const clear = query("recent-sessions-clear")!;
+    expect(clear.getAttribute("role")).toBe("menuitem");
+    expect(clear.textContent).toBe("Clear history…");
+    expect(clear.className).toContain("ui-menu__item--danger");
+    expect(clear.hasAttribute("data-disabled")).toBe(false);
+  });
+
+  it("disables Clear history… when there is no history (#8160)", async () => {
+    useAppStore.setState({ sessionHistory: [] });
+    await render();
+    openMenu("recent-sessions-toolbar-overflow");
+    expect(query("recent-sessions-clear")!.hasAttribute("data-disabled")).toBe(true);
+  });
+
   it("asks with the shared confirm before clearing, naming the pinned entries (#6810)", async () => {
     useAppStore.setState({ sessionHistory: entries });
     await render();
-    act(() => (query("recent-sessions-clear") as HTMLButtonElement).click());
+    openMenu("recent-sessions-toolbar-overflow");
+    act(() => (query("recent-sessions-clear") as HTMLElement).click());
     const confirm = document.querySelector<HTMLButtonElement>(
       '[data-testid="clear-session-history-confirm"]'
     );
@@ -274,7 +302,8 @@ describe("RecentSessionsSidebar", () => {
     );
     expect(clearSessionHistory).not.toHaveBeenCalled();
 
-    act(() => (query("recent-sessions-clear") as HTMLButtonElement).click());
+    openMenu("recent-sessions-toolbar-overflow");
+    act(() => (query("recent-sessions-clear") as HTMLElement).click());
     await act(async () =>
       document
         .querySelector<HTMLButtonElement>('[data-testid="clear-session-history-confirm"]')!
