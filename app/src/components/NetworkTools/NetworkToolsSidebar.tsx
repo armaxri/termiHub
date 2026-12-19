@@ -38,6 +38,11 @@ import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
 
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
+import {
+  sectionOpen,
+  useSidebarSection,
+  useSidebarSections,
+} from "@/components/Sidebar/sidebarSections";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -103,6 +108,18 @@ function QuickAction({ label, tool }: QuickActionProps) {
   );
 }
 
+/** The Network tools sections' ids in the one sections store (#8162). */
+const NETWORK_SECTIONS = {
+  quick: "networkTools.quickActions",
+  monitors: "networkTools.monitors",
+  local: "networkTools.thisComputer",
+} as const;
+
+/** Ids of the sections' content, named by their headers' `aria-controls`. */
+const QUICK_CONTENT_ID = "network-quick-actions-content";
+const MONITORS_CONTENT_ID = "network-monitors-content";
+const LOCAL_CONTENT_ID = "network-this-computer-content";
+
 /**
  * Sidebar panel for the Network Tools activity bar entry.
  *
@@ -116,9 +133,25 @@ export function NetworkToolsSidebar() {
   // The one sidebar search (#8161), over the monitors in the user's order.
   const {
     query,
-    setQuery,
+    setQuery: setFilterQuery,
     filtered: shownMonitors,
   } = useListFilter(httpMonitors, monitorSearchFields);
+  // The three sections fold like every view's and keep their state in the one
+  // sections store (#8162).
+  const quickSection = useSidebarSection(NETWORK_SECTIONS.quick);
+  const monitorsSection = useSidebarSection(NETWORK_SECTIONS.monitors);
+  const localSection = useSidebarSection(NETWORK_SECTIONS.local);
+  const openMonitors = monitorsSection.setOpen;
+  // A search shows its matches: it opens a closed Monitors, as Automations does.
+  const setQuery = useCallback(
+    (value: string) => {
+      setFilterQuery(value);
+      const { choices } = useSidebarSections.getState();
+      if (value.trim() !== "" && !sectionOpen(choices, NETWORK_SECTIONS.monitors, true))
+        openMonitors(true);
+    },
+    [setFilterQuery, openMonitors]
+  );
   // The monitor just saved on the monitor page shows the shared mark (#8029).
   const justSaved = useJustSavedRowOf("monitors", (id) =>
     httpMonitors.some((m) => m.config.id === id)
@@ -374,12 +407,25 @@ export function NetworkToolsSidebar() {
         data-testid="network-monitor-search"
       />
       {/* Quick Actions */}
-      <div className="network-sidebar__section">
-        <SidebarSectionHeader title="Quick actions" />
-        {/* The palette offers the same list (#7089). */}
-        {NETWORK_TOOL_QUICK_ACTIONS.map(({ tool, label }) => (
-          <QuickAction key={tool} label={label} tool={tool} />
-        ))}
+      <div className="network-sidebar__section" data-testid="network-quick-actions-section">
+        <SidebarSectionHeader
+          title="Quick actions"
+          collapse={{
+            expanded: quickSection.open,
+            onToggle: quickSection.toggle,
+            controls: QUICK_CONTENT_ID,
+            testId: "network-quick-actions-toggle",
+          }}
+          data-testid="network-quick-actions-header"
+        />
+        {quickSection.open && (
+          <div id={QUICK_CONTENT_ID}>
+            {/* The palette offers the same list (#7089). */}
+            {NETWORK_TOOL_QUICK_ACTIONS.map(({ tool, label }) => (
+              <QuickAction key={tool} label={label} tool={tool} />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* HTTP Monitors */}
@@ -394,6 +440,16 @@ export function NetworkToolsSidebar() {
             (#6850). Refresh is a shared responsive section action (#8145). */}
         <SidebarSectionHeader
           title="Monitors"
+          // Closed, the header says how many there are, as All automations does.
+          count={
+            monitorsSection.open || httpMonitors.length === 0 ? undefined : httpMonitors.length
+          }
+          collapse={{
+            expanded: monitorsSection.open,
+            onToggle: monitorsSection.toggle,
+            controls: MONITORS_CONTENT_ID,
+            testId: "network-monitors-toggle",
+          }}
           headingTabIndex={-1}
           headingTestId="network-monitors-heading"
           actionsLabel="Monitor actions"
@@ -410,85 +466,102 @@ export function NetworkToolsSidebar() {
           ]}
           data-testid="network-monitors-header"
         />
-        {httpMonitors.length === 0 && (
-          // The shared sub-section empty (#6579): one primary button for the
-          // first step, as every empty area has.
-          <SidebarEmptyState
-            compact
-            icon={Activity}
-            title="No monitors yet"
-            purpose="A monitor checks a web address at set times and tells you when it stops answering."
-            primaryAction={{
-              label: "New monitor",
-              icon: <Plus size={ICON_SIZE.sm} />,
-              onClick: openNewMonitor,
-              testId: "network-monitors-empty-new",
-            }}
-            data-testid="network-monitors-empty"
-          />
-        )}
-        {httpMonitors.length > 0 && shownMonitors.length === 0 && (
-          <SidebarNoResults
-            things="monitors"
-            query={query}
-            onClear={() => setQuery("")}
-            clearTestId="network-monitors-clear-search"
-            data-testid="network-monitors-no-results"
-          />
-        )}
-        {shownMonitors.length > 0 && (
-          // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
-          <div
-            role="tree"
-            aria-label="Monitors"
-            className="network-sidebar__monitors"
-            data-testid="network-monitors-list"
-            onKeyDown={monitorNav.onKeyDown}
-          >
-            <ReorderList
-              type={MONITOR_REORDER_TYPE}
-              items={allItems}
-              onReorder={moves.onReorder}
-              nameOf={(id) => {
-                const item = allItems.find((i) => i.id === id);
-                return item ? monitorItemName(item) : id;
-              }}
-            >
-              {shownMonitors.map((m, index) => {
-                return (
-                  <MonitorRow
-                    onMove={(delta) => moves.moveBy(m.config.id, delta)}
-                    canMove={(delta) => moves.canMoveBy(m.config.id, delta)}
-                    key={m.config.id}
-                    rowProps={monitorNav.getRowProps(index)}
-                    rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
-                    onRename={monitorRename.start}
-                    monitor={m}
-                    justSaved={m.config.id === justSaved?.id}
-                    host={hostChoice(m.config.host)}
-                    agentConnected={agentConnected(m)}
-                    onNextStep={handleNextStep}
-                    now={now}
-                    onStop={handleStopMonitor}
-                    onPause={handlePauseMonitor}
-                    onResume={handleResumeMonitor}
-                    onRemove={handleRemoveMonitor}
-                    onOpen={handleOpenMonitor}
-                    onEdit={handleEditMonitor}
-                    runsOn={runsOnOf(m)}
-                    siblingNames={monitorNames}
-                  />
-                );
-              })}
-            </ReorderList>
+        {monitorsSection.open && (
+          <div id={MONITORS_CONTENT_ID}>
+            {httpMonitors.length === 0 && (
+              // The shared sub-section empty (#6579): one primary button for the
+              // first step, as every empty area has.
+              <SidebarEmptyState
+                compact
+                icon={Activity}
+                title="No monitors yet"
+                purpose="A monitor checks a web address at set times and tells you when it stops answering."
+                primaryAction={{
+                  label: "New monitor",
+                  icon: <Plus size={ICON_SIZE.sm} />,
+                  onClick: openNewMonitor,
+                  testId: "network-monitors-empty-new",
+                }}
+                data-testid="network-monitors-empty"
+              />
+            )}
+            {httpMonitors.length > 0 && shownMonitors.length === 0 && (
+              <SidebarNoResults
+                things="monitors"
+                query={query}
+                onClear={() => setQuery("")}
+                clearTestId="network-monitors-clear-search"
+                data-testid="network-monitors-no-results"
+              />
+            )}
+            {shownMonitors.length > 0 && (
+              // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
+              <div
+                role="tree"
+                aria-label="Monitors"
+                className="network-sidebar__monitors"
+                data-testid="network-monitors-list"
+                onKeyDown={monitorNav.onKeyDown}
+              >
+                <ReorderList
+                  type={MONITOR_REORDER_TYPE}
+                  items={allItems}
+                  onReorder={moves.onReorder}
+                  nameOf={(id) => {
+                    const item = allItems.find((i) => i.id === id);
+                    return item ? monitorItemName(item) : id;
+                  }}
+                >
+                  {shownMonitors.map((m, index) => {
+                    return (
+                      <MonitorRow
+                        onMove={(delta) => moves.moveBy(m.config.id, delta)}
+                        canMove={(delta) => moves.canMoveBy(m.config.id, delta)}
+                        key={m.config.id}
+                        rowProps={monitorNav.getRowProps(index)}
+                        rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
+                        onRename={monitorRename.start}
+                        monitor={m}
+                        justSaved={m.config.id === justSaved?.id}
+                        host={hostChoice(m.config.host)}
+                        agentConnected={agentConnected(m)}
+                        onNextStep={handleNextStep}
+                        now={now}
+                        onStop={handleStopMonitor}
+                        onPause={handlePauseMonitor}
+                        onResume={handleResumeMonitor}
+                        onRemove={handleRemoveMonitor}
+                        onOpen={handleOpenMonitor}
+                        onEdit={handleEditMonitor}
+                        runsOn={runsOnOf(m)}
+                        siblingNames={monitorNames}
+                      />
+                    );
+                  })}
+                </ReorderList>
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {/* Local Utilities */}
-      <div className="network-sidebar__section">
-        <SidebarSectionHeader title="This computer" />
-        <QuickAction label="View open ports" tool="open-ports" />
+      <div className="network-sidebar__section" data-testid="network-this-computer-section">
+        <SidebarSectionHeader
+          title="This computer"
+          collapse={{
+            expanded: localSection.open,
+            onToggle: localSection.toggle,
+            controls: LOCAL_CONTENT_ID,
+            testId: "network-this-computer-toggle",
+          }}
+          data-testid="network-this-computer-header"
+        />
+        {localSection.open && (
+          <div id={LOCAL_CONTENT_ID}>
+            <QuickAction label="View open ports" tool="open-ports" />
+          </div>
+        )}
       </div>
       {monitorDelete.dialog}
     </div>
