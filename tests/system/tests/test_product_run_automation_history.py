@@ -239,6 +239,9 @@ def test_grade_trigger_prefix_is_never_cut():
     outside = ["the trigger's 'by' is outside the row"]
     assert tag_prefix_problems(prefix("by", 199, 0), row) == outside
     assert tag_prefix_problems(prefix("by", 190, 14), row) == outside
+    # #8076: a too-narrow row leaves the whole trigger part out (no box at all).
+    left_out = {"text": "by", "rect": {"x": 0, "y": 0, "width": 0, "height": 0}}
+    assert tag_prefix_problems(left_out, row) == []
     assert tag_prefix_problems({"text": ""}, row) == [
         "the row says nothing of how the run started"
     ]

@@ -476,16 +476,27 @@ class TestProductRunAutomations(
             self.show_automations()
             self.driver.force_hover(None)
             rest = self.driver.get_computed_style("opacity", f"automation-start-{mid}")
-            self.evidence(f"Play at rest: opacity {rest}")
-            assert rest == "0", "Play shows at rest and crowds the name (#8097)"
+            classes = (self.driver.get_attribute(f"automation-row-{mid}", "class") or "").split()
+            selected = "ui-row--selected" in classes
+            self.evidence(f"Play at rest: opacity {rest}; row selected: {selected}")
+            # The selected row shows its actions by the shared reveal rule (#7915).
+            if not selected:
+                assert rest == "0", "Play shows at rest and crowds the name (#8097)"
             self.driver.force_hover(f"automation-item-{mid}")
             try:
-                name = self.driver.measure_element(f"automation-name-{mid}")["rect"]
+                measured = self.driver.measure_element(f"automation-name-{mid}", "text")
+                # The shared row lays its actions over the end of the name's box
+                # (#7915), so grade against where the name's text ends.
+                texts = [i["rect"] for i in measured.get("items") or [] if i.get("visible", True)]
+                name = measured["rect"]
+                text_end = max((t["x"] + t["width"] for t in texts), default=name["x"] + name["width"])
                 play = self.driver.measure_element(f"automation-start-{mid}")["rect"]
                 shown = self.driver.get_computed_style("opacity", f"automation-start-{mid}")
-                self.evidence(f"name {name}, play {play}, hovered opacity {shown}")
+                self.evidence(
+                    f"name {name}, text ends at {text_end}, play {play}, hovered opacity {shown}"
+                )
                 assert play["width"] > 0 and play["height"] > 0, "the Play button is not laid out"
-                assert play["x"] >= name["x"] + name["width"] - 1, f"Play {play} leads the name {name}"
+                assert play["x"] >= text_end - 1, f"Play {play} covers the name's text (ends {text_end})"
                 assert shown == "1", "Play does not show on hover"
             finally:
                 self.driver.force_hover(None)
@@ -641,6 +652,8 @@ class TestProductRunAutomations(
         """Grade the history rows (one line) and their origin labels (#5818)."""
         runs = self.automation_runs(mid)
         assert runs, "no macro runs recorded to grade the history with"
+        # The History section may be folded (it is unless an earlier step opened it).
+        self.open_automation_history()
         self.wait(lambda: self.driver.exists("automation-history-list"), what="the history")
         graded = 0
         for run in runs[:5]:
@@ -704,22 +717,28 @@ class TestProductRunAutomations(
         with self.step(
             "automations.workflow.edited-row",
             "Saving an edited workflow marks its row briefly so the change is easy to find",
-            expect="the Automations sidebar right after a save: the edited workflow's row is "
-            "tinted with the accent colour and a 2px accent bar on its leading edge, the "
-            "other rows are not; the row's name and description stay readable (#5687)",
+            expect="the Automations sidebar right after a save: the edited workflow's row has "
+            "a faint accent wash (the one just-saved mark, #7954), the other rows do not; "
+            "the row's name and description stay readable (#5687)",
             screenshot=False,
         ):
             self.require("automations.workflow.edit")
             wid = self.ids["workflow"]
-            row = f"automation-item-{wid}"
+            # The just-saved mark and its tint sit on the row's wrapper (#7905, #7954).
+            row = f"automation-row-{wid}"
             self.edit_workflow(wid, {"automation-editor-description": f"edited {self.tag}"})
             marked = self.driver.get_attribute(row, "data-just-saved")
             background = self.driver.get_computed_style("background-color", row)
-            self.evidence(f"{row}: data-just-saved={marked!r}, background {background}")
-            assert marked == "true", f"the saved row is not marked: data-just-saved={marked!r}"
-            assert background not in ("", "transparent", "rgba(0, 0, 0, 0)"), (
-                f"the marked row paints no tint: {background}"
+            # The one just-saved mark (#7954) is an accent wash painted as a
+            # background image over the row's own colour.
+            wash = self.driver.get_computed_style("background-image", row)
+            self.evidence(
+                f"{row}: data-just-saved={marked!r}, background {background}, image {wash}"
             )
+            assert marked == "true", f"the saved row is not marked: data-just-saved={marked!r}"
+            assert background not in ("", "transparent", "rgba(0, 0, 0, 0)") or (
+                wash not in ("", "none")
+            ), f"the marked row paints no tint: {background}, {wash}"
             self.shot(label="marked")
             box = self.driver.measure_element(row)["rect"]
             pane = self.driver.measure_element("automation-list")["rect"]

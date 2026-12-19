@@ -68,14 +68,19 @@ class TestProductRunSolarized(ProductRunUi, ThemeUi, SettingsUi, SidebarUi, Conn
         return self.root_color(match.group(1)) if match else parse_color(value)
 
     def _settled_background(self, testid: str) -> Rgba:
-        """The element's background once its colour transition has finished."""
+        """The row's background once its colour transition has finished (its wrapper's, #7905)."""
         seen: list[str] = []
 
         def stable() -> str | None:
             seen.append(self.driver.get_computed_style("background-color", testid))
             return seen[-1] if len(seen) >= 3 and seen[-1] == seen[-2] == seen[-3] else None
 
-        return parse_color(self.wait(stable, what="the row background to settle", interval=0.2))
+        own = parse_color(self.wait(stable, what="the row background to settle", interval=0.2))
+        if own.a > 0:
+            return own
+        # A shared row paints its tint on its wrapper, not on this button (#7905).
+        surface = self.row_surface(testid)
+        return surface if surface is not None else own
 
     def test_10_selected_row_reads_as_selected(self):
         name = f"Solarized row {unique_name('sel').split('-')[-1]}"

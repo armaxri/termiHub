@@ -156,11 +156,18 @@ def tag_prefix_problems(prefix: Mapping[str, Any], row: Mapping[str, Any]) -> li
 
     ``prefix`` is ``measure_element`` of ``automation-run-tag-prefix-<id>``,
     ``row`` of the row's toggle: the prefix shows all its words, inside the row.
+    A row too narrow for its whole second line leaves the trigger part out
+    whole (#8076: the line never wraps, the full line is in its tooltip); that
+    part renders no box at all, unlike a prefix squeezed to nothing beside a
+    name that still shows (#6326).
     """
     problems: list[str] = []
     text = (prefix.get("text") or "").strip()
     if not text:
         return ["the row says nothing of how the run started"]
+    p = prefix.get("rect") or {}
+    if p and float(p.get("width") or 0) == 0 and float(p.get("height") or 0) == 0:
+        return []
     if float(prefix.get("scrollWidth") or 0) > float(prefix.get("clientWidth") or 0) + 1:
         problems.append(f"the trigger's {text!r} is cut")
     p, r = prefix.get("rect") or {}, row.get("rect") or {}
