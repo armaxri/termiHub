@@ -115,12 +115,12 @@ describe("Plugins list: one row menu and keys (#7967)", () => {
 
   it("opens one menu by right-click, … and Shift+F10, Uninstall… last", () => {
     expect(expectOneRowMenu(row("k8s"))).toEqual([
-      "Disable",
+      "Switch off",
       "Check for update",
       "---",
       "Uninstall…Delete",
     ]);
-    expect(expectOneRowMenu(row("logcol"))[0]).toBe("Enable");
+    expect(expectOneRowMenu(row("logcol"))[0]).toBe("Switch on");
     expect(expectOneRowMenu(row("aws"))[0]).toBe("Retry");
   });
 

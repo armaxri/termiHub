@@ -18,6 +18,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { t } from "@/i18n/catalog";
+import { pluginDotLabel, pluginStatusLabel } from "@/components/Plugins/pluginPresentation";
 import { serviceStateLabel } from "@/utils/serviceState";
 import { serviceCountLabel } from "@/utils/serviceModel";
 import { TREE_ROW_MARK_WORDS } from "./TreeListRow";
@@ -139,5 +140,33 @@ describe("one word per row mark (#8146)", () => {
     const models = [{ health: "notKnown", state: "notReachable" }] as const;
     expect(serviceCountLabel("notKnown", models)).toBe(`1 ${offline.toLowerCase()}`);
     expect(t("service.only.notKnown").toLowerCase()).toContain(offline.toLowerCase());
+  });
+
+  it("says a plugin's state with its row's word in the detail pill (#8176)", () => {
+    const off = t("treeRow.mark.off");
+    const crashed = t("plugin.mark.crashed");
+    expect(TREE_ROW_MARK_WORDS).toEqual(
+      expect.arrayContaining(["treeRow.mark.off", "plugin.mark.crashed"])
+    );
+    for (const state of ["disabled", "installed"] as const) {
+      expect(pluginStatusLabel(state)).toBe(off);
+      expect(pluginDotLabel(state)).toBe(off);
+      expect(pluginStatusLabel(state, true)).toBe(crashed);
+      expect(pluginDotLabel(state, true)).toBe(crashed);
+    }
+    // On is a schedule's word for the same state.
+    expect(pluginStatusLabel("active")).toBe(t("schedule.state.on"));
+    // No plugin surface spells an on/off state or verb the old way.
+    const words: string[] = [];
+    for (const file of ["PluginRow.tsx", "PluginDetailPanel.tsx", "usePluginActions.tsx"]) {
+      const text = readFileSync(path.join(SRC, "components", "Plugins", file), "utf8")
+        // Comments may quote the host's own words ("Disabled after 3 crashes").
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "");
+      for (const m of text.matchAll(/(?:>\s*|["'`])(Disabled?|Enabled?)\b/g)) {
+        words.push(`${file}: ${m[0].trim()}`);
+      }
+    }
+    expect(words).toEqual([]);
   });
 });

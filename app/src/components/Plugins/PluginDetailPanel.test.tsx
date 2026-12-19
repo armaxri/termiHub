@@ -137,7 +137,7 @@ describe("PluginDetailPanel (#1997)", () => {
       "Kubernetes Exec"
     );
     expect(container.querySelector('[data-testid="plugin-detail-status"]')?.textContent).toContain(
-      "Enabled"
+      "On"
     );
     const text = container.textContent ?? "";
     expect(text).toContain("Terminal backend");
@@ -290,7 +290,7 @@ describe("PluginDetailPanel (#1997)", () => {
       });
     });
 
-    it("shows a JavaScript plugin as Enabled once frontend plugins are on", () => {
+    it("shows a JavaScript plugin as On once frontend plugins are on", () => {
       frontendGate.enabled = true;
       useAppStore.setState({
         plugins: [
@@ -302,7 +302,7 @@ describe("PluginDetailPanel (#1997)", () => {
         ],
       });
       render();
-      expect(testId("plugin-detail-status")?.textContent).toBe("Enabled");
+      expect(testId("plugin-detail-status")?.textContent).toBe("On");
       expect(testId("plugin-detail-gate-wait")).toBeNull();
       expect(testId("plugin-action-open-gate")).toBeNull();
     });
@@ -514,7 +514,14 @@ describe("PluginDetailPanel (#1997)", () => {
         plugins: [{ ...plugin("disabled"), errorMessage: "Disabled after 3 crashes" }],
       });
       render();
-      expect(reason()?.textContent).toBe("Disabled after 3 crashes");
+      expect(reason()?.textContent).toBe("Switched off after 3 crashes");
+      // The pill says the row's word for it (#8176).
+      expect(container.querySelector('[data-testid="plugin-detail-status"]')?.textContent).toBe(
+        "Crashed"
+      );
+      expect(container.querySelector('[data-testid="plugin-action-enable"]')?.textContent).toBe(
+        "Switch on"
+      );
       // A warning notice above the actions, not the error block.
       expect(container.querySelector('[data-testid="plugin-detail-error"]')).toBeNull();
       expect(container.querySelector('[data-testid="plugin-action-enable"]')).not.toBeNull();
@@ -524,6 +531,9 @@ describe("PluginDetailPanel (#1997)", () => {
       useAppStore.setState({ plugins: [plugin("disabled")] });
       render();
       expect(reason()).toBeNull();
+      expect(container.querySelector('[data-testid="plugin-detail-status"]')?.textContent).toBe(
+        "Off"
+      );
     });
   });
 

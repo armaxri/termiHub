@@ -1,4 +1,6 @@
 import { useCallback, useMemo } from "react";
+import { autoDisabledReason } from "@/components/Settings/nativePluginSandbox";
+import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { FileUp, Puzzle, RefreshCw, Store } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -114,6 +116,8 @@ export function PluginManagerView() {
   const selectPlugin = useAppStore((s) => s.selectPlugin);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const frontendPluginsEnabled = useProjectedSettings().frontendPluginsEnabled ?? false;
+  // Why the host switched a plugin off, so a crashed one reads apart (#8176).
+  const sandbox = usePluginSandbox();
 
   const updateEntries = usePluginUpdateStore((s) => s.entries);
   const indexOffers = usePluginUpdateStore((s) => s.indexOffers);
@@ -252,6 +256,7 @@ export function PluginManagerView() {
                       key={plugin.manifest.id}
                       plugin={plugin}
                       frontendPluginsEnabled={frontendPluginsEnabled}
+                      offReason={autoDisabledReason(plugin, sandbox.plugins[plugin.manifest.id])}
                       selected={plugin.manifest.id === selectedPluginId}
                       siblings={names}
                       updateAvailable={hasAvailableUpdate(updateEntries, plugin, indexOffers)}

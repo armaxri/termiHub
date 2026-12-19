@@ -5,11 +5,12 @@ unlabelled sliders icon and a green dot that did not say what it meant, and a
 status bar plugin item reading a cryptic ``1 · 1``. Now the type icon names the
 plugin's type ("Protocol parser", …) as its accessible name, and the row says
 its state: since the shared tree row (#8147) as its one mark after the name
-("Disabled" shown as "Off", "Error", or "Not running" for a plugin waiting for
-a switch or trust, #6922), each the mark's accessible name and tooltip; an
-enabled plugin shows no mark and its tooltip says "Enabled". The row's tooltip
+("Off", "Crashed" for one the host switched off after crashes, #8176, "Error",
+or "Not running" for a plugin waiting for a switch or trust, #6922), each the
+mark's accessible name and tooltip (a word mark's name may add why after
+" · "); a plugin that is on shows no mark and its tooltip says "On". The row's tooltip
 (its accessible description) also names the type. The status bar item reads
-"1 plugin" / "3 plugins" with the enabled count and what a click does in its
+"1 plugin" / "3 plugins" with how many are on and what a click does in its
 tooltip.
 
 :func:`plugin_row_label_problems` grades one row from its mark's and its
@@ -24,11 +25,12 @@ import re
 from typing import Optional
 
 #: The states a plugin row's mark may name (twin of ``pluginRowMarker``). "Not
-#: running" is a plugin waiting for a switch or trust (#6922).
-MARK_LABELS = ("Disabled", "Error", "Incompatible", "Not running")
+#: running" is a plugin waiting for a switch or trust (#6922); "Crashed" one the
+#: host switched off after crashes (#8176).
+MARK_LABELS = ("Off", "Crashed", "Error", "Incompatible", "Not running")
 
-#: The state an enabled plugin's tooltip names; it shows no mark (#8147).
-ENABLED = "Enabled"
+#: The state a switched-on plugin's tooltip names; it shows no mark (#8147, #8176).
+ENABLED = "On"
 
 #: The names a plugin row's type icon may carry.
 TYPE_NAMES = ("Terminal backend", "Theme", "Protocol parser", "Status bar widget", "Plugin")
@@ -55,7 +57,7 @@ def plugin_row_label_problems(
     if mark_label is None:
         if ENABLED not in lines:
             problems.append(f"{item}: no mark, and its tooltip does not say {ENABLED!r}")
-    elif mark_label not in MARK_LABELS:
+    elif mark_label.split(" · ", 1)[0] not in MARK_LABELS:
         problems.append(f"{item}: the mark reads {mark_label!r}, not a known state")
     if not icon_label:
         problems.append(f"{item}: the type icon has no accessible name")
@@ -73,7 +75,7 @@ def plugins_indicator_problems(
 
     ``installed`` is how many plugins the store lists; the item must count them
     in words and its accessible name must start with that text (label in name),
-    give the enabled count and say what a click does.
+    give how many are on and say what a click does.
     """
     problems: list[str] = []
     shown = (text or "").strip()
@@ -89,8 +91,8 @@ def plugins_indicator_problems(
     name = label or ""
     if shown and not name.startswith(shown):
         problems.append(f"the plugin item's name {name!r} does not start with {shown!r}")
-    if not re.search(r"\b\d+ enabled\b", name):
-        problems.append(f"the plugin item's name {name!r} does not give the enabled count")
+    if not re.search(r"\b\d+ on\b", name):
+        problems.append(f"the plugin item's name {name!r} does not say how many are on")
     if "click to open" not in name:
         problems.append(f"the plugin item's name {name!r} does not say what a click does")
     return problems

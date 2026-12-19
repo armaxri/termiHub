@@ -29,7 +29,7 @@ import type {
   ResolvedFilesystemPath,
 } from "@/types/plugin";
 import type { StatusTone } from "@/components/ui";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { updateCount } from "@/utils/attention";
 
 /**
@@ -241,16 +241,42 @@ export function pluginDotState(state: PluginDisplayState): PluginDotState {
   }
 }
 
-/** Human-readable status word for a plugin state (detail-panel status pill). */
-export function pluginStatusLabel(state: PluginDisplayState): string {
+/**
+ * Why the host switched a plugin off, in the words of the Plugins list
+ * (#8176): the host says "Disabled after 3 crashes"; the list says "Off" and
+ * "Switch on", so this reads "Switched off after 3 crashes". `undefined` when
+ * the user switched it off (or it is on).
+ */
+export function pluginOffReason(reason: string | undefined): string | undefined {
+  const said = reason?.trim();
+  if (!said) return undefined;
+  return said.replace(/^Disabled\b/, "Switched off").replace(/\bre-enable it\b/gi, "switch it on");
+}
+
+/**
+ * Whether the host switched the plugin off after it crashed (#8176), not the
+ * user: such a plugin shows "Crashed" instead of "Off", in the row's warning
+ * colour, so a crash reads without opening the plugin.
+ */
+export function pluginCrashed(state: PluginDisplayState, offReason: string | undefined): boolean {
+  return (state === "disabled" || state === "installed") && /\bcrash/i.test(offReason ?? "");
+}
+
+/**
+ * The one word for a plugin's state (#8176), the same in the row's mark, its
+ * tooltip and the detail panel's status pill: "On", "Off" (the row's word
+ * mark), "Crashed" (switched off by the host after crashes), "Not running"
+ * (held back by a switch or trust, #6922), "Error" or "Incompatible".
+ */
+export function pluginStatusLabel(state: PluginDisplayState, crashed = false): string {
   switch (state) {
     case "active":
-      return "Enabled";
+      return t("plugin.state.on");
     case "waiting":
       return "Not running";
     case "disabled":
     case "installed":
-      return "Disabled";
+      return t(crashed ? "plugin.mark.crashed" : "treeRow.mark.off");
     case "error":
       return "Error";
     case "incompatible":
@@ -284,19 +310,19 @@ export function pluginTypeName(extensions: PluginExtensions): string {
 
 /**
  * The label of a plugin row's status dot (#5931), shown as its tooltip and
- * accessible name: "Enabled", "Disabled", "Error" or "Not running", matching
+ * accessible name: "On", "Off", "Crashed", "Error" or "Not running", matching
  * the dot. The words of {@link pluginStatusLabel} collapsed like the dot.
  */
-export function pluginDotLabel(state: PluginDisplayState): string {
+export function pluginDotLabel(state: PluginDisplayState, crashed = false): string {
   switch (pluginDotState(state)) {
     case "enabled":
-      return "Enabled";
+      return pluginStatusLabel("active");
     case "waiting":
-      return "Not running";
+      return pluginStatusLabel("waiting");
     case "error":
-      return "Error";
+      return pluginStatusLabel("error");
     default:
-      return "Disabled";
+      return pluginStatusLabel("disabled", crashed);
   }
 }
 
@@ -322,14 +348,14 @@ export function pluginsIndicatorCopy(
   if (updates === 0) {
     return {
       text: plugins,
-      label: `${plugins} installed, ${enabled} enabled — click to open the plugin list`,
+      label: `${plugins} installed, ${enabled} on — click to open the plugin list`,
     };
   }
   // An update waiting is said on the chip itself (#6901): "3 plugins · 1 update".
   const text = `${plugins} · ${updateCount(updates)}`;
   return {
     text,
-    label: `${text} available, ${enabled} enabled — click to open the plugin list`,
+    label: `${text} available, ${enabled} on — click to open the plugin list`,
   };
 }
 
@@ -550,8 +576,8 @@ export function describeFilesystemPath(
  * when the state needs attention: error, incompatible, disabled or not running
  * (#6922). An enabled plugin has none; its green dot says so.
  */
-export function pluginRowMarker(state: PluginDisplayState): string | null {
-  return state === "active" ? null : pluginStatusLabel(state);
+export function pluginRowMarker(state: PluginDisplayState, crashed = false): string | null {
+  return state === "active" ? null : pluginStatusLabel(state, crashed);
 }
 
 /**
