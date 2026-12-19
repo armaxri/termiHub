@@ -300,6 +300,8 @@ export function CutName({
       // Beside a row, it starts level with the row's top, not centred on it.
       align={shownSide === "left" || shownSide === "right" ? "start" : "center"}
       sideOffset={side === "row" ? placement?.sideOffset : undefined}
+      // Beside a row, the pointer moving on to the row's actions closes it (#8234).
+      closeOnLeave={side === "row"}
       open={open}
       onOpenChange={handleOpenChange}
     >

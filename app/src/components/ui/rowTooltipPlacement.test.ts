@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 
+import { ROW_REVEAL_CLASS } from "./rowState";
 import { ROW_TOOLTIP_GAP, rowOf, rowTooltipPlacement } from "./rowTooltipPlacement";
 
 /** Give `el` a fixed box, as a laid-out page would. */
@@ -40,6 +41,27 @@ function list(rowRole: string | null): { name: HTMLElement; row: HTMLElement } {
   return { name, row };
 }
 
+/**
+ * #8234: a Saved tree row. The 22px row button sits in a 24px wrapper whose
+ * star, Start and "…" (24px buttons) stand beside it; the height walk alone
+ * stops at the button.
+ */
+function treeRow(): { name: HTMLElement; button: HTMLElement; wrapper: HTMLElement } {
+  const { name, row: button } = list("treeitem");
+  const wrapper = document.createElement("div");
+  wrapper.className = `connection-tree__item-row ui-row ${ROW_REVEAL_CLASS}`;
+  wrapper.setAttribute("role", "none");
+  button.replaceWith(wrapper);
+  wrapper.appendChild(button);
+  const actions = document.createElement("span");
+  wrapper.appendChild(actions);
+  box(wrapper, 48, 233, 259, 24);
+  box(button, 48, 234, 175, 22);
+  box(actions, 223, 233, 76, 24);
+  box(name, 80, 237, 120, 16);
+  return { name, button, wrapper };
+}
+
 function setWindow(width: number, height: number): void {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
@@ -65,6 +87,11 @@ describe("rowOf", () => {
     expect(rowOf(name)).toBe(wrapper);
   });
 
+  it("takes the row that holds the actions, though they stand taller than its button", () => {
+    const { name, wrapper } = treeRow();
+    expect(rowOf(name)).toBe(wrapper);
+  });
+
   it("finds an unmarked row by its height: the box that is still one row", () => {
     const { name, row } = list(null);
     expect(rowOf(name)).toBe(row);
@@ -77,6 +104,22 @@ describe("rowTooltipPlacement", () => {
     const { name } = list("menuitemradio");
     // The row ends 80px after the name.
     expect(rowTooltipPlacement(name)).toEqual({ side: "right", sideOffset: 80 + ROW_TOOLTIP_GAP });
+  });
+
+  it("opens a tree row's tooltip past its actions, never on them (#8234)", () => {
+    for (const [width, height] of [
+      [800, 600],
+      [1280, 800],
+    ]) {
+      setWindow(width, height);
+      const { name, wrapper } = treeRow();
+      const placement = rowTooltipPlacement(name);
+      expect(placement.side).toBe("right");
+      // The tooltip's left edge: the name's right edge plus the offset.
+      const tipLeft = name.getBoundingClientRect().right + placement.sideOffset;
+      expect(tipLeft).toBeGreaterThanOrEqual(wrapper.getBoundingClientRect().right);
+      document.body.innerHTML = "";
+    }
   });
 
   it("opens left of the row's start when the window has no room on its right", () => {

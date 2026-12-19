@@ -369,7 +369,9 @@ export function TreeLabel({
  * on keyboard focus: the row's accessible description says it. Its trigger is
  * mounted with the row, not on the first hover: wrapping the name later would
  * remount it under the pointer, and the remounted name would be cut anew with
- * the hover's reserve (#6495).
+ * the hover's reserve (#6495). It is placed by the one row path
+ * ({@link rowTooltipPlacement}), measured as it opens against the row that
+ * holds the actions, so it opens past them, never on them (#8234).
  */
 function RowNameTooltip({ text, children }: { text: string; children: React.ReactNode }) {
   const ref = React.useRef<HTMLSpanElement | null>(null);
@@ -382,6 +384,8 @@ function RowNameTooltip({ text, children }: { text: string; children: React.Reac
       side={side}
       align={side === "left" || side === "right" ? "start" : "center"}
       sideOffset={placement?.sideOffset}
+      // The pointer moving on to the row's actions closes it (#8234).
+      closeOnLeave
       open={open}
       onOpenChange={(next) => {
         if (next && ref.current) setPlacement(rowTooltipPlacement(ref.current));

@@ -117,7 +117,34 @@ for (const win of CAPTURE_WINDOWS) {
         const tooltip = page.getByRole("tooltip");
         await expect(tooltip).toContainText("When it connects: runs “Nightly cleanup”");
         await expect(tooltip).toContainText(/^CI runner/);
+        // #8234: it opens past the row that holds the star, Start and "…",
+        // never on them, at every window size.
+        const wrapper = row.locator("xpath=..");
+        const rowBox = (await wrapper.boundingBox())!;
+        const tipBox = (await tooltip.boundingBox())!;
+        expect(tipBox.x).toBeGreaterThanOrEqual(rowBox.x + rowBox.width);
+        const actions = wrapper.locator(":scope > button, :scope > span button");
+        for (const action of await actions.all()) {
+          const a = (await action.boundingBox())!;
+          const overlaps =
+            a.x < tipBox.x + tipBox.width &&
+            tipBox.x < a.x + a.width &&
+            a.y < tipBox.y + tipBox.height &&
+            tipBox.y < a.y + a.height;
+          expect(overlaps, `the tooltip covers ${await action.getAttribute("aria-label")}`).toBe(
+            false
+          );
+        }
         await CAPTURES.shoot(page, "row-tooltip", win, theme, "[data-testid=sidebar]");
+        // The pointer moving on to a row action closes the name's tooltip.
+        const start = page.locator(id(`persistent-start-${BUILD_BOX}`));
+        const startBox = (await start.boundingBox())!;
+        await page.mouse.move(startBox.x + startBox.width / 2, startBox.y + startBox.height / 2, {
+          steps: 4,
+        });
+        await expect(page.getByRole("tooltip").filter({ hasText: "Nightly cleanup" })).toHaveCount(
+          0
+        );
         await restPointer(page);
 
         await row.click({ button: "right" });
