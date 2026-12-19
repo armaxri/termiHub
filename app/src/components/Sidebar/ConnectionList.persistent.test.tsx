@@ -23,6 +23,7 @@ import { useAppStore } from "@/store/appStore";
 import { ConnectionList } from "./ConnectionList";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { TooltipProvider } from "@/components/ui";
+import { treeRowActionSlots } from "@/test/treeRowActionSlots";
 import type {
   SavedConnection,
   ConnectionTypeInfo,
@@ -240,4 +241,18 @@ describe("ConnectionList — desktop-local persistent controls", () => {
     expect(q("persistent-badge-ssh-1")).toBeNull();
     expect(q("persistent-state-dot-ssh-1")).toBeNull();
   });
+
+  // #8115: a background session's row shows its actions in the one order every
+  // tree row has (star, action, "…"), as a plain row does, and keeps its "…".
+  it.each([
+    ["stopped", {}],
+    ["running", { "ssh-1": entry("running") }],
+  ] as const)(
+    "a %s background session's row keeps star, action, then the \u2026 (#8115)",
+    async (_state, sessions) => {
+      await render(sessions);
+      expect(treeRowActionSlots(q("connection-item-ssh-1")!)).toEqual(["star", "action", "more"]);
+      expect(treeRowActionSlots(q("connection-item-tel-1")!)).toEqual(["star", "action", "more"]);
+    }
+  );
 });

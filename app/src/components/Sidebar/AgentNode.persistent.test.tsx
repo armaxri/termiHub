@@ -23,6 +23,7 @@ import { attachPersistentTab, startPersistentSession, stopPersistentSession } fr
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { collectLiveTabs } from "@/store/layoutHelpers";
 import { toast } from "@/components/ui";
+import { treeRowActionSlots } from "@/test/treeRowActionSlots";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -359,4 +360,18 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
     expect(useAppStore.getState().persistentSessions[CONNECTION_ID].state).toBe("running");
     expect(q("confirm-stop-session-dialog")).toBeNull();
   });
+
+  // #8115: the star leads, the session's actions follow and the "…" stays last,
+  // stopped or running, as on every tree row.
+  it.each([
+    ["stopped", undefined],
+    ["running", runningEntry()],
+  ] as const)(
+    "a %s persistent row keeps star, action, then the \u2026 (#8115)",
+    async (_state, entry) => {
+      seed(entry);
+      await render();
+      expect(treeRowActionSlots(row())).toEqual(["star", "action", "more"]);
+    }
+  );
 });
