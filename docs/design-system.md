@@ -369,7 +369,9 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   ("Off", "Offline") takes its word and its tooltip from one `wordMark()` call
   (`Sidebar/wordMark.ts`), so the tooltip and accessible name start with the word; counts, filter
   lines and the status bar name that state by the same word. Rows under an offline agent's line
-  show no "Offline" of their own: the line says it once.
+  show no "Offline" of their own: the line says it once. In a narrow row (under 240px) a word
+  mark yields its room while the row's actions show, so the name keeps the room it had at rest;
+  wider, the mark steps left of the actions.
 - **Launcher rows** that open a tool and hold no menu (Network tools' quick actions and "View open
   ports") take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
   they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;
