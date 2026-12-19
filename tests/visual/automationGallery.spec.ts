@@ -1037,11 +1037,15 @@ for (const viewport of WINDOWS) {
         // to the switch that blocks it is in its menu.
         await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
           "aria-description",
-          /Cannot run: .* is off\./
+          /Blocked · .* is off\./
         );
+        // #8200: the one held-back mark of every list, the amber "no" sign.
         await expect(page.locator(id("automation-blocked-full"))).toHaveAttribute(
           "aria-label",
-          /^Cannot run: /
+          /^Blocked · /
+        );
+        await expect(page.locator(id("automation-blocked-full"))).toHaveClass(
+          /tree-row-mark--warning/
         );
         await shot(page, "sidebar--filled", SIDEBAR);
         await openRowMenu(page, "full");
@@ -1253,7 +1257,7 @@ for (const viewport of WINDOWS) {
         );
         await expect(page.locator(id("automation-blocked-full"))).toHaveAttribute(
           "aria-label",
-          /^Cannot run: /
+          /^Blocked · /
         );
         await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
           "aria-description",
@@ -1719,7 +1723,7 @@ for (const viewport of WINDOWS) {
 
       test("run, a deleted automation (#6925)", async ({ page }) => {
         await bootWithTerminals(page, theme, 1, { automationData: running });
-        // Refused before step 1: "Cannot run" and the step to fix, never Run.
+        // Refused before step 1: "Blocked" and the step to fix, never Run.
         await expect(page.locator(id("automation-blocked-missing"))).toBeVisible();
         await expect(page.locator(id("automation-item-missing"))).toHaveAttribute(
           "aria-description",
@@ -1888,7 +1892,7 @@ for (const viewport of WINDOWS) {
             0.45 * (listBox.height + historyBox.height)
           );
         // #6431: the list keeps two rows: the first whole, the second's name and
-        // its "Cannot run" (1.5 rows cut "Release" mid-line and hid its warning).
+        // its "Blocked" mark (1.5 rows cut "Release" mid-line and hid its warning).
         for (const part of [
           "automation-item-keys",
           "automation-name-full",
