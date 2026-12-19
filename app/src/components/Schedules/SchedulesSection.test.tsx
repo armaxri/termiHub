@@ -266,6 +266,12 @@ describe("SchedulesSection", () => {
         expect(wrapper.contains(query(control))).toBe(true);
       }
       expect(query("schedule-enable-s1")!.closest(".ui-row-actions")).not.toBeNull();
+      // An icon button, as a monitor's Pause, never a switch (#8146).
+      const toggle = query("schedule-enable-s1")!;
+      expect(toggle.tagName).toBe("BUTTON");
+      expect(toggle.getAttribute("role")).toBeNull();
+      expect(toggle.getAttribute("aria-label")).toMatch(/^Switch (on|off) /);
+      expect(toggle.querySelector("svg")).not.toBeNull();
       // No pencil: Edit is the menu's, double-click's and Enter's.
       expect(query("schedule-edit-s1")).toBeNull();
       expect(query("schedule-description-s1")).toBeNull();

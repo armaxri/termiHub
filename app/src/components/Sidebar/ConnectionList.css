@@ -1074,14 +1074,3 @@
   .connection-tree__label.ui-truncate--middle:has(~ .tree-row-mark) {
   --ui-truncate-hover-reserve: 0px;
 }
-
-/* A row's switch (a schedule's on and off) is wider than an icon button:
-   its slot is, too. */
-.connection-tree__item-row.tree-list-row:has(> .tree-list-row__switch) {
-  --tree-row-slot: calc(var(--control-height-sm) + var(--spacing-md));
-}
-
-.tree-list-row__switch {
-  display: inline-flex;
-  align-items: center;
-}
