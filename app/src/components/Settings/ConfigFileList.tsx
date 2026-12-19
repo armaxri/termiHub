@@ -1,4 +1,4 @@
-import { CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, Circle } from "lucide-react";
 import type { ConfigFileStatus } from "@/types/connection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./PortableModeSettings.css";
@@ -21,7 +21,9 @@ export function ConfigFileList({ files, testId }: ConfigFileListProps) {
           {f.present ? (
             <CheckCircle2 size={ICON_SIZE.xs} className="portable-mode__file-icon--present" />
           ) : (
-            <XCircle size={ICON_SIZE.xs} className="portable-mode__file-icon--absent" />
+            // Not created yet is not a failure: the hollow circle, an unticked
+            // check, as a password requirement not met yet (#8221).
+            <Circle size={ICON_SIZE.xs} className="portable-mode__file-icon--absent" />
           )}
           <span className="portable-mode__file-name">{f.name}</span>
           <span className="portable-mode__file-status">

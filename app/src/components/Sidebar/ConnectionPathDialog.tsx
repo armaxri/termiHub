@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Route, ChevronDown, User, MonitorDot, CheckCircle2, XCircle, Circle } from "lucide-react";
+import { Route, ChevronDown, User, MonitorDot, CheckCircle2, Circle } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal, Button, Spinner } from "@/components/ui";
 import { SavedConnection } from "@/types/connection";
@@ -40,7 +40,7 @@ function statusIcon(status: Exclude<NodeStatus, "connecting">): typeof User {
     case "connected":
       return CheckCircle2;
     case "failed":
-      return XCircle;
+      return MEANING_ICONS.failure;
     case "pending":
     default:
       return Circle;

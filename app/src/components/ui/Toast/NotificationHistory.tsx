@@ -1,4 +1,5 @@
-import { Bell, CheckCircle2, Info, XCircle } from "lucide-react";
+import { Bell, CheckCircle2, Info } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "../Button";
 import { EmptyState } from "../EmptyState";
 import { Modal, ModalClose } from "../Modal";
@@ -20,7 +21,7 @@ import "./notificationHistory.css";
 
 /** What a screen reader says before each notification, and its icon. */
 const KIND: Record<ToastHistoryKind, { label: string; Icon: typeof Info }> = {
-  error: { label: "Error", Icon: XCircle },
+  error: { label: "Error", Icon: MEANING_ICONS.failure },
   success: { label: "Done", Icon: CheckCircle2 },
   info: { label: "Info", Icon: Info },
 };

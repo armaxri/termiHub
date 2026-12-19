@@ -1,5 +1,9 @@
 import { Toaster } from "sonner";
-import { CheckCircle2, XCircle, Info, Loader2, X } from "lucide-react";
+import { CheckCircle2, Info, Loader2, X } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+
+const FailureIcon = MEANING_ICONS.failure;
+const WarningIcon = MEANING_ICONS.warning;
 import { toastHotkey } from "./toastHotkey";
 import { TOAST_AVOID_INSET_VAR, useToastAvoidInset } from "./toastAvoid";
 import { useDismissOnModalOpen } from "./toastModal";
@@ -128,7 +132,10 @@ export function ToastProvider() {
         toastOptions={{ className: "th-toast", unstyled: true, closeButtonAriaLabel: "Close" }}
         icons={{
           success: <CheckCircle2 className="th-toast__icon-svg" aria-hidden />,
-          error: <XCircle className="th-toast__icon-svg" aria-hidden />,
+          // A failure and a warning draw the app-wide meaning glyphs (#8221),
+          // the same crossed octagon / triangle as every other surface.
+          error: <FailureIcon className="th-toast__icon-svg" aria-hidden />,
+          warning: <WarningIcon className="th-toast__icon-svg" aria-hidden />,
           info: <Info className="th-toast__icon-svg" aria-hidden />,
           loading: (
             <Loader2

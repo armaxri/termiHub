@@ -122,6 +122,17 @@ describe("ToastProvider close button", () => {
     expect(close?.querySelector("svg.th-toast__close-icon")).not.toBeNull();
   });
 
+  it("draws a failure toast with the shared failure glyph, never the crossed circle (#8221)", async () => {
+    render(<ToastProvider />);
+    act(() => {
+      toast.error("Glyph error");
+    });
+    await waitFor(() => document.querySelector('[data-sonner-toast][data-type="error"]') !== null);
+    const icon = document.querySelector('[data-sonner-toast][data-type="error"] [data-icon]')!;
+    expect(icon.querySelector("svg.lucide-octagon-x")).not.toBeNull();
+    expect(icon.querySelector("svg.lucide-circle-x")).toBeNull();
+  });
+
   it("renders no close button on a loading toast (#4013)", async () => {
     render(<ToastProvider />);
     act(() => {

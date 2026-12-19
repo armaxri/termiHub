@@ -347,6 +347,13 @@
   color: var(--color-error);
 }
 
+.th-toast[data-type="warning"] {
+  border-left-color: var(--color-warning);
+}
+.th-toast[data-type="warning"] [data-icon] {
+  color: var(--color-warning);
+}
+
 .th-toast[data-type="info"] {
   border-left-color: var(--color-info);
 }
