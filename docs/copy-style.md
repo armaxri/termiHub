@@ -592,8 +592,8 @@ Every sidebar area that has nothing yet shows the same empty state (#6579), thro
   (#6578).
 
 A group inside an area (Remote agents, Monitors, Schedules) uses the `compact` form: no icon, the
-same title, sentence and button. Search with no results is the one `SidebarNoResults`
-("No sessions match “x”." with a **Clear search** button). `app/src/components/ui/sidebarEmptyStateGuard.test.ts` checks every use for
+same title, sentence and button. Search with no results is the one `SidebarNoResults`, which
+the search renders under its field ("No sessions match “x”." with a **Clear search** button). `app/src/components/ui/sidebarEmptyStateGuard.test.ts` checks every use for
 an icon and the title form.
 
 ## Changing existing copy
