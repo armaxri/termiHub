@@ -478,7 +478,12 @@ class TestProductRunAutomationSidebar(
             self.evidence(f"running {running}, asked {asked}, stopped {stopped}")
             for aid in (answer, third):
                 if self.driver.exists(f"automation-stop-{aid}"):
-                    self.stop_automation(aid)
+                    try:
+                        self.stop_automation(aid)
+                    except AssertionError:
+                        # The run ended on its own between the check and the click.
+                        if self.driver.exists(f"automation-stop-{aid}"):
+                            raise
             problems = side_by_side_problems(
                 running=running, asked=asked, stopped=stopped, stopped_by=f"Third {t}"
             )
