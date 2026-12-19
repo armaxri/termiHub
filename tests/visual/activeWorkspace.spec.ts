@@ -12,7 +12,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
-import { busyRestRows } from "./sharedRowAudit";
+import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
 
 declare global {
   interface Window {
@@ -72,6 +72,8 @@ for (const viewport of [
     await expect(marker).toBeVisible();
     await expect(marker).toHaveText("Active");
     await expect(page.locator(id("workspace-active-ws-1"))).toHaveCount(0);
+    // #8143: the Active mark is the only highlight; no row is selected at rest.
+    expect.soft(await page.evaluate(selectedRestRows, undefined)).toEqual([]);
 
     // The marker sits inside its row, after the whole name, and is not cut.
     const rowBox = (await active.boundingBox())!;

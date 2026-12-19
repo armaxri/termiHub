@@ -60,6 +60,22 @@ export function busyRestRows(selector?: string): string[] {
   return out;
 }
 
+/**
+ * The names of the shared rows drawn selected (#8143). Runs in the page. At
+ * rest, before the user picks a row, it must be empty in every list: the
+ * list's Tab entry row is not a selection, as in Connections and Services.
+ */
+export function selectedRestRows(selector?: string): string[] {
+  const rowsSelector = selector ?? ".automation-item, .tree-list-row";
+  return Array.from(document.querySelectorAll<HTMLElement>(rowsSelector))
+    .filter(
+      (row) =>
+        row.matches(".ui-row--selected") ||
+        row.querySelector("[role=treeitem][aria-selected=true]") !== null
+    )
+    .map((row) => row.querySelector("[role=treeitem]")?.getAttribute("aria-label") ?? "");
+}
+
 /** One inline action a tree row shows: its slot and where it starts. */
 export interface ShownRowAction {
   /** `star`, `action` (Connect, Run, Start, Attach and Stop) or `more` (the "…"). */

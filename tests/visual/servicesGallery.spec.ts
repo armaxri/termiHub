@@ -19,7 +19,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
-import { busyRestRows } from "./sharedRowAudit";
+import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
@@ -1113,6 +1113,8 @@ for (const viewport of WINDOWS) {
         test(state, async ({ page }) => {
           await boot(page, theme, state);
           await expect(page.locator(".service-row")).toHaveCount(rows[state]!.length);
+          // #8143: no service is selected before the user picks one.
+          expect.soft(await page.evaluate(selectedRestRows, undefined), state).toEqual([]);
           const first = rows[state]![0].id;
           if (state.endsWith("--narrow")) {
             const min = Number(
