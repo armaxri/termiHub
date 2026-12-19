@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { RotateCcw, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
+import { Power, RotateCcw, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 import { Button, ConfirmDialog, Tooltip } from "@/components/ui";
 import { rowTooltipDescription } from "@/utils/rowTooltip";
 import { pluginRowTooltip } from "@/components/Plugins/pluginPresentation";
@@ -63,7 +63,7 @@ export interface NativePluginRowProps {
   onTrust: (plugin: InstalledPlugin, acceptUnverifiedToolchain: boolean) => Promise<void>;
   /** Accept reduced isolation for this exact library and load it. */
   onAcceptReducedIsolation: (plugin: InstalledPlugin, legacyAbi: boolean) => Promise<void>;
-  /** Restart a running plugin, or re-enable one disabled after crashes. */
+  /** Restart a running plugin, or switch on one switched off after crashes. */
   onRestart: (plugin: InstalledPlugin, reenable: boolean) => Promise<void>;
   /** Revoke trust (unloads immediately). */
   onRevoke: (plugin: InstalledPlugin) => Promise<void>;
@@ -75,7 +75,7 @@ export interface NativePluginRowProps {
  * version, author and id are in the name's tooltip), the sandbox
  * status (isolation badge, process status, access chips) and the actions the
  * state allows — Trust & load, Load with reduced isolation…, Restart /
- * Re-enable and Revoke. Reduced isolation is a recorded, hash-bound choice
+ * Switch on and Revoke. Reduced isolation is a recorded, hash-bound choice
  * made in a confirmation dialog that names the missing layer.
  */
 export function NativePluginRow({
@@ -166,16 +166,16 @@ export function NativePluginRow({
     <Button
       variant="secondary"
       size="sm"
-      icon={<RotateCcw size={ICON_SIZE.sm} />}
+      icon={reenable ? <Power size={ICON_SIZE.sm} /> : <RotateCcw size={ICON_SIZE.sm} />}
       onClick={() =>
-        // Re-enable has no sessions to end: a disabled plugin is not running.
+        // Switch on has no sessions to end: a switched-off plugin is not running.
         !reenable && sessions > 0 ? setConfirmEnd("restart") : onRestart(plugin, reenable)
       }
       errorToast={false}
-      aria-label={`${reenable ? "Re-enable" : "Restart"} ${name}`}
+      aria-label={`${reenable ? "Switch on" : "Restart"} ${name}`}
       data-testid={`native-plugin-restart-${id}`}
     >
-      {reenable ? "Re-enable" : "Restart"}
+      {reenable ? "Switch on" : "Restart"}
     </Button>
   );
   const revokeAction = (isTrusted || stale) && (

@@ -115,7 +115,7 @@ pub struct InstalledPlugin {
     pub state: PluginState,
     /// Human-readable detail when [`state`](InstalledPlugin::state) is
     /// [`PluginState::Error`], or why the host auto-disabled a
-    /// [`PluginState::Disabled`] plugin ("Disabled after 3 crashes", #4184);
+    /// [`PluginState::Disabled`] plugin ("Switched off after 3 crashes", #4184);
     /// `null`/absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -1283,7 +1283,7 @@ impl PluginManager {
         };
 
         // An auto-disabled plugin (#4184) is `Disabled` with the reason, so the
-        // plugin list can say "Disabled after 3 crashes" next to Re-enable.
+        // plugin list can say "Switched off after 3 crashes" next to Switch on.
         let error_message = match plugin_state {
             PluginState::Disabled => record.and_then(|r| r.auto_disabled_reason.clone()),
             _ => None,
@@ -2329,7 +2329,7 @@ mod tests {
         plugin_state::update(mgr.root(), |state| {
             let record = state.plugins.get_mut("crashy").unwrap();
             record.enabled = false;
-            record.auto_disabled_reason = Some("Disabled after 3 crashes".into());
+            record.auto_disabled_reason = Some("Switched off after 3 crashes".into());
         })
         .unwrap();
 
@@ -2337,7 +2337,7 @@ mod tests {
         assert_eq!(updated.state, PluginState::Disabled);
         assert_eq!(
             updated.error_message.as_deref(),
-            Some("Disabled after 3 crashes")
+            Some("Switched off after 3 crashes")
         );
     }
 
@@ -3008,14 +3008,14 @@ mod tests {
         super::super::plugin_state::record_auto_disable(
             mgr.root(),
             "crashy",
-            "Disabled after 3 crashes",
+            "Switched off after 3 crashes",
         )
         .unwrap();
         let plugin = mgr.get("crashy").unwrap();
         assert_eq!(plugin.state, PluginState::Disabled);
         assert_eq!(
             plugin.error_message.as_deref(),
-            Some("Disabled after 3 crashes")
+            Some("Switched off after 3 crashes")
         );
 
         // Re-enable clears the reason; a later user disable shows none.

@@ -259,7 +259,7 @@ async fn crashes_are_isolated_counted_and_the_fourth_auto_disables() {
     assert!(wait_until(WAIT, || health().auto_disabled.is_some()));
     assert_eq!(
         health().auto_disabled.as_deref(),
-        Some("Disabled after 3 crashes")
+        Some("Switched off after 3 crashes")
     );
     assert_eq!(health().last_exit, Some(RunnerExitCause::NotResponding));
     assert!(!f.host.is_active(&crash_id));
@@ -279,7 +279,7 @@ async fn crashes_are_isolated_counted_and_the_fourth_auto_disables() {
         == PluginState::Disabled));
     assert_eq!(
         manager.get(&crash_id).unwrap().error_message.as_deref(),
-        Some("Disabled after 3 crashes")
+        Some("Switched off after 3 crashes")
     );
 
     // The other plugin never noticed.

@@ -6,7 +6,7 @@
  *   red "Update check failed" dot beside the amber update dot.
  * - Uninstall from the detail tab: the tab closes and a toast confirms it.
  * - The plugin-exit strip of a plugin turned off after repeated crashes:
- *   Re-enable… instead of a dead Restart session, with the reason.
+ *   Switch on… instead of a dead Restart session, with the reason.
  *
  * Each state is screenshotted in Dark and Light to `screens/plugin-dead-ends/`.
  * The detail tab's missing-plugin card is caught by surfaces.spec.ts.
@@ -206,16 +206,16 @@ test("uninstall closes the detail tab and confirms with a toast", async ({ page 
 });
 
 for (const theme of THEMES) {
-  test(`an auto-disabled plugin's strip offers Re-enable… (${theme})`, async ({
+  test(`an auto-disabled plugin's strip offers Switch on… (${theme})`, async ({
     page,
   }, testInfo) => {
     await page.goto(`/tests/visual/harness/plugin-exit.html?theme=${theme}`);
     const strip = page.locator("[data-testid=terminal-plugin-exit]");
     await expect(strip).toContainText(
-      "Disabled after 3 crashes. Re-enable it in Settings ▸ Plugins to use it again."
+      "Switched off after 3 crashes. Switch it on in Settings ▸ Plugins to use it again."
     );
     await expect(page.locator("[data-testid=terminal-plugin-exit-reenable-btn]")).toHaveText(
-      "Re-enable…"
+      "Switch on…"
     );
     await expect(page.locator("[data-testid=terminal-plugin-exit-restart-btn]")).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
