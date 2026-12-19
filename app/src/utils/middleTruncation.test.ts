@@ -384,6 +384,18 @@ describe('a sibling tail leaves its head room for its "…" (#6471)', () => {
     expect(drawn(parts.head, parts.tail, room)).toBe("Nightly bac…replica");
   });
 
+  it("never ends in a tail that cuts a word of prose in two (run 50455569215)", () => {
+    // `Frankfurt` is longer than the plain tail: no whole-word tail is that
+    // short, so the ladder ends at the word, never at `rankfurt`.
+    const LONG = "Postgres on the production database replica in Frankfurt";
+    const tails = nameSplitLadder(LONG, splitNameForMiddleTruncation(LONG)).map((p) => p.tail);
+    expect(tails).toEqual(["Frankfurt"]);
+    // An id-like token at the end of prose still gives way to its segments.
+    const ID = "History macro be18cb12-4f0a77c3-deadbeef";
+    const idTails = nameSplitLadder(ID, splitNameForMiddleTruncation(ID)).map((p) => p.tail);
+    expect(idTails[idTails.length - 1]).toBe(splitForMiddleTruncation(ID, 8, 8).tail);
+  });
+
   it("lists each shorter tail once, and only the split of a name that is not cut", () => {
     expect(nameSplitLadder(PROD, splitNameAmongSiblings(PROD, both)).map((p) => p.tail)).toEqual([
       "production cluster",

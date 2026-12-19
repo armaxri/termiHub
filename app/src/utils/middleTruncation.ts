@@ -342,6 +342,11 @@ export function tailLeavesHeadRoom(
  * than `tailChars` (`replica`, not `database replica`). Each is shorter than
  * the one before; a label too narrow for one gives way to the next, so the
  * head keeps a readable start. A name that is not cut has only `first`.
+ *
+ * The narrowest rung never cuts a word of prose in two (run 50455569215): a
+ * last word longer than `tailChars` (`Frankfurt`) has no whole-word tail that
+ * short, and the plain cut would keep `rankfurt`. The ladder then ends at
+ * the whole word instead.
  */
 export function nameSplitLadder(
   text: string,
@@ -350,14 +355,23 @@ export function nameSplitLadder(
 ): MiddleTruncationParts[] {
   const ladder = [first];
   if (first.tail === "") return ladder;
-  for (const next of [
-    splitNameForMiddleTruncation(text, tailChars),
-    splitForMiddleTruncation(text, tailChars, tailChars),
-  ]) {
+  const plain = splitNameForMiddleTruncation(text, tailChars);
+  const narrow = splitForMiddleTruncation(text, tailChars, tailChars);
+  for (const next of [plain, narrow]) {
     const last = ladder[ladder.length - 1];
+    if (next === narrow && cutsWord(text, narrow) && !cutsWord(text, last)) continue;
     if (next.tail !== "" && next.tail.length < last.tail.length) ladder.push(next);
   }
   return ladder;
+}
+
+/**
+ * Whether `parts` cuts a word of prose in two: the text has spaces and the
+ * head ends inside a word. A hyphen or a dot is a joint a word may give way
+ * at (`eu-|central 4`, #6403; `build.|example.com`, #6415).
+ */
+function cutsWord(text: string, parts: MiddleTruncationParts): boolean {
+  return parts.tail !== "" && WHITESPACE.test(text) && !/[\s.-]$/u.test(parts.head);
 }
 
 /**

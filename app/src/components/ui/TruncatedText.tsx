@@ -102,18 +102,24 @@ function useNameSplit(
   siblings?: readonly string[]
 ): {
   parts: MiddleTruncationParts;
-  tailRoom: { tails: readonly string[]; onFit: (index: number) => void } | undefined;
+  tailRoom:
+    | { tails: readonly string[]; onFit: (index: number) => void; parting: boolean }
+    | undefined;
 } {
   const [fit, setFit] = useState(0);
   // Split once per name and sibling list, not on every render (#6585).
-  const ladder = useMemo(() => {
+  const { ladder, parting } = useMemo(() => {
     const first = splitName(text, keepEnd, tailStart, siblings);
     // A tail the caller measured (a file name) is never given up.
-    return tailStart === undefined && keepEnd > 0 ? nameSplitLadder(text, first, keepEnd) : [first];
+    if (tailStart !== undefined || keepEnd <= 0) return { ladder: [first], parting: false };
+    // A tail longer than the name's own keeps a sibling's parting word (#6461).
+    const alone = splitNameForMiddleTruncation(text, keepEnd).tail;
+    return { ladder: nameSplitLadder(text, first, keepEnd), parting: first.tail !== alone };
   }, [text, keepEnd, tailStart, siblings]);
   const tailRoom = useMemo(
-    () => (ladder.length > 1 ? { tails: ladder.map((p) => p.tail), onFit: setFit } : undefined),
-    [ladder]
+    () =>
+      ladder.length > 1 ? { tails: ladder.map((p) => p.tail), onFit: setFit, parting } : undefined,
+    [ladder, parting]
   );
   return { parts: ladder[Math.min(fit, ladder.length - 1)], tailRoom };
 }
