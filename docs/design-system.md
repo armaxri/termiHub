@@ -73,6 +73,10 @@ in front of a modal.
 A dropdown menu opened from a modal's body fits between the modal's head and footer: it opens
 upward or scrolls rather than covering the footer's actions and its still-needed line.
 
+A modal footer is one row: a note at its left (why the primary is greyed, what it leaves out) uses
+`ui-modal__foot-note`, which takes the room the buttons leave and wraps its own text there, so it
+never pushes an action onto a second row.
+
 The high-contrast themes set `data-contrast="high"` on the root, and `app/src/styles/high-contrast.css`
 adds shape cues (thicker focus ring, outlined rows, borders on every button) so no state is told by
 color alone.
@@ -141,14 +145,15 @@ An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner,
 
 No mutating or async action resolves silently, but the changed screen is the feedback:
 
-| Situation                                                  | Feedback                                                 |
-| ---------------------------------------------------------- | -------------------------------------------------------- |
-| Button-initiated change (Save, Delete, Apply)              | The async `Button` lifecycle; the changed row or control |
-| Result with no other on-screen state (a connection test)   | `InlineStatus` beside the button                         |
-| Success or info while a dialog is open                     | The dialog's own status line (`Modal`)                   |
-| Field-level problem                                        | The `Field` error                                        |
-| Blocking connect                                           | `ConnectProgress` over the session                       |
-| Failure, background event, off-screen result or undo offer | A toast                                                  |
+| Situation                                                   | Feedback                                                 |
+| ----------------------------------------------------------- | -------------------------------------------------------- |
+| Button-initiated change (Save, Delete, Apply)               | The async `Button` lifecycle; the changed row or control |
+| Result with no other on-screen state (a connection test)    | `InlineStatus` beside the button                         |
+| Success or info while a dialog is open                      | The dialog's own status line (`Modal`)                   |
+| A dialog that closes on success, opened from a visible page | `InlineStatus` on that page, under the opening button    |
+| Field-level problem                                         | The `Field` error                                        |
+| Blocking connect                                            | `ConnectProgress` over the session                       |
+| Failure, background event, off-screen result or undo offer  | A toast                                                  |
 
 `toast` (`app/src/components/ui/Toast/`) wraps `sonner` with `success`, `info`, `error`, `failure`,
 `loading`, `promise` and `dismiss`. Errors persist until dismissed; success and info dismiss on

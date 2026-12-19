@@ -877,19 +877,6 @@ describe("selected rows on every surface (#5591)", () => {
       expect(style.getPropertyValue("--selected-row-secondary-hover-bg")).toBe("");
     }
   });
-
-  it("the file browser's metadata overlay fades into the selected row colours", () => {
-    const file = "components/Sidebar/FileBrowser.css";
-    const rest = cssRule(file, ".file-browser__row-wrapper.ui-row--selected .file-browser__meta");
-    const hover = cssRule(
-      file,
-      ".file-browser__row-wrapper.ui-row--selected:hover .file-browser__meta"
-    );
-    expect(rest).toMatch(/var\(--selected-row-bg\)/);
-    expect(hover).toMatch(/var\(--selected-row-hover-bg\)/);
-    // An opaque sidebar layer under the (possibly translucent) tint.
-    for (const body of [rest, hover]) expect(body).toMatch(/var\(--sidebar-bg\)/);
-  });
 });
 
 /**

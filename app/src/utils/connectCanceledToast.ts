@@ -8,6 +8,7 @@
  * (the store stays locked and the connect asks for its password).
  */
 import { toast } from "@/components/ui";
+import { withdrawReopenOffer } from "@/utils/reopenTab";
 
 /** `Connect to "<name>" canceled.` (#5838). */
 export function connectCanceledText(name: string): string {
@@ -38,6 +39,11 @@ export interface ConnectCanceledNextStep {
    * skip the store leaves it out and offers Retry.
    */
   typePasswordInstead?: () => void;
+  /**
+   * The toast's text in place of `Connect to "<name>" canceled.`, when the
+   * cancel has more to say (which secret was missing, #4429).
+   */
+  message?: string;
 }
 
 /**
@@ -51,7 +57,8 @@ export const CONNECT_CANCELED_TOAST_ID = "connect-canceled";
 /**
  * Acknowledge the attended cancel of the connect to `name`. `after` is what
  * the user canceled: the unlock dialog, or a prompt (or the connect itself).
- * Only the latest cancel is on screen at a time (#8058).
+ * Only the latest cancel is on screen at a time (#8058), and it is the only
+ * toast for it: a Reopen of the connection's closed tab goes (#8116).
  */
 export function toastConnectCanceled(
   name: string,
@@ -59,10 +66,15 @@ export function toastConnectCanceled(
   next: ConnectCanceledNextStep
 ): void {
   const locked = after === "unlock" && next.typePasswordInstead !== undefined;
+  // One cancel, one toast (#8116): Retry stands in for the Reopen of the
+  // connection's tab closed just before, which this connect's prompt hid.
+  withdrawReopenOffer(name);
   const onClick = locked && next.typePasswordInstead ? next.typePasswordInstead : next.retry;
+  const text =
+    next.message ?? (locked ? connectCanceledLockedText(name) : connectCanceledText(name));
   // toast-policy: explains-outcome — the canceled dialog is gone and no tab opens; this names
   // the connect that stopped and offers the next step (#5838, #5881).
-  toast.info(locked ? connectCanceledLockedText(name) : connectCanceledText(name), {
+  toast.info(text, {
     id: CONNECT_CANCELED_TOAST_ID,
     testId: CONNECT_CANCELED_TOAST_TEST_ID,
     action: {
@@ -71,4 +83,17 @@ export function toastConnectCanceled(
       onClick,
     },
   });
+}
+
+/**
+ * Acknowledge an attended cancel of the connect to `name` that offers no
+ * Retry, with `message` (the connection editor's, whose Connect stays on
+ * screen). Like {@link toastConnectCanceled} it is the one toast for the
+ * cancel: it replaces an earlier cancel's toast and takes the connection's
+ * closed tab out of the Reopen toast (#8116).
+ */
+export function toastConnectCanceledNotice(name: string, message: string): void {
+  withdrawReopenOffer(name);
+  // toast-policy: explains-outcome — no tab opens; the message says what stopped and what stays
+  toast.info(message, { id: CONNECT_CANCELED_TOAST_ID, testId: CONNECT_CANCELED_TOAST_TEST_ID });
 }

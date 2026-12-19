@@ -3,8 +3,9 @@ import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { Button } from "@/components/ui";
 import { RestoredOffDialog } from "@/components/RestoredOff/RestoredOffDialog";
 import { useRestoredOff } from "@/components/RestoredOff/useRestoredOff";
-import { BackupExportDialog } from "./BackupExportDialog";
+import { BackupExportDialog, type BackupSaved } from "./BackupExportDialog";
 import { BackupRestoreDialog } from "./BackupRestoreDialog";
+import { BackupSavedLine } from "./BackupSavedLine";
 import { KeptSafetyCopy } from "./KeptSafetyCopy";
 import { OlderPasswordImport } from "./OlderPasswordImport";
 import "./CredentialVault.css";
@@ -32,6 +33,7 @@ export function BackupRestoreSettings() {
   const [exportOpen, setExportOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [offOpen, setOffOpen] = useState(false);
+  const [saved, setSaved] = useState<BackupSaved | null>(null);
   const { entries, setEntries } = useRestoredOff();
 
   return (
@@ -63,7 +65,10 @@ export function BackupRestoreSettings() {
             </Button>
           </>
         }
-      />
+      >
+        {/* The saved backup shows here, not in a toast over the page (#8117). */}
+        <BackupSavedLine saved={saved} />
+      </SettingsField>
       {/* The narrower moves live on the other page; say so, with a way there (#6480). */}
       <p
         className="settings-panel__description settings-panel__link-line"
@@ -103,7 +108,7 @@ export function BackupRestoreSettings() {
           if (left.length === 0) setOffOpen(false);
         }}
       />
-      <BackupExportDialog open={exportOpen} onOpenChange={setExportOpen} />
+      <BackupExportDialog open={exportOpen} onOpenChange={setExportOpen} onSaved={setSaved} />
       <BackupRestoreDialog open={restoreOpen} onOpenChange={setRestoreOpen} />
     </div>
   );

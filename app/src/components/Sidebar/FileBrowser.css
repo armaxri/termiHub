@@ -92,10 +92,6 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  /* Room the visible data columns take at the row's right edge; the narrow
-     container queries zero a hidden column's share. */
-  --file-list-modified-space: calc(var(--file-list-col-modified) + var(--spacing-xs));
-  --file-list-size-space: calc(var(--file-list-col-size) + var(--spacing-xs));
 }
 
 .file-browser__icon {
@@ -208,51 +204,6 @@
   color: var(--text-secondary);
 }
 
-/* Permissions are hidden at rest and fade in only on row hover / selection. The
-   overlay is absolutely positioned over the name's tail, left of the data
-   columns, so it reserves no space. The gradient lets it read cleanly over a
-   long name; the right padding clears the visible columns and the kebab menu. */
-.file-browser__meta {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-  padding-left: var(--spacing-xl);
-  padding-right: calc(
-    var(--control-height-sm) + var(--spacing-sm) + var(--file-list-modified-space) +
-      var(--file-list-size-space)
-  );
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--transition-fast);
-  background: linear-gradient(to right, transparent, var(--bg-hover) var(--spacing-xl));
-}
-
-.file-browser__row-wrapper:hover .file-browser__meta,
-.file-browser__row-wrapper.ui-row--selected .file-browser__meta {
-  opacity: 1;
-}
-
-/* The overlay must hide the name's tail, but the default selection is a
-   translucent tint: an opaque sidebar layer under a tint layer rebuilds the
-   row's own colour, and both fade in from transparent (#5591). */
-.file-browser__row-wrapper.ui-row--selected .file-browser__meta {
-  background:
-    linear-gradient(to right, transparent, var(--selected-row-bg) var(--spacing-xl)),
-    linear-gradient(to right, transparent, var(--sidebar-bg) var(--spacing-xl));
-}
-
-.file-browser__row-wrapper.ui-row--selected:hover .file-browser__meta {
-  background:
-    linear-gradient(to right, transparent, var(--selected-row-hover-bg) var(--spacing-xl)),
-    linear-gradient(to right, transparent, var(--sidebar-bg) var(--spacing-xl));
-}
-
 .file-browser__size,
 .file-browser__modified {
   font-variant-numeric: tabular-nums;
@@ -281,11 +232,6 @@
   .file-browser__col-sorted-by.file-browser__col-sorted-by--size {
     display: inline-flex;
   }
-
-  .file-browser__list {
-    --file-list-modified-space: 0px;
-    --file-list-size-space: 0px;
-  }
 }
 
 /* Below ~320px only Size fits beside a readable name; Modified hides with its
@@ -299,16 +245,13 @@
   .file-browser__col-sorted-by.file-browser__col-sorted-by--modified {
     display: inline-flex;
   }
-
-  .file-browser__list {
-    --file-list-modified-space: 0px;
-  }
 }
 
 /* Keyboard focus: the shared row focus ring (`ui-row-focus`, ui/row.css, #7905). */
 
+/* The mode, shown only as the "Change permissions" menu item's hint: never on
+   the row, where it covered the name and the Size column (#8112). */
 .file-browser__permissions {
-  flex-shrink: 0;
   font-family: var(--font-mono);
 }
 

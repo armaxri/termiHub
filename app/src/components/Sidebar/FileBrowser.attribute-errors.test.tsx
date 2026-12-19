@@ -212,6 +212,17 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
     vi.clearAllMocks();
   });
 
+  it("names the current mode in the Change permissions item, never on the row (#8112)", async () => {
+    await renderBrowser();
+    const row = container.querySelector('[data-testid="file-row-passwd"]') as HTMLElement;
+    // The row shows no mode: it covered the name and the Size column.
+    expect(row.closest(".file-list__row")?.textContent).not.toContain("rw-r--r--");
+    await act(async () => {
+      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+    expect(inBody("context-file-permissions-mode")?.textContent).toBe("rw-r--r--");
+  });
+
   it("shows a refused chmod's message and never reports success", async () => {
     const message = "Permission denied: cannot change the permissions of /etc/passwd";
     refusals.session_set_permissions = sftpRefusal(message);

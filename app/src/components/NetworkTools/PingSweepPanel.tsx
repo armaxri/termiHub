@@ -33,6 +33,7 @@ import { useReportNetworkRun } from "./networkToolTab";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
+import { useEditedFieldError } from "./useEditedFieldError";
 /** Host count above which the sweep warns before starting. */
 const LARGE_SWEEP_THRESHOLD = 1024;
 
@@ -87,6 +88,8 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
     label: "Concurrency",
   });
   const hostError = validateHost(host);
+  // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
+  const { shown: hostShown, markEdited: markHostEdited } = useEditedFieldError(hostError);
   const canRun = !hostError && !timeoutError && !concurrencyError;
 
   // Number of hosts the range expands to; drives the large-sweep warning.
@@ -224,15 +227,18 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
           className="network-panel__field"
           label="Subnet or range"
           htmlFor="ping-sweep-host"
-          error={hostError ?? undefined}
+          error={hostShown ?? undefined}
         >
           <Input
             ref={hostRef}
             id="ping-sweep-host"
             value={host}
-            onChange={(e) => setHost(e.target.value)}
+            onChange={(e) => {
+              setHost(e.target.value);
+              markHostEdited();
+            }}
             placeholder="192.168.1.0/24, 10.0.0.1-10.0.0.5"
-            error={!!hostError}
+            error={!!hostShown}
             data-testid="ping-sweep-host"
           />
         </Field>

@@ -280,6 +280,7 @@ MACHINERY_CATEGORIES = frozenset(
         "rerun_budget",
         "rerun_dead_driver",
         "rerun_finalizers",
+        "rerun_hung_webview",
         "rerun_isolation",
         "server_sockets",
         "shell_artifacts",

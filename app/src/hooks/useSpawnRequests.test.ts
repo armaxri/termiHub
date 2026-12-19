@@ -61,6 +61,7 @@ vi.mock("@/components/ui", () => ({
     info: vi.fn((_message: unknown, _opts?: unknown) => undefined),
     loading: vi.fn((_message: unknown, _opts?: unknown) => "toast-id"),
     dismiss: vi.fn((_id?: unknown) => undefined),
+    isActive: vi.fn((_id?: unknown) => false),
   },
 }));
 

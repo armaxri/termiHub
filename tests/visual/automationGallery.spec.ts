@@ -2242,3 +2242,45 @@ test("the add step menu fits into a short dialog and scrolls", async ({ page }) 
     expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height);
   }
 });
+
+// A menu opened while its dialog still rises in (#8122). Radix works out the
+// room left for the menu again whenever the menu resizes, and at a fractional
+// dialog position that room came out a hair (1/64 px) short or long. Fed
+// straight into the menu's height, every frame of the rise resized the menu
+// once more, and in the app's webview one round ran into the next: an uncaught
+// "ResizeObserver loop" error. The dialog is held at a run of such positions
+// here, so the check does not depend on catching the animation's frames.
+for (const viewport of WINDOWS) {
+  for (const theme of THEMES) {
+    const where = `${viewport.width}x${viewport.height}--${theme}`;
+
+    test.describe(`the add step menu in a moving dialog ${where}`, () => {
+      test.use({ viewport });
+
+      test("has the same height at every dialog position", async ({ page }) => {
+        const errors: string[] = [];
+        page.on("pageerror", (e) => errors.push(e.message));
+        await boot(page, theme);
+        await newAutomation(page, "steps");
+        const menu = page.locator("[role=menu]");
+        const heights = new Map<number, number>();
+        for (let step = 0; step <= 16; step += 1) {
+          const rise = step / 16 + step * 0.37;
+          await page.locator(EDITOR).evaluate((dialog, y) => {
+            dialog.style.animation = "none";
+            dialog.style.transform = `translate(-50%, calc(var(--ui-modal-shift-y) + ${y}px))`;
+          }, rise);
+          await page.locator(id("automation-editor-add-step")).click();
+          await menu.waitFor();
+          await settle(page);
+          heights.set(rise, (await menu.boundingBox())!.height);
+          await page.keyboard.press("Escape");
+          await menu.waitFor({ state: "detached" });
+        }
+        const seen = new Set([...heights.values()].map((h) => h.toFixed(3)));
+        expect(seen, JSON.stringify([...heights])).toHaveProperty("size", 1);
+        expect(errors).toEqual([]);
+      });
+    });
+  }
+}

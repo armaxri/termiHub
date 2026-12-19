@@ -417,3 +417,31 @@ def test_bundle_notes_crash_reports_in_probe_diagnostics(tmp_path: Path, monkeyp
     text = (dest / "probe-diagnostics.txt").read_text()
     assert "crash reports: 1 found since app launch, 1 copied" in text
     assert (dest / "crash-reports" / "com.apple.WebKit.WebContent-1.ips").exists()
+
+
+def test_a_hung_page_skips_the_probes_that_go_through_it(tmp_path: Path):
+    # #8104: a state probe that ran out its timeout means the page is hung; the
+    # terminal and screenshot probes would each wait the same timeout again.
+    driver = _ScreenshotDriver(
+        state_exc=RuntimeError("command timed out after 60.0s"),
+        data_url=f"data:image/png;base64,{_PNG_1X1}",
+    )
+    dest = write_failure_artifacts(tmp_path / "hung-skip", driver, _StubApp(log="x\n"))
+    text = (dest / "probe-diagnostics.txt").read_text()
+    assert "state.json: FAILED after" in text
+    assert "terminal.txt: skipped" in text
+    assert "screenshot.png: skipped" in text
+    assert "app.log: ok in " in text
+    # Only the state probe asked the page.
+    assert len(driver.timeouts_seen) == 1
+
+
+def test_a_failed_but_answering_page_still_gets_every_probe(tmp_path: Path):
+    driver = _ScreenshotDriver(
+        state_exc=RuntimeError("no projection"),
+        terminal="$ ls\n",
+        data_url=f"data:image/png;base64,{_PNG_1X1}",
+    )
+    dest = write_failure_artifacts(tmp_path / "answering", driver, None)
+    assert (dest / "terminal.txt").read_text() == "$ ls\n"
+    assert (dest / "screenshot.png").exists()

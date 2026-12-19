@@ -80,16 +80,23 @@
   color: var(--text-primary);
 }
 
-/* Restore footer notes on the left, beside the actions: why Restore is greyed
-   (#6695) and "Credentials will not be restored." (#5631). */
+/* Restore footer notes (a shared `ui-modal__foot-note`, #8117): why Restore is
+   greyed (#6695) and "Credentials will not be restored." (#5631), one per line. */
 .backup-restore__footer-notes {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-xs);
-  align-self: center;
-  margin-right: auto;
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
+}
+
+/* A saved backup in place under "Back up…" (#8117): the status, then Reveal. */
+.backup-restore__saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+.backup-restore__saved .ui-inline-status {
+  margin-right: 0;
 }
 
 .backup-export__step {
