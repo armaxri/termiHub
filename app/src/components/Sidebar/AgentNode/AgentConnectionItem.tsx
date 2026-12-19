@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo, useRef } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Play, Link, Activity, Star } from "lucide-react";
+import { Link, Play, Star } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { CONNECTION_NETWORK_TOOLS, connectionNetworkTarget } from "@/utils/networkToolActions";
 import type { NetworkTool } from "@/types/terminal";
 import { type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
@@ -45,7 +46,11 @@ import {
   treeItemRowClassName,
   treeRowPaddingLeft,
 } from "../TreeRow";
-import { rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import { FavoriteToggleButton } from "../FavoriteToggleButton";
 import { favoriteToggleLabel, toggleAgentDefinitionFavorite } from "@/utils/connectionFavorites";
 import { useAgentDefinitionStarred } from "@/hooks/useAgentDefinitionStarred";
@@ -265,7 +270,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
       {hasNetworkTarget && (
         <MenuSub>
           <MenuSubTrigger data-testid="context-agent-def-network-tools">
-            <Activity size={ICON_SIZE.sm} /> Network tools
+            <MEANING_ICONS.networkTools size={ICON_SIZE.sm} /> Network tools
           </MenuSubTrigger>
           <MenuSubContent data-testid="context-agent-def-network-tools-submenu">
             {CONNECTION_NETWORK_TOOLS.map(({ tool, label, testId }) => (
@@ -438,9 +443,9 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                       <Tooltip content="Start session" side="top">
                         <Button
                           variant="ghost"
-                          size="xs"
+                          size={ROW_ACTION_BUTTON_SIZE}
                           iconOnly
-                          icon={<Play size={ICON_SIZE.xs} />}
+                          icon={<Play size={ROW_ACTION_ICON_SIZE} />}
                           aria-label="Start session"
                           // Tab reaches only the current row's actions (#7915).
                           tabIndex={tabStop ? undefined : -1}
@@ -455,9 +460,9 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                       <Tooltip content="Attach new tab" side="top">
                         <Button
                           variant="ghost"
-                          size="xs"
+                          size={ROW_ACTION_BUTTON_SIZE}
                           iconOnly
-                          icon={<Link size={ICON_SIZE.xs} />}
+                          icon={<Link size={ROW_ACTION_ICON_SIZE} />}
                           aria-label="Attach new tab"
                           // Tab reaches only the current row's actions (#7915).
                           tabIndex={tabStop ? undefined : -1}

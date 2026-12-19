@@ -5,7 +5,7 @@ import { useSiblingNames } from "@/hooks/useSiblingNames";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import "./NetworkTools.css";
-import { Activity, RefreshCw, Plus } from "lucide-react";
+import { HeartPulse, Plus, RefreshCw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import {
   networkHttpMonitorList,
@@ -480,7 +480,7 @@ export function NetworkToolsSidebar() {
               // first step, as every empty area has.
               <SidebarEmptyState
                 compact
-                icon={Activity}
+                icon={HeartPulse}
                 title="No monitors yet"
                 purpose="A monitor checks a web address at set times and tells you when it stops answering."
                 primaryAction={{

@@ -1,14 +1,5 @@
-import {
-  Activity,
-  EthernetPort,
-  Globe,
-  HeartPulse,
-  Power,
-  Radar,
-  Route,
-  ScanLine,
-  Stethoscope,
-} from "lucide-react";
+import { EthernetPort, Globe, HeartPulse, Power, Radar, Route, ScanLine } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { LucideIcon } from "lucide-react";
 import type { NetworkTool } from "@/types/terminal";
 
@@ -18,7 +9,7 @@ import type { NetworkTool } from "@/types/terminal";
  * falls back to the terminal's `>_` connection icon.
  */
 export const NETWORK_TOOL_ICON: Record<NetworkTool, LucideIcon> = {
-  ping: Activity,
+  ping: MEANING_ICONS.ping,
   "ping-sweep": Radar,
   "port-scanner": ScanLine,
   "dns-lookup": Globe,
@@ -30,5 +21,5 @@ export const NETWORK_TOOL_ICON: Record<NetworkTool, LucideIcon> = {
 
 /** The icon of a network tool; the Network tools view's own icon when unknown. */
 export function networkToolIcon(tool: NetworkTool | undefined): LucideIcon {
-  return (tool && NETWORK_TOOL_ICON[tool]) || Stethoscope;
+  return (tool && NETWORK_TOOL_ICON[tool]) || MEANING_ICONS.networkTools;
 }

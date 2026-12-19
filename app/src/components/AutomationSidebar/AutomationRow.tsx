@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import { Button, Spinner, Tooltip, type InlineRenameInputProps, StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import {
@@ -313,7 +317,7 @@ export function AutomationRow({
     <Tooltip content={tf("automation.stop.allLabel", { name })} side="top">
       <Button
         variant="ghost"
-        size="xs"
+        size={ROW_ACTION_BUTTON_SIZE}
         iconOnly
         className={`connection-tree__connect automation-item__run ${rowActionsClassName()}`}
         aria-label={tf(targets.length > 1 ? "automation.stop.allLabel" : "automation.stop.label", {
@@ -324,7 +328,7 @@ export function AutomationRow({
         aria-hidden="true"
         tabIndex={-1}
         data-testid={`automation-stop-${id}`}
-        icon={<StopIcon size={ICON_SIZE.xs} />}
+        icon={<StopIcon size={ROW_ACTION_ICON_SIZE} />}
         onClick={(e) => {
           e.stopPropagation();
           actions.onStop(id);
@@ -343,7 +347,7 @@ export function AutomationRow({
     >
       <Button
         variant="ghost"
-        size="xs"
+        size={ROW_ACTION_BUTTON_SIZE}
         iconOnly
         className={`connection-tree__connect automation-item__run ${rowActionsClassName()}`}
         aria-label={tf(runTarget ? "automation.run.label" : "automation.run.labelPick", { name })}
@@ -352,7 +356,7 @@ export function AutomationRow({
         aria-hidden="true"
         tabIndex={-1}
         data-testid={`automation-start-${id}`}
-        icon={<Play size={ICON_SIZE.sm} />}
+        icon={<Play size={ROW_ACTION_ICON_SIZE} />}
         onClick={(e) => {
           e.stopPropagation();
           actions.onRun(id);

@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { Activity, Copy, Plus, Radar, Route } from "lucide-react";
+import { Copy, Plus } from "lucide-react";
+import { networkToolIcon } from "./networkToolIcon";
 
 import { ContextMenuContent, MenuItem, MenuSeparator } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -28,14 +29,9 @@ export interface ResultRowMenuProps {
 /** The icon of a row action, by the tool it opens. */
 function actionIcon(action: ResultRowAction) {
   if (action.kind === "new-connection") return <Plus size={ICON_SIZE.sm} />;
-  switch (action.tool) {
-    case "traceroute":
-      return <Route size={ICON_SIZE.sm} />;
-    case "port-scanner":
-      return <Radar size={ICON_SIZE.sm} />;
-    default:
-      return <Activity size={ICON_SIZE.sm} />;
-  }
+  // The tool's own glyph, as on its tab and its quick action (#8177).
+  const Icon = networkToolIcon(action.tool);
+  return <Icon size={ICON_SIZE.sm} />;
 }
 
 /**

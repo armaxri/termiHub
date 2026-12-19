@@ -11,7 +11,11 @@ import {
   type InlineRenameInputProps,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { localKeyShortcut } from "@/services/localKeys";
 import { ConnectionIcon } from "@/utils/connectionIcons";
@@ -227,10 +231,10 @@ export function FavoriteRow({
               <Tooltip content="Connect" side="right">
                 <Button
                   variant="ghost"
-                  size="xs"
+                  size={ROW_ACTION_BUTTON_SIZE}
                   iconOnly
                   className={`connection-tree__connect ${rowActionsClassName()}`}
-                  icon={<Play size={ICON_SIZE.sm} />}
+                  icon={<Play size={ROW_ACTION_ICON_SIZE} />}
                   aria-label={`Connect to ${name}`}
                   tabIndex={-1}
                   onClick={(e) => {

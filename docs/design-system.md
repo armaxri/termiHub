@@ -216,21 +216,28 @@ owns the type glyphs; a surface that shows a type draws `ConnectionIcon` or `Con
 Generic meanings take their glyph from `MEANING_ICONS` in `utils/meaningIcons.ts`, never a direct
 import of a type's glyph.
 
-| Meaning                                                                         | Glyph (lucide)                                   | Owner                       |
-| ------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------- |
-| SSH connection                                                                  | `square-terminal`                                | `TYPE_ICONS.ssh`            |
-| A shell: a local shell connection or an agent shell session                     | `terminal` (`>_`)                                | `TYPE_ICONS.local`          |
-| Serial · Telnet · Docker                                                        | `cable` · `router` · `container`                 | `TYPE_ICONS`                |
-| VNC · RDP · WSL · remote agent                                                  | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`                |
-| A terminal: Settings ▸ Terminal, New/Show terminal, exited process, cd here     | `panel-bottom`                                   | `MEANING_ICONS.terminal`    |
-| A palette command without its own glyph                                         | `chevrons-right`                                 | `MEANING_ICONS.command`     |
-| A command line: the "Run command" step, a workflow run's command                | `code`                                           | `MEANING_ICONS.commandLine` |
-| A service (SSH tunnel, file server): Services view, indicator, rows, palette    | `radio-tower`                                    | `MEANING_ICONS.service`     |
-| A remote host that is not an agent: SSH host import, jump host, path hop, files | `monitor-cloud`                                  | `MEANING_ICONS.host`        |
+| Meaning                                                                             | Glyph (lucide)                                   | Owner                           |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------- |
+| SSH connection                                                                      | `square-terminal`                                | `TYPE_ICONS.ssh`                |
+| A shell: a local shell connection or an agent shell session                         | `terminal` (`>_`)                                | `TYPE_ICONS.local`              |
+| Serial · Telnet · Docker                                                            | `cable` · `router` · `container`                 | `TYPE_ICONS`                    |
+| VNC · RDP · WSL · remote agent                                                      | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`                    |
+| A terminal: Settings ▸ Terminal, New/Show terminal, exited process, cd here         | `panel-bottom`                                   | `MEANING_ICONS.terminal`        |
+| A palette command without its own glyph                                             | `chevrons-right`                                 | `MEANING_ICONS.command`         |
+| A command line: the "Run command" step, a workflow run's command                    | `code`                                           | `MEANING_ICONS.commandLine`     |
+| A service (SSH tunnel, file server): Services view, indicator, rows, palette        | `radio-tower`                                    | `MEANING_ICONS.service`         |
+| A remote host that is not an agent: SSH host import, jump host, path hop, files     | `monitor-cloud`                                  | `MEANING_ICONS.host`            |
+| Ping: the tool, its tab and quick action, "Ping this host", a failed connect's step | `activity`                                       | `MEANING_ICONS.ping`            |
+| The Network tools view: activity bar, a row menu's "Network tools" submenu          | `stethoscope`                                    | `MEANING_ICONS.networkTools`    |
+| Open connections: gear menu, Services "…", palette                                  | `signal`                                         | `MEANING_ICONS.openConnections` |
+| A service's Activity                                                                | `file-clock`                                     | `MEANING_ICONS.serviceActivity` |
+| A host's live stats: status-bar host item, Settings ▸ Monitoring                    | `chart-column`                                   | `MEANING_ICONS.hostStats`       |
 
 `utils/meaningIcons.guard.test.ts` fails when a production file imports a built-in connection
 type's glyph (SSH, local shell, serial, Telnet, Docker, VNC, RDP or agent) outside the type map and
-that type's own surfaces, which it lists.
+that type's own surfaces, which it lists. It also fails when two meanings share a glyph, or when a
+file other than the meaning map imports the Ping, Network tools, Open connections, service Activity
+or host-stats glyph (#8177): the pulse means Ping only.
 
 Stopping a running thing (a session, a service, a monitor, a network tool's run, a recording, an
 automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a solid square, in every row, menu and
@@ -413,6 +420,9 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   a starred row's star and a connected agent's "…" stay visible at rest
   (`rowActionsClassName({ pinned: true })`). The tree rows' and an agent row's icon actions are one size,
   `ROW_ACTION_BUTTON_SIZE` (`xs`, `--control-height-sm`), with no size rule of their own (#8050).
+  The glyph in a row's action slot (Connect, Start, Attach, Run, Pause, Stop) is one size on
+  every row, `ROW_ACTION_ICON_SIZE` (`ICON_SIZE.sm`), so it keeps its size when the pointer moves
+  from a stopped row to a running one; `ui/rowActionIconSize.guard.test.ts` enforces it (#8177).
   An action group laid over the name paints `--ui-row-surface`, the row's own ground in its
   current state. A tree row's wrapper draws the hover and selected ground under the row button
   and the actions alike, so a list never repaints its action strip itself.

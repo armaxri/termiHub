@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { Activity, AlertTriangle, HeartPulse, Pause, Play, TriangleAlert } from "lucide-react";
+import { AlertTriangle, HeartPulse, Pause, Play, TriangleAlert } from "lucide-react";
 import {
   Button,
   DeleteMenuItem,
@@ -14,7 +14,11 @@ import {
   StopIcon,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import {
   TreeListRow,
   TreeRowMark,
@@ -198,7 +202,7 @@ export function MonitorRow({
         // A paused one resumes; a stopped one starts.
         label: monitor.paused ? "Resume monitor" : tf("monitor.action.startNamed", { name: label }),
         tip: monitor.paused ? "Resume monitor" : t("service.action.start"),
-        icon: <Play size={ICON_SIZE.sm} />,
+        icon: <Play size={ROW_ACTION_ICON_SIZE} />,
         testId: `monitor-start-${id}`,
         on: onResume,
       }
@@ -206,7 +210,7 @@ export function MonitorRow({
       ? {
           label: "Pause monitor",
           tip: "Pause monitor",
-          icon: <Pause size={ICON_SIZE.xs} />,
+          icon: <Pause size={ROW_ACTION_ICON_SIZE} />,
           testId: `monitor-pause-${id}`,
           on: onPause,
         }
@@ -214,7 +218,7 @@ export function MonitorRow({
         ? {
             label: "Stop monitor",
             tip: "Stop monitor",
-            icon: <StopIcon size={ICON_SIZE.xs} />,
+            icon: <StopIcon size={ROW_ACTION_ICON_SIZE} />,
             testId: `monitor-stop-${id}`,
             on: onStop,
           }
@@ -243,7 +247,7 @@ export function MonitorRow({
   const menu = (
     <>
       <MenuItem
-        icon={<Activity size={ICON_SIZE.sm} />}
+        icon={<HeartPulse size={ICON_SIZE.sm} />}
         shortcut={localKeyShortcut("listRow", "activate")}
         onSelect={() => onOpen(id)}
         data-testid={`monitor-menu-open-${id}`}

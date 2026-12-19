@@ -1,9 +1,14 @@
 import {
+  Activity,
+  ChartColumn,
   ChevronsRight,
   Code,
+  FileClock,
   MonitorCloud,
   PanelBottom,
   RadioTower,
+  Signal,
+  Stethoscope,
   type LucideIcon,
 } from "lucide-react";
 
@@ -25,9 +30,20 @@ import {
  *   the agent's server glyph.
  * - `host`: a remote host that is not an agent (an SSH host to import or
  *   onboard, a jump host, a hop on the connection path, a remote filesystem).
+ * - `ping`: the pulse, for Ping only (the network tool, its tab, its quick
+ *   action, "Ping this host" and a failed connect's "Ping host") (#8177).
+ * - `networkTools`: the Network tools view: its activity-bar entry, a row
+ *   menu's "Network tools" submenu and a tool tab that has no glyph of its own.
+ * - `openConnections`: "Open connections", the overview of every live session,
+ *   in the gear menu, the Services "…", the palette and the overview itself.
+ * - `serviceActivity`: a service's Activity, what it did and who used it.
+ * - `hostStats`: a host's live system stats (CPU, memory, disk): the status
+ *   bar's host item, Settings ▸ Monitoring and the overview's Monitoring section.
  *
- * `meaningIcons.guard.test.ts` fails when a production file
- * imports a connection-type glyph for anything but its type.
+ * `meaningIcons.guard.test.ts` fails when a production file imports a
+ * connection-type glyph for anything but its type, when two meanings share a
+ * glyph, or when a file other than this map imports one of the action glyphs
+ * above (#8177): a surface takes it from here, so it means the one thing.
  */
 export const MEANING_ICONS = {
   terminal: PanelBottom,
@@ -35,6 +51,11 @@ export const MEANING_ICONS = {
   commandLine: Code,
   service: RadioTower,
   host: MonitorCloud,
+  ping: Activity,
+  networkTools: Stethoscope,
+  openConnections: Signal,
+  serviceActivity: FileClock,
+  hostStats: ChartColumn,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

@@ -21,25 +21,25 @@ import {
 } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import {
-  Settings as SettingsIcon,
+  ArrowLeftRight,
+  ArrowRightLeft,
+  ClipboardCopy,
+  Columns2,
+  Eraser,
+  FileDown,
   FileEdit,
   FileInput,
-  SquarePen,
   FileText,
-  ArrowLeftRight,
   FolderUp,
   LayoutGrid,
-  Pencil,
-  FileDown,
-  ClipboardCopy,
-  Eraser,
-  ArrowRightLeft,
   Palette,
-  Stethoscope,
+  Pencil,
   Puzzle,
+  Settings as SettingsIcon,
+  SquarePen,
   WifiOff,
-  Columns2,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import {
@@ -543,7 +543,7 @@ export function SplitView() {
               ) : zoomedTab.contentType === "workspace-editor" ? (
                 <LayoutGrid size={ICON_SIZE.sm} />
               ) : zoomedTab.contentType === "network-diagnostic" ? (
-                <Stethoscope size={ICON_SIZE.sm} />
+                <MEANING_ICONS.networkTools size={ICON_SIZE.sm} />
               ) : zoomedTab.contentType === "transfer-view" ? (
                 <Columns2 size={ICON_SIZE.sm} />
               ) : zoomedTab.contentType === "plugin-detail" ? (
@@ -1467,7 +1467,7 @@ function TabDragOverlay({ tab }: { tab: TerminalTab }) {
                 : tab.contentType === "workspace-editor"
                   ? LayoutGrid
                   : tab.contentType === "network-diagnostic"
-                    ? Stethoscope
+                    ? MEANING_ICONS.networkTools
                     : tab.contentType === "transfer-view"
                       ? Columns2
                       : null;

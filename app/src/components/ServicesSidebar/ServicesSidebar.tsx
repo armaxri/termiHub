@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { Activity, Play, Plus, Server } from "lucide-react";
+import { Play, Plus, Server } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ServiceCounts } from "@/components/ServiceListItem";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
@@ -25,7 +25,11 @@ import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
-import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
+import {
+  ROW_ACTION_BUTTON_SIZE,
+  ROW_ACTION_ICON_SIZE,
+  rowActionsClassName,
+} from "@/components/ui/rowState";
 import { localKeyShortcut } from "@/services/localKeys";
 import { fireAndForget } from "@/utils/frontendLog";
 import { useInlineRename } from "@/hooks/useInlineRename";
@@ -329,7 +333,7 @@ export function ServicesSidebar() {
           {
             id: "open-connections",
             label: t("service.openConnections"),
-            icon: <Activity size={ICON_SIZE.sm} />,
+            icon: <MEANING_ICONS.openConnections size={ICON_SIZE.sm} />,
             onClick: () => setOpenConnections(true),
             testId: "services-open-connections",
           },
@@ -719,7 +723,7 @@ function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) 
             aria-hidden="true"
             tabIndex={-1}
             data-testid={`service-agent-connect-${id}`}
-            icon={<Play size={ICON_SIZE.sm} />}
+            icon={<Play size={ROW_ACTION_ICON_SIZE} />}
             onClick={(e) => {
               e.stopPropagation();
               return onConnect();
