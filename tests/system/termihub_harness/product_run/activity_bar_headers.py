@@ -34,10 +34,11 @@ NEW_MENU_ROWS = {
 }
 #: The Saved header's collapse toggle, which is not an action.
 SAVED_TOGGLE = "connection-list-group-toggle"
-#: The Connections toolbar's "…" tree menu (Collapse all, Expand all, Sort by name,
-#: #6842). It sits beside New on purpose: tree tools, not a second way to create.
+#: The Connections toolbar's one "…" (Collapse all, Expand all, Sort by name,
+#: #6842), at the toolbar's right edge like every view's "…" (#8144): tree
+#: tools, not a second way to create.
 TREE_MENU = "connection-list-tree-menu"
-TREE_MENU_LABEL = "More tree actions"
+TREE_MENU_LABEL = "More connection actions"
 
 
 def activity_bar_problems(items: Sequence[Mapping[str, Optional[str]]]) -> list[str]:
