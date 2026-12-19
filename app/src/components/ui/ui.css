@@ -3208,6 +3208,15 @@ label[data-disabled] {
   background: var(--text-secondary);
 }
 
+/* Its stage draws the stop square (#8245), drawn at two thirds so it sits
+   inside the dot as the other stages' tick and cross do. */
+.ui-connect-progress[data-phase="aborted"]
+  .ui-connect-progress__step[data-state="failed"]
+  .ui-connect-progress__step-dot
+  svg {
+  transform: scale(0.67);
+}
+
 .ui-connect-progress[data-phase="aborted"]
   .ui-connect-progress__step[data-state="failed"]
   .ui-connect-progress__step-label {

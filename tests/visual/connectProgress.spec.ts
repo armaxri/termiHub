@@ -75,6 +75,17 @@ test("the connect-progress prototype renders every phase in Dark and Light", asy
       .evaluate((el) => parseFloat(getComputedStyle(el).strokeDashoffset));
     expect(offset).toBeCloseTo(175.929 * (1 - 4 / 90), 0);
 
+    // Stopping has one glyph, the solid stop square, never the Blocked "no" sign (#8245).
+    await expect(gallery.locator("svg.lucide-ban"), `${theme}: no "no" sign`).toHaveCount(0);
+    const abortButtons = gallery.getByRole("button", { name: "Abort" });
+    expect(await abortButtons.count(), `${theme}: Abort buttons`).toBeGreaterThan(0);
+    for (const button of await abortButtons.all())
+      await expect(button.locator("svg.lucide-square")).toHaveCount(1);
+    await expect(
+      gallery.locator(".ui-connect-progress[data-phase=aborted] svg.lucide-square"),
+      `${theme}: "Connection aborted" and its stopped stage draw the stop square`
+    ).toHaveCount(2);
+
     const file = join(SCREENS, "connect-progress", `gallery-${theme}.png`);
     await gallery.screenshot({ path: file });
     await testInfo.attach(`connect-progress gallery (${theme})`, {
