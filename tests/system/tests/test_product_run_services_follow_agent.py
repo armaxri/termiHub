@@ -129,9 +129,10 @@ def auto_start_problems(
 def waiting_header_problems(header: str) -> list[str]:
     """Whether the agent's line says what its waiting rows say (#6327, svc-r2).
 
-    The rows read "Waiting for agent · until 14:32"; the line above them, a
-    group header since #6888, says "Its services start when it connects." and
-    must not say they "may still be running".
+    The rows read "Waiting for agent · until 14:32"; the line above them (#6888),
+    the shared tree row since #8147, shows the "Offline" mark and its tooltip
+    says "Its services start when it connects."; neither may say they "may
+    still be running". ``header`` is the line's text, then its tooltip lines.
     """
     problems: list[str] = []
     if "Offline" not in header or "start when it connects" not in header:
@@ -189,16 +190,16 @@ def test_grade_tunnel_stuck_after_reconnect_fails():
     assert any("does not say why" in p for p in problems)
 
 
-WAITING_HEADER = "Offline · 2 servicesIts services start when it connects."
+WAITING_HEADER = "Offline\nOffline · 2 services\nIts services start when it connects."
 
 
 def test_grade_waiting_header_matches_the_rows_passes():
-    assert waiting_header_problems(f"pr-agent{WAITING_HEADER} Connect agent") == []
+    assert waiting_header_problems(f"pr-agent{WAITING_HEADER}") == []
 
 
 def test_grade_waiting_header_that_says_they_may_run_fails():
     old = (
-        "pr-agentOffline · 2 servicesServices on this agent may still be running; "
+        "pr-agentOffline\nOffline · 2 services\nServices on this agent may still be running; "
         "termiHub cannot check until it connects."
     )
     assert len(waiting_header_problems(old)) == 2
@@ -523,7 +524,9 @@ class TestProductRunServicesFollowAgent(
                 "tunnel": self.wait(lambda: self._tunnel_is(tunnel_id, "waiting"), timeout=60.0,
                                     what="the tunnel to wait for its agent"),
             }
-            header = self.driver.get_text(f"service-agent-{agent['id']}")
+            # The line shows its name and "Offline"; what its services do is its tooltip (#8147).
+            line = f"service-agent-{agent['id']}"
+            header = f"{self.driver.get_text(line)}\n{self.row_tooltip(line)}"
             self.shot(label="auto-start-waiting")
 
             self._bring_agent_back()

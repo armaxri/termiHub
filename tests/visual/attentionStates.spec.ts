@@ -184,9 +184,9 @@ test("every attention mark uses the same dot, badge and words", async ({ page },
   );
   await shoot(page, activity, "activity-bar", testInfo);
 
-  // The Plugins view: the row's amber dot.
+  // The Plugins view: the row's amber dot, its one mark (#8147).
   await page.locator("[data-testid=activity-bar-plugins]").click();
-  const row = page.locator("[data-testid=plugin-update-badge-kube-exec]");
+  const row = page.locator("[data-testid=plugin-update-badge-kube-exec] .status-dot");
   await expect(row).toHaveClass(/status-dot--notice/);
   await shoot(page, page.locator("[data-testid=sidebar]"), "plugins-view", testInfo);
 

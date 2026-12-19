@@ -72,7 +72,8 @@ describe("an automation that was imported in part", () => {
     // The row's one mark says it needs a look; its words are the mark's and the row's tooltip.
     const words = "Imported in part: left out 1 setting from a newer termiHub (“later”) in step 1.";
     expect(query("automation-attention-a")?.getAttribute("aria-label")).toContain(words);
-    expect(query("automation-item-a")?.title).toContain(words);
+    // The row's styled tooltip lines are its accessible description (#8147).
+    expect(query("automation-item-a")?.getAttribute("aria-description")).toContain(words);
     openFromRow();
     expect(query("automation-editor-imported-part")?.textContent).toContain("Check what it does");
   });

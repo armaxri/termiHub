@@ -247,7 +247,7 @@ describe("SchedulesSection", () => {
         "Next run tomorrow 02:00 · Every 15 minutes",
         "Uptime on web-1, web-2",
       ]);
-      expect(query("schedule-item-s1")!.title.split("\n")[0]).toBe("Health");
+      expect(query("schedule-item-s1")!.getAttribute("aria-label")).toMatch(/^Health/);
       // A schedule that is on and fine shows nothing but its name.
       expect(marks()).toEqual([]);
     });

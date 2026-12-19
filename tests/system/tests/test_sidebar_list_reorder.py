@@ -564,7 +564,7 @@ def test_the_drop_line_is_read_from_the_class():
     seen = {
         row: {
             "exists": True,
-            "attributes": {"class": "sidebar-list-item ui-row--reorder-over"},
+            "attributes": {"class": "connection-tree__item ui-row--reorder-over"},
         }
     }
     assert has_drop_line(seen, row)

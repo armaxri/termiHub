@@ -1,8 +1,9 @@
-import type React from "react";
-import { Pin, PinOff, Plug, Save, Copy, SplitSquareHorizontal } from "lucide-react";
-import { Button, DeleteMenuItem, MenuItem, MenuSeparator, RowMenu, Tooltip } from "@/components/ui";
+import { Pin, PinOff, Play, Save, Copy, SplitSquareHorizontal } from "lucide-react";
+import { Button, DeleteMenuItem, MenuItem, MenuSeparator, Tooltip } from "@/components/ui";
 import { localKeyShortcut } from "@/services/localKeys";
-import { SidebarListItem } from "@/components/SidebarListItem";
+import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
+import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
 import { ConnectionIcon } from "@/utils/connectionIcons";
 import { formatRelativeTime } from "@/utils/formatters";
 import { sessionTypeBadge } from "@/utils/sessionHistoryTitle";
@@ -10,6 +11,7 @@ import type { SessionHistoryEntry } from "@/types/sessionHistory";
 import { t, tf } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+
 /**
  * The recent-session row's tooltip lines (#5770): the connection type, when
  * it was last used, how often, and whether it is saved as a connection. The
@@ -35,17 +37,19 @@ interface RecentSessionItemProps {
   onSaveAsConnection: (entry: SessionHistoryEntry) => void;
   onCopyString: (entry: SessionHistoryEntry) => void;
   onRemove: (entry: SessionHistoryEntry) => void;
-  /** Roving-tabindex ref wiring the row into the sidebar's keyboard navigation. */
-  rowRef?: (el: HTMLDivElement | null) => void;
-  /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus). */
-  rowProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** The names of the rows beside it, for the shared name cut (#6461). */
+  siblingNames?: readonly string[];
+  /** The list's roving props for the row (ref included); a lone focusable row without. */
+  rowProps?: TreeListRowRoving;
 }
 
 /**
- * A single recorded-session row: connection-type icon, `user@host` title and
- * a pin marker; the type, last use and use count are in its tooltip (#5770).
- * Connect stays on the row; everything else is in the one row menu (#7908),
- * opened by right-click, "…" and Shift+F10. Double-click and Enter connect.
+ * A single recorded-session row on the shared tree row (#8147): its
+ * connection-type icon, its `user@host` title on one line and a pin mark when
+ * it is pinned; the type, last use and use count are its tooltip (#5770).
+ * Connect is the row's one hover action, the Connections ▷; everything else is
+ * in the one row menu (#7908), opened by right-click, "…" and Shift+F10.
+ * Double-click and Enter connect.
  */
 export function RecentSessionItem({
   entry,
@@ -55,14 +59,14 @@ export function RecentSessionItem({
   onSaveAsConnection,
   onCopyString,
   onRemove,
-  rowRef,
+  siblingNames,
   rowProps,
 }: RecentSessionItemProps) {
   const key = entry.dedupKey;
   const menu = (
     <>
       <MenuItem
-        icon={<Plug size={ICON_SIZE.sm} />}
+        icon={<Play size={ICON_SIZE.sm} />}
         shortcut={localKeyShortcut("listRow", "activate")}
         onSelect={() => onConnect(entry)}
         data-testid={`recent-session-menu-connect-${key}`}
@@ -106,59 +110,52 @@ export function RecentSessionItem({
     </>
   );
 
+  // The row's one hover action, the Connections ▷ (#8147).
+  const connect = (
+    <Tooltip content="Connect" side="top">
+      <Button
+        variant="ghost"
+        size={ROW_ACTION_BUTTON_SIZE}
+        iconOnly
+        className={`connection-tree__connect ${rowActionsClassName()}`}
+        aria-label={`Connect to ${entry.title}`}
+        // Pointer-only, as a connection's: Enter and the menu's Connect reach it.
+        aria-hidden="true"
+        tabIndex={-1}
+        data-testid={`recent-session-connect-${key}`}
+        icon={<Play size={ICON_SIZE.sm} />}
+        onClick={(e) => {
+          e.stopPropagation();
+          onConnect(entry);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      />
+    </Tooltip>
+  );
+
+  const pinned = t("recent.marker.pinned");
   return (
-    <RowMenu
-      items={menu}
-      label={tf("rowMenu.more", { name: entry.title })}
-      buttonTestId={`recent-session-more-${key}`}
-    >
-      {(more) => (
-        <SidebarListItem
-          ref={rowRef}
-          {...rowProps}
-          testId={`recent-session-${key}`}
-          nameTestId={`recent-session-name-${key}`}
-          name={entry.title}
-          tooltip={recentSessionRowTooltip(entry)}
-          tooltipTestId={`recent-session-tooltip-${key}`}
-          onDoubleClick={() => onConnect(entry)}
-          status={
-            <span className="recent-sessions__item-icon" aria-hidden="true">
-              <ConnectionIcon config={entry.config} size={ICON_SIZE.sm} />
-            </span>
-          }
-          primaryAction={
-            <Tooltip content="Connect" side="top">
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                aria-label="Connect"
-                data-testid={`recent-session-connect-${key}`}
-                icon={<Plug size={ICON_SIZE.xs} />}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onConnect(entry);
-                }}
-              />
-            </Tooltip>
-          }
-          primaryActionTestId={`recent-session-primary-${key}`}
-          moreActionsLabel={tf("rowMenu.more", { name: entry.title })}
-          actions={more}
-          details={
-            entry.pinned ? (
-              <span
-                className="recent-sessions__item-meta"
-                data-testid={`recent-session-meta-${key}`}
-              >
-                <Pin size={ICON_SIZE.xs} className="recent-sessions__item-pin" aria-hidden="true" />
-                <span>{t("recent.marker.pinned")}</span>
-              </span>
-            ) : undefined
-          }
-        />
-      )}
-    </RowMenu>
+    <TreeListRow
+      menu={menu}
+      name={entry.title}
+      siblingNames={siblingNames}
+      icon={<ConnectionIcon config={entry.config} size={ICON_SIZE.md} />}
+      mark={
+        entry.pinned ? (
+          <TreeRowMark text={pinned} testId={`recent-session-meta-${key}`}>
+            <Pin size={ICON_SIZE.xs} aria-hidden="true" />
+          </TreeRowMark>
+        ) : null
+      }
+      action={connect}
+      details={[...(entry.pinned ? [pinned] : []), ...recentSessionRowTooltip(entry)]}
+      ariaLabel={entry.pinned ? `${entry.title}, ${pinned}` : entry.title}
+      rowProps={rowProps}
+      indentPx={treeRowPaddingLeft(0)}
+      onDoubleClick={() => onConnect(entry)}
+      testId={`recent-session-${key}`}
+      nameTestId={`recent-session-name-${key}`}
+      moreTestId={`recent-session-more-${key}`}
+    />
   );
 }

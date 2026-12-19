@@ -1,8 +1,8 @@
 import "./row.css";
 
 /**
- * The shared row class (#7905). Every sidebar and list row (tree rows,
- * `SidebarListItem` rows, the plugin list, the Services group rows) carries
+ * The shared row class (#7905). Every sidebar and list row (tree rows, the
+ * sidebar lists on `TreeListRow`, the Services group rows) carries
  * it, so hover, selection and keyboard focus are drawn once, by `row.css`.
  */
 export const ROW_CLASS = "ui-row";
@@ -25,9 +25,8 @@ export const ROW_CURRENT_CLASS = "ui-row--current";
 
 /**
  * A row that reveals inline actions (#7915): the element whose hover, keyboard
- * focus-within and selected state show them. A `SidebarListItem` row is one;
- * so is the tree's row wrapper, which holds the row button and the actions
- * beside it.
+ * focus-within and selected state show them: the tree's row wrapper, which
+ * holds the row button and the actions beside it.
  */
 export const ROW_REVEAL_CLASS = "ui-row-reveal";
 
@@ -60,11 +59,11 @@ export function rowActionsClassName({ pinned = false }: { pinned?: boolean } = {
 /**
  * A row's density (#7916): its height and vertical padding, from the row
  * density tokens in `variables.css`, applied by `row.css`. `tree` is the
- * Connections tree's 22px line; `list` is a `SidebarListItem` row;
+ * Connections tree's 22px line, every sidebar list row's (#8147);
  * `two-line` is a row whose second text line is part of it (an Automations
  * history run, #8076): exactly two lines, the second never wraps.
  */
-export type RowDensity = "tree" | "list" | "two-line";
+export type RowDensity = "tree" | "two-line";
 
 /** The states a row shows; see {@link rowClassName}. */
 export interface RowState {

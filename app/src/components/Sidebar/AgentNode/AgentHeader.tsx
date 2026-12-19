@@ -13,7 +13,7 @@ import { AgentVersionBadge } from "@/components/AgentVersionBadge/AgentVersionBa
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import { TwoLineName } from "@/components/ui/TwoLineName";
 import type { MatchRange } from "@/utils/textHighlight";
-import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
+import { rowTooltipDescription } from "@/utils/rowTooltip";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ROW_REVEAL_CLASS } from "@/components/ui/rowState";
 import { AGENT_TOGGLE_CLASS, AGENT_TOOLTIP_GAP, distanceToHeaderEnd } from "./agentHeaderHelpers";

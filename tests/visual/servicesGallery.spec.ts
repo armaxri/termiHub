@@ -1131,12 +1131,12 @@ for (const viewport of WINDOWS) {
             await page.locator("[role=menu]").waitFor();
           }
           if (state.endsWith("--tooltip")) {
-            // #8114: the shared row's tooltip is its native title, as a connection's.
-            await page.locator(id(`${kind}-item-${first}`)).hover();
-            await expect(page.locator(id(`${kind}-item-${first}`))).toHaveAttribute(
-              "aria-description",
-              /\S/
-            );
+            // #8114, #8147: the shared row's tooltip is the styled one on its
+            // name, as a connection's; its lines are the row's description.
+            const row = page.locator(id(`${kind}-item-${first}`));
+            await row.locator(".connection-tree__label-tip").hover();
+            await expect(row).toHaveAttribute("aria-description", /\S/);
+            await expect(page.locator("[role=tooltip]").first()).toBeVisible();
           } else if (state.endsWith("--stop")) {
             await page.locator(id(`${kind}-item-${first}`)).hover();
             await page.locator(id(`${kind}-stop-${first}`)).click();
@@ -1391,11 +1391,14 @@ for (const viewport of WINDOWS) {
           let over = false;
           switch (state) {
             case "services--agent-offline": {
-              // A group header: name, state and count; one short line (#6888).
-              const agent = page.locator("[data-testid^=service-agent-count-]");
-              await expect(agent).toHaveText("Offline · 5 services");
-              await expect(page.locator("[data-testid^=service-agent-note-]")).toHaveText(
-                "Services on this agent may still be running; termiHub cannot check until it connects."
+              // The shared tree row (#8147): its name and the one "Offline"
+              // mark; the count and what its services do are its tooltip.
+              const mark = page.locator("[data-testid^=service-agent-count-]");
+              await expect(mark).toHaveText("Offline");
+              await expect(mark).toHaveAttribute("aria-label", "Offline · 5 services");
+              await expect(page.locator("[data-testid^=service-agent-]").first()).toHaveAttribute(
+                "aria-description",
+                /Services on this agent may still be running; termiHub cannot check until it connects\./
               );
               await expect(page.locator(id("tunnel-status-late"))).toHaveAttribute(
                 "aria-label",

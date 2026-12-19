@@ -1,0 +1,139 @@
+/**
+ * Recent sessions, Plugins and the Services offline agent on the shared tree
+ * row (#8147): the last lists that drew the second row implementation. Each row
+ * at rest is a Connections row (one line, a folder row's height, at most one
+ * mark, no control showing until it is pointed at, focused or selected), and
+ * no row is drawn selected before the user picks one. A Recent row's Connect
+ * is the Connections ▷, revealed on hover.
+ *
+ * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts recentAndPluginRows --workers=1`.
+ * The shots land in `test-results/screens/recent-plugin-rows/`.
+ */
+
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
+import { RECENT_SESSIONS } from "./harness/recentSessions";
+import { sizeSidebarToMin } from "./sidebarSize";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+  }
+}
+
+const DIR = join(SCREENS, "recent-plugin-rows");
+const id = (testId: string) => `[data-testid="${testId}"]`;
+
+/** The sidebars this spec checks, each with the rows it seeds. */
+const LISTS = [
+  {
+    name: "recent",
+    view: "recent-sessions",
+    list: id("recent-sessions-list"),
+    scenario: { answers: { get_session_history: RECENT_SESSIONS } },
+  },
+  {
+    name: "plugins",
+    view: "plugins",
+    list: id("plugin-rows"),
+    scenario: { installedPlugins: true },
+  },
+] as const satisfies readonly {
+  name: string;
+  view: string;
+  list: string;
+  scenario: VisualScenario;
+}[];
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+  await page.waitForTimeout(100);
+}
+
+async function boot(page: Page, scenario: VisualScenario, view: string, theme: string) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript((s) => {
+    window.__VISUAL_SCENARIO__ = s;
+  }, scenario);
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(id("sidebar")).waitFor();
+  await page.evaluate(
+    ([v, t]) => {
+      const state = window.__visual.store.getState() as unknown as {
+        sidebarView: string;
+        sidebarCollapsed: boolean;
+        setSidebarView(view: string): void;
+      };
+      if (state.sidebarView !== v || state.sidebarCollapsed) state.setSidebarView(v);
+      window.__visual.applyTheme(t);
+    },
+    [view, theme] as const
+  );
+  await page.locator(id("sidebar")).waitFor();
+}
+
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+  for (const theme of ["dark", "light"] as const) {
+    for (const entry of LISTS) {
+      test(`${entry.name}: every row at rest is a Connections row (${size}, ${theme})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(viewport);
+        await boot(page, entry.scenario, entry.view, theme);
+        if (viewport.width === 800) await sizeSidebarToMin(page);
+        const rows = page.locator(`${entry.list} [role=treeitem]`);
+        await rows.first().waitFor();
+        expect
+          .soft(await page.locator(`${entry.list} .tree-list-row`).count())
+          .toBe(await rows.count());
+        await page.mouse.move(viewport.width - 1, viewport.height - 1);
+        await settle(page);
+        const selector = `${entry.list} .tree-list-row`;
+        expect.soft(await page.evaluate(busyRestRows, selector), "at rest").toEqual([]);
+        expect.soft(await page.evaluate(selectedRestRows, selector), "selected").toEqual([]);
+        await page
+          .locator(id("sidebar"))
+          .screenshot({ path: join(DIR, `${entry.name}--rest--${size}--${theme}.png`) });
+
+        // Hovered: the row's one action and "…" show beside the name.
+        await rows.first().hover();
+        await settle(page);
+        await page
+          .locator(id("sidebar"))
+          .screenshot({ path: join(DIR, `${entry.name}--hover--${size}--${theme}.png`) });
+      });
+    }
+  }
+}
+
+test("recent: Connect is the Connections ▷, shown only on hover", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await boot(page, LISTS[0].scenario, "recent-sessions", "dark");
+  const key = RECENT_SESSIONS[0].dedupKey;
+  const connect = page.locator(id(`recent-session-connect-${key}`));
+  await page.locator(id(`recent-session-${key}`)).waitFor();
+  await page.mouse.move(1279, 799);
+  await settle(page);
+  // The same class as a connection's Connect: the same slot, the same reveal.
+  await expect(connect).toHaveClass(/connection-tree__connect/);
+  expect(await connect.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
+  await page.locator(id(`recent-session-${key}`)).hover();
+  await settle(page);
+  expect(await connect.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+});

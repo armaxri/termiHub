@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { History, Network, Trash2 } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { useAppStore } from "@/store/appStore";
@@ -153,8 +153,9 @@ export function RecentSessionsSidebar() {
     (entry: SessionHistoryEntry) => handleConnect(entry),
     [handleConnect]
   );
+  const titles = useMemo(() => filtered.map((entry) => entry.title), [filtered]);
   // A history entry has no name to rename; Delete removes it, with Undo (#7908).
-  const nav = useFlatRovingNav<SessionHistoryEntry, HTMLDivElement>(
+  const nav = useFlatRovingNav<SessionHistoryEntry, HTMLElement>(
     filtered,
     (entry) => entry.dedupKey,
     handleActivate,
@@ -219,7 +220,6 @@ export function RecentSessionsSidebar() {
           onKeyDown={nav.onKeyDown}
         >
           {filtered.map((entry, index) => {
-            const { ref, ...itemProps } = nav.getItemProps(index);
             return (
               <RecentSessionItem
                 key={entry.dedupKey}
@@ -230,8 +230,8 @@ export function RecentSessionsSidebar() {
                 onSaveAsConnection={setSaveEntry}
                 onCopyString={handleCopyString}
                 onRemove={handleRemove}
-                rowRef={ref}
-                rowProps={itemProps}
+                siblingNames={titles}
+                rowProps={nav.getRowProps(index)}
               />
             );
           })}

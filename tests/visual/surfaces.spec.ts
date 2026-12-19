@@ -698,9 +698,10 @@ for (const win of WINDOWS) {
           await expect(detail.locator("[data-testid=plugin-detail-gate-wait]")).toBeVisible();
           await expect(detail.locator("[data-testid=plugin-action-retry]")).toHaveCount(0);
           await expect(detail.locator("[data-testid=plugin-detail-error]")).toHaveCount(0);
+          // The row's one mark is a warning icon named "Not running" (#8147).
           await expect(
             page.locator(`[data-testid=plugin-marker-${INSTALLED_PLUGIN_IDS[kind]}]`)
-          ).toHaveText("Not running");
+          ).toHaveAttribute("aria-label", "Not running");
         }
         await report.check(`plugin/detail-${kind}`, "[data-testid=plugin-detail]");
       }

@@ -148,7 +148,7 @@ export function PluginManagerView() {
   );
   // Enter shows the plugin; Delete uninstalls it, after asking. A plugin's
   // name is its manifest's, so there is no F2 (#7967).
-  const nav = useFlatRovingNav<InstalledPlugin, HTMLDivElement>(
+  const nav = useFlatRovingNav<InstalledPlugin, HTMLElement>(
     filtered,
     (plugin) => plugin.manifest.name,
     handleSelect,
@@ -258,7 +258,8 @@ export function PluginManagerView() {
                 data-testid="plugin-rows"
               >
                 {filtered.map((plugin, index) => {
-                  const { ref, ...rovingProps } = nav.getItemProps(index);
+                  // The detail panel shown is the selection, not the roving row (#8143).
+                  const { selected: _picked, ...rovingProps } = nav.getRowProps(index);
                   return (
                     <PluginRow
                       key={plugin.manifest.id}
@@ -273,7 +274,6 @@ export function PluginManagerView() {
                       onDisable={pluginActions.requestDisable}
                       onCheckUpdate={handleCheckUpdate}
                       onUninstall={pluginActions.requestUninstall}
-                      rowRef={ref}
                       rowProps={rovingProps}
                     />
                   );

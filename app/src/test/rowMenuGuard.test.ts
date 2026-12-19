@@ -10,8 +10,8 @@
  * The connection tree, the agent trees and Favorites (#7966) take the same
  * menu through `TreeRowMenu`, and F2 on their rows renames in place. So do
  * the Automations list's folder rows (#8022), and the sidebar lists on the
- * shared list row `TreeListRow` (#8114): Schedules, Workspaces, Services and
- * HTTP monitors.
+ * shared list row `TreeListRow` (#8114, #8147): Schedules, Workspaces,
+ * Services, HTTP monitors, Recent sessions and Plugins.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -22,9 +22,7 @@ const read = (path: string) => readFileSync(`${SRC}${path}`, "utf8");
 
 /** Each list's row component. */
 const ROW_FILES = [
-  "components/RecentSessionsSidebar/RecentSessionItem.tsx",
-  // #7967: the plugin list and the automation history.
-  "components/Plugins/PluginRow.tsx",
+  // #7967: the automation history.
   "components/AutomationSidebar/HistoryRunRow.tsx",
   "components/AutomationSidebar/HistoryGapRow.tsx",
 ];
@@ -80,6 +78,9 @@ const LIST_ROW_FILES = [
   "components/WorkspaceSidebar/WorkspaceListItem.tsx",
   "components/ServiceListItem/ServiceListItem.tsx",
   "components/NetworkTools/MonitorListRow.tsx",
+  // #8147: Recent sessions and Plugins.
+  "components/RecentSessionsSidebar/RecentSessionItem.tsx",
+  "components/Plugins/PluginRow.tsx",
 ];
 
 describe("one row menu on the shared list row (#8114)", () => {

@@ -114,7 +114,8 @@ describe("AgentSessionGroups (#8057)", () => {
       expect(marks.length, id).toBe(1);
       const mark = marks[0];
       // Immediately before the name, after the type icon.
-      expect(mark.nextElementSibling, id).toBe(label);
+      // The name sits in its tooltip's hover target (#8147).
+      expect(mark.nextElementSibling, id).toBe(label.closest(".connection-tree__label-tip"));
       expect(mark.classList.contains("agent-node__session-mark"), id).toBe(true);
     }
   });

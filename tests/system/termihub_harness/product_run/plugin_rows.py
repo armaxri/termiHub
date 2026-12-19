@@ -2,16 +2,20 @@
 
 The UI review of run ``20261123T215628Z`` found a plugin row with an
 unlabelled sliders icon and a green dot that did not say what it meant, and a
-status bar plugin item reading a cryptic ``1 · 1``. Now the dot names its state
-("Enabled", "Disabled", "Error", or "Not running" for a plugin waiting for a
-switch or trust, #6922) and the type icon names the plugin's type
-("Protocol parser", …), each in a tooltip and as its accessible name, and the
-status bar item reads "1 plugin" / "3 plugins" with the enabled count and what
-a click does in its tooltip.
+status bar plugin item reading a cryptic ``1 · 1``. Now the type icon names the
+plugin's type ("Protocol parser", …) as its accessible name, and the row says
+its state: since the shared tree row (#8147) as its one mark after the name
+("Disabled" shown as "Off", "Error", or "Not running" for a plugin waiting for
+a switch or trust, #6922), each the mark's accessible name and tooltip; an
+enabled plugin shows no mark and its tooltip says "Enabled". The row's tooltip
+(its accessible description) also names the type. The status bar item reads
+"1 plugin" / "3 plugins" with the enabled count and what a click does in its
+tooltip.
 
-:func:`plugin_row_label_problems` grades one row from the dot's and the icon's
-``aria-label`` and ``title``; :func:`plugins_indicator_problems` grades the
-status bar item from its text and ``aria-label``.
+:func:`plugin_row_label_problems` grades one row from its mark's and its
+icon's ``aria-label`` and the row's ``aria-description``;
+:func:`plugins_indicator_problems` grades the status bar item from its text
+and ``aria-label``.
 """
 
 from __future__ import annotations
@@ -19,9 +23,12 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-#: The words a plugin row's dot may read (twin of ``pluginDotLabel``). "Not
+#: The states a plugin row's mark may name (twin of ``pluginRowMarker``). "Not
 #: running" is a plugin waiting for a switch or trust (#6922).
-DOT_LABELS = ("Enabled", "Disabled", "Error", "Not running")
+MARK_LABELS = ("Disabled", "Error", "Incompatible", "Not running")
+
+#: The state an enabled plugin's tooltip names; it shows no mark (#8147).
+ENABLED = "Enabled"
 
 #: The names a plugin row's type icon may carry.
 TYPE_NAMES = ("Terminal backend", "Theme", "Protocol parser", "Status bar widget", "Plugin")
@@ -33,25 +40,29 @@ _INDICATOR_TEXT = re.compile(r"^(\d+) plugins?$")
 def plugin_row_label_problems(
     item: str,
     *,
-    dot_label: Optional[str],
-    dot_title: Optional[str],
+    mark_label: Optional[str],
+    description: Optional[str],
     icon_label: Optional[str],
-    icon_title: Optional[str],
 ) -> list[str]:
-    """Problems with one plugin row's dot and type icon labels (empty = pass)."""
+    """Problems with one plugin row's state and type icon labels (empty = pass).
+
+    ``mark_label`` is the accessible name of the row's one mark (``None`` when
+    it shows none), ``description`` the row's accessible description (its
+    tooltip's lines), ``icon_label`` the type icon's accessible name.
+    """
     problems: list[str] = []
-    if not dot_label:
-        problems.append(f"{item}: the status dot has no accessible name")
-    elif dot_label not in DOT_LABELS:
-        problems.append(f"{item}: the status dot reads {dot_label!r}, not a known state")
-    if dot_title != dot_label:
-        problems.append(f"{item}: the dot's tooltip {dot_title!r} differs from {dot_label!r}")
+    lines = (description or "").split("\n")
+    if mark_label is None:
+        if ENABLED not in lines:
+            problems.append(f"{item}: no mark, and its tooltip does not say {ENABLED!r}")
+    elif mark_label not in MARK_LABELS:
+        problems.append(f"{item}: the mark reads {mark_label!r}, not a known state")
     if not icon_label:
         problems.append(f"{item}: the type icon has no accessible name")
     elif icon_label not in TYPE_NAMES:
         problems.append(f"{item}: the type icon reads {icon_label!r}, not a plugin type")
-    if icon_title != icon_label:
-        problems.append(f"{item}: the icon's tooltip {icon_title!r} differs from {icon_label!r}")
+    elif icon_label not in lines:
+        problems.append(f"{item}: its tooltip does not name its type {icon_label!r}")
     return problems
 
 

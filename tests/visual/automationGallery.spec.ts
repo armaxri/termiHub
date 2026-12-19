@@ -1036,7 +1036,7 @@ for (const viewport of WINDOWS) {
         // #8097: why it cannot run is the row's tooltip and its mark's; the way
         // to the switch that blocks it is in its menu.
         await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
-          "title",
+          "aria-description",
           /Cannot run: .* is off\./
         );
         await expect(page.locator(id("automation-blocked-full"))).toHaveAttribute(
@@ -1057,7 +1057,7 @@ for (const viewport of WINDOWS) {
           );
         }
         await expect(page.locator(id("automation-item-off-hotkey"))).toHaveAttribute(
-          "title",
+          "aria-description",
           /Triggers off · Hotkey Ctrl\+Alt\+P/
         );
         // #8110: off reads at rest, in a word, as the row's one mark.
@@ -1156,9 +1156,10 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("automation-more-roomy"))).toHaveCSS("opacity", "1");
         await away();
         await shot(page, "sidebar--selected-room", SIDEBAR);
-        // Its trigger is the row's tooltip, whole (#8097).
+        // Its trigger is the row's tooltip, whole (#8097): the styled one, so
+        // its lines are the row's accessible description (#8147).
         await expect(page.locator(id("automation-item-roomy"))).toHaveAttribute(
-          "title",
+          "aria-description",
           /Triggers on · .*Frankfurt datacenter/
         );
         await page.locator(id("automation-item-roomy")).dblclick();
@@ -1255,11 +1256,11 @@ for (const viewport of WINDOWS) {
           /^Cannot run: /
         );
         await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
-          "title",
+          "aria-description",
           /Triggers are on but cannot start it/
         );
         await expect(page.locator(id("automation-item-off-trigger"))).toHaveAttribute(
-          "title",
+          "aria-description",
           /Triggers off · Connecting to Build Box/
         );
         await shot(page, "sidebar--narrow", SIDEBAR);
@@ -1284,7 +1285,7 @@ for (const viewport of WINDOWS) {
           "Waiting for you"
         );
         await expect(page.locator(id("automation-item-typing"))).toHaveAttribute(
-          "title",
+          "aria-description",
           /50 % typed/
         );
         await shot(page, "sidebar--waiting", SIDEBAR);
@@ -1721,7 +1722,7 @@ for (const viewport of WINDOWS) {
         // Refused before step 1: "Cannot run" and the step to fix, never Run.
         await expect(page.locator(id("automation-blocked-missing"))).toBeVisible();
         await expect(page.locator(id("automation-item-missing"))).toHaveAttribute(
-          "title",
+          "aria-description",
           /Step 2 runs an automation that is not in your library\./
         );
         await expect(page.locator(id("automation-start-missing"))).toHaveCount(0);
@@ -2104,7 +2105,7 @@ for (const viewport of WINDOWS) {
         await page.locator(id("schedule-blocked-s1")).waitFor();
         // When it runs next is the row's tooltip (#8097).
         await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
-          "title",
+          "aria-description",
           /will not run/
         );
         // Nothing scrolled: the list as it opens shows both rows whole.

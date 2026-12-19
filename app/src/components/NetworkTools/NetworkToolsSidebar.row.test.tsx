@@ -1,5 +1,5 @@
 /**
- * The sidebar monitor rows are built on the shared SidebarListItem (#5193):
+ * The sidebar monitor rows are built on the shared tree row (#5193, #8114):
  * status dot + name + actions on the first line, actions
  * reachable from the keyboard. Since #5789 the row follows the list-row rule:
  * the name (the URL when unnamed), the description and a marker only when the

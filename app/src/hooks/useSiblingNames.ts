@@ -5,7 +5,8 @@ const SEPARATOR = "\u0000";
 
 /**
  * The names shown at one level of a list (#6461), for a row's sibling-aware
- * middle cut (`siblings` on `TreeLabel`, `TruncatedText`, `SidebarListItem`).
+ * middle cut (`siblings` on `TreeLabel` and `TruncatedText`, `siblingNames`
+ * on `TreeListRow`).
  * The groups (folders, then rows) are joined in order; the result keeps its
  * identity while the names stay the same, so the rows given it see a stable
  * prop even when their list is rebuilt (a filter, a store update). A level

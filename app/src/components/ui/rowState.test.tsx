@@ -11,7 +11,6 @@ import { rowClassName, ROW_CLASS, ROW_JUST_SAVED_MS } from "./rowState";
 import { treeItemRowClassName } from "@/components/Sidebar/TreeRow";
 import { useJustSavedRow, type SavedRow } from "@/hooks/useJustSavedRow";
 
-import { SidebarListItem } from "@/components/SidebarListItem";
 import { TreeFolderRow, TreeItemRow } from "@/components/Sidebar/TreeRow";
 
 let container: HTMLDivElement;
@@ -44,30 +43,26 @@ describe("rowClassName", () => {
 
   it("adds the density modifier (#7916)", () => {
     expect(rowClassName({ density: "tree" })).toBe("ui-row ui-row--tree");
-    expect(rowClassName({ density: "list", selected: true })).toBe(
-      "ui-row ui-row--list ui-row--selected"
+    expect(rowClassName({ density: "two-line", selected: true })).toBe(
+      "ui-row ui-row--two-line ui-row--selected"
     );
   });
 });
 
 describe("row density (#7916)", () => {
-  it("tree rows take the tree density, SidebarListItem rows the list density", () => {
+  it("tree rows take the tree density", () => {
     act(() =>
       root.render(
-        <>
-          <SidebarListItem testId="list" name="Deploy" actions={null} />
-          <TreeFolderRow
-            buttonRef={() => {}}
-            label="Prod"
-            expanded={false}
-            indentPx={8}
-            ariaLevel={1}
-            tabIndex={0}
-          />
-        </>
+        <TreeFolderRow
+          buttonRef={() => {}}
+          label="Prod"
+          expanded={false}
+          indentPx={8}
+          ariaLevel={1}
+          tabIndex={0}
+        />
       )
     );
-    expect(container.querySelector('[data-testid="list"]')!.classList).toContain("ui-row--list");
     expect(container.querySelector(".connection-tree__folder")!.classList).toContain(
       "ui-row--tree"
     );
@@ -83,21 +78,6 @@ describe("the just-saved row state (#7954)", () => {
     expect(rowClassName({ selected: true, justSaved: true })).toBe(
       "ui-row ui-row--selected ui-row--just-saved"
     );
-  });
-
-  it("is the same on a SidebarListItem row", () => {
-    act(() => root.render(<SidebarListItem testId="row" name="Deploy" actions={null} justSaved />));
-    const row = container.querySelector('[data-testid="row"]')!;
-    expect(row.classList.contains("ui-row--just-saved")).toBe(true);
-    expect(row.classList.contains("ui-row--selected")).toBe(false);
-    expect(row.getAttribute("data-just-saved")).toBe("true");
-  });
-
-  it("is off by default", () => {
-    act(() => root.render(<SidebarListItem testId="row" name="Deploy" actions={null} />));
-    const row = container.querySelector('[data-testid="row"]')!;
-    expect(row.classList.contains("ui-row--just-saved")).toBe(false);
-    expect(row.hasAttribute("data-just-saved")).toBe(false);
   });
 
   it("is the same on a tree row's wrapper", () => {
@@ -142,30 +122,6 @@ describe("useJustSavedRow", () => {
     act(() => root.render(<Probe saved={{ id: "a", seq: 1 }} ready />));
     act(() => vi.advanceTimersByTime(ROW_JUST_SAVED_MS));
     expect(probe()).toBe("");
-  });
-});
-
-describe("SidebarListItem row states", () => {
-  it("is a shared row", () => {
-    act(() => root.render(<SidebarListItem testId="row" name="Deploy" actions={null} />));
-    const row = container.querySelector('[data-testid="row"]')!;
-    expect(row.classList.contains("ui-row")).toBe(true);
-    expect(row.classList.contains("ui-row--selected")).toBe(false);
-    expect(row.hasAttribute("aria-current")).toBe(false);
-  });
-
-  it("takes the shared selected state from `selected`", () => {
-    act(() => root.render(<SidebarListItem testId="row" name="Deploy" actions={null} selected />));
-    const row = container.querySelector('[data-testid="row"]')!;
-    expect(row.classList.contains("ui-row--selected")).toBe(true);
-  });
-
-  it("marks `active` without a second selection style", () => {
-    act(() => root.render(<SidebarListItem testId="row" name="Deploy" actions={null} active />));
-    const row = container.querySelector('[data-testid="row"]')!;
-    expect(row.classList.contains("ui-row--active")).toBe(true);
-    expect(row.classList.contains("ui-row--selected")).toBe(false);
-    expect(row.getAttribute("aria-current")).toBe("true");
   });
 });
 

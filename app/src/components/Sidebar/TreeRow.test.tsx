@@ -14,6 +14,7 @@ import {
   TREE_CHEVRON_COLUMN_PX,
   TreeFolderRow,
   TreeItemRow,
+  TreeLabel,
   treeItemPaddingLeft,
   treeRowPaddingLeft,
 } from "./TreeRow";
@@ -31,6 +32,17 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
 });
+
+/** Hover a row's name and return its styled tooltip's text (#8147); null when none opens. */
+function hoverTooltip(): string | null {
+  const tip = () => container.querySelector<HTMLElement>(".connection-tree__label-tip");
+  if (!tip()) return null;
+  // Radix opens on focus in jsdom, where pointer hover does not open it.
+  act(() => {
+    tip()!.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  });
+  return document.querySelector('[role="tooltip"]')?.textContent ?? null;
+}
 
 function treeitem(): HTMLButtonElement {
   const el = container.querySelector<HTMLButtonElement>('[role="treeitem"]');
@@ -170,16 +182,18 @@ describe("TreeFolderRow", () => {
     const render = (containsActiveLabel?: string) =>
       act(() =>
         root.render(
-          <TreeFolderRow
-            buttonRef={() => {}}
-            label="Lab"
-            expanded={false}
-            indentPx={8}
-            ariaLevel={1}
-            tabIndex={0}
-            testId="folder-toggle-lab"
-            containsActiveLabel={containsActiveLabel}
-          />
+          withTooltip(
+            <TreeFolderRow
+              buttonRef={() => {}}
+              label="Lab"
+              expanded={false}
+              indentPx={8}
+              ariaLevel={1}
+              tabIndex={0}
+              testId="folder-toggle-lab"
+              containsActiveLabel={containsActiveLabel}
+            />
+          )
         )
       );
     render();
@@ -195,27 +209,35 @@ describe("TreeFolderRow", () => {
     expect(marker?.getAttribute("aria-label")).toBe("Contains the active connection");
     // #5855: the row explains the dot, which sits right after the name; the
     // tooltip leads with the full folder name, which may be cut (#6393).
-    expect(btn.getAttribute("title")).toBe("Lab\nContains the active connection");
-    expect(marker?.previousElementSibling?.classList.contains("connection-tree__label")).toBe(true);
+    // The styled tooltip, never a native title (#8147).
+    expect(btn.hasAttribute("title")).toBe(false);
+    expect(hoverTooltip()).toContain("LabContains the active connection");
+    expect(marker?.previousElementSibling?.classList.contains("connection-tree__label-tip")).toBe(
+      true
+    );
     expect(marker?.nextElementSibling).toBeNull();
   });
 
   it("keeps a caller's own title over the contains-active tooltip", () => {
     act(() =>
       root.render(
-        <TreeFolderRow
-          buttonRef={() => {}}
-          label="Lab"
-          expanded={false}
-          indentPx={8}
-          ariaLevel={1}
-          tabIndex={0}
-          title="Custom"
-          containsActiveLabel="Contains the active connection"
-        />
+        withTooltip(
+          <TreeFolderRow
+            buttonRef={() => {}}
+            label="Lab"
+            expanded={false}
+            indentPx={8}
+            ariaLevel={1}
+            tabIndex={0}
+            title="Custom"
+            containsActiveLabel="Contains the active connection"
+          />
+        )
       )
     );
-    expect(treeitem().getAttribute("title")).toBe("Custom");
+    expect(treeitem().hasAttribute("title")).toBe(false);
+    expect(treeitem().getAttribute("aria-description")).toBe("Custom");
+    expect(hoverTooltip()).toContain("Custom");
   });
 });
 
@@ -456,5 +478,42 @@ describe("TreeItemRow", () => {
     expect(btn.getAttribute("aria-level")).toBe("3");
     expect(btn.getAttribute("aria-roledescription")).toBe("draggable");
     expect(btn.getAttribute("aria-describedby")).toBe("dnd-1");
+  });
+});
+
+describe("TreeItemRow — the styled tooltip (#8147)", () => {
+  function renderTitled(title?: string) {
+    act(() =>
+      root.render(
+        withTooltip(
+          <TreeItemRow buttonRef={() => {}} indentPx={8} ariaLevel={1} tabIndex={0} title={title}>
+            <TreeLabel>build-box</TreeLabel>
+          </TreeItemRow>
+        )
+      )
+    );
+  }
+
+  it("shows the row's title in the shared tooltip on its name, never as a native title", () => {
+    renderTitled("build-box\nWhen it connects: runs Nightly");
+    expect(treeitem().hasAttribute("title")).toBe(false);
+    const lines = () =>
+      Array.from(document.querySelectorAll('[role="tooltip"] .ui-tooltip__line')).map(
+        (line) => line.textContent
+      );
+    expect(lines()).toEqual([]);
+    expect(hoverTooltip()).not.toBeNull();
+    expect(lines()).toEqual(["build-box", "When it connects: runs Nightly"]);
+  });
+
+  it("says the title as the row's accessible description", () => {
+    renderTitled("build-box (connected)");
+    expect(treeitem().getAttribute("aria-description")).toBe("build-box (connected)");
+  });
+
+  it("has no tooltip without a title", () => {
+    renderTitled();
+    expect(container.querySelector(".connection-tree__label-tip")).toBeNull();
+    expect(treeitem().hasAttribute("aria-description")).toBe(false);
   });
 });

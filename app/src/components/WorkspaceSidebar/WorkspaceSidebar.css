@@ -11,8 +11,6 @@
   padding: var(--spacing-xs) 0;
 }
 
-/* Workspace rows compose the shared SidebarListItem shell (issue 1358). */
-
 /* Save Workspace Dialog — content-specific styles (shell/buttons via ui primitives) */
 .save-workspace-dialog__form {
   display: flex;

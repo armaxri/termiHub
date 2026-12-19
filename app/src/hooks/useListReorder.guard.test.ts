@@ -92,7 +92,8 @@ const SIDEBAR_DIRS = [
   "components/Schedules",
   "components/NetworkTools",
   "components/ServicesSidebar",
-  "components/SidebarListItem",
+  "components/RecentSessionsSidebar",
+  "components/Plugins",
 ];
 
 function productionSources(dir: string): string[] {

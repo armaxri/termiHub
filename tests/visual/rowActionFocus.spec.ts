@@ -14,7 +14,8 @@
  * shorter tail first).
  *
  * Schedules and Workspaces too (#8146): a schedule's action is the icon
- * button a monitor uses, never a switch.
+ * button a monitor uses, never a switch. Recent sessions and Plugins too
+ * (#8147), seeded with rows.
  *
  * Every tree row (#8115): its inline actions read star, action, "…" and keep
  * the same slots hovered, focused and selected, at the minimum width and at
@@ -28,6 +29,8 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import type { VisualScenario } from "./harness/mockBackend";
+import { RECENT_SESSIONS } from "./harness/recentSessions";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { rowActionOrderProblems, shownRowActions, type ShownRowAction } from "./sharedRowAudit";
@@ -66,6 +69,21 @@ const SIDEBARS = [
     open: "[data-testid=schedules-section-toggle]",
   },
   { name: "workspaces", view: "workspaces", rows: "[data-testid^=workspace-item-]" },
+  // Recent sessions and Plugins are the same tree row too (#8147): a recent
+  // row's Connect is the Connections ▷; a plugin row has only its "…".
+  {
+    name: "recent",
+    view: "recent-sessions",
+    rows: "[data-testid^=recent-session-]:is([role=treeitem])",
+    scenario: { answers: { get_session_history: RECENT_SESSIONS } },
+  },
+  {
+    name: "plugins",
+    view: "plugins",
+    rows: "[data-testid^=plugin-row-]",
+    scenario: { installedPlugins: true },
+    moreOnly: true,
+  },
 ] as const;
 
 /** What a focused connection row leaves of its name before its actions (#8026). */
@@ -124,8 +142,19 @@ async function settle(page: Page): Promise<void> {
   await page.waitForTimeout(100);
 }
 
-async function boot(page: Page, theme: string, view: string, width?: number): Promise<void> {
+async function boot(
+  page: Page,
+  theme: string,
+  view: string,
+  width?: number,
+  scenario?: VisualScenario
+): Promise<void> {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  if (scenario) {
+    await page.addInitScript((s) => {
+      window.__VISUAL_SCENARIO__ = s;
+    }, scenario);
+  }
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
@@ -169,7 +198,7 @@ for (const theme of THEMES) {
     test(`${list}: a focused row action's ring leaves the name clear (${theme})`, async ({
       page,
     }) => {
-      await boot(page, theme, view);
+      await boot(page, theme, view, undefined, "scenario" in entry ? entry.scenario : undefined);
       await showRows(page, entry);
       const count = await page.evaluate(markActions, rows);
       expect(count, `${list} has rows with actions`).toBeGreaterThan(0);
@@ -200,16 +229,18 @@ for (const theme of THEMES) {
 /** A width where the "…" shows beside a row's action (240px and wider, #8026). */
 const WIDE = 280;
 
-/** The tree rows of one list (`rows`) that show an inline action besides their "…". */
-function rowsWithActions(rows: string): number[] {
+/**
+ * The tree rows of one list (`rows`) that show an inline action besides their
+ * "…"; with `moreOnly`, the rows whose one inline action is the "…" (#8147).
+ */
+function rowsWithActions([rows, moreOnly]: readonly [string, boolean]): number[] {
+  const actions = moreOnly
+    ? ":scope > .connection-tree__more"
+    : ":scope > :is(.connection-tree__connect, .connection-tree__persistent-actions, .connection-tree__favorite-toggle)";
   return Array.from(document.querySelectorAll<HTMLElement>(".connection-tree__item-row"))
     .map((row, i) => ({ row, i }))
     .filter(
-      ({ row }) =>
-        row.querySelector(`[role=treeitem]:is(${rows})`) &&
-        row.querySelector(
-          ":scope > :is(.connection-tree__connect, .connection-tree__persistent-actions, .connection-tree__favorite-toggle)"
-        )
+      ({ row }) => row.querySelector(`[role=treeitem]:is(${rows})`) && row.querySelector(actions)
     )
     .map(({ i }) => i);
 }
@@ -220,9 +251,18 @@ for (const entry of SIDEBARS) {
     test(`${list}: a row's actions keep one order hovered, focused and selected (${width})`, async ({
       page,
     }) => {
-      await boot(page, "dark", view, width === "min" ? undefined : width);
+      await boot(
+        page,
+        "dark",
+        view,
+        width === "min" ? undefined : width,
+        "scenario" in entry ? entry.scenario : undefined
+      );
       await showRows(page, entry);
-      const rows = await page.evaluate(rowsWithActions, listRows);
+      const rows = await page.evaluate(rowsWithActions, [
+        listRows,
+        "moreOnly" in entry && entry.moreOnly,
+      ] as const);
       expect(rows.length, `${list} has rows with actions`).toBeGreaterThan(0);
       const wrappers = page.locator(".connection-tree__item-row");
       for (const i of rows) {

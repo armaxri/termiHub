@@ -290,7 +290,7 @@ describe("AgentNode — the session an open tab shows (#5960)", () => {
 
     expect(mockAgentSessionIds).toHaveBeenCalledWith([], [tabId]);
     expect(stateWord(AGENT_SESSION_ID)).toBe("Session ended");
-    expect(row(AGENT_SESSION_ID).getAttribute("title")).toContain("Session ended");
+    expect(row(AGENT_SESSION_ID).getAttribute("aria-description")).toContain("Session ended");
 
     act(() => {
       row(AGENT_SESSION_ID).click();

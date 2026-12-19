@@ -44,30 +44,8 @@
 
 /* ── An offline agent ─────────────────────────────────────────────────────── */
 
-/* A SidebarListItem row (#7916) read as a group header (#6888): the name in the
-   heading weight, then "Offline" and the count, then one short line. */
-.services-sidebar__agent .sidebar-list-item__name {
-  font-weight: var(--font-weight-semibold);
-}
-
-.services-sidebar__agent .sidebar-list-item__header > svg {
-  flex-shrink: 0;
-  color: var(--text-primary);
-}
-
-.services-sidebar__agent-text {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
-.services-sidebar__under-agent {
-  margin-left: calc(var(--spacing-md) + var(--spacing-xs));
-  border-left: 1px solid var(--border-primary);
-}
-
-.services-sidebar__under-agent > .service-row {
-  padding-left: var(--spacing-sm);
-}
+/* Its line is the shared tree row (#8147), the look of every other row; its
+   services follow it at the next level, as under a group's line. */
 
 /* ── New ──────────────────────────────────────────────────────────────────── */
 

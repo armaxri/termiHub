@@ -1,17 +1,17 @@
 import type React from "react";
-import { Power, RefreshCw } from "lucide-react";
-import { DeleteMenuItem, MenuItem, RowMenu, StatusDot } from "@/components/ui";
-import { SidebarListItem } from "@/components/SidebarListItem";
-import { rowTooltipDescription } from "@/components/SidebarListItem/rowTooltip";
+import { AlertTriangle, Power, RefreshCw, TriangleAlert } from "lucide-react";
+import { DeleteMenuItem, MenuItem, StatusDot } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { tf } from "@/i18n/catalog";
+import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
+import { t, tf } from "@/i18n/catalog";
 import type { InstalledPlugin } from "@/types/plugin";
 import {
   pluginDisplayState,
   pluginDotLabel,
   pluginDotState,
-  pluginDotTone,
   pluginRowMarker,
+  type PluginDotState,
   pluginRowTooltip,
   pluginTypeIcon,
   pluginTypeName,
@@ -38,18 +38,15 @@ export interface PluginRowProps {
   onCheckUpdate: (plugin: InstalledPlugin) => void;
   /** Start the uninstall, which asks first (Delete). */
   onUninstall: (plugin: InstalledPlugin) => void;
-  /** Roving-tabindex ref wiring the row into the list's keyboard navigation. */
-  rowRef?: (el: HTMLDivElement | null) => void;
-  /** Roving-tabindex row props (role, tabIndex, aria-level, onFocus). */
-  rowProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** The list's roving props for the row (ref included). */
+  rowProps?: TreeListRowRoving;
 }
 
 /**
- * One installed plugin in the Plugins sidebar (#1997): a state dot (green
- * enabled / grey disabled / red error / hollow ring not running, #6922), a type
- * icon, its name and description, the update dots and a marker when the state
- * needs attention. The dot and the icon name themselves (#5931); version,
- * author and id are in the tooltip. Its actions are in the one row menu
+ * One installed plugin in the Plugins sidebar (#1997), on the shared tree row
+ * (#8147): its type icon, its name on one line and at most one mark after it
+ * (failed, held back, "Off", an update). The description, type, state,
+ * version, author and id are its tooltip and the detail panel. Its actions are in the one row menu
  * (#7967), opened by right-click, "…" and Shift+F10: Enable or Disable, Check
  * for update, and Uninstall… last. Enter and a click show its detail panel;
  * Delete uninstalls. A plugin's name is its manifest's, so there is no Rename.
@@ -66,7 +63,6 @@ export function PluginRow({
   onDisable,
   onCheckUpdate,
   onUninstall,
-  rowRef,
   rowProps,
 }: PluginRowProps) {
   const { manifest } = plugin;
@@ -78,7 +74,7 @@ export function PluginRow({
   const dotLabel = pluginDotLabel(state);
   const marker = pluginRowMarker(state);
   const tooltip = pluginRowTooltip(manifest);
-  const description = manifest.description.trim();
+  const description = manifest.description.trim() || null;
   // Switched on, even while a switch or trust step holds it back (#6922).
   const enabled = plugin.state === "active";
   const enableWord = dot === "error" ? "Retry" : "Enable";
@@ -109,95 +105,142 @@ export function PluginRow({
     </>
   );
 
+  const mark = rowMark({
+    id,
+    dot,
+    marker,
+    updateAvailable,
+    updateCheckFailed,
+  });
   return (
-    <RowMenu
-      items={menu}
-      label={tf("rowMenu.more", { name: manifest.name })}
-      buttonTestId={`plugin-more-${id}`}
-      contextTestId={`plugin-context-menu-${id}`}
-    >
-      {(more) => (
-        <SidebarListItem
-          ref={rowRef}
-          {...rowProps}
-          className={`plugin-row${selected ? " plugin-row--selected" : ""}${
-            dot === "disabled" ? " plugin-row--disabled" : ""
-          }`}
-          testId={`plugin-row-${id}`}
-          nameTestId={`plugin-name-${id}`}
-          name={manifest.name}
-          nameSiblings={siblings}
-          selected={selected}
-          aria-selected={selected}
-          onClick={() => onSelect(plugin)}
-          // The description is on the row; the tooltip repeats it in full,
-          // then version, author and id (#6342). The row's accessible
-          // description carries only what the row does not show.
-          tooltip={description ? [description, ...tooltip] : tooltip}
-          tooltipTestId={`plugin-tooltip-${id}`}
-          aria-description={rowTooltipDescription(tooltip)}
-          description={description}
-          descriptionTestId={`plugin-description-${id}`}
-          status={
-            <span className="plugin-row__status">
-              {/* #5931: the dot and the type icon say what they mean on hover
-                  and to a screen reader. */}
-              <StatusDot
-                tone={pluginDotTone(dot)}
-                hollow={dot === "waiting"}
-                label={dotLabel}
-                title={dotLabel}
-                testId={`plugin-state-dot-${id}`}
-              />
-              <span
-                className="plugin-row__icon"
-                role="img"
-                aria-label={typeName}
-                title={typeName}
-                data-testid={`plugin-type-icon-${id}`}
-              >
-                <TypeIcon aria-hidden="true" />
-              </span>
-            </span>
-          }
-          nameSuffix={
-            <>
-              {updateAvailable && (
-                // The same amber dot as every other update (#6901).
-                <StatusDot
-                  tone="notice"
-                  size="sm"
-                  className="plugin-row__update"
-                  label="Update available"
-                  testId={`plugin-update-badge-${id}`}
-                />
-              )}
-              {updateCheckFailed && !updateAvailable && (
-                // A failed check is red, like every failure (#6901, #7160).
-                <StatusDot
-                  tone="error"
-                  size="sm"
-                  className="plugin-row__update"
-                  label="Update check failed"
-                  title="Update check failed"
-                  testId={`plugin-update-failed-${id}`}
-                />
-              )}
-              {marker && (
-                <span
-                  className={`plugin-row__marker${
-                    dot === "error" ? " plugin-row__marker--error" : ""
-                  }`}
-                  data-testid={`plugin-marker-${id}`}
-                >
-                  {marker}
-                </span>
-              )}
-            </>
-          }
-          actions={more}
-        />
-      )}
-    </RowMenu>
+    <TreeListRow
+      menu={menu}
+      name={manifest.name}
+      siblingNames={siblings}
+      icon={
+        // #5931: the type icon names itself to a screen reader.
+        <span
+          className="plugin-row__icon"
+          role="img"
+          aria-label={typeName}
+          data-testid={`plugin-type-icon-${id}`}
+        >
+          <TypeIcon size={ICON_SIZE.md} aria-hidden="true" />
+        </span>
+      }
+      mark={mark?.node}
+      // The description, the type and the state are its tooltip and the detail
+      // panel (#8147), then version, author and id (#6342).
+      details={[
+        description,
+        typeName,
+        mark ? null : dotLabel,
+        ...(mark?.text ? [mark.text] : []),
+        updateAvailable && mark?.kind !== "update" ? t("plugin.row.updateAvailable") : null,
+        updateCheckFailed && !updateAvailable && mark?.kind !== "updateFailed"
+          ? t("plugin.row.updateCheckFailed")
+          : null,
+        ...tooltip,
+      ]}
+      ariaLabel={mark ? `${manifest.name}, ${mark.text}` : manifest.name}
+      rowProps={rowProps}
+      selected={selected}
+      indentPx={treeRowPaddingLeft(0)}
+      unavailable={dot === "disabled"}
+      onClick={() => onSelect(plugin)}
+      contextLabel={tf("rowMenu.more", { name: manifest.name })}
+      className="plugin-row"
+      testId={`plugin-row-${id}`}
+      nameTestId={`plugin-name-${id}`}
+      moreTestId={`plugin-more-${id}`}
+      dataAttributes={{ "data-state": dot }}
+    />
   );
+}
+
+/** What {@link rowMark} needs. */
+interface RowMarkInput {
+  id: string;
+  dot: PluginDotState;
+  marker: string | null;
+  updateAvailable: boolean;
+  updateCheckFailed: boolean;
+}
+
+/** The one mark of a plugin row, what it says, and which it is. */
+interface RowMark {
+  node: React.ReactNode;
+  text: string;
+  kind: "state" | "update" | "updateFailed";
+}
+
+/**
+ * The plugin row's one mark (#8147), the most urgent first: a failure, a
+ * plugin a switch holds back, a switched-off one ("Off"), then an update
+ * waiting or a failed update check. An enabled plugin with nothing to say
+ * shows none, as a closed connection.
+ */
+function rowMark({
+  id,
+  dot,
+  marker,
+  updateAvailable,
+  updateCheckFailed,
+}: RowMarkInput): RowMark | null {
+  if (marker && dot === "error") {
+    return {
+      kind: "state",
+      text: marker,
+      node: (
+        <TreeRowMark text={marker} tone="error" testId={`plugin-marker-${id}`}>
+          <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
+        </TreeRowMark>
+      ),
+    };
+  }
+  if (marker && dot === "waiting") {
+    return {
+      kind: "state",
+      text: marker,
+      node: (
+        <TreeRowMark text={marker} tone="warning" testId={`plugin-marker-${id}`}>
+          <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
+        </TreeRowMark>
+      ),
+    };
+  }
+  if (marker) {
+    return {
+      kind: "state",
+      text: marker,
+      node: <TreeRowMark text={marker} word="treeRow.mark.off" testId={`plugin-marker-${id}`} />,
+    };
+  }
+  if (updateAvailable) {
+    const text = t("plugin.row.updateAvailable");
+    return {
+      kind: "update",
+      text,
+      node: (
+        // The same amber dot as every other update (#6901).
+        <TreeRowMark text={text} testId={`plugin-update-badge-${id}`}>
+          <StatusDot tone="notice" size="sm" ariaHidden />
+        </TreeRowMark>
+      ),
+    };
+  }
+  if (updateCheckFailed) {
+    const text = t("plugin.row.updateCheckFailed");
+    return {
+      kind: "updateFailed",
+      text,
+      node: (
+        // A failed check is red, like every failure (#6901, #7160).
+        <TreeRowMark text={text} tone="error" testId={`plugin-update-failed-${id}`}>
+          <StatusDot tone="error" size="sm" ariaHidden />
+        </TreeRowMark>
+      ),
+    };
+  }
+  return null;
 }

@@ -756,8 +756,8 @@ describe("solarized dark selection (#5582)", () => {
 describe("selected rows on every surface (#5591)", () => {
   const SURFACES = [
     {
-      // Every sidebar and list row: the tree, the plugin list, the automation
-      // list and the other SidebarListItem lists (#7905).
+      // Every sidebar and list row: the tree and the sidebar lists on
+      // TreeListRow (#7905, #8147).
       list: "shared row",
       file: "components/ui/row.css",
       selector: ".ui-row.ui-row--selected",

@@ -35,8 +35,10 @@ export const TREE_ROW_MARK_WORDS = [
   "service.state.waiting",
   // A tunnel whose SSH connection was deleted.
   "treeRow.mark.unlinked",
-  // It runs on an agent that is not connected: services and monitors alike.
+  // It runs on an agent that is not connected: services, monitors and the agent's own line.
   "treeRow.mark.offline",
+  // A plugin switched off (#8147).
+  "treeRow.mark.off",
 ] as const satisfies readonly MessageId[];
 
 /** One of {@link TREE_ROW_MARK_WORDS}. */

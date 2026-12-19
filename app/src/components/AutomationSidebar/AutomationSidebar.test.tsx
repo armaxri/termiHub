@@ -260,8 +260,12 @@ describe("one list", () => {
     expect(query("automation-item-macro-1")!.textContent).toBe("Sudo login");
     expect(query("automation-item-workflow-1")!.textContent).toBe("Deploy prep");
     expect(query("automation-item-workflow-2")!.textContent).toBe("Answer on match");
-    expect(query("automation-item-macro-1")!.title).toContain("Type the login");
-    expect(query("automation-item-workflow-2")!.title).toContain("Triggers on");
+    expect(query("automation-item-macro-1")!.getAttribute("aria-description")!).toContain(
+      "Type the login"
+    );
+    expect(query("automation-item-workflow-2")!.getAttribute("aria-description")!).toContain(
+      "Triggers on"
+    );
   });
 
   it.each([
@@ -452,7 +456,9 @@ describe("running", () => {
     expect(query("automation-running-workflow-1")!.getAttribute("aria-label")).toBe("Running");
     expect(query("automation-start-workflow-1")).toBeNull();
     // Where and which step: the row's tooltip and its menu.
-    expect(query("automation-item-workflow-1")!.title).toContain("in web-1, step 1 of 1");
+    expect(query("automation-item-workflow-1")!.getAttribute("aria-description")!).toContain(
+      "in web-1, step 1 of 1"
+    );
     openAutomationRowMenu("workflow-1");
     expect(query("automation-target-show-r1")!.textContent).toBe("Show web-1 (step 1 of 1)");
     // One terminal: no per-terminal Stop, the row's Stop ends it.
@@ -520,7 +526,7 @@ describe("running", () => {
         },
       })
     );
-    const title = query("automation-item-macro-1")!.title;
+    const title = query("automation-item-macro-1")!.getAttribute("aria-description")!;
     expect(title).toContain("in web-1, 75 % typed");
     expect(title).toContain("in web-2, 25 % typed");
     openAutomationRowMenu("macro-1");
@@ -577,11 +583,11 @@ describe("a row at rest (#8097)", () => {
 
   it("says in its tooltip what it no longer shows", async () => {
     await render();
-    expect(query("automation-item-macro-1")!.title.split("\n").slice(0, 2)).toEqual([
-      "Sudo login",
-      "Type the login",
-    ]);
-    expect(query("automation-item-workflow-2")!.title).toContain(
+    expect(query("automation-item-macro-1")!.getAttribute("aria-label")).toMatch(/^Sudo login/);
+    expect(query("automation-item-macro-1")!.getAttribute("aria-description")!.split("\n")[0]).toBe(
+      "Type the login"
+    );
+    expect(query("automation-item-workflow-2")!.getAttribute("aria-description")!).toContain(
       "Triggers on · Matching output in prod"
     );
   });
@@ -599,7 +605,7 @@ describe("markers", () => {
 
   it("says what no longer happens while they are off, and still offers Run", async () => {
     await render([{ ...triggered, triggersEnabled: false }]);
-    expect(query("automation-item-workflow-2")!.title).toContain(
+    expect(query("automation-item-workflow-2")!.getAttribute("aria-description")!).toContain(
       "Triggers off · Matching output in prod"
     );
     expect(query("automation-item-workflow-2")!.getAttribute("data-triggers")).toBe("off");
@@ -638,17 +644,23 @@ describe("markers", () => {
       triggersEnabled: false,
     };
     await render([hotkey]);
-    expect(query("automation-item-workflow-2")!.title).toContain("Hotkey Ctrl+Alt+D");
+    expect(query("automation-item-workflow-2")!.getAttribute("aria-description")!).toContain(
+      "Hotkey Ctrl+Alt+D"
+    );
     choose("workflow-2", "triggers");
     expect(storeFns.setWorkflowTriggersEnabled).toHaveBeenCalledWith("workflow-2", true);
     act(() => setLibrary([{ ...hotkey, triggersEnabled: undefined }]));
-    expect(query("automation-item-workflow-2")!.title).toContain("Triggers on · Hotkey Ctrl+Alt+D");
+    expect(query("automation-item-workflow-2")!.getAttribute("aria-description")!).toContain(
+      "Triggers on · Hotkey Ctrl+Alt+D"
+    );
   });
 
   it("keeps a mark on a row whose step runs an automation that is not there (files-2)", async () => {
     await render([{ ...steps, steps: [{ kind: "run-automation", automationId: "gone" }] }]);
     const item = query("automation-item-workflow-1")!;
-    expect(item.title).toContain("Step 1 runs an automation that is not in your library");
+    expect(item.getAttribute("aria-description")).toContain(
+      "Step 1 runs an automation that is not in your library"
+    );
     // The run would stop there, so it cannot run (#6925): "Cannot run", no Run.
     expect(query("automation-start-workflow-1")).toBeNull();
     expect(query("automation-blocked-workflow-1")).not.toBeNull();
@@ -679,7 +691,9 @@ describe("markers", () => {
     ]);
     expect(query("automation-start-workflow-1")).toBeNull();
     const item = query("automation-item-workflow-1")!;
-    expect(item.title).toMatch(/Cannot run: .*Allow experimental features/);
+    expect(item.getAttribute("aria-description")).toMatch(
+      /Cannot run: .*Allow experimental features/
+    );
     expect(query("automation-blocked-workflow-1")!.getAttribute("aria-label")).toMatch(
       /^Cannot run: /
     );
@@ -707,7 +721,9 @@ describe("markers", () => {
     const mark = query("automation-running-workflow-1")!;
     expect(mark.getAttribute("aria-label")).toBe("Waiting for you");
     expect(mark.getAttribute("data-waiting")).toBe("true");
-    expect(query("automation-item-workflow-1")!.title).toContain("step 2 of 2 waits for you");
+    expect(query("automation-item-workflow-1")!.getAttribute("aria-description")!).toContain(
+      "step 2 of 2 waits for you"
+    );
   });
 
   it("reports a failed disarm", async () => {
@@ -751,8 +767,8 @@ describe("markers", () => {
     expect(item.querySelectorAll(".automation-item__mark")).toHaveLength(1);
     expect(item.getAttribute("data-mark")).toBe("failed");
     // The others are still said: in the tooltip and the accessible name.
-    expect(item.title).toContain("Cannot run");
-    expect(item.title).toContain("Imported in part");
+    expect(item.getAttribute("aria-description")).toContain("Cannot run");
+    expect(item.getAttribute("aria-description")).toContain("Imported in part");
     expect(item.getAttribute("aria-label")).toContain("Cannot run");
   });
 });

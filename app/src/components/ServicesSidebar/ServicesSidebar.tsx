@@ -1,27 +1,32 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { Activity, HardDrive, Plus, Square } from "lucide-react";
+import { Activity, HardDrive, Play, Plus, Square } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ServiceCounts } from "@/components/ServiceListItem";
-import { SidebarListItem } from "@/components/SidebarListItem";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { useSidebarSections } from "@/components/Sidebar/sidebarSections";
 import {
   Button,
   ConfirmDialog,
+  MenuItem,
   SidebarEmptyState,
   SidebarNoResults,
   SidebarSearch,
   StatusDot,
   rowClassName,
   toast,
+  Tooltip,
 } from "@/components/ui";
 import type { InlineRenameInputProps, ToolbarMenuEntry } from "@/components/ui";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
-import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
+import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
+import { localKeyShortcut } from "@/services/localKeys";
+import { fireAndForget } from "@/utils/frontendLog";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { serviceItemKey } from "@/store/savedRows";
@@ -429,8 +434,7 @@ export function ServicesSidebar() {
                           await connectAgent(row.agentId);
                         }}
                         onKeepAll={keepAll}
-                        rowRef={ref}
-                        rowProps={item}
+                        rowProps={{ ref, ...item }}
                       />
                     );
                   case "service": {
@@ -444,11 +448,7 @@ export function ServicesSidebar() {
                       justSaved: justSaved?.id === serviceItemKey(kind, id),
                     };
                     return (
-                      <div
-                        key={key}
-                        role="none"
-                        className={row.underAgent ? "services-sidebar__under-agent" : undefined}
-                      >
+                      <div key={key} role="none">
                         {row.entry.model.kind === "tunnel"
                           ? tunnelRow(row, props)
                           : serverRow(row, props)}
@@ -659,80 +659,93 @@ function agentCount(count: number): string {
     : tf("service.agent.count", { count: String(count) });
 }
 
-interface AgentHeaderProps extends RowProps {
+interface AgentHeaderProps {
   row: AgentRow;
   onConnect: () => void | Promise<void>;
   onKeepAll: (models: readonly ServiceModel[]) => void | Promise<void>;
+  /** The list's roving props for the line (ref included). */
+  rowProps: TreeListRowRoving;
 }
 
 /**
- * The line of an offline agent: a group header like the others (#6888), its name,
- * "Offline" and how many services it has, then one short line with Connect.
+ * The line of an offline agent (#6888), on the shared tree row (#8147): its
+ * icon, its name and the one "Offline" mark, with Connect agent as its hover
+ * action, as Connect is on a connection. How many services it has and what
+ * they do while it is gone are its tooltip; Connect agent and Keep all running
+ * are its menu. Enter connects it.
  */
-function AgentHeader({ row, onConnect, onKeepAll, rowRef, rowProps }: AgentHeaderProps) {
+function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) {
   // Not the part of a chained tunnel that runs here.
   const own = row.models.filter((model) => offlineAgentOf(model) === row.agentId);
   // Said once, for all of them.
   const pending = own.length > 0 && own.every((model) => model.state === "stopping");
-  // The list takes Enter on the line, not on its buttons.
-  const keepKeys = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === "Enter" || e.key === " ") e.stopPropagation();
-  };
-  return (
-    // The shared row (#7916): a SidebarListItem like every other row of the list.
-    <SidebarListItem
-      ref={rowRef}
-      {...rowProps}
-      className="services-sidebar__agent"
-      testId={`service-agent-${row.agentId}`}
-      status={<HardDrive size={ICON_SIZE.xs} aria-hidden="true" />}
-      name={row.name}
-      tooltip={agentTooltip(own, pending)}
-      nameSuffix={
-        <span
-          className="services-sidebar__group-count"
-          data-testid={`service-agent-count-${row.agentId}`}
+  const id = row.agentId;
+  const offline = t("service.agent.offline");
+  const count = `${offline} · ${agentCount(own.length)}`;
+  const connectLabel = t("service.next.connectAgent");
+  const connect = () => fireAndForget(Promise.resolve(onConnect()), `connect agent ${id}`);
+  const menu = (
+    <>
+      <MenuItem
+        icon={<Play size={ICON_SIZE.sm} />}
+        shortcut={localKeyShortcut("listRow", "activate")}
+        onSelect={connect}
+        data-testid={`service-agent-menu-connect-${id}`}
+      >
+        {connectLabel}
+      </MenuItem>
+      {pending && (
+        <MenuItem
+          onSelect={() => fireAndForget(Promise.resolve(onKeepAll(own)), `keep services ${id}`)}
+          data-testid={`service-agent-keep-${id}`}
         >
-          <span className="services-sidebar__agent-state">{t("service.agent.offline")}</span>
-          {" · "}
-          {agentCount(own.length)}
-        </span>
+          {t("service.agent.keepAll")}
+        </MenuItem>
+      )}
+    </>
+  );
+  return (
+    <TreeListRow
+      menu={menu}
+      name={row.name}
+      icon={<HardDrive size={ICON_SIZE.md} aria-hidden="true" />}
+      mark={
+        <TreeRowMark
+          text={count}
+          word="treeRow.mark.offline"
+          testId={`service-agent-count-${id}`}
+        />
       }
-      actions={null}
-      details={
-        <span className="services-sidebar__agent-text">
-          <span data-testid={`service-agent-note-${row.agentId}`}>{agentNote(own, pending)}</span>{" "}
-          <button
-            type="button"
-            className="service-row__next"
-            onKeyDown={keepKeys}
+      action={
+        <Tooltip content={connectLabel} side="top">
+          <Button
+            variant="ghost"
+            size={ROW_ACTION_BUTTON_SIZE}
+            iconOnly
+            className={`connection-tree__connect ${rowActionsClassName()}`}
+            aria-label={connectLabel}
+            // Pointer-only, as a connection's Connect: Enter and the menu reach it.
+            aria-hidden="true"
+            tabIndex={-1}
+            data-testid={`service-agent-connect-${id}`}
+            icon={<Play size={ICON_SIZE.sm} />}
             onClick={(e) => {
               e.stopPropagation();
-              void onConnect();
+              return onConnect();
             }}
-            data-testid={`service-agent-connect-${row.agentId}`}
-          >
-            {t("service.next.connectAgent")}
-          </button>
-          {pending && (
-            <>
-              {" · "}
-              <button
-                type="button"
-                className="service-row__next"
-                onKeyDown={keepKeys}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void onKeepAll(own);
-                }}
-                data-testid={`service-agent-keep-${row.agentId}`}
-              >
-                {t("service.agent.keepAll")}
-              </button>
-            </>
-          )}
-        </span>
+            onDoubleClick={(e) => e.stopPropagation()}
+          />
+        </Tooltip>
       }
+      details={[count, agentNote(own, pending), ...agentTooltip(own, pending)]}
+      ariaLabel={`${row.name}, ${offline}`}
+      rowProps={rowProps}
+      indentPx={treeRowPaddingLeft(0)}
+      onDoubleClick={connect}
+      contextLabel={tf("rowMenu.more", { name: row.name })}
+      className="services-sidebar__agent"
+      testId={`service-agent-${id}`}
+      moreTestId={`service-agent-more-${id}`}
     />
   );
 }

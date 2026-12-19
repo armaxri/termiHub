@@ -21,7 +21,7 @@
 
 import { join } from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
@@ -276,6 +276,28 @@ async function check(
   if (hover) await hoverShot(page, surface, names, root);
 }
 
+/**
+ * Hover a tree row's name and return its styled tooltip's text (#8147): the
+ * row's tooltip, never a native title. Moves the pointer away afterwards.
+ */
+async function hoverRowTooltip(page: Page, name: Locator): Promise<string> {
+  await name.scrollIntoViewIfNeeded();
+  const box = (await name.boundingBox())!;
+  const y = box.y + box.height / 2;
+  // The first pointer contact arms the tooltip; it opens on the next move.
+  await page.mouse.move(box.x + 4, y);
+  await page.mouse.move(box.x + 8, y);
+  const tooltip = page.locator("[role=tooltip]");
+  await tooltip.first().waitFor({ timeout: 5000 });
+  const text = (await tooltip.first().textContent()) ?? "";
+  // In steps, like a real pointer: Radix keeps a tooltip open while the
+  // pointer could still be heading for it, and closes once a move leaves.
+  const size = page.viewportSize() ?? { width: 800, height: 600 };
+  await page.mouse.move(size.width - 1, size.height - 1, { steps: 4 });
+  await tooltip.first().waitFor({ state: "detached", timeout: 5000 });
+  return text;
+}
+
 test("dialogs cut a long name in its middle", async ({ page }) => {
   await boot(page);
   await store(page, "setPendingWindowClose", {
@@ -420,9 +442,9 @@ test("the plugin list cuts a long plugin name in its middle", async ({ page }) =
     },
   });
   await showSidebar(page, "plugins");
-  // A plugin row is a SidebarListItem (#7967).
-  await page.locator(".plugin-row .sidebar-list-item__name").first().waitFor();
-  await check(page, "plugins", ".plugin-row .sidebar-list-item__name", "[data-testid=sidebar]");
+  // A plugin row is the shared tree row (#8147).
+  await page.locator(".plugin-row .connection-tree__label").first().waitFor();
+  await check(page, "plugins", ".plugin-row .connection-tree__label", "[data-testid=sidebar]");
 });
 
 test("transfer pane rows keep the end of a long file name", async ({ page }) => {
@@ -454,14 +476,15 @@ test("a monitor's URL is cut as every list row's name, whole in its tooltip (#81
     return {
       text: (el.textContent ?? "").replace(/\u2026/g, ""),
       oneLine: el.getBoundingClientRect().height <= row.getBoundingClientRect().height + 1,
-      title: row.getAttribute("title") ?? "",
     };
   });
+  // The row's styled tooltip on its name (#8147).
+  const title = await hoverRowTooltip(page, url);
   expect.soft(shown.text.startsWith("api."), "the URL's start is kept").toBe(true);
   expect.soft(shown.text.endsWith("readiness"), "its last segment is kept").toBe(true);
   expect.soft(shown.oneLine, "the name stays on one line").toBe(true);
   expect
-    .soft(shown.title, "the row's tooltip names the whole URL")
+    .soft(title, "the row's tooltip names the whole URL")
     .toContain("https://api.staging.example.com/v2/health/readiness");
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "monitor-url.png") });
@@ -729,8 +752,8 @@ test("sibling names in automations and schedules keep the word where they part",
   // A schedule row is the shared one-line row since #8114: the automation it
   // runs is named in full in its tooltip, not on a subline.
   // An automation row is the tree's plain row since #8097 (PR #8099): like a
-  // connection row it names itself in full in its native title, so its label
-  // has no tooltip to hover (#6413). Audit and shoot it at rest.
+  // connection row it names itself in full in its row tooltip, the styled one
+  // on its name (#8147), not the cut name's own. Audit and shoot it at rest.
   await check(page, "automations-siblings", automations, "[data-testid=sidebar]", false);
   for (const [id, name] of [
     ["a-prod", KUBE_PROD_SHORT],
@@ -738,8 +761,8 @@ test("sibling names in automations and schedules keep the word where they part",
   ] as const) {
     expect
       .soft(
-        await page.locator(`[data-testid=automation-item-${id}]`).getAttribute("title"),
-        `automations-siblings: ${id}'s row names it in full in its title`
+        await hoverRowTooltip(page, page.locator(`[data-testid=automation-name-${id}]`)),
+        `automations-siblings: ${id}'s row names it in full in its tooltip`
       )
       .toContain(name);
   }
