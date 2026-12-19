@@ -373,12 +373,16 @@ export function hoverReserve(label: Element): number {
 export function tailWithHeadRoom(head: HTMLElement, tails: readonly string[]): number {
   if (tails.length < 2) return 0;
   const label = head.parentElement;
-  const reserve = label ? hoverReserve(label) : 0;
+  // A label with no width (not laid out: jsdom, a hidden view) has no room
+  // for any tail: answer before computing its style, which costs a style
+  // read per row of a large tree (run 50443824971).
+  if (!label || label.clientWidth <= 0) return 0;
+  const reserve = hoverReserve(label);
   // A head that fits at rest but not beside the shown action is cut too.
   const overflows =
     headOverflows(head) || (reserve > 0 && head.scrollWidth > head.clientWidth - reserve);
   if (!overflows) return 0;
-  const room = (label?.clientWidth ?? 0) - reserve;
+  const room = label.clientWidth - reserve;
   if (room <= 0) return 0;
   return firstTailWithHeadRoom(head.textContent ?? "", tails, room, textMeasurer(head));
 }
