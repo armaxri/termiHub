@@ -86,6 +86,29 @@ function jsxElements(source: string, name: string): string[] {
   return tags;
 }
 
+/**
+ * The expression of prop `name` in a JSX tag (`name={…}`), braces matched, or
+ * `null` when the tag does not pass it.
+ */
+function propExpression(tag: string, name: string): string | null {
+  const m = new RegExp(`\\b${name}=\\{`).exec(tag);
+  if (!m) return null;
+  let depth = 1;
+  let end = m.index + m[0].length;
+  for (; end < tag.length && depth > 0; end++) {
+    if (tag[end] === "{") depth++;
+    else if (tag[end] === "}") depth--;
+  }
+  return tag.slice(m.index + m[0].length, end - 1);
+}
+
+/**
+ * Inline header controls allowed to be icon-only though they are not a New
+ * plus, each with the issue that removes it (#8180). Schedules' Pause all folds
+ * to its icon at a narrow width; #8192 moves it into the header's "…".
+ */
+const ICON_ONLY_ALLOWED = new Set(["schedules-pause-toggle"]);
+
 function collectTsx(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {
@@ -201,6 +224,56 @@ describe("every sidebar view has the one header layout (#7904)", () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("no section header shows a destructive or icon-only inline action (#8180)", () => {
+    // docs/design-system.md, "Header order": a section header follows the
+    // toolbar rules. Its actions are labelled; a destructive one (Clear
+    // history…) sits in its one "…" (`menuEntries`, `danger`), never inline at
+    // the right edge. The one icon-only control is the section's New plus.
+    const offenders: string[] = [];
+    for (const file of collectTsx(join(SRC_DIR, "components"))) {
+      const name = relative(SRC_DIR, file);
+      const source = code(name);
+      for (const tag of jsxElements(source, "SidebarSectionHeader")) {
+        const actions = propExpression(tag, "actions");
+        if (actions === null) continue;
+        if (/\bTrash\w*\b|\bdanger\b|variant="danger/.test(actions))
+          offenders.push(`${name}: a destructive inline header action`);
+        if (/\biconOnly:\s*true\b/.test(actions))
+          offenders.push(`${name}: an icon-only responsive header action`);
+        // Inline controls the actions name by variable (Schedules' pause
+        // toggle) are read where they are built, below.
+        const buttons = [
+          actions,
+          ...[...actions.matchAll(/\{(\w+)\}/g)].map((m) => {
+            const at = source.search(new RegExp(`const ${m[1]} =`));
+            return at < 0 ? "" : source.slice(at, source.indexOf(";", at));
+          }),
+        ].flatMap((part) => jsxElements(part, "Button"));
+        for (const button of buttons) {
+          if (!/\biconOnly\b/.test(button) || /\biconOnly=\{false\}/.test(button)) continue;
+          const testId = /data-testid="([^"]+)"/.exec(button)?.[1] ?? "";
+          const isNew = /icon=\{<Plus\b/.test(button) && /aria-label="New /.test(button);
+          if (!isNew && !ICON_ONLY_ALLOWED.has(testId))
+            offenders.push(`${name}: ${testId || "a button"} is an icon-only inline header action`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("History's clear and Monitors' header follow it (#8180)", () => {
+    const history = code("components/AutomationSidebar/HistorySection.tsx");
+    const header = jsxElements(history, "SidebarSectionHeader")[0] ?? "";
+    expect(propExpression(header, "actions")).toBeNull();
+    const menu = propExpression(header, "menuEntries") ?? "";
+    expect(menu).toContain('testId: "automation-history-clear"');
+    expect(menu).toMatch(/\bdanger: true\b/);
+    expect(menu).toContain('t("automationHistory.clear.all")');
+    // The list is live (#986, #6052): no Refresh beside its title.
+    const network = code("components/NetworkTools/NetworkToolsSidebar.tsx");
+    expect(network).not.toContain("network-refresh-monitors");
   });
 
   it("there is one section header: the old group header is gone", () => {
