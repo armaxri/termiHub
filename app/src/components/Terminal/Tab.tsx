@@ -8,8 +8,6 @@ import {
   FileEdit,
   SquarePen,
   FileText,
-  ArrowLeftRight,
-  FolderUp,
   Puzzle,
   Columns2,
   AppWindow,
@@ -22,6 +20,7 @@ import type { LucideIcon } from "lucide-react";
 import { TerminalTab } from "@/types/terminal";
 import { isPinned } from "@/utils/pinnedTabs";
 import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
+import { serviceKindIcon, type ServiceKindType } from "@/utils/serviceKindIcons";
 import { TabStatus } from "@/utils/tabStatus";
 import { TabConnectionIcon } from "./TabConnectionIcon";
 import { TabStatusMark } from "./TabStatusMark";
@@ -56,7 +55,7 @@ import {
   terminalTabMenuItems,
   type SessionMenuAction,
 } from "./terminalTabMenuItems";
-import { serviceTabLabel, useServiceTabState } from "./serviceTabState";
+import { serviceTabLabel, useServiceTabKind, useServiceTabState } from "./serviceTabState";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -67,7 +66,8 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  */
 export function nonTerminalTabIcon(
   contentType: TerminalTab["contentType"],
-  networkTool?: NonNullable<TerminalTab["networkDiagnosticMeta"]>["tool"]
+  networkTool?: NonNullable<TerminalTab["networkDiagnosticMeta"]>["tool"],
+  serviceKind?: ServiceKindType
 ): LucideIcon | null {
   // Every tool tab gets its own icon, never the terminal's `>_` (#6479).
   if (contentType === "network-diagnostic") return networkToolIcon(networkTool);
@@ -81,15 +81,14 @@ export function nonTerminalTabIcon(
         ? FileEdit
         : contentType === "connection-editor"
           ? SquarePen
-          : contentType === "tunnel-editor"
-            ? ArrowLeftRight
-            : contentType === "server-editor"
-              ? FolderUp
-              : contentType === "plugin-detail"
-                ? Puzzle
-                : contentType === "transfer-view"
-                  ? Columns2
-                  : null;
+          : contentType === "tunnel-editor" || contentType === "server-editor"
+            ? // Its service's kind, as its row and New ▾ entry draw it (#8198).
+              serviceKindIcon(serviceKind)
+            : contentType === "plugin-detail"
+              ? Puzzle
+              : contentType === "transfer-view"
+                ? Columns2
+                : null;
 }
 
 interface TabProps {
@@ -317,7 +316,12 @@ export function Tab({
       : {}),
   };
 
-  const NonTerminalIcon = nonTerminalTabIcon(tab.contentType, tab.networkDiagnosticMeta?.tool);
+  const serviceKind = useServiceTabKind(tab);
+  const NonTerminalIcon = nonTerminalTabIcon(
+    tab.contentType,
+    tab.networkDiagnosticMeta?.tool,
+    serviceKind
+  );
   const isTerminalTab = tab.contentType === "terminal";
   // A saved tunnel's or file server's tab shows its service's state (#6777),
   // with the terminal tabs' marks, and says it in its accessible name.

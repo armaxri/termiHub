@@ -7,7 +7,6 @@ import { serviceTrafficLine } from "@/utils/serviceTraffic";
 import {
   AppWindow,
   ArrowDownUp,
-  ArrowLeftRight,
   Ban,
   Check,
   Download,
@@ -29,6 +28,7 @@ import {
 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { ServiceKindGlyph } from "@/components/ServiceListItem/ServiceKindGlyph";
 import {
   Modal,
   Button,
@@ -1348,7 +1348,13 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
               return (
                 <ConnectionRow
                   key={t.id}
-                  icon={<ArrowLeftRight size={ICON_SIZE.sm} />}
+                  icon={
+                    <ServiceKindGlyph
+                      type={t.tunnelType.type}
+                      hop={isCompanion(t)}
+                      size={ICON_SIZE.sm}
+                    />
+                  }
                   title={t.name}
                   detail={detail}
                   lines={serviceLines(model)}
@@ -1382,7 +1388,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   reason={model?.reason}
                   badgeLabel={model?.stateLabel}
                   key={s.id}
-                  icon={<MEANING_ICONS.service size={ICON_SIZE.sm} />}
+                  icon={<ServiceKindGlyph type={s.serverType} size={ICON_SIZE.sm} />}
                   title={s.name}
                   detail={
                     model
