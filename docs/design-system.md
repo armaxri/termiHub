@@ -296,11 +296,18 @@ rename, reorder, folder tree or empty state. Wording for these surfaces is in
 
 ### Header order
 
-Every sidebar view stacks the same parts in the same order (#7904):
+Every sidebar view stacks the same parts in the same order (#7904), with no exception:
+Connections, Recent, Workspaces, Automations, Services, Network tools and Plugins alike (#8145):
 
 1. The view title.
-2. `SidebarToolbar`: **New…** first, then the view's other actions; actions that do not fit fold
-   into its "…" menu.
+2. `SidebarToolbar`: **New…** first, then the view's other actions, then exactly one "…" at the
+   right edge. That "…" holds the actions that do not fit and the list's own tools (`menuEntries`,
+   e.g. a foldered list's Collapse all, Expand all and Sort by name), so a view never shows two
+   "…" side by side at any width (#8144). Every view passes `actions`; none adds its own buttons.
+   - **The New label:** it reads **New ▾** when it opens a menu of kinds (Connections,
+     Automations, Services) and `New <thing>` when it creates one kind (Workspaces' "New
+     workspace", Network tools' "New monitor"). Its accessible name may say more ("New service").
+   - **Icons:** every toolbar action's icon is `ICON_SIZE.sm`; New's is the plus.
 3. Search: `SidebarSearch` (`app/src/components/ui/`), the one wrapper around `SearchInput`. The
    placeholder reads `Search <things>`, the clear button "Clear search", and an optional match
    count sits beside it. The search is shown whenever the list has items. Recent keeps its quick
@@ -322,6 +329,10 @@ Every sidebar view stacks the same parts in the same order (#7904):
   the "…". A status is that mark, never a dot before the icon; a row that connects reveals the
   Connections ▷ as its hover action. `tests/visual/sharedRowAudit.ts` (`busyRestRows`) checks
   every one of them at rest. There is no second row implementation.
+- **Launcher rows** that open a tool and hold no menu (Network tools' quick actions and "View open
+  ports") take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
+  they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;
+  it is the toolbar's first action.
 - A tree row's tooltip is the shared styled `Tooltip` on its name, beside the row, never a native
   `title` (#8147): `TreeItemRow`'s `title` and `TreeListRow`'s `details` are its lines and its
   accessible description. Its mark's tooltip is the same styled one.

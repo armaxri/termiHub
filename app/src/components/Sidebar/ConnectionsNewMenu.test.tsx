@@ -1,13 +1,15 @@
 /**
  * The Connections toolbar's one "New ▾" menu (#5848): a labelled
  * trigger whose entries name what they create, in place of three bare icons.
+ * It is an action of the shared `SidebarToolbar` (#8144).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { withTooltip } from "@/test/tooltip";
 import { openConnectionsNewMenu, pickConnectionsNewMenuItem } from "@/test/connectionsNewMenu";
-import { ConnectionsNewMenu } from "./ConnectionsNewMenu";
+import { connectionsNewAction } from "./ConnectionsNewMenu";
+import { SidebarToolbar } from "./SidebarToolbar";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -25,7 +27,16 @@ afterEach(() => {
 
 function render() {
   const handlers = { onNewConnection: vi.fn(), onNewFolder: vi.fn(), onImport: vi.fn() };
-  act(() => root.render(withTooltip(<ConnectionsNewMenu {...handlers} />)));
+  act(() =>
+    root.render(
+      withTooltip(
+        <SidebarToolbar
+          aria-label="Connection actions"
+          actions={[connectionsNewAction(handlers)]}
+        />
+      )
+    )
+  );
   return handlers;
 }
 
@@ -36,7 +47,8 @@ describe("ConnectionsNewMenu (#5848)", () => {
     expect(trigger?.textContent).toBe("New");
     expect(trigger?.getAttribute("aria-label")).toBe("New");
     expect(trigger?.getAttribute("aria-haspopup")).toBe("menu");
-    expect(container.querySelectorAll("button")).toHaveLength(1);
+    // The toolbar's invisible measuring copy holds disabled, unnamed buttons.
+    expect(container.querySelectorAll("button:not([disabled])")).toHaveLength(1);
   });
 
   it("lists text entries for connection, folder and import", async () => {

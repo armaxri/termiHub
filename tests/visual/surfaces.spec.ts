@@ -771,7 +771,7 @@ for (const win of WINDOWS) {
       for (const [view, button] of [
         ["workspaces", "workspace-empty-new-btn"],
         ["recent-sessions", "recent-sessions-empty-show-connections"],
-        ["network-tools", "network-new-monitor"],
+        ["network-tools", "network-monitors-empty-new"],
       ] as const) {
         await showSidebar(page, view);
         await expect(page.locator(`[data-testid=${button}]`)).toBeVisible();

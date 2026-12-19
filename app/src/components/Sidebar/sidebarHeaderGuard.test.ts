@@ -50,7 +50,7 @@ const VIEWS: { file: string; toolbar: boolean; search: boolean; sections: boolea
   },
   {
     file: "components/NetworkTools/NetworkToolsSidebar.tsx",
-    toolbar: false,
+    toolbar: true,
     search: false,
     sections: true,
   },
@@ -111,10 +111,12 @@ describe("every sidebar view has the one header layout (#7904)", () => {
     const source = code("components/Sidebar/ConnectionList.tsx");
     const toolbar = source.slice(
       source.indexOf("<SidebarToolbar"),
-      source.indexOf("</SidebarToolbar>")
+      source.indexOf("<SidebarSearch")
     );
-    expect(toolbar.indexOf("<ConnectionsNewMenu")).toBeGreaterThan(-1);
-    expect(toolbar.indexOf("<ConnectionsNewMenu")).toBeLessThan(toolbar.indexOf("<FolderTreeMenu"));
+    expect(toolbar.indexOf("connectionsNewAction(")).toBeGreaterThan(-1);
+    expect(toolbar.indexOf("connectionsNewAction(")).toBeLessThan(
+      toolbar.indexOf("folderTreeMenuEntries(")
+    );
   });
 
   it("there is one section header: the old group header is gone", () => {

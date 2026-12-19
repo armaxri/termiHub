@@ -38,7 +38,7 @@ class TestNetworkTools(NetworkToolsUi, SidebarUi, SettingsUi, TabsUi, SystemTest
     @pytest.mark.smoke
     def test_sidebar_shows_all_quick_actions(self):
         """NT-01: the sidebar lists every quick action, the Local section's
-        actions, and the New Monitor button."""
+        actions, and New monitor in its toolbar (#8145)."""
         self.open_network_tools_sidebar()
         assert self.driver.exists("network-tools-sidebar")
         for tool in ("ping", "port-scanner", "dns-lookup", "wol", "open-ports", "traceroute"):

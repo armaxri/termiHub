@@ -1,4 +1,4 @@
-import { Fragment, useCallback } from "react";
+import { Fragment, useCallback, useState } from "react";
 
 import { useAppStore } from "@/store/appStore";
 import type { NetworkDiagnosticMeta } from "@/types/terminal";
@@ -68,6 +68,15 @@ export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagno
     if (tabId) setEdited(tabId, true);
   }, [tabId, setEdited]);
 
+  // A reused idle tab gets a new prefill: the form remounts to take it. A run
+  // also writes its host into the prefill (#8113, so a restart restores it), but
+  // that must not remount the form: the remount reset the panel to idle and its
+  // unmount stopped the run it had just started (#8151). A quick action only
+  // reuses a tab that has never run, so only an un-run tab takes a new key.
+  const prefill = `${meta.prefillHost ?? ""}|${meta.prefillPorts ?? ""}`;
+  const [formKey, setFormKey] = useState(prefill);
+  if (!meta.hasRun && formKey !== prefill) setFormKey(prefill);
+
   // An HTTP monitor chooses its machine per monitor, so has no run bar.
   const runBar = NETWORK_TOOL_LOCATION[meta.tool]?.perItem ? null : (
     <NetworkToolRunLocation tool={meta.tool} tabId={tabId} tabLocation={meta.runLocation} />
@@ -83,8 +92,7 @@ export function NetworkDiagnosticPanel({ tabId, meta, isVisible }: NetworkDiagno
         onInput={handleInput}
         onChange={handleInput}
       >
-        {/* A reused idle tab gets a new prefill: remount so the form takes it. */}
-        <Fragment key={`${meta.prefillHost ?? ""}|${meta.prefillPorts ?? ""}`}>
+        <Fragment key={formKey}>
           {/* A tab opened on an agent runs there (#6878). */}
           <NetworkToolRunLocationContext.Provider value={meta.runLocation}>
             <NetworkToolRunBarContext.Provider value={runBar}>

@@ -80,6 +80,8 @@ export interface ToolbarAction {
    * calling `onClick`. In the overflow menu it becomes a sub-menu.
    */
   menu?: ToolbarMenuEntry[];
+  /** `data-testid` of the drop-down's content (with `menu`). */
+  menuTestId?: string;
 }
 
 /**
@@ -113,6 +115,11 @@ export interface ToolbarLayoutInput {
   gap: number;
   /** Index of the primary action, or `null` when the toolbar declares none. */
   primaryIndex?: number | null;
+  /**
+   * The "…" trigger is shown at every width, because it also holds the list's
+   * own menu entries (#8144): the labelled form must leave room for it.
+   */
+  alwaysOverflow?: boolean;
 }
 
 /**
@@ -127,10 +134,12 @@ export function computeToolbarLayout({
   iconWidth,
   gap,
   primaryIndex = null,
+  alwaysOverflow = false,
 }: ToolbarLayoutInput): ToolbarLayout {
   const n = fullWidths.length;
   if (available === null || n === 0) return { mode: "full", inlineIndex: null };
-  const full = fullWidths.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, n - 1);
+  const trigger = alwaysOverflow ? gap + iconWidth : 0;
+  const full = fullWidths.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, n - 1) + trigger;
   // Sub-pixel rounding in measured widths must not flip a toolbar that fits.
   const slack = 0.5;
   if (full <= available + slack) return { mode: "full", inlineIndex: null };
@@ -223,6 +232,14 @@ export interface ResponsiveToolbarProps {
   overflowLabel?: string;
   /** `data-testid` of the overflow trigger. */
   overflowTestId?: string;
+  /** `data-testid` of the overflow menu's content. */
+  overflowMenuTestId?: string;
+  /**
+   * Entries that always live in the overflow "…" menu, after any actions that
+   * folded into it (#8144): a list's own tools, such as Collapse all folders.
+   * With them the "…" shows at every width — still the one "…" of the strip.
+   */
+  menuEntries?: ToolbarMenuEntry[];
   /** Tooltip side for the inline buttons. Defaults to `"top"`. */
   tooltipSide?: "top" | "bottom" | "left" | "right";
   /** Extra class(es) for the root. */
@@ -247,6 +264,8 @@ export function ResponsiveToolbar({
   leadingMinWidth = 0,
   overflowLabel = "More actions",
   overflowTestId,
+  overflowMenuTestId,
+  menuEntries = [],
   tooltipSide = "top",
   className,
   "data-testid": testId,
@@ -307,6 +326,7 @@ export function ResponsiveToolbar({
     width === null ? null : leading != null ? Math.max(0, width - leadingMinWidth) : width;
 
   const primaryIndex = actions.findIndex((a) => a.primary);
+  const alwaysOverflow = menuEntries.length > 0;
 
   const layout = useMemo<ToolbarLayout>(
     () =>
@@ -315,9 +335,10 @@ export function ResponsiveToolbar({
             available,
             ...metrics,
             primaryIndex: primaryIndex >= 0 ? primaryIndex : null,
+            alwaysOverflow,
           })
         : { mode: "full", inlineIndex: null },
-    [available, metrics, primaryIndex]
+    [available, metrics, primaryIndex, alwaysOverflow]
   );
 
   // Filter by index (not `actions[i]`): metrics can lag a changed action list
@@ -346,7 +367,7 @@ export function ResponsiveToolbar({
           tooltipSide={tooltipSide}
         />
       ))}
-      {overflow.length > 0 && (
+      {(overflow.length > 0 || alwaysOverflow) && (
         <DropdownMenuRoot>
           <Tooltip content={overflowLabel} side={tooltipSide}>
             <DropdownMenuTrigger asChild>
@@ -365,6 +386,7 @@ export function ResponsiveToolbar({
             align="end"
             sideOffset={4}
             onCloseAutoFocus={overflowMenu.onCloseAutoFocus}
+            data-testid={overflowMenuTestId}
           >
             {overflow.map((action) =>
               action.menu ? (
@@ -376,7 +398,7 @@ export function ResponsiveToolbar({
                   >
                     {action.label}
                   </MenuSubTrigger>
-                  <MenuSubContent sideOffset={4}>
+                  <MenuSubContent sideOffset={4} data-testid={action.menuTestId}>
                     {renderEntries(action.menu, overflowMenu.select)}
                   </MenuSubContent>
                 </MenuSub>
@@ -392,6 +414,8 @@ export function ResponsiveToolbar({
                 </MenuItem>
               )
             )}
+            {overflow.length > 0 && menuEntries.length > 0 && <MenuSeparator />}
+            {renderEntries(menuEntries, overflowMenu.select)}
           </DropdownMenuContent>
         </DropdownMenuRoot>
       )}
@@ -469,7 +493,12 @@ function InlineAction({ action, showLabel, tooltipSide }: InlineActionProps) {
       <Tooltip content={action.tooltip ?? action.label} side={tooltipSide}>
         <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
       </Tooltip>
-      <DropdownMenuContent align="start" sideOffset={4} onCloseAutoFocus={menu.onCloseAutoFocus}>
+      <DropdownMenuContent
+        align="start"
+        sideOffset={4}
+        onCloseAutoFocus={menu.onCloseAutoFocus}
+        data-testid={action.menuTestId}
+      >
         {renderEntries(action.menu, menu.select)}
       </DropdownMenuContent>
     </DropdownMenuRoot>

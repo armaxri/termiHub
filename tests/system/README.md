@@ -582,11 +582,13 @@ opened = self.reveal_toolbar_action("connection-list-new-folder",
                                     overflow="connection-list-new-menu")
 ```
 
-| Toolbar                     | Overflow trigger testid       |
-| --------------------------- | ----------------------------- |
-| Saved header (New ▾, #5848) | `connection-list-new-menu`    |
-| Workspaces                  | `workspace-toolbar-overflow`  |
-| Automations                 | `automation-toolbar-overflow` |
+| Toolbar                             | Overflow trigger testid       |
+| ----------------------------------- | ----------------------------- |
+| Connections New ▾ (#5848)           | `connection-list-new-menu`    |
+| Connections "…" (tree tools, #8144) | `connection-list-tree-menu`   |
+| Workspaces                          | `workspace-toolbar-overflow`  |
+| Automations "…" (+ tree tools)      | `automation-toolbar-overflow` |
+| Services                            | `services-more`               |
 
 ### Tests that need container fixtures (SSH/serial/telnet)
 
