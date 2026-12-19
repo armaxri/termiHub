@@ -72,10 +72,6 @@
   text-align: left;
 }
 
-.terminal-disconnect-overlay__details summary {
-  cursor: pointer;
-}
-
 .terminal-disconnect-overlay__details-text {
   max-height: 120px;
   overflow-y: auto;

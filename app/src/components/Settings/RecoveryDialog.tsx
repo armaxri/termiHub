@@ -6,7 +6,7 @@
  */
 
 import { AlertTriangle } from "lucide-react";
-import { Modal, Button } from "@/components/ui";
+import { Modal, Button, Disclosure } from "@/components/ui";
 import { RecoveryWarning } from "@/types/connection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./RecoveryDialog.css";
@@ -52,10 +52,9 @@ export function RecoveryDialog({ open, onOpenChange, warnings }: RecoveryDialogP
               <span className="recovery-dialog__file-name">{warning.fileName}</span>
               <span className="recovery-dialog__message">{warning.message}</span>
               {warning.details && (
-                <details className="recovery-dialog__details">
-                  <summary>Technical details</summary>
+                <Disclosure className="recovery-dialog__details" summary="Technical details">
                   <code className="recovery-dialog__raw">{warning.details}</code>
-                </details>
+                </Disclosure>
               )}
             </li>
           ))}

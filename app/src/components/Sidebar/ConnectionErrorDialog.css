@@ -25,11 +25,6 @@
   color: var(--text-secondary);
 }
 
-.connection-error-dialog__details summary {
-  cursor: pointer;
-  user-select: none;
-}
-
 .connection-error-dialog__raw {
   display: block;
   margin-top: var(--spacing-xs);

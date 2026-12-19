@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui";
+import { Button, Disclosure } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
 import type { NetworkTool } from "@/types/terminal";
@@ -60,10 +60,13 @@ export function NetworkToolError({ error, code, tool, host }: NetworkToolErrorPr
         </div>
       )}
       {!other && (
-        <details className="network-error__details" data-testid={`${tool}-error-details`}>
-          <summary>Details</summary>
+        <Disclosure
+          className="network-error__details"
+          data-testid={`${tool}-error-details`}
+          summary="Details"
+        >
           <code className="network-error__raw">{error}</code>
-        </details>
+        </Disclosure>
       )}
     </div>
   );

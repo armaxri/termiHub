@@ -119,11 +119,6 @@
   color: var(--text-primary);
 }
 
-.backup-restore__off summary {
-  width: fit-content;
-  cursor: pointer;
-}
-
 .backup-restore__off p {
   margin: var(--spacing-xs) 0;
 }

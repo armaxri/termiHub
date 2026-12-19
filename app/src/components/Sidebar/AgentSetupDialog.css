@@ -72,10 +72,6 @@
   color: var(--text-secondary);
 }
 
-.agent-setup-dialog__failure-details summary {
-  cursor: pointer;
-}
-
 .agent-setup-dialog__failure-details pre {
   margin: var(--spacing-xs) 0 0;
   font-family: var(--font-mono);

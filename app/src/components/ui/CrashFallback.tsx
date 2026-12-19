@@ -1,4 +1,5 @@
 import { AlertTriangle, Copy, FileArchive, MessageSquareWarning } from "lucide-react";
+import { Disclosure } from "./Disclosure";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { copyCrashDetails, CrashCopyError } from "@/utils/crashDetails";
@@ -177,10 +178,13 @@ export function CrashFallback({
           testId={`${testId}-copy-status`}
         />
         {children}
-        <details className="ui-crash__details" data-testid={`${testId}-details`}>
-          <summary>Show technical details</summary>
+        <Disclosure
+          className="ui-crash__details"
+          data-testid={`${testId}-details`}
+          summary="Show technical details"
+        >
           <pre className="ui-crash__stack">{technical}</pre>
-        </details>
+        </Disclosure>
       </div>
     </div>
   );

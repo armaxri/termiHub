@@ -1,7 +1,7 @@
 import type { RestoredStart } from "@/types/backup";
 import { startKey, startKind, startLines } from "@/utils/restoredStarts";
 import { showExactly } from "@/utils/showExactly";
-import { BreakableToken } from "@/components/ui";
+import { BreakableToken, Disclosure } from "@/components/ui";
 
 /** More entries than this start folded. */
 const OPEN_UP_TO = 3;
@@ -11,14 +11,16 @@ export function BackupSwitchedOff({ entries }: { entries: RestoredStart[] }) {
   if (entries.length === 0) return null;
   const count = entries.length === 1 ? "1 entry starts" : `${entries.length} entries start`;
   return (
-    <details
+    <Disclosure
       className="backup-restore__off"
       open={entries.length <= OPEN_UP_TO}
       data-testid="backup-restore-switched-off"
+      summary={
+        <>
+          {count} by {entries.length === 1 ? "itself" : "themselves"}: restored switched off
+        </>
+      }
     >
-      <summary>
-        {count} by {entries.length === 1 ? "itself" : "themselves"}: restored switched off
-      </summary>
       <p className="backup-restore__detail">
         After the restart, termiHub asks which of them to turn on here.
       </p>
@@ -36,6 +38,6 @@ export function BackupSwitchedOff({ entries }: { entries: RestoredStart[] }) {
           </li>
         ))}
       </ul>
-    </details>
+    </Disclosure>
   );
 }

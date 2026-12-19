@@ -146,6 +146,9 @@ export type { CutNameProps, TruncatedTextProps } from "./TruncatedText";
 export { BreakableToken } from "./BreakableToken";
 export type { BreakableTokenProps } from "./BreakableToken";
 
+export { Disclosure } from "./Disclosure";
+export type { DisclosureProps } from "./Disclosure";
+
 export { Progress, progressToneClass } from "./Progress";
 export type { ProgressProps, ProgressTone } from "./Progress";
 

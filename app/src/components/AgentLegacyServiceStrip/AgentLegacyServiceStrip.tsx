@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { ShieldAlert } from "lucide-react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { Button, toast } from "@/components/ui";
+import { Button, toast, Disclosure } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
@@ -76,13 +76,13 @@ export function AgentLegacyServiceStrip({
         <strong className="agent-legacy-service__title">{t("agent.legacyService.title")}</strong>
       </div>
       <span className="agent-legacy-service__note">{t("agent.legacyService.note")}</span>
-      <details
+      <Disclosure
         className="agent-legacy-service__command"
         data-testid={`agent-legacy-service-command-${agentId}`}
+        summary={t("agent.legacyService.showCommand")}
       >
-        <summary>{t("agent.legacyService.showCommand")}</summary>
         <code>{command}</code>
-      </details>
+      </Disclosure>
       <div className="agent-legacy-service__actions">
         <Button
           variant="secondary"

@@ -1,7 +1,7 @@
 import { useState, useCallback, useId } from "react";
 import { LockOpen } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Modal, Button, Checkbox, SecretField } from "@/components/ui";
+import { Modal, Button, Checkbox, SecretField, Disclosure } from "@/components/ui";
 import "./PasswordPrompt.css";
 import { isImeComposing } from "@/utils/imeComposition";
 import { t, tf } from "@/i18n/catalog";
@@ -209,13 +209,13 @@ export function PasswordPrompt() {
         )}
         {/* The store's technical reason stays out of the notice's sentence (#7183). */}
         {notice && noticeDetails && (
-          <details
+          <Disclosure
             className="password-prompt__notice-details"
             data-testid="password-prompt-notice-details"
+            summary={t("connection.details.show")}
           >
-            <summary>{t("connection.details.show")}</summary>
             <code className="password-prompt__notice-details-text">{noticeDetails}</code>
-          </details>
+          </Disclosure>
         )}
         <p
           className="password-prompt__description"

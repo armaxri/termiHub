@@ -5,7 +5,7 @@
  * The disclosure opens above the footer, so the footer row keeps its height.
  */
 import { Copy } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, Disclosure } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CommandBlock, copyError } from "@/components/Terminal/ConnectFailure";
 import { t } from "@/i18n/catalog";
@@ -37,11 +37,11 @@ export function TestFailureActions({ failure, fieldLabel, onGoToField }: TestFai
         </Button>
       )}
       {hasDetails && (
-        <details
+        <Disclosure
           className="connection-editor__test-details"
           data-testid="connection-editor-test-details"
+          summary={t("connection.details.show")}
         >
-          <summary>{t("connection.details.show")}</summary>
           <div className="connection-editor__test-details-panel">
             {failure.hint && <p className="connection-editor__test-hint">{failure.hint}</p>}
             {failure.command && (
@@ -68,7 +68,7 @@ export function TestFailureActions({ failure, fieldLabel, onGoToField }: TestFai
               </div>
             )}
           </div>
-        </details>
+        </Disclosure>
       )}
     </div>
   );
