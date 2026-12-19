@@ -210,9 +210,7 @@ describe("triggers", () => {
     // One that cannot run promises nothing, and does not count.
     const gone = schedule({ nextRunAt: at(1, 19), id: "gone" });
     const blocked = (s: ScheduleView) => (s.id === "gone" ? "its connections were deleted" : null);
-    expect(next([gone], false, blocked)).toBe(
-      "Schedule will not run: its connections were deleted"
-    );
+    expect(next([gone], false, blocked)).toBe("Schedule blocked · its connections were deleted");
     expect(next([gone, schedule({})], false, blocked)).toBe("Next run tomorrow 02:00");
   });
 });

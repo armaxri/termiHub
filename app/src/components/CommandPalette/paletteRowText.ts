@@ -1,5 +1,6 @@
 import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { Automation } from "@/types/generated/Automation";
+import { blockedText } from "@/components/Sidebar/wordMark";
 import type { PaletteEntry } from "./paletteEntry";
 
 /** Where an open tab is, on its row: "Lab · Right panel", "Current tab". */
@@ -35,7 +36,7 @@ export function automationTargetText(
 ): string {
   const does =
     entry.blocked !== null
-      ? `Cannot run: ${entry.blockedShort}`
+      ? blockedText(entry.blockedShort)
       : runTarget === null
         ? anyTerminal
           ? "Run: asks where"

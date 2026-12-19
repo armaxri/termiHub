@@ -7,7 +7,7 @@ import { useScheduleLabels } from "./useScheduleLabels";
 export interface ScheduleTrouble {
   /** The schedules that are on. */
   on: ScheduleView[];
-  /** How many of them will not run (their automation or connections are gone). */
+  /** How many of them are blocked (their automation or connections are gone). */
   blocked: number;
   /** The last runs that need attention ("1 failed"), or empty. */
   concern: string;

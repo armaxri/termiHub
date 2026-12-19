@@ -350,9 +350,9 @@ const en = {
   "schedule.gone.groupMembers": "its broadcast group has no connection left",
   "schedule.gone.automation": "its automation was deleted",
   "schedule.gone.pick": "All chosen connections were deleted. Pick another one.",
-  "schedule.blocked": "Will not run: {reason}.",
+  "schedule.blocked": "Blocked · {reason}.",
   "schedule.unattended.missing":
-    "Will not run on a schedule: it asks for “{name}”, which has no default value. Give it one in the automation.",
+    "Blocked · on a schedule it asks for “{name}”, which has no default value. Give it one in the automation.",
   "schedule.unattended.defaults": "Does not ask, it uses the default values: {list}.",
   "schedule.unattended.emptyValue": "(empty)",
   "schedule.unattended.password":
@@ -360,7 +360,7 @@ const en = {
   "schedule.unattended.passwordWait":
     "It waits for a password question. Nobody is there to answer it, so the run cannot finish.",
   "schedule.unattended.waits":
-    "Will not run on a schedule: step {step} waits for you. Choose another automation, or remove that step.",
+    "Blocked · on a schedule step {step} waits for you. Choose another automation, or remove that step.",
   "schedule.skip.waits":
     "It stops to let you type in the terminal, and nobody is there on a schedule",
   "schedule.skip.noneOpen": "None of its connections was open",
@@ -406,7 +406,7 @@ const en = {
   "schedule.summary.afterMinutes": "{count} minutes after you switch it on",
   "schedule.summary.whenOn": "When switched on: next run {when} on {targets}.",
   "schedule.summary.onNext": "On. Next run: {when} on {targets}.",
-  "schedule.summary.cannot": "Will not run on a schedule.",
+  "schedule.summary.cannot": "Blocked · it does not run on a schedule.",
   "schedule.summary.repair": "Choose a connection, or remove the schedule.",
   "schedule.missing.automationId": "an automation",
   "schedule.missing.connectionIds": "a connection",
@@ -1107,7 +1107,7 @@ const en = {
   "automation.schedule.next": "Next run {when}",
   "automation.schedule.nextOf": "Next run {when} ({count} schedules)",
   "automation.schedule.still": "Schedule still on: next run {when}",
-  "automation.schedule.blocked": "Schedule will not run: {reason}",
+  "automation.schedule.blocked": "Schedule blocked · {reason}",
   "automation.schedule.paused": "Schedules paused",
   "automation.schedule.on": "Schedule on",
   "automation.blocked.unknownStep":
@@ -1123,7 +1123,7 @@ const en = {
   "automation.blocked.localPrograms": "It starts a program on this computer, and {path} is off.",
   "automation.blocked.turnOn": "Turn it on.",
   "automation.blocked.turnOnLabel": "Turn on {setting} in Settings ▸ Local programs",
-  "automation.blocked.label": "Cannot run. Edit {name}",
+  "automation.blocked.label": "Blocked. Edit {name}",
   "automation.marker.waiting": "Waiting for you",
   "automation.running.step": "in {tab}, step {step} of {total}",
   "automation.running.typed": "in {tab}, {percent} % typed",

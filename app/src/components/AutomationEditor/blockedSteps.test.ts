@@ -1,4 +1,4 @@
-/** Tests for the editor footer's "Cannot run" summary (#6925). */
+/** Tests for the editor footer's "Blocked" summary (#6925). */
 import { describe, expect, it } from "vitest";
 import type { Automation } from "@/types/generated/Automation";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
@@ -26,13 +26,13 @@ const summary = (steps: AutomationStep[], library: Automation[] = []) =>
 describe("blockedSummary: a deleted automation (#6925)", () => {
   it("says the run cannot start when the step would stop it", () => {
     expect(summary([wait, calls("gone")])).toBe(
-      "Cannot run: step 2 runs an automation that was deleted."
+      "Blocked · step 2 runs an automation that was deleted."
     );
   });
 
   it("names the automation that holds it when it is one the draft runs", () => {
     expect(summary([calls("b")], [automation("b", [calls("gone")])])).toBe(
-      "Cannot run: step 1 runs “Automation b”, which runs an automation that was deleted."
+      "Blocked · step 1 runs “Automation b”, which runs an automation that was deleted."
     );
   });
 

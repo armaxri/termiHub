@@ -187,7 +187,7 @@ def schedules_doc(
     """``schedules.json`` holding one disabled schedule per id.
 
     Each runs one of ``automation_ids`` on a saved connection that does not
-    exist: the row shows "Cannot run", which a reorder does not care about, and
+    exist: the row shows "Blocked", which a reorder does not care about, and
     a disabled schedule never fires.
     """
     return {

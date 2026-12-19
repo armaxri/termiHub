@@ -1734,7 +1734,7 @@ for (const viewport of WINDOWS) {
         await shot(page, "run--missing-refused", SIDEBAR);
         await edit(page, "missing");
         await expect(page.locator(id("automation-editor-footer-note"))).toHaveText(
-          "Cannot run: step 2 runs an automation that was deleted."
+          "Blocked · step 2 runs an automation that was deleted."
         );
         await shot(page, "editor--missing-refused", EDITOR);
       });
@@ -2135,7 +2135,7 @@ for (const viewport of WINDOWS) {
         // When it runs next is the row's tooltip (#8097).
         await expect(page.locator(id("automation-item-full"))).toHaveAttribute(
           "aria-description",
-          /will not run/
+          /Schedule blocked · /
         );
         // Nothing scrolled: the list as it opens shows both rows whole.
         const list = await page.locator(".automation-sidebar__list").first().boundingBox();

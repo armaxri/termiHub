@@ -1,5 +1,5 @@
 /**
- * #6415, #6421: a schedule that will not run says so first, so its short form
+ * #6415, #6421: a blocked schedule says so first, so its short form
  * is the warning colour and the warning count alone (no "1 !" that reads like
  * "1!"), and its accessible name says the whole state, not only what a click does.
  */
@@ -44,17 +44,15 @@ describe("ScheduleStatus warning badge (#6415)", () => {
     expect(pill().textContent).not.toContain("!");
     // The count is the warning count; the words are what its short form hides.
     expect(pill().querySelector(".status-bar__count")!.textContent).toBe("1");
-    expect(pill().querySelector(".status-bar__label")!.textContent).toBe(
-      "schedule will not run · 1 on"
-    );
+    expect(pill().querySelector(".status-bar__label")!.textContent).toBe("schedule blocked · 1 on");
   });
 
-  it("counts the schedules that will not run, not the ones on", () => {
+  it("counts the blocked schedules, not the ones on", () => {
     trouble.blocked = 2;
     try {
       act(() => root.render(withTooltip(<ScheduleStatus />)));
       expect(pill().querySelector(".status-bar__count")!.textContent).toBe("2");
-      expect(pill().getAttribute("aria-label")).toMatch(/^2 schedules will not run\b/u);
+      expect(pill().getAttribute("aria-label")).toMatch(/^2 schedules blocked\b/u);
     } finally {
       trouble.blocked = 1;
     }
@@ -62,6 +60,6 @@ describe("ScheduleStatus warning badge (#6415)", () => {
 
   it("names the warning first for a screen reader and in the tooltip", () => {
     act(() => root.render(withTooltip(<ScheduleStatus />)));
-    expect(pill().getAttribute("aria-label")).toMatch(/^1 schedule will not run · 1 on\. /u);
+    expect(pill().getAttribute("aria-label")).toMatch(/^1 schedule blocked · 1 on\. /u);
   });
 });

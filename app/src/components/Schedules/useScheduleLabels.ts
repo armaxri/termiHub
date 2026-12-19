@@ -35,7 +35,7 @@ export function useScheduleLabels() {
     [names, groups]
   );
 
-  /** Why a schedule will not run, or `null` (#5818, #6024). */
+  /** Why a schedule is blocked ("Blocked · …"), or `null` (#5818, #6024). */
   const blockedReason = useCallback(
     (s: { action: ScheduleAction; targets: ScheduleTargets }): string | null => {
       const find = (id: string) => automations.find((x) => x.id === id);

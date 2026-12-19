@@ -2,6 +2,7 @@ import { findStoppingMissingCallee, reachesLocalProcess } from "@/services/autom
 import { localProcessSwitchOff, type LocalProcessSwitches } from "@/utils/localProcessGate";
 import type { Automation } from "@/types/generated/Automation";
 import { fromStepDraft, visitStepDrafts, type StepDraft } from "./automationDraft";
+import { blockedText } from "@/components/Sidebar/wordMark";
 import { isKnownStepKind } from "./stepMeta";
 
 /**
@@ -19,17 +20,19 @@ export function blockedSummary(
   visitStepDrafts(steps, ({ step }) => {
     if (!isKnownStepKind(step.kind)) unknown = true;
   });
-  if (unknown) return "Cannot run: it has a step this version does not know.";
+  if (unknown) return blockedText("it has a step this version does not know.");
   const probe = { id: "", name: "", steps: steps.map(fromStepDraft) } as Automation;
   const missing = findStoppingMissingCallee(probe, resolve);
   if (missing) {
     return missing.automation === probe.name
-      ? `Cannot run: step ${missing.stepIndex + 1} runs an automation that was deleted.`
-      : `Cannot run: step ${missing.stepIndex + 1} runs “${missing.automation}”, which runs an automation that was deleted.`;
+      ? blockedText(`step ${missing.stepIndex + 1} runs an automation that was deleted.`)
+      : blockedText(
+          `step ${missing.stepIndex + 1} runs “${missing.automation}”, which runs an automation that was deleted.`
+        );
   }
   // Either switch keeps it from running (#6178).
   if (localProcessSwitchOff(switches) === null) return null;
   return reachesLocalProcess(probe, resolve)
-    ? "Cannot run: local programs are switched off."
+    ? blockedText("local programs are switched off.")
     : null;
 }

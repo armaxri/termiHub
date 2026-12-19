@@ -19,6 +19,11 @@
  * the one `blockedMark()`, and no glyph says two states by its colour alone
  * (WCAG 1.4.1): Plugins drew "waiting for a switch" as the amber twin of its
  * red "Error" triangle.
+ *
+ * One word for it everywhere (#8205): Schedules draw the same mark, and what
+ * says a thing is held back (the editor footer, the run dialog, the palette,
+ * a step's badge, the reasons a run is refused, the status bar's count) leads
+ * with "Blocked", never "Will not run" or "Cannot run".
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import * as lucide from "lucide-react";
@@ -33,21 +38,28 @@ import {
 import { serviceStateLabel } from "@/utils/serviceState";
 import { serviceCountLabel } from "@/utils/serviceModel";
 import { TREE_ROW_MARK_WORDS } from "./TreeListRow";
-import { BLOCKED_TONE, BLOCKED_WORD, blockedMark, startsWithWord, wordMark } from "./wordMark";
+import {
+  BLOCKED_TONE,
+  BLOCKED_WORD,
+  blockedMark,
+  blockedText,
+  startsWithWord,
+  wordMark,
+} from "./wordMark";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 /** The file that defines the mark and draws its word. */
 const MARK_PRIMITIVE = path.join("components", "Sidebar", "TreeListRow.tsx");
 
-/** Production `.tsx` files under app/src, relative to it. */
-function productionSources(dir = SRC): string[] {
+/** Production `.tsx` (or, with `ts`, also `.ts`) files under app/src, relative to it. */
+function productionSources(dir = SRC, ts = false): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) {
       if (name === "test" || name === "node_modules") continue;
-      out.push(...productionSources(full));
-    } else if (name.endsWith(".tsx") && !/\.test\.tsx$/.test(name)) {
+      out.push(...productionSources(full, ts));
+    } else if ((ts ? /\.tsx?$/ : /\.tsx$/).test(name) && !/\.test\.tsx?$/.test(name)) {
       out.push(path.relative(SRC, full));
     }
   }
@@ -268,10 +280,11 @@ describe("one mark per state across lists (#8200)", () => {
     expect(BLOCKED_TONE).not.toBe("error");
   });
 
-  it("draws Automations' and Plugins' held-back rows with the one blockedMark()", () => {
+  it("draws Automations', Plugins' and Schedules' held-back rows with the one blockedMark()", () => {
     for (const row of [
       path.join("components", "AutomationSidebar", "AutomationRow.tsx"),
       path.join("components", "Plugins", "PluginRow.tsx"),
+      path.join("components", "Schedules", "ScheduleRow.tsx"),
     ]) {
       const text = readFileSync(path.join(SRC, row), "utf8");
       // Neither draws the glyph itself, nor a word of its own for the state.
@@ -279,7 +292,7 @@ describe("one mark per state across lists (#8200)", () => {
         row,
         shared: /\bblockedMark\(/.test(text),
         ownGlyph: /<Ban\b/.test(text),
-        ownWord: /Cannot run|Not running/.test(text),
+        ownWord: /Cannot run|Not running|Will not run/.test(text),
       }).toEqual({ row, shared: true, ownGlyph: false, ownWord: false });
     }
   });
@@ -298,8 +311,47 @@ describe("one mark per state across lists (#8200)", () => {
     const own = USERS.filter(({ text }) => /<Ban\b/.test(text)).map(({ file }) =>
       path.basename(file)
     );
-    // The Schedules row still draws its own (#8205).
-    expect(own).toEqual(["ScheduleRow.tsx"]);
+    expect(own).toEqual([]);
+  });
+
+  it("leads what a held-back thing says with the mark's word (#8205)", () => {
+    const blocked = t(BLOCKED_WORD);
+    expect(blockedText("its automation was deleted.")).toBe(
+      `${blocked} · its automation was deleted.`
+    );
+    // A reason that already leads with it is not said twice, on the row's mark too.
+    const reason = blockedText("local programs are switched off.");
+    expect(blockedText(reason)).toBe(reason);
+    expect(blockedMark(reason).text).toBe(reason);
+  });
+
+  /**
+   * The held-back state's old words. "Will not run on <a processor>" and an
+   * import's "will not run or connect until you trust it" say other things.
+   */
+  const OLD_BLOCKED_WORDS =
+    /\b(?:Will not run|Cannot run|Won't run)\b|\bwill not run\b(?! on\b| or connect\b)/g;
+
+  it("knows the old words when it sees them", () => {
+    for (const said of ["Cannot run: x", "Will not run: x", "2 schedules will not run · 1 on"]) {
+      expect(said.match(OLD_BLOCKED_WORDS)).not.toBeNull();
+    }
+    expect("A build for another processor will not run on it".match(OLD_BLOCKED_WORDS)).toBeNull();
+  });
+
+  it('never says a held-back thing as "Will not run" or "Cannot run" (#8205)', () => {
+    const old: string[] = [];
+    for (const file of productionSources(SRC, true)) {
+      if (file.startsWith(path.join("types", "generated"))) continue;
+      const text = readFileSync(path.join(SRC, file), "utf8")
+        // Comments may still say a thing "cannot run" in passing.
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "");
+      for (const m of text.matchAll(OLD_BLOCKED_WORDS)) {
+        old.push(`${file}: ${m[0]}`);
+      }
+    }
+    expect(old).toEqual([]);
   });
 
   it("never tells two states apart by colour alone", () => {

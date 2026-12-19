@@ -428,7 +428,7 @@ for (const viewport of WINDOWS) {
         expect.soft(shownIds.has("monitoring-swap"), "swap gone before cpu/mem/disk").toBe(false);
         expect.soft(shownIds.has("monitoring-net"), "net gone before cpu/mem/disk").toBe(false);
       }
-      // A schedule that will not run keeps saying so in the bar: its words, or
+      // A blocked schedule keeps saying so in the bar: its words, or
       // in its short form a warning-coloured icon and the warning count only
       // (#6421): no "!" beside a number, which read as "1!".
       const scheduleText = await textShown(page, "schedule-status");
@@ -447,7 +447,7 @@ for (const viewport of WINDOWS) {
         expect.soft(seen.visible, "the short schedule shows only its warning count").toEqual(["1"]);
         expect
           .soft(seen.aria, "the short schedule says what the count means")
-          .toMatch(/^1 schedule will not run\b/u);
+          .toMatch(/^1 schedule blocked\b/u);
         const colours = await page
           .locator("[data-testid=status-bar] [data-testid=schedule-status]")
           .evaluate((el) => {
@@ -458,7 +458,7 @@ for (const viewport of WINDOWS) {
         expect.soft(colours[0], "the warning icon is not the plain colour").not.toBe(colours[1]);
       }
 
-      // Warnings (a schedule that will not run, Disk 91%) stay in the bar until
+      // Warnings (a blocked schedule, Disk 91%) stay in the bar until
       // the session and host themselves leave it; a warning metric outranks a
       // normal one.
       if (shownIds.has("status-bar-ssh") || shownIds.has("monitoring-host")) {

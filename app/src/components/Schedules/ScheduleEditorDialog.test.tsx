@@ -394,7 +394,7 @@ describe("ScheduleEditorDialog", () => {
         "Deleted connection “Old Box”"
       );
       expect(summary()[0]).toBe(
-        "Will not run: its connections were deleted. Choose a connection, or remove the schedule."
+        "Blocked · its connections were deleted. Choose a connection, or remove the schedule."
       );
       // A rename of it stays possible; its targets are saved as they were.
       setInput("schedule-editor-name", "Renamed");
@@ -445,7 +445,7 @@ describe("ScheduleEditorDialog", () => {
       });
       expect(note()).toContain("it asks for “env”");
       // The reason stands once, at the field, with the way there.
-      expect(summary()).toContain("Will not run on a schedule.");
+      expect(summary()).toContain("Blocked · it does not run on a schedule.");
       expect(summary().join()).not.toContain("env");
       expect(query("schedule-editor-save-on")).toBeNull();
     });

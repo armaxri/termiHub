@@ -46,7 +46,9 @@ describe("scheduleSummary: what will happen, before saving", () => {
 
   it("says nothing about a run while it cannot be saved: the still-needed line says why", () => {
     expect(summary({ isOn: false, incomplete: true })).toEqual([]);
-    expect(summary({ incomplete: true, cannotRun: true })).toEqual(["Will not run on a schedule."]);
+    expect(summary({ incomplete: true, cannotRun: true })).toEqual([
+      "Blocked · it does not run on a schedule.",
+    ]);
   });
 
   it("an interval counts from the moment it is switched on", () => {
@@ -62,9 +64,9 @@ describe("scheduleSummary: what will happen, before saving", () => {
 
   it("says what keeps it from running", () => {
     expect(summary({ targets: { label: "x", hosts: ["x"], gone: "it is gone" } })[0]).toBe(
-      "Will not run: it is gone. Choose a connection, or remove the schedule."
+      "Blocked · it is gone. Choose a connection, or remove the schedule."
     );
-    expect(summary({ cannotRun: true })).toEqual(["Will not run on a schedule."]);
+    expect(summary({ cannotRun: true })).toEqual(["Blocked · it does not run on a schedule."]);
     expect(summary({ paused: true })).toContain("All schedules are paused.");
   });
 

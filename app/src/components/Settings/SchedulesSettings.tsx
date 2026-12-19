@@ -3,6 +3,8 @@ import { Button } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { showSchedulesInSidebar } from "@/components/AutomationSidebar/automationSections";
 import { useScheduleTrouble } from "@/components/Schedules/useScheduleTrouble";
+import { BLOCKED_WORD } from "@/components/Sidebar/wordMark";
+import { t } from "@/i18n/catalog";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -14,9 +16,11 @@ export function schedulesSummary(total: number, on: number, paused: boolean): st
   return `${count}, ${total === 1 ? (on === 1 ? "on" : "off") : state}${paused ? "; all paused" : ""}.`;
 }
 
-/** What needs fixing, as the status bar says it: "1 will not run · 1 failed", or "". */
+/** What needs fixing, as the status bar says it: "1 blocked · 1 failed", or "". */
 export function schedulesTroubleText(blocked: number, concern: string): string {
-  return [blocked > 0 ? `${blocked} will not run` : "", concern].filter(Boolean).join(" · ");
+  return [blocked > 0 ? `${blocked} ${t(BLOCKED_WORD).toLowerCase()}` : "", concern]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**

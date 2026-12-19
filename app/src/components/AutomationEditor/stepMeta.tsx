@@ -27,6 +27,7 @@ import type { WorkflowComparisonOp } from "@/types/workflow";
 import { DEFAULT_FIXED_DELAY_MS } from "@/services/macroPlayback";
 import { EXPERIMENTAL_SETTING_PATH } from "@/utils/experimentalSetting";
 import { LOCAL_PROGRAMS_SETTING_PATH } from "@/utils/localProcessGate";
+import { blockedText } from "@/components/Sidebar/wordMark";
 import { isKnownStepKind, type AutomationStepKind, type AutomationTriggerKind } from "./stepText";
 
 export {
@@ -147,19 +148,22 @@ export function stepKindDescription(kind: AutomationStepKind): string {
 }
 
 /** Why a step of an unknown kind does not run. */
-export const UNKNOWN_STEP_REASON =
-  "Will not run: a newer version of termiHub made this step, and this one does not know it. " +
-  "Nothing of the automation runs until you update termiHub or delete the step.";
+export const UNKNOWN_STEP_REASON = blockedText(
+  "a newer version of termiHub made this step, and this one does not know it. " +
+    "Nothing of the automation runs until you update termiHub or delete the step."
+);
 
 /** Why a "Run local process" step does not run while the switch is off. */
-export const LOCAL_PROCESS_STEP_REASON =
-  "Will not run: local programs are experimental and switched off. " +
-  `Nothing of the automation runs until you turn on ${EXPERIMENTAL_SETTING_PATH} or delete the step.`;
+export const LOCAL_PROCESS_STEP_REASON = blockedText(
+  "local programs are experimental and switched off. " +
+    `Nothing of the automation runs until you turn on ${EXPERIMENTAL_SETTING_PATH} or delete the step.`
+);
 
 /** Why a "Run local process" step does not run while Security keeps local programs off (#6178). */
-export const LOCAL_PROGRAMS_STEP_REASON =
-  "Will not run: local programs are switched off in Security. " +
-  `Nothing of the automation runs until you turn on ${LOCAL_PROGRAMS_SETTING_PATH} or delete the step.`;
+export const LOCAL_PROGRAMS_STEP_REASON = blockedText(
+  "local programs are switched off in Security. " +
+    `Nothing of the automation runs until you turn on ${LOCAL_PROGRAMS_SETTING_PATH} or delete the step.`
+);
 
 /** Lucide icon component for each trigger kind. */
 const TRIGGER_ICONS: Record<AutomationTriggerKind, ComponentType<{ size?: number | string }>> = {
