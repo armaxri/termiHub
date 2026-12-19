@@ -535,6 +535,10 @@ class TestProductRunAutomationHistory(
             if not self.driver.exists("automation-history-show-all"):
                 self.automation_menu(mid, "history")
             self.wait(lambda: self.driver.exists("automation-history-show-all"), what="the filter")
+            # The clear sits in the History header's "…" (#8180).
+            self.reveal_toolbar_action(
+                "automation-history-clear", overflow="automation-history-header-overflow"
+            )
             label = self.driver.get_text("automation-history-clear").strip()
             assert label.startswith("Clear"), f"the clear action has no label: {label!r}"
             before = len(self._all_runs())
@@ -558,7 +562,9 @@ class TestProductRunAutomationHistory(
                 what="the confirmation to close",
             )
             assert len(self._all_runs()) == before, "canceling the confirmation cleared runs"
-            self.driver.click("automation-history-clear")
+            self.invoke_toolbar_action(
+                "automation-history-clear", overflow="automation-history-header-overflow"
+            )
             self.wait(
                 lambda: self.driver.exists("automation-history-clear-confirm-confirm"),
                 what="the confirmation",

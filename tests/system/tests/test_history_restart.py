@@ -313,7 +313,10 @@ class TestHistoryRestart(
         assert restored.get("status") == "completed"
         assert restored.get("origin") == "manual"
 
-        self.driver.click("automation-history-clear")
+        # The clear sits in the History header's "…" (#8180).
+        self.invoke_toolbar_action(
+            "automation-history-clear", overflow="automation-history-header-overflow"
+        )
         # Clearing the whole automation history asks first (#5636, #5818).
         self.wait(
             lambda: self.driver.exists("automation-history-clear-confirm-confirm"),

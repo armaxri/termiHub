@@ -512,6 +512,10 @@ class TestProductRunAutomations(
             assert chip["y"] >= header["y"] + header["height"] - 1, (
                 "the filter's clear button sits in the header beside Clear history"
             )
+            # The clear sits in the History header's "…" (#8180).
+            self.reveal_toolbar_action(
+                "automation-history-clear", overflow="automation-history-header-overflow"
+            )
             label = self.driver.get_text("automation-history-clear").strip()
             self.evidence(f"clear action text: {label!r}")
             assert label.startswith("Clear"), f"the clear-history action has no label: {label!r}"
@@ -682,7 +686,7 @@ class TestProductRunAutomations(
             "Clearing the automation history asks first",
             expect="the Automations sidebar with a danger confirmation open: 'Clear all N runs?' "
             "with 'This removes N runs of every automation. It cannot be undone.' and a red "
-            "'Clear all N runs' button; the History header's action reads 'Clear all…' "
+            "'Clear all N runs' button; the History header's … menu holds 'Clear history…' "
             "(#5719, #5818, #6247, #6318)",
             screenshot=False,
         ):
@@ -690,6 +694,10 @@ class TestProductRunAutomations(
             self.open_automation_history()
             self.wait(
                 lambda: self.driver.exists("automation-history-list"), what="the history"
+            )
+            # The clear sits in the History header's "…" (#8180).
+            self.reveal_toolbar_action(
+                "automation-history-clear", overflow="automation-history-header-overflow"
             )
             label = self.driver.get_text("automation-history-clear").strip()
             self.evidence(f"clear action text: {label!r}")
