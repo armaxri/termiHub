@@ -1,5 +1,5 @@
 import { Ban } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, Checkbox } from "@/components/ui";
 import type { MobaxtermSession } from "@/types/connection";
 import { folderLabel } from "@/services/mobaxtermImport";
@@ -155,7 +155,11 @@ export function MobaxtermSessionList({
                         box, so a wrapped note keeps its icon at the top (#7524). */}
                     {session.notes.map((note) => (
                       <span key={note} className="mobaxterm-import__note">
-                        <MEANING_ICONS.warning size={ICON_SIZE.xs} aria-hidden />
+                        <MEANING_ICONS.warning
+                          className={MEANING_TONE_CLASS.warning}
+                          size={ICON_SIZE.xs}
+                          aria-hidden
+                        />
                         <span>{note}</span>
                       </span>
                     ))}
@@ -166,7 +170,11 @@ export function MobaxtermSessionList({
                         title={missing.path}
                         data-testid={`${testIdPrefix}-missing-${session.key}`}
                       >
-                        <MEANING_ICONS.warning size={ICON_SIZE.xs} aria-hidden />
+                        <MEANING_ICONS.warning
+                          className={MEANING_TONE_CLASS.warning}
+                          size={ICON_SIZE.xs}
+                          aria-hidden
+                        />
                         <span>{missingLocalNote(missing)}</span>
                       </span>
                     ))}

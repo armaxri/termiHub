@@ -1,5 +1,5 @@
 import { KeyRound, LockKeyhole, ShieldOff, type LucideIcon } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { RadioGroupOption } from "@/components/ui";
 import type { CredentialStorageMode } from "@/types/credential";
 import { credentialStorageChoices } from "@/utils/credentialStorageCopy";
@@ -63,7 +63,7 @@ export function credentialStorageRadioOptions(
             <MEANING_ICONS.warning
               size={ICON_SIZE.sm}
               aria-hidden="true"
-              className="credential-storage-option__note-icon"
+              className={`credential-storage-option__note-icon ${MEANING_TONE_CLASS.warning}`}
             />
             {/* A leading space keeps the two sentences apart in the accessible description. */}
             <span> {option.note}</span>

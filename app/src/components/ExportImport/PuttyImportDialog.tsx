@@ -276,6 +276,7 @@ export function PuttyImportDialog({
         {state.status === "error" && (
           <EmptyState
             variant="panel"
+            tone="failure"
             icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
             title="Could not read the PuTTY sessions."
             description={state.message}

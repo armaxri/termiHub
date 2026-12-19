@@ -12,7 +12,7 @@ import {
   RotateCw,
   X,
 } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { needsLook } from "@/utils/serviceRows";
 import { showServicesView } from "@/components/ServicesSidebar/servicesView";
@@ -1077,7 +1077,7 @@ function MonitoringStatus() {
               title="Monitoring data is stale — the connection dropped and the numbers below are frozen at their last-known values."
               data-testid="monitoring-stale"
             >
-              <MEANING_ICONS.warning size={ICON_SIZE.xs} />
+              <MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} size={ICON_SIZE.xs} />
               Stale
             </span>
           )}

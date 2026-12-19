@@ -1,5 +1,5 @@
 import { useState, useMemo, useId, useRef } from "react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Modal, SearchInput, EmptyState } from "@/components/ui";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -223,7 +223,7 @@ export function ConnectionPicker({ onSelect, onCancel }: ConnectionPickerProps) 
                           <span className="connection-picker__item-name">{agent.name}</span>
                           <MEANING_ICONS.warning
                             size={ICON_SIZE.xs}
-                            className="connection-picker__agent-warning-icon"
+                            className={`connection-picker__agent-warning-icon ${MEANING_TONE_CLASS.warning}`}
                             aria-hidden="true"
                           />
                         </div>

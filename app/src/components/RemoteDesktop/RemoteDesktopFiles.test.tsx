@@ -5,6 +5,7 @@ import { withTooltip } from "@/test/tooltip";
 import { flushAsync } from "@/test/flushAsync";
 import type { RemoteDesktopFilesStatus } from "@/hooks/useRemoteDesktopFiles";
 import type { TransferEntry } from "@/types/generated/TransferEntry";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { RemoteDesktopFiles } from "./RemoteDesktopFiles";
 
 const hoisted = vi.hoisted(() => ({
@@ -171,6 +172,10 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     await flushAsync();
     expect(hoisted.list).toHaveBeenLastCalledWith("rd-1", "/nope");
     expect(query("remote-desktop-folder-picker")?.textContent).toContain("does not exist");
+    // The failure octagon takes the failure tone, the message stays readable (#8243).
+    const status = query("remote-desktop-folder-picker")?.querySelector('[role="alert"]');
+    expect(status?.classList.contains("rd-folder-picker__status--error")).toBe(true);
+    expect(status?.querySelector("svg")?.classList.contains(MEANING_TONE_CLASS.failure)).toBe(true);
   });
 
   it("opens Browse remote files on a ready route (#4193)", () => {

@@ -1,5 +1,5 @@
 import { Copy, FileArchive, MessageSquareWarning } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Disclosure } from "./Disclosure";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -122,7 +122,7 @@ export function CrashFallback({
         {size !== "dialog" && (
           <h2 className="ui-crash__title">
             <MEANING_ICONS.failure
-              className="ui-crash__icon"
+              className={`ui-crash__icon ${MEANING_TONE_CLASS.failure}`}
               size={ICON_SIZE.md}
               aria-hidden="true"
             />

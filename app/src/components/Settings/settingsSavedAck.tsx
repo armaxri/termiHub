@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { Check } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -77,7 +77,7 @@ export function SettingsNotSavedMark() {
       data-testid="settings-not-saved-mark"
       aria-hidden="true"
     >
-      <MEANING_ICONS.failure size={ICON_SIZE.xs} />
+      <MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} size={ICON_SIZE.xs} />
       Not saved
     </span>
   );

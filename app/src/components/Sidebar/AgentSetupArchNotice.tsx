@@ -1,4 +1,4 @@
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, Checkbox } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -45,7 +45,7 @@ export function AgentSetupArchNotice({
   return (
     <div className="agent-setup-dialog__warning" data-testid="agent-setup-arch-warning">
       <MEANING_ICONS.warning
-        className="agent-setup-dialog__warning-icon"
+        className={`agent-setup-dialog__warning-icon ${MEANING_TONE_CLASS.warning}`}
         size={ICON_SIZE.md}
         aria-hidden="true"
       />

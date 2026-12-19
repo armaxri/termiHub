@@ -1894,6 +1894,7 @@ export function FileBrowser() {
           />
         ) : error ? (
           <EmptyState
+            tone="failure"
             icon={<MEANING_ICONS.failure size={ICON_SIZE.md} aria-hidden />}
             title={error}
             role="alert"
