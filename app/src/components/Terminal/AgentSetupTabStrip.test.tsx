@@ -382,6 +382,10 @@ describe("AgentSetupTabStrip (#5865)", () => {
     expect(strip.textContent).toContain("Agent setup failed");
     expect(q("agent-setup-tab-reason")?.textContent).toBe("The setup script exited with code 1.");
     expect(useAgentSetupStatus.getState().phases).toEqual({});
+    // A failure draws the failure glyph, never the warning triangle (#8214).
+    const glyph = strip.querySelector(".ui-pane-notice__icon svg");
+    expect(glyph?.classList).toContain("lucide-octagon-x");
+    expect(glyph?.classList).not.toContain("lucide-triangle-alert");
   });
 
   it.each([

@@ -7,8 +7,8 @@ import {
   Shield,
   SlidersHorizontal,
   Trash2,
-  TriangleAlert,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { t } from "@/i18n/catalog";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -320,7 +320,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
           role="status"
           data-testid="plugin-detail-disabled-reason"
         >
-          <TriangleAlert className="plugin-detail__notice-icon" aria-hidden="true" />
+          <MEANING_ICONS.warning className="plugin-detail__notice-icon" aria-hidden="true" />
           <div>{disabledReason}</div>
         </div>
       )}

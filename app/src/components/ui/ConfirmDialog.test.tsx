@@ -295,7 +295,9 @@ describe("ConfirmDialog", () => {
       expect(titleIcon()).toBeNull();
     });
 
-    it("renders a danger-tinted alert triangle for variant=danger", () => {
+    // Danger draws the failure glyph, warn the warning glyph: the two differ by
+    // more than their tint (#8214).
+    it("renders a danger-tinted failure octagon for variant=danger", () => {
       render(
         <ConfirmDialog
           open
@@ -309,7 +311,8 @@ describe("ConfirmDialog", () => {
       const icon = titleIcon();
       expect(icon).toBeTruthy();
       expect(icon!.classList.contains("ui-confirm__title-icon--danger")).toBe(true);
-      expect(icon!.querySelector("svg")?.classList.contains("lucide-triangle-alert")).toBe(true);
+      expect(icon!.querySelector("svg")?.classList.contains("lucide-octagon-x")).toBe(true);
+      expect(icon!.querySelector(".lucide-triangle-alert")).toBeNull();
     });
 
     it("renders a warning-tinted alert triangle for variant=warn", () => {
@@ -327,6 +330,7 @@ describe("ConfirmDialog", () => {
       expect(icon).toBeTruthy();
       expect(icon!.classList.contains("ui-confirm__title-icon--warn")).toBe(true);
       expect(icon!.querySelector("svg")?.classList.contains("lucide-triangle-alert")).toBe(true);
+      expect(icon!.querySelector(".lucide-octagon-x")).toBeNull();
     });
 
     // The WoL "save device" case: a default-variant dialog with a caller icon.
@@ -364,7 +368,7 @@ describe("ConfirmDialog", () => {
       const icon = titleIcon();
       expect(icon!.classList.contains("ui-confirm__title-icon--danger")).toBe(true);
       expect(icon!.querySelector('[data-testid="my-icon"]')).toBeTruthy();
-      expect(icon!.querySelector(".lucide-triangle-alert")).toBeNull();
+      expect(icon!.querySelector(".lucide-octagon-x")).toBeNull();
     });
 
     it("derives the title-icon test id from testIdBase", () => {

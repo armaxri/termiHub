@@ -1,4 +1,5 @@
-import { AlertTriangle, Ban } from "lucide-react";
+import { Ban } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Checkbox } from "@/components/ui";
 import type { MobaxtermSession } from "@/types/connection";
 import { folderLabel } from "@/services/mobaxtermImport";
@@ -154,7 +155,7 @@ export function MobaxtermSessionList({
                         box, so a wrapped note keeps its icon at the top (#7524). */}
                     {session.notes.map((note) => (
                       <span key={note} className="mobaxterm-import__note">
-                        <AlertTriangle size={ICON_SIZE.xs} aria-hidden />
+                        <MEANING_ICONS.warning size={ICON_SIZE.xs} aria-hidden />
                         <span>{note}</span>
                       </span>
                     ))}
@@ -165,7 +166,7 @@ export function MobaxtermSessionList({
                         title={missing.path}
                         data-testid={`${testIdPrefix}-missing-${session.key}`}
                       >
-                        <AlertTriangle size={ICON_SIZE.xs} aria-hidden />
+                        <MEANING_ICONS.warning size={ICON_SIZE.xs} aria-hidden />
                         <span>{missingLocalNote(missing)}</span>
                       </span>
                     ))}

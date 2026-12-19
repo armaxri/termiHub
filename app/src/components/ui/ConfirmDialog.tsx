@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef } from "react";
-import { AlertTriangle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal } from "./Modal";
 import { Button, ButtonVariant } from "./Button";
 import { Checkbox } from "./Checkbox";
@@ -98,8 +98,10 @@ export interface ConfirmDialogProps {
   title: React.ReactNode;
   /**
    * Intent driving the tinted title accent icon (defaults to `"default"`, which
-   * shows no icon). `danger`/`warn` render an alert triangle tinted with
-   * `--color-error` / `--color-warning`; see {@link ConfirmDialogVariant}. This
+   * shows no icon). `danger` renders the failure glyph (`MEANING_ICONS.failure`)
+   * tinted with `--color-error`, `warn` the warning glyph
+   * (`MEANING_ICONS.warning`) tinted with `--color-warning`, so the two differ by
+   * more than colour (#8214); see {@link ConfirmDialogVariant}. This
    * is presentational only — the confirm Button's colour is set independently
    * via {@link ConfirmDialogProps.confirmVariant | confirmVariant}.
    */
@@ -260,10 +262,16 @@ export function ConfirmDialog({
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
 
   // Resolve the title accent icon: a caller-supplied `icon` wins, otherwise the
-  // danger/warn variants fall back to an alert triangle. `default` has no icon.
+  // danger variant falls back to the failure glyph, warn to the warning glyph
+  // (#8214). `default` has no icon.
+  const VariantIcon =
+    variant === "danger"
+      ? MEANING_ICONS.failure
+      : variant === "warn"
+        ? MEANING_ICONS.warning
+        : null;
   const accentIcon =
-    icon ??
-    (variant === "default" ? null : <AlertTriangle size={ICON_SIZE.md} aria-hidden="true" />);
+    icon ?? (VariantIcon ? <VariantIcon size={ICON_SIZE.md} aria-hidden="true" /> : null);
   const titleNode = accentIcon ? (
     <span className="ui-confirm__title">
       <span

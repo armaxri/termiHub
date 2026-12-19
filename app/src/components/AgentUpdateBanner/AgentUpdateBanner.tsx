@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, ArrowUpCircle, Clock } from "lucide-react";
+import { ArrowUpCircle, Clock } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import type { AgentUpdateRefused, AgentUpdateWaiting } from "@/store/slices/agentsSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -450,7 +451,7 @@ export function AgentUpdateBanner({
         data-kind={refused.kind}
       >
         <div className="agent-update-banner__head">
-          <AlertTriangle
+          <MEANING_ICONS.warning
             size={ICON_SIZE.sm}
             className="agent-update-banner__icon agent-update-banner__icon--refused"
             aria-hidden="true"

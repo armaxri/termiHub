@@ -1,4 +1,5 @@
-import { CheckCircle2, ArrowUpCircle, AlertTriangle, Loader2 } from "lucide-react";
+import { CheckCircle2, ArrowUpCircle, Loader2 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { AgentUpdateState } from "@/utils/agentVersion";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import "./AgentVersionBadge.css";
@@ -23,7 +24,7 @@ const STATE_META: Record<
     describe: (v) => `Update available — agent v${v}, a newer version is available`,
   },
   incompatible: {
-    Icon: AlertTriangle,
+    Icon: MEANING_ICONS.failure,
     label: "Update required",
     describe: (v) => `Agent v${v} does not work with this termiHub — update required`,
   },

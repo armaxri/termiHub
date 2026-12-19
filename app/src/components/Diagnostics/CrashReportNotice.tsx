@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { acknowledgeCrashReports, getCrashReportNotice } from "@/services/api";
@@ -97,7 +97,7 @@ export function CrashReportNotice() {
       tone="warning"
       role="status"
       data-testid="crash-report-notice"
-      icon={<AlertTriangle size={ICON_SIZE.md} />}
+      icon={<MEANING_ICONS.warning size={ICON_SIZE.md} />}
       title="termiHub closed unexpectedly last time."
       description="A crash report was saved on this computer. Nothing was sent anywhere."
       footnote={

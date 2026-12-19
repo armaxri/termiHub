@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { SshConfigImportConnection } from "@/types/connection";
 import "./SshConfigImportWarnings.css";
 
@@ -41,7 +41,7 @@ export function SshConfigImportWarnings({ connection, id }: SshConfigImportWarni
     >
       {warnings.map((warning) => (
         <span key={warning.message} className="ui-field__hint ui-field__hint--warning">
-          <TriangleAlert className="ui-field__hint-icon" aria-hidden="true" />
+          <MEANING_ICONS.warning className="ui-field__hint-icon" aria-hidden="true" />
           <span>{warning.message}</span>
         </span>
       ))}

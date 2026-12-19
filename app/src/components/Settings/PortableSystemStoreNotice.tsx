@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
@@ -30,7 +30,7 @@ export function PortableSystemStoreNotice({
       role="note"
       data-testid="portable-system-store-notice"
     >
-      <TriangleAlert
+      <MEANING_ICONS.warning
         size={ICON_SIZE.sm}
         className="credential-storage-warning__icon"
         aria-hidden="true"

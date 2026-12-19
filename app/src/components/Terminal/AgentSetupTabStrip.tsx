@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import {
-  AlertTriangle,
   Ban,
   CheckCircle2,
   CircleHelp,
@@ -11,6 +10,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { revealAgentRow, useConnectAgent } from "@/hooks/useConnectAgent";
@@ -166,7 +166,7 @@ const HEADINGS: Record<AgentSetupTabNotice["kind"], string> = {
 
 const ICONS: Record<AgentSetupTabNotice["kind"], LucideIcon> = {
   installed: CheckCircle2,
-  failed: AlertTriangle,
+  failed: MEANING_ICONS.failure,
   cancelled: Ban,
   checking: ScanSearch,
   unknown: CircleHelp,
@@ -192,7 +192,7 @@ function installedIcon(row: AgentRowPresentation | undefined): {
     case "connecting":
       return { Icon: RefreshCw, tone: "warning" };
     case "disconnected":
-      return { Icon: AlertTriangle, tone: "warning" };
+      return { Icon: MEANING_ICONS.warning, tone: "warning" };
     default:
       return { Icon: CheckCircle2, tone: "success" };
   }

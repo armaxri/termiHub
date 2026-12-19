@@ -151,6 +151,12 @@ const ACTION_MEANINGS: IconMeaning[] = [
   "openConnections",
   "serviceActivity",
   "hostStats",
+  // A failure and a warning (#8214): the triangle meant "failed" on tabs, the
+  // agent setup strip and confirm dialogs, and "wants a look" in the sidebar,
+  // so a failure and a warning differed by colour alone (WCAG 1.4.1). Every
+  // surface now draws them as MEANING_ICONS.failure / .warning.
+  "failure",
+  "warning",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {

@@ -1,4 +1,5 @@
-import { AlertTriangle, Copy, FileArchive, MessageSquareWarning } from "lucide-react";
+import { Copy, FileArchive, MessageSquareWarning } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Disclosure } from "./Disclosure";
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -120,7 +121,11 @@ export function CrashFallback({
       <div className="ui-crash__body">
         {size !== "dialog" && (
           <h2 className="ui-crash__title">
-            <AlertTriangle className="ui-crash__icon" size={ICON_SIZE.md} aria-hidden="true" />
+            <MEANING_ICONS.failure
+              className="ui-crash__icon"
+              size={ICON_SIZE.md}
+              aria-hidden="true"
+            />
             {title}
           </h2>
         )}

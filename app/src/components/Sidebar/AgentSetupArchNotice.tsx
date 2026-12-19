@@ -1,4 +1,4 @@
-import { AlertTriangle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Checkbox } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -44,7 +44,7 @@ export function AgentSetupArchNotice({
   const host = `${hostOs} / ${hostArch}`;
   return (
     <div className="agent-setup-dialog__warning" data-testid="agent-setup-arch-warning">
-      <AlertTriangle
+      <MEANING_ICONS.warning
         className="agent-setup-dialog__warning-icon"
         size={ICON_SIZE.md}
         aria-hidden="true"

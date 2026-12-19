@@ -9,7 +9,6 @@ import {
   LoaderCircle,
   Plug,
   Power,
-  TriangleAlert,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -333,7 +332,7 @@ export function CloseWindowDecisionDialog() {
       }
     >
       <div className="close-window-decision__lead">
-        <TriangleAlert className="li close-window-decision__lead-icon" aria-hidden="true" />
+        <MEANING_ICONS.warning className="li close-window-decision__lead-icon" aria-hidden="true" />
         <div className="close-window-decision__lead-lines">
           {count > 0 && (
             <p data-testid="close-window-decision-lead-sessions">

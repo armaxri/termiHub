@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import {
-  AlertTriangle,
-  Download,
-  FolderOpen,
-  RefreshCw,
-  ShieldCheck,
-  Upload,
-  X,
-} from "lucide-react";
+import { Download, FolderOpen, RefreshCw, ShieldCheck, Upload, X } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Spinner } from "@/components/ui";
 import { TransferEntryRow } from "@/components/TransferQueue";
 import { useAppStore } from "@/store/appStore";
@@ -104,7 +97,7 @@ function RouteStatus({
   }
   return (
     <div className="rd-files__route rd-files__route--warn" data-testid="remote-desktop-files-route">
-      <AlertTriangle size={ICON_SIZE.sm} aria-hidden />
+      <MEANING_ICONS.warning size={ICON_SIZE.sm} aria-hidden />
       <span>{files.message}</span>
       <Button
         variant="ghost"

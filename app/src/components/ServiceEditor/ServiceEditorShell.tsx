@@ -1,5 +1,5 @@
 import type { KeyboardEventHandler, ReactNode, RefObject, FocusEvent } from "react";
-import { AlertTriangle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BreakableToken, TOAST_AVOID_FORM_PROPS, TOAST_AVOID_PROPS } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { focusRovingTab, rovingTabIndexFromKey } from "@/utils/rovingTablist";
@@ -227,7 +227,7 @@ export function ServiceEditorWarning({
 }) {
   return (
     <div className="service-editor__warning" role="status" data-testid={testId}>
-      <AlertTriangle
+      <MEANING_ICONS.warning
         size={ICON_SIZE.sm}
         aria-hidden="true"
         className="service-editor__warning-icon"

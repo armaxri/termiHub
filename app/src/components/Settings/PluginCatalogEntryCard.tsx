@@ -1,11 +1,5 @@
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleArrowUp,
-  Cpu,
-  Download,
-  TriangleAlert,
-} from "lucide-react";
+import { CircleAlert, CircleCheck, CircleArrowUp, Cpu, Download } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { PluginIndexEntryView } from "@/types/plugin";
 import { Button } from "@/components/ui";
 
@@ -96,7 +90,7 @@ function installState(
   return { status: null, action: "Install…" };
 }
 
-const TONE_ICON = { ok: CircleCheck, warn: TriangleAlert, bad: CircleAlert } as const;
+const TONE_ICON = { ok: CircleCheck, warn: MEANING_ICONS.warning, bad: CircleAlert } as const;
 
 /**
  * One plugin listed in the curated plugin index: name, version,

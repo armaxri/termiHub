@@ -5,10 +5,10 @@ import {
   ChevronRight,
   CircleStop,
   CornerDownRight,
-  TriangleAlert,
   XCircle,
   Zap,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
   RowMenu,
@@ -168,7 +168,9 @@ export function HistoryRunRow({
   // Completed with failed steps is a warning, in words and by its icon (#6492).
   const tone = automationRunRowTone(run);
   const OutcomeIcon =
-    tone === "warning" && run.status === "completed" ? TriangleAlert : OUTCOME_ICON[run.status];
+    tone === "warning" && run.status === "completed"
+      ? MEANING_ICONS.warning
+      : OUTCOME_ICON[run.status];
   const outcome = automationRunRowOutcome(run);
   // The terminal it typed into (#7246); an older record without one has no part.
   const target = automationRunTargetParts(run);

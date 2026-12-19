@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { acknowledgeAgentCrashNotice, getAgentCrashNotices } from "@/services/api";
@@ -108,7 +108,7 @@ export function AgentCrashReportNotice() {
       tone="warning"
       role="status"
       data-testid={`agent-crash-notice-${notice.agentId}`}
-      icon={<AlertTriangle size={ICON_SIZE.md} />}
+      icon={<MEANING_ICONS.warning size={ICON_SIZE.md} />}
       title={<>Agent “{agentName(notice.agentId)}” crashed since it was last connected.</>}
       description={
         <>

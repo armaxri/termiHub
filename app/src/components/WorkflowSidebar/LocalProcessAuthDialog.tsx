@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BreakableToken, Button, Modal } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { joinWords } from "@/utils/joinWords";
@@ -145,7 +145,7 @@ export function LocalProcessAuthDialog() {
       {prompt && (
         <div className="local-process-auth">
           <p className="local-process-auth__lead" data-testid="local-process-auth-lead">
-            <AlertTriangle size={ICON_SIZE.md} className="local-process-auth__icon" />
+            <MEANING_ICONS.warning size={ICON_SIZE.md} className="local-process-auth__icon" />
             {imported ? (
               <span>{lead(prompt)}</span>
             ) : (

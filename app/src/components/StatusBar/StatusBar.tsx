@@ -1,6 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import {
-  AlertTriangle,
   AppWindow,
   HardDrive,
   Highlighter,
@@ -1078,7 +1077,7 @@ function MonitoringStatus() {
               title="Monitoring data is stale — the connection dropped and the numbers below are frozen at their last-known values."
               data-testid="monitoring-stale"
             >
-              <AlertTriangle size={ICON_SIZE.xs} />
+              <MEANING_ICONS.warning size={ICON_SIZE.xs} />
               Stale
             </span>
           )}

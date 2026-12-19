@@ -12,15 +12,7 @@ import { useZodValidity } from "@/hooks/useZodEditorForm";
 import { z } from "zod";
 import { iconColorSchema, iconEmojiSchema } from "@/utils/connectionIconStyle";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
-import {
-  PlugZap,
-  Palette,
-  Settings,
-  KeyRound,
-  FileDown,
-  Puzzle,
-  TriangleAlert,
-} from "lucide-react";
+import { PlugZap, Palette, Settings, KeyRound, FileDown, Puzzle } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { agentDefinitionRowKey, markRowSaved } from "@/store/savedRows";
 import { useAppStore } from "@/store/appStore";
@@ -2466,9 +2458,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                   className="settings-form__hint settings-form__hint--warning connection-editor__forward-agent-risk"
                   data-testid="connection-editor-forward-agent-risk"
                 >
-                  <TriangleAlert size={ICON_SIZE.xs} aria-hidden /> Anyone with admin rights on this
-                  host can use your keys while you're connected. Only turn this on for hosts you
-                  trust.
+                  <MEANING_ICONS.warning size={ICON_SIZE.xs} aria-hidden /> Anyone with admin rights
+                  on this host can use your keys while you're connected. Only turn this on for hosts
+                  you trust.
                 </span>
               </>
             }

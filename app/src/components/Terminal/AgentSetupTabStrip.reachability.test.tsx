@@ -105,6 +105,9 @@ describe("AgentSetupTabStrip reachability (#7546)", () => {
     const { strip, icon } = renderWith({ connectionState: "disconnected", lastError: "timeout" });
     expect(icon.classList).not.toContain(SUCCESS);
     expect(icon.classList).toContain(WARNING);
+    // Amber draws the warning glyph, so it differs from a failed setup by more
+    // than colour (#8214).
+    expect(icon.getAttribute("class")).toContain("lucide-triangle-alert");
     const row = agentRowPresentation("disconnected", true, false, undefined);
     expect(icon.getAttribute("data-reachability")).toBe(row.tone);
     expect(strip.textContent).toContain(`"build-box": ${row.label}.`);

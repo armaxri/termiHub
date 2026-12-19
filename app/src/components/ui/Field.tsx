@@ -1,5 +1,6 @@
 import React, { useId } from "react";
-import { AlertCircle, TriangleAlert } from "lucide-react";
+import { AlertCircle } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import "./ui.css";
 
 /** Visual field style. `"settings"` renders the compact settings-panel field
@@ -266,7 +267,7 @@ export function Field({
   const hintNode = hasHint ? (
     <span className={hintClasses} id={hintId} data-testid={hintTestId}>
       {hintVariant === "warning" ? (
-        <TriangleAlert className="ui-field__hint-icon" aria-hidden="true" />
+        <MEANING_ICONS.warning className="ui-field__hint-icon" aria-hidden="true" />
       ) : null}
       {hint}
     </span>
