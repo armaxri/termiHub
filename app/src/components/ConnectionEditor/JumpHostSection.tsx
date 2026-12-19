@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useState } from "react";
 import { ArrowLeftRight, Plus, Trash2, FileDown } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { JumpHostConfig } from "@/types/connection";
 import type { SettingsSchema } from "@/types/schema";
 import { Checkbox, Field, Tooltip } from "@/components/ui";
@@ -251,7 +251,11 @@ export function JumpHostSection({
 
           {errors.length > 0 && (
             <div className="jump-host__errors" data-testid="jump-host-errors" role="alert">
-              <MEANING_ICONS.failure size={ICON_SIZE.xs} aria-hidden />
+              <MEANING_ICONS.failure
+                size={ICON_SIZE.xs}
+                className={MEANING_TONE_CLASS.failure}
+                aria-hidden
+              />
               <ul className="jump-host__error-list">
                 {errors.map((e, i) => (
                   <li key={i}>{e}</li>

@@ -89,10 +89,6 @@
 }
 
 /* #7097: the icon carries the error tone; the title and reason stay readable. */
-.file-editor__error > svg {
-  color: var(--color-error);
-}
-
 .file-editor__error-title {
   color: var(--text-primary);
   font-size: var(--font-size-md);

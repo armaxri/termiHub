@@ -28,7 +28,7 @@ import {
   CopyPlus,
   FileWarning,
 } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { FileBrowserEmptyActions } from "./FileBrowserEmptyActions";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
@@ -2016,7 +2016,12 @@ export function FileBrowser() {
           {error && (
             <div className="file-browser__error">
               <div className="file-browser__error-message">
-                <MEANING_ICONS.failure size={ICON_SIZE.sm} />
+                <MEANING_ICONS.failure
+                  size={ICON_SIZE.sm}
+                  className={MEANING_TONE_CLASS.failure}
+                  aria-hidden="true"
+                  data-icon="failure"
+                />
                 <span>{error}</span>
               </div>
               <FileBrowserErrorActions

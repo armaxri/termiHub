@@ -1,5 +1,6 @@
-import { Ban, CircleCheck, CircleArrowUp, Cpu, Download } from "lucide-react";
+import { CircleCheck, CircleArrowUp, Cpu, Download } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import type { PluginIndexEntryView } from "@/types/plugin";
 import { Button } from "@/components/ui";
 
@@ -16,7 +17,11 @@ export interface PluginCatalogEntryCardProps {
   onInstall: (view: PluginIndexEntryView) => Promise<void>;
 }
 
-type BadgeTone = "ok" | "warn" | "bad";
+/**
+ * A badge's tone: `ok` fits this computer, `warn` wants a look, `blocked`
+ * holds the install back (wrong ABI, platform or toolchain).
+ */
+type BadgeTone = "ok" | "warn" | "blocked";
 
 interface Badge {
   key: string;
@@ -31,7 +36,7 @@ function compatibilityBadges(view: PluginIndexEntryView): Badge[] {
   const badges: Badge[] = [
     {
       key: "abi",
-      tone: view.abiCompatible ? "ok" : "bad",
+      tone: view.abiCompatible ? "ok" : "blocked",
       label: `ABI ${entry.minHostAbi}`,
       title: view.abiCompatible
         ? `Needs plugin ABI ${entry.minHostAbi}; this termiHub provides ${view.hostAbi}.`
@@ -39,7 +44,7 @@ function compatibilityBadges(view: PluginIndexEntryView): Badge[] {
     },
     {
       key: "platform",
-      tone: view.platformSupported ? "ok" : "bad",
+      tone: view.platformSupported ? "ok" : "blocked",
       label: view.platformSupported ? "This computer" : "Not for this computer",
       title: `Packages: ${entry.packages.flatMap((p) => p.platforms).join(", ")}. This computer: ${view.hostPlatform}.`,
     },
@@ -52,7 +57,7 @@ function compatibilityBadges(view: PluginIndexEntryView): Badge[] {
         title: `Built with ${entry.toolchain?.rustc ?? ""}, the same Rust toolchain as this termiHub.`,
       },
       mismatch: {
-        tone: "bad",
+        tone: "blocked",
         label: "Toolchain mismatch",
         title: `Built with ${entry.toolchain?.rustc ?? ""} (panic=${entry.toolchain?.panicStrategy ?? ""}); this termiHub would refuse to load it.`,
       },
@@ -91,12 +96,17 @@ function installState(
 }
 
 /**
- * A badge's glyph by tone. A "bad" badge says this computer cannot install
+ * A badge's glyph by tone. A "blocked" badge says this computer cannot install
  * the listed version (wrong ABI, platform or toolchain): nothing failed, the
- * install is held back, so it draws the Blocked "no" sign the sidebar's
- * held-back mark draws, not the failure octagon or the circle-! (#8235).
+ * install is held back, so it draws the sidebar's held-back mark, the amber
+ * "no" sign (`BLOCKED_GLYPH` in `BLOCKED_TONE`), not the failure octagon or
+ * the circle-! (#8235, #8239). Red stays for a failure.
  */
-const TONE_ICON = { ok: CircleCheck, warn: MEANING_ICONS.warning, bad: Ban } as const;
+const TONE_ICON = {
+  ok: CircleCheck,
+  warn: MEANING_ICONS.warning,
+  blocked: BLOCKED_GLYPH,
+} as const satisfies Record<BadgeTone, unknown>;
 
 /**
  * One plugin listed in the curated plugin index: name, version,

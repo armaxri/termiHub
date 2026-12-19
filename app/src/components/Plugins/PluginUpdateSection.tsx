@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { openExternalUrl } from "@/services/openExternalUrl";
 import { CircleArrowUp, CircleCheck, Download, ExternalLink, RefreshCw } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { downloadPluginFromIndex, downloadPluginUpdate } from "@/services/api";
 import type { InstalledPlugin } from "@/types/plugin";
 import { Button, toast } from "@/components/ui";
@@ -102,7 +102,10 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
           className="plugin-update__line plugin-update__line--error"
           data-testid="plugin-update-error"
         >
-          <MEANING_ICONS.failure className="plugin-update__icon" aria-hidden="true" />
+          <MEANING_ICONS.failure
+            className={`plugin-update__icon ${MEANING_TONE_CLASS.failure}`}
+            aria-hidden="true"
+          />
           Update check failed: {entry.error}
         </p>
       )}
@@ -116,8 +119,11 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
 
       {outcome?.status === "incompatibleHost" && (
         <p className="plugin-update__line" data-testid="plugin-update-incompatible">
-          <MEANING_ICONS.warning className="plugin-update__icon" aria-hidden="true" />v
-          {outcome.latestVersion} is available but needs a newer termiHub (plugin ABI{" "}
+          <MEANING_ICONS.warning
+            className={`plugin-update__icon ${MEANING_TONE_CLASS.warning}`}
+            aria-hidden="true"
+          />
+          v{outcome.latestVersion} is available but needs a newer termiHub (plugin ABI{" "}
           {outcome.minHostAbi}). Update termiHub first.
         </p>
       )}
@@ -127,7 +133,10 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
           className="plugin-update__line plugin-update__line--error"
           data-testid="plugin-update-index-error"
         >
-          <MEANING_ICONS.failure className="plugin-update__icon" aria-hidden="true" />
+          <MEANING_ICONS.failure
+            className={`plugin-update__icon ${MEANING_TONE_CLASS.failure}`}
+            aria-hidden="true"
+          />
           Plugin index check failed: {indexError}
         </p>
       )}

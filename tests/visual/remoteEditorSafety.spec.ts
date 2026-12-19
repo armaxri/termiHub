@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 
 import { auditLayout } from "./layoutAudit";
+import { meaningTone } from "./meaningTone";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -67,6 +68,18 @@ for (const viewport of WINDOWS) {
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         for (const line of text) await expect(frame).toContainText(line);
         await expect(frame).not.toContainText(/Failed to|Save failed|Could not/);
+        if (state === "save-error" || state === "load-error") {
+          // The failure octagon is red, the banner text stays --text-primary (#8238, #5740).
+          const tone = await page.evaluate(meaningTone, {
+            selector: `${shows} svg[data-icon="failure"]`,
+            textOf:
+              state === "save-error"
+                ? id("file-editor-save-error-title")
+                : id("file-editor-error-title"),
+          });
+          expect(tone.color).toBe(tone.error);
+          expect(tone.text).toBe(tone.textPrimary);
+        }
 
         const issues = await page.evaluate(auditLayout, {
           root: id("remote-editor-frame"),

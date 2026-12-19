@@ -54,6 +54,13 @@ export const BLOCKED_WORD = "treeRow.mark.blocked" satisfies TreeRowMarkWord;
 export const BLOCKED_TONE: TreeRowMarkTone = "warning";
 
 /**
+ * The glyph of every held-back state, the "no" sign: a {@link blockedMark} and
+ * a plugin catalog badge that holds an install back (#8239) both draw it, in
+ * {@link BLOCKED_TONE}.
+ */
+export const BLOCKED_GLYPH = Ban;
+
+/**
  * What a held-back thing says, wherever it says it (#8205): "Blocked · <why>",
  * the words of a {@link blockedMark}. The editor footer, the run dialog, the
  * palette, step badges and the reasons a run is refused with lead with it, so
@@ -80,7 +87,7 @@ export function blockedMark(
   return {
     text: blockedText(...details),
     tone: BLOCKED_TONE,
-    children: createElement(Ban, { size: ICON_SIZE.xs, "aria-hidden": true }),
+    children: createElement(BLOCKED_GLYPH, { size: ICON_SIZE.xs, "aria-hidden": true }),
   };
 }
 

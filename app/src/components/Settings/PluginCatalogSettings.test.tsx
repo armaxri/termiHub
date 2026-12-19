@@ -15,6 +15,10 @@ import { createRoot, Root } from "react-dom/client";
 import type { AppSettings } from "@/types/connection";
 import type { InstalledPlugin, PluginIndexEntryView, PluginIndexResult } from "@/types/plugin";
 import { withTooltip } from "@/test/tooltip";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { BLOCKED_TONE } from "@/components/Sidebar/wordMark";
 
 const { toastMock } = vi.hoisted(() => ({
   toastMock: {
@@ -282,7 +286,13 @@ describe("PluginCatalogSettings", () => {
     expect(q("plugin-catalog-native-alpha")).toBeNull();
     expect((q("plugin-catalog-install-alpha") as HTMLButtonElement).disabled).toBe(false);
 
-    expect(q("plugin-catalog-abi-beta")!.dataset.tone).toBe("bad");
+    expect(q("plugin-catalog-abi-beta")!.dataset.tone).toBe("blocked");
+    // The sidebar Blocked mark's amber tone, not the red of a failure (#8239).
+    for (const key of ["abi", "toolchain"]) {
+      const badge = q(`plugin-catalog-${key}-beta`)!;
+      expect(badge.classList.contains("plugin-catalog__badge--blocked")).toBe(true);
+      expect(badge.querySelector("svg.lucide-ban")).not.toBeNull();
+    }
     // Held back on this computer, not failed: the Blocked "no" sign (#8235).
     expect(q("plugin-catalog-abi-beta")!.querySelector("svg.lucide-ban")).not.toBeNull();
     expect(q("plugin-catalog-abi-beta")!.querySelector("svg.lucide-circle-alert")).toBeNull();
@@ -478,5 +488,29 @@ describe("catalog helpers", () => {
     expect(shaFieldError("")).toBeNull();
     expect(shaFieldError(SHA.toUpperCase())).toBeNull();
     expect(shaFieldError("abc")).not.toBeNull();
+  });
+});
+
+describe("plugin catalog blocked badge tone (#8239)", () => {
+  /** The colour declaration of the rule for exactly `selector` in `css`. */
+  function colourOf(css: string, selector: string): string | undefined {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const rule = new RegExp(`(?:^|[}\\s])${escaped}\\s*\\{([^}]*)\\}`, "m").exec(css);
+    return /(?:^|;|\s)color:\s*([^;]+);/.exec(rule?.[1] ?? "")?.[1].trim();
+  }
+
+  it("paints a blocked badge in the sidebar Blocked mark's tone", () => {
+    const read = (rel: string) =>
+      readFileSync(join(dirname(fileURLToPath(import.meta.url)), rel), "utf8");
+    const catalog = colourOf(
+      read("./PluginCatalogSettings.css"),
+      ".plugin-catalog__badge--blocked"
+    );
+    const sidebar = colourOf(
+      read("../Sidebar/ConnectionList.css"),
+      `.tree-row-mark--${BLOCKED_TONE}`
+    );
+    expect(catalog).toBe("var(--color-warning)");
+    expect(catalog).toBe(sidebar);
   });
 });

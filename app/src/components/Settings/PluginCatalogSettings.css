@@ -100,8 +100,10 @@
   color: var(--color-warning);
 }
 
-.plugin-catalog__badge--bad {
-  color: var(--color-error);
+/* Held back, not failed (#8239): the tone of the sidebar's Blocked mark
+   (BLOCKED_TONE in Sidebar/wordMark.ts, .tree-row-mark--warning). */
+.plugin-catalog__badge--blocked {
+  color: var(--color-warning);
 }
 
 .plugin-catalog__entry-foot {
