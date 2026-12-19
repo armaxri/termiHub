@@ -684,7 +684,7 @@ for (const win of WINDOWS) {
         if (kind === "disabled") {
           // #6515: why the host disabled it.
           await expect(detail.locator("[data-testid=plugin-detail-disabled-reason]")).toHaveText(
-            "Disabled after 3 crashes"
+            "Switched off after 3 crashes"
           );
         }
         if (kind === "invalid") {

@@ -151,7 +151,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const isEnabled = plugin.state === "active";
   const showSettings = hasSettings(manifest);
   const platforms = pluginPlatformSupport(manifest, hostPlatform);
-  // Why the host turned the plugin off, e.g. "Disabled after 3 crashes"
+  // Why the host turned the plugin off, e.g. "Switched off after 3 crashes"
   // (#6515) — the same reason Settings ▸ Plugins shows on its badge.
   const disabledReason = isError
     ? undefined

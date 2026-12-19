@@ -47,7 +47,7 @@ export interface PluginProcessStatus {
   crashes: number;
   maxRestarts: number;
   lastExit?: PluginExitInfo;
-  /** "Disabled after 3 crashes". */
+  /** "Switched off after 3 crashes". */
   autoDisabled?: string;
 }
 

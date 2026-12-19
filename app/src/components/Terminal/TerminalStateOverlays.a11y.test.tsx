@@ -162,9 +162,9 @@ describe("TerminalPluginExitOverlay announcement (#4514)", () => {
   });
 
   // Once termiHub disabled the plugin after repeated crashes, Restart is gone
-  // and Re-enable… is the primary next step (#7160), so it takes focus — not
+  // and Switch on… is the primary next step (#7160), so it takes focus — not
   // Close tab. (Skipping a disabled first action is ContentOverlay's rule.)
-  it("focuses Re-enable… when termiHub disabled the plugin after crashes", async () => {
+  it("focuses Switch on… when termiHub switched the plugin off after crashes", async () => {
     mockSandbox = {
       plugins: {
         acme: {
@@ -177,7 +177,7 @@ describe("TerminalPluginExitOverlay announcement (#4514)", () => {
             sessions: 0,
             crashes: 3,
             maxRestarts: 3,
-            autoDisabled: "Disabled after repeated crashes",
+            autoDisabled: "Switched off after 3 crashes",
           },
         },
       },

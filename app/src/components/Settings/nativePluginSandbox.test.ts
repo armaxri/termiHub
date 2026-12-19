@@ -56,12 +56,12 @@ describe("nativePluginSandbox helpers", () => {
           sessions: 0,
           crashes: 4,
           maxRestarts: 3,
-          autoDisabled: "Disabled after 3 crashes",
+          autoDisabled: "Switched off after 3 crashes",
         },
       }),
       true
     );
-    expect(badge).toMatchObject({ kind: "disabled", label: "Disabled after 3 crashes" });
+    expect(badge).toMatchObject({ kind: "disabled", label: "Switched off after 3 crashes" });
   });
 
   it("labels the process states", () => {

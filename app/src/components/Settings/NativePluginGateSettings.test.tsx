@@ -587,20 +587,20 @@ describe("NativePluginGateSettings", () => {
       expect(badge()!.textContent).toContain("Plugin runner is missing — reinstall termiHub");
     });
 
-    it("shows Disabled after 3 crashes with Re-enable, which re-enables the plugin", async () => {
+    it("shows Switched off after 3 crashes with Switch on, which switches the plugin on", async () => {
       mockSandbox = { plugins: {} };
       mockPlugins = [
         {
           ...plugin("echo", "Echo", true),
           state: "disabled",
-          errorMessage: "Disabled after 3 crashes",
+          errorMessage: "Switched off after 3 crashes",
         } as InstalledPlugin,
       ];
       await renderFlushed();
-      expect(badge()!.textContent).toContain("Disabled after 3 crashes");
+      expect(badge()!.textContent).toContain("Switched off after 3 crashes");
       expect(badge()!.className).toContain("--error");
       const reenable = query("native-plugin-restart-echo")!;
-      expect(reenable.textContent).toContain("Re-enable");
+      expect(reenable.textContent).toContain("Switch on");
       await act(async () => reenable.click());
       expect(enablePlugin).toHaveBeenCalledWith("echo");
     });
