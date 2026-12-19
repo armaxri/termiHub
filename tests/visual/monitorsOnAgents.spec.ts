@@ -16,7 +16,7 @@ import type { VisualScenario } from "./harness/mockBackend";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
-import { busyRestRows } from "./sharedRowAudit";
+import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
 
 declare global {
   interface Window {
@@ -254,6 +254,8 @@ for (const viewport of WINDOWS) {
 
       test("sidebar", async ({ page }) => {
         await boot(page, theme);
+        // #8143: no monitor is selected before the user picks one.
+        expect.soft(await page.evaluate(selectedRestRows, undefined)).toEqual([]);
         // One line each: its name and one mark (#8114); where it runs, why
         // it does not run and its next step are its tooltip and menu.
         await expect(page.locator(id("monitor-row-edge"))).toHaveAttribute(

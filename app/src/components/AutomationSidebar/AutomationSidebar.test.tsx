@@ -246,6 +246,15 @@ describe("one list", () => {
     }
   });
 
+  it("selects no row until the user picks one; the first row is the Tab stop (#8143)", async () => {
+    await render();
+    const first = query("automation-item-macro-1")!;
+    expect(first.tabIndex).toBe(0);
+    expect(document.querySelectorAll(".ui-row--selected, [aria-selected=true]")).toHaveLength(0);
+    act(() => first.focus());
+    expect(first.getAttribute("aria-selected")).toBe("true");
+  });
+
   it("shows the name on a row; the description and settings are its tooltip (#8097)", async () => {
     await render();
     expect(query("automation-item-macro-1")!.textContent).toBe("Sudo login");

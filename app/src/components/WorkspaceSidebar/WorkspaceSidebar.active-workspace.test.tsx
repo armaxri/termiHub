@@ -121,6 +121,18 @@ describe("WorkspaceSidebar — active workspace marker (#6523)", () => {
     expect(q("workspace-active-ws-2")).toBeNull();
   });
 
+  it("at rest highlights only the active workspace: the Tab entry row is not selected (#8143)", () => {
+    useAppStore.setState({ activeWorkspaceName: "Production" });
+    render();
+    const first = q("workspace-item-ws-1")!;
+    expect(first.tabIndex).toBe(0);
+    expect(document.querySelectorAll(".ui-row--selected, [aria-selected=true]")).toHaveLength(0);
+    expect(q("workspace-item-ws-2")!.getAttribute("aria-current")).toBe("true");
+    // Keyboard focus picks it.
+    act(() => first.focus());
+    expect(first.getAttribute("aria-selected")).toBe("true");
+  });
+
   it("follows the backend's active workspace id", () => {
     render();
     act(() => setActiveWorkspaceLocal({ id: "ws-2", name: "Production" }));

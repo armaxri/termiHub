@@ -401,7 +401,7 @@ export function NetworkToolsSidebar() {
                     onMove={(delta) => moves.moveBy(m.config.id, delta)}
                     canMove={(delta) => moves.canMoveBy(m.config.id, delta)}
                     key={m.config.id}
-                    rowProps={monitorNav.getItemProps(index)}
+                    rowProps={monitorNav.getRowProps(index)}
                     rename={monitorRename.fieldFor(m.config.id, monitorRowName(m))}
                     onRename={monitorRename.start}
                     monitor={m}

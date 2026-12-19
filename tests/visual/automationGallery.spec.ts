@@ -21,7 +21,7 @@ import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { sizeSidebarToMin } from "./sidebarSize";
 import { middleEllipsisProblems } from "./middleEllipsisAudit";
-import { busyRestRows } from "./sharedRowAudit";
+import { busyRestRows, selectedRestRows } from "./sharedRowAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -1030,6 +1030,8 @@ for (const viewport of WINDOWS) {
       test("sidebar", async ({ page }) => {
         await boot(page, theme);
         await expect(page.locator("[role=treeitem]")).toHaveCount(LIBRARY.length);
+        // #8143: no row is selected before the user picks one.
+        expect.soft(await page.evaluate(selectedRestRows, undefined)).toEqual([]);
         // #6492: the reason ends with a full stop; "Turn it on." is a link.
         // #8097: why it cannot run is the row's tooltip and its mark's; the way
         // to the switch that blocks it is in its menu.
@@ -1977,6 +1979,8 @@ for (const viewport of WINDOWS) {
       test("schedules", async ({ page }) => {
         await bootSchedules(page, SCHEDULES);
         await page.locator(id("schedule-item-s1")).waitFor();
+        // #8143: no schedule (and no automation) is selected before a pick.
+        expect.soft(await page.evaluate(selectedRestRows, undefined)).toEqual([]);
         await shot(page, "schedules--list", SIDEBAR);
         // #8114: the shared row: double-click (or Enter, or its menu) edits it.
         await page.locator(id("schedule-item-s1")).dblclick();

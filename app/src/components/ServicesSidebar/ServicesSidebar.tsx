@@ -403,7 +403,8 @@ export function ServicesSidebar() {
               {...holdProps}
             >
               {rows.map((row, index) => {
-                const { ref, "aria-keyshortcuts": rowKeys, ...item } = nav.getItemProps(index);
+                // A header has no row keys; a service row takes them with `getRowProps`.
+                const { ref, "aria-keyshortcuts": _rowKeys, ...item } = nav.getItemProps(index);
                 const key = serviceRowKey(row);
                 switch (row.type) {
                   case "group":
@@ -434,7 +435,7 @@ export function ServicesSidebar() {
                     const level = row.entry.parentId !== undefined ? 3 : 2;
                     const { kind, id, name } = row.entry.model;
                     const props = {
-                      rowProps: { ...item, ref, "aria-level": level, "aria-keyshortcuts": rowKeys },
+                      rowProps: { ...nav.getRowProps(index), "aria-level": level },
                       siblingNames: serviceNames,
                       onRename: () => renaming.start(serviceItemKey(kind, id)),
                       rename: renaming.fieldFor(serviceItemKey(kind, id), name),
