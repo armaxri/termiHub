@@ -243,7 +243,7 @@ describe("ConnectionList — Remote Agents search by agent name (#2485)", () => 
     expect(container.textContent).not.toContain("No connections match");
   });
 
-  it("shrinks Saved to a muted line while only an agent's connection matches (#6342)", async () => {
+  it("hides Saved while only an agent's connection matches (#6342, #8175)", async () => {
     seedAgentsRegion({
       remoteAgents: [makeAgent({ id: "agent-a", name: "Alpha" })],
       agentDefinitions: {
@@ -255,17 +255,40 @@ describe("ConnectionList — Remote Agents search by agent name (#2485)", () => 
     await render();
     const saved = () =>
       container.querySelector<HTMLElement>('[data-testid="connection-list-group-connections"]')!;
-    const noMatch = () => container.querySelector('[data-testid="connection-list-saved-no-match"]');
-    expect(noMatch()).toBeNull();
+    expect(saved().style.display).toBe("");
 
     typeInto(agentFilterInput(), "bench console");
 
-    expect(noMatch()?.textContent).toBe("No saved connections match.");
-    expect(saved().getAttribute("data-no-match")).toBe("true");
-    expect(saved().style.flex).toBe("0 0 auto");
+    // A section the search filters to zero hides, as in every view.
+    expect(saved().style.display).toBe("none");
+    expect(container.textContent).not.toContain("No saved connections match");
 
     typeInto(agentFilterInput(), "");
-    expect(noMatch()).toBeNull();
+    expect(saved().style.display).toBe("");
+  });
+
+  it("hides Saved and Remote agents when nothing matches (#8175)", async () => {
+    seedAgentsRegion({ remoteAgents: [makeAgent({ id: "agent-a", name: "Alpha" })] });
+    await render();
+    const agents = () =>
+      container
+        .querySelector('[data-testid="sidebar-group-header-remote-agents"]')!
+        .closest<HTMLElement>(".connection-list__remote-agents")!;
+    const saved = () =>
+      container.querySelector<HTMLElement>('[data-testid="connection-list-group-connections"]')!;
+
+    typeInto(agentFilterInput(), "zzz-nothing");
+
+    expect(saved().style.display).toBe("none");
+    expect(agents().style.display).toBe("none");
+    expect(container.querySelector('[data-testid="connections-filter-empty"]')).not.toBeNull();
+    // The block says it; the count beside the field gives way.
+    expect(container.querySelector('[data-testid="connection-filter-count"]')?.textContent).toBe(
+      ""
+    );
+
+    typeInto(agentFilterInput(), "");
+    expect(agents().style.display).toBe("");
   });
 
   it("has one filter for saved and agent connections", async () => {

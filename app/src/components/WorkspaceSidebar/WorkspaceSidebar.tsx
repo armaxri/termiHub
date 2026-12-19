@@ -7,7 +7,7 @@ import {
   useActiveTabGroupId,
   useLayoutTabGroups,
 } from "@/store/layoutSelectors";
-import { toast, ConfirmDialog, SidebarNoResults, SidebarSearch } from "@/components/ui";
+import { toast, ConfirmDialog, SidebarSearch } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { getAllLeaves } from "@/utils/panelTree";
 import { exportWorkspaces, importWorkspaces, loadWorkspace } from "@/services/workspaceApi";
@@ -397,6 +397,9 @@ export function WorkspaceSidebar() {
         hasItems={workspaces.length > 0}
         value={query}
         onValueChange={setQuery}
+        nothingMatches={workspaces.length > 0 && filtered.length === 0}
+        noResultsTestId="workspace-list-no-results"
+        noResultsClearTestId="workspace-clear-search"
         data-testid="workspace-search"
       />
       {workspaces.length === 0 ? (
@@ -405,15 +408,7 @@ export function WorkspaceSidebar() {
           onNew={handleNew}
           onSaveCurrent={() => setShowSaveDialog(true)}
         />
-      ) : filtered.length === 0 ? (
-        <SidebarNoResults
-          things="workspaces"
-          query={query}
-          onClear={() => setQuery("")}
-          clearTestId="workspace-clear-search"
-          data-testid="workspace-list-no-results"
-        />
-      ) : (
+      ) : filtered.length === 0 ? null : (
         // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
         <div
           className="workspace-sidebar__list"

@@ -1198,8 +1198,22 @@ describe("sections", () => {
     expect(search.getAttribute("placeholder")).toBe("Search automations");
     click("automation-list-toggle");
     expect(query("automation-list")).toBeNull();
-    setSearch("x");
+    setSearch("sudo");
     expect(query("automation-list-toggle")!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("hides All automations when the search matches none (#8175)", async () => {
+    await render();
+    setSearch("zzz-nothing");
+    // Filtered to zero, the section hides; the search's block says so.
+    expect(query("automation-list-header")).toBeNull();
+    expect(query("automation-no-results")!.previousElementSibling?.className).toBe(
+      "sidebar-search"
+    );
+    // History is not searched: it stays.
+    expect(query("automation-history-header")).not.toBeNull();
+    click("automation-clear-search-btn");
+    expect(query("automation-list-header")).not.toBeNull();
   });
 
   it("says how the newest run went under the closed History's header (#6431)", async () => {

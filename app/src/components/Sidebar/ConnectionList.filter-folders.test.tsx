@@ -161,8 +161,9 @@ describe("ConnectionList — filter by folder, count and highlight (#6840)", () 
     typeInto(filterInput(), "staging");
     expect(count.textContent).toBe("1 match");
 
+    // At zero the no-results block says it; the count gives way (#8175).
     typeInto(filterInput(), "zzz");
-    expect(count.textContent).toBe("No matches");
+    expect(count.textContent).toBe("");
 
     typeInto(filterInput(), "");
     expect(count.textContent).toBe("");

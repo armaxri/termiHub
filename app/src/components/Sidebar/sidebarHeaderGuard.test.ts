@@ -4,9 +4,10 @@
  *
  * Every sidebar view stacks the same parts in the same order, each from its one
  * shared implementation: `SidebarToolbar` (New… first), then `SidebarSearch`,
- * then the content, whose sections use the one `SidebarSectionHeader` and whose
- * empty search shows the one `SidebarNoResults`. A view that builds its own
- * search, section header or no-results line fails here.
+ * then the content, whose sections use the one `SidebarSectionHeader`. A search
+ * that hides every item shows the one no-results block, which only
+ * `SidebarSearch` renders, right under its field (#8175). A view that builds
+ * its own search, section header or no-results line fails here.
  */
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "fs";
@@ -105,8 +106,13 @@ describe("every sidebar view has the one header layout (#7904)", () => {
         expect(at("SidebarToolbar") >= 0, "SidebarToolbar").toBe(view.toolbar);
         expect(at("SidebarSearch") >= 0, "SidebarSearch").toBe(view.search);
         expect(at("SidebarSectionHeader") >= 0, "SidebarSectionHeader").toBe(view.sections);
-        // A search has the one no-results state.
-        expect(at("SidebarNoResults") >= 0, "SidebarNoResults").toBe(view.search);
+        // A search has the one no-results state, and the search renders it
+        // under its field, so no view places its own (#8175).
+        expect(at("SidebarNoResults"), "a view's own SidebarNoResults").toBe(-1);
+        const search = jsxElements(source, "SidebarSearch")[0] ?? "";
+        expect(/\bnothingMatches=\{/.test(search), "SidebarSearch nothingMatches").toBe(
+          view.search
+        );
         expect(at("SearchInput"), "a bare SearchInput").toBe(-1);
         expect(/<h3\b/.test(source), "a hand-made <h3> section title").toBe(false);
       });
@@ -119,6 +125,19 @@ describe("every sidebar view has the one header layout (#7904)", () => {
       });
     });
   }
+
+  it("only the search renders the no-results block (#8175)", () => {
+    const users = collectTsx(join(SRC_DIR, "components"))
+      .map((file) => relative(SRC_DIR, file))
+      .filter((file) => code(file).includes("<SidebarNoResults"));
+    expect(users).toEqual(["components/ui/SidebarSearch.tsx"]);
+  });
+
+  it("no view adds a hint line under its no-results block (#8175)", () => {
+    // One text pattern everywhere: the message and Clear search, nothing more.
+    const source = code("components/ui/SidebarNoResults.tsx");
+    expect(source).not.toMatch(/\bdescription=/);
+  });
 
   it("every view lists something, so every view has the search (#8161)", () => {
     // docs/design-system.md, "Header order": the search is shown whenever the

@@ -1534,7 +1534,10 @@ const en = {
   // ── The one sidebar search and no-results state (#7904) ──────────────
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",
-  "sidebar.noResults": "No {things} match “{query}”.",
+  // Two parts, so the query keeps its quotes on one line and is cut in its
+  // middle when it does not fit (#8175): "No {things} match" + "“{query}”.".
+  "sidebar.noResults": "No {things} match",
+  "sidebar.noResults.query": "“{query}”.",
   // A toolbar's New that opens a menu of kinds reads "New ▾" (#8144).
   "sidebar.toolbar.new": "New",
   "service.palette.new": "New service: {what} · {technical}",
@@ -1542,7 +1545,6 @@ const en = {
   "service.actions": "Service actions",
   "service.list": "Services",
   "service.unnamed": "this service",
-  "service.search.hint": "Search finds names, types, machines, folders and ports.",
   "service.group.tunnels": "SSH tunnels",
   "service.group.fileServers": "File servers",
   // The line of an offline agent: a group header like the others, its name, its

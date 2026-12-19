@@ -3,13 +3,7 @@ import type React from "react";
 import { ArrowDownUp, CircleDot, FolderPlus, Keyboard, ListPlus, Plus, Zap } from "lucide-react";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import {
-  SidebarEmptyState,
-  SidebarNoResults,
-  SidebarSearch,
-  toast,
-  StopIcon,
-} from "@/components/ui";
+import { SidebarEmptyState, SidebarSearch, toast, StopIcon } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader";
 import { RunTargetsDialog } from "@/components/Automations/RunTargetsDialog";
@@ -390,6 +384,9 @@ export function AutomationSidebar() {
   };
 
   const hasRows = automations.length > 0 || folders.length > 0;
+  // The search hid every automation (#8175): the search shows the one
+  // no-results block and "All automations", filtered to zero, hides.
+  const nothingMatches = hasRows && nodes.length === 0 && creatingIn === undefined;
   const reorderAutomations = useAppStore((s) => s.reorderAutomations);
 
   /** One row of the tree, with what shows below a folder (#7907). */
@@ -545,9 +542,12 @@ export function AutomationSidebar() {
         hasItems={hasRows}
         value={query}
         onValueChange={search}
+        nothingMatches={nothingMatches}
+        noResultsTestId="automation-no-results"
+        noResultsClearTestId="automation-clear-search-btn"
         data-testid="automation-search"
       />
-      {hasRows ? (
+      {hasRows && !nothingMatches ? (
         // The list closes to leave its room to the History or Schedules (#6418);
         // closed, its header says how many there are. Open, it is a plain
         // header, as Connections' "Saved" (#8097).
@@ -563,7 +563,7 @@ export function AutomationSidebar() {
           data-testid="automation-list-header"
         />
       ) : null}
-      {hasRows && !listOpen ? null : !hasRows && creatingIn === undefined ? (
+      {(hasRows && !listOpen) || nothingMatches ? null : !hasRows && creatingIn === undefined ? (
         <div className="automation-sidebar__list">
           <SidebarEmptyState
             icon={Zap}
@@ -589,16 +589,6 @@ export function AutomationSidebar() {
               testId: "automation-empty-new-btn",
             }}
             data-testid="automation-empty"
-          />
-        </div>
-      ) : nodes.length === 0 && creatingIn === undefined ? (
-        <div id={listId} className="automation-sidebar__list">
-          <SidebarNoResults
-            things="automations"
-            query={query}
-            onClear={() => setQuery("")}
-            clearTestId="automation-clear-search-btn"
-            data-testid="automation-no-results"
           />
         </div>
       ) : (

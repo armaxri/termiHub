@@ -580,5 +580,12 @@ confirmation of its own.
 
 - **First use** (the list has no items yet): `SidebarEmptyState`, see
   [Empty sidebar areas](copy-style.md#empty-sidebar-areas).
-- **No results** (the search hides every item): `SidebarNoResults` (`app/src/components/ui/`), a
-  one-line `EmptyState` that reads `No <things> match “<query>”.` with a **Clear search** button.
+- **No results** (the search hides every item): the view passes `nothingMatches` to its
+  `SidebarSearch`, which renders the one `SidebarNoResults` (`app/src/components/ui/`) right under
+  the field, the same place in every view. It reads `No <things> match “<query>”.` with a
+  **Clear search** button and no other line; the quoted query stays on one line, whole or cut in
+  its middle by the shared middle cut. The match count beside the field is empty at zero (the
+  block says it). A section the search filters to zero hides (Connections' Saved and Remote
+  agents, All automations, Monitors, Services' groups); a section it does not search (Quick
+  actions, Schedules, History) stays. `sidebarHeaderGuard.test.ts` and
+  `tests/visual/sidebarNoResults.spec.ts` check it.
