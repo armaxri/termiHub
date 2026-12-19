@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from "react";
-import { Ban, Check, Clock, X } from "lucide-react";
+import { Check, Clock, X } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ContentOverlay } from "./ContentOverlay";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -99,7 +99,7 @@ const RING_C = 2 * Math.PI * RING_R;
 const RESTING_ICON: Record<"failed" | "timeout" | "aborted", React.ReactNode> = {
   failed: <MEANING_ICONS.failure size={ICON_SIZE.xl} aria-hidden />,
   timeout: <Clock size={ICON_SIZE.xl} aria-hidden />,
-  aborted: <Ban size={ICON_SIZE.xl} aria-hidden />,
+  aborted: <MEANING_ICONS.stop size={ICON_SIZE.xl} aria-hidden />,
 };
 
 const RESTING_HEADING: Record<"failed" | "timeout" | "aborted", string> = {

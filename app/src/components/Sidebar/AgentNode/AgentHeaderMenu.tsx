@@ -6,13 +6,13 @@ import {
   Terminal,
   Upload,
   FolderPlus,
-  XCircle,
   Unplug,
   Plug,
   Power,
   ArrowUpCircle,
   ShieldCheck,
 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ContextMenuContent, MenuItem, MenuSeparator, MoveMenuItems } from "@/components/ui";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { localKeyShortcut } from "@/services/localKeys";
@@ -85,7 +85,7 @@ export function AgentHeaderMenu({ agent, view, actions }: AgentHeaderMenuProps) 
           onSelect={() => void handleCancelConnect()}
           data-testid="context-agent-cancel-connect"
         >
-          <XCircle size={ICON_SIZE.sm} />
+          <MEANING_ICONS.stop size={ICON_SIZE.sm} />
           {connectionVerb("abort")}
         </MenuItem>
       ) : isReconnecting ? (
@@ -96,7 +96,7 @@ export function AgentHeaderMenu({ agent, view, actions }: AgentHeaderMenuProps) 
           onSelect={() => void handleStopReconnecting()}
           data-testid="context-agent-stop-reconnecting"
         >
-          <XCircle size={ICON_SIZE.sm} />
+          <MEANING_ICONS.stop size={ICON_SIZE.sm} />
           {connectionVerb("stopReconnecting")}
         </MenuItem>
       ) : !isConnected ? (

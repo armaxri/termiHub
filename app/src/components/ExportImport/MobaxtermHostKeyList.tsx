@@ -1,5 +1,6 @@
-import { Ban, KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
 import { Checkbox } from "@/components/ui";
+import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import type { MobaxtermHostKey } from "@/types/connection";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -104,7 +105,11 @@ export function MobaxtermHostKeyList({
                   className="mobaxterm-import__skipped-icon"
                 />
               ) : (
-                <Ban size={ICON_SIZE.sm} aria-hidden className="mobaxterm-import__skipped-icon" />
+                <BLOCKED_GLYPH
+                  size={ICON_SIZE.sm}
+                  aria-hidden
+                  className="mobaxterm-import__skipped-icon"
+                />
               )}
               <span className="ssh-config-import__row-text">
                 <span className="ssh-config-import__row-name">{hostLabel(key)}</span>

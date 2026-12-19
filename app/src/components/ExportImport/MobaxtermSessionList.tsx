@@ -1,5 +1,5 @@
-import { Ban } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import { Button, Checkbox } from "@/components/ui";
 import type { MobaxtermSession } from "@/types/connection";
 import { folderLabel } from "@/services/mobaxtermImport";
@@ -188,7 +188,11 @@ export function MobaxtermSessionList({
                 className="mobaxterm-import__skipped-row"
                 data-testid={`${testIdPrefix}-skip-${session.key}`}
               >
-                <Ban size={ICON_SIZE.sm} aria-hidden className="mobaxterm-import__skipped-icon" />
+                <BLOCKED_GLYPH
+                  size={ICON_SIZE.sm}
+                  aria-hidden
+                  className="mobaxterm-import__skipped-icon"
+                />
                 <span className="ssh-config-import__row-text">
                   <span className="ssh-config-import__row-name">{session.name}</span>
                   <span className="ssh-config-import__row-chain">{metaLine(session)}</span>

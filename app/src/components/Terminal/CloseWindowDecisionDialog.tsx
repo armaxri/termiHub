@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowRight,
-  Ban,
   CircleDot,
   FileWarning,
   KeyRound,
@@ -14,6 +13,7 @@ import {
 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import { BreakableToken, Button, Modal, Select, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
@@ -468,7 +468,7 @@ export function CloseWindowDecisionDialog() {
               <BreakableToken text={run.tabTitle} />
             </span>
             <span className="close-window-decision__pill close-window-decision__pill--terminate">
-              <Ban className="li" aria-hidden="true" /> Will be stopped
+              <MEANING_ICONS.stop className="li" aria-hidden="true" /> Will be stopped
             </span>
           </div>
         ))}
@@ -491,7 +491,7 @@ export function CloseWindowDecisionDialog() {
                 : ""}
             </span>
             <span className="close-window-decision__pill close-window-decision__pill--terminate">
-              <Ban className="li" aria-hidden="true" /> Will be stopped
+              <MEANING_ICONS.stop className="li" aria-hidden="true" /> Will be stopped
             </span>
           </div>
         ))}
@@ -526,7 +526,7 @@ export function CloseWindowDecisionDialog() {
                   className="close-window-decision__pill close-window-decision__pill--terminate"
                   data-testid="close-window-decision-outcome-blocked"
                 >
-                  <Ban className="li" aria-hidden="true" /> Can&apos;t be moved
+                  <BLOCKED_GLYPH className="li" aria-hidden="true" /> Can&apos;t be moved
                 </span>
                 <Button
                   variant="secondary"

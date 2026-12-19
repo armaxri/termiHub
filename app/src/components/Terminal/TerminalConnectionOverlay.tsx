@@ -1,15 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
-import {
-  ArrowRightLeft,
-  RefreshCw,
-  Zap,
-  Ban,
-  X,
-  Pencil,
-  KeyRound,
-  Settings,
-  Play,
-} from "lucide-react";
+import { ArrowRightLeft, RefreshCw, Zap, X, Pencil, KeyRound, Settings, Play } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui/Button";
 import {
   ConnectProgress,
@@ -337,7 +328,7 @@ export function TerminalConnectionOverlay({
     <Button
       size="sm"
       variant="secondary"
-      icon={<Ban size={ICON_SIZE.sm} />}
+      icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
       onClick={handleAbort}
       data-testid="terminal-connection-abort-btn"
     >

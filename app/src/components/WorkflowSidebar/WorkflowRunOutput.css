@@ -45,8 +45,10 @@
   color: var(--color-success);
 }
 
+/* A stopped run is the user's choice, not a fault: neutral, never amber, so
+ * it cannot read as the amber Blocked mark (#8245). */
 .workflow-run-output--cancelled .workflow-run-output__status {
-  color: var(--color-warning);
+  color: var(--text-secondary);
 }
 
 .workflow-run-output--failed .workflow-run-output__status {
@@ -113,7 +115,7 @@
 }
 
 .workflow-run-output--cancelled .workflow-run-output__footer {
-  color: var(--color-warning);
+  color: var(--text-secondary);
 }
 
 .workflow-run-output--failed .workflow-run-output__footer {

@@ -3,9 +3,9 @@
  * One Stop icon (#8163). Stopping a running thing (a session, a service, a
  * monitor, a network tool's run, a recording, an automation) shows the shared
  * solid `StopIcon` in every row, menu and panel. Services drew a filled
- * square while monitors and the network tools drew a stop circle. A state
- * that is not an action (a tab that exited, a run that was cancelled) keeps
- * its own icon; those files are listed here.
+ * square while monitors and the network tools drew a stop circle. A tab whose
+ * process exited by itself is no stop and keeps its own icon; that file is
+ * listed here. A stopped run draws `MEANING_ICONS.stop`, this square (#8245).
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -13,11 +13,8 @@ import { fileURLToPath } from "node:url";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 
-/** States, not actions: they may draw a stop circle. */
-const STATE_ICONS = new Set([
-  path.join("components", "Terminal", "tabStatusIcons.ts"),
-  path.join("components", "AutomationSidebar", "HistoryRunRow.tsx"),
-]);
+/** A state, not an action: it may draw a stop circle. */
+const STATE_ICONS = new Set([path.join("components", "Terminal", "tabStatusIcons.ts")]);
 /** The icon itself, and the menu's unticked checkbox. */
 const SQUARE_USERS = new Set([
   path.join("components", "ui", "StopIcon.tsx"),

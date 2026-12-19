@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Ban, Check, SkipForward } from "lucide-react";
+import { Check, SkipForward } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import { Button, Modal } from "@/components/ui";
 import {
   describeLeftOut,
@@ -281,7 +282,7 @@ export function AutomationImportDialog({ result, onClose, onShow }: AutomationIm
               data-testid={`automation-import-refused-${name}`}
               data-state="refused"
             >
-              <Ban size={ICON_SIZE.sm} aria-hidden="true" />
+              <BLOCKED_GLYPH size={ICON_SIZE.sm} aria-hidden="true" />
               <div>
                 <p>
                   <strong>{name}</strong>: not imported

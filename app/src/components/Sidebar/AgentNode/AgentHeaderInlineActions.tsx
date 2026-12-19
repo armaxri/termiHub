@@ -1,4 +1,5 @@
-import { Plus, RefreshCw, Upload, XCircle, Plug } from "lucide-react";
+import { Plus, RefreshCw, Upload, Plug } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Tooltip } from "@/components/ui";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentMoreMenu } from "../AgentMoreMenu";
@@ -62,7 +63,7 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
               variant="ghost"
               size="sm"
               iconOnly
-              icon={<XCircle size={ICON_SIZE.md} />}
+              icon={<MEANING_ICONS.stop size={ICON_SIZE.md} />}
               onClick={() => void handleCancelConnect()}
               aria-label={connectionVerb("abort")}
               data-testid={`agent-cancel-connect-${agent.id}`}
@@ -79,7 +80,7 @@ export function AgentHeaderInlineActions({ agent, view, actions }: AgentHeaderIn
               variant="ghost"
               size="sm"
               iconOnly
-              icon={<XCircle size={ICON_SIZE.md} />}
+              icon={<MEANING_ICONS.stop size={ICON_SIZE.md} />}
               onClick={() => void handleStopReconnecting()}
               aria-label={connectionVerb("stopReconnecting")}
               data-testid={`agent-stop-reconnecting-${agent.id}`}

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import {
-  Ban,
   CheckCircle2,
   CircleHelp,
   Plug,
@@ -167,7 +166,7 @@ const HEADINGS: Record<AgentSetupTabNotice["kind"], string> = {
 const ICONS: Record<AgentSetupTabNotice["kind"], LucideIcon> = {
   installed: CheckCircle2,
   failed: MEANING_ICONS.failure,
-  cancelled: Ban,
+  cancelled: MEANING_ICONS.stop,
   checking: ScanSearch,
   unknown: CircleHelp,
 };

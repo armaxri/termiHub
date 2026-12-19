@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Ban, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { activeTreeTabs } from "@/store/layoutSelectors";
 import { Button, ContentOverlay } from "@/components/ui";
@@ -296,7 +297,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
             <Button
               size="sm"
               variant="secondary"
-              icon={<Ban size={ICON_SIZE.sm} />}
+              icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
               onClick={handleAbort}
               data-testid="file-browser-tab-abort"
             >

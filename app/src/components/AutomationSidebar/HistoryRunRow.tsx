@@ -1,12 +1,5 @@
 import { useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import {
-  CalendarClock,
-  CheckCircle2,
-  ChevronRight,
-  CircleStop,
-  CornerDownRight,
-  Zap,
-} from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronRight, CornerDownRight, Zap } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
@@ -94,7 +87,7 @@ const TWIN_GIVE_WAY = ["tag", "time", "outcome", "target"];
 const OUTCOME_ICON: Record<AutomationRun["status"], typeof Zap> = {
   completed: CheckCircle2,
   failed: MEANING_ICONS.failure,
-  cancelled: CircleStop,
+  cancelled: MEANING_ICONS.stop,
 };
 
 /** The mark of who started a run, beside its dot; `null` for you (#6183, macro-3). */
