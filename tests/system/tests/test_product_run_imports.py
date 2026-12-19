@@ -341,8 +341,8 @@ class TestProductRunImports(
             "import.ssh-config-import.reimport",
             "Importing the same config into the same folder again adds nothing (#6698)",
             expect=f"the dialog with folder {SSH_FOLDER!r} picked: every host marked 'Already "
-            "in this folder, skipped', 'All 3 hosts selected are already in this folder.' "
-            "and Import disabled",
+            "in this folder, skipped' with its box unticked and disabled, 'Nothing new to "
+            "import' and Import disabled with that reason (#8111)",
             expect_testid="bulk-ssh-import-dialog",
         ):
             self.require("import.ssh-config-import.import")
@@ -362,6 +362,16 @@ class TestProductRunImports(
                 problems.append(f"only {marked} are marked as already there")
             if self.driver.get_attribute("bulk-ssh-import", "disabled") is None:
                 problems.append("Import is enabled although every host is already there")
+            # A host already there is unticked and cannot be ticked (#8111).
+            for alias in SSH_HOSTS:
+                box = f"bulk-ssh-import-check-{alias}"
+                if self.driver.get_attribute(box, "data-state") == "checked":
+                    problems.append(f"{alias} is still ticked although it is already there")
+                if self.driver.get_attribute(box, "disabled") is None:
+                    problems.append(f"{alias} can be ticked although it is already there")
+            count = self.driver.get_text("bulk-ssh-import-count").strip()
+            if count != "Nothing new to import":
+                problems.append(f"the selection line reads {count!r}, not 'Nothing new to import'")
             self.driver.click("bulk-ssh-cancel")
             self._gone("bulk-ssh-import-dialog")
             self.switch_to_connections_sidebar()

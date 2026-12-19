@@ -106,6 +106,17 @@
   color: var(--text-secondary);
 }
 
+/* A host already in the target folder (#6698): muted and not tickable, in
+   every importer that lists skipped rows (#8111). */
+.bulk-ssh-import__row--skipped {
+  cursor: default;
+}
+
+.bulk-ssh-import__row--skipped .ssh-config-import__row-name {
+  color: var(--text-secondary);
+  font-weight: var(--font-weight-normal);
+}
+
 /* A host already in the target folder, skipped on import (#6698). */
 .bulk-ssh-import__present {
   font-size: var(--font-size-xs);

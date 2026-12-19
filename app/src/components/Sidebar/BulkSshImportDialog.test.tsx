@@ -38,6 +38,10 @@ function click(testid: string) {
   });
 }
 
+function checkbox(testid: string): HTMLButtonElement {
+  return document.querySelector(`[data-testid="${testid}"]`) as HTMLButtonElement;
+}
+
 function text(testid: string): string {
   return document.querySelector(`[data-testid="${testid}"]`)?.textContent?.trim() ?? "";
 }
@@ -229,6 +233,12 @@ describe("BulkSshImportDialog", () => {
     expect(text("bulk-ssh-import-summary")).toBe(
       "Adds 1 host; skips 1 host already in this folder."
     );
+    // The present host is unticked and cannot be ticked; the count covers
+    // only the new one (#8111).
+    const webBox = checkbox("bulk-ssh-import-check-web");
+    expect(webBox.getAttribute("data-state")).toBe("unchecked");
+    expect(webBox.disabled).toBe(true);
+    expect(text("bulk-ssh-import-count")).toBe("1 of 1 selected");
     click("bulk-ssh-import");
     const built = onImport.mock.calls[0][0] as SavedConnection[];
     expect(built.map((c) => c.name)).toEqual(["db"]);
@@ -257,8 +267,28 @@ describe("BulkSshImportDialog", () => {
     ) as HTMLButtonElement;
     expect(importBtn.disabled).toBe(true);
     expect(text("bulk-ssh-import-summary")).toBe(
-      "All 2 hosts selected are already in this folder."
+      "All 2 hosts are already in this folder. Nothing new to import."
     );
+    // Nothing is ticked, the count says nothing is new, and Import names its
+    // reason (#8111).
+    expect(text("bulk-ssh-import-count")).toBe("Nothing new to import");
+    for (const name of ["web", "db"]) {
+      const box = checkbox(`bulk-ssh-import-check-${name}`);
+      expect(box.getAttribute("data-state")).toBe("unchecked");
+      expect(box.disabled).toBe(true);
+    }
+    expect(checkbox("bulk-ssh-import-select-all").disabled).toBe(true);
+    const reasonId = importBtn.getAttribute("aria-describedby");
+    expect(reasonId).toBeTruthy();
+    expect(document.getElementById(reasonId as string)?.textContent).toBe(
+      "All 2 hosts are already in this folder. Nothing new to import."
+    );
+
+    // Turning skipping off offers the hosts again, ticked as on first open.
+    click("bulk-ssh-import-dedupe");
+    expect(text("bulk-ssh-import-count")).toBe("2 of 2 selected");
+    expect(importBtn.disabled).toBe(false);
+    expect(importBtn.getAttribute("aria-describedby")).toBeNull();
   });
 
   it("adds a renamed copy when skipping is turned off", async () => {
