@@ -28,6 +28,7 @@ import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
+import { useEditedFieldError } from "./useEditedFieldError";
 const RECORD_TYPES: DnsRecordType[] = [
   "A",
   "AAAA",
@@ -77,6 +78,9 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   const cancelRef = useRef<(() => void) | null>(null);
 
   const hostnameError = validateHost(hostname, "Hostname");
+  // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
+  const { shown: hostnameShown, markEdited: markHostnameEdited } =
+    useEditedFieldError(hostnameError);
 
   const handleRun = useCallback(async () => {
     if (!hostname.trim()) return;
@@ -197,15 +201,18 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
           className="network-panel__field"
           label="Hostname"
           htmlFor="dns-hostname"
-          error={hostnameError ?? undefined}
+          error={hostnameShown ?? undefined}
         >
           <Input
             ref={hostnameRef}
             id="dns-hostname"
             value={hostname}
-            onChange={(e) => setHostname(e.target.value)}
+            onChange={(e) => {
+              setHostname(e.target.value);
+              markHostnameEdited();
+            }}
             placeholder="example.com"
-            error={!!hostnameError}
+            error={!!hostnameShown}
             data-testid="dns-hostname"
           />
         </Field>

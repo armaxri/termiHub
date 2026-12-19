@@ -33,6 +33,7 @@ import {
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
+import { useEditedFieldError } from "./useEditedFieldError";
 interface TraceroutePanelProps {
   prefillHost?: string;
 }
@@ -53,6 +54,8 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
 
   const maxHopsError = validateIntRange(maxHops, { min: 1, max: 255, label: "Max hops" });
   const hostError = validateHost(host);
+  // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
+  const { shown: hostShown, markEdited: markHostEdited } = useEditedFieldError(hostError);
   const canRun = !hostError && !maxHopsError;
 
   const subscribe = useCallback(async ({ forTask, register, finish }: NetworkTaskContext) => {
@@ -155,15 +158,18 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
           className="network-panel__field"
           label="Host"
           htmlFor="traceroute-host"
-          error={hostError ?? undefined}
+          error={hostShown ?? undefined}
         >
           <Input
             ref={hostRef}
             id="traceroute-host"
             value={host}
-            onChange={(e) => setHost(e.target.value)}
+            onChange={(e) => {
+              setHost(e.target.value);
+              markHostEdited();
+            }}
             placeholder="example.com"
-            error={!!hostError}
+            error={!!hostShown}
             data-testid="traceroute-host"
           />
         </Field>
