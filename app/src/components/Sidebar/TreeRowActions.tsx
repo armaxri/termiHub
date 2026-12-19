@@ -4,7 +4,7 @@ import type React from "react";
 export interface TreeRowActionsProps {
   /** The row's star (`FavoriteToggleButton`), on rows that can be starred. */
   star?: React.ReactNode;
-  /** The row's action: Connect, a background session's Start or Attach and Stop, Run. */
+  /** The row's action: Connect, a background session's Start or Attach (#8148), Run. */
   action?: React.ReactNode;
   /** The row's "…", from {@link TreeRowMenu}: always there, always last. */
   more: React.ReactElement;
@@ -13,7 +13,7 @@ export interface TreeRowActionsProps {
 /**
  * A tree row's inline actions, beside its row button (a button holds no
  * other), rendered from one list in one order: the star, the row's action (Connect,
- * Start or Attach and Stop, Run, a switch), then the "…". Each keeps its slot
+ * Start or Attach, Run, a switch), then the "…". Each keeps its slot
  * in every state: hover, keyboard focus and selection only reveal them.
  * Every tree row (connections, agent definitions, Favorites, automations and
  * the shared list rows of #8114) renders its actions through it, so no row

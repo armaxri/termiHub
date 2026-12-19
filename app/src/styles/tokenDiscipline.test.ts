@@ -1313,11 +1313,7 @@ describe("one section label (#6156)", () => {
  * The count-badge rules allowed the 2xs tier: numbers overlaid on a row's dot
  * or icon, where a larger digit would not fit. Everything else is xs or up.
  */
-const COUNT_BADGE_2XS = [
-  ".connection-tree__jump-count",
-  ".connection-tree__state-badge",
-  ".activity-bar__badge",
-];
+const COUNT_BADGE_2XS = [".connection-tree__jump-count", ".activity-bar__badge"];
 
 describe("the 2xs tier is for count badges only (#6156)", () => {
   it("uses --font-size-2xs only in the count-badge rules", () => {
