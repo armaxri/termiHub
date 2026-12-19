@@ -703,6 +703,19 @@
   z-index: var(--z-popover);
 }
 
+/* #8122: the room Radix finds is a difference of two layout positions, so a
+   whole number of layout units (1/64 px), but it reaches us as a float. In a
+   dialog at a fractional position (any frame of its rise) it came out a hair
+   short or long, the menu resized by 1/64 px, Radix measured again, and so on:
+   a ResizeObserver loop. Rounded to the layout unit it is the same every time.
+   Where round() is unknown the menu keeps the room as Radix gives it; with no
+   room set (`none`) the rounding is invalid and the menu is not capped. */
+@supports (max-height: round(1px, 1px)) {
+  .ui-menu__content {
+    max-height: round(var(--ui-menu-max-height), 0.015625px);
+  }
+}
+
 /* Radix focuses the surface itself when a menu opens; the global focus ring
    would then outline the whole popover like a selected input (#5624). Focus is
    shown on the highlighted item instead. */
