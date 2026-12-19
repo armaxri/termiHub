@@ -149,7 +149,7 @@ export function PluginRow({
       unavailable={dot === "disabled"}
       onClick={() => onSelect(plugin)}
       contextLabel={tf("rowMenu.more", { name: manifest.name })}
-      className={`plugin-row${selected ? " plugin-row--selected" : ""}`}
+      className="plugin-row"
       testId={`plugin-row-${id}`}
       nameTestId={`plugin-name-${id}`}
       moreTestId={`plugin-more-${id}`}

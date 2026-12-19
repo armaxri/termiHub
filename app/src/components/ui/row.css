@@ -1,7 +1,7 @@
 /*
  * One row look (#7905): the hover, selected and focus states of every sidebar
- * and list row: tree rows (TreeRow), SidebarListItem rows, the plugin list and
- * the Services group rows. Rows take them through rowClassName() in
+ * and list row: tree rows (TreeRow), the sidebar lists on TreeListRow and the
+ * Services group rows. Rows take them through rowClassName() in
  * rowState.ts; no list draws its own. See docs/design-system.md, "Sidebars and
  * lists". Tokens only.
  */
@@ -146,8 +146,8 @@
 }
 
 /* Inline row actions (#7915): one reveal for every row that has them (the
-   SidebarListItem rows, the tree's Connect, star and background-session
-   actions, the Services and tunnel rows). Hidden at rest, shown while the row
+   tree's Connect, star and background-session actions, and every
+   TreeListRow's action and "…"). Hidden at rest, shown while the row
    (rowClassName({ reveal: true })) is hovered, holds keyboard focus or is
    selected, with one fade. A hidden group stays in the DOM and keeps its
    place in the tab order, so keyboard focus on an action reveals it. Where

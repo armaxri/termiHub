@@ -17,7 +17,7 @@ export interface SavedRow {
  * list mounted is not marked. Once the mark shows (`ready`: the row exists and
  * its list is open), it is unmarked after {@link ROW_JUST_SAVED_MS}, when the
  * `.ui-row--just-saved` fade in `ui/row.css` has played out. Pass the result's
- * `id` match to the row as `justSaved` (`SidebarListItem`, `rowClassName`).
+ * `id` match to the row as `justSaved` (`TreeListRow`, `rowClassName`).
  */
 export function useJustSavedRow(saved: SavedRow | null, ready = true): SavedRow | null {
   const [unmarkedSeq, setUnmarkedSeq] = useState(saved?.seq ?? 0);

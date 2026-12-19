@@ -1,44 +1,14 @@
-/* The row of a service (#6028). The layout is the shared SidebarListItem's;
+/* The row of a service (#6028). The layout is the shared tree row's (#8114);
    a name takes at most two lines and only its second loses its middle (#6469);
    the kind line and the reason wrap, they are never cut; an address loses
    only the middle of its host (#6326). A machine's name stays on one line and
    loses its middle (the whole is in a tooltip). Rows are dense: about eight healthy ones fit at 800x600 (#6063). */
 
-.service-row.sidebar-list-item {
+.service-row {
   /* The dot and its gap: every line of a row starts under its name. */
   --service-row-indent: calc(var(--spacing-sm) + var(--spacing-xs-sm));
   /* One line of the row and the buttons on it. */
   --service-row-line: calc(var(--control-height-sm) - var(--spacing-xs));
-}
-
-.service-row .sidebar-list-item__details {
-  gap: 0;
-  padding: 0 0 0 var(--service-row-indent);
-}
-
-/* A long name takes at most two lines (TwoLineName, #6469): the first breaks
-   after a word or a joint (`- _ . /`), the second loses its middle. */
-.service-row .sidebar-list-item__name {
-  white-space: normal;
-  line-height: 1.3;
-}
-
-.service-row .sidebar-list-item__header {
-  align-items: flex-start;
-  min-height: var(--service-row-line);
-}
-
-/* The buttons are as tall as the line, and 24 px from each other. */
-.service-row .sidebar-list-item__actions .ui-btn {
-  height: var(--service-row-line);
-}
-
-/* The run slot is one icon wide on every row (#6326): a word there squeezed
-   the name, which then broke at a hyphen. Words end the state line. */
-.service-row .sidebar-list-item__primary {
-  flex: 0 0 var(--service-row-line);
-  width: var(--service-row-line);
-  justify-content: center;
 }
 
 /* "Don't start", "Cancel", "Keep running": after the state and why. After an
@@ -55,28 +25,6 @@
   height: var(--service-row-line);
   min-height: var(--service-row-line);
   white-space: nowrap;
-}
-
-/* Revealed in the flow before the run control (#6853), the group keeps the
-   same distance from it. */
-.service-row .sidebar-list-item__actions {
-  gap: var(--spacing-xs);
-}
-
-.service-row .sidebar-list-item__more {
-  gap: var(--spacing-xs);
-  right: calc(var(--service-row-line) + var(--spacing-xs));
-  max-width: calc(100% - var(--service-row-line) - var(--spacing-xs));
-}
-
-/* The dot and a one-line name sit in the middle of the first line's height. */
-.service-row .sidebar-list-item__header > .status-dot {
-  margin-top: calc((var(--service-row-line) - var(--spacing-sm)) / 2);
-}
-
-.service-row .sidebar-list-item__header > .sidebar-list-item__name {
-  align-self: baseline;
-  padding: var(--spacing-xxs) 0;
 }
 
 /* A chained hop's mark stays beside the first line of its two-line name. */

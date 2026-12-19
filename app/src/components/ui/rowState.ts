@@ -1,8 +1,8 @@
 import "./row.css";
 
 /**
- * The shared row class (#7905). Every sidebar and list row (tree rows,
- * `SidebarListItem` rows, the plugin list, the Services group rows) carries
+ * The shared row class (#7905). Every sidebar and list row (tree rows, the
+ * sidebar lists on `TreeListRow`, the Services group rows) carries
  * it, so hover, selection and keyboard focus are drawn once, by `row.css`.
  */
 export const ROW_CLASS = "ui-row";
@@ -25,9 +25,8 @@ export const ROW_CURRENT_CLASS = "ui-row--current";
 
 /**
  * A row that reveals inline actions (#7915): the element whose hover, keyboard
- * focus-within and selected state show them. A `SidebarListItem` row is one;
- * so is the tree's row wrapper, which holds the row button and the actions
- * beside it.
+ * focus-within and selected state show them: the tree's row wrapper, which
+ * holds the row button and the actions beside it.
  */
 export const ROW_REVEAL_CLASS = "ui-row-reveal";
 
