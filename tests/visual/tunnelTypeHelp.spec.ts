@@ -200,14 +200,21 @@ for (const viewport of [
       });
 
       // #8114: a Services row is the Connections row: what its kind does is a
-      // line of its native tooltip (its title) and its accessible description.
+      // line of its styled tooltip and so of its accessible description (#8147).
       test("the sidebar row's tooltip and the connection editor's tunnels", async ({ page }) => {
         await boot(page, theme);
         await expect(page.locator(id("tunnel-item-tun-socks"))).toHaveAttribute(
-          "title",
+          "aria-description",
           /Use the SSH server as a proxy for many destinations\./
         );
-        await hover(page, page.locator(id("tunnel-item-tun-socks")));
+        // The tooltip opens over the row's name.
+        await hover(
+          page,
+          page.locator(id("tunnel-item-tun-socks")).locator(".connection-tree__label-tip")
+        );
+        await expect(page.locator("[role=tooltip]").first()).toContainText(
+          "Use the SSH server as a proxy for many destinations."
+        );
         await shoot(page, "row-tooltip");
         await page.mouse.move(viewport.width - 1, 0, { steps: 20 });
         await page.evaluate(() => {
@@ -222,7 +229,10 @@ for (const viewport of [
           styledClasses: STYLED_CLASSES,
         });
         expect.soft(issues).toEqual([]);
-        await expect(type).toHaveAttribute("title", /Use something on the SSH server's side/);
+        await expect(type).toHaveAttribute(
+          "aria-description",
+          /Use something on the SSH server's side/
+        );
         await shoot(page, "port-forwarding");
       });
     });

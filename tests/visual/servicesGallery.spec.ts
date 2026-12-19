@@ -1131,12 +1131,12 @@ for (const viewport of WINDOWS) {
             await page.locator("[role=menu]").waitFor();
           }
           if (state.endsWith("--tooltip")) {
-            // #8114: the shared row's tooltip is its native title, as a connection's.
-            await page.locator(id(`${kind}-item-${first}`)).hover();
-            await expect(page.locator(id(`${kind}-item-${first}`))).toHaveAttribute(
-              "aria-description",
-              /\S/
-            );
+            // #8114, #8147: the shared row's tooltip is the styled one on its
+            // name, as a connection's; its lines are the row's description.
+            const row = page.locator(id(`${kind}-item-${first}`));
+            await row.locator(".connection-tree__label-tip").hover();
+            await expect(row).toHaveAttribute("aria-description", /\S/);
+            await expect(page.locator("[role=tooltip]").first()).toBeVisible();
           } else if (state.endsWith("--stop")) {
             await page.locator(id(`${kind}-item-${first}`)).hover();
             await page.locator(id(`${kind}-stop-${first}`)).click();
