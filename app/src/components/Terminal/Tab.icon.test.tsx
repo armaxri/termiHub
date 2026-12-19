@@ -12,6 +12,10 @@ import { Tab, nonTerminalTabIcon } from "./Tab";
 import { TooltipProvider } from "@/components/ui";
 import { TerminalTab, type NetworkTool, type TabContentType } from "@/types/terminal";
 import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
+import { SERVICE_KIND_ICONS, type ServiceKindType } from "@/utils/serviceKindIcons";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { useAppStore } from "@/store/appStore";
+import type { EmbeddedServerConfig } from "@/types/embeddedServer";
 
 // Stub the dnd-kit sortable wrapper so the Tab mounts without a DndContext.
 vi.mock("@dnd-kit/sortable", () => ({
@@ -129,5 +133,61 @@ describe("Tool tab icons (#6479)", () => {
     for (const type of ["terminal", "file-browser", "remote-desktop"] as TabContentType[]) {
       expect(nonTerminalTabIcon(type)).toBeNull();
     }
+  });
+});
+
+describe("a service editor's tab draws its service's kind (#8198)", () => {
+  let root: Root | null = null;
+
+  afterEach(() => {
+    if (root) act(() => root!.unmount());
+    root = null;
+    document.body.innerHTML = "";
+    useAppStore.setState({ embeddedServers: [] });
+  });
+
+  it.each(Object.keys(SERVICE_KIND_ICONS) as ServiceKindType[])(
+    "the %s kind's tab draws the glyph its row draws",
+    (kind) => {
+      const tunnel = kind === "local" || kind === "remote" || kind === "dynamic";
+      const type: TabContentType = tunnel ? "tunnel-editor" : "server-editor";
+      expect(nonTerminalTabIcon(type, undefined, kind)).toBe(SERVICE_KIND_ICONS[kind]);
+    }
+  );
+
+  it("a tab whose kind is not known yet draws the service glyph", () => {
+    expect(nonTerminalTabIcon("tunnel-editor")).toBe(MEANING_ICONS.service);
+    expect(nonTerminalTabIcon("server-editor")).toBe(MEANING_ICONS.service);
+  });
+
+  it("a saved file server's tab reads its kind from the store", () => {
+    const server: EmbeddedServerConfig = {
+      id: "boot",
+      name: "Switch firmware",
+      serverType: "tftp",
+      rootDirectory: "/srv",
+      bindHost: "127.0.0.1",
+      port: 6969,
+      autoStart: false,
+      readOnly: true,
+    };
+    useAppStore.setState({ embeddedServers: [server] });
+    const tab: TerminalTab = {
+      ...settingsTab(),
+      id: "server-tab",
+      title: server.name,
+      contentType: "server-editor",
+      serverEditorMeta: { serverId: "boot" },
+    };
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    act(() => {
+      root!.render(
+        <TooltipProvider delayDuration={0}>
+          <Tab tab={tab} onActivate={() => {}} onClose={() => {}} />
+        </TooltipProvider>
+      );
+    });
+    const icon = document.querySelector('[data-testid="tab-icon-server-tab"]');
+    expect(icon?.getAttribute("class")).toContain("lucide-hard-drive-download");
   });
 });
