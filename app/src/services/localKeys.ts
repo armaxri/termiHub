@@ -109,7 +109,7 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       {
         id: "run",
         keys: ["Space"],
-        action: "Start, stop or retry the service — whatever its run button offers now",
+        action: "Start, stop, retry or restart the service — whatever its run button offers now",
       },
       { id: "edit", keys: ["Enter"], action: "Edit the service" },
       { id: "delete", keys: ["Delete"], action: "Delete the service" },

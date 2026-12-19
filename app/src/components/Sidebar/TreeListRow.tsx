@@ -48,6 +48,9 @@ export const TREE_ROW_MARK_WORDS = [
   // Held back until something changes (#8200): an automation that cannot run, a
   // plugin a switch holds back. Drawn as blockedMark()'s icon; the tooltip says it.
   "treeRow.mark.blocked",
+  // Saved changes wait for a restart (#8228). Drawn as warningMark()'s triangle;
+  // the tooltip says it.
+  "treeRow.mark.restart",
 ] as const satisfies readonly MessageId[];
 
 /** One of {@link TREE_ROW_MARK_WORDS}. */

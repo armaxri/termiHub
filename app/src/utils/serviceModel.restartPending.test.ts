@@ -150,3 +150,19 @@ describe("the marker only where it is true (#6774)", () => {
     expect(model.restartPending).toBeUndefined();
   });
 });
+
+describe("the run key of a row whose changes wait (#8228)", () => {
+  const runKey = (model: { actions: { id: string; shortcut?: string }[] }) =>
+    model.actions.filter((a) => a.shortcut === "Space").map((a) => a.id);
+
+  it("is Restart while changes wait, and Stop on a plain running row", () => {
+    const saved = tunnel(local("127.0.0.1", 15433));
+    const waits = tunnelModel(saved, running({ restartPending: true }), CONTEXT);
+    expect(runKey(waits)).toEqual(["restart"]);
+    expect(runKey(tunnelModel(saved, running(), CONTEXT))).toEqual(["stop"]);
+    expect(runKey(fileServerModel(server(), serving({ restartPending: true }), CONTEXT))).toEqual([
+      "restart",
+    ]);
+    expect(runKey(fileServerModel(server(), serving(), CONTEXT))).toEqual(["stop"]);
+  });
+});

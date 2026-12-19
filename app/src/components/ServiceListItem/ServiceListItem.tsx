@@ -35,13 +35,19 @@ import {
   ROW_ACTION_ICON_SIZE,
   rowActionsClassName,
 } from "@/components/ui/rowState";
-import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import {
+  TreeListRow,
+  TreeRowMark,
+  type TreeListRowRoving,
+  type TreeRowMarkWord,
+} from "@/components/Sidebar/TreeListRow";
 import { failureMark, warningMark, wordMark } from "@/components/Sidebar/wordMark";
 import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { localKeyShortcut } from "@/services/localKeys";
 import { fireAndForget } from "@/utils/frontendLog";
 import { t, tf } from "@/i18n/catalog";
 import {
+  SERVICE_RUN_KEY,
   serviceFix,
   type ServiceAction,
   type ServiceActionId,
@@ -110,18 +116,28 @@ export function ActionIcon({ id, size }: { id: ServiceActionId; size: number }) 
   return <Icon size={size} />;
 }
 
-/**
- * The run control: the row's one hover action (#8114), as Connect is on a
- * connection. Retry after an error and Start are this one button everywhere.
- */
-export const RUN_ACTIONS: ReadonlySet<ServiceActionId> = new Set([
-  "start",
-  "stop",
-  "stopWaiting",
-  "retry",
-]);
 /** In the menu, a line goes before these. */
 const GROUP_STARTS: ReadonlySet<ServiceActionId> = new Set(["copyAddress", "edit", "delete"]);
+
+/** The word a running service's mark says first while saved changes wait (#8228). */
+const RESTART_WORD = "treeRow.mark.restart" satisfies TreeRowMarkWord;
+
+/**
+ * Its saved changes wait for a restart (#6774, #8228): it runs, but not as saved.
+ * The row draws the warning mark at rest; Restart is its run control.
+ */
+function waitsForRestart(model: ServiceModel): boolean {
+  return model.state === "running" && !!model.restartPending;
+}
+
+/**
+ * The run control (#8114): the row's one hover action and its Space, as Connect
+ * is on a connection. Start, Stop, Retry after an error, or Restart while saved
+ * changes wait for it (#8228): the action that carries the run key.
+ */
+function runControl(model: ServiceModel): ServiceAction | undefined {
+  return model.actions.find((action) => action.shortcut === SERVICE_RUN_KEY);
+}
 
 /** The row's one mark for its state; none for a stopped one, as a closed connection. */
 function stateMark(
@@ -160,6 +176,17 @@ function stateMark(
         <TreeRowMark {...wordMark("treeRow.mark.unlinked", ...says)} testId={ids.statusTestId} />
       );
     case "running":
+      if (waitsForRestart(model)) {
+        // #8228: the change it waits for is said first, then anything else it warns of.
+        const restart = t("service.reason.restartToApply");
+        const said = wordMark(
+          RESTART_WORD,
+          restart,
+          model.reason !== restart && model.reason,
+          model.risk ?? extra?.text
+        );
+        return <TreeRowMark {...warningMark(said.text)} testId={ids.reasonTestId} />;
+      }
       if (model.risk || extra) {
         return (
           <TreeRowMark
@@ -206,7 +233,7 @@ export function ServiceListItem({
 }: ServiceListItemProps) {
   const ids = serviceRowTestIds(model.kind, model.id);
   const { address } = model;
-  const run = model.actions.find((action) => RUN_ACTIONS.has(action.id));
+  const run = runControl(model);
 
   const copyAddress = async () => {
     if (!address?.copy) return;
@@ -255,7 +282,8 @@ export function ServiceListItem({
     if (!e.repeat) performQuietly(action.id);
   };
 
-  // The row's one hover action: its run control (Start, Stop, Retry, Cancel).
+  // The row's one hover action: its run control (Start, Stop, Retry, Cancel), or
+  // Restart while saved changes wait for it (#8228).
   const runAction = run && (
     <Tooltip content={run.help ?? run.label} side="top">
       <Button
@@ -327,7 +355,9 @@ export function ServiceListItem({
               <MenuItem
                 icon={<ActionIcon id={action.id} size={ICON_SIZE.sm} />}
                 shortcut={
-                  RUN_ACTIONS.has(action.id) ? localKeyShortcut("serviceRow", "run") : undefined
+                  action.shortcut === SERVICE_RUN_KEY
+                    ? localKeyShortcut("serviceRow", "run")
+                    : undefined
                 }
                 onSelect={select}
                 {...testIds[action.id]}

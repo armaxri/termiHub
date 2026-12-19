@@ -1168,6 +1168,24 @@ for (const viewport of WINDOWS) {
               "aria-description",
               /Restart to apply your changes\./
             );
+            // #8228: at rest the changed row draws the amber warning mark, not the
+            // green running dot, and its hover action is Restart.
+            const mark = row.locator(".tree-row-mark");
+            await expect(mark).toHaveClass(/tree-row-mark--warning/);
+            await expect(mark.locator("[data-icon=warning]")).toBeVisible();
+            await expect(mark.locator(".status-dot")).toHaveCount(0);
+            await expect(mark).toHaveAttribute("aria-label", /^Restart to apply your changes\./);
+            // The plain running row beside it keeps its dot.
+            const plain = page.locator(".service-row").nth(1).locator(".tree-row-mark");
+            await expect(plain.locator(".status-dot")).toHaveCount(1);
+            await row.hover();
+            const restart = page.locator(
+              id(kind === "tunnel" ? `tunnel-reconnect-${first}` : `server-restart-${first}`)
+            );
+            await expect(restart).toBeVisible();
+            await expect(restart).toHaveAttribute("aria-label", "Restart");
+            await expect(page.locator(id(`${kind}-stop-${first}`))).toHaveCount(0);
+            await page.mouse.move(viewport.width - 20, viewport.height / 2);
           }
           if (state === "tunnels--why") {
             // #7874, #8114: the step most likely to clear the error is the first
