@@ -17,6 +17,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
+import { meaningTone } from "./meaningTone";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
 
@@ -210,6 +211,8 @@ const STATES = {
   "general--other-shell":
     "Make a shell termiHub does not detect the default for New terminal (#7896).",
   "general--other-shell-missing": "Notice that the Other shell path cannot start, and why (#7896).",
+  "general--plugin-catalog-blocked":
+    "See that a catalog plugin this computer cannot install is held back, not failed (#8239).",
   "general--row-actions":
     "Report a problem or export diagnostics: each row's buttons sit in the same place (#8056).",
   "security--row-actions":
@@ -573,7 +576,78 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("settings-default-shell-path-hint"))).toHaveText(
           "The shell program /opt/local/bin/tcsh was not found. New terminal cannot open it."
         );
+        // Saved but flagged: one tone, amber, and no red invalid border (#8240).
+        const input = page.locator(id("settings-default-shell-path"));
+        await expect(input).not.toHaveAttribute("aria-invalid", /.*/);
+        const tone = await page.evaluate(meaningTone, {
+          selector: `${id("settings-default-shell-path-hint")} svg`,
+        });
+        expect(tone.color).toBe(tone.warning);
+        const border = await input.evaluate((el) => getComputedStyle(el).borderTopColor);
+        expect(border).not.toBe(tone.error);
         await shot(page, "general--other-shell-missing");
+      });
+
+      test("plugin catalog: a badge that holds an install back (#8239)", async ({ page }) => {
+        const entry = (id: string, name: string, minHostAbi: string, native: boolean) => ({
+          id,
+          name,
+          description: `${name} for the visual check`,
+          author: "Visual",
+          version: "1.2.0",
+          minHostAbi,
+          native,
+          toolchain: native ? { rustc: "1.90.0 (abc)", panicStrategy: "unwind" } : undefined,
+          packages: [{ platforms: ["any"], url: `https://e.com/${id}`, sha256: "a".repeat(64) }],
+        });
+        await boot(page, theme, "plugins", {
+          answers: {
+            fetch_plugin_index: {
+              url: "https://plugins.example.com/index.json",
+              isDefault: true,
+              signature: "verified",
+              entries: [
+                {
+                  entry: entry("serial-tools", "Serial Tools", "1.0", false),
+                  abiCompatible: true,
+                  hostAbi: "1.1",
+                  platformSupported: true,
+                  hostPlatform: "aarch64-apple-darwin",
+                  toolchain: "notApplicable",
+                  installStatus: "notInstalled",
+                  installable: true,
+                },
+                {
+                  entry: entry("kube-native", "Kubernetes Native", "2.0", true),
+                  abiCompatible: false,
+                  hostAbi: "1.1",
+                  platformSupported: true,
+                  hostPlatform: "aarch64-apple-darwin",
+                  toolchain: "mismatch",
+                  installStatus: "notInstalled",
+                  installable: false,
+                  blockedReason: "Needs plugin ABI 2.0; update termiHub first.",
+                },
+              ],
+            },
+          },
+        });
+        await page.locator(id("plugin-catalog-load")).click();
+        const badge = page.locator(id("plugin-catalog-abi-kube-native"));
+        await expect(badge).toHaveAttribute("data-tone", "blocked");
+        await expect(page.locator(id("plugin-catalog-abi-serial-tools"))).toHaveAttribute(
+          "data-tone",
+          "ok"
+        );
+        // The sidebar Blocked mark's amber "no" sign, not a failure's red.
+        for (const key of ["abi", "toolchain"]) {
+          const tone = await page.evaluate(meaningTone, {
+            selector: `${id(`plugin-catalog-${key}-kube-native`)} svg.lucide-ban`,
+          });
+          expect(tone.color).toBe(tone.warning);
+        }
+        await page.locator(id("plugin-catalog-entry-kube-native")).scrollIntoViewIfNeeded();
+        await shot(page, "general--plugin-catalog-blocked");
       });
 
       test("default markers on the remaining pages (#7897)", async ({ page }) => {

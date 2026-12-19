@@ -80,7 +80,7 @@ import { modKeyAccelerator } from "@/services/keybindings";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 /** Maximum number of sudo-password attempts before falling back to the error banner. */
 const MAX_SUDO_ATTEMPTS = 3;
 
@@ -1996,7 +1996,12 @@ export function FileEditor({
           role="status"
           data-testid="file-editor-disk-changed-banner"
         >
-          <MEANING_ICONS.warning size={ICON_SIZE.sm} />
+          <MEANING_ICONS.warning
+            size={ICON_SIZE.sm}
+            className={MEANING_TONE_CLASS.warning}
+            aria-hidden="true"
+            data-icon="warning"
+          />
           <span className="file-editor__disk-changed-banner-text">
             This file changed on disk while you have unsaved changes. Your edits are kept and
             nothing was overwritten.

@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as lucide from "lucide-react";
 import { getConnectionTypeIconInfo } from "./connectionIcons";
-import { MEANING_ICONS, type IconMeaning } from "./meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS, type IconMeaning } from "./meaningIcons";
 import { SERVICE_KIND_ICONS } from "./serviceKindIcons";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -372,5 +372,61 @@ describe("a failure or warning never draws the circle-! (#8235)", () => {
     ];
     const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([f]) => f);
     expect(missing).toEqual([]);
+  });
+});
+
+/**
+ * A banner keeps its text in `--text-primary` for contrast (#5740), so a glyph
+ * that inherits the text colour draws the failure octagon white or black and
+ * the warning triangle the same (#8238). A failure or warning glyph drawn in a
+ * banner, i.e. the nearest class before it names a banner or an error box,
+ * carries its meaning's tone class (`MEANING_TONE_CLASS`), the one way every
+ * banner tones it.
+ */
+const BANNER_CLASS = /banner|__error|--error|-errors?\b/;
+const MEANING_GLYPH_TAG = /<MEANING_ICONS\.(failure|warning)\b[^>]*>/g;
+const CLASS_LITERAL = /className=(?:"([^"]*)"|\{`([^`]*)`\})/g;
+
+/** Every failure / warning glyph drawn in a banner: its file, meaning and tag. */
+function bannerGlyphs(): { file: string; meaning: "failure" | "warning"; tag: string }[] {
+  return SOURCES.filter(({ file }) => file.endsWith(".tsx")).flatMap(({ file }) => {
+    const text = sourceOf(file);
+    return [...text.matchAll(MEANING_GLYPH_TAG)].flatMap((m) => {
+      const before = text.slice(Math.max(0, m.index - 600), m.index);
+      const classes = [...before.matchAll(CLASS_LITERAL)];
+      const last = classes[classes.length - 1];
+      const enclosing = last ? (last[1] ?? last[2]) : "";
+      if (!BANNER_CLASS.test(enclosing)) return [];
+      return [{ file, meaning: m[1] as "failure" | "warning", tag: m[0] }];
+    });
+  });
+}
+
+describe("a banner's failure / warning glyph carries its meaning's tone (#8238)", () => {
+  const glyphs = bannerGlyphs();
+
+  it("finds the banners", () => {
+    const files = new Set(glyphs.map((g) => g.file));
+    for (const file of [
+      path.join("components", "FileEditor", "SaveErrorBanner.tsx"),
+      path.join("components", "FileEditor", "FileEditor.tsx"),
+      path.join("components", "Sidebar", "FileBrowser.tsx"),
+    ])
+      expect(files).toContain(file);
+  });
+
+  it("tones every one with MEANING_TONE_CLASS", () => {
+    const untoned = glyphs
+      .filter(({ meaning, tag }) => !tag.includes(`MEANING_TONE_CLASS.${meaning}`))
+      .map(({ file, meaning }) => `${file}: ${meaning}`);
+    // <MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} />
+    expect(untoned).toEqual([]);
+  });
+
+  it("names a tone class for the failure and the warning glyph", () => {
+    expect(MEANING_TONE_CLASS).toEqual({
+      failure: "ui-meaning-tone--failure",
+      warning: "ui-meaning-tone--warning",
+    });
   });
 });

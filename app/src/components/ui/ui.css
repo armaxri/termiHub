@@ -429,6 +429,19 @@
   margin-top: var(--spacing-xxs);
 }
 
+/* A meaning glyph in its meaning's tone (#8238, MEANING_TONE_CLASS in
+   utils/meaningIcons.ts): set on the glyph itself, so a banner whose text is
+   --text-primary (#5740) still draws the octagon red and the triangle amber.
+   The element selector outranks a surface's own one-class icon colour (e.g.
+   an accent icon class), whichever stylesheet loads last. */
+svg.ui-meaning-tone--failure {
+  color: var(--color-error);
+}
+
+svg.ui-meaning-tone--warning {
+  color: var(--color-warning);
+}
+
 .ui-field__msg {
   font-size: var(--font-size-xs);
   color: var(--color-error);

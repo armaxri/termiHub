@@ -43,9 +43,14 @@ interface DefaultShellPathFieldProps {
  * opens, typed or chosen, and checked the way a saved local-shell
  * connection's Shell executable path is checked when it connects. Label and
  * placeholder come from that connection field.
+ *
+ * A path that cannot start is a warning, not an error (#8240): it is saved as
+ * typed and only New terminal is affected, so the field shows the amber
+ * triangle hint and no red invalid border or `aria-invalid`.
  */
 export function DefaultShellPathField({ settings, onChange }: DefaultShellPathFieldProps) {
   const inputId = useId();
+  const hintId = `${inputId}-hint`;
   const platformDefaultShell = useAppStore((s) => s.defaultShell);
   const schemaField = useAppStore((s) =>
     s.connectionTypes
@@ -89,6 +94,7 @@ export function DefaultShellPathField({ settings, onChange }: DefaultShellPathFi
       hint={hint}
       hintVariant={!trimmed || problem ? "warning" : "default"}
       hintTestId="settings-default-shell-path-hint"
+      hintId={hintId}
     >
       <FilePathInput
         id={inputId}
@@ -98,7 +104,7 @@ export function DefaultShellPathField({ settings, onChange }: DefaultShellPathFi
         directory={false}
         browseTitle={`Select ${label}`}
         testId="settings-default-shell-path"
-        invalid={problem !== null}
+        aria-describedby={hintId}
       />
     </SettingsField>
   );

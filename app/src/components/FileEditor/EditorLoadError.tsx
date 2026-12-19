@@ -1,5 +1,5 @@
 import { RotateCcw, X } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -24,7 +24,12 @@ export interface EditorLoadErrorProps {
 export function EditorLoadError({ failure, onRetry, onClose }: EditorLoadErrorProps) {
   return (
     <div className="file-editor__error" role="alert" data-testid="file-editor-error">
-      <MEANING_ICONS.failure size={ICON_SIZE.lg} />
+      <MEANING_ICONS.failure
+        size={ICON_SIZE.lg}
+        className={MEANING_TONE_CLASS.failure}
+        aria-hidden="true"
+        data-icon="failure"
+      />
       <div className="file-editor__error-title" data-testid="file-editor-error-title">
         {failure.title}
       </div>

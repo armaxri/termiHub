@@ -144,7 +144,14 @@ describe("GeneralSettings — Other shell… (#7896)", () => {
       "The shell program /opt/missing/tcsh was not found. New terminal cannot open it."
     );
     expect(hint.className).toContain("warning");
-    expect(q("settings-default-shell-path")!.getAttribute("aria-invalid")).toBe("true");
+    expect(hint.querySelector(".ui-field__hint-icon")).not.toBeNull();
+    // A saved path that cannot start is flagged, not rejected (#8240): one
+    // tone, amber, with no red invalid border and no aria-invalid.
+    const input = q("settings-default-shell-path")!;
+    expect(input.hasAttribute("aria-invalid")).toBe(false);
+    expect(input.className).not.toContain("error");
+    expect(input.getAttribute("aria-describedby")?.split(" ")).toContain(hint.id);
+    expect(container.querySelector(".ui-field__msg")).toBeNull();
   });
 
   it("warns about a file that is not executable", async () => {
