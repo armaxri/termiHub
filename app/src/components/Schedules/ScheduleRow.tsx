@@ -24,6 +24,7 @@ import {
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -141,9 +142,8 @@ export function ScheduleRow({
     </TreeRowMark>
   ) : !s.enabled || paused ? (
     <TreeRowMark
-      text={`${state} · ${rule}`}
+      {...wordMark(!s.enabled ? "schedule.state.off" : "schedule.state.paused", state, rule)}
       testId={`schedule-status-${s.id}`}
-      word={!s.enabled ? "schedule.state.off" : "schedule.state.paused"}
       dataAttributes={{ "data-state": !s.enabled ? "off" : "paused" }}
     />
   ) : null;

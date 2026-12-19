@@ -137,8 +137,8 @@ describe("PluginManagerView (#1997)", () => {
     // error icon; the mark's own name says the state.
     expect(mark("k8s")).toBeNull();
     expect(mark("logcol")?.textContent).toBe("Off");
-    expect(mark("logcol")?.getAttribute("aria-label")).toBe("Disabled");
-    expect(row("logcol").getAttribute("aria-label")).toBe("Log Colorizer, Disabled");
+    expect(mark("logcol")?.getAttribute("aria-label")).toBe("Off");
+    expect(row("logcol").getAttribute("aria-label")).toBe("Log Colorizer, Off");
     expect(mark("aws")?.getAttribute("aria-label")).toBe("Error");
     expect(mark("aws")?.classList.contains("tree-row-mark--error")).toBe(true);
     // Installed count header reflects total.
@@ -679,7 +679,7 @@ describe("PluginManagerView (#1997)", () => {
     render();
 
     for (const [id, word] of [
-      ["logcol", "Disabled"],
+      ["logcol", "Off"],
       ["aws", "Error"],
     ] as const) {
       const mark = container.querySelector<HTMLElement>(`[data-testid="plugin-marker-${id}"]`)!;

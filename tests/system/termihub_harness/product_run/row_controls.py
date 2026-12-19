@@ -36,7 +36,7 @@ EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
         "Reconnecting": "Stop",
         "Waiting": "Don't start",
         "Stopping": None,
-        "Not reachable": "Stop when back",
+        "Offline": "Stop when back",
         "Error": "Retry",
     },
     "server": {
@@ -45,7 +45,7 @@ EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
         "Running": "Stop",
         "Stopping": None,
         "Waiting": "Don't start",
-        "Not reachable": "Stop when back",
+        "Offline": "Stop when back",
         "Error": "Retry",
     },
 }

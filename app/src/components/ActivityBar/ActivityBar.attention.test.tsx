@@ -222,7 +222,7 @@ describe("Services activity-bar badge (#7091)", () => {
     useAppStore.setState({ tunnelStates: states("notReachable", "connected", "connected") });
     render();
     expect(badge()!.dataset.tone).toBe("notice");
-    expect(button().getAttribute("aria-label")).toBe("Services, 1 not reachable");
+    expect(button().getAttribute("aria-label")).toBe("Services, 1 offline");
 
     act(() => useAppStore.setState({ tunnelStates: states("reconnecting", "connected") }));
     expect(badge()).toBeNull();

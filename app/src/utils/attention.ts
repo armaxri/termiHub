@@ -55,7 +55,7 @@ const SERVICE_LOOKS = ["error", "notKnown", "waiting"] as const;
 
 /**
  * Each kind of what needs a look by the word its rows and the list's counts
- * use, the most urgent first: ["1 error", "2 not reachable"] (#6217).
+ * use, the most urgent first: ["1 error", "2 offline"] (#6217).
  */
 export function serviceLookLabels(
   models: readonly Pick<ServiceModel, "health" | "state">[]
@@ -73,7 +73,7 @@ export interface CountAttention extends Attention {
 /**
  * The Services activity-bar badge for the services that need a look (#7091):
  * their number, red when one failed and amber otherwise, and the words the
- * button's name adds ("1 error, 2 not reachable"). `null` when none does.
+ * button's name adds ("1 error, 2 offline"). `null` when none does.
  */
 export function servicesBadge(
   models: readonly Pick<ServiceModel, "health" | "state">[]

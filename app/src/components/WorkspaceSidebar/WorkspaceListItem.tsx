@@ -15,6 +15,7 @@ import {
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { WorkspaceSummary } from "@/types/workspace";
@@ -167,8 +168,7 @@ export function WorkspaceListItem({
       mark={
         active ? (
           <TreeRowMark
-            text={tooltip[0]}
-            word="workspace.activeMarker"
+            {...wordMark("workspace.activeMarker", tooltip[0])}
             testId={`workspace-active-${id}`}
           />
         ) : null

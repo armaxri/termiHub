@@ -1296,16 +1296,17 @@ const en = {
   "service.state.stopping": "Stopping",
   "service.state.error": "Error",
   "service.state.needsConnection": "Needs a connection",
-  "service.state.notReachable": "Not reachable",
+  // Its agent is not connected (or was removed): the same word as the row's mark (#8163).
+  "service.state.notReachable": "Offline",
   // A waiting row under its offline agent's line (#6888): "Waiting for agent · until 14:32".
   "service.state.waitingForAgent": "Waiting for agent",
   // The one-word marks of a sidebar row (#8146); the full state is the mark's tooltip.
   // A tunnel whose SSH connection was deleted ("Needs a connection").
   "treeRow.mark.unlinked": "Unlinked",
-  // It runs on an agent that is not connected: a service ("Not reachable") or a monitor
+  // It runs on an agent that is not connected: a service ("Offline") or a monitor
   // ("Agent offline"), the same word in both lists.
   "treeRow.mark.offline": "Offline",
-  // A plugin the user switched off ("Disabled"), #8147.
+  // A plugin the user switched off (#8147); its tooltip says "Off" too (#8163).
   "treeRow.mark.off": "Off",
   "service.reason.waitingUntil": "until {time}",
   // What a file server is for (#6028, #6036), in the same words everywhere.
@@ -1374,14 +1375,14 @@ const en = {
   "service.counts.error.one": "1 error",
   "service.counts.needsConnection": "{count} need a connection",
   "service.counts.needsConnection.one": "1 needs a connection",
-  "service.counts.notKnown": "{count} not reachable",
+  "service.counts.notKnown": "{count} offline",
   "service.counts.reconnecting": "{count} reconnecting",
   "service.counts.waiting": "{count} waiting",
   "service.counts.label": "Show only",
   "service.counts.shown": "{shown} of {total} shown",
   "service.only.running": "Only running services.",
   "service.only.error": "Only errors.",
-  "service.only.notKnown": "Only what is not reachable.",
+  "service.only.notKnown": "Only what is offline.",
   "service.only.reconnecting": "Only what reconnects.",
   "service.only.waiting": "Only what waits.",
   "service.only.all": "Show all",
@@ -1411,7 +1412,8 @@ const en = {
   "monitor.alert.badge.one": "{count} monitor down",
   "monitor.alert.badge.other": "{count} monitors down",
   "monitor.state.checking": "Checking",
-  "monitor.state.agentOffline": "Agent offline",
+  // Its agent is not connected: the word its row mark shows (#8163).
+  "monitor.state.agentOffline": "Offline",
   "monitor.state.notStarted": "Not started",
   "monitor.state.lastCheckFailed": "Stopped, last check failed",
   "monitor.where.here": "This computer",

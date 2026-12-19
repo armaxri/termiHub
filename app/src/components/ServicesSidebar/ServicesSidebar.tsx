@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { Activity, HardDrive, Play, Plus, Square } from "lucide-react";
+import { Activity, Play, Plus, Server } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ServiceCounts } from "@/components/ServiceListItem";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
@@ -14,6 +14,7 @@ import {
   SidebarNoResults,
   SidebarSearch,
   StatusDot,
+  StopIcon,
   rowClassName,
   toast,
   Tooltip,
@@ -23,6 +24,7 @@ import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
 import { localKeyShortcut } from "@/services/localKeys";
@@ -320,7 +322,7 @@ export function ServicesSidebar() {
           {
             id: "stop-all",
             label: t("service.stopAll"),
-            icon: <Square size={ICON_SIZE.sm} />,
+            icon: <StopIcon size={ICON_SIZE.sm} />,
             disabled: stoppable.length === 0,
             onClick: stopAll,
             testId: "services-stop-all",
@@ -681,7 +683,8 @@ function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) 
   const pending = own.length > 0 && own.every((model) => model.state === "stopping");
   const id = row.agentId;
   const offline = t("service.agent.offline");
-  const count = `${offline} · ${agentCount(own.length)}`;
+  const mark = wordMark("treeRow.mark.offline", agentCount(own.length));
+  const count = mark.text;
   const connectLabel = t("service.next.connectAgent");
   const connect = () => fireAndForget(Promise.resolve(onConnect()), `connect agent ${id}`);
   const menu = (
@@ -708,14 +711,9 @@ function AgentHeader({ row, onConnect, onKeepAll, rowProps }: AgentHeaderProps) 
     <TreeListRow
       menu={menu}
       name={row.name}
-      icon={<HardDrive size={ICON_SIZE.md} aria-hidden="true" />}
-      mark={
-        <TreeRowMark
-          text={count}
-          word="treeRow.mark.offline"
-          testId={`service-agent-count-${id}`}
-        />
-      }
+      // The icon and size of the same agent in Connections (#8163).
+      icon={<Server size={ICON_SIZE.sm} aria-hidden="true" />}
+      mark={<TreeRowMark {...mark} testId={`service-agent-count-${id}`} />}
       action={
         <Tooltip content={connectLabel} side="top">
           <Button

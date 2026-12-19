@@ -31,7 +31,7 @@ const TABLE: [
   ["error", "Error", "error", "", "retry", false],
   ["needsConnection", "Needs a connection", "error", "", null, false],
   // A slashed ring: its own shape beside the amber Starting and Stopping (#6342).
-  ["notReachable", "Not reachable", "warning", "slashed", "stop", true],
+  ["notReachable", "Offline", "warning", "slashed", "stop", true],
 ];
 
 describe("the nine service states (#6028)", () => {

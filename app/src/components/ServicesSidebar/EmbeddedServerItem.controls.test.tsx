@@ -78,7 +78,7 @@ describe("EmbeddedServerItem — run control and its one mark (#5852, #8114)", (
     ["running", "Stop", "Running"],
     ["error", "Retry", "Error"],
     ["waiting", "Don't start", "Waiting"],
-    ["notReachable", "Stop when back", "Not reachable"],
+    ["notReachable", "Stop when back", "Offline"],
   ])("status %s: the run control is %s and the mark says %s", (status, control, mark) => {
     render(status);
     expect(runLabels()).toEqual([control]);

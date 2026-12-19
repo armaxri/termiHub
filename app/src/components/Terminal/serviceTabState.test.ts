@@ -28,7 +28,7 @@ describe("serviceTabState (#6777)", () => {
     ["stopping", "connecting", "Stopping"],
     ["error", "failed", "Error"],
     ["missingConnection", "failed", "Needs a connection"],
-    ["notReachable", "disconnected", "Not reachable"],
+    ["notReachable", "disconnected", "Offline"],
     ["waiting", undefined, "Waiting"],
     ["disconnected", undefined, "Stopped"],
   ])("a tunnel that is %s gets mark %s and reads %s", (raw, status, word) => {

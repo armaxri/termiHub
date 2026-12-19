@@ -87,7 +87,7 @@ describe("a row under its offline agent's line (#6888)", () => {
   it("explains Stop on a not-reachable row: the stop waits for the agent", () => {
     const [[id, state]] = MIXED;
     const model = withoutAgent(tunnelModel(tunnel(id), state, context("disconnected")));
-    expect(model.stateLabel).toBe("Not reachable");
+    expect(model.stateLabel).toBe("Offline");
     expect(model.reason).toBeUndefined();
     const stop = model.actions.find((a) => a.id === "stop");
     expect(stop?.label).toBe("Stop when back");

@@ -7,12 +7,21 @@
  * width. Every word mark goes through `TreeRowMark`'s `word`, one of
  * `TREE_ROW_MARK_WORDS`; this guard checks each of those is one word and that
  * no row spells its mark's word another way.
+ *
+ * One word per state (#8163): what a mark says (its tooltip and accessible
+ * name) starts with the word it shows, so a row that shows "Off" never says
+ * "Disabled". Every word mark takes its `word` and `text` from one
+ * `wordMark()` call, and the Services counts name the offline state by the
+ * same word as its rows.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { t } from "@/i18n/catalog";
+import { serviceStateLabel } from "@/utils/serviceState";
+import { serviceCountLabel } from "@/utils/serviceModel";
 import { TREE_ROW_MARK_WORDS } from "./TreeListRow";
+import { startsWithWord, wordMark } from "./wordMark";
 
 const SRC = fileURLToPath(new URL("../..", import.meta.url));
 /** The file that defines the mark and draws its word. */
@@ -94,5 +103,41 @@ describe("one word per row mark (#8146)", () => {
     expect(marks(sample).some((mark) => /<span\b/.test(mark))).toBe(true);
     const fine = `<TreeRowMark text={x} word="schedule.state.off" />\n<span>later</span>`;
     expect(marks(fine).some((mark) => /<span\b/.test(mark))).toBe(false);
+  });
+
+  it("gives every word mark its word and its text in one wordMark() call (#8163)", () => {
+    const loose: string[] = [];
+    for (const { file, text } of USERS) {
+      for (const mark of marks(text)) {
+        if (/\sword=/.test(mark)) loose.push(`${file}: ${mark.split("\n", 1)[0]}…`);
+      }
+    }
+    expect(loose).toEqual([]);
+  });
+
+  it.each(TREE_ROW_MARK_WORDS.map((id) => [id, t(id)]))(
+    "%s: what the mark says starts with its word (%s)",
+    (id, word) => {
+      expect(wordMark(id).text).toBe(word);
+      expect(startsWithWord(wordMark(id, "Disabled").text, word)).toBe(true);
+      expect(startsWithWord(wordMark(id, undefined, "", "why").text, word)).toBe(true);
+      // A detail that starts with the word is not said twice.
+      expect(wordMark(id, `${word} · until 14:32`).text).toBe(`${word} · until 14:32`);
+    }
+  );
+
+  it("knows a word from a longer word", () => {
+    expect(startsWithWord("Offline · 3 services", "Offline")).toBe(true);
+    expect(startsWithWord("Off until you switch it on", "Off")).toBe(true);
+    expect(startsWithWord("Offline", "Off")).toBe(false);
+    expect(startsWithWord("Disabled", "Off")).toBe(false);
+  });
+
+  it("names an offline agent's services by the word their rows show", () => {
+    const offline = t("treeRow.mark.offline");
+    expect(serviceStateLabel("notReachable")).toBe(offline);
+    const models = [{ health: "notKnown", state: "notReachable" }] as const;
+    expect(serviceCountLabel("notKnown", models)).toBe(`1 ${offline.toLowerCase()}`);
+    expect(t("service.only.notKnown").toLowerCase()).toContain(offline.toLowerCase());
   });
 });

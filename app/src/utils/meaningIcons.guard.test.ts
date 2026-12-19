@@ -47,10 +47,12 @@ const ALLOWED: Record<string, string[]> = {
     path.join("components", "Spawn", "SpawnPicker.tsx"),
   ],
   // The server glyph is a remote agent: its sidebar row, empty section and drag
-  // preview, its open-connections rows, and a tunnel hosted on an agent.
-  // Services and SSH hosts take MEANING_ICONS.service / .host (#8089).
+  // preview, its open-connections rows, a tunnel hosted on an agent, and an
+  // offline agent's line in Services (#8163). Services and SSH hosts take
+  // MEANING_ICONS.service / .host (#8089).
   remote: [
     path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
+    path.join("components", "ServicesSidebar", "ServicesSidebar.tsx"),
     path.join("components", "Sidebar", "AgentNode", "AgentHeader.tsx"),
     path.join("components", "Sidebar", "ConnectionList.tsx"),
     path.join("components", "TunnelEditor", "TunnelChainPreviewDialog.tsx"),

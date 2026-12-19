@@ -79,9 +79,10 @@ describe("TunnelListItem — SSH connection deleted (#2850)", () => {
 
   it("says the SSH connection was deleted", () => {
     renderItem("missingConnection");
-    // Its one mark says so, and why (#8114).
+    // Its one mark says so, and why (#8114), after the word it shows (#8163).
     const said = q("tunnel-status-tun-1")?.getAttribute("aria-label") ?? "";
-    expect(said.startsWith(t("service.state.needsConnection"))).toBe(true);
+    expect(said.startsWith(`${t("treeRow.mark.unlinked")} · `)).toBe(true);
+    expect(said).toContain(t("service.state.needsConnection"));
     expect(said).toContain(t("service.reason.needsConnection"));
   });
 

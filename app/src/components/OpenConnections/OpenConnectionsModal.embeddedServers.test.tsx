@@ -223,7 +223,7 @@ describe("OpenConnectionsModal — Embedded servers section", () => {
     const rows = serverRows();
     expect(rows).toHaveLength(1);
     // The state word of the Services list (#6117).
-    expect(rows[0].querySelector(".oc-row__badge")?.textContent).toBe("Not reachable");
+    expect(rows[0].querySelector(".oc-row__badge")?.textContent).toBe("Offline");
     expect(rows[0].querySelector(".oc-row__kill")).not.toBeNull();
   });
 
