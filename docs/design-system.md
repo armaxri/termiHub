@@ -232,6 +232,11 @@ import of a type's glyph.
 type's glyph (SSH, local shell, serial, Telnet, Docker, VNC, RDP or agent) outside the type map and
 that type's own surfaces, which it lists.
 
+Stopping a running thing (a session, a service, a monitor, a network tool's run, a recording, an
+automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a solid square, in every row, menu and
+panel. A state that is not an action (a tab that exited, a cancelled run) keeps its own glyph.
+`components/ui/stopIcon.guard.test.ts` fails on any other stop glyph.
+
 ## Token discipline
 
 `app/src/styles/tokenDiscipline.test.ts` fails the build when component CSS or TSX:
@@ -328,7 +333,11 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   icon, a one-line name, at most one mark (`TreeRowMark`) after the name, one hover action and
   the "…". A status is that mark, never a dot before the icon; a row that connects reveals the
   Connections ▷ as its hover action. `tests/visual/sharedRowAudit.ts` (`busyRestRows`) checks
-  every one of them at rest. There is no second row implementation.
+  every one of them at rest. There is no second row implementation. A mark that shows a word
+  ("Off", "Offline") takes its word and its tooltip from one `wordMark()` call
+  (`Sidebar/wordMark.ts`), so the tooltip and accessible name start with the word; counts, filter
+  lines and the status bar name that state by the same word. Rows under an offline agent's line
+  show no "Offline" of their own: the line says it once.
 - **Launcher rows** that open a tool and hold no menu (Network tools' quick actions and "View open
   ports") take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
   they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;
