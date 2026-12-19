@@ -1299,6 +1299,9 @@ const en = {
   // Held back until something changes (#8200): a switch, a trust step, a deleted
   // step. One mark in every list (blockedMark); its tooltip starts with this word.
   "treeRow.mark.blocked": "Blocked",
+  // A running service whose saved changes wait for a restart (#8228): the amber
+  // warning mark; its tooltip starts with this word ("Restart to apply your changes.").
+  "treeRow.mark.restart": "Restart",
   "service.reason.waitingUntil": "until {time}",
   // What a file server is for (#6028, #6036), in the same words everywhere.
   "share.type.label": "What it is for",
