@@ -1062,6 +1062,9 @@ for (const viewport of WINDOWS) {
           "title",
           /Triggers off · Hotkey Ctrl\+Alt\+P/
         );
+        // #8110: off reads at rest, in a word, as the row's one mark.
+        await expect(page.locator(id("automation-triggers-off-off-hotkey"))).toHaveText("Off");
+        await expect(page.locator(id("automation-triggers-off-full"))).toHaveCount(0);
         await page.locator(id("automation-item-off-hotkey")).scrollIntoViewIfNeeded();
         await shot(page, "sidebar--switched-off", SIDEBAR);
         await page.locator(id("automation-search")).fill("kubernetes");

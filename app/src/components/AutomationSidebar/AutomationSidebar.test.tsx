@@ -562,7 +562,8 @@ describe("a row at rest (#8097)", () => {
     expect(icon("macro-1")).toBe("keys");
     expect(icon("workflow-1")).toBe("steps");
     expect(icon("workflow-2")).toBe("triggers");
-    expect(icon("off")).toBe("steps");
+    // Its triggers are off: a struck bolt, so it still reads as a trigger (#8110).
+    expect(icon("off")).toBe("triggers-off");
   });
 
   it("says in its tooltip what it no longer shows", async () => {
@@ -594,10 +595,31 @@ describe("markers", () => {
     );
     expect(query("automation-item-workflow-2")!.getAttribute("data-triggers")).toBe("off");
     expect(query("automation-start-workflow-2")).not.toBeNull();
+    // At rest, in words (#8110): the row's one mark reads "Off", and says the rest.
+    const mark = query("automation-triggers-off-workflow-2")!;
+    expect(mark.textContent).toBe("Off");
+    expect(mark.getAttribute("aria-label")).toBe(
+      "Triggers off · Matching output in prod. They do not start it. You can still run it."
+    );
+    expect(query("automation-item-workflow-2")!.getAttribute("data-mark")).toBe("triggers-off");
+    expect(query("automation-item-workflow-2")!.getAttribute("aria-label")).toContain(
+      "Triggers off"
+    );
     openAutomationRowMenu("workflow-2");
     expect(query("automation-menu-triggers-workflow-2")!.textContent).toBe("Turn triggers on");
     click("automation-menu-triggers-workflow-2");
     expect(storeFns.setWorkflowTriggersEnabled).toHaveBeenCalledWith("workflow-2", true);
+  });
+
+  it("marks no armed trigger, and lets a live state win over Off (#8110)", async () => {
+    await render([triggered, { ...steps, triggers: triggered.triggers, triggersEnabled: false }]);
+    expect(query("automation-triggers-off-workflow-2")).toBeNull();
+    expect(query("automation-item-workflow-2")!.getAttribute("data-mark")).toBeNull();
+    act(() => useAppStore.setState({ automationRuns: [failedRun("workflow-1")] }));
+    const item = query("automation-item-workflow-1")!;
+    expect(item.getAttribute("data-mark")).toBe("failed");
+    expect(query("automation-triggers-off-workflow-1")).toBeNull();
+    expect(item.getAttribute("aria-label")).toContain("Triggers off");
   });
 
   it("keeps the switch of an automation with only a hotkey, on and off", async () => {
