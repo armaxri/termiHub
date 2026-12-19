@@ -55,6 +55,7 @@ SLOT_BUDGET = 180.0
 EDITOR = "schedule-editor-dialog"
 CONFIRM = "schedule-enable-confirm"
 PAUSE_TOGGLE = "schedules-pause-toggle"
+PAUSE_OVERFLOW = "schedules-header-overflow"
 
 
 def _parse_ts(value: str) -> datetime:
@@ -113,8 +114,8 @@ class TestScheduledRuns(
         """Flip the "Pause all" switch like a user and wait for the backend."""
         if self._paused() == paused:
             return
-        self.wait(lambda: self.driver.exists(PAUSE_TOGGLE), what="the Pause all button")
-        self.driver.click(PAUSE_TOGGLE)
+        # Labelled in the header while it fits, else in the header's "…" (#8192).
+        self.invoke_toolbar_action(PAUSE_TOGGLE, overflow=PAUSE_OVERFLOW)
         self.wait(lambda: self._paused() == paused, what=f"scheduling paused={paused}")
 
     def _create_macro(self, name: str, step_text: str) -> str:

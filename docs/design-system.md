@@ -339,8 +339,8 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
    adds their rules on top (one of History and Schedules open at a time).
    Every section header folds: there is no flat header look. A view with one list and no sections
    (Recent, Workspaces, Plugins) shows no section header at all. A header's state suffix (e.g.
-   "Schedules · Paused") is never cut while its actions still show labels: the labels fold to
-   icons first. `sidebarHeaderGuard.test.ts` fails on a `SidebarSectionHeader` without `collapse`.
+   "Schedules · Paused") is never cut while its actions still show labels: the labels fold into
+   the header's "…" first. `sidebarHeaderGuard.test.ts` fails on a `SidebarSectionHeader` without `collapse`.
    - **Section-header actions follow the toolbar rules** (#8180): labelled, and the same words as
      the toolbars' (History's **Clear history…**, as Recent's). A destructive one goes in the
      header's one "…" (`menuEntries`, `danger`), never inline at the right edge: History's "…"
@@ -348,7 +348,8 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
      open. The one icon-only control is the section's **New** plus. A list that updates itself
      has no Refresh (Network tools' Monitors). `sidebarHeaderGuard.test.ts` and
      `tests/visual/sectionHeaderActions.spec.ts` fail on a destructive or icon-only inline header
-     action; Schedules' compact Pause all is the one allow-listed exception (#8192).
+     action. Schedules' **Pause all** (**Resume** while paused) is labelled while it fits and
+     moves into the header's "…" when it does not (#8192).
 
 ### Rows
 

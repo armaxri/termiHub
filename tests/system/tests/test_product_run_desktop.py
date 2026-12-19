@@ -855,7 +855,12 @@ class TestProductRunSettingsThemes(
             pausable = bool(self.driver.get_state("schedulesPaused")) or any(
                 isinstance(s, dict) and s.get("enabled") for s in schedules
             )
-            if self.driver.exists("schedules-pause-toggle") != pausable:
+            # Labelled in the header while it fits, else the header's only "…"
+            # entry (#8192): that "…" shows only while Pause all is in it.
+            offered = self.driver.exists("schedules-pause-toggle") or self.driver.exists(
+                "schedules-header-overflow"
+            )
+            if offered != pausable:
                 problems.append(
                     f"the Pause all button is {'missing' if pausable else 'shown with nothing on'}"
                 )
