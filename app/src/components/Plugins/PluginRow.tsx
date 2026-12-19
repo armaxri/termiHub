@@ -15,7 +15,6 @@ import type { InstalledPlugin } from "@/types/plugin";
 import {
   pluginCrashed,
   pluginDisplayState,
-  pluginDotLabel,
   pluginDotState,
   pluginOffReason,
   pluginRowMarker,
@@ -89,10 +88,7 @@ export function PluginRow({
   const typeName = pluginTypeName(manifest.extensions);
   const reason = pluginOffReason(offReason);
   const crashed = pluginCrashed(state, reason);
-  const dotLabel = pluginDotLabel(state, crashed);
   const marker = pluginRowMarker(state, crashed);
-  const tooltip = pluginRowTooltip(manifest);
-  const description = manifest.description.trim() || null;
   // Switched on, even while a switch or trust step holds it back (#6922).
   const enabled = plugin.state === "active";
   const switchOn = t("plugin.menu.switchOn");
@@ -179,19 +175,14 @@ export function PluginRow({
       }
       mark={mark?.node}
       action={action}
-      // The description, the type and the state are its tooltip and the detail
-      // panel (#8147), then version, author and id (#6342).
-      details={[
-        description,
+      // What its mark says, the description, type, version, author and id are
+      // its tooltip and the detail panel (#8147, #6342), in the shared recipe (#8199).
+      details={pluginRowTooltip(manifest, {
         typeName,
-        mark ? null : dotLabel,
-        ...(mark?.text ? [mark.text] : []),
-        updateAvailable && mark?.kind !== "update" ? t("plugin.row.updateAvailable") : null,
-        updateCheckFailed && !updateAvailable && mark?.kind !== "updateFailed"
-          ? t("plugin.row.updateCheckFailed")
-          : null,
-        ...tooltip,
-      ]}
+        mark,
+        updateAvailable,
+        updateCheckFailed,
+      })}
       ariaLabel={mark ? `${manifest.name}, ${mark.text}` : manifest.name}
       rowProps={rowProps}
       selected={selected}

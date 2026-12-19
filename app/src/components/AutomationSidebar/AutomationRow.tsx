@@ -231,21 +231,6 @@ export function AutomationRow({
     .filter(Boolean)
     .join(", ");
 
-  // Everything the row no longer shows, in its tooltip (#8097): the native
-  // title a connection row has, which is also the row's accessible description.
-  const [launchedBy, ...about] = automationRowTooltip(automation, connectionName, runs?.last);
-  const details = [
-    automation.description?.trim() || null,
-    ...targets.map((target) => target.progress),
-    failed ? t("automation.marker.failed") : null,
-    blockedText ? `${t("automation.marker.blocked")}: ${blockedText}` : null,
-    attentionText || null,
-    triggers ? triggers.text : launchedBy,
-    nextRun,
-    ...about,
-  ].filter((line): line is string => Boolean(line));
-  const title = [name, ...details].join("\n");
-
   const indentPx = depth > 0 ? treeItemPaddingLeft(depth) : treeRowPaddingLeft(0);
   const icon = rowIcon(automation, triggers);
 
@@ -274,6 +259,22 @@ export function AutomationRow({
                   : t("automation.triggers.offState")
               }. ${t("automation.marker.triggersOffHint")}`
             : attentionText;
+  // Everything the row no longer shows, in its tooltip (#8097) in the shared
+  // recipe (#8199): what its mark says once, then the rest; also its description.
+  const details = automationRowTooltip(automation, connectionName, {
+    state: mark === null ? null : markText,
+    progress: targets.length === 1 ? targets[0].progress : null,
+    triggers: triggers?.text,
+    nextRun,
+    lastRun: runs?.last,
+    notes: [
+      mark !== "blocked" && blockedText
+        ? `${t("automation.marker.blocked")}: ${blockedText}`
+        : null,
+      mark !== "attention" ? attentionText : null,
+    ],
+  });
+  const title = [name, ...details].join("\n");
   const markNode =
     mark === null ? null : (
       <Tooltip content={markText} side="top">

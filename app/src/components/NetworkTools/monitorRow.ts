@@ -2,7 +2,10 @@ import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { HttpMonitorState } from "@/types/network";
 import type { HostChoice } from "@/utils/hostChoice";
 import { monitorServiceState } from "@/utils/serviceState";
-import { formatCheckedAgo, isMonitorStale } from "./monitorStaleness";
+import { isMonitorStale } from "./monitorStaleness";
+import { rowTooltip } from "@/utils/rowTooltip";
+import { wordMark } from "@/components/Sidebar/wordMark";
+import type { TreeRowMarkWord } from "@/components/Sidebar/TreeListRow";
 
 /** The URL as a row shows it when the monitor has no name: without its scheme. */
 function shortMonitorUrl(url: string): string {
@@ -162,50 +165,62 @@ export function monitorFailureSteps(
   return { edit: true, start: !monitor.running && runs.resume };
 }
 
+/** The word a monitor's mark shows at rest (#8163); the others show an icon. */
+const MARK_WORDS: Partial<Record<MonitorStateKind, TreeRowMarkWord>> = {
+  // Its agent is gone: the word a service under that agent shows (#8146).
+  agentOffline: "treeRow.mark.offline",
+  paused: "monitor.marker.paused",
+  stopped: "monitor.marker.stopped",
+};
+
+/** The word the mark of a monitor in state `kind` shows, if it shows one. */
+export function monitorMarkWord(kind: MonitorStateKind): TreeRowMarkWord | undefined {
+  return MARK_WORDS[kind];
+}
+
 /**
- * The monitor row's tooltip lines (#5789): the URL (when the row shows a
- * name instead), how it checks, and the latest reading with its age. The
- * row itself shows only the name, the description and a marker that needs
- * attention. See docs/copy-style.md -> "List rows".
+ * What the row's mark says (#8163): its state word with why, e.g. "Offline:
+ * …", "Last check failed: connection refused", or that the reading is out of
+ * date. `null` while it is up: the row shows no mark then.
+ */
+export function monitorMarkText(monitor: HttpMonitorState, now: number): string | null {
+  const marker = monitorRowMarker(monitor, now);
+  if (marker.kind === "up") return null;
+  const detail =
+    marker.kind === "overdue"
+      ? tf("monitor.marker.overdueDetail", {
+          interval: `${Math.round(monitor.config.intervalMs / 1000)}s`,
+        })
+      : [marker.label, monitor.reason, monitorFailure(monitor)].filter(Boolean).join(": ");
+  const word = MARK_WORDS[marker.kind];
+  return word ? wordMark(word, detail).text : detail;
+}
+
+/**
+ * The monitor row's tooltip lines under its name (#5789, #8199), the shared
+ * recipe: what its mark says, once ("Stopped, last check failed: …" after a
+ * failed check, #6215), then its description, its URL when it has a
+ * name (the name line already is the URL otherwise), where it checks from
+ * when that is not this computer (#6039) and how it checks. Its readings are
+ * on its page. See docs/design-system.md -> "Rows".
  */
 export function monitorRowTooltip(
   monitor: HttpMonitorState,
   now: number,
   runsOn?: string
 ): string[] {
-  const { config, lastResult } = monitor;
-  const out: string[] = [];
-  if (config.name?.trim()) out.push(config.url);
-  // Where it checks from, when that is not this computer (#6039).
-  if (runsOn) out.push(tf("monitor.tooltip.runsOn", { machine: runsOn }));
-  // Why it does not check now, in full (#6052).
-  if (monitor.reason) out.push(monitor.reason);
-  // The row says the failed check; that it is stopped is here (#6215).
-  if (monitorStateKind(monitor, now) === "lastCheckFailed") out.push(t("monitor.tooltip.stopped"));
-  out.push(
-    tf("monitor.tooltip.check", {
-      method: config.method,
-      interval: `${Math.round(config.intervalMs / 1000)}s`,
-      status: config.expectedStatus,
-    })
-  );
-  if (lastResult) {
-    const age = formatCheckedAgo(lastResult.timestampMs, now);
-    if (lastResult.ok) {
-      out.push(
-        tf("monitor.tooltip.lastOk", {
-          status: lastResult.statusCode ?? "?",
-          latency: lastResult.latencyMs ?? "?",
-          age,
-        })
-      );
-    } else {
-      out.push(
-        lastResult.error
-          ? tf("monitor.tooltip.lastDownError", { age, error: lastResult.error })
-          : tf("monitor.tooltip.lastDown", { age })
-      );
-    }
-  }
-  return out;
+  const { config } = monitor;
+  return rowTooltip({
+    state: monitorMarkText(monitor, now),
+    facts: [
+      config.description?.trim(),
+      config.name?.trim() ? config.url : null,
+      runsOn ? tf("monitor.tooltip.runsOn", { machine: runsOn }) : null,
+      tf("monitor.tooltip.check", {
+        method: config.method,
+        interval: `${Math.round(config.intervalMs / 1000)}s`,
+        status: config.expectedStatus,
+      }),
+    ],
+  });
 }

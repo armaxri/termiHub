@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Power, RotateCcw, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 import { Button, ConfirmDialog, Tooltip } from "@/components/ui";
 import { rowTooltipDescription } from "@/utils/rowTooltip";
-import { pluginRowTooltip } from "@/components/Plugins/pluginPresentation";
+import { pluginIdentityLines } from "@/components/Plugins/pluginPresentation";
 import type { PluginSandboxStatus, PluginSandboxView } from "@/store/pluginSandboxBridge";
 import type { InstalledPlugin } from "@/types/plugin";
 import type { NativeAckInfo } from "@/types/generated/NativeAckInfo";
@@ -111,7 +111,7 @@ export function NativePluginRow({
   // Per the list-row rule (#5789, docs/copy-style.md -> "List rows"): the
   // version and ids go in the tooltip; trust shows only when it needs
   // attention.
-  const tooltip = pluginRowTooltip(plugin.manifest);
+  const tooltip = pluginIdentityLines(plugin.manifest);
   const trustMarker = isTrusted ? null : stale ? "Needs re-approval" : "Not trusted";
   const description = plugin.manifest.description.trim();
 

@@ -31,6 +31,7 @@ import type {
 import type { StatusTone } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { updateCount } from "@/utils/attention";
+import { rowTooltip } from "@/utils/rowTooltip";
 
 /**
  * Coarse visual state of a plugin's status dot. `waiting` is a plugin that is
@@ -580,14 +581,48 @@ export function pluginRowMarker(state: PluginDisplayState, crashed = false): str
   return state === "active" ? null : pluginStatusLabel(state, crashed);
 }
 
+/** A plugin's version, author and id, a line each (#5789): Settings' native plugin row. */
+export function pluginIdentityLines(manifest: PluginManifest): string[] {
+  return [
+    tf("plugin.tooltip.version", { version: manifest.version }),
+    manifest.author.trim() ? tf("plugin.tooltip.author", { author: manifest.author }) : null,
+    tf("plugin.tooltip.id", { id: manifest.id }),
+  ].filter((line): line is string => line !== null);
+}
+
+/** What {@link pluginRowTooltip} needs beyond the manifest. */
+export interface PluginRowTooltipInput {
+  /** The name of its type ("Terminal plugin"). */
+  typeName: string;
+  /** What its one mark says, or nothing when it shows none. */
+  mark?: { kind: string; text: string } | null;
+  updateAvailable?: boolean;
+  updateCheckFailed?: boolean;
+}
+
 /**
- * The plugin row's tooltip lines (#5789): its version, author and id. The row
- * shows only the name, the plugin's own short description and markers that
- * need attention. See docs/copy-style.md -> "List rows".
+ * The plugin row's tooltip lines under its name (#5789, #8199), the shared
+ * recipe: what its mark says, once, with an update it has beside it; then its
+ * description, its type with its version, its author and its id. See
+ * docs/design-system.md -> "Rows".
  */
-export function pluginRowTooltip(manifest: PluginManifest): string[] {
-  const out = [tf("plugin.tooltip.version", { version: manifest.version })];
-  if (manifest.author.trim()) out.push(tf("plugin.tooltip.author", { author: manifest.author }));
-  out.push(tf("plugin.tooltip.id", { id: manifest.id }));
-  return out;
+export function pluginRowTooltip(
+  manifest: PluginManifest,
+  { typeName, mark, updateAvailable = false, updateCheckFailed = false }: PluginRowTooltipInput
+): string[] {
+  const update =
+    updateAvailable && mark?.kind !== "update"
+      ? t("plugin.row.updateAvailable")
+      : updateCheckFailed && !updateAvailable && mark?.kind !== "updateFailed"
+        ? t("plugin.row.updateCheckFailed")
+        : null;
+  return rowTooltip({
+    state: [mark?.text, update].filter(Boolean).join(" · "),
+    facts: [
+      manifest.description.trim(),
+      `${typeName} · ${tf("plugin.tooltip.version", { version: manifest.version })}`,
+      manifest.author.trim() ? tf("plugin.tooltip.author", { author: manifest.author }) : null,
+      tf("plugin.tooltip.id", { id: manifest.id }),
+    ],
+  });
 }

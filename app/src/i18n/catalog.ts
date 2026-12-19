@@ -1283,6 +1283,7 @@ const en = {
   "tunnel.tooltip.bound": "Bound {address}: {reach}",
   "server.tooltip.listen": "{protocol} · {url}",
   "server.tooltip.root": "Serves {path}",
+  "service.tooltip.runsOn": "Runs on {machine}",
   "server.tooltip.readOnly": "Download only",
   "server.tooltip.here": "Runs on this computer",
   "server.tooltip.agent": "Runs on agent {agent}",
@@ -1783,6 +1784,8 @@ const en = {
   "monitor.marker.down": "Down",
   "monitor.tooltip.runsOn": "Checks from {machine}",
   "monitor.marker.overdue": "Overdue",
+  "monitor.marker.overdueDetail":
+    "Overdue: last check was more than 2× the {interval} interval ago; this reading may be out of date",
   "monitor.marker.paused": "Paused",
   "monitor.marker.stopped": "Stopped",
   "plugin.tooltip.version": "Version {version}",
