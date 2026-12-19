@@ -85,6 +85,12 @@ describe("buttons", () => {
     expect(glyph("import-migration-automations-import-btn")).toContain("lucide-download");
     expect(glyph("import-migration-automations-export-btn")).toContain("lucide-upload");
   });
+
+  it("labels export as the other lists do: Export <things>… (#8201)", () => {
+    expect(query("import-migration-automations-export-btn")?.textContent).toBe(
+      "Export automations…"
+    );
+  });
 });
 
 describe("import", () => {
