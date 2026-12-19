@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 function render() {
-  const handlers = { onNewConnection: vi.fn(), onNewFolder: vi.fn(), onImport: vi.fn() };
+  const handlers = { onNewConnection: vi.fn(), onNewFolder: vi.fn() };
   act(() =>
     root.render(
       withTooltip(
@@ -51,7 +51,7 @@ describe("ConnectionsNewMenu (#5848)", () => {
     expect(container.querySelectorAll("button:not([disabled])")).toHaveLength(1);
   });
 
-  it("lists text entries for connection, folder and import", async () => {
+  it("lists text entries for connection and folder only (#8178)", async () => {
     render();
     await openConnectionsNewMenu();
     const rows = Array.from(document.querySelectorAll('[role="menuitem"]'), (el) => [
@@ -61,7 +61,6 @@ describe("ConnectionsNewMenu (#5848)", () => {
     expect(rows).toEqual([
       ["connection-list-new-connection", "New connection"],
       ["connection-list-new-folder", "New folder"],
-      ["connection-list-open-import-settings", "Import connections…"],
     ]);
   });
 
@@ -69,8 +68,6 @@ describe("ConnectionsNewMenu (#5848)", () => {
     const handlers = render();
     await pickConnectionsNewMenuItem("connection-list-new-connection");
     expect(handlers.onNewConnection).toHaveBeenCalledTimes(1);
-    await pickConnectionsNewMenuItem("connection-list-open-import-settings");
-    expect(handlers.onImport).toHaveBeenCalledTimes(1);
   });
 
   it("opens the folder input only once the menu has closed", async () => {

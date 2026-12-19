@@ -313,7 +313,7 @@ describe("empty state", () => {
 
   it("keeps the way to import reachable", async () => {
     await render([]);
-    openMenu("automation-new-btn");
+    openMenu("automation-toolbar-overflow");
     expect(query("automation-files-btn")!.hasAttribute("data-disabled")).toBe(false);
   });
 });
@@ -323,8 +323,15 @@ describe("toolbar", () => {
     await render();
     expect(query("automation-new-btn")!.textContent).toBe("New");
     expect(query("automation-record-btn")!.textContent).toBe("Record");
-    openMenu("automation-new-btn");
+    openMenu("automation-toolbar-overflow");
     expect(query("automation-files-btn")!.textContent).toBe("Import or export…");
+  });
+
+  it("keeps New ▾ for new things only (#8178)", async () => {
+    await render();
+    openMenu("automation-new-btn");
+    expect(query("automation-new-steps")).not.toBeNull();
+    expect(query("automation-files-btn")).toBeNull();
   });
 
   it("creates step by step or from typed keystrokes, in the one editor", async () => {
@@ -1087,7 +1094,7 @@ describe("the editor", () => {
 describe("files (#5818, slice 11)", () => {
   it("links to the settings, where import and export live", async () => {
     await render();
-    openMenu("automation-new-btn");
+    openMenu("automation-toolbar-overflow");
     click("automation-files-btn");
     // It lands on the automations section of Import & migration (#6581).
     expect(storeFns.openSettingsTab).toHaveBeenCalledWith({

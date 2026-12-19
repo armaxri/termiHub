@@ -10,19 +10,18 @@ import {
 import { toast, ConfirmDialog, SidebarSearch } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { getAllLeaves } from "@/utils/panelTree";
-import { exportWorkspaces, importWorkspaces, loadWorkspace } from "@/services/workspaceApi";
-import { formatUntrustedImportNotice } from "@/services/workspaceImportTrust";
+import { loadWorkspace } from "@/services/workspaceApi";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
-import { useJsonFileExport, useJsonFileImport } from "@/hooks/useJsonFile";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenWorkspaces } from "@/store/hiddenWhileDeleting";
 import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
-import { exportImportActions } from "@/components/Sidebar/ExportImportButtons";
+import { withImportExportEntry } from "@/components/Sidebar/ImportExportMenuEntry";
+import { IMPORT_WORKSPACES_ANCHOR } from "@/components/Settings/settingsAnchors";
 import type { WorkspaceSummary } from "@/types/workspace";
 import { WORKSPACE_REORDER_TYPE, WorkspaceListItem } from "./WorkspaceListItem";
 import { useListMoves } from "@/hooks/useListReorder";
@@ -87,9 +86,7 @@ export function WorkspaceSidebar() {
     scope: SaveWorkspaceScope;
     description?: string;
   } | null>(null);
-  // The delete/export/import flows come from the shared sidebar hooks.
-  const exportWorkspacesToFile = useJsonFileExport("workspaces");
-  const importWorkspacesFromFile = useJsonFileImport("workspaces");
+  // The delete flow comes from the shared sidebar hook.
   const workspaceDelete = useUndoableDelete<{ id: string; name: string }>({
     entity: "workspace",
     describe: ({ name }) => ({ name }),
@@ -237,64 +234,6 @@ export function WorkspaceSidebar() {
     return persistWorkspace(name, scope, description, id).then(() => undefined);
   }, [pendingOverwrite, persistWorkspace]);
 
-  const loadWorkspaces = useAppStore((s) => s.loadWorkspaces);
-
-  // A cancelled file dialog is a silent no-op (no toast). Only a genuine failure
-  // surfaces an error.
-  //
-  // A tab bound to a connection id that several connection files hold has no
-  // portable name and is exported by id (#3625). Once the file is written, each
-  // such warning is surfaced like an import warning so the user knows the
-  // reference will not travel.
-  const handleExport = useCallback(() => {
-    let warnings: string[] = [];
-    void exportWorkspacesToFile({
-      defaultPath: "termihub-workspaces.json",
-      content: async () => {
-        const result = await exportWorkspaces();
-        warnings = result.warnings;
-        return result.json;
-      },
-      successMessage: "Exported workspaces",
-      onWritten: () => {
-        // The outcome is the title, the backend's warning the detail (#7012).
-        for (const warning of warnings) {
-          toast.error("Exported workspace needs attention", { description: warning });
-        }
-      },
-    });
-  }, [exportWorkspacesToFile]);
-
-  // A cancelled file dialog is a silent no-op. A parse failure or duplicate-skip
-  // must be reported so the user can tell if 0, some, or all workspaces imported.
-  //
-  // Dangling connection references (a tab pointing at a connection that no longer
-  // exists) are non-fatal: the workspace still imports and the tab is kept, but
-  // the user must learn it will not connect until the connection is restored.
-  // Surface each such warning as a persistent error toast alongside the success
-  // count so the partial breakage is never silent (#3013).
-  //
-  // Security surfacing (#4434): tabs that carry a command or an inline
-  // connection config are held until confirmed on this machine. Name each one
-  // with its real command and connection in a persistent notice so nothing an
-  // imported file wants to run is ever silently trusted.
-  const handleImport = useCallback(() => {
-    void importWorkspacesFromFile(async (json) => {
-      const { importedCount, warnings, untrustedTabs } = await importWorkspaces(json);
-      await loadWorkspaces();
-      const summary = `Imported ${importedCount} workspace${importedCount === 1 ? "" : "s"}`;
-      const untrusted = formatUntrustedImportNotice(untrustedTabs);
-      // The imported rows show in the list (#5859); only the trust notice needs a toast.
-      if (untrusted) {
-        // toast-policy: explains-outcome — the rows do not show which tabs need confirming
-        toast.info(summary, { description: untrusted, duration: Infinity });
-      }
-      for (const warning of warnings) {
-        toast.error("Imported workspace needs attention", { description: warning });
-      }
-    });
-  }, [loadWorkspaces, importWorkspacesFromFile]);
-
   const activeGroup = tabGroups.find((g) => g.id === activeTabGroupId);
   const activeGroupName = activeGroup?.name ?? "Main";
 
@@ -382,15 +321,13 @@ export function WorkspaceSidebar() {
             onClick: () => setShowSaveDialog(true),
             testId: "workspace-save-current-btn",
           },
-          ...exportImportActions({
-            onExport: handleExport,
-            onImport: handleImport,
-            exportLabel: "Export…",
-            importLabel: "Import…",
-            exportTestId: "workspace-export-btn",
-            importTestId: "workspace-import-btn",
-          }),
         ]}
+        // Import and export live on Settings ▸ Import & migration (#5195); the
+        // "…" links there, the same as in Connections and Automations (#8178).
+        menuEntries={withImportExportEntry([], {
+          section: IMPORT_WORKSPACES_ANCHOR,
+          testId: "workspace-import-export-btn",
+        })}
       />
       <SidebarSearch
         things="workspaces"

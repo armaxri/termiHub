@@ -140,12 +140,7 @@ describe("WorkspaceSidebar action buttons — tooltip adoption (#1160)", () => {
     });
     await flush();
 
-    const ids = [
-      "workspace-new-btn",
-      "workspace-save-current-btn",
-      "workspace-export-btn",
-      "workspace-import-btn",
-    ];
+    const ids = ["workspace-new-btn", "workspace-save-current-btn", "workspace-toolbar-overflow"];
     for (const id of ids) {
       const btn = container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
       expect(btn).not.toBeNull();

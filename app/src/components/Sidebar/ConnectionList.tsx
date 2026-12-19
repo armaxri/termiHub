@@ -144,6 +144,7 @@ import {
 } from "./TreeRow";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { SidebarToolbar } from "./SidebarToolbar";
+import { withImportExportEntry } from "./ImportExportMenuEntry";
 import { useSidebarSection, useSidebarSections } from "./sidebarSections";
 import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { FavoritesGroup } from "./FavoritesGroup";
@@ -1675,10 +1676,10 @@ function ConnectionListView() {
   }, [openConnectionEditorTab]);
 
   /**
-   * Deep link to Settings → Import & Migration (#5195): imports are one-time
-   * actions, so the sidebar carries only this single entry point and every
-   * importer (SSH config, CSV inventory, JSON, MobaXterm) lives on that page;
-   * it lands on the "From another tool" group (#6581).
+   * Deep link to Settings → Import & Migration (#5195) from the empty list:
+   * imports are one-time actions, so every importer lives on that page; it
+   * lands on the "From another tool" group (#6581). The toolbar's "…" holds
+   * the same link as "Import or export…" (#8178).
    */
   const handleOpenImportSettings = useCallback(() => {
     openSettingsTab({ category: "import", section: IMPORT_FROM_TOOL_ANCHOR });
@@ -2080,16 +2081,19 @@ function ConnectionListView() {
               savedSection.setOpen(true);
               setCreatingFolder(true);
             },
-            onImport: handleOpenImportSettings,
           }),
         ]}
-        menuEntries={folderTreeMenuEntries({
-          testIdPrefix: "connection-list",
-          hasFolders: folders.length > 0,
-          onCollapseAll: () => handleSetAllFoldersExpanded(false),
-          onExpandAll: () => handleSetAllFoldersExpanded(true),
-          onSortByName: () => sortFolderByName(null),
-        })}
+        menuEntries={withImportExportEntry(
+          folderTreeMenuEntries({
+            testIdPrefix: "connection-list",
+            hasFolders: folders.length > 0,
+            onCollapseAll: () => handleSetAllFoldersExpanded(false),
+            onExpandAll: () => handleSetAllFoldersExpanded(true),
+            onSortByName: () => sortFolderByName(null),
+          }),
+          // The one way to the import & export page (#5195, #8178).
+          { section: IMPORT_FROM_TOOL_ANCHOR, testId: "connection-list-open-import-settings" }
+        )}
       />
       {/* One search for the saved and the agents' connections. */}
       <SidebarSearch

@@ -108,11 +108,7 @@ describe("Connections sidebar — no duplicate heading (#5559)", () => {
     ]);
     expect(header.querySelector("[data-testid='connection-list-new-menu']")).not.toBeNull();
     await openConnectionsNewMenu();
-    for (const id of [
-      "connection-list-new-folder",
-      "connection-list-new-connection",
-      "connection-list-open-import-settings",
-    ]) {
+    for (const id of ["connection-list-new-folder", "connection-list-new-connection"]) {
       expect(document.querySelector(`[data-testid='${id}']`), id).not.toBeNull();
     }
   });

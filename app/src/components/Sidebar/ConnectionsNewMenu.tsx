@@ -1,5 +1,4 @@
 import { FolderPlus, Plus } from "lucide-react";
-import { ImportIcon } from "@/components/ui/transferIcons";
 import type { ToolbarAction } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -9,8 +8,6 @@ export interface ConnectionsNewMenuProps {
   onNewConnection: () => void;
   /** Shows the inline new-folder input (runs once the menu has closed). */
   onNewFolder: () => void;
-  /** Opens Settings ▸ Import & Migration (#5195). */
-  onImport: () => void;
 }
 
 /**
@@ -21,17 +18,17 @@ export interface ConnectionsNewMenuProps {
  * user could not tell apart without hovering each one. It opens a menu of
  * kinds, so it reads "New ▾" (docs/design-system.md, "Header order"), and each
  * entry names what it creates. The test ids are the ones the icons had, so the
- * harness keeps finding them once the menu is open.
+ * harness keeps finding them once the menu is open. It holds only new things:
+ * import and export sit in the toolbar's "…" (#8178).
  */
 export function connectionsNewAction({
   onNewConnection,
   onNewFolder,
-  onImport,
 }: ConnectionsNewMenuProps): ToolbarAction {
   return {
     id: "new",
     label: "New",
-    tooltip: "New connection, folder or import",
+    tooltip: "New connection or folder",
     icon: <Plus size={ICON_SIZE.sm} />,
     primary: true,
     testId: "connection-list-new-menu",
@@ -53,14 +50,6 @@ export function connectionsNewAction({
         // and cancel itself on blur, so it opens only after the menu has closed.
         afterClose: true,
         testId: "connection-list-new-folder",
-      },
-      { type: "separator", id: "import-sep" },
-      {
-        id: "import",
-        label: "Import connections…",
-        icon: <ImportIcon size={ICON_SIZE.sm} />,
-        onSelect: onImport,
-        testId: "connection-list-open-import-settings",
       },
     ],
   };
