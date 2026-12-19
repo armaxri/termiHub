@@ -4,7 +4,7 @@ import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manage
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
-import { toast, SidebarEmptyState, SidebarNoResults, SidebarSearch } from "@/components/ui";
+import { toast, SidebarEmptyState, SidebarSearch } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -232,6 +232,9 @@ export function RecentSessionsSidebar() {
         hasItems={history.length > 0}
         value={query}
         onValueChange={setQuery}
+        nothingMatches={history.length > 0 && filtered.length === 0}
+        noResultsTestId="recent-sessions-no-results"
+        noResultsClearTestId="recent-sessions-clear-search"
         data-testid="recent-sessions-search"
       />
       {history.length === 0 ? (
@@ -247,15 +250,7 @@ export function RecentSessionsSidebar() {
           }}
           data-testid="recent-sessions-empty"
         />
-      ) : filtered.length === 0 ? (
-        <SidebarNoResults
-          things="sessions"
-          query={query}
-          onClear={() => setQuery("")}
-          clearTestId="recent-sessions-clear-search"
-          data-testid="recent-sessions-no-results"
-        />
-      ) : (
+      ) : filtered.length === 0 ? null : (
         // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
         <div
           className="recent-sessions__list"

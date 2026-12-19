@@ -64,13 +64,7 @@ import { ConnectionIcon, FolderIcon } from "@/utils/connectionIcons";
 import { FolderAppearanceDialog } from "./FolderAppearanceDialog";
 import { BulkEditConnectionsDialog } from "./BulkEditConnectionsDialog";
 import { useBulkEditRequest } from "./bulkEditRequest";
-import {
-  Button,
-  Tooltip,
-  SidebarEmptyState,
-  SidebarNoResults,
-  SidebarSearch,
-} from "@/components/ui";
+import { Button, Tooltip, SidebarEmptyState, SidebarSearch } from "@/components/ui";
 import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
 import { REMOTE_AGENTS_PURPOSE } from "./remoteAgentsCopy";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
@@ -2047,9 +2041,11 @@ function ConnectionListView() {
     folders.length > 0 ||
     (experimental && remoteAgents.length > 0) ||
     filterQuery !== "";
-  // Only the agents match: Saved shrinks to its header and a muted line, so the
-  // matches move up instead of sitting under an empty, half-height section (#6342).
-  const savedNoMatch = filter !== null && !savedMatch(filter) && agentsMatch;
+  // A section the search filters to zero hides, as in every view (#8175): Saved
+  // when no saved connection matches (the agents' matches then move up, #6342),
+  // Remote agents when no agent does. A folder being named keeps Saved open.
+  const savedHidden = filter !== null && !savedMatch(filter) && !creatingFolder;
+  const agentsHidden = experimental && normalizedAgentQuery !== "" && visibleAgents.length === 0;
   // "N matches" beside the filter (#6840): the saved rows that matched on their
   // own plus the agents' matches (a matched agent, its matching connections and
   // the folders whose name matches, #6848).
@@ -2099,19 +2095,13 @@ function ConnectionListView() {
         onValueChange={setFilterQuery}
         onKeyDown={handleFilterKeyDown}
         matchCount={matchCount === null ? null : matchCountLabel(matchCount)}
+        nothingMatches={nothingMatches}
+        noResultsTestId="connections-filter-empty"
+        noResultsClearTestId="connections-filter-empty-clear"
         data-testid="connection-filter-input"
         clearTestId="connection-filter-clear"
         countTestId="connection-filter-count"
       />
-      {nothingMatches && (
-        <SidebarNoResults
-          things="connections"
-          query={filterQuery}
-          onClear={() => setFilterQuery("")}
-          data-testid="connections-filter-empty"
-          clearTestId="connections-filter-empty-clear"
-        />
-      )}
       <FavoritesGroup entries={favorites} onConnect={stableConnect} onEdit={stableEdit} />
       <DndContext
         sensors={sensors}
@@ -2134,14 +2124,13 @@ function ConnectionListView() {
             }}
             className={`connection-list__group${!localCollapsed ? " connection-list__group--expanded" : ""}`}
             style={
-              savedNoMatch
-                ? { flex: "0 0 auto" }
+              savedHidden
+                ? { display: "none" }
                 : outerConnIdx >= 0
                   ? { flex: outerFlexValues[outerConnIdx] }
                   : undefined
             }
             data-testid="connection-list-group-connections"
-            data-no-match={savedNoMatch || undefined}
           >
             <SidebarSectionHeader
               title="Saved"
@@ -2161,14 +2150,6 @@ function ConnectionListView() {
                   count={selectedConnectionIds.size}
                   onClear={clearConnectionSelection}
                 />
-              )}
-              {!localCollapsed && savedNoMatch && (
-                <p
-                  className="connection-list__no-match"
-                  data-testid="connection-list-saved-no-match"
-                >
-                  No saved connections match.
-                </p>
               )}
               {!localCollapsed && (
                 <RootDropZone
@@ -2219,6 +2200,7 @@ function ConnectionListView() {
               <div
                 className={`connection-list__resize-handle${isOuterResizable ? " connection-list__resize-handle--resizable" : ""}`}
                 data-testid="sidebar-outer-separator"
+                style={savedHidden || agentsHidden ? { display: "none" } : undefined}
                 {...outerResizeProps}
               />
               <div
@@ -2227,11 +2209,13 @@ function ConnectionListView() {
                 }}
                 className="connection-list__remote-agents"
                 style={
-                  savedNoMatch
-                    ? { flex: "1 1 auto" }
-                    : outerRemoteIdx >= 0
-                      ? { flex: outerFlexValues[outerRemoteIdx] }
-                      : undefined
+                  agentsHidden
+                    ? { display: "none" }
+                    : savedHidden
+                      ? { flex: "1 1 auto" }
+                      : outerRemoteIdx >= 0
+                        ? { flex: outerFlexValues[outerRemoteIdx] }
+                        : undefined
                 }
               >
                 <SidebarSectionHeader

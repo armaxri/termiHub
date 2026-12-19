@@ -11,7 +11,6 @@ import {
   ConfirmDialog,
   MenuItem,
   SidebarEmptyState,
-  SidebarNoResults,
   SidebarSearch,
   StatusDot,
   StopIcon,
@@ -355,6 +354,13 @@ export function ServicesSidebar() {
             hasItems
             value={query}
             onValueChange={setQuery}
+            nothingMatches={rows.length === 0}
+            onClearSearch={() => {
+              setQuery("");
+              setOnly(null);
+            }}
+            noResultsTestId="services-none"
+            noResultsClearTestId="services-search-clear"
             data-testid="services-search"
           />
           {showCounts && (
@@ -388,20 +394,7 @@ export function ServicesSidebar() {
               )}
             </div>
           )}
-          {rows.length === 0 ? (
-            <SidebarNoResults
-              things="services"
-              query={query}
-              description={t("service.search.hint")}
-              onClear={() => {
-                setQuery("");
-                setOnly(null);
-              }}
-              className="service-empty"
-              clearTestId="services-search-clear"
-              data-testid="services-none"
-            />
-          ) : (
+          {rows.length > 0 && (
             // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
             <div
               className="services-sidebar__list"

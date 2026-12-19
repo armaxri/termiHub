@@ -3,7 +3,7 @@ import { FileUp, Puzzle, RefreshCw, Store } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import type { InstalledPlugin } from "@/types/plugin";
-import { SidebarEmptyState, SidebarNoResults, SidebarSearch, toast } from "@/components/ui";
+import { SidebarEmptyState, SidebarSearch, toast } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
@@ -204,6 +204,9 @@ export function PluginManagerView() {
         hasItems={!empty}
         value={query}
         onValueChange={setQuery}
+        nothingMatches={!empty && filtered.length === 0}
+        noResultsTestId="plugin-list-no-results"
+        noResultsClearTestId="plugin-clear-search"
         data-testid="plugin-search"
       />
 
@@ -230,16 +233,9 @@ export function PluginManagerView() {
         ) : (
           <>
             {/* One list, no sections: no section header, as Recent and
-                Workspaces show theirs (#8162). */}
-            {filtered.length === 0 ? (
-              <SidebarNoResults
-                things="plugins"
-                query={query}
-                onClear={() => setQuery("")}
-                clearTestId="plugin-clear-search"
-                data-testid="plugin-list-no-results"
-              />
-            ) : (
+                Workspaces show theirs (#8162). A search that hides every
+                plugin shows the search's no-results block (#8175). */}
+            {filtered.length > 0 && (
               // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tree: focus lives on its rows (WAI-ARIA APG), and this catches their keys
               <div
                 className="plugin-manager__rows"

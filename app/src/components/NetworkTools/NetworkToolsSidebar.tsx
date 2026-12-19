@@ -19,7 +19,7 @@ import {
 import type { NetworkTool } from "@/types/terminal";
 import type { HttpMonitorState } from "@/types/network";
 import { frontendLog } from "@/utils/frontendLog";
-import { SidebarEmptyState, SidebarNoResults, SidebarSearch, toast } from "@/components/ui";
+import { SidebarEmptyState, SidebarSearch, toast } from "@/components/ui";
 import { rowClassName } from "@/components/ui/rowState";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
@@ -136,6 +136,8 @@ export function NetworkToolsSidebar() {
     setQuery: setFilterQuery,
     filtered: shownMonitors,
   } = useListFilter(httpMonitors, monitorSearchFields);
+  // The search hid every monitor (#8175): Monitors, filtered to zero, hides.
+  const nothingMatches = httpMonitors.length > 0 && shownMonitors.length === 0;
   // The three sections fold like every view's and keep their state in the one
   // sections store (#8162).
   const quickSection = useSidebarSection(NETWORK_SECTIONS.quick);
@@ -404,6 +406,9 @@ export function NetworkToolsSidebar() {
         hasItems={httpMonitors.length > 0}
         value={query}
         onValueChange={setQuery}
+        nothingMatches={nothingMatches}
+        noResultsTestId="network-monitors-no-results"
+        noResultsClearTestId="network-monitors-clear-search"
         data-testid="network-monitor-search"
       />
       {/* Quick Actions */}
@@ -428,11 +433,13 @@ export function NetworkToolsSidebar() {
         )}
       </div>
 
-      {/* HTTP Monitors */}
+      {/* HTTP Monitors. Hidden while the search hides every monitor: the
+          search's no-results block says so, as in every view (#8175). */}
       <div
         ref={monitorsRef}
         className="network-sidebar__section"
         data-testid="network-monitors-section"
+        hidden={nothingMatches}
       >
         {/* The h3 holds the title only (#6626), so the heading's name is
             "Monitors" and the Refresh button stays outside it. Focusable by
@@ -483,15 +490,6 @@ export function NetworkToolsSidebar() {
                   testId: "network-monitors-empty-new",
                 }}
                 data-testid="network-monitors-empty"
-              />
-            )}
-            {httpMonitors.length > 0 && shownMonitors.length === 0 && (
-              <SidebarNoResults
-                things="monitors"
-                query={query}
-                onClear={() => setQuery("")}
-                clearTestId="network-monitors-clear-search"
-                data-testid="network-monitors-no-results"
               />
             )}
             {shownMonitors.length > 0 && (

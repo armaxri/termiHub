@@ -23,3 +23,17 @@
 .sidebar-search__count:empty {
   margin-left: 0;
 }
+
+/* The quoted query of the no-results block (#8175): one line, whole when it
+   fits, else cut in its middle; it wraps under "No … match" as one piece. */
+.sidebar-no-results__query {
+  display: inline-flex;
+  max-width: 100%;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.sidebar-no-results__query > .ui-truncate {
+  flex: 0 1 auto;
+  min-width: 0;
+}

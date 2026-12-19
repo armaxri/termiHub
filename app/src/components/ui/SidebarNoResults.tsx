@@ -1,7 +1,10 @@
 import type React from "react";
 import { t, tf } from "@/i18n/catalog";
+import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
+import { TruncatedText } from "./TruncatedText";
+import "./SidebarSearch.css";
 
 /** Props for {@link SidebarNoResults}. */
 export interface SidebarNoResultsProps {
@@ -11,10 +14,6 @@ export interface SidebarNoResultsProps {
   query: string;
   /** Clears the search (and any other narrowing the list applies). */
   onClear: () => void;
-  /** Optional second line, e.g. what the search looks at. */
-  description?: React.ReactNode;
-  /** Extra class for layout tweaks at the call site. */
-  className?: string;
   /** Test hook of the wrapper. */
   "data-testid"?: string;
   /** Test hook of the Clear search button. */
@@ -22,29 +21,40 @@ export interface SidebarNoResultsProps {
 }
 
 /**
- * The one no-results state of a sidebar list (#7904): the search hides every
- * item. It reads `No <things> match “<query>”.` and offers Clear search, the
- * same in every list. First use (no items at all) is `SidebarEmptyState`.
+ * The one no-results state of a sidebar list (#7904, #8175): the search hides
+ * every item. It reads `No <things> match “<query>”.` and offers Clear search,
+ * the same in every list. The quoted query stays on one line: whole when it
+ * fits, else cut in its middle by the shared middle cut, never wrapped or cut
+ * at its end. Rendered only by `SidebarSearch` (its `nothingMatches`), right
+ * under the field, so it sits in the same place in every view. First use (no
+ * items at all) is `SidebarEmptyState`.
  */
 export function SidebarNoResults({
   things,
   query,
   onClear,
-  description,
-  className,
   "data-testid": testId,
   clearTestId,
 }: SidebarNoResultsProps): React.ReactElement {
+  const [open, close] = t("sidebar.noResults.query").split("{query}");
   return (
     <EmptyState
-      title={tf("sidebar.noResults", { things, query: query.trim() })}
-      description={description}
+      title={
+        <>
+          {tf("sidebar.noResults", { things })}{" "}
+          <span className="sidebar-no-results__query" data-testid="sidebar-no-results-query">
+            {open}
+            <TruncatedText keepEnd={MIDDLE_TRUNCATION_TAIL_CHARS}>{query.trim()}</TruncatedText>
+            {close}
+          </span>
+        </>
+      }
       action={
         <Button variant="secondary" size="sm" onClick={onClear} data-testid={clearTestId}>
           {t("sidebar.search.clear")}
         </Button>
       }
-      className={className}
+      className="sidebar-no-results"
       data-testid={testId}
     />
   );
