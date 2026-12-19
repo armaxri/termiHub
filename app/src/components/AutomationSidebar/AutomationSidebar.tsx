@@ -397,7 +397,7 @@ export function AutomationSidebar() {
 
   /** One row of the tree, with what shows below a folder (#7907). */
   const renderNode = (node: AutomationTreeNode, index: number) => {
-    const rowProps = { ...nav.getItemProps(index), "aria-level": node.depth + 1 };
+    const level = node.depth + 1;
     if (node.kind === "folder" && node.folder) {
       return (
         <AutomationFolderNode
@@ -406,7 +406,7 @@ export function AutomationSidebar() {
           count={counts.get(node.id) ?? 0}
           siblingNames={automationNames}
           filter={tree.filter}
-          rowProps={rowProps}
+          rowProps={{ ...nav.getItemProps(index), "aria-level": level }}
           rename={folderRename}
           moves={tree.folderMoves}
           creatingIn={creatingIn}
@@ -441,7 +441,7 @@ export function AutomationSidebar() {
         onOpenBlockingSetting={() => openSettingsTab({ category: "local-programs" })}
         actions={actions}
         justSaved={justSaved?.id === automation.id}
-        rowProps={rowProps}
+        rowProps={{ ...nav.getRowProps(index), "aria-level": level }}
         rename={renaming.fieldFor(automation.id, automation.name)}
         siblingNames={automationNames}
       />

@@ -347,7 +347,7 @@ export function SchedulesSection({ showTitle = true, collapse }: SchedulesSectio
               return (
                 <ScheduleRow
                   key={s.id}
-                  rowProps={nav.getItemProps(index)}
+                  rowProps={nav.getRowProps(index)}
                   rename={renaming.fieldFor(s.id, s.name)}
                   onRename={() => renaming.start(s.id)}
                   schedule={s}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { reorderKeyShortcuts, reorderShortcutDelta } from "./useListReorder";
 import { useRovingListNav } from "./useRovingListNav";
 import { handleTreeRowActionKey, treeRowKeyShortcuts } from "@/utils/treeRowKeys";
@@ -23,6 +23,21 @@ export interface FlatRovingItemProps<E extends HTMLElement> {
   "aria-keyshortcuts": string;
   /** The row's index, so the list's key handler knows which row a key is on. */
   "data-roving-index": number;
+}
+
+/**
+ * {@link FlatRovingItemProps} plus whether the row is the one the user picked
+ * (#8143), for the shared sidebar rows (`TreeListRow`, `AutomationRow`), which
+ * draw the selection from it and keep it off the DOM.
+ */
+export interface FlatRovingRowProps<E extends HTMLElement> extends FlatRovingItemProps<E> {
+  /** The user picked this row: it is the list's selection (`selectedIndex`). */
+  selected: boolean;
+  /**
+   * A press picks the row even where a click does not focus a button (WebKit),
+   * so the selection follows the pointer as it does in Connections.
+   */
+  onPointerDown: () => void;
 }
 
 /**
@@ -51,12 +66,23 @@ export interface FlatRovingNav<E extends HTMLElement> {
   /** Roving-tabindex active index into the items array. */
   activeIndex: number;
   /**
+   * The row the user picked (#8143): the active row once a row of the list has
+   * had focus (a click, the arrow keys, Tab into the list), else `-1`. The
+   * active row alone is only the list's Tab entry point and is not selected.
+   */
+  selectedIndex: number;
+  /**
    * Keyboard handler for the list container that wraps the roving rows. Covers
    * arrow/Home/End movement, Enter to activate, and type-ahead jumping.
    */
   onKeyDown: (e: React.KeyboardEvent) => void;
   /** Roving-tabindex props (ref, tabIndex, onFocus) for the row at `index`. */
   getItemProps: (index: number) => FlatRovingItemProps<E>;
+  /**
+   * {@link getItemProps} plus `selected` (#8143), for a shared sidebar row that
+   * draws the selection. Never spread it onto a DOM element directly.
+   */
+  getRowProps: (index: number) => FlatRovingRowProps<E>;
   /** Move roving focus to the row at `index` (e.g. back after a rename). */
   focusRow: (index: number) => void;
 }
@@ -90,6 +116,9 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
     T,
     E
   >(items, getLabel);
+  // Whether the user has put focus in the list yet (#8143). Until then the
+  // roving row is only the Tab entry point, not a selection.
+  const [picked, setPicked] = useState(false);
   // Read at key time, so callers need not memoize their actions.
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
@@ -166,7 +195,10 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
     (index: number): FlatRovingItemProps<E> => ({
       ref: getRowRef(index),
       tabIndex: index === activeIndex ? 0 : -1,
-      onFocus: () => setActiveIndex(index),
+      onFocus: () => {
+        setActiveIndex(index);
+        setPicked(true);
+      },
       role: "treeitem",
       "aria-level": 1,
       "aria-keyshortcuts": [
@@ -180,5 +212,17 @@ export function useFlatRovingNav<T, E extends HTMLElement = HTMLElement>(
     [getRowRef, activeIndex, setActiveIndex, canRename, canDelete, canMove]
   );
 
-  return { activeIndex, onKeyDown, getItemProps, focusRow };
+  const selectedIndex = picked ? activeIndex : -1;
+  const getRowProps = useCallback(
+    (index: number): FlatRovingRowProps<E> => ({
+      ...getItemProps(index),
+      selected: index === selectedIndex,
+      onPointerDown: () => {
+        setActiveIndex(index);
+        setPicked(true);
+      },
+    }),
+    [getItemProps, selectedIndex, setActiveIndex]
+  );
+  return { activeIndex, selectedIndex, onKeyDown, getItemProps, getRowProps, focusRow };
 }

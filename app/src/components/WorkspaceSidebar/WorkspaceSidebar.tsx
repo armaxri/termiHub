@@ -414,7 +414,7 @@ export function WorkspaceSidebar() {
                   launchDisabled={launchingWorkspaceId !== null}
                   active={workspace.id === activeWorkspace?.id}
                   justSaved={workspace.id === justSaved?.id}
-                  rowProps={nav.getItemProps(index)}
+                  rowProps={nav.getRowProps(index)}
                   siblingNames={workspaceNames}
                   onMove={moves.moveBy}
                   canMove={moves.canMoveBy}

@@ -72,6 +72,13 @@ export interface TreeListRowRoving {
   "aria-level"?: number;
   "aria-keyshortcuts"?: string;
   "data-roving-index"?: number;
+  /**
+   * The row the user picked (`nav.selectedIndex`, #8143). The roving row
+   * (`tabIndex` 0) alone is only the Tab entry point and is never drawn selected.
+   */
+  selected?: boolean;
+  /** A press picks the row (`nav.getRowProps`, #8143). */
+  onPointerDown?: () => void;
 }
 
 /** A row that is not in a roving list: focusable, at the first level. */
@@ -102,7 +109,10 @@ export interface TreeListRowProps {
   /** The list's roving props for the row. */
   /** Outside a roving list it is a lone focusable row. */
   rowProps?: TreeListRowRoving;
-  /** Selected: the list's current row. Defaults to the roving row (`tabIndex` 0). */
+  /**
+   * Selected: the row the user picked. Defaults to `rowProps.selected`, else
+   * not selected; never derived from the roving `tabIndex` (#8143).
+   */
   selected?: boolean;
   /** It was just saved from its editor (#7954). */
   justSaved?: boolean;
@@ -178,7 +188,14 @@ export function TreeListRow({
   dataAttributes,
   current = false,
 }: TreeListRowProps) {
-  const { ref, role: _role, "aria-level": level, tabIndex, ...rovingProps } = rowProps;
+  const {
+    ref,
+    role: _role,
+    "aria-level": level,
+    tabIndex,
+    selected: pickedRow = false,
+    ...rovingProps
+  } = rowProps;
   const setReorderNode = reorder?.setNodeRef;
   const setRowNode = useCallback(
     (el: HTMLButtonElement | null) => {
@@ -187,7 +204,7 @@ export function TreeListRow({
     },
     [setReorderNode, ref]
   );
-  const isSelected = selected ?? tabIndex === 0;
+  const isSelected = selected ?? pickedRow;
   const lines = details.filter((line): line is string => Boolean(line));
   const title = [name, ...lines].join("\n");
 

@@ -23,7 +23,7 @@ import {
   treeItemRowClassName,
   treeRowPaddingLeft,
 } from "@/components/Sidebar/TreeRow";
-import type { FlatRovingItemProps } from "@/hooks/useFlatRovingNav";
+import type { FlatRovingRowProps } from "@/hooks/useFlatRovingNav";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
 import { describeLeftOut } from "@/services/automationFileIo";
@@ -84,7 +84,7 @@ export interface AutomationRowProps {
   /** It was just saved: tint the row briefly (#5687). */
   justSaved?: boolean;
   /** Roving-tabindex props of the row (ref included). */
-  rowProps: FlatRovingItemProps<HTMLElement>;
+  rowProps: FlatRovingRowProps<HTMLElement>;
   /** The list's automation names, for the name's sibling-aware cut (#6461). */
   siblingNames?: readonly string[];
   /** The inline rename field while the row is being renamed (#7908). */
@@ -149,7 +149,7 @@ export function AutomationRow({
 }: AutomationRowProps) {
   const { id, name } = automation;
   const folderId = depth > 0 ? (automation.folderId ?? null) : null;
-  const { ref, role: _role, "aria-level": _level, tabIndex, ...rovingProps } = rowProps;
+  const { ref, role: _role, "aria-level": _level, tabIndex, selected, ...rovingProps } = rowProps;
   // The shared reorder row (#7906): drag it onto another automation to put
   // it there, as in Connections. It reorders among the rows of its own folder;
   // dropped on a row of another folder it goes into that folder (#7907).
@@ -171,7 +171,6 @@ export function AutomationRow({
 
   const running = targets.length > 0;
   const waiting = targets.some((target) => target.waiting);
-  const selected = tabIndex === 0;
   const triggers = triggerState(automation, {
     connectionName,
     resolve,
