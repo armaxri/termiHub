@@ -164,7 +164,7 @@ class TestRemoteAgentLive(
         )
         agent_id, def_id = agent["id"], definition["id"]
 
-        # Stopped: no live session yet, a grey dot and the inline Start action.
+        # Stopped: no live session yet, a muted mark and the inline Start action.
         assert self.persistent_session_state(agent_id, def_id) in (None, "stopped")
         self.wait(
             lambda: self.driver.exists(f"persistent-start-{def_id}"),
@@ -173,7 +173,7 @@ class TestRemoteAgentLive(
         assert not self.persistent_dot_is_green(def_id)
 
         # Double-click routes through the persistent-session machinery (not a
-        # plain unmanaged tab): a terminal tab opens and the dot turns green.
+        # plain unmanaged tab): a terminal tab opens and the mark reads running.
         before = self.tab_count()
         self.open_persistent_definition(def_id)
         self.wait(lambda: self.tab_count() > before, what="the persistent shell tab")
@@ -181,14 +181,15 @@ class TestRemoteAgentLive(
         self.wait_persistent_running(agent_id, def_id)
         self.wait(
             lambda: self.persistent_dot_is_green(def_id),
-            what="the persistent state dot to turn green",
+            what="the background-session mark to read running",
         )
-        # Registered with the persistent machinery: ∞ badge + Attach/Stop actions.
+        # Registered with the persistent machinery: the ∞ mark + the one inline
+        # action, Attach (Stop lives in the row's menu, #8148).
         assert self.driver.exists(f"persistent-badge-{def_id}")
         self.wait(
-            lambda: self.driver.exists(f"persistent-stop-{def_id}")
-            and self.driver.exists(f"persistent-attach-{def_id}"),
-            what="the running definition's Attach / Stop actions",
+            lambda: self.driver.exists(f"persistent-attach-{def_id}")
+            and not self.driver.exists(f"persistent-stop-{def_id}"),
+            what="the running definition's Attach action",
         )
 
         # Closing the tab detaches; the persistent session keeps running. The

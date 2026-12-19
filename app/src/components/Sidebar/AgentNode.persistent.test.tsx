@@ -213,7 +213,7 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
   // row button, in the tab order, so keyboard and screen-reader users reach it.
   it.each([
     ["stopped", undefined, ["start"]],
-    ["running", runningEntry(), ["attach", "stop"]],
+    ["running", runningEntry(), ["attach"]],
   ] as const)(
     "keeps the %s row's actions beside the row button, each in the tab order",
     async (_state, entry, actions) => {
@@ -252,6 +252,23 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
     expect(q(`persistent-stop-${DEF_ID}`)).toBeNull();
   });
 
+  // #8148: one hover action, as every tree row: Attach while it runs, Start
+  // while it is stopped. Stop lives in the row's menu.
+  it.each([
+    ["stopped", undefined, "start"],
+    ["running", runningEntry(), "attach"],
+  ] as const)("a %s row shows one inline action, %s (#8148)", async (_state, entry, action) => {
+    seed(entry);
+    await render();
+    const actions = row()
+      .parentElement!.querySelector(".connection-tree__persistent-actions")!
+      .querySelectorAll("button");
+    expect(Array.from(actions).map((b) => b.dataset.testid)).toEqual([
+      `persistent-${action}-${DEF_ID}`,
+    ]);
+    expect(q(`persistent-stop-${DEF_ID}`)).toBeNull();
+  });
+
   it("Attach opens a tab bound to the running session and does not select the row", async () => {
     seed(runningEntry());
     await render();
@@ -275,7 +292,7 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
     seed(runningEntry());
     await render();
 
-    await click(q(`persistent-stop-${DEF_ID}`));
+    await openMenuItem("context-agent-def-stop-persistent");
     // Stop asks first: the shell runs in the background on the agent (#5375).
     expect(stopPersistentSession).not.toHaveBeenCalled();
     expect(q("confirm-stop-session-dialog").textContent).toContain(
@@ -298,7 +315,7 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
       new Error("Background session r1 is still running on agent a1")
     );
 
-    await click(q(`persistent-stop-${DEF_ID}`));
+    await openMenuItem("context-agent-def-stop-persistent");
     await click(q("confirm-stop-session-confirm"));
     await flushAsync();
 
@@ -353,7 +370,7 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
     seed(runningEntry());
     await render();
 
-    await click(q(`persistent-stop-${DEF_ID}`));
+    await openMenuItem("context-agent-def-stop-persistent");
     await click(q("confirm-stop-session-cancel"));
 
     expect(stopPersistentSession).not.toHaveBeenCalled();

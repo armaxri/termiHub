@@ -649,13 +649,14 @@ class AgentUi(HarnessMixin):
         self.driver.double_click(f"agent-definition-{def_id}")
 
     def persistent_dot_is_green(self, def_id: str) -> bool:
-        """Whether the definition's run-state dot shows the green (live) tone.
+        """Whether the definition's background-session mark shows a live session.
 
-        ``running`` / ``attached`` render the ``connected`` tone; stopped renders a
-        dimmed neutral dot (see ``persistentRunStateDotStyle``).
+        The row's one mark after its name (#8148) carries the run state in
+        ``data-run-state``: ``running`` / ``attached`` are live; a stopped or
+        never-started session reads ``stopped``.
         """
-        classes = self.driver.get_attribute(f"persistent-state-dot-{def_id}", "class") or ""
-        return "status-dot--connected" in classes.split()
+        state = self.driver.get_attribute(f"persistent-badge-{def_id}", "data-run-state") or ""
+        return state in ("running", "attached")
 
     # ── a failed connect: the reason row (#6160, #6184) ────────────────────────
     def reason_testid(self, agent_id: str) -> str:
