@@ -535,6 +535,10 @@ for (const win of CAPTURE_WINDOWS) {
             new RegExp(`tab__state-dot--${status}`)
           );
         }
+        // #8214: a failed tab draws the shared failure glyph, never the warning triangle.
+        const failedDot = page.locator(id(`tab-state-dot-${failed}`));
+        await expect(failedDot.locator("svg.lucide-octagon-x")).toHaveCount(1);
+        await expect(failedDot.locator("svg.lucide-triangle-alert")).toHaveCount(0);
         // The config's reduced motion: the connecting tab says it in words.
         await expect(page.locator(id(`tab-state-label-${connecting}`))).toBeVisible();
         // #7935: a narrow strip hides some of them behind "N more"; the button
