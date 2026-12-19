@@ -323,12 +323,14 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
    - **Labels:** every action is labelled while it fits and folds into the "…" when it does not;
      none is icon-only beside the "…" (Plugins' **Browse plugins…**, **Install from file…**,
      **Check for updates**; Workspaces' **Export…** and **Import…**, #8167). A destructive action goes in the "…" (`menuEntries`, `danger`, last),
-     never at the right edge as a lone button: Recent, which has no other action, shows just the
-     "…" holding **Clear history…** (#8160).
+     never at the right edge as a lone button: Recent's "…" holds **Clear history…** (#8160).
+   - **Recent's first action** is **Quick connect…** (⚡), its counterpart of New. It opens the
+     quick-connect field in the toolbar strip itself (`leading`), beside the "…"; Escape on the
+     empty field or leaving it empty gives the strip its action back (#8179).
 3. Search: `SidebarSearch` (`app/src/components/ui/`), the one wrapper around `SearchInput`. The
    placeholder reads `Search <things>`, the clear button "Clear search", and an optional match
-   count sits beside it. The search is shown whenever the list has items. Recent keeps its quick
-   connect bar directly under its toolbar, above the search.
+   count sits beside it. The search is shown whenever the list has items. It is the only text
+   field under the toolbar in every view: Recent's quick connect lives in the toolbar (#8179).
 4. The content. Collapsible sections use the one section header (`SidebarSectionHeader`): one
    chevron, an optional hint and count, responsive actions, collapse wired with `aria-controls`, and
    the collapse state kept in one store for the app session (`sidebarSections.ts`). A Services

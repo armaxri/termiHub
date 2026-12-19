@@ -27,6 +27,10 @@ import "./SidebarToolbar.css";
  * list's Collapse all, #7907), so a view never shows two "…" side by side. A
  * view with no action of its own (Recent) shows just that "…" (#8160) — the
  * right edge is never a lone icon-only or destructive button.
+ *
+ * `leading` puts a control in front of the actions, taking the strip's free
+ * width: Recent's open quick-connect field takes the place of its "Quick
+ * connect…" action there, beside the one "…" (#8179).
  */
 export interface SidebarToolbarProps {
   /** Free-form content laid out in the strip (prefer `actions`). */
@@ -46,6 +50,8 @@ export interface SidebarToolbarProps {
    * (with `actions`; #8144). With them the "…" shows at every width.
    */
   menuEntries?: ToolbarMenuEntry[];
+  /** Content before the actions that takes the free width (with `actions`). */
+  leading?: React.ReactNode;
   /**
    * `align-items` override. Default is the flex initial (`stretch`); pass
    * `"center"` to vertically centre controls of differing heights.
@@ -66,6 +72,7 @@ export function SidebarToolbar({
   overflowTestId,
   overflowMenuTestId,
   menuEntries,
+  leading,
   align,
   className,
   "data-testid": testId,
@@ -82,6 +89,7 @@ export function SidebarToolbar({
         overflowTestId={overflowTestId}
         overflowMenuTestId={overflowMenuTestId}
         menuEntries={menuEntries}
+        leading={leading}
         className={classes.join(" ")}
         data-testid={testId}
       />

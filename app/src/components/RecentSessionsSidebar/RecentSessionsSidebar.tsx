@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
-import { History, Network, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { History, Network, Trash2, Zap } from "lucide-react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -15,7 +15,7 @@ import { useWithoutHidden } from "@/utils/undoableDelete";
 import type { ConnectionConfig } from "@/types/terminal";
 import type { SavedConnection } from "@/types/connection";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
-import { QuickConnectBar } from "./QuickConnectBar";
+import { QuickConnectBar, type QuickConnectCloseReason } from "./QuickConnectBar";
 import { RecentSessionItem } from "./RecentSessionItem";
 import { ClearSessionHistoryDialog } from "./ClearSessionHistoryDialog";
 import { SaveAsConnectionDialog } from "./SaveAsConnectionDialog";
@@ -35,7 +35,8 @@ function entryFields(entry: SessionHistoryEntry): string[] {
 }
 
 /**
- * The "Recent Sessions" panel: a quick-connect bar plus a searchable,
+ * The "Recent Sessions" panel: a quick-connect field (opened from the toolbar's
+ * "Quick connect…" action, in the toolbar strip) plus a searchable,
  * pinnable list of automatically recorded sessions. Rows reconnect on
  * double-click and expose pin / save-as-connection / copy / remove actions.
  * Recording, deduplication, and eviction live in the store + backend; this
@@ -65,6 +66,23 @@ export function RecentSessionsSidebar() {
 
   const [saveEntry, setSaveEntry] = useState<SessionHistoryEntry | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  // Quick connect is the toolbar's first action (#8179): it opens its field in
+  // the strip itself, so the search stays the one field under the toolbar.
+  const [quickConnectOpen, setQuickConnectOpen] = useState(false);
+  const refocusQuickConnect = useRef(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const closeQuickConnect = useCallback((reason: QuickConnectCloseReason) => {
+    // Escape hands the focus back to the action; a blur leaves it where it went.
+    refocusQuickConnect.current = reason === "escape";
+    setQuickConnectOpen(false);
+  }, []);
+  useEffect(() => {
+    if (quickConnectOpen || !refocusQuickConnect.current) return;
+    refocusQuickConnect.current = false;
+    rootRef.current
+      ?.querySelector<HTMLElement>('[data-testid="recent-sessions-quick-connect"]')
+      ?.focus();
+  }, [quickConnectOpen]);
 
   const { query, setQuery, filtered } = useListFilter(history, entryFields);
 
@@ -163,15 +181,40 @@ export function RecentSessionsSidebar() {
   );
 
   return (
-    <div className="recent-sessions" data-testid="recent-sessions-sidebar">
-      {/* The one header order (#8160): Recent has no action of its own, so
-          the strip is just the one "…" at the right edge, holding the
-          destructive Clear history… (it still asks first). */}
+    <div ref={rootRef} className="recent-sessions" data-testid="recent-sessions-sidebar">
+      {/* The one header order (#8144, #8179): Recent's own action, Quick
+          connect…, first; the one "…" at the right edge, holding the
+          destructive Clear history… (it still asks first). Opened, the
+          quick-connect field takes the action's place in the strip. */}
       <SidebarToolbar
         aria-label="Recent session actions"
         overflowLabel="More recent session actions"
         overflowTestId="recent-sessions-toolbar-overflow"
-        actions={[]}
+        leading={
+          quickConnectOpen ? (
+            <QuickConnectBar
+              history={history}
+              defaultUser={defaultUser}
+              onConnect={openConnection}
+              autoFocus
+              onClose={closeQuickConnect}
+            />
+          ) : undefined
+        }
+        actions={
+          quickConnectOpen
+            ? []
+            : [
+                {
+                  id: "quick-connect",
+                  label: "Quick connect…",
+                  icon: <Zap size={ICON_SIZE.sm} />,
+                  primary: true,
+                  onClick: () => setQuickConnectOpen(true),
+                  testId: "recent-sessions-quick-connect",
+                },
+              ]
+        }
         menuEntries={[
           {
             id: "clear",
@@ -184,9 +227,6 @@ export function RecentSessionsSidebar() {
           },
         ]}
       />
-      {/* Quick connect is part of the toolbar row's job: it sits directly
-          under it, above the one search (#7904). */}
-      <QuickConnectBar history={history} defaultUser={defaultUser} onConnect={openConnection} />
       <SidebarSearch
         things="sessions"
         hasItems={history.length > 0}

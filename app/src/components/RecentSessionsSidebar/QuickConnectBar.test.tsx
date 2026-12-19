@@ -175,6 +175,62 @@ describe("QuickConnectBar", () => {
     }
   });
 
+  describe("closing (#8179)", () => {
+    function renderClosable(onClose = vi.fn()) {
+      act(() => {
+        root.render(
+          withTooltip(<QuickConnectBar history={[]} onConnect={vi.fn()} onClose={onClose} />)
+        );
+      });
+      return onClose;
+    }
+    function blurAndWait() {
+      act(() => {
+        input().dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      });
+      act(() => vi.advanceTimersByTime(200));
+    }
+
+    it("closes when an empty field loses focus", () => {
+      vi.useFakeTimers();
+      try {
+        const onClose = renderClosable();
+        focusInput();
+        blurAndWait();
+        expect(onClose).toHaveBeenCalledWith("blur");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("stays open when the field loses focus with text typed", () => {
+      vi.useFakeTimers();
+      try {
+        const onClose = renderClosable();
+        focusInput();
+        typeInto("me@host");
+        blurAndWait();
+        expect(onClose).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("shows its Connect button only once something is typed", () => {
+      renderClosable();
+      expect(query("quick-connect-submit")).toBeNull();
+      typeInto("me@host");
+      expect(query("quick-connect-submit")).not.toBeNull();
+    });
+
+    it("closes with reason connect after a submit", () => {
+      const onClose = renderClosable();
+      typeInto("me@host");
+      act(() => (query("quick-connect-submit") as HTMLButtonElement).click());
+      expect(onClose).toHaveBeenCalledWith("connect");
+    });
+  });
+
   describe("WAI-ARIA combobox pattern (#4330)", () => {
     const HISTORY = [
       sshEntry(),

@@ -152,8 +152,80 @@ describe("RecentSessionsSidebar", () => {
     expect(query("recent-sessions-no-results")).not.toBeNull();
   });
 
-  it("opens an SSH tab from the quick-connect bar", async () => {
+  function openQuickConnect() {
+    act(() => (query("recent-sessions-quick-connect") as HTMLButtonElement).click());
+  }
+
+  function press(testId: string, key: string) {
+    act(() => {
+      query(testId)!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    });
+  }
+
+  describe("quick connect in the toolbar (#8179)", () => {
+    it("is the toolbar's first action; its field is not shown at rest", async () => {
+      useAppStore.setState({ sessionHistory: entries });
+      await render();
+      const action = query("recent-sessions-quick-connect");
+      expect(action?.textContent).toContain("Quick connect…");
+      expect(query("quick-connect-input")).toBeNull();
+      // The one search is the only field outside the toolbar.
+      const fields = Array.from(container.querySelectorAll("input"));
+      expect(fields.map((f) => f.getAttribute("data-testid"))).toEqual(["recent-sessions-search"]);
+    });
+
+    it("opens its field in the toolbar strip, focused, reading unlike the search", async () => {
+      useAppStore.setState({ sessionHistory: entries });
+      await render();
+      openQuickConnect();
+      const field = query("quick-connect-input") as HTMLInputElement;
+      expect(field.closest(".sidebar-toolbar")).not.toBeNull();
+      expect(document.activeElement).toBe(field);
+      expect(query("recent-sessions-quick-connect")).toBeNull();
+      const search = query("recent-sessions-search") as HTMLInputElement;
+      expect(search.closest(".sidebar-toolbar")).toBeNull();
+      expect(field.placeholder).not.toBe(search.placeholder);
+      expect(field.getAttribute("aria-label")).toBe("Quick connect");
+    });
+
+    it("Enter in the search never connects", async () => {
+      useAppStore.setState({ sessionHistory: entries });
+      await render();
+      type("recent-sessions-search", "me@example.com");
+      press("recent-sessions-search", "Enter");
+      expect(addTab).not.toHaveBeenCalled();
+    });
+
+    it("Escape on the empty field closes it and focuses the action again", async () => {
+      await render();
+      openQuickConnect();
+      press("quick-connect-input", "Escape");
+      expect(query("quick-connect-input")).toBeNull();
+      expect(document.activeElement).toBe(query("recent-sessions-quick-connect"));
+    });
+
+    it("the first Escape clears typed text and keeps the field open", async () => {
+      await render();
+      openQuickConnect();
+      type("quick-connect-input", "me@host");
+      press("quick-connect-input", "Escape");
+      expect((query("quick-connect-input") as HTMLInputElement).value).toBe("");
+    });
+
+    it("closes the field once it connected", async () => {
+      await render();
+      openQuickConnect();
+      type("quick-connect-input", "me@example.com");
+      press("quick-connect-input", "Enter");
+      expect(addTab).toHaveBeenCalledTimes(1);
+      expect(query("quick-connect-input")).toBeNull();
+      expect(query("recent-sessions-quick-connect")).not.toBeNull();
+    });
+  });
+
+  it("opens an SSH tab from the quick-connect field", async () => {
     await render();
+    openQuickConnect();
     type("quick-connect-input", "me@example.com:2200");
     act(() => (query("quick-connect-submit") as HTMLButtonElement).click());
     expect(addTab).toHaveBeenCalledTimes(1);
@@ -167,6 +239,7 @@ describe("RecentSessionsSidebar", () => {
 
   it("shows an error toast for an invalid quick-connect entry", async () => {
     await render();
+    openQuickConnect();
     type("quick-connect-input", "user@");
     act(() => (query("quick-connect-submit") as HTMLButtonElement).click());
     expect(addTab).not.toHaveBeenCalled();
@@ -256,7 +329,7 @@ describe("RecentSessionsSidebar", () => {
     await act(() => flushPendingDeletes());
     expect(removeHistoryEntry).not.toHaveBeenCalled();
   });
-  it("keeps Clear history… in the toolbar's one '…', the strip's only control (#8160)", async () => {
+  it("keeps Clear history… in the toolbar's one '…', after Quick connect… (#8160, #8179)", async () => {
     useAppStore.setState({ sessionHistory: entries });
     await render();
     const toolbar = container.querySelector<HTMLElement>(".sidebar-toolbar")!;
@@ -264,9 +337,10 @@ describe("RecentSessionsSidebar", () => {
       (b) => !b.closest(".ui-toolbar__measure")
     );
     expect(buttons.map((b) => b.getAttribute("data-testid"))).toEqual([
+      "recent-sessions-quick-connect",
       "recent-sessions-toolbar-overflow",
     ]);
-    expect(buttons[0].getAttribute("aria-label")).toBe("More recent session actions");
+    expect(buttons[1].getAttribute("aria-label")).toBe("More recent session actions");
     openMenu("recent-sessions-toolbar-overflow");
     const clear = query("recent-sessions-clear")!;
     expect(clear.getAttribute("role")).toBe("menuitem");
