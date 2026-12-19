@@ -17,6 +17,7 @@ import {
   ROW_ACTION_ICON_SIZE,
   rowActionsClassName,
 } from "@/components/ui/rowState";
+import { TREE_ROW_MARK_WORD_CLASS } from "@/components/Sidebar/TreeListRow";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
 import {
@@ -279,9 +280,12 @@ export function AutomationRow({
       <Tooltip content={markText} side="top">
         <span
           className={`automation-item__mark automation-item__mark--${mark}${
-            mark === "running" || mark === "attention" || mark === "triggers-off"
+            mark === "running" || mark === "attention"
               ? ""
-              : ` ${runToneClass(mark)}`
+              : mark === "triggers-off"
+                ? // A word: it yields a narrow row's room as every word mark does.
+                  ` ${TREE_ROW_MARK_WORD_CLASS}`
+                : ` ${runToneClass(mark)}`
           }`}
           role="img"
           aria-label={markText}
