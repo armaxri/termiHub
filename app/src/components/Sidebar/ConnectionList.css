@@ -858,6 +858,22 @@
   --row-hover-reserve: calc(2 * var(--tree-row-slot));
 }
 
+/* A row whose one shown action is the "…" (a plugin's, #8147) keeps one slot
+   free for it, not two: its mark steps left of the "…" alone, so a cut name
+   keeps its readable start beside it. */
+.connection-tree__item-row:has(.connection-tree__more):not(
+    :has(
+      > :is(
+        .connection-tree__connect,
+        .connection-tree__favorite-toggle,
+        .connection-tree__persistent-actions
+      )
+    )
+  ):is(:hover, :focus-within, .ui-row--selected)
+  > .connection-tree__item {
+  --row-hover-reserve: var(--tree-row-slot);
+}
+
 .connection-tree__item-row:has(.connection-tree__more):has(> .connection-tree__connect):has(
     > .connection-tree__favorite-toggle
   ):is(:hover, :focus-within, .ui-row--selected)
