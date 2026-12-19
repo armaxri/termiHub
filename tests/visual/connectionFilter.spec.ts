@@ -154,7 +154,10 @@ function matchTailShortfall([testId, tail, headChars]: [string, string, number])
     .join("")
     .trimEnd();
   const needed = context.measureText(`${start}…`).width + context.measureText(tail).width;
-  return needed - label.clientWidth;
+  // The cut measures its label without the slot a shown action takes (#8135).
+  const reserve =
+    parseFloat(getComputedStyle(label).getPropertyValue("--ui-truncate-hover-reserve")) || 0;
+  return needed - (label.clientWidth - reserve);
 }
 
 /** The text of every range in the filter's match highlight. */
@@ -188,13 +191,20 @@ test("a match inside a cut name is highlighted and the cut keeps its end", async
   // text metrics.
   await boot(page);
   await filter(page, "frankfurt");
-  const shortfall = await page.evaluate(matchTailShortfall, [
-    longId,
-    "Frankfurt datacenter",
-    MIN_HEAD_READ_CHARS,
-  ] as [string, string, number]);
-  expect(shortfall).not.toBeNaN();
-  await sidebarAtMinimum(page, Math.max(0, Math.ceil(shortfall)) + MATCH_TAIL_MARGIN);
+  // Measured again once wider: a wider row shows the star too, and the slot
+  // the name keeps for its actions grows with it (#8135).
+  let extra = 0;
+  for (let step = 0; step < 3; step++) {
+    const shortfall = await page.evaluate(matchTailShortfall, [
+      longId,
+      "Frankfurt datacenter",
+      MIN_HEAD_READ_CHARS,
+    ] as [string, string, number]);
+    expect(shortfall).not.toBeNaN();
+    if (step > 0 && shortfall <= 0) break;
+    extra += Math.max(0, Math.ceil(shortfall)) + (step === 0 ? MATCH_TAIL_MARGIN : 0);
+    await sidebarAtMinimum(page, extra);
+  }
 
   // Two saved connections and the harness's "Edge gateway in the Frankfurt
   // datacenter rack" agent: one count for the one filter.
