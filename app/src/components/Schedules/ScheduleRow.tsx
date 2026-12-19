@@ -9,6 +9,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import {
+  Button,
   DeleteMenuItem,
   EditMenuItem,
   MenuItem,
@@ -17,11 +18,11 @@ import {
   RenameMenuItem,
   ShowInHistoryMenuItem,
   Spinner,
-  Toggle,
+  Tooltip,
   type InlineRenameInputProps,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { rowActionsClassName } from "@/components/ui/rowState";
+import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
@@ -70,8 +71,8 @@ export const SCHEDULE_REORDER_TYPE = "schedule";
  * One schedule in the list (#6024), on the shared tree row (#8114): its icon
  * (a struck calendar while it is off), its name and at most one mark: running,
  * cannot run, the last run failed or did not happen, or the word "Off" or
- * "Paused" that must read at rest. Its switch and "…" show on hover, focus
- * and selection. When it runs next, what it runs where and how its last run
+ * "Paused" that must read at rest. Its Switch off (or on) icon button and
+ * "…" show on hover, focus and selection. When it runs next, what it runs where and how its last run
  * ended are its tooltip and accessible description; Edit, Choose a
  * connection and Show in History are in its menu.
  */
@@ -142,10 +143,9 @@ export function ScheduleRow({
     <TreeRowMark
       text={`${state} · ${rule}`}
       testId={`schedule-status-${s.id}`}
+      word={!s.enabled ? "schedule.state.off" : "schedule.state.paused"}
       dataAttributes={{ "data-state": !s.enabled ? "off" : "paused" }}
-    >
-      <span aria-hidden="true">{!s.enabled ? t("schedule.state.off") : state}</span>
-    </TreeRowMark>
+    />
   ) : null;
 
   // One item list for the right-click menu, the "…" button and Shift+F10 (#7908).
@@ -179,21 +179,33 @@ export function ScheduleRow({
     </>
   );
 
-  // The row's one hover action: its switch, as Connect is on a connection.
-  // Pointer-only: the menu's first item and the row's keys reach it too.
+  // The row's one hover action, as Pause is on a monitor (#8146): an icon
+  // button that switches it off or on, the menu's first item. Pointer-only:
+  // the menu and the row's keys reach it too. The editor keeps the switch.
   const toggle = (
-    <span
-      className={`connection-tree__connect tree-list-row__switch ${rowActionsClassName()}`}
-      aria-hidden="true"
+    <Tooltip
+      content={t(s.enabled ? "schedule.menu.switchOff" : "schedule.menu.switchOn")}
+      side="top"
     >
-      <Toggle
-        tabIndex={-1}
-        checked={s.enabled}
-        onCheckedChange={onToggle}
+      <Button
+        variant="ghost"
+        size={ROW_ACTION_BUTTON_SIZE}
+        iconOnly
+        className={`connection-tree__connect ${rowActionsClassName()}`}
         aria-label={toggleLabel}
+        aria-hidden="true"
+        tabIndex={-1}
+        errorToast={false}
         data-testid={`schedule-enable-${s.id}`}
+        data-enabled={s.enabled ? "true" : "false"}
+        icon={s.enabled ? <PowerOff size={ICON_SIZE.sm} /> : <Power size={ICON_SIZE.sm} />}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle(!s.enabled);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
       />
-    </span>
+    </Tooltip>
   );
 
   return (

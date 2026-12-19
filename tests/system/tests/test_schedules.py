@@ -158,7 +158,7 @@ class TestScheduledRuns(
         """First enable: the target-host confirmation must come up and be accepted."""
         self._open_schedules()
         toggle = f"schedule-enable-{schedule_id}"
-        self.wait(lambda: self.driver.exists(toggle), what="the schedule's enable switch")
+        self.wait(lambda: self.driver.exists(toggle), what="the schedule's Switch on button")
         self.driver.click(toggle)
         self.wait(lambda: self.driver.exists(CONFIRM), what="the enable confirmation")
         self.driver.click(f"{CONFIRM}-confirm")

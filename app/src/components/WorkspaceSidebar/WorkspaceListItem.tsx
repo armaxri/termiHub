@@ -166,9 +166,11 @@ export function WorkspaceListItem({
       icon={<LayoutGrid size={ICON_SIZE.md} aria-hidden="true" />}
       mark={
         active ? (
-          <TreeRowMark text={tooltip[0]} testId={`workspace-active-${id}`}>
-            <span aria-hidden="true">{t("workspace.activeMarker")}</span>
-          </TreeRowMark>
+          <TreeRowMark
+            text={tooltip[0]}
+            word="workspace.activeMarker"
+            testId={`workspace-active-${id}`}
+          />
         ) : null
       }
       action={launch}

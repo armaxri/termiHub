@@ -13,6 +13,9 @@
  * the first action shown beside it, as at rest (#8135: the shared cut keeps a
  * shorter tail first).
  *
+ * Schedules and Workspaces too (#8146): a schedule's action is the icon
+ * button a monitor uses, never a switch.
+ *
  * Every tree row (#8115): its inline actions read star, action, "…" and keep
  * the same slots hovered, focused and selected, at the minimum width and at
  * 280px, where the "…" shows beside the row's action.
@@ -47,12 +50,22 @@ test.use({ viewport: { width: 800, height: 600 } });
 const SIDEBARS = [
   // A connection row's Connect is not in the tab order: the row itself takes
   // keyboard focus and reveals Connect beside its name (#6632).
-  { view: "connections", rows: "[data-testid^=connection-item-]", action: "self" },
+  { name: "connections", view: "connections", rows: "[data-testid^=connection-item-]" },
   // A monitor or service row is the connection tree's row too (#8114).
-  { view: "network-tools", rows: "[data-testid^=monitor-row-]", action: "self" },
-  { view: "services", rows: "[data-testid^=tunnel-item-]", action: "self" },
+  { name: "network-tools", view: "network-tools", rows: "[data-testid^=monitor-row-]" },
+  { name: "services", view: "services", rows: "[data-testid^=tunnel-item-]" },
   // An automation row is the connection tree's row (#8097): the same.
-  { view: "automations", rows: "[data-testid^=automation-item-]", action: "self" },
+  { name: "automations", view: "automations", rows: "[data-testid^=automation-item-]" },
+  // A schedule row's action is an icon button, as a monitor's (#8146), and a
+  // workspace row's Launch: the same tree row, the same slots.
+  {
+    name: "schedules",
+    view: "automations",
+    rows: "[data-testid^=schedule-item-]",
+    // The Schedules section starts collapsed.
+    open: "[data-testid=schedules-section-toggle]",
+  },
+  { name: "workspaces", view: "workspaces", rows: "[data-testid^=workspace-item-]" },
 ] as const;
 
 /** What a focused connection row leaves of its name before its actions (#8026). */
@@ -134,26 +147,32 @@ async function boot(page: Page, theme: string, view: string, width?: number): Pr
   await settle(page);
 }
 
-/** Mark the first action of every row matching `rows`; how many were marked. */
-function markActions([rows, action]: readonly [string, string]): number {
+/** Show the list's rows: open its section when it starts collapsed. */
+async function showRows(page: Page, list: (typeof SIDEBARS)[number]): Promise<void> {
+  if ("open" in list) await page.locator(list.open).click();
+  await page.locator(list.rows).first().waitFor();
+  await settle(page);
+}
+
+/** Mark every row matching `rows` (each row takes focus itself); how many were marked. */
+function markActions(rows: string): number {
   let n = 0;
   for (const row of Array.from(document.querySelectorAll<HTMLElement>(rows))) {
-    const button = action === "self" ? row : row.querySelector<HTMLElement>(action);
-    if (!button) continue;
-    button.dataset.rowActionFocus = String(n++);
+    row.dataset.rowActionFocus = String(n++);
   }
   return n;
 }
 
 for (const theme of THEMES) {
-  for (const { view, rows, action } of SIDEBARS) {
-    test(`${view}: a focused row action's ring leaves the name clear (${theme})`, async ({
+  for (const entry of SIDEBARS) {
+    const { name: list, view, rows } = entry;
+    test(`${list}: a focused row action's ring leaves the name clear (${theme})`, async ({
       page,
     }) => {
       await boot(page, theme, view);
-      await page.locator(rows).first().waitFor();
-      const count = await page.evaluate(markActions, [rows, action] as const);
-      expect(count, `${view} has rows with actions`).toBeGreaterThan(0);
+      await showRows(page, entry);
+      const count = await page.evaluate(markActions, rows);
+      expect(count, `${list} has rows with actions`).toBeGreaterThan(0);
       for (let i = 0; i < count; i++) {
         const button = page.locator(`[data-row-action-focus="${i}"]`);
         // Keyboard focus, so :focus-visible draws the ring.
@@ -162,17 +181,17 @@ for (const theme of THEMES) {
         await settle(page);
         await page
           .locator("[data-testid=sidebar]")
-          .screenshot({ path: join(DIR, `${view}--${theme}--row-${i}.png`) });
+          .screenshot({ path: join(DIR, `${list}--${theme}--row-${i}.png`) });
         const issues = await page.evaluate(auditLayout, {
           root: "[data-testid=sidebar]",
           styledClasses: STYLED_CLASSES,
         });
-        expect.soft(issues, `${view} row ${i} focused`).toEqual([]);
+        expect.soft(issues, `${list} row ${i} focused`).toEqual([]);
         const room = await page.evaluate(connectionNameRoom);
         expect
-          .soft(room.readable, `${view} row ${i} name start readable (${room.name})`)
+          .soft(room.readable, `${list} row ${i} name start readable (${room.name})`)
           .toBeGreaterThanOrEqual(4);
-        expect.soft(room.tailClear, `${view} row ${i} name tail clear (${room.name})`).toBe(true);
+        expect.soft(room.tailClear, `${list} row ${i} name tail clear (${room.name})`).toBe(true);
       }
     });
   }
@@ -181,13 +200,13 @@ for (const theme of THEMES) {
 /** A width where the "…" shows beside a row's action (240px and wider, #8026). */
 const WIDE = 280;
 
-/** The tree rows of the sidebar that show an inline action besides their "…". */
-function rowsWithActions(): number[] {
+/** The tree rows of one list (`rows`) that show an inline action besides their "…". */
+function rowsWithActions(rows: string): number[] {
   return Array.from(document.querySelectorAll<HTMLElement>(".connection-tree__item-row"))
     .map((row, i) => ({ row, i }))
     .filter(
       ({ row }) =>
-        row.querySelector("[role=treeitem]") &&
+        row.querySelector(`[role=treeitem]:is(${rows})`) &&
         row.querySelector(
           ":scope > :is(.connection-tree__connect, .connection-tree__persistent-actions, .connection-tree__favorite-toggle)"
         )
@@ -195,14 +214,16 @@ function rowsWithActions(): number[] {
     .map(({ i }) => i);
 }
 
-for (const { view } of SIDEBARS) {
+for (const entry of SIDEBARS) {
+  const { name: list, view, rows: listRows } = entry;
   for (const width of ["min", WIDE] as const) {
-    test(`${view}: a row's actions keep one order hovered, focused and selected (${width})`, async ({
+    test(`${list}: a row's actions keep one order hovered, focused and selected (${width})`, async ({
       page,
     }) => {
       await boot(page, "dark", view, width === "min" ? undefined : width);
-      const rows = await page.evaluate(rowsWithActions);
-      expect(rows.length, `${view} has rows with actions`).toBeGreaterThan(0);
+      await showRows(page, entry);
+      const rows = await page.evaluate(rowsWithActions, listRows);
+      expect(rows.length, `${list} has rows with actions`).toBeGreaterThan(0);
       const wrappers = page.locator(".connection-tree__item-row");
       for (const i of rows) {
         const wrapper = wrappers.nth(i);
@@ -237,11 +258,11 @@ for (const { view } of SIDEBARS) {
         ];
         if (width === WIDE && hovered.length > 0 && hovered.at(-1)?.slot !== "more")
           problems.push(`${name}: the "\u2026" is not last (${hovered.map((a) => a.slot)})`);
-        expect.soft(problems, `${view} ${name}`).toEqual([]);
+        expect.soft(problems, `${list} ${name}`).toEqual([]);
       }
       await page
         .locator("[data-testid=sidebar]")
-        .screenshot({ path: join(DIR, `${view}--order--${width}.png`) });
+        .screenshot({ path: join(DIR, `${list}--order--${width}.png`) });
     });
   }
 }

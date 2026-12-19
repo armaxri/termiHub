@@ -453,3 +453,17 @@ describe("keys on the focused row", () => {
     expect(onAction).toHaveBeenCalledWith("edit");
   });
 });
+
+describe("one-word marks (#8146)", () => {
+  it.each([
+    ["needs a connection", tunnelIn("missingConnection"), "Unlinked", /^Needs a connection/],
+    ["waiting", serverIn("waiting"), "Waiting", /^Waiting/],
+    ["not reachable", serverIn("notReachable"), "Offline", /^Not reachable/],
+    ["not reachable tunnel", tunnelIn("notReachable"), "Offline", /^Not reachable/],
+  ])("%s shows one word; the phrase is its tooltip", (_name, model, word, said) => {
+    render(model);
+    const mark = container.querySelector<HTMLElement>(".tree-row-mark")!;
+    expect(mark.textContent).toBe(word);
+    expect(mark.getAttribute("aria-label")).toMatch(said);
+  });
+});

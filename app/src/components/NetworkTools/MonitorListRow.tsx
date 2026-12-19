@@ -7,7 +7,6 @@ import {
   Play,
   StopCircle,
   TriangleAlert,
-  Unplug,
 } from "lucide-react";
 import {
   Button,
@@ -23,7 +22,12 @@ import {
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ROW_ACTION_BUTTON_SIZE, rowActionsClassName } from "@/components/ui/rowState";
-import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
+import {
+  TreeListRow,
+  TreeRowMark,
+  type TreeListRowRoving,
+  type TreeRowMarkWord,
+} from "@/components/Sidebar/TreeListRow";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -78,10 +82,11 @@ export interface MonitorRowProps {
   justSaved?: boolean;
 }
 
-/** The mark of each state: a word that must read at rest, or an icon; none when up. */
+/** The mark of each state: one word that must read at rest, or an icon; none when up. */
 function markOf(kind: MonitorStateKind): {
   tone: "muted" | "error" | "warning" | "strong";
-  icon: "word" | "spinner" | "error" | "warning" | "offline";
+  icon: "spinner" | "error" | "warning" | null;
+  word?: TreeRowMarkWord;
 } | null {
   switch (kind) {
     case "up":
@@ -96,11 +101,14 @@ function markOf(kind: MonitorStateKind): {
       return { tone: "error", icon: "error" };
     case "overdue":
       return { tone: "warning", icon: "warning" };
+    // Its agent is gone: the word a service under that agent shows (#8146);
+    // "Agent offline" is its tooltip.
     case "agentOffline":
-      return { tone: "muted", icon: "offline" };
+      return { tone: "muted", icon: null, word: "treeRow.mark.offline" };
     case "paused":
+      return { tone: "muted", icon: null, word: "monitor.marker.paused" };
     case "stopped":
-      return { tone: "muted", icon: "word" };
+      return { tone: "muted", icon: null, word: "monitor.marker.stopped" };
   }
 }
 
@@ -166,19 +174,16 @@ export function MonitorRow({
         text={overdue ?? stateLine}
         tone={look.tone}
         testId={marker.kind === "overdue" ? `monitor-stale-${id}` : `monitor-marker-${id}`}
+        word={look.word}
         dataAttributes={{ "data-kind": marker.kind }}
       >
-        {look.icon === "word" ? (
-          <span aria-hidden="true">{marker.label}</span>
-        ) : look.icon === "spinner" ? (
+        {look.icon === "spinner" ? (
           <Spinner size={ICON_SIZE.xs} label={null} />
         ) : look.icon === "error" ? (
           <AlertTriangle size={ICON_SIZE.xs} aria-hidden="true" />
         ) : look.icon === "warning" ? (
           <TriangleAlert size={ICON_SIZE.xs} aria-hidden="true" />
-        ) : (
-          <Unplug size={ICON_SIZE.xs} aria-hidden="true" />
-        )}
+        ) : null}
       </TreeRowMark>
     );
 
