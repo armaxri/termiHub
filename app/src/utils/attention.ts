@@ -109,6 +109,11 @@ export interface AgentChipCounts {
   failed: number;
   /** Connected agents with an update (#1347). */
   updates: number;
+  /**
+   * Connected agents that do not work with this termiHub until they are
+   * updated (#8268): counted among the updates, red, and named "required".
+   */
+  requiredUpdates?: number;
 }
 
 /** The agents chip's words, its accessible name and its dot. */
@@ -122,25 +127,33 @@ export interface AgentChipCopy {
  * The status-bar agents chip (#1347, #7128): connected agents, and also the
  * ones that reconnect or whose connection failed, so a dropped agent never
  * makes the chip go quiet. "2 agents · 1 failed", "1 agent failed",
- * "1 agent reconnecting". Red when one failed, amber while one reconnects or an
- * update waits. `null` when there is no agent to speak of.
+ * "1 agent reconnecting". Red when one failed or needs an update before it
+ * works (#8268), amber while one reconnects or an update waits. `null` when
+ * there is no agent to speak of.
  */
 export function agentsChipCopy({
   connected,
   reconnecting,
   failed,
-  updates,
+  updates: available,
+  requiredUpdates = 0,
 }: AgentChipCounts): AgentChipCopy | null {
   if (connected + reconnecting + failed === 0) return null;
   const click = " — click to open Connections";
+  const updates = available + requiredUpdates;
   const tone: AttentionTone | null =
-    failed > 0 ? "error" : reconnecting > 0 || updates > 0 ? "notice" : null;
+    failed > 0 || requiredUpdates > 0 ? "error" : reconnecting > 0 || updates > 0 ? "notice" : null;
+  // "1 update required", "1 update available": a required one first (#8268).
+  const updatesSaid = [
+    ...(requiredUpdates > 0 ? [`${updateCount(requiredUpdates)} required`] : []),
+    ...(available > 0 ? [updatesAvailableLabel(available)] : []),
+  ];
   if (reconnecting === 0 && failed === 0) {
     const agents = agentCount(connected);
     return updates > 0
       ? {
           text: `${agents} · ${updateCount(updates)}`,
-          label: `${agents} · ${updatesAvailableLabel(updates)}${click}`,
+          label: `${agents} · ${updatesSaid.join(", ")}${click}`,
           tone,
         }
       : { text: agents, label: `${agents} connected${click}`, tone };
@@ -160,7 +173,7 @@ export function agentsChipCopy({
   );
   return {
     text: [...shown, ...(updates > 0 ? [updateCount(updates)] : [])].join(" · "),
-    label: `${[...said, ...(updates > 0 ? [updatesAvailableLabel(updates)] : [])].join(", ")}${click}`,
+    label: `${[...said, ...updatesSaid].join(", ")}${click}`,
     tone,
   };
 }

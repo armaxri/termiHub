@@ -5,7 +5,7 @@
  * "Reconnect" with the refresh glyph and a plain offline one both say
  * "Connect" with the plug.
  */
-import { Plug, Plus, RefreshCw, Upload, type LucideIcon } from "lucide-react";
+import { ArrowUpCircle, Plug, Plus, RefreshCw, Upload, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { connectionVerb } from "@/utils/connectionStateCopy";
 import type { AgentHeaderView } from "./agentHeaderTypes";
@@ -15,6 +15,7 @@ export type AgentRowActionKind =
   | "cancel-connect"
   | "stop-reconnecting"
   | "new-connection"
+  | "update"
   | "reconnect"
   | "connect"
   | "setup";
@@ -28,6 +29,16 @@ export interface AgentRowActionSpec {
   /** Its hover action's test hook for an agent. */
   testId: (agentId: string) => string;
 }
+
+/**
+ * Why a connected agent's one action is Update agent… (#8268): its hover
+ * action's tooltip, and the reason a session or connection waits for it.
+ */
+export const UPDATE_REQUIRED_REASON =
+  "this agent does not work with this termiHub until it is updated";
+
+/** What a menu item that needs a working agent says while an update is required (#8268). */
+export const UPDATE_AGENT_FIRST = "Update the agent first";
 
 /** Every agent header action's name and glyph (#8257). */
 export const AGENT_ROW_ACTIONS: Readonly<Record<AgentRowActionKind, AgentRowActionSpec>> = {
@@ -47,6 +58,13 @@ export const AGENT_ROW_ACTIONS: Readonly<Record<AgentRowActionKind, AgentRowActi
     Icon: Plus,
     testId: (id) => `agent-new-connection-${id}`,
   },
+  // An agent that needs an update before it works: the update is its fix
+  // (#8268). Its row action's hook differs from the menu item's `agent-update-<id>`.
+  update: {
+    label: "Update agent…",
+    Icon: ArrowUpCircle,
+    testId: (id) => `agent-update-required-${id}`,
+  },
   // After a failure (#1236): the same deed as Connect, named for the retry.
   reconnect: { label: "Reconnect", Icon: RefreshCw, testId: (id) => `agent-reconnect-${id}` },
   // A plug, as Connect is elsewhere: a triangle reads as Run (#5621).
@@ -57,19 +75,25 @@ export const AGENT_ROW_ACTIONS: Readonly<Record<AgentRowActionKind, AgentRowActi
 
 /**
  * The action an agent header offers in its state (#8251): Abort while it
- * connects, Stop reconnecting, New connection once connected, else what its
+ * connects, Stop reconnecting, Update agent… on a connected agent that needs
+ * an update before it works (#8268), New connection once connected, else what its
  * row presentation offers (Reconnect after a failure, Connect, Set up agent).
  * `null` while a setup installs it or the state offers nothing.
  */
 export function agentRowActionKind(
   view: Pick<
     AgentHeaderView,
-    "isConnected" | "isConnecting" | "isReconnecting" | "isDisconnected" | "rowPresentation"
+    | "isConnected"
+    | "isConnecting"
+    | "isReconnecting"
+    | "isDisconnected"
+    | "rowPresentation"
+    | "updateRequired"
   >
 ): AgentRowActionKind | null {
   if (view.isConnecting) return "cancel-connect";
   if (view.isReconnecting) return "stop-reconnecting";
-  if (view.isConnected) return "new-connection";
+  if (view.isConnected) return view.updateRequired ? "update" : "new-connection";
   if (!view.isDisconnected) return null;
   const action = view.rowPresentation.action;
   return action === "reconnect" || action === "connect" || action === "setup" ? action : null;

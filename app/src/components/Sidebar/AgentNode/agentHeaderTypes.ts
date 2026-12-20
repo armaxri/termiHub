@@ -26,6 +26,11 @@ export interface AgentHeaderView {
   reasonOffersSetup: boolean;
   /** An outdated or incompatible agent offers Update agent (#4038). */
   canUpdateAgent: boolean;
+  /**
+   * A connected agent that does not work with this termiHub until it is
+   * updated: Update agent… is its row action and first menu item (#8268).
+   */
+  updateRequired: boolean;
   /** The agent was installed unverified: offer to replace it (#7880). */
   canReplaceUnverified: boolean;
   canMoveUp: boolean;

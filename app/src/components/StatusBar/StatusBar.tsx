@@ -33,7 +33,7 @@ import { parseBackendError } from "@/utils/backendErrorCode";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
-import { summarizeAgentUpdates } from "@/utils/agentVersion";
+import { resolveAgentUpdateState, summarizeAgentUpdates } from "@/utils/agentVersion";
 import { formatBytes, formatRate } from "@/utils/formatters";
 import type { ConnectionTypeInfo } from "@/services/api";
 import {
@@ -597,11 +597,13 @@ function PluginsIndicator() {
 
 /**
  * Agent summary in the status bar (#1347). Shows `N agents` and, when any
- * connected agent's version is older than the desktop's, `· M updates`. It also
+ * connected agent's version is older than the desktop's or must be updated
+ * before it works (#8268, red), `· M updates`. It also
  * counts the agents that reconnect and those whose connection failed, and stays
  * while there is one (#7128): "2 agents · 1 failed" with the red dot, "1 agent
  * reconnecting" with the amber one. Clicking opens Connections and reveals the
- * first agent that failed or reconnects. Renders nothing with no such agent.
+ * first agent that failed, needs an update or reconnects. Renders nothing with
+ * no such agent.
  */
 function AgentUpdatesIndicator() {
   const { remoteAgents } = useProjectedAgents();
@@ -609,16 +611,26 @@ function AgentUpdatesIndicator() {
   const desktopVersion = useDesktopVersion();
   const failed = useFailedAgents();
 
-  const { connectedCount, updatesAvailable } = summarizeAgentUpdates(remoteAgents, desktopVersion);
+  const { connectedCount, updatesAvailable, updatesRequired } = summarizeAgentUpdates(
+    remoteAgents,
+    desktopVersion
+  );
   const reconnecting = remoteAgents.filter((a) => a.connectionState === "reconnecting");
   const copy = agentsChipCopy({
     connected: connectedCount,
     reconnecting: reconnecting.length,
     failed: failed.length,
     updates: updatesAvailable,
+    requiredUpdates: updatesRequired,
   });
   if (!copy) return null;
-  const lookAt = failed[0] ?? reconnecting[0];
+  // An agent that needs an update before it works is revealed too (#8268).
+  const needsUpdate = remoteAgents.find(
+    (a) =>
+      a.connectionState === "connected" &&
+      resolveAgentUpdateState(a.capabilities?.agentVersion, desktopVersion) === "incompatible"
+  );
+  const lookAt = failed[0] ?? needsUpdate ?? reconnecting[0];
 
   return (
     <Tooltip content={copy.label} side="top">

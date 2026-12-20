@@ -42,6 +42,7 @@ vi.mock("@/services/api", () => ({
   storeCredential: vi.fn(() => Promise.resolve()),
   cancelConnectAgent: vi.fn(() => Promise.resolve()),
   listAgentConnections: vi.fn(() => Promise.resolve({ connections: [], folders: [] })),
+  listAgentHosts: vi.fn(() => Promise.resolve([])),
   saveAgentDefinition: vi.fn(),
   updateAgentDefinition: vi.fn(),
   deleteAgentDefinition: vi.fn(() => Promise.resolve()),
@@ -51,6 +52,8 @@ vi.mock("@/services/api", () => ({
 }));
 
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+// The version an agent is checked against (#1347): "0.1.0" agents need an update.
+vi.mock("@/hooks/useDesktopVersion", () => ({ useDesktopVersion: () => "1.0.0" }));
 vi.mock("@/utils/resolveConnectionCredential", () => ({
   resolveConnectionCredential: vi.fn(() =>
     Promise.resolve({ usedStoredCredential: false, password: null })
@@ -236,5 +239,58 @@ describe("an agent's row action and its menu item are one action (#8257)", () =>
     const action = hoverAction();
     // The reason line may offer Set up itself; when the row does, it says the same.
     if (action) expect(action).toEqual(item);
+  });
+
+  describe("an agent that needs an update before it works (#8268)", () => {
+    const required = () =>
+      makeAgent({
+        capabilities: { agentVersion: "0.1.0" } as RemoteAgentDefinition["capabilities"],
+      });
+
+    it("offers Update agent… on the row and first in its menu, with the same glyph", async () => {
+      renderAgent(required());
+      const action = hoverAction();
+      expect(action).toEqual({ name: "Update agent…", glyph: "lucide-circle-arrow-up" });
+      const button = byTestId(`agent-update-required-${AGENT_ID}`)!;
+      expect(button.getAttribute("data-tooltip")).toBe(
+        "Update agent… — this agent does not work with this termiHub until it is updated"
+      );
+      expect(byTestId(`agent-new-connection-${AGENT_ID}`)).toBeNull();
+      const item = await firstMenuItem();
+      expect(item).toEqual(action);
+      expect(byTestId("context-agent-update")?.textContent?.trim()).toBe("Update agent…");
+      // Listed once, first.
+      expect(document.querySelectorAll('[data-testid="context-agent-update"]')).toHaveLength(1);
+    });
+
+    it("waits its new sessions and connections for the update, and says why", async () => {
+      renderAgent(required());
+      await firstMenuItem();
+      for (const id of ["context-agent-new-shell", "context-agent-new-connection"]) {
+        const item = byTestId(id)!;
+        expect(item.getAttribute("data-disabled")).not.toBeNull();
+        expect(item.textContent).toContain("Update the agent first");
+      }
+    });
+
+    it("shows a reason line with Update agent as its step", () => {
+      renderAgent(required());
+      const reason = byTestId(`agent-reason-${AGENT_ID}`)!;
+      expect(reason.textContent).toContain(
+        "The agent on host.example.com does not work with this termiHub."
+      );
+      expect(reason.getAttribute("data-state")).toBe("error");
+      expect(byTestId(`agent-reason-step-update-${AGENT_ID}`)?.textContent).toBe("Update agent");
+    });
+
+    it("keeps New connection and Update agent… in place for an offered update", async () => {
+      renderAgent(
+        makeAgent({
+          capabilities: { agentVersion: "1.0.0" } as RemoteAgentDefinition["capabilities"],
+        })
+      );
+      expect(hoverAction()?.name).toBe("New connection");
+      expect(byTestId(`agent-reason-${AGENT_ID}`)).toBeNull();
+    });
   });
 });

@@ -82,11 +82,16 @@ export interface AgentUpdateSummary {
   connectedCount: number;
   /** How many connected agents have an update available. */
   updatesAvailable: number;
+  /**
+   * How many connected agents do not work with this termiHub until they are
+   * updated (#8268).
+   */
+  updatesRequired: number;
 }
 
 /**
- * Summarise connected agents and how many have an update available, for the
- * status-bar "N agents · M updates available" indicator. Only `connected`
+ * Summarise connected agents and how many have an update available or need
+ * one before they work (#8268), for the status-bar "N agents · M updates" indicator. Only `connected`
  * agents are counted (a disconnected agent reports no live version).
  */
 export function summarizeAgentUpdates(
@@ -96,9 +101,10 @@ export function summarizeAgentUpdates(
   const connected = agents.filter((a) => a.connectionState === "connected");
   // resolveAgentUpdateState already yields "unknown" (never "update-available")
   // when the desktop version is not yet known, so no separate guard is needed.
-  const updatesAvailable = connected.filter(
-    (a) =>
-      resolveAgentUpdateState(a.capabilities?.agentVersion, desktopVersion) === "update-available"
-  ).length;
-  return { connectedCount: connected.length, updatesAvailable };
+  const states = connected.map((a) =>
+    resolveAgentUpdateState(a.capabilities?.agentVersion, desktopVersion)
+  );
+  const updatesAvailable = states.filter((state) => state === "update-available").length;
+  const updatesRequired = states.filter((state) => state === "incompatible").length;
+  return { connectedCount: connected.length, updatesAvailable, updatesRequired };
 }

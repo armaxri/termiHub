@@ -65,6 +65,11 @@ const STEP_LABELS: Record<AgentFailureStepId, string> = {
   details: "Show error",
 };
 
+/** What an agent too old for this termiHub says, on a failed connect or a connected row. */
+function outdatedAgentText(host: string): string {
+  return `The agent on ${host} does not work with this termiHub.`;
+}
+
 /**
  * The sentence and the steps that help, per kind of failure; `null`: its own
  * message. The SSH failures a terminal tab shows too use its heading's words
@@ -113,7 +118,7 @@ const BY_CATEGORY: Record<
     steps: ["setup"],
   },
   "agent-outdated": {
-    text: (host) => `The agent on ${host} does not work with this termiHub.`,
+    text: (host) => outdatedAgentText(host),
     steps: ["update"],
   },
   "already-connected": {
@@ -159,4 +164,15 @@ export function agentFailureReason(error: ClassifiedAgentError, host: string): A
   return known && host !== "" && text.includes(host)
     ? { text, host, steps, tone }
     : { text, steps, tone };
+}
+
+/**
+ * What the row of a connected agent that needs an update before it works says
+ * (#8268): the outdated agent's sentence and its one next step, Update agent.
+ * Red as a failed connect's line: the agent does not work until it is updated.
+ */
+export function agentUpdateRequiredReason(host: string): AgentFailureReason {
+  const text = outdatedAgentText(host);
+  const steps = [{ id: "update" as const, label: STEP_LABELS.update }];
+  return host !== "" ? { text, host, steps, tone: "error" } : { text, steps, tone: "error" };
 }
