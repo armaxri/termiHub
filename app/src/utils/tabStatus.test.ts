@@ -1,7 +1,11 @@
 import { describe, it, expect } from "vitest";
+import { PLUGIN_EXIT_HEADINGS, type PluginExitKind } from "@/components/Terminal/pluginExitCopy";
+import { STATUS_LABELS } from "@/components/Terminal/tabStatusIcons";
 import {
   deriveTabEndKind,
+  deriveTabMark,
   deriveTabStatus,
+  deriveTabStatusLabel,
   remoteDesktopTabEndKind,
   remoteDesktopTabStatus,
   type TabStatusMaps,
@@ -46,7 +50,7 @@ describe("deriveTabStatus", () => {
     const maps = makeMaps({
       terminalExitedTabs: { a: true, b: true },
       terminalProcessExited: { a: true, b: true },
-      terminalPluginExits: { a: true },
+      terminalPluginExits: { a: "crashed" },
     });
     expect(deriveTabStatus(maps, "a")).toBe("failed");
     expect(deriveTabEndKind(maps, "a")).toBeUndefined();
@@ -232,5 +236,59 @@ describe("remoteDesktopTabEndKind (#8279)", () => {
 
   it("has no end kind before the pane reports a state", () => {
     expect(remoteDesktopTabEndKind(undefined)).toBeUndefined();
+  });
+});
+
+describe("deriveTabStatusLabel (#8288)", () => {
+  /** A tab whose plugin process failed: the session ended, so it is exited too. */
+  function crashed(kind: PluginExitKind, overrides: Partial<TabStatusMaps> = {}) {
+    return makeMaps({
+      terminalExitedTabs: { a: true },
+      terminalProcessExited: { a: true },
+      terminalPluginExits: { a: kind },
+      ...overrides,
+    });
+  }
+
+  it.each([
+    ["crashed", "The plugin stopped unexpectedly"],
+    ["notResponding", "The plugin stopped responding"],
+    ["outOfMemory", "The plugin used too much memory"],
+    ["invalidData", "The plugin sent invalid data"],
+  ] as const)("names a %s plugin's mark by its crash strip's heading", (kind, heading) => {
+    const maps = crashed(kind);
+    expect(deriveTabStatusLabel(maps, "a")).toBe(heading);
+    expect(deriveTabStatusLabel(maps, "a")).toBe(PLUGIN_EXIT_HEADINGS[kind]);
+    expect(deriveTabStatusLabel(maps, "a")).not.toBe(STATUS_LABELS.failed);
+    expect(deriveTabMark(maps, "a")).toEqual({
+      status: "failed",
+      endKind: undefined,
+      label: heading,
+    });
+  });
+
+  it("keeps the status's word for a tab whose plugin did not fail", () => {
+    expect(deriveTabStatusLabel(makeMaps(), "a")).toBeUndefined();
+    expect(deriveTabStatusLabel(makeMaps({ terminalSpawnErrors: { a: "boom" } }), "a")).toBe(
+      undefined
+    );
+    expect(deriveTabMark(makeMaps(), "a").label).toBeUndefined();
+  });
+
+  it("reads a failed restart of a crashed plugin's tab as a failed connection", () => {
+    const maps = crashed("crashed", { terminalSpawnErrors: { a: "spawn failed" } });
+    expect(deriveTabStatus(maps, "a")).toBe("failed");
+    expect(deriveTabStatusLabel(maps, "a")).toBeUndefined();
+  });
+
+  it("names a failed session whose plugin failed by the crash strip, as its pane does", () => {
+    // The pane shows the plugin strip over a recorded disconnect error too.
+    const maps = crashed("outOfMemory", { terminalDisconnectErrors: { a: "dropped" } });
+    expect(deriveTabStatusLabel(maps, "a")).toBe("The plugin used too much memory");
+  });
+
+  it("does not name a reconnecting tab by a stale plugin exit", () => {
+    const maps = crashed("crashed", { terminalReconnectingTabs: { a: true } });
+    expect(deriveTabStatusLabel(maps, "a")).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { findLeafByTab } from "@/utils/panelTree";
 import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
+import { pluginExitHeading } from "./pluginExitCopy";
 import { nativePluginTrustAnchor } from "@/components/Settings/settingsAnchors";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
@@ -24,14 +25,6 @@ export interface TerminalPluginExitOverlayProps {
    */
   isActive?: boolean;
 }
-
-/** The overlay heading per failure kind. */
-const HEADINGS: Record<PluginSessionExit["kind"], string> = {
-  crashed: "The plugin stopped unexpectedly",
-  notResponding: "The plugin stopped responding",
-  outOfMemory: "The plugin used too much memory",
-  invalidData: "The plugin sent invalid data",
-};
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -53,7 +46,7 @@ function capitalize(text: string): string {
  * A crash is a failure (#8286): the strip draws the failure octagon
  * (`MEANING_ICONS.failure`), as a failed connect does and as Settings ▸
  * Plugins draws a Crashed plugin, and the tab's mark is the failed octagon
- * too. Never the crossed monitor, which means "taken over by another termiHub".
+ * too, named by this strip's heading (#8288, `PLUGIN_EXIT_HEADINGS`). Never the crossed monitor, which means "taken over by another termiHub".
  *
  * It is the session-end strip of #5908 (#5916): a full-width strip at the top
  * of the slot that pushes the terminal down below it, so the scrollback stays
@@ -96,7 +89,7 @@ export function TerminalPluginExitOverlay({
   } else if (process && process.crashes > 0) {
     restartNote = ` termiHub restarted the plugin (${process.crashes} of ${process.maxRestarts}).`;
   }
-  const heading = HEADINGS[exit.kind] ?? HEADINGS.crashed;
+  const heading = pluginExitHeading(exit.kind);
   const reason = capitalize(exit.message);
   const subheading = `"${exit.pluginName}" ran in its own sandboxed process, so termiHub and your other sessions are not affected.${restartNote}`;
 

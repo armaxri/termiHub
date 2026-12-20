@@ -5,6 +5,7 @@ import {
   sessionEndKindOf,
   type SessionEndKind,
 } from "@/components/Terminal/dropCopy";
+import { pluginExitHeading, type PluginExitKind } from "@/components/Terminal/pluginExitCopy";
 
 /**
  * Per-tab connection status derived from the real terminal-lifecycle maps.
@@ -39,6 +40,12 @@ export type TabStatus =
 export interface TabMark {
   status: TabStatus;
   endKind?: SessionEndKind;
+  /**
+   * The mark's name when its status word would not say it (#8288): a tab
+   * whose plugin crashed reads its crash strip's heading, not "Connection
+   * failed". `undefined` keeps the status's own word.
+   */
+  label?: string;
 }
 
 /**
@@ -73,11 +80,12 @@ export interface TabStatusMaps {
   terminalEvicted?: Record<string, boolean>;
   /**
    * True when a tab's session ended because its sandboxed plugin process
-   * failed (#8286): it crashed, stopped responding, used too much memory or
-   * sent invalid data. The tab shows the failed mark, the failure octagon its
-   * crash strip draws, not an ended session's mark. Region-only, so optional.
+   * failed (#8286), by how it failed: it crashed, stopped responding, used
+   * too much memory or sent invalid data. The tab shows the failed mark, the
+   * failure octagon its crash strip draws, not an ended session's mark, named
+   * by the strip's heading (#8288). Region-only, so optional.
    */
-  terminalPluginExits?: Record<string, boolean>;
+  terminalPluginExits?: Record<string, PluginExitKind>;
   /**
    * True while a tab with shell integration on has not yet received its
    * shell's first OSC 133 command mark (#5891): the shell is still starting or
@@ -150,6 +158,35 @@ export function deriveTabStatus(maps: TabStatusMaps, tabId: string): TabStatus {
     return "starting";
   }
   return "connected";
+}
+
+/**
+ * The name of a terminal tab's mark when its status word would not say it
+ * (#8288): a tab whose plugin process failed reads its crash strip's heading
+ * ("The plugin stopped unexpectedly"), not "Connection failed", whenever its
+ * pane shows that strip. A restart that failed to start is a failed
+ * connection again, so it keeps the status's word. `undefined` keeps the
+ * status's own word.
+ */
+export function deriveTabStatusLabel(maps: TabStatusMaps, tabId: string): string | undefined {
+  const kind = maps.terminalPluginExits?.[tabId];
+  if (!kind || deriveTabStatus(maps, tabId) !== "failed") return undefined;
+  if (maps.terminalSpawnErrors[tabId]) return undefined;
+  return pluginExitHeading(kind);
+}
+
+/**
+ * A terminal tab's status mark (#8279): its status, how its session ended,
+ * and its name when the status word would not say it (#8288), as the command
+ * palette's open tabs draw it; the tab strip and its tab list name it with
+ * {@link deriveTabStatusLabel} too.
+ */
+export function deriveTabMark(maps: TabStatusMaps, tabId: string): TabMark {
+  return {
+    status: deriveTabStatus(maps, tabId),
+    endKind: deriveTabEndKind(maps, tabId),
+    label: deriveTabStatusLabel(maps, tabId),
+  };
 }
 
 /**

@@ -246,8 +246,9 @@ export interface ProjectedSessionLifecycleMaps {
   /** Tabs whose session another desktop/window took over. */
   terminalEvicted: Record<string, boolean>;
   /** Tabs whose session ended because its sandboxed plugin process failed
-   * ({@link effectivePluginExit}, #8286): their mark is the failed octagon. */
-  terminalPluginExits: Record<string, boolean>;
+   * ({@link effectivePluginExit}, #8286), by how it failed: their mark is the
+   * failed octagon, named by the crash strip's heading (#8288). */
+  terminalPluginExits: Record<string, PluginSessionExit["kind"]>;
   /** Tabs whose session has **exited** (#2621): the overlay/view-mode mount gate,
    * derived purely from the region ({@link effectiveExitedMap}, #2625). Drives the
    * tab-strip status dot and the close-confirmation live count. */
@@ -278,11 +279,14 @@ function terminalEndsMap(
   return map;
 }
 
-/** Build the `tabId → true` map of tabs whose plugin process failed (#8286). */
-function pluginExitMap(view: Record<string, ProjectedSessionLifecycle>): Record<string, boolean> {
-  const map: Record<string, boolean> = {};
+/** Build the `tabId → kind` map of tabs whose plugin process failed (#8286). */
+function pluginExitMap(
+  view: Record<string, ProjectedSessionLifecycle>
+): Record<string, PluginSessionExit["kind"]> {
+  const map: Record<string, PluginSessionExit["kind"]> = {};
   for (const [tabId, life] of Object.entries(view)) {
-    if (effectivePluginExit(life)) map[tabId] = true;
+    const exit = effectivePluginExit(life);
+    if (exit) map[tabId] = exit.kind;
   }
   return map;
 }

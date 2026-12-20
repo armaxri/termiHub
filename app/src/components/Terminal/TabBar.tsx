@@ -17,6 +17,7 @@ import { getTabDisplayTitle } from "@/utils/editorTabTitle";
 import {
   deriveTabEndKind,
   deriveTabStatus,
+  deriveTabStatusLabel,
   remoteDesktopTabEndKind,
   remoteDesktopTabStatus,
   type TabStatus,
@@ -281,6 +282,8 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     if (tab.contentType === "terminal" && setupTabs[tab.id]) {
       return setupOutcomeMarkLabel(setupTabs[tab.id], terminalEnds[tab.id]?.exit, statusOf(tab));
     }
+    // A crashed plugin's mark is named by its crash strip (#8288).
+    if (tab.contentType === "terminal") return deriveTabStatusLabel(statusMaps, tab.id);
     return serviceTabState(tab, serviceMaps)?.word;
   };
 
@@ -464,7 +467,9 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         status={status}
         endKind={endKindOf(tab)}
         statusLabel={
-          tab.contentType === "remote-desktop" || setupTabs[tab.id] ? statusLabelOf(tab) : undefined
+          tab.contentType === "remote-desktop" || tab.contentType === "terminal"
+            ? statusLabelOf(tab)
+            : undefined
         }
         moveTargets={moveTargets}
         rename={renaming.fieldFor(tab.id, tab.title, tab.autoTitle ?? tab.title)}

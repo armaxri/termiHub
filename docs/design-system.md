@@ -255,7 +255,8 @@ triangle never says "failed" and no surface tells a failure from a warning by co
 circle-! (`circle-alert`) has no meaning of its own and is not drawn at all (#8235): a field's error
 line, an error overlay and a "Not saved" mark are failures and draw the octagon. A plugin crash is a
 failure too: the plugin tab's crash strip, its tab mark and a Crashed plugin in Settings ▸ Plugins
-draw the red octagon. The crossed monitor (`monitor-x`) means only a session taken over by another
+draw the red octagon, and the tab mark is named by the strip's heading ("The plugin stopped
+unexpectedly"), never "Connection failed" (#8288). The crossed monitor (`monitor-x`) means only a session taken over by another
 termiHub, besides two "this computer" uses: an X11 forwarding chip that failed and a plugin that is
 not available for this computer.
 Connect has one glyph, the triangle, on every row, menu and strip that offers it, an agent's

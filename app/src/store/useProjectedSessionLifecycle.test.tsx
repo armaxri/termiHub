@@ -176,7 +176,7 @@ describe("useProjectedSessionLifecycleMaps (list consumers)", () => {
     expect(latest?.terminalSessionLost).toEqual({ d: true });
   });
 
-  it("exposes a terminalPluginExits map of ended sessions whose plugin failed (#8286)", async () => {
+  it("exposes a terminalPluginExits map of ended sessions whose plugin failed, by kind (#8286, #8288)", async () => {
     const exit = {
       pluginId: "acme",
       pluginName: "Acme",
@@ -190,6 +190,6 @@ describe("useProjectedSessionLifecycleMaps (list consumers)", () => {
     mount(<Probe onValue={(v) => (latest = v)} />);
     await flushSessionRegion();
 
-    expect(latest?.terminalPluginExits).toEqual({ p: true });
+    expect(latest?.terminalPluginExits).toEqual({ p: "crashed" });
   });
 });
