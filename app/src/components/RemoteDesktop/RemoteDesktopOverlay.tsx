@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from "react";
-import { Power, Ban, Monitor, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { Power, Monitor, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, ContentOverlay } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
@@ -175,7 +175,7 @@ export function RemoteDesktopOverlay({
             <Button
               variant="secondary"
               size="sm"
-              icon={<Ban size={ICON_SIZE.sm} />}
+              icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
               onClick={onCancelConnect}
               data-testid="remote-desktop-cancel-connect"
             >
@@ -201,7 +201,7 @@ export function RemoteDesktopOverlay({
             <Button
               variant="secondary"
               size="sm"
-              icon={<Ban size={ICON_SIZE.sm} />}
+              icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
               onClick={onCancel}
             >
               {connectionVerb("stopReconnecting")}

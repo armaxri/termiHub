@@ -254,8 +254,13 @@ shows the amber warning hint and no red invalid border (#8240).
 
 Stopping a running thing (a session, a service, a monitor, a network tool's run, a recording, an
 automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a solid square, in every row, menu and
-panel. A state that is not an action (a tab that exited, a cancelled run) keeps its own glyph.
-`components/ui/stopIcon.guard.test.ts` fails on any other stop glyph.
+panel. It is also `MEANING_ICONS.stop` (#8245): Abort, Stop reconnecting, cancelling a transfer and
+the state a stop leaves ("Connection aborted", a stopped run, "Agent setup cancelled", "Will be
+stopped") draw the same square, in a neutral tone, never amber. Only a tab whose process exited by
+itself keeps its own glyph. The "no" sign means only Blocked (held back until you change something)
+and is drawn as `BLOCKED_GLYPH`; the colour picker's "no colour" swatch is the one other use.
+`components/ui/stopIcon.guard.test.ts` and `utils/meaningIcons.guard.test.ts` fail on any other stop
+glyph, on a `Ban` import outside `BLOCKED_GLYPH` and on a stopped state drawn in amber.
 
 ## Token discipline
 

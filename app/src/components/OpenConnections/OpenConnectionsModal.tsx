@@ -7,7 +7,6 @@ import { serviceTrafficLine } from "@/utils/serviceTraffic";
 import {
   AppWindow,
   ArrowDownUp,
-  Ban,
   Check,
   Download,
   HardDrive,
@@ -1823,7 +1822,7 @@ function TransferRow({ transfer, onCancel }: TransferRowProps) {
         variant="danger"
         size="sm"
         className="oc-row__kill"
-        icon={<Ban size={ICON_SIZE.sm} />}
+        icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
         onClick={() => onCancel()}
         aria-label={`Cancel transfer of ${fileName}`}
       >

@@ -74,7 +74,7 @@ describe("automation history format (#5818, slice 9)", () => {
     expect(automationRunStatusLabel("failed")).toBe("Failed");
     expect(automationRunTone("completed")).toBe("success");
     expect(automationRunTone("failed")).toBe("error");
-    expect(automationRunTone("cancelled")).toBe("warning");
+    expect(automationRunTone("cancelled")).toBe("neutral");
   });
 
   it("names the schedule that started it", () => {

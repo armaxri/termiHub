@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { Ban, Monitor } from "lucide-react";
+import { Monitor } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
@@ -113,7 +114,7 @@ export function RemoteDesktopFirstFrameOverlay({
           <Button
             variant="secondary"
             size="sm"
-            icon={<Ban size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
             onClick={onAbort}
             data-testid="remote-desktop-first-frame-abort"
           >

@@ -15,6 +15,8 @@ import * as lucide from "lucide-react";
 import { getConnectionTypeIconInfo } from "./connectionIcons";
 import { MEANING_ICONS, MEANING_TONE_CLASS, type IconMeaning } from "./meaningIcons";
 import { SERVICE_KIND_ICONS } from "./serviceKindIcons";
+import { StopIcon } from "@/components/ui/StopIcon";
+import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const TYPE_ICON_MAP = path.join("utils", "connectionIcons.tsx");
@@ -240,19 +242,16 @@ describe("service-kind glyphs mean their kind only (#8198)", () => {
 
 /**
  * A failure toast drew the crossed circle while every other failure drew the
- * crossed octagon (#8221). The crossed circle now means one thing, cancelling
- * a connect in flight (an agent's Abort and Stop reconnecting), so only those
- * surfaces import it; a failure takes `MEANING_ICONS.failure`.
+ * crossed octagon (#8221). An agent's Abort and Stop reconnecting kept it until
+ * #8245 gave stopping its own glyph (`MEANING_ICONS.stop`), so no production
+ * file imports it now; a failure takes `MEANING_ICONS.failure`.
  */
-const CROSSED_CIRCLE_ALLOWED = [
-  path.join("components", "Sidebar", "AgentNode", "AgentHeaderInlineActions.tsx"),
-  path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenu.tsx"),
-];
+const CROSSED_CIRCLE_ALLOWED: string[] = [];
 const importsCrossedCircle = (imports: string[]) =>
   imports.some((n) => LUCIDE[n] === lucide.CircleX);
 
 describe("a failure never draws the crossed circle (#8221)", () => {
-  it("only the abort / stop-reconnecting surfaces import the crossed circle", () => {
+  it("no production file imports the crossed circle", () => {
     const offenders = SOURCES.filter(
       ({ file, imports }) => !CROSSED_CIRCLE_ALLOWED.includes(file) && importsCrossedCircle(imports)
     ).map(({ file }) => file);
@@ -549,5 +548,110 @@ describe("a failure / warning glyph carries its meaning's tone everywhere (#8238
       failure: "ui-meaning-tone--failure",
       warning: "ui-meaning-tone--warning",
     });
+  });
+});
+
+/**
+ * Stopping had the Blocked "no" sign (#8245): Abort, Stop reconnecting and
+ * Cancel transfer drew `Ban`, and so did "Connection aborted", a stopped
+ * workflow run (in amber, pixel-identical to a Blocked mark) and "Agent setup
+ * cancelled"; an agent's Abort drew the crossed circle and a stopped
+ * automation run the stop circle. Stopping now has one glyph, the solid
+ * square of `StopIcon` as `MEANING_ICONS.stop`, in a neutral tone. The "no"
+ * sign means only "held back until you change something": a surface draws it
+ * as `BLOCKED_GLYPH`, never by importing `Ban`.
+ */
+const BLOCKED_GLYPH_MAP = path.join("components", "Sidebar", "wordMark.ts");
+/** Besides the Blocked map: the colour picker's "no colour" swatch, a picker convention. */
+const BAN_ALLOWED = [
+  BLOCKED_GLYPH_MAP,
+  path.join("components", "ConnectionEditor", "IconColorField.tsx"),
+];
+/** The stop circle stays only for a tab whose process exited by itself, no stop. */
+const STOP_CIRCLE_ALLOWED = [path.join("components", "Terminal", "tabStatusIcons.ts")];
+const importsGlyph = (imports: string[], glyph: unknown) =>
+  imports.some((n) => LUCIDE[n] === glyph);
+
+describe("stopping has one glyph, apart from Blocked (#8245)", () => {
+  it("stop is the one Stop icon, not a failure, a warning or the Blocked sign", () => {
+    expect(MEANING_ICONS.stop).toBe(StopIcon);
+    expect([MEANING_ICONS.failure, MEANING_ICONS.warning, BLOCKED_GLYPH]).not.toContain(
+      MEANING_ICONS.stop
+    );
+    expect(BLOCKED_GLYPH).toBe(lucide.Ban);
+  });
+
+  it("only the Blocked map (and the no-colour swatch) imports the no sign", () => {
+    const offenders = SOURCES.filter(
+      ({ file, imports }) => !BAN_ALLOWED.includes(file) && importsGlyph(imports, lucide.Ban)
+    ).map(({ file }) => file);
+    // A held-back state draws BLOCKED_GLYPH; a stop draws MEANING_ICONS.stop.
+    expect(offenders).toEqual([]);
+  });
+
+  it("no stop or stopped state draws the stop circle", () => {
+    const offenders = SOURCES.filter(
+      ({ file, imports }) =>
+        !STOP_CIRCLE_ALLOWED.includes(file) && importsGlyph(imports, lucide.CircleStop)
+    ).map(({ file }) => file);
+    expect(offenders).toEqual([]);
+  });
+
+  it("keeps the no-sign and stop-circle allowlists honest", () => {
+    const stale = [
+      ...BAN_ALLOWED.filter(
+        (f) => !importsGlyph(SOURCES.find((s) => s.file === f)?.imports ?? [], lucide.Ban)
+      ),
+      ...STOP_CIRCLE_ALLOWED.filter(
+        (f) => !importsGlyph(SOURCES.find((s) => s.file === f)?.imports ?? [], lucide.CircleStop)
+      ),
+    ];
+    expect(stale).toEqual([]);
+  });
+
+  it("draws every abort, stop and stopped state from the meaning map", () => {
+    const stop = /MEANING_ICONS\.stop\b/;
+    const uses: [string, RegExp][] = [
+      [path.join("components", "ui", "ConnectProgress.tsx"), /aborted:\s*<MEANING_ICONS\.stop\b/],
+      [path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"), stop],
+      [path.join("components", "RemoteDesktop", "RemoteDesktopOverlay.tsx"), stop],
+      [path.join("components", "RemoteDesktop", "RemoteDesktopFirstFrameOverlay.tsx"), stop],
+      [path.join("components", "Terminal", "FileBrowserTab.tsx"), stop],
+      [path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"), stop],
+      [path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenu.tsx"), stop],
+      [path.join("components", "Sidebar", "AgentNode", "AgentHeaderInlineActions.tsx"), stop],
+      [
+        path.join("components", "Terminal", "AgentSetupTabStrip.tsx"),
+        /cancelled:\s*MEANING_ICONS\.stop\b/,
+      ],
+      [path.join("components", "Terminal", "CloseWindowDecisionDialog.tsx"), stop],
+      [
+        path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx"),
+        /Icon:\s*MEANING_ICONS\.stop\b/,
+      ],
+      [
+        path.join("components", "AutomationSidebar", "HistoryRunRow.tsx"),
+        /cancelled:\s*MEANING_ICONS\.stop\b/,
+      ],
+    ];
+    const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([f]) => f);
+    expect(missing).toEqual([]);
+  });
+
+  it("gives a stopped state a neutral tone, never the Blocked amber", () => {
+    const workflowCss = sourceOf(
+      path.join("components", "WorkflowSidebar", "WorkflowRunOutput.css")
+    );
+    const cancelledRules = [
+      ...workflowCss.matchAll(/\.workflow-run-output--cancelled[^{]*\{([^}]*)\}/g),
+    ].map((m) => m[1]);
+    expect(cancelledRules.length).toBeGreaterThan(0);
+    expect(cancelledRules.filter((rule) => /--color-warning/.test(rule))).toEqual([]);
+    expect(sourceOf(path.join("components", "AutomationSidebar", "historyFormat.ts"))).toMatch(
+      /case "cancelled":\s*return "neutral";/
+    );
+    expect(sourceOf(path.join("components", "Terminal", "AgentSetupTabStrip.tsx"))).toMatch(
+      /cancelled:\s*"neutral"/
+    );
   });
 });

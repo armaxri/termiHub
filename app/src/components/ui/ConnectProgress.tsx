@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from "react";
-import { Ban, Check, Clock, X } from "lucide-react";
+import { Check, Clock, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { ContentOverlay } from "./ContentOverlay";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -101,7 +101,7 @@ const RESTING_ICON: Record<"failed" | "timeout" | "aborted", React.ReactNode> = 
     <MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} size={ICON_SIZE.xl} aria-hidden />
   ),
   timeout: <Clock size={ICON_SIZE.xl} aria-hidden />,
-  aborted: <Ban size={ICON_SIZE.xl} aria-hidden />,
+  aborted: <MEANING_ICONS.stop size={ICON_SIZE.xl} aria-hidden />,
 };
 
 const RESTING_HEADING: Record<"failed" | "timeout" | "aborted", string> = {
@@ -185,8 +185,11 @@ function ProgressRing({
   );
 }
 
-/** The horizontal stage stepper. */
-function StageStepper({ stages }: { stages: ConnectStage[] }) {
+/**
+ * The horizontal stage stepper. On an aborted attempt the stage it stopped at
+ * draws the stop square, not a failure's cross (#8245).
+ */
+function StageStepper({ stages, stopped }: { stages: ConnectStage[]; stopped: boolean }) {
   return (
     <ol className="ui-connect-progress__steps" aria-label="Connection steps">
       {stages.map((s) => (
@@ -198,7 +201,12 @@ function StageStepper({ stages }: { stages: ConnectStage[] }) {
         >
           <span className="ui-connect-progress__step-dot" aria-hidden>
             {s.state === "done" && <Check size={ICON_SIZE.xs} strokeWidth={3} />}
-            {s.state === "failed" && <X size={ICON_SIZE.xs} strokeWidth={3} />}
+            {s.state === "failed" &&
+              (stopped ? (
+                <MEANING_ICONS.stop size={ICON_SIZE.xs} />
+              ) : (
+                <X size={ICON_SIZE.xs} strokeWidth={3} />
+              ))}
           </span>
           <span className="ui-connect-progress__step-label">{s.label}</span>
         </li>
@@ -318,7 +326,9 @@ export function ConnectProgress({
         }
         actions={actions}
       >
-        {stages && stages.length > 0 && <StageStepper stages={stages} />}
+        {stages && stages.length > 0 && (
+          <StageStepper stages={stages} stopped={phase === "aborted"} />
+        )}
         {status && (
           <p className="ui-connect-progress__status">
             <span className="ui-connect-progress__status-text">{status}</span>

@@ -13,6 +13,7 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
+import { StopIcon } from "@/components/ui/StopIcon";
 
 /**
  * Glyphs for app-wide meanings that are not a connection type (#8078, #8089).
@@ -49,6 +50,13 @@ import {
  *   risk, a run that did not happen, an overdue check): the triangle. A row
  *   draws it through `warningMark()`, so a warning never differs from a
  *   failure by its colour alone (WCAG 1.4.1).
+ * - `stop`: stopping or aborting something, and the state it leaves (#8245):
+ *   Stop, Abort, Stop reconnecting, cancelling a transfer, "Connection
+ *   aborted", a stopped or cancelled run, "Will be stopped". It is the solid
+ *   square of `StopIcon`, the one Stop icon (#8163), so it is neither the
+ *   failure's octagon, the warning's triangle nor the Blocked "no" sign
+ *   (`BLOCKED_GLYPH`, held back until you change something). A stopped state
+ *   is the user's choice, not a fault: it takes a neutral tone, never amber.
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -68,6 +76,7 @@ export const MEANING_ICONS = {
   hostStats: ChartColumn,
   failure: OctagonX,
   warning: TriangleAlert,
+  stop: StopIcon,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

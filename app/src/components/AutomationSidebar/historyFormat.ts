@@ -204,7 +204,11 @@ export function clearHistoryWords(count: number, name: string | null): ClearHist
   };
 }
 
-/** The {@link StatusTone} of a run's outcome. */
+/**
+ * The {@link StatusTone} of a run's outcome. A stopped run is the user's
+ * choice, not a fault: neutral, never amber, so its stop glyph cannot read as
+ * the amber Blocked mark (#8245).
+ */
 export function automationRunTone(status: AutomationRunStatus): StatusTone {
   switch (status) {
     case "completed":
@@ -212,7 +216,7 @@ export function automationRunTone(status: AutomationRunStatus): StatusTone {
     case "failed":
       return "error";
     case "cancelled":
-      return "warning";
+      return "neutral";
   }
 }
 

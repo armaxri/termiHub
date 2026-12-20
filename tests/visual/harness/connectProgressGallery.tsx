@@ -8,12 +8,13 @@
 
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { Ban, Cable, Monitor, Network, RefreshCw, SquareTerminal, X, Zap } from "lucide-react";
+import { Cable, Monitor, Network, RefreshCw, SquareTerminal, X, Zap } from "lucide-react";
 
 import "../../../app/src/styles/global.css";
 import "../../../app/src/components/Terminal/TerminalConnectionOverlay.css";
 import { applyTheme } from "../../../app/src/themes/engine";
 import { Button } from "../../../app/src/components/ui/Button";
+import { MEANING_ICONS } from "../../../app/src/utils/meaningIcons";
 import {
   ConnectProgress,
   type ConnectProgressProps,
@@ -32,7 +33,7 @@ const stages = (labels: string[], active: number, failed = false): ConnectStage[
   }));
 
 const abort = (
-  <Button size="sm" variant="secondary" icon={<Ban size={14} />}>
+  <Button size="sm" variant="secondary" icon={<MEANING_ICONS.stop size={14} />}>
     Abort
   </Button>
 );
