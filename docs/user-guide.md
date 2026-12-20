@@ -615,7 +615,7 @@ termiHub has built-in **Ping**, **Traceroute**, **Ping sweep**, **Port check**, 
 - **A failed connect** — when a host is unreachable or its name does not resolve, the error offers **Ping host** or **Look up host** as the next step
 - **A result row** — right-click a found host or an open port to ping it, check its ports, or start a new SSH or Telnet connection to it
 
-Below each tool's heading, **Run on** picks where it runs: this computer or a connected remote agent, so you can test the network from the agent's side. Each result list can be copied or exported (**Export**), and finished runs are kept in the tool's **History** (stored only on this computer), where you can view, re-run or export them. Turn it off with the **Record network tool history** setting.
+Below each tool's heading, **Run on** picks where it runs: this computer or a connected remote agent, so you can test the network from the agent's side. When the chosen agent is offline, the tool says so and offers **Connect agent**; Start stays unavailable until the agent is connected or you pick another place. Each result list can be copied or exported (**Export**), and finished runs are kept in the tool's **History** (stored only on this computer), where you can view, re-run or export them. Turn it off with the **Record network tool history** setting.
 
 What each tool adds:
 
