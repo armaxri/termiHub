@@ -608,7 +608,7 @@ badge and Save disabled. Read-only remote files and saving with sudo are describ
 
 termiHub has built-in **Ping**, **Traceroute**, **Ping sweep**, **Port check**, **DNS lookup**, **HTTP monitor**, **Wake-on-LAN** and **Open ports**. Each tool opens in a tab of its own; once it runs, the tab is named after its target (`Ping: db1`, `Port check: 10.0.0.0/24`). Open a tool from:
 
-- **The Network tools view** in the Activity Bar — its quick actions open each tool empty, and it lists your HTTP monitors and this computer's open ports
+- **The Network tools view** in the Activity Bar — its quick actions open each tool empty (**View open ports** among them), and it lists your HTTP monitors; its search finds both tools and monitors
 - **The command palette** — type the tool's name, or another name for it (`nslookup`, `dig`, `tracert`, `mtr`, `scan ports`)
 - **A connection's right-click menu** — **Network tools** ▸ Ping, Traceroute, DNS lookup or Port check opens the tool filled in with the connection's host (Port check also with its port)
 - **A connection saved on a remote agent** — the same **Network tools** menu, and the tool then runs on that agent, where the connection connects from

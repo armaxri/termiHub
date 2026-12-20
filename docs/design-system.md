@@ -456,8 +456,8 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   A failure, a warning and a held-back row each have one mark and one glyph in every list, from
   the same file (#8206): `failureMark()` (red crossed octagon), `warningMark()` (amber triangle)
   and `blockedMark()` (amber "no" sign). No glyph says two states by its colour alone.
-- **Launcher rows** that open a tool and hold no menu (Network tools' quick actions and "View open
-  ports") take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
+- **Launcher rows** that open a tool and hold no menu (Network tools' quick actions, "View open
+  ports" the last of them) take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
   they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;
   it is the toolbar's first action.
 - A tree row's tooltip is the shared styled `Tooltip` on its name, beside the row, never a native
