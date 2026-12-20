@@ -264,6 +264,38 @@ describe("ConnectionEditor — Test Connection", () => {
     expect(document.activeElement?.getAttribute("data-testid")).toBe("field-shell");
   });
 
+  /** Whether the footer gives its status line a full-width, wrapping row. */
+  function statusRow(): boolean {
+    return container
+      .querySelector('[data-testid="connection-editor-actions"]')!
+      .classList.contains("connection-editor__actions--status-row");
+  }
+
+  it("gives a failure its own wrapping row at any width, a success stays inline (#8296)", async () => {
+    let result: Promise<unknown> = Promise.resolve(undefined);
+    mockedInvoke.mockImplementation((cmd) =>
+      cmd === "test_connection" ? result : Promise.resolve(undefined)
+    );
+
+    renderNew();
+    await flush();
+    typeName("My Local Shell");
+    await flush();
+    expect(statusRow()).toBe(false);
+
+    clickTest();
+    await flush();
+    expect(resultLine().getAttribute("data-kind")).toBe("success");
+    expect(statusRow()).toBe(false);
+
+    result = Promise.reject({ code: "connection_refused", message: "refused" });
+    result.catch(() => undefined);
+    clickTest();
+    await flush();
+    expect(resultLine().getAttribute("data-kind")).toBe("error");
+    expect(statusRow()).toBe(true);
+  });
+
   it("keeps an unclassified failure generic, with its text behind Details", async () => {
     mockedInvoke.mockImplementation((cmd) =>
       cmd === "test_connection"

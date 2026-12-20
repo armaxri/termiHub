@@ -54,8 +54,9 @@
   container: connection-editor-actions / inline-size;
   position: relative;
   display: flex;
-  /* Wraps only in a narrow pane, where a status line takes a full row (#6702,
-     below); otherwise the Test side shrinks and the row stays one line. */
+  /* Wraps only where a status line takes a full row: a narrow pane (#6702), or
+     a failed test or blocked save (#8296), below; otherwise the Test side
+     shrinks and the row stays one line. */
   flex-wrap: wrap;
   align-items: center;
   gap: var(--spacing-sm);
@@ -131,6 +132,37 @@
   flex-shrink: 0;
   align-items: center;
   gap: var(--spacing-xs);
+}
+
+/* A failed test, or a blocked save, is what the user has to read and act on:
+   at any width it gets the narrow pane's layout (#6702, above), its own
+   full-width row above the buttons, wrapped and never cut (#8296). A success
+   stays beside Test on one line. Placed after the base rules so it wins. */
+.connection-editor__actions--status-row .connection-editor__actions-test {
+  display: contents;
+}
+
+.connection-editor__actions--status-row
+  .connection-editor__actions-test
+  > .ui-inline-status:not(:empty),
+.connection-editor__actions--status-row
+  .connection-editor__test-outcome:has(> .ui-inline-status:not(:empty)) {
+  order: -1;
+  flex-basis: 100%;
+  margin-right: 0;
+}
+
+.connection-editor__actions--status-row .connection-editor__test-outcome {
+  flex-wrap: wrap;
+}
+
+.connection-editor__actions--status-row .connection-editor__actions-test .ui-inline-status__text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.connection-editor__actions--status-row .connection-editor__actions-cancel {
+  margin-left: auto;
 }
 
 /* The shared disclosure's summary (#8120): small, muted, one line. */

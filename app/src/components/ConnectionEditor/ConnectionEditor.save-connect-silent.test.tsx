@@ -200,7 +200,7 @@ describe("ConnectionEditor — Save and connect never does nothing (#6079)", () 
     await flush();
     await saveAndConnect();
     expect(terminalTabs()).toHaveLength(0);
-    expect(blocked()).toContain("Host");
+    expect(blocked()).toBe("Not saved. Still needed: host");
     await act(async () =>
       setValue(container.querySelector<HTMLInputElement>('[data-testid="field-host"]')!, "10.0.0.1")
     );
@@ -212,6 +212,73 @@ describe("ConnectionEditor — Save and connect never does nothing (#6079)", () 
     );
     await flush();
     expect(blocked()).toBe("");
+  });
+
+  it("names every missing field once a click was blocked, each a link (#8298)", async () => {
+    // A type with two required fields, so a blocked save has two to name.
+    act(() =>
+      useAppStore.setState({
+        connectionTypes: [
+          {
+            ...LOCAL_TYPE,
+            schema: {
+              groups: [
+                {
+                  key: "connection",
+                  label: "Connection",
+                  fields: [
+                    { key: "host", label: "Host", fieldType: { type: "text" }, required: true },
+                    {
+                      key: "username",
+                      label: "Username",
+                      fieldType: { type: "text" },
+                      required: true,
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          TELNET_TYPE,
+        ],
+      })
+    );
+    seedConnectionsRegion({ connections: [EXISTING] });
+    await render("new");
+    await flush();
+    await saveAndConnect();
+    expect(terminalTabs()).toHaveLength(0);
+    // Not "Not saved: Host: Host is required": every field, named once.
+    expect(blocked()).toBe("Not saved. Still needed: host, username");
+    const line = container.querySelector('[data-testid="connection-editor-blocked"]')!;
+    expect(line.querySelector('[data-testid="connection-editor-still-needed-host"]')?.tagName).toBe(
+      "BUTTON"
+    );
+    expect(
+      line.querySelector('[data-testid="connection-editor-still-needed-username"]')?.tagName
+    ).toBe("BUTTON");
+    // The line takes its own wrapping row in the footer (#8296).
+    expect(
+      container
+        .querySelector('[data-testid="connection-editor-actions"]')
+        ?.classList.contains("connection-editor__actions--status-row")
+    ).toBe(true);
+  });
+
+  it("names a duplicate name beside the fields still needed", async () => {
+    seedConnectionsRegion({ connections: [EXISTING] });
+    await render("new");
+    await flush();
+    await act(async () =>
+      setValue(
+        container.querySelector<HTMLInputElement>('[data-testid="connection-editor-name-input"]')!,
+        "Lab switch"
+      )
+    );
+    await flush();
+    await saveAndConnect();
+    expect(blocked()).toContain("Not saved. Still needed: host");
+    expect(blocked()).toContain("already exists");
   });
 
   it("names a duplicate name", async () => {
