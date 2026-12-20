@@ -51,6 +51,10 @@ export function OpenPortsPanel() {
       });
     } catch (err) {
       const failure = parseBackendError(err);
+      // A failed listing shows no list (#8338): an earlier run's ports under
+      // "none can be listed" would contradict the failure.
+      setPorts([]);
+      setLoaded(false);
       setError(failure.message);
       setErrorCode(failure.code ?? null);
       void recordToolRun({

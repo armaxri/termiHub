@@ -232,25 +232,11 @@
   color: var(--text-primary);
 }
 
-/* A failure in plain words (#6836): heading, one sentence, one next step and
-   the raw text behind Details. */
-.network-error {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-
+/* A tool's failure in plain words (#6836) on the shared inline notice
+   (PaneNotice, #8338): heading, one sentence, one next step and the raw text
+   behind Details. These rules only space its body. */
 .network-error p {
   margin: 0;
-}
-
-.network-error__heading {
-  font-weight: var(--font-weight-semibold);
-}
-
-.network-error__actions {
-  display: flex;
-  gap: var(--spacing-xs);
 }
 
 .network-error__details summary {
