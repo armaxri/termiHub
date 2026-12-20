@@ -467,6 +467,11 @@ for (const viewport of WINDOWS) {
           summary: { total: 254, up: 5, down: 249, elapsedMs: 3120 },
         });
         await expect(page.locator(id("ping-sweep-footer"))).toContainText("5 up, 249 down");
+        // #8339: Export beside Copy, and each responder's status as the shared state cell.
+        await expect(page.locator(id("ping-sweep-export"))).toBeEnabled();
+        await expect(
+          page.locator(`${id("ping-sweep-result-0")} .network-result-state[data-state="up"] svg`)
+        ).toBeVisible();
         await shot(page, "ping-sweep--results");
       });
 
