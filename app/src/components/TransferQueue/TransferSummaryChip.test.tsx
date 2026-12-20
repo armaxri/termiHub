@@ -87,3 +87,38 @@ describe("TransferSummaryChip — the one transfer report on screen (#5859)", ()
     expect(isTransferSummaryHosted("sess-a")).toBe(false);
   });
 });
+
+describe("TransferSummaryChip — failed transfers always show (#8310)", () => {
+  const failedPart = () => container.querySelector('[data-testid="transfer-summary-failed"]');
+
+  it("names failed transfers beside the running count, with the failure glyph", () => {
+    view.queue = {
+      a: entry("a", "sess-a", "active"),
+      b: entry("b", "sess-a", "queued"),
+      f: entry("f", "sess-a", "failed"),
+    };
+    render("sess-a");
+    expect(container.textContent).toContain("2 transfers in progress · 1 failed");
+    expect(failedPart()?.querySelector("svg.ui-meaning-tone--failure")).not.toBeNull();
+  });
+
+  it("says what failed once nothing runs, in the failed tone", () => {
+    view.queue = {
+      d: entry("d", "sess-a", "completed"),
+      f1: entry("f1", "sess-a", "failed"),
+      f2: entry("f2", "sess-a", "failed"),
+    };
+    render("sess-a");
+    expect(container.textContent).toContain("2 transfers failed");
+    expect(failedPart()?.querySelector("svg.ui-meaning-tone--failure")).not.toBeNull();
+    const chip = container.querySelector('[data-testid="file-browser-transfer-summary"]');
+    expect(chip?.className).toContain("transfer-summary-chip--failed");
+  });
+
+  it("draws no failure glyph when nothing failed", () => {
+    view.queue = { a: entry("a", "sess-a", "active") };
+    render("sess-a");
+    expect(container.textContent).toContain("1 transfer in progress");
+    expect(failedPart()).toBeNull();
+  });
+});

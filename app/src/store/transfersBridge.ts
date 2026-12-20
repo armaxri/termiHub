@@ -25,7 +25,8 @@
  *   live-engine data source and are therefore genuine client actions, never
  *   server-produced progress: seeding a `queued` row at registration
  *   (`transfer.seed`, #1632), removing a row (`transfer.remove`), clearing
- *   completed rows (`transfer.clearCompleted`), and collapsing/expanding the
+ *   completed rows (`transfer.clearCompleted`) or every finished row
+ *   (`transfer.clearFinished`, #8312), and collapsing/expanding the
  *   panel (`transfer.setMinimized`).
  *
  * All server-originated transitions (every live progress sample and lifecycle
@@ -239,7 +240,7 @@ export function currentTransfersView(): TransfersView {
  * (#2387) — every live `transfer-progress` sample and lifecycle step — so the
  * frontend only ever dispatches the client-originated transitions that have no
  * live-engine data source: the registration seed and the panel-only remove /
- * clearCompleted / setMinimized actions. There is no client reconcile backstop:
+ * clearFinished / setMinimized actions. There is no client reconcile backstop:
  * every engine termination path folds its terminal state server-side (#4387).
  * Excludes `transfer.progress` (server-fed) and the retired `transfer.replace`
  * render mirror.
@@ -248,6 +249,7 @@ export type TransferIntentKind =
   | "transfer.seed"
   | "transfer.remove"
   | "transfer.clearCompleted"
+  | "transfer.clearFinished"
   | "transfer.setMinimized";
 
 /** Dispatch a granular `transfer.*` intent, resolving with the ack (parity tests). */
@@ -262,7 +264,7 @@ export function dispatchTransferIntent(
  * Fire a client-originated `transfer.*` intent against the authoritative region,
  * swallowing and logging any failure so a bridge/transport hiccup never throws out
  * of a UI action or hook. Used for the transitions that have no live-engine data
- * source — the registration seed and the panel-only remove / clearCompleted /
+ * source — the registration seed and the panel-only remove / clearFinished /
  * setMinimized actions — so they are genuine client
  * actions, not server-produced progress routed through the client. Never throws: a
  * synchronous transport-construction failure (non-Tauri, no socket) is caught and

@@ -7,6 +7,8 @@
 
 .transfer-queue {
   flex: 0 0 auto;
+  /* Rows size their status cell by the panel's width (#8316). */
+  container: transfer-queue / inline-size;
   background: var(--bg-secondary);
   /* #5459: --text-muted falls below AA on --bg-secondary in Solarized Light
      (base01, 4.39:1), so this surface uses the stronger muted token. */
@@ -62,8 +64,14 @@
   margin-left: auto;
 }
 
+/*
+ * The list is capped so the panel never crowds out the terminal, but grows
+ * with the window (#8311): at the minimum window (800x600) and the default one
+ * (1280x800) a running row, a failed row and a long failed row with its
+ * "Retry won't help" hint fit without scrolling.
+ */
 .transfer-queue__list {
-  max-height: 132px;
+  max-height: clamp(132px, 26vh, 184px);
   overflow-y: auto;
 }
 
@@ -173,6 +181,18 @@
   color: var(--text-secondary);
 }
 
+/*
+ * Room for "failed after 3 tries" and its failure glyph on one line (#8316)
+ * where the panel has it; in a panel as narrow as the minimum window the name
+ * keeps the room and the status wraps. The panel is the container
+ * (`.transfer-queue`).
+ */
+@container transfer-queue (min-width: 1000px) {
+  .transfer-row__status {
+    flex-basis: 116px;
+  }
+}
+
 .transfer-row__status--completed {
   color: var(--color-success);
 }
@@ -252,6 +272,16 @@
   overflow-wrap: anywhere;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
+}
+
+/*
+ * In the docked panel a reason is one line (#8311): the panel shows only a few
+ * rows, and a reason on two lines pushed the hint under it below the fold.
+ * The whole text stays in the reason's tooltip.
+ */
+.transfer-queue__list .transfer-row__reason {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 
 .transfer-row--with-reason .transfer-row__failure {
@@ -407,4 +437,21 @@
   color: var(--text-on-accent);
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * A failed count in a transfer summary (#8310): the failure octagon (toned by
+ * MEANING_TONE_CLASS) before the count, in the error colour. In the status bar
+ * the text keeps the item's colour and the glyph carries the tone.
+ */
+.transfer-summary__failed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  color: var(--color-error);
+  vertical-align: bottom;
+}
+
+.status-bar__item .transfer-summary__failed {
+  color: inherit;
 }

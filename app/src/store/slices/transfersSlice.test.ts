@@ -92,9 +92,9 @@ describe("transfersSlice", () => {
       expect(mockedDispatch).toHaveBeenCalledWith("transfer.remove", { id: "row-1" });
     });
 
-    it("clearCompleted dispatches a transfer.clearCompleted intent", () => {
-      store.getState().clearCompleted();
-      expect(mockedDispatch).toHaveBeenCalledWith("transfer.clearCompleted", {});
+    it("clearFinished dispatches a transfer.clearFinished intent (#8312)", () => {
+      store.getState().clearFinished();
+      expect(mockedDispatch).toHaveBeenCalledWith("transfer.clearFinished", {});
     });
 
     it("setTransferQueueMinimized dispatches a transfer.setMinimized intent", () => {
