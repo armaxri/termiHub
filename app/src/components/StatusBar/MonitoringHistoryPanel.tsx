@@ -5,7 +5,12 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { formatRate } from "@/utils/formatters";
 import type { MonitorHistories } from "@/store/useMonitorHistory";
 import { MetricSparkline } from "./MetricSparkline";
-import { buildMetricBlocks, latestValue, type MetricBlock } from "./monitoringHistoryModel";
+import {
+  buildMetricBlocks,
+  hasTrend,
+  latestValue,
+  type MetricBlock,
+} from "./monitoringHistoryModel";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./StatusBar.css";
 
@@ -39,8 +44,10 @@ function formatLatest(block: MetricBlock): string {
  * reconstructed by {@link import("@/store/useMonitorHistory").useMonitorHistory}.
  *
  * Composed from the shared {@link Modal} and {@link MetricSparkline} primitives.
- * Each metric renders its chart only once it has a real sample; a just-connected
- * (or fully idle) monitor shows a loading empty-state instead of broken charts.
+ * Each metric renders its chart only once it has two real samples; a metric with
+ * one reading marks it as a dot and says the line starts with the next (#8343),
+ * and a just-connected (or fully idle) monitor shows a loading empty-state
+ * instead of broken charts.
  */
 export function MonitoringHistoryPanel({
   open,
@@ -79,7 +86,16 @@ export function MonitoringHistoryPanel({
                 <span className="monitoring-history__label">{block.label}</span>
                 <span className="monitoring-history__value">{formatLatest(block)}</span>
               </div>
-              {block.hasData ? (
+              {block.hasData && !hasTrend(block.values) ? (
+                <div
+                  className="monitoring-history__pending"
+                  role="status"
+                  data-testid={`monitoring-history-${block.key}-single`}
+                >
+                  <span className="monitoring-history__dot" aria-hidden="true" />
+                  One reading so far. The chart starts with the next one.
+                </div>
+              ) : block.hasData ? (
                 <MetricSparkline
                   values={block.values}
                   min={block.min}

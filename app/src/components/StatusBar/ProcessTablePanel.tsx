@@ -215,6 +215,24 @@ export function ProcessTablePanel({
             }
             data-testid="monitoring-processes-error"
           />
+        ) : processes.length === 0 ? (
+          // The host answered with no rows (#8343): say so instead of a bare header.
+          <EmptyState
+            title="No processes reported"
+            description="The host returned an empty process list. Refresh to ask again; the list also refreshes on its own every few seconds."
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+                onClick={() => refresh(true)}
+                data-testid="monitoring-processes-refresh"
+              >
+                Refresh
+              </Button>
+            }
+            data-testid="monitoring-processes-empty"
+          />
         ) : (
           <>
             {killBlocked && (

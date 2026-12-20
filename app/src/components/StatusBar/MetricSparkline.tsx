@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { cssVar, useUplot } from "@/components/charts/uplot";
-import { buildSparklineData } from "./metricSparklineData";
+import { buildSparklineData, isLoneSample } from "./metricSparklineData";
 
 interface MetricSparklineProps {
   /** Series values (oldest first). `null` entries render as gaps. */
@@ -19,6 +19,9 @@ interface MetricSparklineProps {
   ariaLabel: string;
 }
 
+/** Diameter (px) of the dot that marks a lone sample (#8343). */
+const LONE_POINT_SIZE = 6;
+
 /** Default sparkline dimensions — compact enough for a status-bar dropdown. */
 const SPARK_HEIGHT = 32;
 const SPARK_WIDTH = 176;
@@ -29,7 +32,8 @@ const SPARK_WIDTH = 176;
  * A trimmed sibling of {@link import("../NetworkTools/LatencyChart").LatencyChart}:
  * no axes, legend, cursor, or hover read-out — just the line against a fixed
  * `[min, max]` range so a status-bar dropdown or the monitoring panel can show a
- * metric's history at a glance. Both share the uPlot lifecycle glue via
+ * metric's history at a glance. A lone sample draws as a dot, since a line needs
+ * two points (#8343). Both share the uPlot lifecycle glue via
  * {@link useUplot}. Colours resolve from design tokens (no hard-coded hex).
  * uPlot renders a single static frame per data update with no transition, so
  * there is no motion to gate for `prefers-reduced-motion`.
@@ -43,6 +47,8 @@ export function MetricSparkline({
   ariaLabel,
 }: MetricSparklineProps) {
   const chart = useMemo(() => buildSparklineData(values), [values]);
+  // One reading has no line to draw (#8343): mark it as a dot instead of blank.
+  const lone = isLoneSample(values);
 
   const makeOptions = (container: HTMLDivElement): uPlot.Options => {
     const styles = getComputedStyle(container);
@@ -61,7 +67,9 @@ export function MetricSparkline({
           stroke: accent,
           width: 1.5,
           spanGaps: false,
-          points: { show: false },
+          points: lone
+            ? { show: true, size: LONE_POINT_SIZE, stroke: accent, fill: accent }
+            : { show: false },
         },
       ],
     };
@@ -71,7 +79,8 @@ export function MetricSparkline({
     data: chart.data,
     makeOptions,
     // Recreate on structural options (range / height); useUplot adds the theme.
-    recreateDeps: [min, max, height, width],
+    // `lone` switches the dot on/off, which is an option, not data.
+    recreateDeps: [min, max, height, width, lone],
   });
 
   return (

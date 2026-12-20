@@ -504,6 +504,15 @@
   font-size: var(--font-size-sm);
 }
 
+/* The one reading a metric has so far (#8343), drawn as the chart's dot. */
+.monitoring-history__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--accent-color);
+}
+
 /* Per-core CPU mini-bars in the monitoring dropdown (#3178). */
 .monitoring-menu__cores {
   padding: var(--spacing-xs) var(--spacing-md);
