@@ -86,8 +86,6 @@ const TINT_ALIASES: Record<string, [string, number]> = {
 const ICON_ALLOWLIST: Record<string, string> = {
   "components/ui/ui.css :: .ui-connect-progress__badge":
     "icon-only outcome badge (56px glyph); the label sits outside the tint",
-  'components/ui/ui.css :: .ui-connect-progress[data-phase="timeout"] .ui-connect-progress__badge':
-    "icon-only outcome badge (timeout variant)",
 };
 
 /** Whether a pair's foreground paints a glyph (icon), not text. */

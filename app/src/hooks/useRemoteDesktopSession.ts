@@ -47,6 +47,7 @@ import {
 } from "@/utils/connectionErrorHints";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import { graphicalConnectionState } from "@/utils/connectionStateCopy";
 import {
   discardGraphicalSecret,
   graphicalConnectFailed,
@@ -161,6 +162,14 @@ export interface RemoteDesktopSession {
   awaitingFirstFrame: boolean;
   /** Clear {@link awaitingFirstFrame} once the destination canvas paints a frame. */
   noteFirstFrame: () => void;
+  /**
+   * Record that `sessionId` connected but sent no first frame in time (#8261),
+   * or `null` once that no longer holds. While it holds the state reported to
+   * the store (tab mark, status bar, tab list) is `connectFailed`, so they
+   * agree with the tab's "No picture from the remote desktop" screen instead
+   * of showing a live session.
+   */
+  noteFirstFrameTimedOut: (sessionId: string | null) => void;
 }
 
 /**
@@ -213,6 +222,8 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   // Set when this tab adopts a live session handed off from another window
   // (#1904); cleared when the destination canvas paints its first frame.
   const [awaitingFirstFrame, setAwaitingFirstFrame] = useState(false);
+  // The session that connected but sent no first frame in time (#8261).
+  const [firstFrameTimedOutFor, setFirstFrameTimedOutFor] = useState<string | null>(null);
   // The monitor layout stamped into the last connect (#3696), or null.
   const [connectLayout, setConnectLayout] = useState<MonitorRect[] | null>(null);
 
@@ -755,15 +766,28 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
   // the tab's pane unmounts.
   const setRemoteDesktopState = useAppStore((s) => s.setRemoteDesktopState);
   const clearRemoteDesktopState = useAppStore((s) => s.clearRemoteDesktopState);
+  // A session that is up but never painted a frame failed to connect as far
+  // as the user can tell (#8261): the tab shows "No picture from the remote
+  // desktop", so the tab mark and status bar say "failed", not "connected".
+  const reportedState: GraphicalSessionState =
+    firstFrameTimedOutFor !== null &&
+    firstFrameTimedOutFor === sessionId &&
+    graphicalConnectionState(state) === "connected"
+      ? "connectFailed"
+      : state;
   useEffect(() => {
-    setRemoteDesktopState(tabId, state);
-  }, [tabId, state, setRemoteDesktopState]);
+    setRemoteDesktopState(tabId, reportedState);
+  }, [tabId, reportedState, setRemoteDesktopState]);
   useEffect(() => () => clearRemoteDesktopState(tabId), [tabId, clearRemoteDesktopState]);
 
   const noteFirstFrame = useCallback(() => {
     // The destination canvas painted a frame after a cross-window adoption
     // (#1904): drop the "reconnecting view…" placeholder.
     setAwaitingFirstFrame(false);
+  }, []);
+
+  const noteFirstFrameTimedOut = useCallback((id: string | null) => {
+    setFirstFrameTimedOutFor(id);
   }, []);
 
   return {
@@ -793,5 +817,6 @@ export function useRemoteDesktopSession(tabId: string): RemoteDesktopSession {
     disconnect,
     awaitingFirstFrame,
     noteFirstFrame,
+    noteFirstFrameTimedOut,
   };
 }

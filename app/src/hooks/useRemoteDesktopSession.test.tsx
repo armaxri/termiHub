@@ -566,6 +566,33 @@ describe("useRemoteDesktopSession", () => {
     expect(useAppStore.getState().remoteDesktopStates[tabId]).toBeUndefined();
   });
 
+  it("reports a session whose first frame timed out as failed, keeping its own state (#8261)", async () => {
+    const tabId = addTab();
+    const h = renderSession(tabId);
+    await flush();
+    dispatchState({ state: "active" });
+    const sid = h.get().sessionId;
+    expect(sid).not.toBeNull();
+
+    act(() => h.get().noteFirstFrameTimedOut(sid));
+    expect(useAppStore.getState().remoteDesktopStates[tabId]).toBe("connectFailed");
+    // The tab's own overlays still follow the live session.
+    expect(h.get().state).toBe("active");
+
+    // A timeout noted for another session does not mark this one.
+    act(() => h.get().noteFirstFrameTimedOut("rd-other"));
+    expect(useAppStore.getState().remoteDesktopStates[tabId]).toBe("active");
+
+    // A reconnect while timed out reports the reconnect, not a failure.
+    act(() => h.get().noteFirstFrameTimedOut(sid));
+    dispatchState({ state: "reconnecting", reconnect_attempt: 1 });
+    expect(useAppStore.getState().remoteDesktopStates[tabId]).toBe("reconnecting");
+
+    act(() => h.get().noteFirstFrameTimedOut(null));
+    dispatchState({ state: "active" });
+    expect(useAppStore.getState().remoteDesktopStates[tabId]).toBe("active");
+  });
+
   it("keeps the reported state across a React StrictMode remount (#7112)", async () => {
     const tabId = addTab();
     function Probe() {

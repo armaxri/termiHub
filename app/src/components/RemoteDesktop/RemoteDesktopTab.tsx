@@ -250,6 +250,12 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     const timer = clock.setTimeout(() => setFrameTimedOutFor(id), FIRST_FRAME_TIMEOUT_MS);
     return () => clock.clearTimeout(timer);
   }, [awaitingFrame, session.sessionId]);
+  // Report the timeout to the session, so the state the tab strip and status
+  // bar show says "failed" like this tab's overlay, not "connected" (#8261).
+  const { noteFirstFrameTimedOut } = session;
+  useEffect(() => {
+    noteFirstFrameTimedOut(frameTimedOut ? session.sessionId : null);
+  }, [frameTimedOut, session.sessionId, noteFirstFrameTimedOut]);
 
   const handleDimensions = (width: number, height: number) => {
     setResolution({ width, height });

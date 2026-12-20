@@ -86,6 +86,48 @@ test("the connect-progress prototype renders every phase in Dark and Light", asy
       `${theme}: "Connection aborted" and its stopped stage draw the stop square`
     ).toHaveCount(2);
 
+    // One event, one meaning (#8260): a timed-out connect is a failure, so its
+    // badge, failed stage and error box paint the same red as a failed one's.
+    const tones = await page.evaluate(() =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>(
+          ".ui-connect-progress[data-phase=failed], .ui-connect-progress[data-phase=timeout]"
+        )
+      ).map((root) => {
+        const color = (sel: string, prop: "color" | "backgroundColor") => {
+          const el = root.querySelector<HTMLElement>(sel);
+          return el ? getComputedStyle(el)[prop] : null;
+        };
+        return {
+          phase: root.dataset.phase,
+          tone: root.dataset.tone,
+          badge: color(".ui-connect-progress__badge", "color"),
+          step: color(
+            ".ui-connect-progress__step[data-state=failed] .ui-connect-progress__step-dot",
+            "backgroundColor"
+          ),
+          error: color(".ui-connect-progress__error", "color"),
+        };
+      })
+    );
+    expect(tones.map((t) => t.phase).sort(), `${theme}: a failed and a timed-out cell`).toEqual([
+      "failed",
+      "timeout",
+    ]);
+    const red = tones[0].badge;
+    for (const t of tones)
+      expect(t, `${theme}: ${t.phase} badge, stage and box share the failure tone`).toEqual({
+        phase: t.phase,
+        tone: "failure",
+        badge: red,
+        step: red,
+        error: red,
+      });
+    await expect(
+      gallery.locator(".ui-connect-progress[data-phase=timeout] svg.lucide-octagon-x"),
+      `${theme}: the timed-out badge draws the failure octagon`
+    ).toHaveCount(1);
+
     const file = join(SCREENS, "connect-progress", `gallery-${theme}.png`);
     await gallery.screenshot({ path: file });
     await testInfo.attach(`connect-progress gallery (${theme})`, {

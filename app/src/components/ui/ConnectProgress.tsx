@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from "react";
-import { Check, Clock, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { ContentOverlay } from "./ContentOverlay";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -96,18 +96,33 @@ export interface ConnectProgressProps {
 const RING_R = 28;
 const RING_C = 2 * Math.PI * RING_R;
 
-const RESTING_ICON: Record<"failed" | "timeout" | "aborted", React.ReactNode> = {
-  failed: (
-    <MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} size={ICON_SIZE.xl} aria-hidden />
-  ),
-  timeout: <Clock size={ICON_SIZE.xl} aria-hidden />,
-  aborted: <MEANING_ICONS.stop size={ICON_SIZE.xl} aria-hidden />,
+type RestingPhase = "failed" | "timeout" | "aborted";
+
+/**
+ * The tone of a resting outcome: `failure` (red, the crossed octagon) when the
+ * connect did not complete, `neutral` (grey, the stop square) when the user
+ * stopped it. A timeout is a failure with a different reason: the connect gave
+ * up and offers Retry, so it takes the failure's tone and glyph, and the
+ * heading ("Timed out") and time line ("Gave up after …") name the reason
+ * (#8260). The root carries the tone as `data-tone`, and `ui.css` keys the
+ * badge, the stopped stage and the error box off it alone, so the three
+ * always agree.
+ */
+type RestingTone = "failure" | "neutral";
+
+/** Resting phase → its look: one row per outcome, the single source of its tone. */
+const RESTING_LOOK: Record<RestingPhase, { tone: RestingTone; heading: string }> = {
+  failed: { tone: "failure", heading: connectionStateHeading("failed") },
+  timeout: { tone: "failure", heading: "Timed out" },
+  aborted: { tone: "neutral", heading: "Connection aborted" },
 };
 
-const RESTING_HEADING: Record<"failed" | "timeout" | "aborted", string> = {
-  failed: connectionStateHeading("failed"),
-  timeout: "Timed out",
-  aborted: "Connection aborted",
+/** Tone → the badge glyph (the stage stepper draws the same meaning at dot size). */
+const TONE_BADGE: Record<RestingTone, React.ReactNode> = {
+  failure: (
+    <MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} size={ICON_SIZE.xl} aria-hidden />
+  ),
+  neutral: <MEANING_ICONS.stop size={ICON_SIZE.xl} aria-hidden />,
 };
 
 /** Wall-clock "now", ticking once per second while `active` (unless fixed). */
@@ -189,7 +204,7 @@ function ProgressRing({
  * The horizontal stage stepper. On an aborted attempt the stage it stopped at
  * draws the stop square, not a failure's cross (#8245).
  */
-function StageStepper({ stages, stopped }: { stages: ConnectStage[]; stopped: boolean }) {
+function StageStepper({ stages, tone }: { stages: ConnectStage[]; tone: RestingTone }) {
   return (
     <ol className="ui-connect-progress__steps" aria-label="Connection steps">
       {stages.map((s) => (
@@ -202,7 +217,7 @@ function StageStepper({ stages, stopped }: { stages: ConnectStage[]; stopped: bo
           <span className="ui-connect-progress__step-dot" aria-hidden>
             {s.state === "done" && <Check size={ICON_SIZE.xs} strokeWidth={3} />}
             {s.state === "failed" &&
-              (stopped ? (
+              (tone === "neutral" ? (
                 <MEANING_ICONS.stop size={ICON_SIZE.xs} />
               ) : (
                 <X size={ICON_SIZE.xs} strokeWidth={3} />
@@ -269,6 +284,9 @@ export function ConnectProgress({
 }: ConnectProgressProps): React.ReactElement {
   const errorId = useId();
   const busy = phase === "connecting" || phase === "retrying";
+  // A failed stage during a busy phase (a retry after a failed attempt) is a failure too.
+  const look = busy ? undefined : RESTING_LOOK[phase];
+  const tone: RestingTone = look?.tone ?? "failure";
   // An abort is the user's own choice: never shown as an error (#8041).
   const error = phase === "aborted" ? undefined : errorProp;
   const reducedMotion = usePrefersReducedMotion();
@@ -289,17 +307,21 @@ export function ConnectProgress({
     />
   ) : (
     <span className="ui-connect-progress__badge" aria-hidden>
-      {RESTING_ICON[phase]}
+      {TONE_BADGE[tone]}
     </span>
   );
   const heading =
     headingOverride ??
-    (busy
-      ? `${connectionStateWord(phase === "retrying" ? "reconnecting" : "connecting")} to ${target}`
-      : RESTING_HEADING[phase]);
+    look?.heading ??
+    `${connectionStateWord(phase === "retrying" ? "reconnecting" : "connecting")} to ${target}`;
 
   return (
-    <div className="ui-connect-progress" data-phase={phase} data-testid={testId}>
+    <div
+      className="ui-connect-progress"
+      data-phase={phase}
+      data-tone={look?.tone}
+      data-testid={testId}
+    >
       <ContentOverlay
         icon={icon}
         busy={busy}
@@ -326,9 +348,7 @@ export function ConnectProgress({
         }
         actions={actions}
       >
-        {stages && stages.length > 0 && (
-          <StageStepper stages={stages} stopped={phase === "aborted"} />
-        )}
+        {stages && stages.length > 0 && <StageStepper stages={stages} tone={tone} />}
         {status && (
           <p className="ui-connect-progress__status">
             <span className="ui-connect-progress__status-text">{status}</span>

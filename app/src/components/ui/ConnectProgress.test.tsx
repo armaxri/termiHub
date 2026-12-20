@@ -184,6 +184,38 @@ describe("ConnectProgress", () => {
     expect(q("svg.lucide-circle-alert")).toBeNull();
   });
 
+  // #8260: one event, one meaning. A timeout is a failure with another reason,
+  // so its badge, failed stage and error box all take the failure tone.
+  it.each([
+    ["failed", "failure"],
+    ["timeout", "failure"],
+    ["aborted", "neutral"],
+  ] as const)("gives the %s badge, stage and box one tone (%s)", (phase, tone) => {
+    const stages: ConnectStage[] = [
+      { id: "resolve", label: "Resolve", state: "done" },
+      { id: "connect", label: "Connect", state: "failed" },
+    ];
+    render(base({ phase, stages, error: <span>boom</span> }));
+    expect(q(".ui-connect-progress")?.dataset.tone).toBe(tone);
+    const badge = q(".ui-connect-progress__badge");
+    const step = q(".ui-connect-progress__step[data-state=failed] .ui-connect-progress__step-dot");
+    if (tone === "failure") {
+      expect(badge?.querySelector("svg.lucide-octagon-x.ui-meaning-tone--failure")).not.toBeNull();
+      expect(badge?.querySelector("svg.lucide-clock")).toBeNull();
+      expect(step?.querySelector("svg.lucide-x")).not.toBeNull();
+      expect(q(".ui-connect-progress__error")).not.toBeNull();
+    } else {
+      expect(badge?.querySelector("svg.lucide-square")).not.toBeNull();
+      expect(step?.querySelector("svg.lucide-square")).not.toBeNull();
+      expect(q(".ui-connect-progress__error")).toBeNull();
+    }
+  });
+
+  it("sets no resting tone while busy", () => {
+    render(base({ phase: "connecting" }));
+    expect(q(".ui-connect-progress")?.dataset.tone).toBeUndefined();
+  });
+
   it("renders an abort neutrally: heading once, no error box (#8041)", () => {
     render(
       base({

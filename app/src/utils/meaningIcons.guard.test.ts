@@ -355,7 +355,7 @@ describe("a failure or warning never draws the circle-! (#8235)", () => {
     const uses: [string, RegExp][] = [
       [
         path.join("components", "ui", "ConnectProgress.tsx"),
-        /failed:\s*\(?\s*<MEANING_ICONS\.failure\b/,
+        /failure:\s*\(?\s*<MEANING_ICONS\.failure\b/,
       ],
       [path.join("components", "RemoteDesktop", "RemoteDesktopOverlay.tsx"), failure],
       [path.join("components", "RemoteDesktop", "RemoteDesktopUploadFolderDialog.tsx"), failure],
@@ -611,7 +611,7 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
   it("draws every abort, stop and stopped state from the meaning map", () => {
     const stop = /MEANING_ICONS\.stop\b/;
     const uses: [string, RegExp][] = [
-      [path.join("components", "ui", "ConnectProgress.tsx"), /aborted:\s*<MEANING_ICONS\.stop\b/],
+      [path.join("components", "ui", "ConnectProgress.tsx"), /neutral:\s*<MEANING_ICONS\.stop\b/],
       [path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"), stop],
       [path.join("components", "RemoteDesktop", "RemoteDesktopOverlay.tsx"), stop],
       [path.join("components", "RemoteDesktop", "RemoteDesktopFirstFrameOverlay.tsx"), stop],

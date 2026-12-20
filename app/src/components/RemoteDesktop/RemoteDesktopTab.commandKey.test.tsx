@@ -73,6 +73,7 @@ function fakeSession(over: Partial<RemoteDesktopSession> = {}): RemoteDesktopSes
     disconnect: vi.fn(),
     awaitingFirstFrame: false,
     noteFirstFrame: vi.fn(),
+    noteFirstFrameTimedOut: vi.fn(),
     ...over,
   };
 }

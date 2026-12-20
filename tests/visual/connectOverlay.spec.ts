@@ -223,6 +223,15 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
   await expect(
     page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
   ).toContainText("Connection timed out after 30s");
+  // #8260: a timeout is a failure: the red octagon badge, never an amber clock.
+  await expect(page.locator(`${OVERLAY} .ui-connect-progress`)).toHaveAttribute(
+    "data-tone",
+    "failure"
+  );
+  await expect(
+    page.locator(`${OVERLAY} .ui-connect-progress__badge svg.lucide-octagon-x`)
+  ).toHaveCount(1);
+  await expect(page.locator(`${OVERLAY} svg.lucide-clock`)).toHaveCount(0);
   await shoot(page, "timed-out", testInfo);
 
   // A closed port names itself, explains itself and keeps the OS error behind

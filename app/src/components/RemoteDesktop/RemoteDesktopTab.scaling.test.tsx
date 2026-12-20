@@ -68,6 +68,7 @@ function fakeSession(fixedResolution: boolean, scaleMode: ScaleMode): RemoteDesk
     disconnect: vi.fn(),
     awaitingFirstFrame: false,
     noteFirstFrame: vi.fn(),
+    noteFirstFrameTimedOut: vi.fn(),
   };
 }
 
