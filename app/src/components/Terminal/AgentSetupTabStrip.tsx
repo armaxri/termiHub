@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useState } from "react";
 import {
   CheckCircle2,
   CircleHelp,
-  Plug,
   RefreshCw,
   RotateCcw,
   ScanSearch,
@@ -361,7 +360,7 @@ export function AgentSetupTabStrip({
   const nextStep = offerConnect
     ? {
         label: connectionVerb("connect"),
-        icon: <Plug size={ICON_SIZE.sm} />,
+        icon: <MEANING_ICONS.connect size={ICON_SIZE.sm} />,
         onClick: handleConnect,
         testId: "agent-setup-tab-connect-btn",
       }

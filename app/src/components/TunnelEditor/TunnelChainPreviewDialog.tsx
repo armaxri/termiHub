@@ -1,4 +1,5 @@
-import { Link2, Monitor, Plug, Server, Info } from "lucide-react";
+import { Link2, Monitor, Server, Info } from "lucide-react";
+import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { Button, Field, Modal, Select, Toggle } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TunnelChainPreviewDialog.css";
@@ -109,7 +110,7 @@ export function TunnelChainPreviewDialog({
           </span>
         </li>
         <li>
-          <Plug size={ICON_SIZE.xs} aria-hidden="true" />
+          <ConnectionTypeIcon type="ssh" size={ICON_SIZE.xs} aria-hidden />
           <span>Via the agent&rsquo;s SSH connection {agentName}</span>
         </li>
         <li>

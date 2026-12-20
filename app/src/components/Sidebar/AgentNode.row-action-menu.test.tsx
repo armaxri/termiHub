@@ -196,7 +196,7 @@ describe("an agent's row action and its menu item are one action (#8257)", () =>
       "Reconnect",
       "lucide-refresh-cw",
     ],
-    ["offline", { connectionState: "disconnected" as const }, "Connect", "lucide-plug"],
+    ["offline", { connectionState: "disconnected" as const }, "Connect", "lucide-play"],
     ["connected", { connectionState: "connected" as const }, "New connection", "lucide-plus"],
   ])(
     "%s: the hover action and the first menu item say and draw the same",

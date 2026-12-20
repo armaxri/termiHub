@@ -7,10 +7,13 @@ import {
   MonitorCloud,
   OctagonX,
   PanelBottom,
+  Play,
+  Plug,
   RadioTower,
   Signal,
   Stethoscope,
   TriangleAlert,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { StopIcon } from "@/components/ui/StopIcon";
@@ -57,6 +60,20 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   failure's octagon, the warning's triangle nor the Blocked "no" sign
  *   (`BLOCKED_GLYPH`, held back until you change something). A stopped state
  *   is the user's choice, not a fault: it takes a neutral tone, never amber.
+ * - `connect`: Connect, the play triangle, wherever it is offered: a saved
+ *   connection's, a favorite's and a recent session's row action and menu
+ *   item, an offline agent's row action and menu item, the agent setup tab's
+ *   next step, a network tool's "Connect agent", "Quick connect…" and a
+ *   stopped persistent session's "Start session" (the same deed). Never the
+ *   plug.
+ * - `keepsRunning`: the plug, for a session that keeps running in the
+ *   background after its tab or window goes (the restore prompt, the close
+ *   window dialog's "detach" outcome). Never Connect, a serial line or an
+ *   SSH hop.
+ * - `automation`: the bolt, for Automations only: the activity bar, an
+ *   automation's row, menu and triggers, the editor's trigger steps, a run
+ *   started by a trigger and the palette's automation entries. Never Quick
+ *   connect, Retry now (the refresh glyph, as every connect Retry) or Wake.
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -77,6 +94,9 @@ export const MEANING_ICONS = {
   failure: OctagonX,
   warning: TriangleAlert,
   stop: StopIcon,
+  connect: Play,
+  keepsRunning: Plug,
+  automation: Zap,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

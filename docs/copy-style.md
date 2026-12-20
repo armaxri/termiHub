@@ -490,7 +490,7 @@ An **HTTP monitor's row** is the shared row: its name, or its URL when it has no
 (muted "Stopped" or "Paused", red when its check fails, amber when its reading is overdue); why it
 fails, where it checks from and its last reading are the tooltip. A
 **remote agent's row** uses the row text of a connection, not the section-header style; its
-Connect is a plug, and its other actions show on hover. One filter finds saved and agent
+Connect is the triangle a connection's Connect draws, and its other actions show on hover. One filter finds saved and agent
 connections alike, and says "No connections match" only when neither shows a match.
 
 Everything else is configuration or history and goes in the row's **tooltip**, the editor or a

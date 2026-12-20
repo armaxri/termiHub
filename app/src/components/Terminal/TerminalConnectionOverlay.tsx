@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { ArrowRightLeft, RefreshCw, Zap, X, Pencil, KeyRound, Settings, Play } from "lucide-react";
+import { ArrowRightLeft, RefreshCw, X, Pencil, KeyRound, Settings, Play } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui/Button";
 import {
@@ -339,7 +339,7 @@ export function TerminalConnectionOverlay({
     <Button
       size="sm"
       variant="secondary"
-      icon={<Zap size={ICON_SIZE.sm} />}
+      icon={<RefreshCw size={ICON_SIZE.sm} />}
       onClick={onClick}
       data-testid="terminal-connection-retry-now-btn"
     >

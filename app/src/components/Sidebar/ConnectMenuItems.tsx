@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { Play, SplitSquareHorizontal } from "lucide-react";
+import { SplitSquareHorizontal } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { MenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
@@ -32,7 +33,7 @@ export function ConnectMenuItems({
   return (
     <>
       <MenuItem
-        icon={<Play size={ICON_SIZE.sm} />}
+        icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
         shortcut={shortcut}
         onSelect={onConnect}
         data-testid={connectTestId}

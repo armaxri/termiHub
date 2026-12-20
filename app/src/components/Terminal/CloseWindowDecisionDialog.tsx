@@ -6,10 +6,8 @@ import {
   FileWarning,
   KeyRound,
   LoaderCircle,
-  Plug,
   Power,
   Trash2,
-  Zap,
 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
@@ -464,7 +462,10 @@ export function CloseWindowDecisionDialog() {
             className="close-window-decision__row"
             data-testid={`close-window-decision-run-${run.key}`}
           >
-            <Zap className="li close-window-decision__row-icon" aria-hidden="true" />
+            <MEANING_ICONS.automation
+              className="li close-window-decision__row-icon"
+              aria-hidden="true"
+            />
             <span className="close-window-decision__row-name close-window-decision__row-name--wrap">
               <BreakableToken text={`“${run.name}”`} />{" "}
               {run.waiting ? "waits for you" : "is running"} in{" "}
@@ -732,7 +733,8 @@ function SessionRow({
           className="close-window-decision__pill close-window-decision__pill--detach"
           data-testid="close-window-decision-outcome-detach"
         >
-          <Plug className="li" aria-hidden="true" /> {windowCloseRowOutcome(session)}
+          <MEANING_ICONS.keepsRunning className="li" aria-hidden="true" />{" "}
+          {windowCloseRowOutcome(session)}
         </span>
       ) : (
         <span

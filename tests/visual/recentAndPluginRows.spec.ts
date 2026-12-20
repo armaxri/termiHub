@@ -133,6 +133,13 @@ test("recent: Connect is the Connections ▷, shown only on hover", async ({ pag
   await settle(page);
   // The same class as a connection's Connect: the same slot, the same reveal.
   await expect(connect).toHaveClass(/connection-tree__connect/);
+  // One Connect glyph (#8266, #8267): the row's Connect and Quick connect… draw
+  // the triangle, never the Automations bolt.
+  await expect(connect.locator("svg.lucide-play")).toHaveCount(1);
+  await expect(
+    page.locator(id("recent-sessions-quick-connect")).locator("svg.lucide-play")
+  ).toHaveCount(1);
+  await expect(page.locator(`${id("sidebar")} svg.lucide-zap`)).toHaveCount(0);
   expect(await connect.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
   await page.locator(id(`recent-session-${key}`)).hover();
   await settle(page);

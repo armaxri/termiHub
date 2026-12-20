@@ -86,6 +86,14 @@ test("the connect-progress prototype renders every phase in Dark and Light", asy
       `${theme}: "Connection aborted" and its stopped stage draw the stop square`
     ).toHaveCount(2);
 
+    // Retry now is Retry (#8267): both draw the refresh glyph, never the
+    // Automations bolt.
+    await expect(gallery.locator("svg.lucide-zap"), `${theme}: no bolt`).toHaveCount(0);
+    const retryButtons = gallery.getByRole("button", { name: /^Retry( now)?$/ });
+    expect(await retryButtons.count(), `${theme}: Retry buttons`).toBeGreaterThan(1);
+    for (const button of await retryButtons.all())
+      await expect(button.locator("svg.lucide-refresh-cw")).toHaveCount(1);
+
     // One event, one meaning (#8260): a timed-out connect is a failure, so its
     // badge, failed stage and error box paint the same red as a failed one's.
     const tones = await page.evaluate(() =>

@@ -193,11 +193,11 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
     expect(toggle.classList.contains("ui-section-label")).toBe(false);
   });
 
-  it("connects with a plug, not a Run triangle", () => {
+  it("connects with the Connect glyph a connection row draws, not the plug (#8266)", () => {
     renderAgent(makeAgent());
     const connect = byTestId(`agent-connect-${AGENT_ID}`)!;
-    expect(connect.querySelector("svg.lucide-plug")).not.toBeNull();
-    expect(connect.querySelector("svg.lucide-play")).toBeNull();
+    expect(connect.querySelector("svg.lucide-play")).not.toBeNull();
+    expect(connect.querySelector("svg.lucide-plug")).toBeNull();
   });
 
   it("reveals a connected agent's + and … on hover, like every row's actions (#8251)", () => {

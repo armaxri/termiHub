@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
-import { Power, Save, Trash2, Zap } from "lucide-react";
+import { Power, Save, Trash2 } from "lucide-react";
 import {
   Button,
   Tooltip,
@@ -248,7 +248,7 @@ export function WolPanel() {
             <Button
               variant="ghost"
               size="sm"
-              icon={<Zap size={ICON_SIZE.xs} />}
+              icon={<Power size={ICON_SIZE.xs} />}
               onClick={() => handleWakeDevice(device)}
               aria-label={`Wake ${device.name}`}
             />

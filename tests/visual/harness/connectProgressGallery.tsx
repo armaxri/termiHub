@@ -8,7 +8,7 @@
 
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { Cable, Monitor, Network, RefreshCw, SquareTerminal, X, Zap } from "lucide-react";
+import { Cable, Monitor, Network, RefreshCw, SquareTerminal, X } from "lucide-react";
 
 import "../../../app/src/styles/global.css";
 import "../../../app/src/components/Terminal/TerminalConnectionOverlay.css";
@@ -109,7 +109,7 @@ const CELLS: Cell[] = [
       now: T0 + 12_000,
       actions: (
         <>
-          <Button size="sm" variant="secondary" icon={<Zap size={14} />}>
+          <Button size="sm" variant="secondary" icon={<RefreshCw size={14} />}>
             Retry now
           </Button>
           {abort}
@@ -131,7 +131,7 @@ const CELLS: Cell[] = [
       attempt: { current: 2, max: 5, nextInSeconds: 3 },
       actions: (
         <>
-          <Button size="sm" variant="secondary" icon={<Zap size={14} />}>
+          <Button size="sm" variant="secondary" icon={<RefreshCw size={14} />}>
             Retry now
           </Button>
           {abort}

@@ -1,4 +1,4 @@
-import { LayoutGrid, Radio, Settings, Zap, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Radio, Settings, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ConnectionIcon } from "@/utils/connectionIcons";
@@ -25,7 +25,7 @@ export function PaletteOptionIcon({ entry }: PaletteOptionIconProps): React.Reac
       return <Radio size={ICON_SIZE.md} />;
     case "automation":
     case "broadcast-pick":
-      return <Zap size={ICON_SIZE.md} />;
+      return <MEANING_ICONS.automation size={ICON_SIZE.md} />;
     case "workspace":
       return <LayoutGrid size={ICON_SIZE.md} />;
     case "setting":

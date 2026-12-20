@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plug } from "lucide-react";
+
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Checkbox, ConfirmDialog } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
@@ -135,7 +135,7 @@ export function SessionRestoreDialog(): React.ReactElement | null {
                   title={t("restore.prompt.reattachesHint")}
                   data-testid={`session-restore-tab-background-${index}`}
                 >
-                  <Plug size={ICON_SIZE.sm} aria-hidden="true" />
+                  <MEANING_ICONS.keepsRunning size={ICON_SIZE.sm} aria-hidden="true" />
                   {KEEPS_IN_BACKGROUND}
                 </span>
               )}

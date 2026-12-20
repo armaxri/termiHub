@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { Play, Star } from "lucide-react";
+import { Star } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   Button,
   EditMenuItem,
@@ -283,7 +284,7 @@ export function FavoriteRow({
                   size={ROW_ACTION_BUTTON_SIZE}
                   iconOnly
                   className={`connection-tree__connect ${rowActionsClassName()}`}
-                  icon={<Play size={ROW_ACTION_ICON_SIZE} />}
+                  icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
                   aria-label={`Connect to ${name}`}
                   tabIndex={-1}
                   onClick={(e) => {

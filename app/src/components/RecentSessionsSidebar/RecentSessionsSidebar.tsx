@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { History, Network, Trash2, Zap } from "lucide-react";
+import { History, Network, Trash2 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -205,7 +206,7 @@ export function RecentSessionsSidebar() {
                 {
                   id: "quick-connect",
                   label: "Quick connect…",
-                  icon: <Zap size={ICON_SIZE.sm} />,
+                  icon: <MEANING_ICONS.connect size={ICON_SIZE.sm} />,
                   primary: true,
                   onClick: () => setQuickConnectOpen(true),
                   testId: "recent-sessions-quick-connect",

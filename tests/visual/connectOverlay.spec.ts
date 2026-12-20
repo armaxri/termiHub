@@ -211,6 +211,11 @@ test("the wired connect overlay renders telnet, SSH, failed and timed-out in Dar
   // #8235: the failed overlay draws the failure octagon, like the failure's toast.
   await expect(page.locator(`${OVERLAY} svg.lucide-octagon-x`)).toHaveCount(1);
   await expect(page.locator(`${OVERLAY} svg.lucide-circle-alert`)).toHaveCount(0);
+  // #8267: Retry draws the refresh glyph, as Retry now does; never the bolt.
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-retry-btn] svg.lucide-refresh-cw`)
+  ).toHaveCount(1);
+  await expect(page.locator(`${OVERLAY} svg.lucide-zap`)).toHaveCount(0);
   await shoot(page, "failed", testInfo);
 
   await openTab(page, "timeout.example", {

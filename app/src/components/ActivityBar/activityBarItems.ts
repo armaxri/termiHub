@@ -3,15 +3,7 @@
  * palette's "Show …" commands (#6158), so both offer the same views with the
  * same icon and label.
  */
-import {
-  FolderOpen,
-  History,
-  LayoutGrid,
-  type LucideIcon,
-  Network,
-  Puzzle,
-  Zap,
-} from "lucide-react";
+import { FolderOpen, History, LayoutGrid, type LucideIcon, Network, Puzzle } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { SidebarView } from "@/store/appStore";
 
@@ -36,7 +28,7 @@ export const OPTIONAL_ITEMS: ActivityBarItemDef[] = [
   { view: "workspaces", icon: LayoutGrid, iconName: "layout-grid", label: "Workspaces" },
   // One entry for what were Macros and Workflows (#5818). A lightning bolt reads
   // as "quick action"; the clapperboard read as video (#5848).
-  { view: "automations", icon: Zap, iconName: "zap", label: "Automations" },
+  { view: "automations", icon: MEANING_ICONS.automation, iconName: "zap", label: "Automations" },
   // SSH tunnels and file servers (#6028).
   { view: "services", icon: MEANING_ICONS.service, iconName: "radio-tower", label: "Services" },
   {

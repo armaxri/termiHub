@@ -51,9 +51,8 @@ import {
   Undo2,
   ZoomOut,
   RotateCcw,
-  Zap,
   OctagonPause,
-  Plug,
+  MonitorCheck,
   ToggleRight,
   type LucideIcon,
 } from "lucide-react";
@@ -94,7 +93,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "toggle-macro-recording": CircleDot,
   "continue-automation": Play,
   "toggle-session-logging": FileText,
-  "play-macro": Zap,
+  "play-macro": MEANING_ICONS.automation,
   "toggle-broadcast": Radio,
   copy: Copy,
   paste: ClipboardPaste,
@@ -122,7 +121,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "prev-tab-group": SquareStack,
   // Serial line control (#6753).
   "serial-send-break": OctagonPause,
-  "serial-toggle-dtr": Plug,
+  "serial-toggle-dtr": MonitorCheck,
   "serial-toggle-rts": ToggleRight,
   "serial-pulse-dtr": RotateCcw,
   // Local echo and line ending (#7110).

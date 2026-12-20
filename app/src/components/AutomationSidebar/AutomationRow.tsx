@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { Hand, Keyboard, ListOrdered, Play, Zap, ZapOff } from "lucide-react";
+import { Hand, Keyboard, ListOrdered, Play, ZapOff } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Spinner, Tooltip, type InlineRenameInputProps, StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
@@ -108,7 +109,7 @@ type RowMark = "waiting" | "running" | "failed" | "blocked" | "attention" | "tri
  */
 function rowIcon(automation: Automation, triggers: TriggerState | null) {
   if (triggers?.effective === true) {
-    return <Zap size={ICON_SIZE.md} aria-hidden="true" data-icon="triggers" />;
+    return <MEANING_ICONS.automation size={ICON_SIZE.md} aria-hidden="true" data-icon="triggers" />;
   }
   if (triggers?.on === false) {
     return <ZapOff size={ICON_SIZE.md} aria-hidden="true" data-icon="triggers-off" />;

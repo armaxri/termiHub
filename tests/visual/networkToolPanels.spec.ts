@@ -582,6 +582,14 @@ for (const viewport of WINDOWS) {
         await page.locator(id("wol-send")).click();
         await expect(page.locator(".network-panel__info")).toContainText("Magic packet sent");
         await expect(page.locator(".wol-device-row")).toHaveCount(2);
+        // Wake draws the power glyph, as Send and the tool do; the bolt is
+        // Automations only (#8267).
+        for (const wake of await page
+          .locator(".wol-device-row")
+          .getByRole("button", { name: /^Wake / })
+          .all())
+          await expect(wake.locator("svg.lucide-power")).toHaveCount(1);
+        await expect(page.locator(".wol-device-row svg.lucide-zap")).toHaveCount(0);
         await shot(page, "wol--results");
       });
 

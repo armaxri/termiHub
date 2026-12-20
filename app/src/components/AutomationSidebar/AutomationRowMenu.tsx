@@ -1,4 +1,5 @@
-import { CalendarClock, ListChecks, Play, Plus, Settings, Zap, ZapOff } from "lucide-react";
+import { CalendarClock, ListChecks, Play, Plus, Settings, ZapOff } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
   DuplicateMenuItem,
@@ -173,7 +174,13 @@ export function AutomationRowMenu({
       </MenuItem>
       {triggersOn !== null ? (
         <MenuItem
-          icon={triggersOn ? <ZapOff size={ICON_SIZE.sm} /> : <Zap size={ICON_SIZE.sm} />}
+          icon={
+            triggersOn ? (
+              <ZapOff size={ICON_SIZE.sm} />
+            ) : (
+              <MEANING_ICONS.automation size={ICON_SIZE.sm} />
+            )
+          }
           onSelect={() => onSetTriggers(!triggersOn)}
           data-testid={`automation-menu-triggers-${id}`}
           data-armed={triggersOn ? "true" : "false"}

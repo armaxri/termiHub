@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { PlugZap } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { toast } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -132,7 +132,7 @@ export function NetworkToolRunLocation({ tool, tabId, tabLocation }: NetworkTool
             <Button
               size="sm"
               variant="secondary"
-              icon={<PlugZap size={ICON_SIZE.sm} />}
+              icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
               onClick={() => void connectAgent(offline.agentId)}
               data-testid={`network-runloc-connect-${tool}`}
             >

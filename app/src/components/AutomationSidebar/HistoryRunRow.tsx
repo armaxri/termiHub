@@ -1,5 +1,11 @@
 import { useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import { CalendarClock, CheckCircle2, ChevronRight, CornerDownRight, Zap } from "lucide-react";
+import {
+  CalendarClock,
+  CheckCircle2,
+  ChevronRight,
+  CornerDownRight,
+  type LucideIcon,
+} from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
@@ -84,7 +90,7 @@ const GIVE_WAY = ["tag", "target", "time", "outcome"];
 const TWIN_GIVE_WAY = ["tag", "time", "outcome", "target"];
 
 /** The icon beside a run's outcome word: its shape, not only its colour, differs (#6214). */
-const OUTCOME_ICON: Record<AutomationRun["status"], typeof Zap> = {
+const OUTCOME_ICON: Record<AutomationRun["status"], LucideIcon> = {
   completed: CheckCircle2,
   failed: MEANING_ICONS.failure,
   cancelled: MEANING_ICONS.stop,
@@ -94,7 +100,7 @@ const OUTCOME_ICON: Record<AutomationRun["status"], typeof Zap> = {
 function originMark(origin: AutomationRun["origin"]): {
   kind: "schedule" | "trigger" | "automation";
   label: string;
-  Icon: typeof Zap;
+  Icon: LucideIcon;
 } | null {
   switch (origin) {
     case "scheduled":
@@ -102,7 +108,7 @@ function originMark(origin: AutomationRun["origin"]): {
     case "on-connect":
     case "on-disconnect":
     case "on-output-match":
-      return { kind: "trigger", label: "Started by a trigger", Icon: Zap };
+      return { kind: "trigger", label: "Started by a trigger", Icon: MEANING_ICONS.automation };
     case "run-by-automation":
       return { kind: "automation", label: "Started by another automation", Icon: CornerDownRight };
     default:

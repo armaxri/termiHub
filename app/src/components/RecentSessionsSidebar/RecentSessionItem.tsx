@@ -1,4 +1,5 @@
-import { Pin, PinOff, Play, Save, Copy } from "lucide-react";
+import { Pin, PinOff, Save, Copy } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, DeleteMenuItem, MenuItem, MenuSeparator, Tooltip } from "@/components/ui";
 import { localKeyShortcut } from "@/services/localKeys";
 import { ConnectMenuItems } from "@/components/Sidebar/ConnectMenuItems";
@@ -124,7 +125,7 @@ export function RecentSessionItem({
         aria-hidden="true"
         tabIndex={-1}
         data-testid={`recent-session-connect-${key}`}
-        icon={<Play size={ROW_ACTION_ICON_SIZE} />}
+        icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
         onClick={(e) => {
           e.stopPropagation();
           onConnect(entry);
