@@ -24,6 +24,7 @@ fn entry(name: &str, is_directory: bool) -> FileEntry {
         hidden: false,
         undecodable_name: false,
         raw_path: None,
+        owner: None,
     }
 }
 
@@ -300,6 +301,34 @@ fn a_listing_keeps_the_undecodable_name_flag() {
     // Its raw path rides along so the pane can act on it (#7824).
     assert_eq!(out["local"]["entries"][0]["rawPath"], json!("Y2Fm6S50eHQ"));
     assert!(out["local"]["entries"][1].get("rawPath").is_none());
+}
+
+#[test]
+fn a_listing_keeps_the_owner() {
+    // The owner rides through the projection so the owner dialog can show
+    // it (#8318); an entry without one carries no such key.
+    let store = FileBrowserStore::new();
+    let owned = FileEntry {
+        owner: Some(termihub_core::files::owner::FileOwner {
+            uid: Some(1001),
+            gid: Some(20),
+            user: Some("arne".to_string()),
+            group: None,
+        }),
+        ..entry("notes.txt", false)
+    };
+    store.load_succeeded(
+        C,
+        FileBrowserKind::Local,
+        "/home/me",
+        vec![owned, entry("Documents", true)],
+    );
+    let out = store.snapshot(C);
+    assert_eq!(
+        out["local"]["entries"][0]["owner"],
+        json!({ "uid": 1001, "gid": 20, "user": "arne", "group": null })
+    );
+    assert!(out["local"]["entries"][1].get("owner").is_none());
 }
 
 #[test]

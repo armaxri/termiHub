@@ -69,6 +69,35 @@ pub fn set_permissions(_path: &str, _mode: u32) -> Result<(), TerminalError> {
     ))
 }
 
+/// The ids to chown to: a typed `user`/`group` name resolved on this host
+/// (#8318), else the given id. `None` leaves that side unchanged. An unknown
+/// name is an error that names it, so nothing changes.
+pub fn resolve_owner(
+    uid: Option<u32>,
+    gid: Option<u32>,
+    user: Option<&str>,
+    group: Option<&str>,
+) -> Result<(Option<u32>, Option<u32>), TerminalError> {
+    use termihub_core::files::owner::{group_id, user_id};
+    let uid = match user {
+        Some(name) => Some(user_id(name).ok_or_else(|| {
+            TerminalError::EditorError(format!(
+                "There is no user named \"{name}\" on this computer"
+            ))
+        })?),
+        None => uid,
+    };
+    let gid = match group {
+        Some(name) => Some(group_id(name).ok_or_else(|| {
+            TerminalError::EditorError(format!(
+                "There is no group named \"{name}\" on this computer"
+            ))
+        })?),
+        None => gid,
+    };
+    Ok((uid, gid))
+}
+
 /// Change the owner (`uid`) and/or group (`gid`) of a local file or directory.
 ///
 /// A `None` id leaves that side unchanged. Unix only — other platforms have no
@@ -356,6 +385,28 @@ mod tests {
 
         let mode = std::fs::metadata(&file).unwrap().permissions().mode();
         assert_eq!(mode & 0o7777, 0o755);
+    }
+
+    #[test]
+    fn resolve_owner_keeps_ids_and_refuses_unknown_names() {
+        assert_eq!(
+            resolve_owner(Some(5), None, None, None).unwrap(),
+            (Some(5), None)
+        );
+        let err = resolve_owner(None, None, Some("termihub-no-such-user-8318"), None).unwrap_err();
+        assert!(err.to_string().contains("no user named"), "{err}");
+        let err = resolve_owner(None, None, None, Some("termihub-no-such-group-8318")).unwrap_err();
+        assert!(err.to_string().contains("no group named"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_owner_looks_up_a_name() {
+        // `root` is uid 0 on every Unix this builds on; the name wins over an id.
+        assert_eq!(
+            resolve_owner(Some(7), Some(8), Some("root"), None).unwrap(),
+            (Some(0), Some(8))
+        );
     }
 
     #[cfg(unix)]

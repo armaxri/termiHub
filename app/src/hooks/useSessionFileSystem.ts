@@ -51,6 +51,7 @@ import { localKeepsRawNames, RemoteNameGuard } from "@/services/remoteNameGuard"
 import { getBasename, joinPath, joinRemotePath, normalizeDirPath, parentDir } from "@/utils/paths";
 import { appendToName, isRawAddress, joinEntryName } from "@/utils/rawPath";
 import { clock } from "@/utils/clock";
+import type { OwnerValue } from "@/utils/fileOwner";
 
 /** No attribute op offered — before the capability probe resolves, or on error. */
 const NO_ATTRIBUTE_OPS: FileAttributeOps = { permissions: false, owner: false, symlink: false };
@@ -530,9 +531,14 @@ export function useSessionFileSystem() {
   );
 
   const setOwner = useCallback(
-    async (path: string, uid: number | null, gid: number | null) => {
+    async (path: string, user: OwnerValue, group: OwnerValue) => {
       if (!sessionFileBrowserId) return;
-      await sessionSetOwner(sessionFileBrowserId, path, uid, gid);
+      // A session's backend takes numeric ids only (#8318); the dialog never
+      // offers names here.
+      if (typeof user === "string" || typeof group === "string") {
+        throw new Error("This connection can't look up user or group names: type the numeric ID.");
+      }
+      await sessionSetOwner(sessionFileBrowserId, path, user, group);
       refreshSession();
     },
     [sessionFileBrowserId, refreshSession]

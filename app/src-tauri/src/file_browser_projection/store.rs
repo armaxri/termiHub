@@ -107,6 +107,10 @@ pub struct FileEntry {
     /// core `FileEntry`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_path: Option<String>,
+    /// Who owns the entry (#8318), carried through so the owner dialog can
+    /// show it; omitted when `None`, like the core `FileEntry`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<termihub_core::files::owner::FileOwner>,
 }
 
 /// The copy/cut clipboard, mirroring the frontend `FileClipboard`.

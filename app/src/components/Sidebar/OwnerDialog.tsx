@@ -1,59 +1,61 @@
 import { useEffect, useState } from "react";
 import { Modal, Button, Input } from "@/components/ui";
 import type { FileEntry } from "@/types/connection";
+import {
+  describeOwner,
+  parseOwnerField,
+  type OwnerFieldKind,
+  type OwnerValue,
+} from "@/utils/fileOwner";
 
 interface OwnerDialogProps {
   /** The file/directory whose owner is being changed, or `null` when closed. */
   entry: FileEntry | null;
   /**
-   * Apply the chosen owner. A `null` uid/gid leaves that side unchanged. Rejects
-   * surface as a toast in the caller (which re-throws so the dialog stays open).
+   * Whether the backend can resolve a typed user or group name to its id
+   * (#8318): a local Unix host can, SFTP and the other session backends can't,
+   * so there the fields take numeric ids only and say so.
    */
-  onApply: (entry: FileEntry, uid: number | null, gid: number | null) => Promise<void>;
+  acceptsNames: boolean;
+  /**
+   * Apply the chosen owner: an id, a name (only when {@link acceptsNames}) or
+   * `null` to leave that side unchanged. Rejects surface as a toast in the
+   * caller (which re-throws so the dialog stays open).
+   */
+  onApply: (entry: FileEntry, user: OwnerValue, group: OwnerValue) => Promise<void>;
   /** Close the dialog without applying. */
   onClose: () => void;
 }
 
 /**
- * Parse a numeric-id field: empty → `null` (leave that id unchanged); a
- * non-negative safe integer → that id; anything else → invalid.
+ * A small chown editor: a user and a group field, each blank-to-keep-unchanged.
+ * It says who owns the entry now (#8318) and takes a name where the backend
+ * can resolve one, else a numeric id. Applies the result via {@link onApply}.
+ * Only offered by backends that support ownership changes (SFTP-backed sessions
+ * or a local Unix host).
  */
-function parseId(text: string): { value: number | null; error: boolean } {
-  const trimmed = text.trim();
-  if (trimmed === "") return { value: null, error: false };
-  if (!/^\d+$/.test(trimmed)) return { value: null, error: true };
-  const n = Number(trimmed);
-  if (!Number.isSafeInteger(n)) return { value: null, error: true };
-  return { value: n, error: false };
-}
-
-/**
- * A small chown editor: numeric uid/gid inputs, each blank-to-keep-unchanged.
- * Applies the resulting owner via {@link onApply}. Only offered by backends that
- * support ownership changes (SFTP-backed sessions or a local Unix host).
- */
-export function OwnerDialog({ entry, onApply, onClose }: OwnerDialogProps) {
-  const [uidText, setUidText] = useState("");
-  const [gidText, setGidText] = useState("");
+export function OwnerDialog({ entry, acceptsNames, onApply, onClose }: OwnerDialogProps) {
+  const [userText, setUserText] = useState("");
+  const [groupText, setGroupText] = useState("");
 
   // Re-seed (clear) whenever the target entry changes (a new dialog open).
   useEffect(() => {
-    setUidText("");
-    setGidText("");
+    setUserText("");
+    setGroupText("");
   }, [entry]);
 
-  const uid = parseId(uidText);
-  const gid = parseId(gidText);
-  const hasError = uid.error || gid.error;
+  const user = parseOwnerField(userText, "user", acceptsNames);
+  const group = parseOwnerField(groupText, "group", acceptsNames);
+  const hasError = user.error !== null || group.error !== null;
   // With both fields blank there is nothing to change, so disable Apply.
-  const nothingToChange = uid.value === null && gid.value === null;
+  const nothingToChange = user.value === null && group.value === null;
 
   // Returned promise drives the Apply button's async pending lifecycle. Errors
   // propagate so the caller's `onApply` surfaces the toast and the dialog stays
   // open; on success the dialog closes.
   const handleApply = async () => {
     if (!entry || hasError || nothingToChange) return;
-    await onApply(entry, uid.value, gid.value);
+    await onApply(entry, user.value, group.value);
     onClose();
   };
 
@@ -87,40 +89,84 @@ export function OwnerDialog({ entry, onApply, onClose }: OwnerDialogProps) {
         <p className="owner-dialog__target" title={entry?.path}>
           {entry?.name}
         </p>
-        <p className="owner-dialog__hint">Leave a field blank to keep it unchanged.</p>
+        <p className="owner-dialog__current" data-testid="owner-current">
+          {describeOwner(entry?.owner)}
+        </p>
+        <p className="owner-dialog__hint" data-testid="owner-hint">
+          {acceptsNames
+            ? "Type a name or a numeric ID. Leave a field blank to keep it unchanged."
+            : "Type a numeric ID: this connection can't look up user or group names. " +
+              "Leave a field blank to keep it unchanged."}
+        </p>
 
-        <div className="owner-dialog__field">
-          <label htmlFor="owner-uid">User ID (uid)</label>
-          <Input
-            id="owner-uid"
-            size="sm"
-            value={uidText}
-            error={uid.error}
-            spellCheck={false}
-            inputMode="numeric"
-            placeholder="unchanged"
-            onChange={(e) => setUidText(e.target.value)}
-            data-testid="owner-uid"
-            aria-label="User ID"
-          />
-        </div>
-
-        <div className="owner-dialog__field">
-          <label htmlFor="owner-gid">Group ID (gid)</label>
-          <Input
-            id="owner-gid"
-            size="sm"
-            value={gidText}
-            error={gid.error}
-            spellCheck={false}
-            inputMode="numeric"
-            placeholder="unchanged"
-            onChange={(e) => setGidText(e.target.value)}
-            data-testid="owner-gid"
-            aria-label="Group ID"
-          />
-        </div>
+        <OwnerField
+          kind="user"
+          acceptsNames={acceptsNames}
+          value={userText}
+          error={user.error}
+          onChange={setUserText}
+        />
+        <OwnerField
+          kind="group"
+          acceptsNames={acceptsNames}
+          value={groupText}
+          error={group.error}
+          onChange={setGroupText}
+        />
       </div>
     </Modal>
+  );
+}
+
+/** The words of a user or group field, by whether names are accepted. */
+const FIELD_LABELS: Record<OwnerFieldKind, { name: string; id: string; testId: string }> = {
+  user: { name: "User", id: "User ID (uid)", testId: "owner-uid" },
+  group: { name: "Group", id: "Group ID (gid)", testId: "owner-gid" },
+};
+
+/** One labelled user or group input with its inline error. */
+function OwnerField({
+  kind,
+  acceptsNames,
+  value,
+  error,
+  onChange,
+}: {
+  kind: OwnerFieldKind;
+  acceptsNames: boolean;
+  value: string;
+  error: string | null;
+  onChange: (text: string) => void;
+}) {
+  const words = FIELD_LABELS[kind];
+  const label = acceptsNames ? words.name : words.id;
+  const inputId = `owner-${kind}`;
+  const errorId = `${inputId}-error`;
+  return (
+    <div className="owner-dialog__row">
+      <div className="owner-dialog__field">
+        <label htmlFor={inputId}>{label}</label>
+        <Input
+          id={inputId}
+          size="sm"
+          value={value}
+          error={error !== null}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoComplete="off"
+          inputMode={acceptsNames ? "text" : "numeric"}
+          placeholder="unchanged"
+          onChange={(e) => onChange(e.target.value)}
+          data-testid={words.testId}
+          aria-label={label}
+          aria-describedby={error ? errorId : undefined}
+        />
+      </div>
+      {error && (
+        <p className="owner-dialog__error" id={errorId} data-testid={`${words.testId}-error`}>
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

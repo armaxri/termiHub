@@ -2409,6 +2409,7 @@ Otherwise a saved local/shell connection id browses the agent host, and any othe
 | `entries[].permissions`     | `string?`     | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`), or `null` when unavailable |
 | `entries[].undecodableName` | `boolean?`    | `true` when the name is not valid UTF-8; `name` and `path` are then a lossy decode. Absent when `false`            |
 | `entries[].rawPath`         | `string?`     | The path's raw bytes as unpadded base64url, when it is not valid UTF-8 (see **Raw paths**). Absent otherwise       |
+| `entries[].owner`           | `object?`     | Who owns the entry: `{ uid, gid, user, group }`, each `null` when unknown. Unix and SFTP only. Absent otherwise    |
 | `next_cursor`               | `string?`     | The cursor of the next page of a paged request. Absent when this reply ends the folder                             |
 
 **Size limit.** The listing goes back in one reply line, and the desktop drops the whole agent
@@ -2808,6 +2809,7 @@ Get metadata for a single file or directory.
 | `permissions`     | `string?`  | Unix "rwxrwxrwx" format as `ls -l` prints it (setuid/setgid/sticky as `s`/`S`/`t`/`T`), or `null` when unavailable |
 | `undecodableName` | `boolean?` | `true` when the name is not valid UTF-8 (only for a raw address `path`). Absent when `false`                       |
 | `rawPath`         | `string?`  | The path's raw bytes when it is not valid UTF-8, as in [`connection.files.list`](#connectionfileslist)             |
+| `owner`           | `object?`  | Who owns the entry, as in [`connection.files.list`](#connectionfileslist)                                          |
 
 **Errors:**
 

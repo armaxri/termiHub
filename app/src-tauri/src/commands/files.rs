@@ -144,17 +144,24 @@ pub async fn local_set_permissions(path: String, mode: u32) -> Result<(), Termin
     .await
 }
 
-/// Change the owner (`uid`) and/or group (`gid`) of a local file or directory.
+/// Change the owner and/or group of a local file or directory.
 ///
-/// A `null` id leaves that side unchanged. Unix only; other platforms return a
-/// "not supported" error.
+/// Each side is given as a numeric id (`uid`/`gid`) or a name this host
+/// resolves (`user`/`group`, #8318); a name wins over an id for its side.
+/// Neither leaves that side unchanged. An unknown name is refused before
+/// anything changes. Unix only; other platforms return a "not supported"
+/// error.
 #[tauri::command]
 pub async fn local_set_owner(
     path: String,
     uid: Option<u32>,
     gid: Option<u32>,
+    user: Option<String>,
+    group: Option<String>,
 ) -> Result<(), TerminalError> {
     off_main::run("change the owner", move || {
+        let (uid, gid) =
+            crate::files::local::resolve_owner(uid, gid, user.as_deref(), group.as_deref())?;
         crate::files::local::set_owner(&path, uid, gid)
     })
     .await

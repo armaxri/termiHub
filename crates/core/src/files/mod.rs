@@ -5,6 +5,7 @@ pub mod drives;
 pub mod entry_name;
 pub mod listing;
 pub mod local;
+pub mod owner;
 pub mod partial;
 pub mod paste_guard;
 pub mod ranged;
@@ -186,6 +187,16 @@ pub struct FileEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub raw_path: Option<String>,
+    /// Who owns the entry (#8318): its numeric user and group ids and, where
+    /// the host could resolve them, their names. Set by the local listing
+    /// and stat on Unix (the desktop and the agent; names from the host's
+    /// user and group databases) and by SFTP (ids only: the protocol carries
+    /// no names). `None` elsewhere. Omitted from the wire when `None`;
+    /// `#[serde(default)]` keeps older agents and persisted JSON
+    /// deserializing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub owner: Option<owner::FileOwner>,
 }
 
 #[cfg(test)]

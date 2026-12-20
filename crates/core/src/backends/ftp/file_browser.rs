@@ -410,6 +410,7 @@ impl FileBrowser for FtpFileBrowser {
                 hidden: false,
                 undecodable_name: false,
                 raw_path: None,
+                owner: None,
             });
         }
 

@@ -5,6 +5,7 @@ import { tf, t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import type { SessionListingMore } from "@/store/slices/fileBrowsersSlice";
 import { resolveUiLocale } from "@/utils/locale";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import "./FileBrowserMoreEntries.css";
 
 /** What the pane shows of a folder it holds only in part. */
@@ -65,7 +66,10 @@ export function partialListingNotice(counts: FileBrowserListingCounts): string {
   return `${head} ${t("files.paged.partialOrder")}`;
 }
 
-/** The "Load more" button, also offered by the filter's empty state (#7822). */
+/**
+ * The "Load more" button, also offered by the filter's empty state (#7822).
+ * After a failed page it is Retry, and draws the app's retry glyph (#8319).
+ */
 export function FileBrowserLoadMoreButton({
   more,
   testId = "file-browser-load-more",
@@ -74,11 +78,12 @@ export function FileBrowserLoadMoreButton({
   testId?: string;
 }) {
   const loadMore = useAppStore((s) => s.loadMoreSession);
+  const Glyph = more.error && !more.loading ? MEANING_ICONS.retry : ListPlus;
   return (
     <Button
       variant="secondary"
       size="sm"
-      icon={<ListPlus size={ICON_SIZE.sm} />}
+      icon={<Glyph size={ICON_SIZE.sm} aria-hidden="true" />}
       onClick={loadMore}
       disabled={more.loading}
       data-testid={testId}

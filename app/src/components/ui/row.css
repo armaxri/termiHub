@@ -145,6 +145,17 @@
   flex-wrap: wrap;
 }
 
+/* Over a target the drop is refused on (#8317): the chip says why, with the
+   "no" sign, in the red of the target's dashed refused outline and the
+   connection tree's refusal line. */
+.ui-drag-preview--refused {
+  border-color: var(--color-error);
+}
+
+.ui-drag-preview--refused > svg {
+  color: var(--color-error);
+}
+
 /* Inline row actions (#7915): one reveal for every row that has them (the
    tree's Connect, star and background-session actions, and every
    TreeListRow's action and "…"). Hidden at rest, shown while the row

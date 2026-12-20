@@ -31,6 +31,7 @@ use russh_sftp::protocol::{FileAttributes, SftpString, StatusCode};
 use crate::errors::FileError;
 use crate::files::listing::{bounded_page, single_listing, ListPage, PageRequest};
 
+use crate::files::owner::FileOwner;
 use crate::files::utils::{chrono_from_epoch, format_permissions, writable_from_permissions};
 use crate::files::FileEntry;
 
@@ -182,7 +183,19 @@ fn attrs_to_file_entry(
         hidden: false,
         undecodable_name: std::str::from_utf8(name).is_err(),
         raw_path: sftp_path::raw_path_of(path),
+        owner: sftp_owner(meta),
     }
+}
+
+/// The owner SFTP reports for an entry (#8318): the numeric ids. SFTP v3
+/// carries no names, so `user`/`group` stay empty unless the library has them.
+fn sftp_owner(meta: &FileAttributes) -> Option<FileOwner> {
+    (meta.uid.is_some() || meta.gid.is_some()).then(|| FileOwner {
+        uid: meta.uid,
+        gid: meta.gid,
+        user: meta.user.clone(),
+        group: meta.group.clone(),
+    })
 }
 
 /// The full path of the row `name` in the folder `parent` (bytes, trailing
@@ -430,6 +443,26 @@ mod tests {
         assert!(!entry.is_symlink);
         assert_eq!(entry.symlink_target, None);
         assert!(!entry.modified.is_empty());
+    }
+
+    /// The numeric owner reaches the entry; SFTP names none (#8318). No ids,
+    /// no owner.
+    #[test]
+    fn attrs_to_file_entry_carries_the_numeric_owner() {
+        let mut meta = attrs(0o100644, 1, 0);
+        assert_eq!(attrs_to_file_entry(b"/a", &meta, None).owner, None);
+        meta.uid = Some(1001);
+        meta.gid = Some(20);
+        let owner = attrs_to_file_entry(b"/a", &meta, None).owner.unwrap();
+        assert_eq!(
+            owner,
+            FileOwner {
+                uid: Some(1001),
+                gid: Some(20),
+                user: None,
+                group: None,
+            }
+        );
     }
 
     /// A directory sets `is_directory` from the mode's DIR bit.

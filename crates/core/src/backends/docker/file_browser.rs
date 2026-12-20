@@ -490,6 +490,7 @@ fn parse_find_output(output: &str, parent_path: &str) -> Result<Vec<FileEntry>, 
             hidden: false,
             undecodable_name: false,
             raw_path: None,
+            owner: None,
         });
     }
 
@@ -532,6 +533,7 @@ fn parse_stat_output(output: &str, path: &str) -> Result<FileEntry, FileError> {
         hidden: false,
         undecodable_name: false,
         raw_path: None,
+        owner: None,
     })
 }
 
