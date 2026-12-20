@@ -1,0 +1,315 @@
+/**
+ * System monitoring states (#8334, #8335, #8336): each state the backend folds
+ * into the `system-monitors` region, pushed through `__visual.setMonitors`, with
+ * its status-bar chip and, where the host chip shows, its host menu. A non-live
+ * menu leads with its state line (Retry under it where trying again helps),
+ * frozen numbers are dimmed in the bar and the menu, and actions that cannot
+ * act are hidden. 800x600 and 1280x800. Screenshots and `index.json` land in
+ * screens/monitoring-states/ for the usability review loop.
+ */
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { BUSY_SESSION_ID } from "./harness/interactionIds";
+import type { VisualScenario } from "./harness/mockBackend";
+import type { VisualHandle } from "./harness/visualHandle";
+import { SCREENS } from "./surfaces";
+
+declare global {
+  interface Window {
+    __visual: VisualHandle;
+    __VISUAL_SCENARIO__?: VisualScenario;
+  }
+}
+
+const DIR = join(SCREENS, "monitoring-states");
+const WINDOWS = [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+];
+const HOST = "ops@build-box-01";
+const id = (testId: string) => `[data-testid="${testId}"]`;
+const inBar = (testId: string) => `${id("status-bar")} ${id(testId)}`;
+
+/** A sample with Disk past its warning threshold, so a frozen tone shows. */
+const STATS = {
+  hostname: "build-box-01",
+  uptimeSeconds: 86_400,
+  loadAverage: [1.2, 0.9, 0.7],
+  cpuUsagePercent: 42.5,
+  memoryTotalKb: 16_000_000,
+  memoryAvailableKb: 4_000_000,
+  memoryUsedPercent: 75.2,
+  diskTotalKb: 500_000_000,
+  diskUsedKb: 455_000_000,
+  diskUsedPercent: 91,
+  osInfo: "Linux 6.1",
+  swapTotalKb: 4_000_000,
+  swapUsedKb: 1_000_000,
+  swapUsedPercent: 25,
+  netRxBytesPerSec: 1_250_000,
+  netTxBytesPerSec: 64_000,
+  perCoreCpuPercent: [40, 45, 88, 12],
+};
+
+interface MonitorState {
+  /** What the reviewer looks for in this state. */
+  situation: string;
+  /** The entry fields that make the state. */
+  entry: Record<string, unknown>;
+  /** The status-bar chip that says the state, and text it must carry. */
+  chip: { testId: string; text?: RegExp };
+  /** The metrics are frozen: dimmed, no threshold tone. */
+  frozen?: boolean;
+  /** The host menu's state line (`data-state`), or null when live. */
+  menu?: { state: string | null; retry: boolean; pause: boolean; refresh: boolean };
+}
+
+const live = { status: "live", statusReason: null, paused: false, loading: false, error: null };
+const noStats = { stats: null, sampleCount: 0 };
+
+const STATES: Record<string, MonitorState> = {
+  live: {
+    situation: "A live monitor: numbers in their threshold tones, the menu with no state line.",
+    entry: live,
+    chip: { testId: "monitoring-cpu" },
+    menu: { state: null, retry: false, pause: true, refresh: true },
+  },
+  stale: {
+    situation: "Samples stopped: Stale, dimmed numbers, the menu says they are frozen.",
+    entry: { ...live, status: "stale", statusReason: "transport" },
+    chip: { testId: "monitoring-stale", text: /Stale/ },
+    frozen: true,
+    menu: { state: "stale", retry: false, pause: true, refresh: true },
+  },
+  reconnecting: {
+    situation: "The link dropped and is re-dialled: Reconnecting…, dimmed numbers.",
+    entry: { ...live, status: "reconnecting", statusReason: "transport" },
+    chip: { testId: "monitoring-reconnecting", text: /Reconnecting/ },
+    frozen: true,
+    menu: { state: "reconnecting", retry: false, pause: true, refresh: true },
+  },
+  paused: {
+    situation: "The user paused collection: Paused, dimmed numbers, Resume in the menu.",
+    entry: { ...live, status: "paused", paused: true },
+    chip: { testId: "monitoring-paused", text: /Paused/ },
+    frozen: true,
+    menu: { state: "paused", retry: false, pause: true, refresh: true },
+  },
+  "offline-transport": {
+    situation: "Offline after the reconnect budget: the reason and Retry first, no Pause.",
+    entry: { ...live, status: "offline", statusReason: "transport" },
+    chip: { testId: "monitoring-retry-btn", text: /Offline — connection lost · Retry/ },
+    frozen: true,
+    menu: { state: "offline", retry: true, pause: false, refresh: false },
+  },
+  "offline-parse": {
+    situation: "Offline because the remote's output is unreadable: says so, with Retry.",
+    entry: { ...live, status: "offline", statusReason: "parse" },
+    chip: { testId: "monitoring-retry-btn", text: /remote output unreadable/ },
+    frozen: true,
+    menu: { state: "offline", retry: true, pause: false, refresh: false },
+  },
+  "offline-unsupported": {
+    situation: "A host with no stats source: muted, no Retry, no Pause or Refresh.",
+    entry: { ...live, ...noStats, status: "offline", statusReason: "unsupported" },
+    chip: { testId: "monitoring-unsupported", text: /Monitoring unavailable/ },
+    menu: { state: "unsupported", retry: false, pause: false, refresh: false },
+  },
+  waiting: {
+    situation: "Connected, first reading on its way: Waiting for stats…",
+    entry: { ...live, ...noStats },
+    chip: { testId: "monitoring-waiting", text: /Waiting for stats/ },
+    menu: { state: "waiting", retry: false, pause: true, refresh: true },
+  },
+  "unavailable-silent": {
+    situation: "Collects fail before the first sample: the reason and Retry, in bar and menu.",
+    entry: { ...live, ...noStats, status: "stale", statusReason: "silent" },
+    chip: { testId: "monitoring-unavailable", text: /no data from agent/ },
+    menu: { state: "unavailable", retry: true, pause: true, refresh: true },
+  },
+  connecting: {
+    situation: "The first connect is in flight: Connecting… with Abort.",
+    entry: { ...live, ...noStats, monitorSessionId: null, loading: true, status: "connecting" },
+    chip: { testId: "monitoring-loading" },
+  },
+  "connect-error": {
+    situation: "Monitoring failed to start: the failure glyph, a short reason and Retry at rest.",
+    entry: {
+      ...live,
+      ...noStats,
+      monitorSessionId: null,
+      status: null,
+      error: "Permission denied (publickey): cannot open exec channel",
+    },
+    chip: { testId: "monitoring-error", text: /Monitoring failed · sign-in refused/ },
+  },
+};
+
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
+/** Boot with an SSH tab whose monitor is in `entry`'s state. */
+async function boot(page: Page, entry: Record<string, unknown>): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    window.__VISUAL_SCENARIO__ = { populated: true, statusBarBusy: true };
+  });
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator(id("sidebar")).waitFor();
+  await page.evaluate(
+    ({ host, key, stats, patch }) => {
+      const monitor = {
+        key,
+        host,
+        monitorSessionId: "visual-monitor-1",
+        stats,
+        loading: false,
+        error: null,
+        status: "live",
+        statusReason: null,
+        sampleCount: 5,
+        paused: false,
+        intervalMs: 2000,
+        ...patch,
+      };
+      const history = monitor.stats
+        ? [1, 2, 3, 4, 5].map((sampleCount) => ({ sampleCount, stats }))
+        : [];
+      window.__visual.setMonitors({
+        monitors: { [key]: monitor },
+        statsCache: {},
+        history: { [key]: history },
+      });
+      const [user, name] = host.split("@");
+      window.__visual.store.getState().addTab(
+        host,
+        "ssh",
+        {
+          type: "ssh",
+          config: { host: name, port: 22, username: user, authMethod: "password" },
+        },
+        { contentType: "terminal", sessionId: key }
+      );
+    },
+    { host: HOST, key: BUSY_SESSION_ID, stats: STATS, patch: entry }
+  );
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await settle(page);
+}
+
+test.beforeAll(() => {
+  mkdirSync(DIR, { recursive: true });
+  writeFileSync(
+    join(DIR, "index.json"),
+    `${JSON.stringify(
+      Object.entries(STATES).flatMap(([name, state]) =>
+        (state.menu ? ["bar", "menu"] : ["bar"]).map((view) => ({
+          name: `${name}--${view}`,
+          situation: state.situation,
+          screenshots: WINDOWS.map((w) => `${name}--${view}--${w.width}x${w.height}.png`),
+        }))
+      ),
+      null,
+      2
+    )}\n`
+  );
+});
+
+for (const viewport of WINDOWS) {
+  const size = `${viewport.width}x${viewport.height}`;
+  test.describe(`monitoring states at ${size}`, () => {
+    test.use({ viewport });
+
+    for (const [name, state] of Object.entries(STATES)) {
+      test(name, async ({ page }) => {
+        await boot(page, state.entry);
+        const chip = page.locator(inBar(state.chip.testId)).first();
+        await chip.waitFor({ state: "attached" });
+        if (state.chip.text) await expect(chip).toHaveText(state.chip.text);
+
+        // #8335: every state whose numbers stopped is dimmed, no threshold tone.
+        if (state.entry.stats !== null) {
+          const disk = page.locator(inBar("monitoring-disk")).first();
+          await disk.waitFor({ state: "attached" });
+          const dimmed = await disk.evaluate((el) =>
+            el.classList.contains("monitoring-status__stat--stale")
+          );
+          expect.soft(dimmed, `${name}: Disk dimmed`).toBe(!!state.frozen);
+        }
+        // #8336: a failed start says why at rest, with the failure glyph.
+        if (name === "connect-error") {
+          await expect(page.locator(inBar("monitoring-error-icon"))).toHaveClass(
+            /ui-meaning-tone--failure/
+          );
+          await expect(page.locator(inBar("monitoring-retry-btn"))).toBeVisible();
+        }
+        await settle(page);
+        await page.screenshot({ path: join(DIR, `${name}--bar--${size}.png`) });
+
+        if (!state.menu) return;
+        await page.locator(inBar("monitoring-host")).first().click();
+        const menu = page.locator(id("monitoring-menu"));
+        await menu.waitFor();
+        const line = menu.locator(id("monitoring-menu-state"));
+        if (state.menu.state === null) {
+          await expect(line).toHaveCount(0);
+        } else {
+          // #8334: the state leads the menu, Retry right under it.
+          await expect(line).toHaveAttribute("data-state", state.menu.state);
+          const order = await menu.evaluate((el) =>
+            Array.from(el.querySelectorAll("[data-testid]"))
+              .map((e) => e.getAttribute("data-testid"))
+              .filter((t) =>
+                [
+                  "monitoring-menu-state",
+                  "monitoring-retry-btn",
+                  "monitoring-sparklines",
+                  "monitoring-pause-btn",
+                  "monitoring-resume-btn",
+                  "monitoring-stop",
+                ].includes(t ?? "")
+              )
+          );
+          expect.soft(order[0], `${name}: state line first`).toBe("monitoring-menu-state");
+          if (state.menu.retry) {
+            expect.soft(order[1], `${name}: Retry under it`).toBe("monitoring-retry-btn");
+          }
+        }
+        await expect(menu.locator(id("monitoring-retry-btn"))).toHaveCount(
+          state.menu.retry ? 1 : 0
+        );
+        await expect(
+          menu.locator(`${id("monitoring-pause-btn")}, ${id("monitoring-resume-btn")}`)
+        ).toHaveCount(state.menu.pause ? 1 : 0);
+        await expect(menu.locator(id("monitoring-refresh-trigger"))).toHaveCount(
+          state.menu.refresh ? 1 : 0
+        );
+        // Frozen bars are neutral: no amber for Disk 91%.
+        const bars = menu.locator(id("monitoring-sparklines"));
+        if (state.frozen) {
+          await expect(bars).toHaveAttribute("data-frozen", "true");
+          await expect(bars.locator(".ui-progress--warning, .ui-progress--critical")).toHaveCount(
+            0
+          );
+        } else if (state.entry.stats !== null) {
+          await expect(
+            bars.locator(".ui-progress--warning, .ui-progress--critical").first()
+          ).toBeAttached();
+        }
+        await settle(page);
+        await page.screenshot({ path: join(DIR, `${name}--menu--${size}.png`) });
+      });
+    }
+  });
+}

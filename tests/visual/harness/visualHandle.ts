@@ -41,6 +41,12 @@ export interface VisualHandle {
    */
   setSessions(sessions: Record<string, unknown>): void;
   /**
+   * Replace the `system-monitors` region's view (`{ monitors, statsCache,
+   * history? }`) and push it to the page (#8334): how a spec shows a monitor
+   * stale, reconnecting, offline, unavailable or failed to start.
+   */
+  setMonitors(view: unknown): void;
+  /**
    * Mark a list's row as just saved from its editor (#8029): `list` is a
    * `SavedRowList`, `id` the row's saved-row key.
    */
