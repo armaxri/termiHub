@@ -611,7 +611,13 @@ export interface Commands {
     result: unknown;
   };
   local_set_owner: {
-    args: { path: string; uid: null | number; gid: null | number };
+    args: {
+      path: string;
+      uid: null | number;
+      gid: null | number;
+      user: null | string;
+      group: null | string;
+    };
     result: unknown;
   };
   local_set_permissions: { args: { path: string; mode: number }; result: unknown };

@@ -118,6 +118,7 @@ pub(crate) fn parse_mlsd_line(raw: &[u8], dir: &str) -> Option<FileEntry> {
         hidden: false,
         undecodable_name: false,
         raw_path: None,
+        owner: None,
     })
 }
 
@@ -332,6 +333,7 @@ fn entry_from_file(file: &FtpFile, dir: &str, with_perms: bool) -> FileEntry {
         hidden: false,
         undecodable_name: false,
         raw_path: None,
+        owner: None,
     }
 }
 

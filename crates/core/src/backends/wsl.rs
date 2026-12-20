@@ -308,6 +308,7 @@ fn entry_from_metadata(
         // The callers pass an already lossily decoded name (#7735).
         undecodable_name: false,
         raw_path: None,
+        owner: None,
     }
 }
 

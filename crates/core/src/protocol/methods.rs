@@ -4399,6 +4399,7 @@ mod tests {
             hidden: false,
             undecodable_name: false,
             raw_path: None,
+            owner: None,
         };
         let v = serde_json::to_value(&entry).unwrap();
         assert_eq!(v["name"], "readme.md");
@@ -4428,6 +4429,7 @@ mod tests {
             hidden: false,
             undecodable_name: false,
             raw_path: None,
+            owner: None,
         };
         let v = serde_json::to_value(&entry).unwrap();
         assert!(v["permissions"].is_null());
@@ -4462,6 +4464,7 @@ mod tests {
                 hidden: false,
                 undecodable_name: false,
                 raw_path: None,
+                owner: None,
             }],
             next_cursor: None,
         };
@@ -4724,6 +4727,7 @@ mod tests {
             hidden: false,
             undecodable_name: false,
             raw_path: None,
+            owner: None,
         };
         let v = serde_json::to_value(&result).unwrap();
         assert_eq!(v["isDirectory"], true);
