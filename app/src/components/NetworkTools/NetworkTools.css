@@ -75,26 +75,11 @@
   white-space: nowrap;
 }
 
-/* The agent the tool runs on is not connected (#6878): its state, and Connect
-   agent, set apart as something that needs attention (#7090). */
-.network-panel__runon-offline {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
-  min-width: 0;
-  padding: var(--spacing-xs) var(--spacing-sm);
-  background: var(--bg-warning);
-  border: 1px solid var(--border-warning);
-  border-radius: var(--radius-sm);
-}
-
-.network-panel__runon-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
+/* The agent the tool runs on is not connected (#6878): the shared inline pane
+   notice (#8337) says so, one tone and one glyph, with Connect agent as its
+   primary action. It spans the bar so its action sits at the bar's end. */
+.network-panel__runon .ui-pane-notice--inline {
+  align-self: stretch;
 }
 
 /* Panel container */

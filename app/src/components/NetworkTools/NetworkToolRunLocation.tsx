@@ -1,9 +1,8 @@
 import { useCallback } from "react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { toast } from "@/components/ui";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { PaneNotice, Spinner, toast } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { StatusDot } from "@/components/ui/StatusDot";
 import { t, tf } from "@/i18n/catalog";
 import { NETWORK_TOOL_TAB_LABEL } from "@/utils/networkToolTabTitle";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
@@ -14,7 +13,8 @@ import { useRunLocationStore } from "@/store/runLocationStore";
 import { setNetworkToolRunLocation } from "@/services/networkApi";
 import { THIS_COMPUTER, type RunLocation } from "@/utils/runLocation";
 import type { NetworkTool } from "@/types/terminal";
-import { NETWORK_TOOL_LOCATION, runLocationAgentState } from "./networkToolLocation";
+import { NETWORK_TOOL_LOCATION } from "./networkToolLocation";
+import { useRunLocationReady } from "./useRunLocationReady";
 
 interface NetworkToolRunLocationProps {
   tool: NetworkTool;
@@ -42,7 +42,9 @@ interface NetworkToolRunLocationProps {
  * A tab opened on an agent (#6878) has a location of its own: the control
  * shows and changes it for that tab alone, marked "This tab only". When the
  * chosen agent is not connected, the control says so and offers **Connect
- * agent**, so a run never fails for that reason unexplained.
+ * agent** as the primary action, and the panel's Start is unavailable until it
+ * is (#8337, {@link useRunLocationReady}): a run that cannot work is never
+ * offered.
  */
 export function NetworkToolRunLocation({ tool, tabId, tabLocation }: NetworkToolRunLocationProps) {
   const info = NETWORK_TOOL_LOCATION[tool];
@@ -53,7 +55,8 @@ export function NetworkToolRunLocation({ tool, tabId, tabLocation }: NetworkTool
   const connectAgent = useConnectAgent();
   const tabOwned = tabLocation !== undefined;
   const value = tabLocation ?? toolValue;
-  const agentState = runLocationAgentState(value, agents);
+  // The one "can it run here" check (#8337), shared with every panel's Start.
+  const { block } = useRunLocationReady(tool, value);
 
   const handleChange = useCallback(
     (location: RunLocation) => {
@@ -81,7 +84,6 @@ export function NetworkToolRunLocation({ tool, tabId, tabLocation }: NetworkTool
   const reason = info.agentAllowed ? undefined : info.agentUnavailableReason;
 
   const toolName = NETWORK_TOOL_TAB_LABEL[tool];
-  const offline = agentState && agentState.state !== "connected" ? agentState : undefined;
 
   // Two separate statements (#7090): the first line is the choice and its
   // scope ("This tab only"); the agent's state is a status line of its own,
@@ -112,34 +114,43 @@ export function NetworkToolRunLocation({ tool, tabId, tabLocation }: NetworkTool
           </span>
         )}
       </div>
-      {offline && (
-        <div
-          className="network-panel__runon-offline"
+      {block && (
+        <PaneNotice
+          placement="inline"
+          // One tone and one glyph (#8337): an offline agent is a warning, the
+          // triangle on amber; a connecting one is busy, the spinner on neutral.
+          tone={block.state === "disconnected" ? "warning" : "neutral"}
+          iconTone={block.state === "disconnected" ? "warning" : "accent"}
+          icon={
+            block.state === "disconnected" ? (
+              <MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} data-icon="warning" />
+            ) : (
+              <Spinner size="sm" label={null} />
+            )
+          }
+          heading={
+            <span role="status" data-testid={`network-runloc-offline-status-${tool}`}>
+              {block.heading}
+            </span>
+          }
+          subheading={<span id={block.reasonId}>{block.reason}</span>}
+          actions={
+            block.state === "disconnected" ? (
+              // The way forward is the primary action (#8337): Start waits on it.
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
+                onClick={() => void connectAgent(block.agentId)}
+                data-testid={`network-runloc-connect-${tool}`}
+              >
+                {t("service.next.connectAgent")}
+              </Button>
+            ) : undefined
+          }
           data-testid={`network-runloc-offline-${tool}`}
-        >
-          <span className="network-panel__runon-status" role="status">
-            <StatusDot
-              tone={offline.state === "disconnected" ? "disconnected" : "connecting"}
-              pulse={offline.state !== "disconnected"}
-              size="sm"
-              ariaHidden
-            />
-            {offline.state === "disconnected"
-              ? tf("networkTool.runOn.agentOffline", { agent: offline.name })
-              : tf("networkTool.runOn.agentConnecting", { agent: offline.name })}
-          </span>
-          {offline.state === "disconnected" && (
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} />}
-              onClick={() => void connectAgent(offline.agentId)}
-              data-testid={`network-runloc-connect-${tool}`}
-            >
-              {t("service.next.connectAgent")}
-            </Button>
-          )}
-        </div>
+          variant={block.state}
+        />
       )}
     </div>
   );

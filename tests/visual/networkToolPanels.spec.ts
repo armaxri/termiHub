@@ -156,6 +156,10 @@ async function expectRunAfterFields(page: Page, run: string): Promise<void> {
     );
   }, run);
   expect(ordered, `${run} follows every field`).toBe(true);
+  // On this computer the run location never holds Start back (#8337): no
+  // offline notice, no run-location block.
+  await expect(page.locator(run)).not.toHaveAttribute("data-blocked", "run-location");
+  await expect(page.locator(".network-panel__runon .ui-pane-notice")).toHaveCount(0);
 }
 
 /**

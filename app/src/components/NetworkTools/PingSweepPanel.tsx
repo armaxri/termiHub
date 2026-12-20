@@ -34,6 +34,7 @@ import { useReportNetworkRun } from "./networkToolTab";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
 import { useEditedFieldError } from "./useEditedFieldError";
+import { useRunLocationReady } from "./useRunLocationReady";
 /** Host count above which the sweep warns before starting. */
 const LARGE_SWEEP_THRESHOLD = 1024;
 
@@ -90,7 +91,10 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   const hostError = validateHost(host);
   // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
   const { shown: hostShown, markEdited: markHostEdited } = useEditedFieldError(hostError);
-  const canRun = !hostError && !timeoutError && !concurrencyError;
+  const fieldsValid = !hostError && !timeoutError && !concurrencyError;
+  // Where it runs must be able to take the run (#8337).
+  const runPlace = useRunLocationReady("ping-sweep");
+  const canRun = fieldsValid && runPlace.ready;
 
   // Number of hosts the range expands to; drives the large-sweep warning.
   // Recomputed only when the host input changes.
@@ -303,7 +307,8 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
               errorToast={false}
               successFlash={false}
               type="submit"
-              disabled={!canRun}
+              disabled={!fieldsValid}
+              {...runPlace.startProps}
               onClick={handleRun}
               data-testid="ping-sweep-run"
             >

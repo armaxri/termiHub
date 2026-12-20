@@ -41,6 +41,7 @@ import { useHostOrder } from "./useHostOrder";
 import { serviceForPort } from "./wellKnownPorts";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
+import { useRunLocationReady } from "./useRunLocationReady";
 import {
   defaultPortScanShow,
   filterPortScanRows,
@@ -163,7 +164,10 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
   // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
   const { shown: hostShown, markEdited: markHostEdited } = useEditedFieldError(hostError);
   const portsError = ports.trim() ? null : "Enter at least one port";
-  const canRun = !hostError && !portsError && !timeoutError && !concurrencyError;
+  const fieldsValid = !hostError && !portsError && !timeoutError && !concurrencyError;
+  // Where it runs must be able to take the run (#8337).
+  const runPlace = useRunLocationReady("port-scanner");
+  const canRun = fieldsValid && runPlace.ready;
 
   // Warn before a very large scan. The estimate factors in the CIDR host-count
   // as well as the port count, so a small port list over a wide block still
@@ -456,7 +460,8 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
               errorToast={false}
               successFlash={false}
               type="submit"
-              disabled={!canRun}
+              disabled={!fieldsValid}
+              {...runPlace.startProps}
               onClick={handleRun}
               data-testid="port-scanner-run"
             >
