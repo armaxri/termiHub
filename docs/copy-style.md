@@ -250,7 +250,10 @@ words live in one map, `app/src/utils/connectionStateCopy.ts`, which reads them 
   for this state too, because the row reconnects the agent whatever ended it.
 - **Session ended** is a session that was up and is over: the link dropped and no reconnect is
   running, the server closed it, or the user disconnected it. The line under the heading says what
-  ended it ("The connection was lost.", "The server closed the connection."). **Reconnect** starts
+  ended it ("The connection was lost.", "The server closed the connection."). A remote desktop
+  server that ends the session on purpose (a logoff, an administrator's disconnect) reads "The
+  server ended the session.": a clean end, not the closed link a terminal reports with "The server
+  closed the connection.", so one sentence never sits under two icons. **Reconnect** starts
   a new session. A local process that exits is not a session ending: it reads "Process exited" and
   offers **Restart**.
 - **How it ended picks the scrollback marker** (#7077). A reconnect after a dropped link says what
