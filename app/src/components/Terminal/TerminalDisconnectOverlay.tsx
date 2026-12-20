@@ -1,5 +1,5 @@
 import { useCallback, useId } from "react";
-import { RefreshCw, Unplug, Plus, RotateCcw } from "lucide-react";
+import { RefreshCw, Plus, RotateCcw } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import {
   connectionIdentityForTabId,
@@ -59,6 +59,12 @@ const SCROLLBACK_KEPT = t("drop.overlay.scrollbackKept");
  * "the disconnect notice" by it, whatever the variant.
  */
 const NOTICE_TESTID = "terminal-disconnect-overlay";
+
+/**
+ * A lost session's icon: the link dropped and the live session did not survive
+ * it, so it draws the terminal's icon for a dropped link, not Disconnect.
+ */
+const SessionLostIcon = SESSION_END_ICONS.link;
 
 /** The session-end notices' dismiss control. */
 const DISMISS_TESTID = "terminal-disconnect-dismiss-btn";
@@ -258,7 +264,9 @@ export function TerminalDisconnectOverlay({
         data-testid={NOTICE_TESTID}
         dismissTestId={DISMISS_TESTID}
         bodyTestId="terminal-session-lost"
-        icon={<Unplug size={PANE_NOTICE_ICON_SIZE} />}
+        icon={
+          <SessionLostIcon size={PANE_NOTICE_ICON_SIZE} data-testid="terminal-session-lost-icon" />
+        }
         heading="Session lost"
         subheading={`The connection was restored, but the live session could not be recovered. Its process has ended. ${SCROLLBACK_KEPT}`}
         announce="assertive"

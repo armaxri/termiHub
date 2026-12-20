@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarOff, Link2Off, Power, PowerOff } from "lucide-react";
+import { CalendarClock, CalendarOff, Power, PowerOff } from "lucide-react";
 import {
   Button,
   DeleteMenuItem,
@@ -13,6 +13,7 @@ import {
   type InlineRenameInputProps,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   ROW_ACTION_BUTTON_SIZE,
   ROW_ACTION_ICON_SIZE,
@@ -152,7 +153,7 @@ export function ScheduleRow({
     </TreeRowMark>
   ) : blocked && repairable ? (
     <TreeRowMark text={blocked} tone="warning" testId={`schedule-blocked-${s.id}`}>
-      <Link2Off size={ICON_SIZE.xs} aria-hidden="true" />
+      <MEANING_ICONS.connectionGone size={ICON_SIZE.xs} aria-hidden="true" />
     </TreeRowMark>
   ) : blocked ? (
     // Held back until something changes: the one "Blocked" mark of every list (#8205).

@@ -1,4 +1,4 @@
-import { RefreshCw, Terminal, FolderPlus, Unplug, Power, ShieldCheck } from "lucide-react";
+import { RefreshCw, Terminal, FolderPlus, Power, ShieldCheck } from "lucide-react";
 import { MenuItem, MenuSeparator, MoveMenuItems } from "@/components/ui";
 import { DeleteMenuItem, EditMenuItem } from "@/components/ui/RowMenuItems";
 import { RemoteAgentDefinition } from "@/types/connection";
@@ -7,6 +7,7 @@ import { FolderTreeMenuItems } from "../FolderTreeMenu";
 import { t } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 import {
   AGENT_ROW_ACTIONS,
@@ -184,7 +185,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
           )}
           <MenuItem
             onSelect={handleDisconnectFromMenu}
-            icon={<Unplug size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.disconnect size={ICON_SIZE.sm} />}
             description={t("agent.disconnect.description")}
             data-testid={tid("disconnect")}
           >

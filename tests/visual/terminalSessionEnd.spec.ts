@@ -403,6 +403,10 @@ for (const win of CAPTURE_WINDOWS) {
         });
         await expect(page.locator(id("terminal-session-lost"))).toBeVisible();
         await expect(page.locator(id("terminal-session-lost-new-shell-btn"))).toBeVisible();
+        // A lost session draws the dropped-link icon, never Disconnect's unplug.
+        await expect(
+          page.locator(`${id("terminal-session-lost-icon")}.lucide-wifi-off`)
+        ).toHaveCount(1);
         await restPointer(page);
         await CAPTURES.shoot(page, "session-lost", win, theme, NOTICE);
       });

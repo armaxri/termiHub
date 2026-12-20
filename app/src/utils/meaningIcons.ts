@@ -4,6 +4,7 @@ import {
   ChevronsRight,
   Code,
   FileClock,
+  Link2Off,
   MonitorCloud,
   OctagonX,
   PanelBottom,
@@ -91,7 +92,13 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   terminal and a remote desktop alike) and the automation trigger "On
  *   disconnect". Never the log-out arrow, and never the power glyph, which
  *   means switching something on or off (Shut down agent…, Wake, a plugin or
- *   a schedule).
+ *   a schedule). A dropped link or a session lost with it is not Disconnect:
+ *   it draws the terminal's session-end icon for a dropped link
+ *   (`SESSION_END_ICONS.link`), in a terminal and a file editor alike.
+ * - `connectionGone`: the broken link, for a connection that was deleted but
+ *   is still named somewhere (an automation's trigger or a schedule's
+ *   targets, and a schedule blocked until another connection is chosen).
+ *   Never Disconnect or a dropped link.
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -117,6 +124,7 @@ export const MEANING_ICONS = {
   automation: Zap,
   retry: RefreshCw,
   disconnect: Unplug,
+  connectionGone: Link2Off,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

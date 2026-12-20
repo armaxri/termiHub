@@ -11,8 +11,8 @@ import {
   sessionLost,
 } from "@/test/sessionLifecycleRegionTestHarness";
 
-// Stub lucide-react icons used in the overlay (incl. the session-lost variant's
-// Unplug + Plus).
+// Stub lucide-react icons used in the overlay. The dropped-link glyph the
+// session-lost variant draws (WifiOff) renders a marker, so its test can see it.
 vi.mock("lucide-react", async (importOriginal) => ({
   // The real glyphs the shared maps (MEANING_ICONS) import, then the stubs.
   ...(await importOriginal<typeof import("lucide-react")>()),
@@ -28,7 +28,7 @@ vi.mock("lucide-react", async (importOriginal) => ({
   FileClock: () => null,
   ChartColumn: () => null,
   Usb: () => null,
-  WifiOff: () => null,
+  WifiOff: () => <svg data-glyph="wifi-off" />,
   RefreshCw: () => null,
   X: () => null,
   OctagonX: () => null,
@@ -98,6 +98,16 @@ describe("TerminalDisconnectOverlay — session-lost variant (#2512)", () => {
 
     expect(container.querySelector("[data-testid='terminal-session-lost']")).not.toBeNull();
     expect(container.querySelector("[data-testid='terminal-session-lost-error-box']")).toBeNull();
+  });
+
+  it("draws the terminal's dropped-link icon, not Disconnect's unplug (#8275)", async () => {
+    transport.setSession(TAB, sessionLost());
+
+    act(() => root.render(withTooltip(<TerminalDisconnectOverlay tabId={TAB} />)));
+    await flush();
+
+    const notice = container.querySelector("[data-testid='terminal-disconnect-overlay']");
+    expect(notice?.querySelector("[data-glyph='wifi-off']")).not.toBeNull();
   });
 
   it("'start new shell' triggers startFreshShellForTab for the tab", async () => {
