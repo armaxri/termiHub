@@ -4,7 +4,6 @@
  * strip's heading, any other tab its status word.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
