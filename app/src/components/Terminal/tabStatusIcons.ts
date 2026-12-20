@@ -1,17 +1,10 @@
-import {
-  Circle,
-  CheckCircle2,
-  CircleDashed,
-  CircleHelp,
-  CircleStop,
-  LoaderCircle,
-  MonitorX,
-} from "lucide-react";
+import { Circle, CircleDashed, CircleStop, LoaderCircle, MonitorX } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { LucideIcon } from "lucide-react";
 import type { TabStatus } from "@/utils/tabStatus";
 import type { SessionEndKind } from "./dropCopy";
 import { SESSION_END_ICONS, SESSION_END_TONES } from "./sessionEndIcons";
+import { SETUP_OUTCOME_HEADINGS, SETUP_OUTCOME_ICONS } from "./agentSetupOutcomeIcons";
 import { connectionStateWord, processExitedWord } from "@/utils/connectionStateCopy";
 import { t } from "@/i18n/catalog";
 
@@ -29,8 +22,9 @@ export const STATUS_LABELS: Record<TabStatus, string> = {
   exited: processExitedWord(),
   evicted: t("terminal.evicted.status"),
   finished: "Finished",
-  checking: "Checking the agent…",
-  unknown: "Agent setup outcome unknown",
+  cancelled: SETUP_OUTCOME_HEADINGS.cancelled,
+  checking: SETUP_OUTCOME_HEADINGS.checking,
+  unknown: SETUP_OUTCOME_HEADINGS.unknown,
 };
 
 /**
@@ -53,9 +47,12 @@ export const STATUS_ICON: Record<TabStatus, LucideIcon> = {
   // A process that exited is no lost connection (#5955): a neutral stop sign.
   exited: CircleStop,
   evicted: MonitorX,
-  finished: CheckCircle2,
-  checking: CircleDashed,
-  unknown: CircleHelp,
+  // An agent setup tab's outcome draws its notice's icon (#8282); a failed
+  // setup is `failed`, the failure octagon above.
+  finished: SETUP_OUTCOME_ICONS.installed,
+  cancelled: SETUP_OUTCOME_ICONS.cancelled,
+  checking: SETUP_OUTCOME_ICONS.checking,
+  unknown: SETUP_OUTCOME_ICONS.unknown,
 };
 
 /**

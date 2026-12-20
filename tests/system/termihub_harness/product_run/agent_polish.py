@@ -39,11 +39,12 @@ LATER_LABEL = "Later"
 TAB_MAX_WIDTH = 360.0
 #: The finished setup tab's status dot.
 FINISHED_DOT_CLASS = "tab__state-dot--finished"
-#: An ended setup tab's dot (class suffix, label) per outcome (#5992).
+#: An ended setup tab's dot (class suffix, label) per outcome (#5992). A failed
+#: or cancelled setup draws its notice's icon, not the ended mark (#8282).
 OUTCOME_DOTS: dict[str, tuple[str, str]] = {
     "installed": ("finished", "Finished"),
-    "failed": ("disconnected", "Session ended"),
-    "cancelled": ("disconnected", "Session ended"),
+    "failed": ("failed", "Agent setup failed"),
+    "cancelled": ("cancelled", "Agent setup cancelled"),
     "checking": ("checking", "Checking the agent…"),
     "unknown": ("unknown", "Agent setup outcome unknown"),
 }

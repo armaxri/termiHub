@@ -170,6 +170,16 @@ def test_grade_green_check_without_an_installed_agent_fails(outcome):
     assert len(problems) == 2
 
 
+@pytest.mark.parametrize("outcome", ["failed", "cancelled"])
+def test_grade_ended_mark_on_a_failed_or_cancelled_setup_fails(outcome):
+    # #8282: the ended wifi-off disagrees with the notice's octagon / stop glyph.
+    problems = setup_tab_icon_problems(
+        outcome=outcome, dot_class="tab__state-dot tab__state-dot--disconnected",
+        dot_label="Session ended", ssh_chip=False,
+    )
+    assert len(problems) == 2
+
+
 def test_grade_setup_tab_icon_of_run_20261124T155441Z_fails():
     # The red plug and the SSH chip after an installed agent.
     red = "tab__state-dot tab__state-dot--disconnected"

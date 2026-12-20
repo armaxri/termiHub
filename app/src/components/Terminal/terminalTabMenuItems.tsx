@@ -53,8 +53,9 @@ export const START_NEW_SHELL_LABEL = "Start new shell";
 
 /**
  * The session action a terminal tab's menus offer, from its status mark: one
- * for an ended (`disconnected`, `exited`) or failed session, none while it is
- * live, connecting or controlled elsewhere.
+ * for an ended (`disconnected`, `exited`) or failed session, or an agent setup
+ * tab whose setup was cancelled (#8282), none while it is live, connecting or
+ * controlled elsewhere.
  */
 export function sessionMenuActionFor(
   tab: Pick<TerminalTab, "contentType" | "config">,
@@ -63,7 +64,14 @@ export function sessionMenuActionFor(
 ): SessionMenuAction | null {
   if (tab.contentType !== "terminal") return null;
   if (sessionLost) return "new-shell";
-  if (status !== "disconnected" && status !== "exited" && status !== "failed") return null;
+  if (
+    status !== "disconnected" &&
+    status !== "exited" &&
+    status !== "failed" &&
+    status !== "cancelled"
+  ) {
+    return null;
+  }
   return isLocalProcessTab(tab.config) ? "restart" : "reconnect";
 }
 

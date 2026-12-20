@@ -441,6 +441,9 @@ const TONED_INDIRECTLY: Record<string, string> = {
     ".plugin-catalog__badge--warn",
   [path.join("components", "Terminal", "AgentSetupTabStrip.tsx")]: "the strip row's tone",
   [path.join("components", "Terminal", "tabStatusIcons.ts")]: "the tab status's tone",
+  // The setup outcome's icon, drawn by the strip and the tab mark (#8282),
+  // toned by SETUP_OUTCOME_TONES / the tab status's tone.
+  [path.join("components", "Terminal", "agentSetupOutcomeIcons.ts")]: "SETUP_OUTCOME_TONES",
   [path.join("components", "AutomationSidebar", "HistoryRunRow.tsx")]:
     ".automation-history__outcome-icon[data-tone]",
   [path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx")]:
@@ -628,8 +631,9 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
       [path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"), stop],
       // The agent header's row action and menu read one table (#8257).
       [path.join("components", "Sidebar", "AgentNode", "agentRowAction.ts"), stop],
+      // A cancelled setup's strip and tab mark read one table (#8282).
       [
-        path.join("components", "Terminal", "AgentSetupTabStrip.tsx"),
+        path.join("components", "Terminal", "agentSetupOutcomeIcons.ts"),
         /cancelled:\s*MEANING_ICONS\.stop\b/,
       ],
       [path.join("components", "Terminal", "CloseWindowDecisionDialog.tsx"), stop],

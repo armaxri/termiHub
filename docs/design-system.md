@@ -275,7 +275,11 @@ draws the terminal glyph in a notice and the stop sign on a tab. The tone follow
 `SESSION_END_TONES`: only a dropped link and a lost device are an alert (the tab mark's red, the
 notice's and the hero's amber). The agent's "Session ended" label draws an icon only when all its
 rows ended the same way. `sessionEndIcons.guard.test.tsx` renders each surface per cause and fails
-when two of them disagree. Only the meaning map imports the unplug: a dropped link, a session
+when two of them disagree. An agent setup tab's mark follows its setup's outcome, not a cause: it
+draws the icon its setup notice draws, both from `SETUP_OUTCOME_ICONS`
+(`Terminal/agentSetupOutcomeIcons.ts`). A failed setup draws the failure octagon in red, a
+cancelled one the stop glyph in a neutral tone, an installed agent the check;
+`agentSetupOutcomeMarks.guard.test.ts` fails when the two disagree. Only the meaning map imports the unplug: a dropped link, a session
 lost with it and a remote editor's "connection lost" banner are not Disconnect and draw the
 terminal's dropped-link icon (`SESSION_END_ICONS.link`); a deleted connection draws the broken
 link, `MEANING_ICONS.connectionGone`, which only the meaning map imports too. The log-out arrow is not drawn at all, and the power glyph means only

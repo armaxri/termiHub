@@ -522,7 +522,9 @@
   color: var(--color-success);
 }
 
-/* A setup still being checked, or with an unknown outcome (#5992): neutral. */
+/* A setup still being checked, or with an unknown outcome (#5992), or one the
+   user cancelled (#8282, its notice's neutral stop glyph): neutral. */
+.tab__state-dot--cancelled,
 .tab__state-dot--checking,
 .tab__state-dot--unknown {
   color: var(--text-secondary);

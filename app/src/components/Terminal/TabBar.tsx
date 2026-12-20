@@ -31,7 +31,7 @@ import { continueTabClose, requestTabClose } from "@/utils/tabCloseFlow";
 import { ConfirmDialog } from "@/components/ui";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useTerminalRegistry } from "./TerminalRegistry";
-import { withSetupOutcome } from "./AgentSetupTabStrip";
+import { setupOutcomeMarkLabel, withSetupOutcome } from "./AgentSetupTabStrip";
 import { StripTab, type StripTabActions } from "./StripTab";
 import { TabListMenu } from "./TabListMenu";
 import { serviceTabState, useServiceStateMaps } from "./serviceTabState";
@@ -277,6 +277,10 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
       const state = remoteDesktopStates[tab.id];
       return state ? connectionStateWord(graphicalConnectionState(state)) : undefined;
     }
+    // A failed agent setup's mark is named by its notice (#8282).
+    if (tab.contentType === "terminal" && setupTabs[tab.id]) {
+      return setupOutcomeMarkLabel(setupTabs[tab.id], terminalEnds[tab.id]?.exit, statusOf(tab));
+    }
     return serviceTabState(tab, serviceMaps)?.word;
   };
 
@@ -459,7 +463,9 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         controlledByWindow={controllerByTab.get(tab.id) ?? null}
         status={status}
         endKind={endKindOf(tab)}
-        statusLabel={tab.contentType === "remote-desktop" ? statusLabelOf(tab) : undefined}
+        statusLabel={
+          tab.contentType === "remote-desktop" || setupTabs[tab.id] ? statusLabelOf(tab) : undefined
+        }
         moveTargets={moveTargets}
         rename={renaming.fieldFor(tab.id, tab.title, tab.autoTitle ?? tab.title)}
       />
