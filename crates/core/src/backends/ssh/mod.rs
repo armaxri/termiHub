@@ -81,6 +81,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info};
 
 use crate::config::{JumpHostConfig, SshConfig};
+use crate::connection::save_password;
 use crate::connection::{
     Capabilities, Condition, ConnectionType, FieldType, FilePathKind, OutputReceiver, OutputSender,
     SelectOption, SessionEndCause, SettingsField, SettingsGroup, SettingsSchema,
@@ -493,9 +494,11 @@ impl ConnectionType for Ssh {
                             }),
                         },
                         SettingsField {
-                            key: "savePassword".to_string(),
-                            label: "Save credentials".to_string(),
-                            description: Some("Store credentials for automatic login".to_string()),
+                            key: save_password::SAVE_PASSWORD_KEY.to_string(),
+                            label: save_password::SAVE_PASSWORD_LABEL.to_string(),
+                            description: Some(
+                                save_password::SAVE_PASSWORD_DESCRIPTION.to_string(),
+                            ),
                             // Mode-neutral (#5186): where the secret goes depends on
                             // the credential storage mode, which the frontend knows
                             // and appends (`app/src/utils/credentialStorageCopy.ts`).
@@ -1705,6 +1708,24 @@ mod tests {
         assert!(
             help.contains("passphrase protecting your private key"),
             "{help:?}"
+        );
+    }
+
+    /// #8300: the save switch carries the one label and description every
+    /// connection type shares.
+    #[test]
+    fn save_switch_uses_shared_label() {
+        let schema = Ssh::new().settings_schema();
+        let field = schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == save_password::SAVE_PASSWORD_KEY)
+            .expect("the save-credentials field");
+        assert_eq!(field.label, save_password::SAVE_PASSWORD_LABEL);
+        assert_eq!(
+            field.description.as_deref(),
+            Some(save_password::SAVE_PASSWORD_DESCRIPTION)
         );
     }
 

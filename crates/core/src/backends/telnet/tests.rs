@@ -129,6 +129,32 @@ fn schema_has_all_fields() {
     );
 }
 
+/// #8300: the save switch carries the one label and description every
+/// connection type shares, and the password help names it by that label.
+#[test]
+fn schema_save_switch_uses_shared_label() {
+    use crate::connection::save_password::{
+        SAVE_PASSWORD_DESCRIPTION, SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL,
+    };
+    let schema = Telnet::new().settings_schema();
+    let field = |key: &str| {
+        schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == key)
+            .unwrap()
+    };
+    let save = field(SAVE_PASSWORD_KEY);
+    assert_eq!(save.label, SAVE_PASSWORD_LABEL);
+    assert_eq!(save.description.as_deref(), Some(SAVE_PASSWORD_DESCRIPTION));
+    let help = field("password").help_text.as_deref().unwrap();
+    assert!(
+        help.contains(&format!("\"{SAVE_PASSWORD_LABEL}\"")),
+        "{help:?}"
+    );
+}
+
 #[test]
 fn schema_host_field_properties() {
     let telnet = Telnet::new();

@@ -2,7 +2,7 @@
 
 Type first, no hint that only repeats its label, the "Fill from ~/.ssh/config"
 link on Host's label row, one footer row with Test left of Cancel, a VNC/RDP
-password right after the username (Save password never without it), the SSH
+password right after the username (Save credentials never without it), the SSH
 tunnel toggle right after Host / Port, and no Terminal page for a terminal-less
 type. The live measurement runs in the SSH editor-layout and VNC tunnel steps;
 this file runs in the normal (per-PR) lane.
@@ -142,7 +142,7 @@ def test_save_password_without_a_password_fails():
     # The failing shape: Username, then Save password, no password field.
     m = _vnc()
     del m["fields"]["password"]
-    assert "Save password shows without a password field" in connection_editor_layout_problems(m)
+    assert "Save credentials shows without a password field" in connection_editor_layout_problems(m)
 
 
 def test_a_field_between_username_and_password_fails():

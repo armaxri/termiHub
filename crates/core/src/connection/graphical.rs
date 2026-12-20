@@ -147,13 +147,13 @@ pub fn shared_field_base(default_port: u16) -> Vec<SettingsGroup> {
                 SettingsField {
                     default: Some(serde_json::json!(false)),
                     description: Some(
-                        "Save the password to the credential store for reuse".to_string(),
+                        super::save_password::SAVE_PASSWORD_DESCRIPTION.to_string(),
                     ),
                     // The key every other connection type uses, so the desktop
                     // routes the password into the credential store (#3818).
                     ..field(
                         super::save_password::SAVE_PASSWORD_KEY,
-                        "Save password",
+                        super::save_password::SAVE_PASSWORD_LABEL,
                         FieldType::Boolean,
                     )
                 },
@@ -1468,6 +1468,26 @@ mod tests {
             |i: usize| -> Vec<&str> { groups[i].fields.iter().map(|f| f.key.as_str()).collect() };
         assert_eq!(keys(0), vec!["host", "port"]);
         assert_eq!(keys(1), vec!["username", "password", "savePassword"]);
+    }
+
+    /// #8300: VNC and RDP's save switch carries the one label and
+    /// description every connection type shares.
+    #[test]
+    fn shared_field_base_save_switch_uses_shared_label() {
+        use super::super::save_password::{
+            SAVE_PASSWORD_DESCRIPTION, SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL,
+        };
+        let groups = shared_field_base(5900);
+        let field = groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == SAVE_PASSWORD_KEY)
+            .expect("the shared base must expose savePassword");
+        assert_eq!(field.label, SAVE_PASSWORD_LABEL);
+        assert_eq!(
+            field.description.as_deref(),
+            Some(SAVE_PASSWORD_DESCRIPTION)
+        );
     }
 
     #[test]
