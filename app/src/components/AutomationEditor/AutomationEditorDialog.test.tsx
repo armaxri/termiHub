@@ -157,14 +157,32 @@ describe("fields and steps", () => {
       [0, 1, 2, 3, 4].map((i) => query(`automation-editor-step-kind-${i}`)?.dataset.kind);
     expect(kinds()).toEqual(["send-command", "wait", "wait", "run-automation", undefined]);
     expect(document.activeElement).toBe(query("automation-editor-step-delay-1"));
-    openMenu("automation-editor-step-more-3");
-    press("automation-editor-step-add-below-3", "ArrowRight");
-    await flushAsync();
+    // The kinds open at the gap below the row, marked there (#8299).
+    await chooseStep("3", "add-below");
+    expect(query("automation-editor-insert-marker-4")).not.toBeNull();
+    expect(query("automation-editor-insert-step-4")?.dataset.state).toBe("open");
     click("automation-editor-step-add-below-3-send-command");
     await flushAsync();
     await flushAsync();
     expect(kinds()).toEqual(["send-command", "wait", "wait", "run-automation", "send-command"]);
     expect(document.activeElement).toBe(query("automation-editor-step-command-4"));
+  });
+
+  it("marks the gap Add step below… adds at, and goes back to the row's menu (#8299)", async () => {
+    await open(stored);
+    await chooseStep("0", "add-below");
+    expect(query("automation-editor-insert-marker-1")).not.toBeNull();
+    // Its kinds are a menu at the gap, not a flyout beside the row's menu.
+    const menu = document.activeElement!.closest('[role="menu"]');
+    expect(menu?.contains(query("automation-editor-step-add-below-0-send-command"))).toBe(true);
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      );
+    });
+    await flushAsync();
+    expect(query("automation-editor-insert-marker-1")).toBeNull();
+    expect(document.activeElement).toBe(query("automation-editor-step-more-0"));
   });
 
   it("a wait for the user has a wording, and no failure to tolerate (#6025)", async () => {

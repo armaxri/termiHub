@@ -2,6 +2,7 @@
  * Drives the automation editor (#5818, slice 7) in component tests: one place
  * that mounts it on an automation and reads back what it saves.
  */
+import type { EditorStepTarget } from "@/components/AutomationEditor/automationEditorStore";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { vi, type Mock } from "vitest";
@@ -107,7 +108,7 @@ export interface EditorHarness {
 /** Mount the editor on `automation`. */
 export async function mountEditor(
   automation: Automation,
-  { isNew = false } = {}
+  { isNew = false, step }: { isNew?: boolean; step?: EditorStepTarget } = {}
 ): Promise<EditorHarness> {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -120,6 +121,7 @@ export async function mountEditor(
         <AutomationEditorDialog
           automation={automation}
           isNew={isNew}
+          step={step}
           onClose={onClose}
           onSave={onSave}
         />

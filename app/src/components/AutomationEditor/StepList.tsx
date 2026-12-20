@@ -69,6 +69,9 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
     const step = toStepDraft(newStep(kind));
     addedUid.current = step.uid;
     setDeleted(null);
+    // Closed in the same render: the gap at `index` now sits above the new step,
+    // and its menu must not open there (#8299).
+    setGap(null);
     setExpanded(step.uid, true);
     const next = steps.slice();
     next.splice(index, 0, step);
