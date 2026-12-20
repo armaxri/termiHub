@@ -58,7 +58,6 @@ const ALLOWED: Record<string, string[]> = {
   remote: [
     path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
     path.join("components", "ServicesSidebar", "ServicesSidebar.tsx"),
-    path.join("components", "Sidebar", "AgentNode", "AgentHeader.tsx"),
     path.join("components", "Sidebar", "ConnectionList.tsx"),
     path.join("components", "TunnelEditor", "TunnelChainPreviewDialog.tsx"),
     path.join("components", "TunnelEditor", "TunnelEditor.tsx"),
@@ -955,5 +954,130 @@ describe("Retry has one glyph (#8270)", () => {
       (f) => !imports(f).some((n) => LUCIDE[n] === lucide.RotateCcw)
     );
     expect(stale).toEqual([]);
+  });
+});
+
+/**
+ * Disconnect drew two glyphs (#8274): the unplug on a terminal tab's menu, an
+ * agent's menu and Open connections, the log-out arrow on a remote desktop's
+ * toolbar. A remote desktop's "Session ended" drew the power glyph, while a
+ * terminal draws the icon for its cause. Every Disconnect surface now draws
+ * `MEANING_ICONS.disconnect`, and the remote desktop takes its session-end
+ * icon from the terminal's `SESSION_END_ICONS`.
+ */
+const DISCONNECT_SURFACES: [string, RegExp][] = [
+  [
+    path.join("components", "RemoteDesktop", "RemoteDesktopToolbar.tsx"),
+    /icon=\{<MEANING_ICONS\.disconnect\b[^]*?aria-label="Disconnect"/,
+  ],
+  [
+    path.join("components", "Terminal", "terminalTabMenuItems.tsx"),
+    /testId: "tab-context-disconnect"[^]*?MEANING_ICONS\.disconnect\b/,
+  ],
+  [
+    path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
+    /icon=\{<MEANING_ICONS\.disconnect\b[^]*?oc-agent-disconnect-/,
+  ],
+  [
+    path.join("components", "Terminal", "tabStatusIcons.ts"),
+    /disconnected:\s*MEANING_ICONS\.disconnect\b/,
+  ],
+  [
+    path.join("components", "Terminal", "sessionEndIcons.ts"),
+    /user:\s*MEANING_ICONS\.disconnect\b/,
+  ],
+  [
+    path.join("components", "AutomationEditor", "stepMeta.tsx"),
+    /"on-disconnect":\s*MEANING_ICONS\.disconnect\b/,
+  ],
+];
+/**
+ * Files that still import the unplug for itself: a lost link or session and a
+ * deleted connection, which are not Disconnect, and the agent menu, which
+ * moves to the meaning map in its own change. Anything new takes
+ * `MEANING_ICONS.disconnect`.
+ */
+const UNPLUG_ALLOWED = [
+  path.join("components", "Automations", "DeletedConnections.tsx"),
+  path.join("components", "FileEditor", "EditorLinkBanner.tsx"),
+  path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenuItems.tsx"),
+  path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
+];
+const importsOf = (f: string) => SOURCES.find((s) => s.file === f)?.imports ?? [];
+const fileImportsGlyph = (f: string, glyph: unknown) => importsGlyph(importsOf(f), glyph);
+
+describe("Disconnect has one glyph (#8274)", () => {
+  it("is the unplug, apart from the log-out arrow and the power glyph", () => {
+    expect(MEANING_ICONS.disconnect).toBe(lucide.Unplug);
+    expect(MEANING_ICONS.disconnect).not.toBe(lucide.LogOut);
+    expect(MEANING_ICONS.disconnect).not.toBe(lucide.Power);
+  });
+
+  it("draws Disconnect from the meaning map on every surface that offers it", () => {
+    const missing = DISCONNECT_SURFACES.filter(([file, use]) => !use.test(sourceOf(file))).map(
+      ([f]) => f
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("no Disconnect surface imports a glyph of its own", () => {
+    const offenders = DISCONNECT_SURFACES.map(([file]) => file).filter((file) =>
+      [lucide.Unplug, lucide.LogOut].some((g) => fileImportsGlyph(file, g))
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("no production file imports the log-out arrow", () => {
+    const offenders = SOURCES.filter(({ imports }) =>
+      imports.some((n) => LUCIDE[n] === lucide.LogOut)
+    ).map(({ file }) => file);
+    // Disconnect is MEANING_ICONS.disconnect.
+    expect(offenders).toEqual([]);
+  });
+
+  it("only the listed files import the unplug", () => {
+    const offenders = SOURCES.filter(
+      ({ file, imports }) =>
+        file !== MEANING_MAP &&
+        !UNPLUG_ALLOWED.includes(file) &&
+        imports.some((n) => LUCIDE[n] === lucide.Unplug)
+    ).map(({ file }) => file);
+    // Draw it as MEANING_ICONS.disconnect.
+    expect(offenders).toEqual([]);
+    const stale = UNPLUG_ALLOWED.filter((f) => !fileImportsGlyph(f, lucide.Unplug));
+    expect(stale).toEqual([]);
+  });
+
+  it("a remote desktop's Session ended takes the terminal's session-end icon, never power", () => {
+    const overlay = path.join("components", "RemoteDesktop", "RemoteDesktopOverlay.tsx");
+    expect(sourceOf(overlay)).toMatch(/SESSION_END_ICONS\[closedSessionEndKind\(state\)\]/);
+    expect(fileImportsGlyph(overlay, lucide.Power)).toBe(false);
+  });
+});
+
+/**
+ * The status bar's agents chip drew the file browser's hard drive (#8274). An
+ * agent is the server glyph; the chip and the agent's sidebar row draw it from
+ * the type-icon map, as `<ConnectionTypeIcon type="remote" />`.
+ */
+describe("an agent draws its glyph from the type-icon map (#8274)", () => {
+  const AGENT_GLYPH_SURFACES = [
+    path.join("components", "StatusBar", "StatusBar.tsx"),
+    path.join("components", "Sidebar", "AgentNode", "AgentHeader.tsx"),
+  ];
+
+  it("the agents chip and the agent row draw the agent type glyph", () => {
+    const missing = AGENT_GLYPH_SURFACES.filter(
+      (f) => !/<ConnectionTypeIcon type="remote"/.test(sourceOf(f))
+    );
+    expect(missing).toEqual([]);
+    expect(getConnectionTypeIconInfo("remote").component).toBe(lucide.Server);
+  });
+
+  it("neither imports the server or the hard drive glyph itself", () => {
+    const offenders = AGENT_GLYPH_SURFACES.filter((f) =>
+      [lucide.Server, lucide.HardDrive].some((g) => fileImportsGlyph(f, g))
+    );
+    expect(offenders).toEqual([]);
   });
 });

@@ -207,6 +207,9 @@ test("an outdated agent's chip uses the amber dot, not an arrow", async ({ page 
   await agents.waitFor({ state: "attached" });
   await expect(agents).toHaveText("1 agent · 1 update");
   await expect(agents.locator("svg.lucide-circle-arrow-up")).toHaveCount(0);
+  // An agent is the server glyph, not the file browser's drive (#8274).
+  await expect(agents.locator("svg.lucide-server")).toHaveCount(1);
+  await expect(agents.locator("svg.lucide-hard-drive")).toHaveCount(0);
   await expect(page.locator("[data-testid=agent-updates-dot]").first()).toHaveClass(
     /status-dot--notice/
   );

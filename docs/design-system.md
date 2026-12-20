@@ -239,6 +239,8 @@ import of a type's glyph.
 | Automations: activity bar, automation rows, menus and triggers, the palette's automation entries                                                                                               | `zap`                                            | `MEANING_ICONS.automation`         |
 | Retry: a failed connect's Retry and Retry now, a crashed panel, a file load or save, a transfer, a service, a plugin, monitoring, a listing                                                    | `refresh-cw`                                     | `MEANING_ICONS.retry`              |
 | Refresh a list and Reconnect: the same deed as Retry, so the same glyph                                                                                                                        | `refresh-cw`                                     | direct import                      |
+| Disconnect and the state it leaves: a terminal tab's, an agent's, Open connections' and a remote desktop's Disconnect, a disconnected tab, a session you ended, the "On disconnect" trigger    | `unplug`                                         | `MEANING_ICONS.disconnect`         |
+| Power on or off: Shut down agent…, Wake, switching a plugin or a schedule on or off                                                                                                            | `power`                                          | direct import                      |
 | Restart, Reset to default, Reload and Run again (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; a past run, "Set up again") | `rotate-ccw`                                     | direct import, listed in the guard |
 
 `utils/meaningIcons.guard.test.ts` fails when a production file imports a built-in connection
@@ -256,6 +258,12 @@ triangle also means Run and Start elsewhere (an automation, a tool, a service), 
 deed. The plug means only a session that keeps running in the background, and the bolt only
 Automations: only the meaning map imports either. Wake-on-LAN's Wake draws the power glyph, as its
 Send does; the serial DTR line draws `monitor-check`.
+Disconnect has one glyph, `MEANING_ICONS.disconnect`: the unplug, on a terminal tab's menu, an
+agent's menu, Open connections and a remote desktop's toolbar. A session you ended draws it too, in a
+terminal and a remote desktop alike: both take their "Session ended" icon from the terminal's
+session-end icons, by cause. The log-out arrow is not drawn at all, and the power glyph means only
+switching something on or off, never a session that ended. An agent is the server glyph wherever
+it is drawn, the status bar's agents chip included, from the type map (`ConnectionTypeIcon`).
 Retry has one glyph, `MEANING_ICONS.retry`: the refresh glyph, on every surface that offers it, Retry
 now included. Refresh and Reconnect draw the same glyph, as they are the same deed, so the map does
 not own it alone; instead the guard lists each Retry surface and fails when an arrow glyph is drawn

@@ -228,6 +228,10 @@ for (const win of CAPTURE_WINDOWS) {
           "data-state",
           "released"
         );
+        // Disconnect is the unplug, as on every other surface (#8274).
+        const disconnect = page.locator(id("remote-desktop-disconnect"));
+        await expect(disconnect.locator("svg.lucide-unplug")).toHaveCount(1);
+        await expect(disconnect.locator("svg.lucide-log-out")).toHaveCount(0);
         await shoot(page, "toolbar-released");
 
         await page.locator(`${TAB} canvas`).first().click();
@@ -431,12 +435,17 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("remote-desktop-overlay-error"))).not.toContainText(
           "Session ended by the server"
         );
+        // The terminal's session-end icon for the same cause, never power (#8274).
+        const hero = page.locator(`${id("remote-desktop-overlay-error")} svg.rd-overlay__icon`);
+        await expect(hero).toHaveClass(/\blucide-circle-check\b/);
+        await expect(hero).not.toHaveClass(/\blucide-power\b/);
         await shoot(page, "session-ended-by-server");
 
         await state(page, { state: "closed" });
         await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
           "You disconnected this session."
         );
+        await expect(hero).toHaveClass(/\blucide-unplug\b/);
         await shoot(page, "session-ended-by-user");
       });
 

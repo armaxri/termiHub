@@ -20,7 +20,6 @@ import {
   Server,
   Terminal,
   Timer,
-  Unplug,
   Upload,
 } from "lucide-react";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
@@ -1183,7 +1182,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                       <Button
                         variant="ghost"
                         size="sm"
-                        icon={<Unplug size={ICON_SIZE.sm} />}
+                        icon={<MEANING_ICONS.disconnect size={ICON_SIZE.sm} />}
                         onClick={() => handleKillAgent(a.id)}
                         errorToast={false}
                         aria-label={`${t("agent.disconnect.label")} ${a.name}`}

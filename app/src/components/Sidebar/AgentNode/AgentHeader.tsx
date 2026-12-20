@@ -1,9 +1,9 @@
-import { Server } from "lucide-react";
 import type { ReorderRow } from "@/hooks/useListReorder";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import type { MatchRange } from "@/utils/textHighlight";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { tf } from "@/i18n/catalog";
 import { TreeListRow } from "../TreeListRow";
 import { treeRowPaddingLeft } from "../TreeRow";
@@ -53,7 +53,7 @@ export function AgentHeader({
         <AgentHeaderMenuItems agent={agent} view={view} actions={actions} menu={menu} />
       )}
       name={agent.name}
-      icon={<Server size={ICON_SIZE.sm} aria-hidden="true" />}
+      icon={<ConnectionTypeIcon type="remote" size={ICON_SIZE.sm} aria-hidden />}
       expanded={agent.isExpanded}
       // It heads the agent's own tree, outside any list (#8251).
       disclosure

@@ -6,7 +6,6 @@ import {
   CircleStop,
   LoaderCircle,
   MonitorX,
-  Unplug,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { LucideIcon } from "lucide-react";
@@ -45,7 +44,7 @@ export const STATUS_ICON: Record<TabStatus, LucideIcon> = {
   starting: CircleDashed,
   connected: Circle,
   failed: MEANING_ICONS.failure,
-  disconnected: Unplug,
+  disconnected: MEANING_ICONS.disconnect,
   // A process that exited is no lost connection (#5955): a neutral stop sign.
   exited: CircleStop,
   evicted: MonitorX,

@@ -16,7 +16,6 @@ import {
   Play,
   Repeat,
   ScanText,
-  Unplug,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
@@ -168,7 +167,7 @@ export const LOCAL_PROGRAMS_STEP_REASON = blockedText(
 const TRIGGER_ICONS: Record<AutomationTriggerKind, ComponentType<{ size?: number | string }>> = {
   hotkey: Keyboard,
   "on-connect": MEANING_ICONS.automation,
-  "on-disconnect": Unplug,
+  "on-disconnect": MEANING_ICONS.disconnect,
   "on-output-match": ScanText,
 };
 

@@ -14,6 +14,7 @@ import {
   Signal,
   Stethoscope,
   TriangleAlert,
+  Unplug,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -83,6 +84,14 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   the circling arrows that Refresh and Reconnect draw too, as both are the
  *   same deed (fetch or connect again). Never the counter-clockwise arrow,
  *   which means Restart, Reset to default, Reload or Run again.
+ * - `disconnect`: the unplug, for Disconnect and the state it leaves: a
+ *   terminal tab's "Disconnect", an agent's Disconnect, Open connections'
+ *   agent Disconnect, a remote desktop toolbar's Disconnect, a tab that was
+ *   disconnected, a session the user ended ("Session ended" by you, in a
+ *   terminal and a remote desktop alike) and the automation trigger "On
+ *   disconnect". Never the log-out arrow, and never the power glyph, which
+ *   means switching something on or off (Shut down agent…, Wake, a plugin or
+ *   a schedule).
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -107,6 +116,7 @@ export const MEANING_ICONS = {
   keepsRunning: Plug,
   automation: Zap,
   retry: RefreshCw,
+  disconnect: Unplug,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */
