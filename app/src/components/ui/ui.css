@@ -963,10 +963,18 @@ svg.ui-meaning-tone--warning {
   border-color: var(--accent-color);
 }
 
+/* A disabled switch dims its border and knob with the same --text-disabled
+   token as a disabled checkbox and its label (#8318, #8323): with only the
+   track changing, disabled-off read exactly like an enabled switch that is off.
+   Guarded by disabledToggle.guard.test.ts and tests/visual/disabledToggle.spec.ts. */
 .ui-toggle:disabled {
   background: var(--bg-tertiary);
-  border-color: var(--border-primary);
+  border-color: var(--text-disabled);
   cursor: not-allowed;
+}
+
+.ui-toggle:disabled .ui-toggle__thumb {
+  background: var(--text-disabled);
 }
 
 /* On, but not to be changed: the muted tone instead of the accent. */
