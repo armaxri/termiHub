@@ -419,6 +419,21 @@ describe("validation timing (#5917)", () => {
     expect(field?.getAttribute("aria-invalid")).toBe("true");
   });
 
+  it("says Not saved after a refused Save, until it can be saved (#8327, #8325)", async () => {
+    await open(automationWith([{ kind: "send-command", command: "ls" }], { name: "" }), true);
+    expect(missing()).toBe("Still needed: a name");
+    await act(async () => saveButton().click());
+    await flushAsync();
+    expect(missing()).toBe("Not saved. Still needed: a name");
+    // The links stay links.
+    expect(query("automation-editor-still-needed-name")?.tagName).toBe("BUTTON");
+    // A refused Save never shows success (#8325).
+    expect(saveButton().className).not.toContain("ui-btn--success");
+    typeText("automation-editor-name", "Named");
+    expect(missing()).toBeNull();
+    expect(saveButton().className).not.toContain("ui-btn--success");
+  });
+
   it("links the missing step list; the link focuses Add step (#8080)", async () => {
     await open({ ...blank, name: "Named" }, true);
     expect(missing()).toBe("Still needed: at least one step");
