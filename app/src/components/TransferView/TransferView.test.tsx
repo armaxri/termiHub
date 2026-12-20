@@ -72,6 +72,7 @@ vi.mock("@dnd-kit/core", async () => {
 
 import { TooltipProvider } from "@/components/ui";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
+import { findFileBrowserAction } from "@/test/fileBrowserMenu";
 
 // The pane rows are virtualized (#6643): give the list a viewport under jsdom.
 setupVirtualListSizing({
@@ -427,14 +428,16 @@ describe("TransferView", () => {
       createdAt: "2026-09-26T00:00:00Z",
     });
 
+    // Bookmarks is a sub-menu of the pane's "…" menu, as in the sidebar (#8315).
     async function openBookmarks(side: "local" | "remote") {
-      const trigger = q(`transfer-pane-${side}-bookmarks`) as HTMLButtonElement;
+      const trigger = (await findFileBrowserAction(
+        `transfer-pane-${side}-bookmarks`,
+        `transfer-pane-${side}`
+      )) as HTMLElement;
       expect(trigger).not.toBeNull();
       await act(async () => {
         trigger.focus();
-        trigger.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
-        );
+        trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
       });
       for (let i = 0; i < 20 && !q("file-bookmarks-menu"); i++) await flush();
       expect(q("file-bookmarks-menu")).not.toBeNull();
@@ -494,8 +497,16 @@ describe("TransferView", () => {
 
     it("hides the remote pane's bookmarks until a remote is chosen", async () => {
       await render({ remoteTabId: null });
-      expect(q("transfer-pane-remote-bookmarks")).toBeNull();
-      expect(q("transfer-pane-local-bookmarks")).not.toBeNull();
+      expect(
+        await findFileBrowserAction("transfer-pane-remote-bookmarks", "transfer-pane-remote")
+      ).toBeNull();
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      await flush();
+      expect(
+        await findFileBrowserAction("transfer-pane-local-bookmarks", "transfer-pane-local")
+      ).not.toBeNull();
     });
   });
 });

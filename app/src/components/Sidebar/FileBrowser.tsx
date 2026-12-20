@@ -1,10 +1,6 @@
 import { useCallback, useState, useEffect, useRef, useMemo } from "react";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import {
-  Folder,
-  File,
-  FileSymlink,
-  FolderSymlink,
   Upload,
   FolderPlus,
   Download,
@@ -25,7 +21,6 @@ import {
   ExternalLink,
   FolderInput,
   CopyPlus,
-  FileWarning,
 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useAppStore, getActiveTab } from "@/store/appStore";
@@ -61,13 +56,11 @@ import { FileEntry } from "@/types/connection";
 import type { ConnectionTypeInfo } from "@/services/api";
 import { isLocalConnectionConfig, isWslConnectionConfig } from "@/utils/typedConnectionConfig";
 import { getWslDistroName, wslToWindowsPath, windowsToWslPath } from "@/utils/shell-detection";
-import { formatBytes, formatCompactAge, formatAbsoluteTime } from "@/utils/formatters";
 import {
   nextFileSort,
   resolveSymlinkTarget,
   sortNeedsMenu,
   fileListEditKey,
-  isHiddenEntry,
   resolveShowHiddenFiles,
   type FileSortKey,
   type SortDirection,
@@ -124,7 +117,6 @@ import {
   isUndecodableEntry,
   refuseUndecodable,
   undecodableBlocks,
-  undecodableNameExplanation,
 } from "@/utils/undecodableName";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
 import { useFileDragOut } from "@/hooks/useFileDragOut";
@@ -162,8 +154,7 @@ import {
   FileBrowserMoreEntries,
   useSessionListingMore,
 } from "./FileBrowserMoreEntries";
-import { CutName } from "@/components/ui/TruncatedText";
-import { FileRowSymlinkTarget } from "./FileRowSymlinkTarget";
+import { FileEntryIcon, FileRowCells, fileRowAccessibleName } from "./FileRowCells";
 interface FileRowProps {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -520,46 +511,7 @@ export function MultiSelectMenuItems({
   );
 }
 
-/**
- * Screen-reader name for a file row: the entry name plus its type, which the
- * glyph alone conveys only visually (#4349).
- */
-export function fileRowAccessibleName(entry: FileEntry): string {
-  const name = baseRowAccessibleName(entry);
-  return isUndecodableEntry(entry) ? `${name}, ${t("files.undecodableName.badge")}` : name;
-}
-
-/** {@link fileRowAccessibleName} without the undecodable-name note. */
-function baseRowAccessibleName(entry: FileEntry): string {
-  if (entry.isSymlink) {
-    const kind = entry.isDirectory ? "symbolic link to a folder" : "symbolic link";
-    return entry.symlinkTarget
-      ? `${entry.name}, ${kind}, target ${entry.symlinkTarget}`
-      : `${entry.name}, ${kind}`;
-  }
-  return `${entry.name}, ${entry.isDirectory ? "folder" : "file"}`;
-}
-
-/** The leading folder/file glyph shared by file rows and the rename editor. */
-function FileEntryIcon({ entry }: { entry: FileEntry }) {
-  // Symbolic links get a distinct badge-arrow glyph so they read differently
-  // from a plain file/folder; a symlink-to-directory keeps the folder variant.
-  if (entry.isSymlink) {
-    return entry.isDirectory ? (
-      <FolderSymlink
-        size={ICON_SIZE.md}
-        className="file-browser__icon file-browser__icon--folder file-browser__icon--symlink"
-      />
-    ) : (
-      <FileSymlink size={ICON_SIZE.md} className="file-browser__icon file-browser__icon--symlink" />
-    );
-  }
-  return entry.isDirectory ? (
-    <Folder size={ICON_SIZE.md} className="file-browser__icon file-browser__icon--folder" />
-  ) : (
-    <File size={ICON_SIZE.md} className="file-browser__icon" />
-  );
-}
+export { fileRowAccessibleName };
 
 function FileRow({
   entry,
@@ -600,10 +552,6 @@ function FileRow({
   };
   const showMultiSelect = isSelected && selectedCount > 1;
 
-  // Files show a real byte size; directories show none. `formatBytes` returns an
-  // empty string when the size is missing/invalid, so a file whose backend never
-  // populated `size` gets a blank cell instead of the old "NaN GB" (#2798).
-  const sizeLabel = entry.isDirectory ? "" : formatBytes(entry.size);
   return (
     <FileListRow
       entry={entry}
@@ -650,57 +598,7 @@ function FileRow({
       menuLabel="File actions"
       menuTestId={`file-row-menu-${entry.name}`}
     >
-      <FileEntryIcon entry={entry} />
-      <span className="file-browser__body">
-        <span className="file-browser__name-line">
-          <span
-            className={[
-              "file-browser__name",
-              entry.isSymlink && entry.symlinkTarget && "file-browser__name--link",
-              // Hidden (dot) entries are shown by default but dimmed (#7145).
-              isHiddenEntry(entry) && "file-browser__name--hidden",
-              undecodable && "file-browser__name--undecodable",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          >
-            <CutName
-              text={entry.name}
-              tooltip={
-                undecodable
-                  ? `${entry.name} — ${undecodableNameExplanation(entry)}`
-                  : entry.isSymlink
-                    ? entry.symlinkTarget
-                      ? `${entry.name} — symbolic link → ${entry.symlinkTarget}`
-                      : `${entry.name} — symbolic link`
-                    : entry.name
-              }
-            />
-          </span>
-          {undecodable && (
-            <FileWarning
-              size={ICON_SIZE.sm}
-              className="file-browser__undecodable-icon"
-              aria-hidden="true"
-              data-testid={`file-row-undecodable-${entry.name}`}
-            />
-          )}
-          {entry.isSymlink && entry.symlinkTarget && (
-            <FileRowSymlinkTarget name={entry.name} target={entry.symlinkTarget} />
-          )}
-        </span>
-      </span>
-      {/* Data columns, aligned under the Modified / Size headers (#5623). A
-          cell stays (blank) when its entry has no value, so columns line up. */}
-      {columns.modified && (
-        <span
-          className="file-browser__cell file-browser__modified"
-          title={entry.modified ? formatAbsoluteTime(entry.modified) || undefined : undefined}
-        >
-          {entry.modified ? formatCompactAge(entry.modified) : ""}
-        </span>
-      )}
-      {columns.size && <span className="file-browser__cell file-browser__size">{sizeLabel}</span>}
+      <FileRowCells entry={entry} columns={columns} />
     </FileListRow>
   );
 }

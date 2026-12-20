@@ -8,7 +8,10 @@ import { createRoot, Root } from "react-dom/client";
 import { DndContext } from "@dnd-kit/core";
 import type { FileEntry } from "@/types/connection";
 
-vi.mock("@/components/Sidebar/FileBookmarksMenu", () => ({ FileBookmarksMenu: () => null }));
+vi.mock("@/components/Sidebar/FileBookmarksMenu", () => ({
+  FileBookmarksSubmenu: () => null,
+  FileBookmarksManageDialog: () => null,
+}));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
 import { TooltipProvider } from "@/components/ui";

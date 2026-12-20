@@ -4,9 +4,9 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 
 /**
  * Sortable column headers of a file list, shared by the sidebar file browser
- * and the transfer view's panes (#6643). `block` is the BEM block the classes
- * hang off (`file-browser__col…` / `transfer-pane__col…`), so each list keeps
- * its own column widths; `testIdPrefix` prefixes the `-sort-<col>` test ids.
+ * and the transfer view's panes (#6643), drawn by the one set of
+ * `file-browser__col…` classes (#8315); `testIdPrefix` prefixes the
+ * `-sort-<col>` test ids.
  */
 
 /** Props for {@link SortHeader}. */
@@ -16,8 +16,6 @@ export interface SortHeaderProps {
   activeKey: FileSortKey;
   direction: SortDirection;
   onToggle: (col: FileSortKey) => void;
-  /** BEM block of the classes. Defaults to the sidebar's `file-browser`. */
-  block?: string;
   /** Prefix of the `<prefix>-sort-<col>` test id. Defaults to `file-browser`. */
   testIdPrefix?: string;
   /** Extra content after the label (the Name header's "sorted by" hint, #5671). */
@@ -31,7 +29,6 @@ export function SortHeader({
   activeKey,
   direction,
   onToggle,
-  block = "file-browser",
   testIdPrefix = "file-browser",
   children,
 }: SortHeaderProps) {
@@ -44,8 +41,8 @@ export function SortHeader({
   return (
     <button
       type="button"
-      className={`ui-section-label ${block}__col ${block}__col--${col}${
-        active ? ` ${block}__col--active` : ""
+      className={`ui-section-label file-browser__col file-browser__col--${col}${
+        active ? " file-browser__col--active" : ""
       }`}
       onClick={() => onToggle(col)}
       aria-label={accessibleLabel}
@@ -55,9 +52,9 @@ export function SortHeader({
       {children}
       {active &&
         (direction === "asc" ? (
-          <ChevronUp size={ICON_SIZE.xs} className={`${block}__col-caret`} />
+          <ChevronUp size={ICON_SIZE.xs} className="file-browser__col-caret" />
         ) : (
-          <ChevronDown size={ICON_SIZE.xs} className={`${block}__col-caret`} />
+          <ChevronDown size={ICON_SIZE.xs} className="file-browser__col-caret" />
         ))}
     </button>
   );

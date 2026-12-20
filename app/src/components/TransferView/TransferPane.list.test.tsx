@@ -9,14 +9,21 @@ import { createRoot, Root } from "react-dom/client";
 import { DndContext } from "@dnd-kit/core";
 import type { FileEntry } from "@/types/connection";
 
-vi.mock("@/components/Sidebar/FileBookmarksMenu", () => ({ FileBookmarksMenu: () => null }));
+vi.mock("@/components/Sidebar/FileBookmarksMenu", () => ({
+  FileBookmarksSubmenu: () => null,
+  FileBookmarksManageDialog: () => null,
+}));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
 import { TooltipProvider } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
+import { findFileBrowserAction } from "@/test/fileBrowserMenu";
 import { TransferPane } from "./TransferPane";
 import type { PaneListing } from "./usePaneListing";
+
+/** The local pane's test-id prefix, its action row's too (#8315). */
+const PREFIX = "transfer-pane-local";
 
 setupVirtualListSizing({
   listClass: "transfer-pane__list",
@@ -185,12 +192,13 @@ describe("TransferPane list (#6643)", () => {
     });
     await render(SMALL);
     expect(rowNames()).toContain(".env");
-    const toggle = q("transfer-pane-local-toggle-hidden");
-    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
-    const hiddenName = q("transfer-pane-local-row-.env")?.querySelector(".transfer-pane__name");
-    expect(hiddenName?.classList.contains("transfer-pane__name--hidden")).toBe(true);
-    const plainName = q("transfer-pane-local-row-a.txt")?.querySelector(".transfer-pane__name");
-    expect(plainName?.classList.contains("transfer-pane__name--hidden")).toBe(false);
+    const hiddenName = q("transfer-pane-local-row-.env")?.querySelector(".file-browser__name");
+    expect(hiddenName?.classList.contains("file-browser__name--hidden")).toBe(true);
+    const plainName = q("transfer-pane-local-row-a.txt")?.querySelector(".file-browser__name");
+    expect(plainName?.classList.contains("file-browser__name--hidden")).toBe(false);
+    // "Show hidden files" in the pane's "…" menu, as in the sidebar (#8315).
+    const toggle = await findFileBrowserAction("transfer-pane-local-toggle-hidden", PREFIX);
+    expect(toggle?.getAttribute("aria-checked")).toBe("true");
     // The toggle still hides them.
     await click(toggle);
     expect(rowNames()).not.toContain(".env");
@@ -199,16 +207,17 @@ describe("TransferPane list (#6643)", () => {
   it("hides dotfiles when the saved preference is false, until the toggle shows them", async () => {
     await render(SMALL);
     expect(rowNames()).not.toContain(".env");
-    const toggle = q("transfer-pane-local-toggle-hidden");
-    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
+    const toggle = await findFileBrowserAction("transfer-pane-local-toggle-hidden", PREFIX);
+    expect(toggle?.getAttribute("aria-checked")).toBe("false");
     await click(toggle);
     expect(rowNames()).toContain(".env");
-    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
+    const again = await findFileBrowserAction("transfer-pane-local-toggle-hidden", PREFIX);
+    expect(again?.getAttribute("aria-checked")).toBe("true");
   });
 
   it("shows a Modified column with the full time as the tooltip", async () => {
     await render(SMALL);
-    const cell = q("transfer-pane-local-row-a.txt")!.querySelector(".transfer-pane__modified");
+    const cell = q("transfer-pane-local-row-a.txt")!.querySelector(".file-browser__modified");
     expect(cell?.textContent).not.toBe("");
     expect(cell?.getAttribute("title")).toBeTruthy();
     expect(q("transfer-pane-local-sort-modified")).not.toBeNull();

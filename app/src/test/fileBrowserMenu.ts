@@ -4,16 +4,22 @@
  */
 import { act } from "react";
 
-const TRIGGER = '[data-testid="file-browser-more-actions"]';
-const MENU = '[data-testid="file-browser-more-menu"]';
+/** The "…" trigger and its menu of the action row with test-id prefix `prefix`. */
+const triggerOf = (prefix: string) => `[data-testid="${prefix}-more-actions"]`;
+const menuOf = (prefix: string) => `[data-testid="${prefix}-more-menu"]`;
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-/** Open the file browser's overflow menu (no-op when it is already open). */
-export async function openFileBrowserMoreMenu(): Promise<void> {
+/**
+ * Open the file browser's overflow menu (no-op when it is already open). A
+ * transfer pane's action row is the same component under its own test-id
+ * prefix (`transfer-pane-local`, #8315).
+ */
+export async function openFileBrowserMoreMenu(prefix = "file-browser"): Promise<void> {
+  const MENU = menuOf(prefix);
   if (document.querySelector(MENU)) return;
-  const trigger = document.querySelector<HTMLButtonElement>(TRIGGER);
-  if (!trigger) throw new Error("no file-browser overflow trigger");
+  const trigger = document.querySelector<HTMLButtonElement>(triggerOf(prefix));
+  if (!trigger) throw new Error(`no ${prefix} overflow trigger`);
   await act(async () => {
     trigger.focus();
     trigger.dispatchEvent(
@@ -66,13 +72,16 @@ export async function openFileBrowserMenuButton(testId: string): Promise<void> {
  * from the opened menu button it belongs to ("New ▸ File"). Returns `null`
  * when the action exists in none of them.
  */
-export async function findFileBrowserAction(testId: string): Promise<HTMLElement | null> {
+export async function findFileBrowserAction(
+  testId: string,
+  prefix = "file-browser"
+): Promise<HTMLElement | null> {
   const selector = `[data-testid="${testId}"]`;
   const inline = document.querySelector<HTMLElement>(selector);
   if (inline) return inline;
   const parent = MENU_BUTTON_OF[testId];
   if (parent) await openFileBrowserMenuButton(parent);
-  else await openFileBrowserMoreMenu();
+  else await openFileBrowserMoreMenu(prefix);
   return document.querySelector<HTMLElement>(selector);
 }
 

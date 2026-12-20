@@ -456,7 +456,7 @@ test("transfer pane rows keep the end of a long file name", async ({ page }) => 
   await check(
     page,
     "transfer-pane",
-    ".transfer-pane__name",
+    ".transfer-pane .file-browser__name",
     "[data-testid=transfer-pane-paths-gallery]"
   );
 });

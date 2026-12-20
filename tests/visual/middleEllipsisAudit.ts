@@ -244,7 +244,6 @@ export function middleEllipsisProblems(): string[] {
     ".recent-sessions__autocomplete-title",
     ".file-browser__name",
     ".transfer-row__name",
-    ".transfer-pane__name",
     ".file-bookmarks__name",
     ".file-browser__menu-folder-name",
     ".rd-clipboard__file",

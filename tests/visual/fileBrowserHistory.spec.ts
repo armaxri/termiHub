@@ -2,8 +2,8 @@
  * #7101: Back / Forward in the sidebar file browser and the transfer panes.
  * The header galleries render Back with a folder to return to and Forward
  * with none. Checks that both sit before Up, that the tooltip names name the
- * target folder, that Forward reads as unavailable, and that a narrow transfer
- * pane drops Forward (not Back or Up) to keep its path legible; then
+ * target folder, that Forward reads as unavailable, and that a transfer pane,
+ * wide or narrow, draws the sidebar's action row (#8315); then
  * screenshots one sidebar header and the wide and narrow panes in dark and
  * light.
  */
@@ -65,19 +65,22 @@ test("Back and Forward sit before Up and name their folders", async ({ page }, t
     await page.goto(`/tests/visual/harness/transfer-pane-paths.html?theme=${theme}`);
     await page.locator("[data-testid=transfer-pane-paths-gallery]").waitFor();
     await settle(page);
+    // The pane's action row is the sidebar's (#8315): the same pinned
+    // navigation in the same order, at every width.
     const wide = page.locator("[data-testid=tpg-cell-long-remote]");
-    expect(
-      (await visibleButtons(wide.locator(".transfer-pane__nav"))).map((t) => t.split("-").pop())
-    ).toEqual(["back", "forward", "up"]);
+    const navOf = async (cell: Locator) =>
+      (await visibleButtons(cell.locator("[data-testid$=-actions][role=toolbar]")))
+        .map((t) => t.split("-").pop())
+        .slice(0, 4);
+    expect(await navOf(wide)).toEqual(["back", "forward", "up", "refresh"]);
     await expect(wide.locator("[data-testid$=-back]")).toHaveAttribute(
       "aria-label",
       "web-01: Back to config"
     );
-    // A narrow pane drops Forward, not Back or Up, to keep its path legible.
+    await expect(wide.locator("[data-testid$=-up]")).toHaveAttribute("data-icon", "corner-left-up");
+    // A narrow pane keeps them too: the row has a line of its own.
     const narrow = page.locator("[data-testid=tpg-cell-narrow-remote]");
-    expect(
-      (await visibleButtons(narrow.locator(".transfer-pane__nav"))).map((t) => t.split("-").pop())
-    ).toEqual(["back", "up"]);
+    expect(await navOf(narrow)).toEqual(["back", "forward", "up", "refresh"]);
     await capture(wide, `transfer-pane-wide-${theme}`, testInfo);
     await capture(narrow, `transfer-pane-narrow-${theme}`, testInfo);
   }
