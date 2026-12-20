@@ -71,5 +71,7 @@ export function listingIn(dir: string) {
     writable: row.permissions === null ? null : row.permissions.includes("w"),
     isSymlink: row.symlinkTarget !== undefined,
     symlinkTarget: row.symlinkTarget ?? null,
+    // Who owns it, as a local Unix listing reports it (#8318).
+    owner: { uid: 1001, gid: 20, user: "arne", group: "staff" },
   }));
 }

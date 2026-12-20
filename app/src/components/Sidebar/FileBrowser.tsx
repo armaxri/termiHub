@@ -89,6 +89,7 @@ import {
 } from "./fileBrowserPlaceholder";
 import { PermissionsDialog } from "./PermissionsDialog";
 import { OwnerDialog } from "./OwnerDialog";
+import type { OwnerValue } from "@/utils/fileOwner";
 import { SymlinkDialog } from "./SymlinkDialog";
 import {
   FileBrowserPathBar,
@@ -1593,9 +1594,9 @@ export function FileBrowser() {
   );
 
   const handleApplyOwner = useCallback(
-    async (entry: FileEntry, uid: number | null, gid: number | null) => {
+    async (entry: FileEntry, user: OwnerValue, group: OwnerValue) => {
       try {
-        await setOwner(entry.path, uid, gid);
+        await setOwner(entry.path, user, group);
         // toast-policy: no-in-place-surface — the file list shows no owner
         toast.success(`Owner updated for "${entry.name}"`);
       } catch (err) {
@@ -2245,6 +2246,8 @@ export function FileBrowser() {
       />
       <OwnerDialog
         entry={ownerTarget}
+        // Only this computer can look up user and group names (#8318).
+        acceptsNames={mode === "local"}
         onApply={handleApplyOwner}
         onClose={() => setOwnerTarget(null)}
       />

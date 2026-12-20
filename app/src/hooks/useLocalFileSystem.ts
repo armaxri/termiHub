@@ -39,6 +39,7 @@ import {
 } from "@/utils/fileDragMove";
 import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
 import { displayAddress, joinEntryName } from "@/utils/rawPath";
+import type { OwnerValue } from "@/utils/fileOwner";
 
 /** How many skipped paths a toast names before summarising the rest. */
 const SKIPPED_NAMED = 3;
@@ -162,8 +163,8 @@ export function useLocalFileSystem() {
   );
 
   const setOwner = useCallback(
-    async (path: string, uid: number | null, gid: number | null) => {
-      await localSetOwner(path, uid, gid);
+    async (path: string, user: OwnerValue, group: OwnerValue) => {
+      await localSetOwner(path, user, group);
       refreshLocal();
     },
     [refreshLocal]

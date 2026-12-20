@@ -99,7 +99,9 @@ const LINK_TARGET_CUT: ByDesign = {
 /** The drag preview follows the pointer, so it lies over the row it is dropped on. */
 const DRAG_PREVIEW_OVER_TARGET: ByDesign = {
   kind: "text-overlap",
-  match: /^span "Move ".*" — text "Move" overlaps \[data-testid=file-row-/,
+  // "Move …", or over a refused target the refusal "Can't move …" (#8317).
+  match:
+    /^span "(?:Move|Can't move) ".*" — text "(?:Move|Can't move).*" overlaps \[data-testid=file-row-/,
   why: "the drag preview under the pointer covers the folder row it would land in",
 };
 
@@ -385,13 +387,38 @@ for (const win of CAPTURE_WINDOWS) {
 
         await pickRowAction(page, LISTING_NAMES.acl, "permissions");
         await expect(page.locator(id("permissions-unknown"))).toBeVisible();
+        // The note names the ACL instead of claiming it could not read it (#8318).
+        await expect(page.locator(id("permissions-unknown"))).toContainText(
+          "This file has extra access rules (an ACL, the + in -rw-r-----+)"
+        );
+        await expect(page.locator(id("permissions-unknown"))).not.toContainText("Could not read");
+        await expect(page.locator(id("permissions-grid"))).toHaveAttribute("data-disabled", "true");
+        // Disabled boxes and their headings read as unavailable: the
+        // headings and the boxes' borders take the shared --text-disabled.
+        const disabled = await page.evaluate(() => {
+          const probe = document.createElement("span");
+          probe.style.color = "var(--text-disabled)";
+          document.body.appendChild(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        });
+        await expect(page.locator(`${id("permissions-grid")} th[scope=row]`).first()).toHaveCSS(
+          "color",
+          disabled
+        );
+        await expect(page.locator(id("perm-owner-read"))).toHaveCSS("border-top-color", disabled);
         await expect(page.locator(id("permissions-apply"))).toBeDisabled();
         await restPointer(page);
         await CAPTURES.shoot(page, "permissions-unknown", win, theme, DIALOG);
         await page.locator(id("permissions-cancel")).click();
 
         await pickRowAction(page, LISTING_NAMES.notes, "owner");
-        await page.locator(id("owner-uid")).fill("1001");
+        // The dialog says who owns the file now and takes a name (#8318).
+        await expect(page.locator(id("owner-current"))).toHaveText("Now: arne (1001) / staff (20)");
+        await page.locator(id("owner-uid")).fill("www-data");
+        await expect(page.locator(id("owner-uid-error"))).toHaveCount(0);
+        await expect(page.locator(id("owner-apply"))).toBeEnabled();
         await restPointer(page);
         await CAPTURES.shoot(page, "owner", win, theme, DIALOG);
         await page.locator(id("owner-cancel")).click();

@@ -2479,17 +2479,25 @@ export async function localSetPermissions(path: string, mode: number): Promise<v
 }
 
 /**
- * Change the owner (`uid`) and/or group (`gid`) of a local file or directory.
+ * Change the owner and/or group of a local file or directory.
  *
- * A `null`/omitted id leaves that side unchanged. Unix hosts only — other
- * platforms return a "not supported" error.
+ * Each side is a numeric id, a user or group name this computer resolves
+ * (#8318), or `null` to leave it unchanged. Unix hosts only — other platforms
+ * return a "not supported" error; an unknown name is refused before anything
+ * changes.
  */
 export async function localSetOwner(
   path: string,
-  uid: number | null,
-  gid: number | null
+  user: number | string | null,
+  group: number | string | null
 ): Promise<void> {
-  await invoke("local_set_owner", { path, uid, gid });
+  await invoke("local_set_owner", {
+    path,
+    uid: typeof user === "number" ? user : null,
+    gid: typeof group === "number" ? group : null,
+    user: typeof user === "string" ? user : null,
+    group: typeof group === "string" ? group : null,
+  });
 }
 
 /**

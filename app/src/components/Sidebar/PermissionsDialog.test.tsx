@@ -209,14 +209,43 @@ describe("PermissionsDialog", () => {
         />
       );
 
-      expect(q("permissions-unknown").textContent).toContain("Could not read");
+      // Never "could not read" next to the string it shows (#8318).
+      expect(q("permissions-unknown").textContent).not.toMatch(/could not read/i);
       expect(q("permissions-raw").textContent).toBe(raw);
+      // The grid and the Special row read as unavailable.
+      expect(q("permissions-grid").hasAttribute("data-disabled")).toBe(true);
+      expect(q("permissions-special").hasAttribute("data-disabled")).toBe(true);
       expect(q<HTMLInputElement>("permissions-octal").value).toBe("");
       expect(q("permissions-preview").textContent).toBe("unknown");
       expect(q<HTMLButtonElement>("permissions-apply").disabled).toBe(true);
       const boxes = document.body.querySelectorAll<HTMLButtonElement>('[data-testid^="perm-"]');
       expect(boxes.length).toBe(12);
       boxes.forEach((box) => expect(box.disabled).toBe(true));
+    });
+
+    it("names an ACL (the trailing +) as extra access rules (#8318)", () => {
+      render(
+        <PermissionsDialog
+          entry={makeEntry({ permissions: "rw-r-----+" })}
+          onApply={vi.fn()}
+          onClose={vi.fn()}
+        />
+      );
+      const note = q("permissions-unknown").textContent ?? "";
+      expect(note).toContain("This file has extra access rules (an ACL, the + in rw-r-----+)");
+      expect(note).toContain("type the full octal mode");
+    });
+
+    it("keeps the grid enabled for a known mode", () => {
+      render(
+        <PermissionsDialog
+          entry={makeEntry({ permissions: "rw-r--r--" })}
+          onApply={vi.fn()}
+          onClose={vi.fn()}
+        />
+      );
+      expect(q("permissions-grid").hasAttribute("data-disabled")).toBe(false);
+      expect(q("permissions-special").hasAttribute("data-disabled")).toBe(false);
     });
 
     it.each(UNPARSABLE)("never sends a chmod for %s from the checkboxes", async (raw) => {
