@@ -352,6 +352,8 @@ for (const viewport of WINDOWS) {
           },
         });
         await expect(page.locator(id("ping-start"))).toBeVisible();
+        // #8340: the lost reply's dashed marker is named in the legend.
+        await expect(page.locator(id("latency-chart-drop-key"))).toHaveText("Lost reply");
         await shot(page, "ping--results");
       });
 
