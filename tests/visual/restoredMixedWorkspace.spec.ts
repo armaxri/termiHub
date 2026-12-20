@@ -3,7 +3,7 @@
  * last session brings back a remote desktop tab, a saved-file editor and a
  * network tool next to a shell, the shown tab and focused panel of the second
  * group, and a colored tab. An unsaved buffer that could not come back is
- * named in the restore notice instead of disappearing.
+ * named in a warning that stays, since its text is lost (#8359).
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts restoredMixedWorkspace --workers=1`.
  */
@@ -105,9 +105,12 @@ test("a restart brings back every tab kind, color and the shown tab", async ({ p
   // The second group is shown: its tabs are on screen, the first group's are not.
   await expect(page.getByText("build shell").first()).toBeVisible();
   await expect(page.getByText("Ping build").first()).toBeVisible();
-  await expect(
-    page.getByText("Couldn't reopen 1 tab: Untitled (it was never saved)")
-  ).toBeVisible();
+  // The unsaved buffer's text is gone: a warning that stays until dismissed (#8359).
+  const lost = page.locator(id("restore-lost-text"));
+  await expect(lost).toBeVisible();
+  await expect(lost).toHaveAttribute("data-type", "warning");
+  await expect(lost).toContainText("Couldn't reopen “Untitled”");
+  await expect(lost).toContainText("It was never saved, so its text is lost.");
 
   await page.screenshot({ path: join(SCREENS, "restored-mixed-workspace", "restored.png") });
 });
