@@ -35,7 +35,11 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-async function openRdpTab(page: Page, extra: Record<string, unknown> = {}): Promise<void> {
+async function openRdpTab(
+  page: Page,
+  extra: Record<string, unknown> = {},
+  type: "rdp" | "vnc" = "rdp"
+): Promise<void> {
   const scenario: VisualScenario = {
     answers: {
       remote_desktop_connect: SESSION,
@@ -49,15 +53,18 @@ async function openRdpTab(page: Page, extra: Record<string, unknown> = {}): Prom
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
-  await page.evaluate((more) => {
-    const config = {
-      type: "rdp",
-      config: { host: "desk.example", port: 3389, username: "ana", ...more },
-    };
-    window.__visual.store
-      .getState()
-      .addTab("desk.example", "rdp", config, { contentType: "remote-desktop" });
-  }, extra);
+  await page.evaluate(
+    ([more, t]) => {
+      const config = {
+        type: t,
+        config: { host: "desk.example", port: t === "rdp" ? 3389 : 5900, username: "ana", ...more },
+      };
+      window.__visual.store
+        .getState()
+        .addTab("desk.example", t, config, { contentType: "remote-desktop" });
+    },
+    [extra, type] as const
+  );
   await page.waitForFunction(() =>
     (window.__VISUAL_INVOKED__ ?? []).includes("remote_desktop_connect")
   );
@@ -138,6 +145,28 @@ test("an RDP tab says what the helper is doing until the server accepted the log
   await expect(page.locator("[data-testid=terminal-credential-reentry-open-btn]")).toBeFocused();
   await shoot(page, "logon-rejected", "remote-desktop-overlay-error");
 });
+
+// #8280: the connect hero and its type chip draw the type glyph the tab draws
+// (RDP the laptop, VNC screen-share), never the monitor ("this computer").
+for (const [type, glyph] of [
+  ["rdp", "lucide-laptop"],
+  ["vnc", "lucide-screen-share"],
+] as const) {
+  test(`a ${type} connect draws the tab's type glyph in its hero and chip`, async ({ page }) => {
+    await openRdpTab(page, {}, type);
+    await state(page, { state: "connecting" });
+    const connecting = page.locator("[data-testid=remote-desktop-overlay-connecting]");
+    await connecting.waitFor();
+    await expect(
+      page.locator("[role=tab]", { hasText: "desk.example" }).locator(`svg.${glyph}`)
+    ).toHaveCount(1);
+    await expect(
+      connecting.locator(`[data-testid=connect-progress-ring] svg.${glyph}`)
+    ).toHaveCount(1);
+    await expect(connecting.locator(`.ui-chip__icon svg.${glyph}`)).toHaveCount(1);
+    await expect(connecting.locator("svg.lucide-monitor")).toHaveCount(0);
+  });
+}
 
 // #6933: the hint names the user name, domain and password, so re-entry offers
 // all three, prefilled with the current values.

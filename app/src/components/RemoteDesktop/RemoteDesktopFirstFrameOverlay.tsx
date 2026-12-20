@@ -1,10 +1,10 @@
 import { useRef } from "react";
-import { Monitor } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
 import { ConnectFailureActions } from "@/components/Terminal/ConnectFailure";
+import { ConnectTypeIcon } from "@/components/Terminal/ConnectTypeIcon";
 import { graphicalStages } from "./graphicalStages";
 import { clock } from "@/utils/clock";
 
@@ -65,7 +65,7 @@ export function RemoteDesktopFirstFrameOverlay({
   const common = {
     target: host,
     typeLabel: connectTypeLabel(protocol),
-    typeIcon: <Monitor size={ICON_SIZE.lg} aria-hidden />,
+    typeIcon: <ConnectTypeIcon type={protocol} />,
     details: via ? [`via SSH ${via}`] : undefined,
     startedAt,
   };

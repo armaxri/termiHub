@@ -52,6 +52,7 @@ function render(
       <div className="rd-surface">
         <RemoteDesktopToolbar
           host={over.host ?? "desk.example"}
+          protocol="rdp"
           resolution={{ width: 2560, height: 720 }}
           viewOnly={false}
           scaleMode="fit"
