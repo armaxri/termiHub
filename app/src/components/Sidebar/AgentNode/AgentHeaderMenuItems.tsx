@@ -1,16 +1,12 @@
 import {
-  Plus,
   RefreshCw,
   Terminal,
-  Upload,
   FolderPlus,
   Unplug,
-  Plug,
   Power,
   ArrowUpCircle,
   ShieldCheck,
 } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { MenuItem, MenuSeparator, MoveMenuItems } from "@/components/ui";
 import { DeleteMenuItem, EditMenuItem } from "@/components/ui/RowMenuItems";
 import { RemoteAgentDefinition } from "@/types/connection";
@@ -18,9 +14,9 @@ import { AgentNewSerialSessionItem } from "../AgentNewSerialSessionItem";
 import { FolderTreeMenuItems } from "../FolderTreeMenu";
 import { t } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
-import { connectionVerb } from "@/utils/connectionStateCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
+import { AGENT_ROW_ACTIONS, agentMenuConnectKind, type AgentRowActionKind } from "./agentRowAction";
 
 /** Every item of the agent header's menu, by its test-hook name. */
 export const AGENT_MENU_ITEMS = [
@@ -67,8 +63,8 @@ const NO_SERIAL_PORTS: string[] = [];
 /**
  * The agent header's one item list (#8251): right-click, its "…" and
  * Shift+F10 show the same items. What the agent offers in its current state
- * (Abort, Stop reconnecting, Connect / Set up, or a connected agent's
- * actions), then Move up / down, Edit and Delete. The two menus keep their
+ * (Abort, Stop reconnecting, Reconnect or Connect and Set up, or a connected
+ * agent's actions; each state action named and drawn as the row's, #8257), then Move up / down, Edit and Delete. The two menus keep their
  * own test hooks (`context-agent-*`, `agent-*-<id>`).
  */
 export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeaderMenuItemsProps) {
@@ -82,6 +78,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
     canMoveUp,
     canMoveDown,
     hasFolders,
+    rowPresentation,
   } = view;
   const {
     toggleRemoteAgent,
@@ -125,41 +122,45 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
       {t("agent.replaceUnverified.label")}
     </MenuItem>
   );
+  /** A state action's item: its name and glyph as on the row (#8257). */
+  const actionItem = (
+    kind: AgentRowActionKind,
+    run: () => void | Promise<void>,
+    disabled?: boolean
+  ) => {
+    const { label, Icon } = AGENT_ROW_ACTIONS[kind];
+    const name: AgentMenuItem = kind === "reconnect" ? "connect" : kind;
+    return (
+      <MenuItem key={kind} onSelect={() => void run()} disabled={disabled} data-testid={tid(name)}>
+        <Icon size={ICON_SIZE.sm} />
+        {label}
+      </MenuItem>
+    );
+  };
+  // A setup still installs it: its path is stored when it is done (#5518).
+  const connectItem = actionItem(
+    agentMenuConnectKind(view),
+    handleConnect,
+    setupPhase === "installing"
+  );
+  const setupItem = actionItem("setup", () => openSetupDialog());
   return (
     <>
-      {isConnecting ? (
-        // A connecting agent is no longer a dead-end: offer Abort, which
-        // aborts the in-flight handshake (#1235; one verb, #7125).
-        <MenuItem onSelect={() => void handleCancelConnect()} data-testid={tid("cancel-connect")}>
-          <MEANING_ICONS.stop size={ICON_SIZE.sm} />
-          {connectionVerb("abort")}
-        </MenuItem>
-      ) : isReconnecting ? (
-        // A reconnecting agent refuses Shut down and Running sessions…, and
-        // its sessions cannot do anything until the link is back: offer only
-        // Stop reconnecting, besides Edit and Delete below (#7125).
-        <MenuItem
-          onSelect={() => void handleStopReconnecting()}
-          data-testid={tid("stop-reconnecting")}
-        >
-          <MEANING_ICONS.stop size={ICON_SIZE.sm} />
-          {connectionVerb("stopReconnecting")}
-        </MenuItem>
+      {isConnecting || isReconnecting ? (
+        // A connecting agent is no dead end: Abort (#1235; one verb, #7125).
+        // A reconnecting one refuses Shut down and Running sessions…, and its
+        // sessions cannot do anything until the link is back: only Stop
+        // reconnecting, besides Edit and Delete below (#7125).
+        actionItem(
+          isConnecting ? "cancel-connect" : "stop-reconnecting",
+          isConnecting ? handleCancelConnect : handleStopReconnecting
+        )
       ) : !isConnected ? (
+        // The row's action first, named and drawn as on the row (#8257):
+        // Reconnect after a failure, Connect, or Set up agent… on a host
+        // without one; then the other of Connect and Set up.
         <>
-          <MenuItem
-            onSelect={handleConnect}
-            // A setup still installs it: its path is stored when it is done (#5518).
-            disabled={setupPhase === "installing"}
-            data-testid={tid("connect")}
-          >
-            <Plug size={ICON_SIZE.sm} />
-            Connect
-          </MenuItem>
-          <MenuItem onSelect={() => openSetupDialog()} data-testid={tid("setup")}>
-            <Upload size={ICON_SIZE.sm} />
-            Set up agent…
-          </MenuItem>
+          {rowPresentation.action === "setup" ? [setupItem, connectItem] : [connectItem, setupItem]}
           {canReplaceUnverified && replaceItem}
         </>
       ) : (
@@ -209,10 +210,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
             onSelectPort={handleNewSerialSession}
           />
           <MenuSeparator />
-          <MenuItem onSelect={() => handleNewConnection(null)} data-testid={tid("new-connection")}>
-            <Plus size={ICON_SIZE.sm} />
-            New connection
-          </MenuItem>
+          {actionItem("new-connection", () => handleNewConnection(null))}
           <MenuItem
             onSelect={() => {
               newFolderMenu.request();
