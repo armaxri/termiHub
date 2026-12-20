@@ -141,6 +141,13 @@ export class FakeTransferTransport implements Transport {
           Object.entries(queue).filter(([, t]) => t.state !== "completed")
         );
         break;
+      case "transfer.clearFinished":
+        this.view.queue = Object.fromEntries(
+          Object.entries(queue).filter(
+            ([, t]) => t.state !== "completed" && t.state !== "failed" && t.state !== "cancelled"
+          )
+        );
+        break;
       case "transfer.setMinimized":
         this.view.minimized = p.minimized as boolean;
         break;

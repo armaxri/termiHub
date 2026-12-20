@@ -1300,6 +1300,10 @@ label[data-disabled] {
   --ui-progress-fill: var(--color-error);
 }
 
+.ui-progress--neutral {
+  --ui-progress-fill: var(--text-secondary);
+}
+
 .ui-progress__fill {
   height: 100%;
   background: var(--ui-progress-fill);

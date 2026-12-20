@@ -259,8 +259,16 @@ describe("TransferQueue panel", () => {
     expect(currentTransfersView().minimized).toBe(true);
   });
 
-  it("Clear Completed dispatches transfer.clearCompleted, dropping only completed rows", async () => {
-    seed([entry({ id: "done", state: "completed" }), entry({ id: "live", state: "active" })]);
+  // #8312: one click clears every finished row, not only the completed ones.
+  it("Clear finished drops completed, failed and cancelled rows, keeping running ones", async () => {
+    seed([
+      entry({ id: "done", state: "completed" }),
+      entry({ id: "bad", state: "failed" }),
+      entry({ id: "stop", state: "cancelled" }),
+      entry({ id: "live", state: "active" }),
+      entry({ id: "wait", state: "queued" }),
+      entry({ id: "held", state: "paused" }),
+    ]);
     act(() =>
       root.render(
         <TooltipProvider>
@@ -268,12 +276,111 @@ describe("TransferQueue panel", () => {
         </TooltipProvider>
       )
     );
-    act(() => query("transfer-clear-completed")?.click());
+    const clear = query("transfer-clear-finished") as HTMLButtonElement;
+    expect(clear.textContent).toBe("Clear finished");
+    expect(clear.disabled).toBe(false);
+    act(() => clear.click());
     await flush();
-    expect(transport.kinds()).toContain("transfer.clearCompleted");
-    const q = currentTransfersView().queue;
-    expect(q["done"]).toBeUndefined();
-    expect(q["live"]).toBeDefined();
+    expect(transport.kinds()).toContain("transfer.clearFinished");
+    expect(Object.keys(currentTransfersView().queue).sort()).toEqual(["held", "live", "wait"]);
+  });
+
+  it("enables Clear finished for failed rows alone, and disables it with none finished", () => {
+    seed([entry({ id: "bad", state: "failed" })]);
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <TransferQueue />
+        </TooltipProvider>
+      )
+    );
+    expect((query("transfer-clear-finished") as HTMLButtonElement).disabled).toBe(false);
+    seed([entry({ id: "live", state: "active" })]);
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <TransferQueue />
+        </TooltipProvider>
+      )
+    );
+    expect((query("transfer-clear-finished") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  // #8312: three failed rows retry in one click.
+  it("Retry failed retries every failed row in one click", async () => {
+    seed([
+      entry({ id: "f1", state: "failed" }),
+      entry({ id: "f2", state: "failed" }),
+      entry({ id: "f3", state: "failed" }),
+      entry({ id: "stop", state: "cancelled" }),
+      entry({ id: "done", state: "completed" }),
+    ]);
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <TransferQueue />
+        </TooltipProvider>
+      )
+    );
+    const retry = query("transfer-retry-failed");
+    expect(retry?.textContent).toBe("Retry failed (3)");
+    await act(async () => {
+      retry?.click();
+    });
+    await flush();
+    expect(transferRetry).toHaveBeenCalledTimes(3);
+    for (const id of ["f1", "f2", "f3"]) expect(transferRetry).toHaveBeenCalledWith(id);
+    expect(toast.failure).not.toHaveBeenCalled();
+  });
+
+  it("reports retries that fail in one toast", async () => {
+    vi.mocked(transferRetry).mockRejectedValueOnce(new Error("session gone"));
+    seed([entry({ id: "f1", state: "failed" }), entry({ id: "f2", state: "failed" })]);
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <TransferQueue />
+        </TooltipProvider>
+      )
+    );
+    await act(async () => {
+      query("transfer-retry-failed")?.click();
+    });
+    await flush();
+    expect(toast.failure).toHaveBeenCalledTimes(1);
+    expect(toast.failure).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Couldn't retry 1 transfer" })
+    );
+  });
+
+  it("offers Retry failed only once two or more transfers failed", () => {
+    seed([entry({ id: "f1", state: "failed" }), entry({ id: "stop", state: "cancelled" })]);
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <TransferQueue />
+        </TooltipProvider>
+      )
+    );
+    // One failed row: its own Retry is the one control.
+    expect(query("transfer-retry-failed")).toBeNull();
+  });
+
+  // #8310: the header names failed transfers with the failure glyph.
+  it("marks the header's failed count with the failure glyph", () => {
+    seed([entry({ id: "a", state: "active" }), entry({ id: "f", state: "failed" })]);
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <TransferQueue />
+        </TooltipProvider>
+      )
+    );
+    const summary = query("transfer-queue-summary");
+    expect(summary?.textContent).toBe("1 active · 1 failed");
+    const failed = summary?.querySelector('[data-testid="transfer-summary-failed"]');
+    expect(failed?.textContent).toBe("1 failed");
+    expect(failed?.querySelector("svg.ui-meaning-tone--failure")).not.toBeNull();
   });
 
   it("Cancel All cancels every non-terminal transfer", async () => {
@@ -626,6 +733,65 @@ describe("TransferQueueIndicator (minimized)", () => {
     expect(transport.dispatched).toContainEqual(
       expect.objectContaining({ kind: "transfer.setMinimized", payload: { minimized: false } })
     );
+  });
+
+  // #8310: a failure never reads as "finished" or hides behind the running count.
+  describe("failed transfers in the minimized item (#8310)", () => {
+    function renderIndicator() {
+      act(() =>
+        root.render(
+          <TooltipProvider>
+            <TransferQueueIndicator />
+          </TooltipProvider>
+        )
+      );
+    }
+
+    it("names failed transfers beside the running count, with the failure glyph", () => {
+      seed(
+        [
+          entry({ id: "a", state: "active" }),
+          entry({ id: "f1", state: "failed" }),
+          entry({ id: "f2", state: "failed" }),
+        ],
+        true
+      );
+      renderIndicator();
+      const indicator = query("transfer-queue-indicator");
+      expect(indicator?.textContent).toContain("1 transferring · 2 failed");
+      expect(indicator?.getAttribute("aria-label")).toBe("Show transfers (2 failed)");
+      const failed = indicator?.querySelector('[data-testid="transfer-summary-failed"]');
+      expect(failed?.querySelector("svg.ui-meaning-tone--failure")).not.toBeNull();
+    });
+
+    it("never says 'finished' alone when transfers failed", () => {
+      seed(
+        [
+          entry({ id: "d", state: "completed" }),
+          entry({ id: "f1", state: "failed" }),
+          entry({ id: "f2", state: "failed" }),
+        ],
+        true
+      );
+      renderIndicator();
+      expect(query("transfer-queue-indicator")?.textContent).toContain("1 finished · 2 failed");
+    });
+
+    it("says only what failed when every transfer failed", () => {
+      seed([entry({ id: "f1", state: "failed" })], true);
+      renderIndicator();
+      const text = query("transfer-queue-indicator")?.textContent ?? "";
+      expect(text).toContain("1 failed");
+      expect(text).not.toContain("finished");
+    });
+
+    it("keeps the plain tooltip and no failure glyph when nothing failed", () => {
+      seed([entry({ id: "a", state: "active" })], true);
+      renderIndicator();
+      const indicator = query("transfer-queue-indicator");
+      expect(indicator?.getAttribute("aria-label")).toBe("Show transfers");
+      expect(indicator?.querySelector('[data-testid="transfer-summary-failed"]')).toBeNull();
+    });
   });
 
   describe("one transfer summary on screen (#5834)", () => {

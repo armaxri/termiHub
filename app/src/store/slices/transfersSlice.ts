@@ -24,7 +24,7 @@ import { errorMessage } from "@/utils/errorMessage";
  *    that owns a session folds its own progress here).
  *
  * 2. The **Transfer Queue panel** mutations ({@link TransfersSlice.removeTransfer},
- *    {@link TransfersSlice.clearCompleted}, {@link TransfersSlice.setTransferQueueMinimized}).
+ *    {@link TransfersSlice.clearFinished}, {@link TransfersSlice.setTransferQueueMinimized}).
  *    Since #2229 the shared `transfers` projection region is authoritative — the
  *    backend folds the live progress stream into it at the source (#2387) — so
  *    the panel reads its rows via `useProjectedTransfers()` and these panel-only
@@ -69,10 +69,11 @@ export interface TransfersSlice {
    */
   removeTransfer: (id: string) => void;
   /**
-   * Remove every `completed` row (footer Clear Completed) via
-   * `transfer.clearCompleted`; failed/cancelled stay.
+   * Remove every finished row (footer Clear finished, #8312) via
+   * `transfer.clearFinished`: completed, failed and cancelled. Queued, active
+   * and paused rows stay.
    */
-  clearCompleted: () => void;
+  clearFinished: () => void;
   /**
    * Collapse/expand the panel to/from its status-bar indicator via
    * `transfer.setMinimized`.
@@ -130,8 +131,8 @@ export const createTransfersSlice: StateCreator<AppState, [], [], TransfersSlice
     dispatchTransferIntentBestEffort("transfer.remove", { id });
   },
 
-  clearCompleted: () => {
-    dispatchTransferIntentBestEffort("transfer.clearCompleted", {});
+  clearFinished: () => {
+    dispatchTransferIntentBestEffort("transfer.clearFinished", {});
   },
 
   setTransferQueueMinimized: (minimized: boolean) => {

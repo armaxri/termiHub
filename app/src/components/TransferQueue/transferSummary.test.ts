@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import type { TransferEntry } from "@/types/transfer";
+import {
+  countTransfers,
+  indicatorSummaryParts,
+  panelSummaryParts,
+  sessionSummaryParts,
+  summaryText,
+} from "./transferSummary";
+
+const rows = (...states: TransferEntry["state"][]): TransferEntry[] =>
+  states.map((state, i) => ({ id: `t${i}`, state }) as TransferEntry);
+
+describe("transfer summaries (#8310)", () => {
+  it("counts rows by state, paused as active", () => {
+    expect(countTransfers(rows("active", "paused", "queued", "failed", "completed"))).toEqual({
+      active: 2,
+      queued: 1,
+      completed: 1,
+      failed: 1,
+      cancelled: 0,
+      pending: 3,
+    });
+  });
+
+  it("the panel header names every state with rows", () => {
+    const parts = panelSummaryParts(rows("active", "queued", "completed", "failed", "cancelled"));
+    expect(summaryText(parts)).toBe("1 active · 1 queued · 1 done · 1 failed · 1 cancelled");
+    expect(parts.filter((p) => p.failed).map((p) => p.text)).toEqual(["1 failed"]);
+  });
+
+  it.each([
+    [["active", "failed", "failed"], "1 transferring · 2 failed"],
+    [["completed", "failed", "failed"], "1 finished · 2 failed"],
+    [["failed"], "1 failed"],
+    [["completed", "cancelled"], "2 finished"],
+    [["active", "queued"], "2 transferring"],
+  ] as const)("the status-bar item for %j says %s", (states, text) => {
+    expect(summaryText(indicatorSummaryParts(rows(...states)))).toBe(text);
+  });
+
+  it.each([
+    [["active", "active", "failed"], "2 transfers in progress · 1 failed"],
+    [["active"], "1 transfer in progress"],
+    [["completed", "failed"], "1 transfer failed"],
+    [["completed", "completed"], "2 transfers done"],
+    [["cancelled"], "1 transfer cancelled"],
+  ] as const)("the file browser line for %j says %s", (states, text) => {
+    expect(summaryText(sessionSummaryParts(rows(...states)))).toBe(text);
+  });
+
+  it("marks exactly the failed part of every summary", () => {
+    const states = rows("active", "failed");
+    for (const parts of [
+      panelSummaryParts(states),
+      indicatorSummaryParts(states),
+      sessionSummaryParts(states),
+    ]) {
+      expect(parts.filter((p) => p.failed)).toHaveLength(1);
+    }
+  });
+});

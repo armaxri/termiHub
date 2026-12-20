@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { permanentFailureHint } from "./permanentFailureHint";
+
+describe("permanentFailureHint (#6522)", () => {
+  it("names what must change for a cause that will not go away by itself", () => {
+    expect(permanentFailureHint("Permission denied")).toMatch(/permissions/);
+    expect(permanentFailureHint("EACCES: access denied")).toMatch(/permissions/);
+    expect(permanentFailureHint("Operation not permitted")).toMatch(/permissions/);
+    expect(permanentFailureHint("No space left on device")).toMatch(/free space/);
+    expect(permanentFailureHint("Disk quota exceeded")).toMatch(/free space/);
+    expect(permanentFailureHint("No such file or directory")).toMatch(/path exists/);
+  });
+
+  it("gives no hint for a transient cause, where Retry may help", () => {
+    expect(permanentFailureHint("Connection reset by peer")).toBeNull();
+    expect(permanentFailureHint("Operation timed out")).toBeNull();
+  });
+});

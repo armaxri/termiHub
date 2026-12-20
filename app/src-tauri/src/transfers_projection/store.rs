@@ -648,6 +648,23 @@ impl TransferStore {
             .retain(|_, e| e.state != TransferQueueState::Completed);
     }
 
+    /// `transfer.clearFinished` — drop every finished row: completed, failed
+    /// and cancelled (#8312), keeping the queued, active and paused ones.
+    /// Returns the ids it dropped, so the caller can prune them from the
+    /// durable queue as `transfer.remove` does.
+    pub fn clear_finished(&self) -> Vec<String> {
+        let mut inner = self.lock();
+        let removed: Vec<String> = inner
+            .queue
+            .iter()
+            .filter(|(_, e)| is_finished(e.state))
+            .map(|(id, _)| id.clone())
+            .collect();
+        inner.dirty_queue.extend(removed.iter().cloned());
+        inner.queue.retain(|_, e| !is_finished(e.state));
+        removed
+    }
+
     /// `transfer.setMinimized` — collapse/expand the panel to its status-bar
     /// indicator (mirrors `setTransferQueueMinimized`).
     pub fn set_minimized(&self, minimized: bool) {
@@ -756,3 +773,11 @@ mod tests;
 #[cfg(test)]
 #[path = "progress_parity_tests.rs"]
 mod progress_parity_tests;
+
+/// Whether a row's transfer is over: completed, failed or cancelled.
+fn is_finished(state: TransferQueueState) -> bool {
+    matches!(
+        state,
+        TransferQueueState::Completed | TransferQueueState::Failed | TransferQueueState::Cancelled
+    )
+}

@@ -648,6 +648,13 @@ fn incremental_publish_is_byte_identical_to_the_whole_region_diff() {
     store.clear_completed();
     assert_incremental_equals_full(&projector, &store, &sink, &mut prev, "clear-completed");
 
+    // 4b) A failed and a cancelled row, then clear every finished row (#8312).
+    store.progress(&progress("t5", "failed", 300), NOW + 4);
+    store.progress(&progress("t6", "cancelled", 200), NOW + 4);
+    assert_incremental_equals_full(&projector, &store, &sink, &mut prev, "finish-rows");
+    store.clear_finished();
+    assert_incremental_equals_full(&projector, &store, &sink, &mut prev, "clear-finished");
+
     // 5) Remove a row directly.
     store.remove("t1");
     assert_incremental_equals_full(&projector, &store, &sink, &mut prev, "remove-entry");
