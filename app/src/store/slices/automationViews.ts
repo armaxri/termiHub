@@ -220,6 +220,7 @@ export function nestedRunRecord(
     record.startedByName = caller.name;
   }
   if (event.failedStepIndex !== undefined) record.failedStepIndex = event.failedStepIndex;
+  if (event.failedStepPath?.includes("-")) record.failedStepPath = event.failedStepPath;
   if (event.error) record.error = event.error;
   if (event.failure) record.failure = event.failure;
   if (targetLabel) record.targetLabel = targetLabel;
