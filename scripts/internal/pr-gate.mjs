@@ -50,6 +50,7 @@ export const GATE_EXCLUDED = {
   "terminal-glyph-checks": "post-merge only (CI strategy 2026-12-08); never runs on a PR",
   "frontend-coverage": "post-merge only (CI strategy 2026-12-08); never runs on a PR",
   "visual-checks": "post-merge only (lean PR lane, 2026-12-09); never runs on a PR",
+  "visual-checks-report": "merges the visual-checks shards (#8250); never runs on a PR",
   "cmd-scripts-windows": "post-merge only (lean PR lane, 2026-12-09); never runs on a PR",
   "develop-red-tracker": "reports develop's red jobs (#7309); never runs on a PR",
 };
