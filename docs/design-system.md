@@ -252,6 +252,14 @@ held-back install in the plugin catalog is the amber "no" sign, the same as the 
 mark (#8239). A field whose value is saved but only flagged (a default shell that cannot start)
 shows the amber warning hint and no red invalid border (#8240).
 
+One outcome has one tone on the connect overlay (#8260). `ConnectProgress` maps each resting phase
+to a tone in one table (`RESTING_LOOK`): a failed and a timed-out connect are failures (the connect
+did not complete and offers Retry), so both draw the red octagon badge, the red failed stage and the
+red error box; the heading ("Timed out") and the time line ("Gave up after …") give the reason. An
+aborted connect is neutral: the grey stop square, no error box. `ui.css` tones the badge, the
+stage and the box from the root's `data-tone` alone, and `ConnectProgress.tone.guard.test.ts`
+fails when the three diverge or a phase is toned on its own.
+
 Stopping a running thing (a session, a service, a monitor, a network tool's run, a recording, an
 automation) draws `StopIcon` (`components/ui/StopIcon.tsx`): a solid square, in every row, menu and
 panel. It is also `MEANING_ICONS.stop` (#8245): Abort, Stop reconnecting, cancelling a transfer and
