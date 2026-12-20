@@ -489,3 +489,73 @@ describe("FileEditor — connection state (#7097)", () => {
     expect(query("file-editor-link-banner")).toBeNull();
   });
 });
+
+describe("FileEditor — Reconnect (#8314)", () => {
+  it("offers Reconnect in the failed banner, wired to the owning session", async () => {
+    const reconnectTerminal = vi.fn();
+    useAppStore.setState({ reconnectTerminal } as never);
+    render();
+    await flush();
+
+    lifecycle("reconnecting");
+    await flush();
+    // Nothing to press while a reconnect already runs.
+    expect(query("file-editor-link-reconnect")).toBeNull();
+
+    lifecycle("failed", { error: "timed out" });
+    await flush();
+    expect(query("file-editor-link-banner")?.textContent).toMatch(/Reconnect/);
+    await click("file-editor-link-reconnect");
+    expect(reconnectTerminal).toHaveBeenCalledWith(OWNER_TAB);
+  });
+
+  it("offers no Reconnect once the live session is lost for good", async () => {
+    render();
+    await flush();
+    lifecycle("sessionLost");
+    await flush();
+    expect(query("file-editor-link-banner")).not.toBeNull();
+    expect(query("file-editor-link-reconnect")).toBeNull();
+  });
+
+  it("a load error on a lost link reconnects, then reads the file again", async () => {
+    const reconnectTerminal = vi.fn();
+    useAppStore.setState({ reconnectTerminal } as never);
+    readError = new Error("session not found");
+    render();
+    await flush();
+    lifecycle("failed", { error: "timed out" });
+    await flush();
+
+    expect(query("file-editor-error-reason")?.textContent).toBe(
+      "The connection to the server was lost."
+    );
+    // Retry alone would fail again while the link is down.
+    expect(query("file-editor-error-retry")).toBeNull();
+    await click("file-editor-error-reconnect");
+    expect(reconnectTerminal).toHaveBeenCalledWith(OWNER_TAB);
+
+    readError = null;
+    lifecycle("connected");
+    await flush();
+    expect(query("file-editor-error")).toBeNull();
+    expect(currentModelValue).toBe(INITIAL);
+  });
+});
+
+describe("FileEditor — permission load error (#8313)", () => {
+  it("says read access, shows the won't-help hint and makes Close tab primary", async () => {
+    readError = new Error("Permission denied");
+    render();
+    await flush();
+
+    expect(query("file-editor-error-reason")?.textContent).toBe(
+      "Permission denied: you don't have read access to this file."
+    );
+    expect(query("file-editor-error-hint")?.textContent).toBe(
+      "Retry won't help until the permissions allow it."
+    );
+    expect(query("file-editor-error-close")?.className).toMatch(/primary/);
+    expect(query("file-editor-error-retry")?.className).not.toMatch(/primary/);
+  });
+});

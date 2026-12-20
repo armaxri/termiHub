@@ -38,6 +38,7 @@ describe("SaveErrorBanner tone (#8238)", () => {
             reason: "Permission denied",
             permission: true,
             connectionLost: false,
+            hint: null,
           }}
           onDismiss={() => {}}
         />
