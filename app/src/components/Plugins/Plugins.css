@@ -248,6 +248,16 @@
   margin-top: 1px;
 }
 
+/* A plugin the host switched off after crashes (#8286): a crash is a failure. */
+.plugin-detail__notice--failure {
+  border-color: color-mix(in srgb, var(--color-error) 40%, var(--border-secondary));
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+}
+
+.plugin-detail__notice--failure .plugin-detail__notice-icon {
+  color: var(--color-error);
+}
+
 /* The banner draws the row mark's glyph (#8227) at the banner's size. */
 .plugin-detail__error-icon > svg,
 .plugin-detail__notice-icon > svg {

@@ -319,7 +319,10 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
 
       {disabledReason && (
         <div
-          className="plugin-detail__notice"
+          // A crash is a failure (#8286): its banner takes the failure's red.
+          className={`plugin-detail__notice${
+            stateMark?.kind === "crashed" ? " plugin-detail__notice--failure" : ""
+          }`}
           role="status"
           data-testid="plugin-detail-disabled-reason"
         >

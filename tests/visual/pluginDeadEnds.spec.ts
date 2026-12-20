@@ -6,7 +6,8 @@
  *   red "Update check failed" dot beside the amber update dot.
  * - Uninstall from the detail tab: the tab closes and a toast confirms it.
  * - The plugin-exit strip of a plugin turned off after repeated crashes:
- *   Switch on… instead of a dead Restart session, with the reason.
+ *   Switch on… instead of a dead Restart session, with the reason, under the
+ *   failure octagon (#8286).
  *
  * Each state is screenshotted in Dark and Light to `screens/plugin-dead-ends/`.
  * The detail tab's missing-plugin card is caught by surfaces.spec.ts.
@@ -218,6 +219,7 @@ for (const theme of THEMES) {
       "Switch on…"
     );
     await expect(page.locator("[data-testid=terminal-plugin-exit-restart-btn]")).toHaveCount(0);
+    await expectFailureGlyph(page);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const file = join(SCREENS, "plugin-dead-ends", `strip-auto-disabled-${theme}.png`);
     await page.locator("[data-testid=plugin-exit-slot]").screenshot({ path: file });
@@ -233,5 +235,19 @@ for (const theme of THEMES) {
     );
     await expect(page.locator("[data-testid=terminal-plugin-exit-restart-btn]")).toBeEnabled();
     await expect(page.locator("[data-testid=terminal-plugin-exit-reenable-btn]")).toHaveCount(0);
+    await expectFailureGlyph(page);
   });
+}
+
+/**
+ * #8286: a plugin crash is a failure, so its strip draws the red failure
+ * octagon, never the crossed monitor that means "taken over by another
+ * termiHub".
+ */
+async function expectFailureGlyph(page: Page): Promise<void> {
+  const slot = page.locator("[data-testid=plugin-exit-slot]");
+  const icon = slot.locator("[data-testid=terminal-plugin-exit-icon]");
+  await expect(icon).toHaveClass(/lucide-octagon-x/);
+  await expect(icon).toHaveClass(/ui-meaning-tone--failure/);
+  await expect(slot.locator("svg.lucide-monitor-x")).toHaveCount(0);
 }

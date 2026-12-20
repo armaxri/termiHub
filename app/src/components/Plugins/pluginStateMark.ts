@@ -3,8 +3,8 @@ import type { TreeRowMarkTone, TreeRowMarkWord } from "@/components/Sidebar/Tree
 import {
   blockedMark,
   failureMark,
-  WARNING_TONE,
-  warningGlyph,
+  FAILURE_TONE,
+  failureGlyph,
   wordMark,
 } from "@/components/Sidebar/wordMark";
 import { pluginDotState, pluginRowMarker, type PluginDisplayState } from "./pluginPresentation";
@@ -26,7 +26,7 @@ export interface PluginStateMark {
   mark: PluginRowMarkProps;
   /**
    * The glyph the page's banner for the state draws: the row's glyph, or the
-   * warning triangle for a Crashed plugin, whose row shows a word.
+   * failure octagon for a Crashed plugin, whose row shows a word.
    */
   glyph?: ReactElement;
 }
@@ -35,7 +35,7 @@ export interface PluginStateMark {
 export interface PluginRowMarkProps {
   /** What the mark says: its tooltip and accessible name, led by the word. */
   text: string;
-  /** Red for a failure, amber for Blocked and Crashed, muted for Off. */
+  /** Red for a failure and Crashed, amber for Blocked, muted for Off. */
   tone: TreeRowMarkTone;
   /** The word the row shows instead of a glyph (Crashed, Off). */
   word?: TreeRowMarkWord;
@@ -56,8 +56,13 @@ export interface PluginStateMarkInput {
 /**
  * The mark for a plugin's state, the most urgent first (#8147): a failure, a
  * plugin a switch holds back ("Blocked", #8200), one the host switched off
- * after crashes ("Crashed", amber, #8176), a switched-off one ("Off"). `null`
+ * after crashes ("Crashed", #8176), a switched-off one ("Off"). `null`
  * for a plugin that is on: its row shows no state mark, its pill the green dot.
+ *
+ * A crash is a failure, not a warning (#8286): the plugin broke, it did not
+ * merely want a look. So Crashed is red, and its banner draws the failure
+ * octagon (`MEANING_ICONS.failure`), the glyph the terminal pane's plugin
+ * crash strip draws for the same crash.
  */
 export function pluginStateMark(
   state: PluginDisplayState,
@@ -76,9 +81,10 @@ export function pluginStateMark(
     return { kind: "blocked", label, mark, glyph: mark.children };
   }
   if (crashed) {
-    // Not the muted "Off" of a plugin the user switched off (#8176).
-    const mark = { ...wordMark("plugin.mark.crashed", reason), tone: WARNING_TONE };
-    return { kind: "crashed", label, mark, glyph: warningGlyph() };
+    // Not the muted "Off" of a plugin the user switched off (#8176), and red:
+    // a crash is a failure, as the pane's crash strip says it (#8286).
+    const mark = { ...wordMark("plugin.mark.crashed", reason), tone: FAILURE_TONE };
+    return { kind: "crashed", label, mark, glyph: failureGlyph() };
   }
   // The word the row shows is what its tooltip and accessible name say (#8163).
   return { kind: "off", label, mark: { ...wordMark("treeRow.mark.off", reason), tone: "muted" } };

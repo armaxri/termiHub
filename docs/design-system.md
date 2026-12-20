@@ -253,7 +253,11 @@ or host-stats glyph (#8177): the pulse means Ping only. The failure and warning 
 the same way (#8214): every surface draws them as `MEANING_ICONS.failure` / `.warning`, so the
 triangle never says "failed" and no surface tells a failure from a warning by colour alone. The
 circle-! (`circle-alert`) has no meaning of its own and is not drawn at all (#8235): a field's error
-line, an error overlay and a "Not saved" mark are failures and draw the octagon.
+line, an error overlay and a "Not saved" mark are failures and draw the octagon. A plugin crash is a
+failure too: the plugin tab's crash strip, its tab mark and a Crashed plugin in Settings ▸ Plugins
+draw the red octagon. The crossed monitor (`monitor-x`) means only a session taken over by another
+termiHub, besides two "this computer" uses: an X11 forwarding chip that failed and a plugin that is
+not available for this computer.
 Connect has one glyph, the triangle, on every row, menu and strip that offers it, an agent's
 included; the guard lists each Connect surface and fails when one draws Connect another way. The
 triangle also means Run and Start elsewhere (an automation, a tool, a service), which is the same

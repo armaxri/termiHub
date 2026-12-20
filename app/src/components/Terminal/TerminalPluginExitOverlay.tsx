@@ -1,5 +1,5 @@
 import { useCallback, useId } from "react";
-import { MonitorX, Power, RotateCcw } from "lucide-react";
+import { Power, RotateCcw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import type { PluginSessionExit } from "@/store/sessionBridge";
@@ -9,6 +9,7 @@ import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import { nativePluginTrustAnchor } from "@/components/Settings/settingsAnchors";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import "./TerminalDisconnectOverlay.css";
 
 /** Props for {@link TerminalPluginExitOverlay}. */
@@ -48,6 +49,11 @@ function capitalize(text: string): string {
  * A plugin that termiHub turned off after repeated crashes cannot restart, so
  * the strip offers **Switch on…** instead (#7160): it opens Settings ▸ Plugins
  * at that plugin's row, where its Switch on button is, and the text says why.
+ *
+ * A crash is a failure (#8286): the strip draws the failure octagon
+ * (`MEANING_ICONS.failure`), as a failed connect does and as Settings ▸
+ * Plugins draws a Crashed plugin, and the tab's mark is the failed octagon
+ * too. Never the crossed monitor, which means "taken over by another termiHub".
  *
  * It is the session-end strip of #5908 (#5916): a full-width strip at the top
  * of the slot that pushes the terminal down below it, so the scrollback stays
@@ -103,7 +109,13 @@ export function TerminalPluginExitOverlay({
       data-testid="terminal-disconnect-overlay"
       dismissTestId="terminal-disconnect-dismiss-btn"
       bodyTestId="terminal-plugin-exit"
-      icon={<MonitorX size={PANE_NOTICE_ICON_SIZE} />}
+      icon={
+        <MEANING_ICONS.failure
+          size={PANE_NOTICE_ICON_SIZE}
+          className={MEANING_TONE_CLASS.failure}
+          data-testid="terminal-plugin-exit-icon"
+        />
+      }
       heading={heading}
       subheading={subheading}
       // A failure the user must act on (#4514): the reason lives in children.

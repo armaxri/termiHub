@@ -40,6 +40,20 @@ describe("deriveTabStatus", () => {
     expect(deriveTabStatus(maps, "a")).toBe("failed");
   });
 
+  it("returns 'failed' when the session's plugin process failed (#8286)", () => {
+    // A plugin crash ends the session, so the tab is exited too; it still shows
+    // the failed mark its crash strip draws, not an ended session's mark.
+    const maps = makeMaps({
+      terminalExitedTabs: { a: true, b: true },
+      terminalProcessExited: { a: true, b: true },
+      terminalPluginExits: { a: true },
+    });
+    expect(deriveTabStatus(maps, "a")).toBe("failed");
+    expect(deriveTabEndKind(maps, "a")).toBeUndefined();
+    // A plugin session that ended without a plugin failure keeps its calm mark.
+    expect(deriveTabStatus(maps, "b")).toBe("exited");
+  });
+
   it("returns 'evicted' when another desktop took the session over", () => {
     // Evicted wins over every other flag: the session is alive but not ours, so it
     // must never read as connected (and input fan-out must skip it).

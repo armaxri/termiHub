@@ -18,6 +18,9 @@ import { SERVICE_KIND_ICONS } from "./serviceKindIcons";
 import { StopIcon } from "@/components/ui/StopIcon";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
+import { STATUS_ICON } from "@/components/Terminal/tabStatusIcons";
+import { pluginStateMark } from "@/components/Plugins/pluginStateMark";
+import { deriveTabStatus, type TabStatusMaps } from "./tabStatus";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const TYPE_ICON_MAP = path.join("utils", "connectionIcons.tsx");
@@ -295,7 +298,7 @@ describe("a failure never draws the crossed circle (#8221)", () => {
  * A plugin's page said its state another way than its row (#8227): a red
  * circle-! for a broken plugin, a blue "info" for a held-back one. The page
  * now draws the row's mark: the crossed octagon, the amber Blocked "no" sign,
- * the warning triangle for Crashed, all from `pluginStateMark`.
+ * the failure octagon for Crashed (#8286), all from `pluginStateMark`.
  */
 const PLUGIN_STATE_SURFACES = [
   path.join("components", "Plugins", "PluginDetailPanel.tsx"),
@@ -1186,5 +1189,72 @@ describe("a remote desktop draws its type glyph, never the monitor (#8280)", () 
     expect(rdFiles.length).toBeGreaterThan(0);
     const offenders = [...rdFiles, STATUS_BAR].filter((f) => fileImportsGlyph(f, lucide.Monitor));
     expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * A plugin crash strip drew the crossed monitor (#8286), the glyph that in a
+ * terminal pane means "taken over by another termiHub" (the evicted hero and
+ * its tab's mark). A crash is a failure: the strip draws the failure octagon,
+ * its tab the failed mark, and Settings ▸ Plugins a Crashed plugin's banner
+ * the same octagon. The crossed monitor keeps its "taken over" meaning and
+ * the two documented "this computer" uses: an X11 forwarding chip that
+ * failed (no display on this computer) and a plugin "Not available for this
+ * computer".
+ */
+const MONITOR_X_ALLOWED = [
+  path.join("components", "Terminal", "TerminalEvictedOverlay.tsx"),
+  path.join("components", "Terminal", "tabStatusIcons.ts"),
+  path.join("components", "OpenConnections", "X11ForwardingChip.tsx"),
+  path.join("components", "Plugins", "PluginInstallDialog.tsx"),
+];
+
+describe("a plugin crash draws the failure octagon, not the taken-over monitor (#8286)", () => {
+  it("only the taken-over and this-computer surfaces import the crossed monitor", () => {
+    const offenders = SOURCES.filter(
+      (s) => fileImportsGlyph(s.file, lucide.MonitorX) && !MONITOR_X_ALLOWED.includes(s.file)
+    ).map((s) => s.file);
+    expect(offenders).toEqual([]);
+  });
+
+  it("the crossed monitor is the taken-over tab mark, not the failed one", () => {
+    expect(STATUS_ICON.evicted).toBe(lucide.MonitorX);
+    expect(STATUS_ICON.failed).toBe(MEANING_ICONS.failure);
+  });
+
+  it("the plugin crash strip draws the toned failure octagon", () => {
+    const strip = sourceOf(path.join("components", "Terminal", "TerminalPluginExitOverlay.tsx"));
+    expect(strip).toMatch(
+      /<MEANING_ICONS\.failure\b[^>]*className=\{MEANING_TONE_CLASS\.failure\}/
+    );
+    expect(
+      fileImportsGlyph(
+        path.join("components", "Terminal", "TerminalPluginExitOverlay.tsx"),
+        lucide.MonitorX
+      )
+    ).toBe(false);
+  });
+
+  it("a tab whose plugin crashed shows the failed mark, the octagon", () => {
+    const maps: TabStatusMaps = {
+      terminalConnecting: {},
+      terminalReconnectingTabs: {},
+      terminalSpawnErrors: {},
+      terminalDisconnectErrors: {},
+      // The plugin's exit ends the session, so the tab is exited too.
+      terminalExitedTabs: { tab: true },
+      terminalPluginExits: { tab: true },
+    };
+    expect(STATUS_ICON[deriveTabStatus(maps, "tab")]).toBe(MEANING_ICONS.failure);
+  });
+
+  it("Settings ▸ Plugins draws a Crashed plugin with the failure octagon, in red", () => {
+    const mark = pluginStateMark("disabled", {
+      crashed: true,
+      reason: "Switched off after 3 crashes",
+    });
+    expect(mark?.kind).toBe("crashed");
+    expect(mark?.mark.tone).toBe("error");
+    expect(mark?.glyph?.type).toBe(MEANING_ICONS.failure);
   });
 });
