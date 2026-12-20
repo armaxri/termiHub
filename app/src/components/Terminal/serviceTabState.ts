@@ -53,7 +53,7 @@ export const SERVICE_TAB_STATUS: Record<ServiceState, TabStatus | undefined> = {
   stopping: "connecting",
   error: "failed",
   needsConnection: "failed",
-  // Its agent is gone: unplugged, not failed.
+  // Its agent is out of reach: a lost link (wifi-off, #8279), not failed.
   notReachable: "disconnected",
 };
 

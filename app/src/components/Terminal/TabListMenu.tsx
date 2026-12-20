@@ -17,10 +17,11 @@ import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
+import type { SessionEndKind } from "./dropCopy";
 import { STATUS_LABELS } from "./Tab";
 import { TabKindGlyph } from "./TabKindGlyph";
 import { TabStatusMark } from "./TabStatusMark";
-import { overflowStatusSummary, worstOverflowStatus } from "./tabOverflowStatus";
+import { overflowEndKind, overflowStatusSummary, worstOverflowStatus } from "./tabOverflowStatus";
 import { CutName } from "@/components/ui/TruncatedText";
 import { isPinned } from "@/utils/pinnedTabs";
 
@@ -41,6 +42,8 @@ export interface TabListMenuProps {
   titleOf: (tab: TerminalTab) => string;
   /** A terminal tab's connection status, or a service tab's state (#6784), if any. */
   statusOf: (tab: TerminalTab) => TabStatus | undefined;
+  /** How an ended tab's session ended, for its mark's icon (#8279). */
+  endKindOf?: (tab: TerminalTab) => SessionEndKind | undefined;
   /**
    * The words for a tab's state when they are not the terminal's, e.g. a
    * tunnel's "Error" (#6784). `undefined` falls back to the terminal label.
@@ -65,13 +68,21 @@ export const TAB_LIST_FILTER_MIN_TABS = 15;
  * connected — the dot is enough, and "Connected" on every row is noise — and
  * named in text for every other state, the one a user is looking for.
  */
-function StatusHint({ status, label }: { status: TabStatus; label?: string }) {
+function StatusHint({
+  status,
+  endKind,
+  label,
+}: {
+  status: TabStatus;
+  endKind?: SessionEndKind;
+  label?: string;
+}) {
   const connected = status === "connected";
   const text = label ?? STATUS_LABELS[status];
   return (
     <span className="tab-list-menu__state">
       {/* The strip's own mark (#7935); the words beside it name the state. */}
-      <TabStatusMark status={status} label={text} decorative />
+      <TabStatusMark status={status} endKind={endKind} label={text} decorative />
       {connected ? <span className="sr-only">{text}</span> : text}
     </span>
   );
@@ -97,6 +108,7 @@ export function TabListMenu({
   hiddenIds,
   titleOf,
   statusOf,
+  endKindOf,
   statusLabelOf,
   onSelect,
   onOpen,
@@ -148,7 +160,11 @@ export function TabListMenu({
             </MenuItemIndicator>
           </span>
         }
-        hint={status ? <StatusHint status={status} label={statusLabelOf?.(tab)} /> : undefined}
+        hint={
+          status ? (
+            <StatusHint status={status} endKind={endKindOf?.(tab)} label={statusLabelOf?.(tab)} />
+          ) : undefined
+        }
       >
         <TabKindIcon tab={tab} />
         <span className="tab-list-menu__title">
@@ -161,12 +177,19 @@ export function TabListMenu({
   // The button carries the worst state of the tabs it hides (#7935), so a
   // failed or ended tab out of view shows on the strip without opening the
   // list; its name counts them ("4 more tabs, 1 failed, 2 ended").
-  const hiddenStatuses = useMemo(() => {
+  const hiddenTabs = useMemo(() => {
     if (!hiddenIds) return [];
     const hidden = new Set(hiddenIds);
-    return tabs.filter((t) => hidden.has(t.id)).map(statusOf);
-  }, [tabs, hiddenIds, statusOf]);
+    return tabs.filter((t) => hidden.has(t.id));
+  }, [tabs, hiddenIds]);
+  const hiddenStatuses = useMemo(() => hiddenTabs.map(statusOf), [hiddenTabs, statusOf]);
   const worstHidden = worstOverflowStatus(hiddenStatuses);
+  // The ended mark's icon follows a cause (#8279): a warning one wins.
+  const worstHiddenEnd = worstHidden
+    ? overflowEndKind(
+        hiddenTabs.filter((t) => statusOf(t) === worstHidden).map((t) => endKindOf?.(t))
+      )
+    : undefined;
   const moreLabel = overflowStatusSummary(hiddenCount, hiddenStatuses);
 
   const grouped = hiddenIds !== undefined;
@@ -195,6 +218,7 @@ export function TabListMenu({
           {worstHidden && (
             <TabStatusMark
               status={worstHidden}
+              endKind={worstHiddenEnd}
               label={moreLabel}
               decorative
               className="tab-bar__more-state"

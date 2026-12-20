@@ -10,6 +10,8 @@ import {
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { LucideIcon } from "lucide-react";
 import type { TabStatus } from "@/utils/tabStatus";
+import type { SessionEndKind } from "./dropCopy";
+import { SESSION_END_ICONS, SESSION_END_TONES } from "./sessionEndIcons";
 import { connectionStateWord, processExitedWord } from "@/utils/connectionStateCopy";
 import { t } from "@/i18n/catalog";
 
@@ -35,16 +37,19 @@ export const STATUS_LABELS: Record<TabStatus, string> = {
  * A distinct icon shape per status. The status indicator was previously
  * a colour-only dot, legible only on hover — failing the WCAG "use of colour"
  * criterion and unclear at a glance. Each state now has its own silhouette
- * (filled disc / spinner / the failure glyph, `MEANING_ICONS.failure` / unplugged) so it is distinguishable
- * without relying on colour or a tooltip; colour and the persistent `aria-label`
- * remain as redundant cues.
+ * (filled disc / spinner / the failure glyph, `MEANING_ICONS.failure` / an
+ * ended session's mark) so it is distinguishable without relying on colour or
+ * a tooltip; colour and the persistent `aria-label` remain as redundant cues.
+ * An ended session's mark follows its cause ({@link sessionEndMarkIcon}); the
+ * `disconnected` entry is the mark of an end with no known cause, which the
+ * session-end notice reads as a dropped link too.
  */
 export const STATUS_ICON: Record<TabStatus, LucideIcon> = {
   connecting: LoaderCircle,
   starting: CircleDashed,
   connected: Circle,
   failed: MEANING_ICONS.failure,
-  disconnected: MEANING_ICONS.disconnect,
+  disconnected: SESSION_END_ICONS.link,
   // A process that exited is no lost connection (#5955): a neutral stop sign.
   exited: CircleStop,
   evicted: MonitorX,
@@ -52,3 +57,24 @@ export const STATUS_ICON: Record<TabStatus, LucideIcon> = {
   checking: CircleDashed,
   unknown: CircleHelp,
 };
+
+/**
+ * The mark of a session that ended, by its kind of end (#8279): the icon the
+ * terminal's session-end notice draws for the same cause (`SESSION_END_ICONS`),
+ * so a tab, the agent's session list, the terminal banner and a remote
+ * desktop's "Session ended" never disagree. The unplug is drawn only when the
+ * user disconnected. A process exit keeps the tab's stop sign: in a tab strip
+ * the notice's terminal glyph would read as "a terminal tab", not a state.
+ */
+export function sessionEndMarkIcon(kind: SessionEndKind): LucideIcon {
+  return kind === "exited" ? STATUS_ICON.exited : SESSION_END_ICONS[kind];
+}
+
+/**
+ * Whether an ended session's mark is calm (#8279): the notice's tone for the
+ * same cause (`SESSION_END_TONES`). Only a dropped link and a lost device are
+ * a warning, drawn in the alert colour.
+ */
+export function isCalmSessionEnd(kind: SessionEndKind): boolean {
+  return SESSION_END_TONES[kind] === "neutral";
+}

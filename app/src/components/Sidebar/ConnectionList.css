@@ -495,6 +495,12 @@
   user-select: none;
 }
 
+/* A "Session ended" group whose rows all lost their link or device (#8279):
+   its icon takes the alert colour their tab marks draw. */
+.agent-node__section-label-icon--warning {
+  color: var(--state-disconnected);
+}
+
 /* ── Persistent connection session styles ─────────────────────────────────── */
 
 /*

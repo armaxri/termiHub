@@ -13,6 +13,7 @@ import { RECONNECTING_HEADING } from "@/utils/reconnectStatus";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import type { TerminalExitInfo } from "@/types/terminal";
+import type { GraphicalSessionState } from "@/types/remoteDesktop";
 import { serialDeviceName } from "@/utils/serialDeviceName";
 import { connectOverlayIdentity } from "@/utils/connectStages";
 
@@ -295,9 +296,55 @@ export function resumedMarker(at: Date): string {
 export type SessionEndKind = "exited" | "ended" | "user" | "device" | "link";
 
 /**
+ * The kind of end a cause draws (#5910, #8279): the one cause-to-icon key the
+ * terminal's notice, the tab's status mark, the agent's session list and a
+ * remote desktop's "Session ended" share, so one cause draws one icon. A
+ * process exit with a code is `exited`, a normal end `ended`, the user's own
+ * Disconnect `user`, a device that went away `device`; the server closing
+ * the link, a timeout, a network failure and an unknown cause are a dropped
+ * `link`.
+ */
+export function sessionEndKindOf(cause: DisconnectCause | undefined): SessionEndKind {
+  switch (cause) {
+    case "exited":
+      return "exited";
+    case "ended":
+    case "shellEnded":
+      return "ended";
+    case "user":
+      return "user";
+    case "device":
+      return "device";
+    default:
+      return "link";
+  }
+}
+
+/**
+ * Why a remote desktop (RDP / VNC) session that was up ended (#8279), as a
+ * terminal names it: the toolbar's Disconnect is the user's, a lost link is
+ * `lost`, and a server that ended the session on purpose (a remote logoff or
+ * an admin disconnect, never auto-reconnected) ended it normally. That is not
+ * the terminal's "server closed the connection", which is a link closing under
+ * a session and is retried like a drop. `undefined` for a state that is no end.
+ */
+export function graphicalEndCause(state: GraphicalSessionState): DisconnectCause | undefined {
+  switch (state) {
+    case "closed":
+      return "user";
+    case "serverClosed":
+      return "ended";
+    case "disconnected":
+      return "lost";
+    default:
+      return undefined;
+  }
+}
+
+/**
  * Whether a session ended because its process did (#5955): it exited with a
  * code, or ended normally. The tab strip then shows a stop marker rather than
- * the network-drop plug.
+ * a dropped link's mark.
  */
 export function isProcessEnd(kind: SessionEndKind): boolean {
   return kind === "exited" || kind === "ended";
@@ -339,7 +386,8 @@ export function sessionEndNoticeFor(
       action: "restart",
     };
   }
-  switch (cause) {
+  const kind = sessionEndKindOf(cause);
+  switch (kind) {
     case "exited":
       return {
         kind: "exited",
@@ -348,7 +396,6 @@ export function sessionEndNoticeFor(
         action: local ? "restart" : "reconnect",
       };
     case "ended":
-    case "shellEnded":
       return {
         kind: "ended",
         heading: connectionStateHeading("ended"),
@@ -369,7 +416,7 @@ export function sessionEndNoticeFor(
         causeLine: line,
         action: "reconnect",
       };
-    default:
+    case "link":
       return {
         kind: "link",
         heading: connectionStateHeading("ended"),

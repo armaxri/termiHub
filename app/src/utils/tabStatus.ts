@@ -1,5 +1,10 @@
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
 import { graphicalConnectionState } from "@/utils/connectionStateCopy";
+import {
+  graphicalEndCause,
+  sessionEndKindOf,
+  type SessionEndKind,
+} from "@/components/Terminal/dropCopy";
 
 /**
  * Per-tab connection status derived from the real terminal-lifecycle maps.
@@ -24,6 +29,15 @@ export type TabStatus =
   | "finished"
   | "checking"
   | "unknown";
+
+/**
+ * A tab's status mark (#8279): its state and, once its session ended, how it
+ * ended, which picks the ended mark's icon and tone.
+ */
+export interface TabMark {
+  status: TabStatus;
+  endKind?: SessionEndKind;
+}
 
 /**
  * The subset of the app store's tab-lifecycle maps needed to derive a tab's
@@ -66,10 +80,16 @@ export interface TabStatusMaps {
   /**
    * True when a tab's session ended because its process exited (#5955), not
    * because a link dropped or the user disconnected it: the tab shows a neutral
-   * "exited" marker instead of the network-drop plug. Optional: only the tab
+   * "exited" marker instead of a dropped link's mark. Optional: only the tab
    * strip tells the two apart.
    */
   terminalProcessExited?: Record<string, boolean>;
+  /**
+   * The kind of end of each ended tab (#8279), the one the session-end notice
+   * names, so the tab's mark draws the notice's icon for the same cause.
+   * Optional: consumers that only ask "is this session live?" omit it.
+   */
+  terminalEndKinds?: Record<string, SessionEndKind>;
 }
 
 /**
@@ -119,10 +139,36 @@ export function deriveTabStatus(maps: TabStatusMaps, tabId: string): TabStatus {
 }
 
 /**
+ * How an ended terminal tab ended (#8279), for its mark's icon and tone: the
+ * kind its session-end notice names. A lost session is a dropped link, as its
+ * notice draws; an end with no recorded cause is too, as the notice reads it.
+ * `undefined` while the session has not ended.
+ */
+export function deriveTabEndKind(maps: TabStatusMaps, tabId: string): SessionEndKind | undefined {
+  const status = deriveTabStatus(maps, tabId);
+  if (status !== "disconnected" && status !== "exited") return undefined;
+  if (maps.terminalSessionLost?.[tabId]) return "link";
+  return maps.terminalEndKinds?.[tabId] ?? (status === "exited" ? "exited" : "link");
+}
+
+/**
+ * How an ended remote-desktop tab ended (#8279): the kind a terminal draws
+ * for the same cause, which the desktop's "Session ended" draws too.
+ * `undefined` while the session has not ended.
+ */
+export function remoteDesktopTabEndKind(
+  state: GraphicalSessionState | undefined
+): SessionEndKind | undefined {
+  const cause = state ? graphicalEndCause(state) : undefined;
+  return cause ? sessionEndKindOf(cause) : undefined;
+}
+
+/**
  * The tab mark of a remote-desktop (RDP / VNC) tab (#7112), with the marks a
  * terminal tab uses: a reconnecting desktop spins like a reconnecting
- * terminal, and every ended session shows the unplugged mark. `undefined`
- * (the tab's pane has not reported a state yet) draws none.
+ * terminal, and an ended session shows the ended mark, whose icon follows its
+ * cause ({@link remoteDesktopTabEndKind}). `undefined` (the tab's pane has not
+ * reported a state yet) draws none.
  */
 export function remoteDesktopTabStatus(
   state: GraphicalSessionState | undefined

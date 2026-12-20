@@ -979,6 +979,7 @@ const en = {
   "drop.cause.shellEnded": "The session ended.",
   "drop.cause.exited": "The process exited with code {code}.",
   "drop.cause.server": "The server closed the connection.",
+  "drop.cause.serverEnded": "The server ended the session.",
   "drop.cause.timeout": "The connection timed out.",
   "drop.cause.network": "The network connection was lost.",
   "drop.cause.device": "The device {device} was disconnected.",

@@ -198,8 +198,15 @@
   color: var(--text-accent);
 }
 
-.rd-overlay__icon--error {
-  color: var(--color-error);
+/* A "Session ended" hero in the tone a terminal's session-end notice takes for
+   the same cause (#8279, SESSION_END_TONES): calm for the user's Disconnect or
+   a server's deliberate end, a warning for a lost link. */
+.rd-overlay__icon--neutral {
+  color: var(--text-secondary);
+}
+
+.rd-overlay__icon--warning {
+  color: var(--color-warning);
 }
 
 .rd-overlay__sub {

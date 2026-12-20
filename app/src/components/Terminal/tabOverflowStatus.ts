@@ -1,4 +1,6 @@
 import type { TabStatus } from "@/utils/tabStatus";
+import type { SessionEndKind } from "./dropCopy";
+import { SESSION_END_TONES } from "./sessionEndIcons";
 
 /**
  * The states a hidden tab can be in that the "N more" button shows (#7935),
@@ -53,4 +55,17 @@ export function overflowStatusSummary(
     (status) => [status, statuses.filter((s) => s === status).length] as const
   ).filter(([, n]) => n > 0);
   return [head, ...counts.map(([status, n]) => `${n} ${ATTENTION_WORD[status]}`)].join(", ");
+}
+
+/**
+ * The kind of end the "N more" button's ended mark draws (#8279), from the
+ * ends of the hidden tabs in its worst state: a dropped link or a lost device
+ * (a warning) wins over a calm end, so the button never calms an alert down.
+ * `undefined` when none of them ended.
+ */
+export function overflowEndKind(
+  kinds: ReadonlyArray<SessionEndKind | undefined>
+): SessionEndKind | undefined {
+  const ended = kinds.filter((k): k is SessionEndKind => k !== undefined);
+  return ended.find((k) => SESSION_END_TONES[k] === "warning") ?? ended[0];
 }

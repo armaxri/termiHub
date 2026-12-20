@@ -14,7 +14,14 @@ import { resolveControllingWindow } from "@/utils/tabOwnership";
 import { frontendLog } from "@/utils/frontendLog";
 import { getAllLeaves } from "@/utils/panelTree";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
-import { deriveTabStatus, remoteDesktopTabStatus, type TabStatus } from "@/utils/tabStatus";
+import {
+  deriveTabEndKind,
+  deriveTabStatus,
+  remoteDesktopTabEndKind,
+  remoteDesktopTabStatus,
+  type TabStatus,
+} from "@/utils/tabStatus";
+import type { SessionEndKind } from "./dropCopy";
 import { connectionStateWord, graphicalConnectionState } from "@/utils/connectionStateCopy";
 import { runningAutomationOnTab } from "@/utils/automationTabBadge";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
@@ -254,6 +261,15 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
             agentStateOf(setupTabs[tab.id]?.agentId)
           )
         : serviceTabState(tab, serviceMaps)?.status;
+  // How an ended terminal or remote-desktop tab ended (#8279): its mark draws
+  // the icon its pane's "Session ended" draws for the same cause. An agent
+  // setup tab's mark follows its setup's outcome instead (#5980).
+  const endKindOf = (tab: TerminalTab): SessionEndKind | undefined =>
+    tab.contentType === "remote-desktop"
+      ? remoteDesktopTabEndKind(remoteDesktopStates[tab.id])
+      : tab.contentType === "terminal" && !setupTabs[tab.id]
+        ? deriveTabEndKind(statusMaps, tab.id)
+        : undefined;
   // A service tab's state in the service's own words ("Error"), not a terminal's;
   // a remote desktop's in the shared words, so a reconnect reads "Reconnecting".
   const statusLabelOf = (tab: TerminalTab): string | undefined => {
@@ -442,6 +458,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         runningAutomation={automationByTab.get(tab.id) ?? null}
         controlledByWindow={controllerByTab.get(tab.id) ?? null}
         status={status}
+        endKind={endKindOf(tab)}
         statusLabel={tab.contentType === "remote-desktop" ? statusLabelOf(tab) : undefined}
         moveTargets={moveTargets}
         rename={renaming.fieldFor(tab.id, tab.title, tab.autoTitle ?? tab.title)}
@@ -526,6 +543,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
           hiddenIds={outOfView}
           titleOf={(tab) => getTabDisplayTitle(tab, allTabs)}
           statusOf={statusOf}
+          endKindOf={endKindOf}
           statusLabelOf={statusLabelOf}
           onSelect={activateFromKeyboard}
           onOpen={revealActive}

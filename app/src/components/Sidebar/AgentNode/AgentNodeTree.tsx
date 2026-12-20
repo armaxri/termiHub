@@ -1,5 +1,5 @@
 import { RefreshCw } from "lucide-react";
-import type { TabStatus } from "@/utils/tabStatus";
+import type { TabMark } from "@/utils/tabStatus";
 import { useAppStore } from "@/store/appStore";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentSessionInfo, AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
@@ -35,7 +35,7 @@ export interface AgentNodeTreeProps {
   sessionNames: readonly string[];
   openSessionTabs: ReadonlyMap<string, string>;
   /** The status mark of each open session's tab, by session id (#7498). */
-  openSessionStatuses: ReadonlyMap<string, TabStatus>;
+  openSessionStatuses: ReadonlyMap<string, TabMark>;
   /** The normalized query the rows highlight (#6848). */
   highlightQuery: string;
   /** Whether the saved connections have loaded since the latest connect (#7453). */

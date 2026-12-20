@@ -1,11 +1,18 @@
 import type { TabStatus } from "@/utils/tabStatus";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { STATUS_ICON } from "./tabStatusIcons";
+import type { SessionEndKind } from "./dropCopy";
+import { STATUS_ICON, isCalmSessionEnd, sessionEndMarkIcon } from "./tabStatusIcons";
 import "./TabBar.css";
 
 /** Props of {@link TabStatusMark}. */
 export interface TabStatusMarkProps {
   status: TabStatus;
+  /**
+   * How an ended session ended (#8279): its mark then draws the icon and
+   * tone the session-end notice draws for the same cause. Ignored while the
+   * session has not ended.
+   */
+  endKind?: SessionEndKind;
   /** The state in words: the mark's tooltip and accessible name. */
   label: string;
   testId?: string;
@@ -21,24 +28,30 @@ export interface TabStatusMarkProps {
 
 /**
  * A tab's status mark: one silhouette per state, coloured per state,
- * named by its tooltip and accessible name. The tab strip and the agent
+ * named by its tooltip and accessible name. An ended session's mark follows
+ * its cause (#8279), with the session-end notice's icon and tone. The tab strip and the agent
  * sidebar's session rows (#7498) draw the same mark for the same session,
  * as do the tab list's rows and its "N more" button (#7935).
  */
 export function TabStatusMark({
   status,
+  endKind,
   label,
   testId,
   className,
   decorative = false,
 }: TabStatusMarkProps) {
-  const StatusIcon = STATUS_ICON[status];
+  const end = endKind && (status === "disconnected" || status === "exited") ? endKind : undefined;
+  const StatusIcon = end ? sessionEndMarkIcon(end) : STATUS_ICON[status];
+  const endClass = end
+    ? ` tab__state-dot--end-${end}${isCalmSessionEnd(end) ? " tab__state-dot--calm" : ""}`
+    : "";
   const named = decorative
     ? { "aria-hidden": true }
     : { role: "img", "aria-label": label, title: label };
   return (
     <span
-      className={`tab__state-dot tab__state-dot--${status}${className ? ` ${className}` : ""}`}
+      className={`tab__state-dot tab__state-dot--${status}${endClass}${className ? ` ${className}` : ""}`}
       {...named}
       data-testid={testId}
     >

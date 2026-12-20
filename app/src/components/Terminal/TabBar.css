@@ -517,7 +517,7 @@
 }
 
 /* A setup tab whose agent was installed (#5980): its work is done, so a calm
-   success check instead of the red unplugged disconnect. */
+   success check instead of the red ended mark. */
 .tab__state-dot--finished {
   color: var(--color-success);
 }
@@ -528,9 +528,16 @@
   color: var(--text-secondary);
 }
 
-/* The process exited on its own (#5955): a calm neutral stop sign, not the red
-   network-drop plug. */
+/* The process exited on its own (#5955): a calm neutral stop sign, not a
+   dropped link's red mark. */
 .tab__state-dot--exited {
+  color: var(--text-secondary);
+}
+
+/* An ended session whose cause is calm (#8279): the user disconnected it or it
+   ended normally. Its mark takes the session-end notice's neutral tone; only a
+   dropped link or a lost device stays in the alert colour. */
+.tab__state-dot--disconnected.tab__state-dot--calm {
   color: var(--text-secondary);
 }
 
