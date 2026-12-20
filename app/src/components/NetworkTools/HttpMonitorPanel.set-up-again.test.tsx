@@ -77,9 +77,9 @@ describe("set it up again", () => {
   it("fills the form with its settings for Run on to be chosen", async () => {
     await openRepair();
     expect(value("http-monitor-url")).toBe("https://status.cloud/");
-    expect(value("http-monitor-interval")).toBe("45");
+    expect(value("http-monitor-interval")).toBe("45000");
     expect(value("http-monitor-expected-status")).toBe("204");
-    expect(value("http-monitor-timeout")).toBe("7");
+    expect(value("http-monitor-timeout")).toBe("7000");
     expect(value("http-monitor-name")).toBe("Cloud status");
     expect(value("http-monitor-description")).toBe("The provider's page");
     expect(q("http-monitor-method")?.getAttribute("data-value")).toBe("HEAD");
