@@ -371,6 +371,7 @@ export function AgentNode({
               <AgentNodeTree
                 agent={agent}
                 isReconnecting={isReconnecting}
+                updateRequired={updateRequired}
                 reconnectCause={reconnectCause}
                 agentSessions={agentSessions}
                 agentDefinitions={agentDefinitions}

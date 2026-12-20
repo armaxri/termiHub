@@ -367,7 +367,11 @@ test("row: update required", async ({ page }) => {
   await boot(page, {
     populated: true,
     // A major version ahead of the desktop's 0.1.0: it does not work until updated.
-    labAgent: { capabilities: { connectionTypes: [], maxSessions: 4, agentVersion: "9.0.0" } },
+    labAgent: {
+      capabilities: { connectionTypes: [], maxSessions: 4, agentVersion: "9.0.0" },
+      // Expanded with no saved connections: its empty list must not offer New connection.
+      isExpanded: true,
+    },
   });
   const header = page.locator(id(`agent-header-${AGENT}`)).first();
   await expect(page.locator(id(`agent-state-${AGENT}`))).toHaveAttribute("data-mark", "required");
@@ -379,6 +383,11 @@ test("row: update required", async ({ page }) => {
   const reason = page.locator(id(`agent-reason-${AGENT}`));
   await expect(reason).toContainText("does not work with this termiHub");
   await expect(page.locator(id(`agent-reason-step-update-${AGENT}`))).toHaveText("Update agent");
+  // Its empty list says what its menu says: no New connection until the update (#8273).
+  await expect(page.locator(id(`agent-empty-${AGENT}`))).toHaveText(
+    "No connections yet. Update the agent first."
+  );
+  await expect(page.locator(id(`agent-empty-new-connection-${AGENT}`))).toHaveCount(0);
   // The row's one action is the update, never New connection.
   await header.hover();
   const action = page.locator(id(`agent-update-required-${AGENT}`));
@@ -397,5 +406,19 @@ test("row: update required", async ({ page }) => {
   await expect(first).toHaveText("Update agent…");
   expect(await first.locator("svg").getAttribute("class")).toBe(actionGlyph);
   await expect(page.locator(id("context-agent-new-shell"))).toContainText("Update the agent first");
+  // The waiting items keep their glyph in the icon column, as New folder does, and their
+  // reason line under their label (#8273).
+  const glyphX = async (testId: string) =>
+    (await page.locator(`${id(testId)} > svg`).boundingBox())?.x;
+  const folderGlyphX = await glyphX("context-agent-new-folder");
+  expect(folderGlyphX).toBeDefined();
+  for (const waiting of ["context-agent-new-shell", "context-agent-new-connection"]) {
+    expect(await glyphX(waiting)).toBe(folderGlyphX);
+    const item = page.locator(id(waiting));
+    const title = await item.locator(".ui-menu__title").boundingBox();
+    const description = await item.locator(".ui-menu__description").boundingBox();
+    expect(description?.x).toBe(title?.x);
+    expect(title!.x).toBeGreaterThan(folderGlyphX!);
+  }
   await shot(page, "row-update-required");
 });
