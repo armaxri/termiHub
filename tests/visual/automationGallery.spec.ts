@@ -1469,7 +1469,10 @@ for (const viewport of WINDOWS) {
         await expect(newMenu).toHaveCount(0);
         await newAutomation(page, "keys");
         await shot(page, "editor--new-keys", EDITOR);
+        // The added Type keys step is a change: Cancel asks first.
         await page.locator(id("automation-editor-cancel")).click();
+        await page.locator(id("unsaved-changes-just-close")).click();
+        await expect(page.locator(EDITOR)).toHaveCount(0);
         await newAutomation(page, "steps");
         await shot(page, "editor--new-steps", EDITOR);
         await page.locator(id("automation-editor-add-step")).click();
