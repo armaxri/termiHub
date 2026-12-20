@@ -9,6 +9,7 @@ import type { ProjectedSessionLifecycleSlice } from "@/store/useSessionLifecycle
 import { failureReason } from "@/components/ui/Toast/failureReason";
 import { parseBackendError } from "@/utils/backendErrorCode";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
+import { permanentFailureHint } from "@/utils/permanentFailureHint";
 
 /**
  * The link behind a remote editor tab, in the connection-state words of
@@ -100,29 +101,6 @@ export interface EditorFailure {
 }
 
 /**
- * The "Retry won't help" hint for a failure that stays until something changes
- * (#8313): a permission refusal, a full disk, a missing path. Worded as the
- * transfer queue's hint, so both say it the same way; a dropped link or a
- * timeout gets none.
- */
-function editorPermanentFailureHint(text: string, permission: boolean): string | null {
-  const lower = text.toLowerCase();
-  if (
-    permission ||
-    /permission denied|access (is )?denied|not permitted|eacces|eperm/.test(lower)
-  ) {
-    return "Retry won't help until the permissions allow it.";
-  }
-  if (/no space|disk full|quota exceeded|enospc|edquot/.test(lower)) {
-    return "Retry won't help until there is free space.";
-  }
-  if (/no such file|not found|does not exist|enoent/.test(lower)) {
-    return "Retry won't help until the path exists.";
-  }
-  return null;
-}
-
-/**
  * The plain cause of a permission refusal, in the access the verb needed
  * (#8313): a save needs write access, an open or a reload read access.
  */
@@ -163,7 +141,7 @@ export function describeEditorFailure(
       reason: permissionReason(verb),
       permission: true,
       connectionLost: false,
-      hint: editorPermanentFailureHint(raw, true),
+      hint: permanentFailureHint(raw, { permission: true }),
     };
   }
   if (ctx.remote && (ctx.link !== "up" || CONNECTION_CODES.has(code) || CONNECTION_RE.test(raw))) {
@@ -182,7 +160,7 @@ export function describeEditorFailure(
     reason: raw || "Something went wrong.",
     permission: false,
     connectionLost: false,
-    hint: editorPermanentFailureHint(raw, false),
+    hint: permanentFailureHint(raw),
   };
 }
 
