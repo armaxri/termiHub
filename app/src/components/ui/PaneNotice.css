@@ -153,3 +153,21 @@
   color: var(--text-primary);
   background-color: var(--bg-hover);
 }
+
+/* The same notice in a panel's flow (#8338): a network tool's failure sits
+   between the form and the results, so it takes its place in the layout and
+   is framed on every side, in its tone's border colour. */
+.ui-pane-notice--inline {
+  position: static;
+  z-index: auto;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+}
+
+.ui-pane-notice--inline.ui-pane-notice--warning {
+  border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
+}
+
+.ui-pane-notice--inline.ui-pane-notice--error {
+  border-color: color-mix(in srgb, var(--color-error) 30%, transparent);
+}

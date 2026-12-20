@@ -59,6 +59,15 @@ describe("PaneNotice (#8040)", () => {
     expect(description?.textContent).toBe("Running programs are lost.");
   });
 
+  it("is pinned by default and joins a panel's flow when inline (#8338)", () => {
+    expect(render().classList).not.toContain("ui-pane-notice--inline");
+    const inline = render({ placement: "inline", tone: "error" });
+    expect(inline.classList).toContain("ui-pane-notice--inline");
+    expect(inline.classList).toContain("ui-pane-notice--error");
+    const css = readFileSync(join(here, "PaneNotice.css"), "utf8");
+    expect(css).toMatch(/\.ui-pane-notice--inline\s*\{[^}]*position:\s*static/);
+  });
+
   it("puts the status on the heading's line, with a space between", () => {
     render({
       status: "Retrying in 3s · Attempt 2 of 10",

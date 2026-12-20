@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
+import { useRunLocationStore } from "@/store/runLocationStore";
 import { NetworkToolError } from "./NetworkToolError";
 
 let container: HTMLDivElement;
@@ -24,6 +25,7 @@ describe("NetworkToolError", () => {
   });
 
   afterEach(() => {
+    useRunLocationStore.setState({ networkToolLocations: {} });
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
@@ -86,5 +88,84 @@ describe("NetworkToolError", () => {
       root.render(<NetworkToolError error="Could not resolve host x" tool="ping-sweep" />);
     });
     expect(byTestId("ping-sweep-error-step")).toBeNull();
+  });
+
+  it("draws the failure glyph on the shared notice (#8338)", () => {
+    act(() => {
+      root.render(<NetworkToolError error="Host unreachable: no route" tool="ping" host="h" />);
+    });
+    const notice = container.querySelector(".ui-pane-notice");
+    expect(notice?.classList).toContain("ui-pane-notice--error");
+    expect(notice?.classList).toContain("ui-pane-notice--inline");
+    const glyph = notice?.querySelector('[data-icon="failure"]');
+    expect(glyph?.classList).toContain("lucide-octagon-x");
+    expect(glyph?.classList).toContain("ui-meaning-tone--failure");
+  });
+
+  it("shows a permission limit as a warning (#8338)", () => {
+    act(() => {
+      root.render(
+        <NetworkToolError error="Permission denied reading the socket table" tool="open-ports" />
+      );
+    });
+    const notice = container.querySelector(".ui-pane-notice");
+    expect(notice?.classList).toContain("ui-pane-notice--warning");
+    expect(notice?.querySelector('[data-icon="warning"]')?.classList).toContain(
+      "ui-meaning-tone--warning"
+    );
+    const text = container.querySelector(".network-error__text")?.textContent ?? "";
+    expect(text).toContain("this computer");
+    expect(text).not.toMatch(/administrator/i);
+  });
+
+  it("names the agent a permission failure ran on (#8338)", () => {
+    useRunLocationStore.setState({
+      networkToolLocations: { ping: { kind: "agent", agentId: "missing" } },
+    });
+    act(() => {
+      root.render(
+        <NetworkToolError error="Insufficient privileges for ICMP: x" tool="ping" host="h" />
+      );
+    });
+    const text = container.querySelector(".network-error__text")?.textContent ?? "";
+    expect(text).toContain("on the agent");
+    expect(text).toContain("the agent's user");
+  });
+
+  it("shows an invalid input's reason in place and marks its field (#8338)", () => {
+    const panel = document.createElement("div");
+    panel.className = "network-panel";
+    const field = document.createElement("input");
+    field.id = "ping-sweep-host";
+    panel.appendChild(field);
+    const host = document.createElement("div");
+    panel.appendChild(host);
+    container.appendChild(panel);
+    const hostRoot = createRoot(host);
+    act(() => {
+      hostRoot.render(
+        <NetworkToolError
+          error="Invalid parameter: invalid CIDR '192.168.1.0/33': invalid prefix"
+          code="invalid_params"
+          tool="ping-sweep"
+        />
+      );
+    });
+    expect(container.querySelector(".network-error__heading")?.textContent).toBe("Check the input");
+    const text = container.querySelector(".network-error__text");
+    expect(text?.textContent).toBe("Invalid CIDR '192.168.1.0/33': invalid prefix");
+    // The reason is the text: nothing more hides behind Details.
+    expect(byTestId("ping-sweep-error-details")).toBeNull();
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(field.classList).toContain("ui-input--error");
+    expect(field.getAttribute("aria-describedby")).toBe(text?.id);
+    expect(document.activeElement).toBe(field);
+    const edit = byTestId("ping-sweep-error-field") as HTMLButtonElement;
+    expect(edit.textContent).toBe("Edit Subnet or range");
+    // The mark goes with the notice.
+    act(() => hostRoot.unmount());
+    expect(field.hasAttribute("aria-invalid")).toBe(false);
+    expect(field.classList).not.toContain("ui-input--error");
+    expect(field.hasAttribute("aria-describedby")).toBe(false);
   });
 });

@@ -33,6 +33,7 @@ describe("OpenPortsPanel — Button migration", () => {
   });
 
   afterEach(() => {
+    useRunLocationStore.setState({ networkToolLocations: {} });
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
@@ -88,9 +89,55 @@ describe("OpenPortsPanel — Button migration", () => {
     });
     await flush();
 
-    expect(container.textContent).toContain("termiHub can only see its own user's ports");
+    // The copy matches the screen (#8338): no list, and it says none can be
+    // listed rather than promise the user's own ports.
+    expect(container.textContent).toContain("Listing ports on this computer needs more rights");
+    expect(container.textContent).toContain("none can be listed");
+    expect(container.textContent).not.toContain("own user's ports");
+    expect(container.textContent).not.toMatch(/administrator/i);
+    expect(container.querySelector(".ui-pane-notice--warning")).not.toBeNull();
+    expect(container.querySelector("table")).toBeNull();
     expect(container.querySelector('[data-testid="open-ports-placeholder"]')).toBeNull();
     expect(container.textContent).not.toContain("Click “Refresh”");
+  });
+
+  it("drops an earlier list when a later listing is refused (#8338)", async () => {
+    vi.mocked(networkOpenPorts)
+      .mockResolvedValueOnce([
+        { protocol: "TCP", localAddr: "127.0.0.1:5432", pid: 1, process: "postgres" },
+      ])
+      .mockRejectedValueOnce(new Error("Permission denied reading the socket table"));
+    await act(async () => {
+      root.render(<OpenPortsPanel />);
+    });
+    await flush();
+    expect(container.textContent).toContain("postgres");
+    const refresh = container.querySelector(
+      '[data-testid="open-ports-refresh"]'
+    ) as HTMLButtonElement;
+    await act(async () => {
+      refresh.click();
+    });
+    await flush();
+    expect(container.textContent).toContain("none can be listed");
+    expect(container.textContent).not.toContain("postgres");
+  });
+
+  it("names the agent's user when the listing ran on an agent (#8338)", async () => {
+    useRunLocationStore.setState({
+      networkToolLocations: { "open-ports": { kind: "agent", agentId: "a1" } },
+    });
+    vi.mocked(networkOpenPorts).mockRejectedValue({
+      code: "permission_denied",
+      message: "Permission denied",
+      details: null,
+    });
+    await act(async () => {
+      root.render(<OpenPortsPanel />);
+    });
+    await flush();
+    expect(container.textContent).toContain("the agent's user");
+    expect(container.textContent).not.toMatch(/termiHub|administrator/i);
   });
 
   it("shows the 'update the agent' message for an agent that is too old (#3731)", async () => {
