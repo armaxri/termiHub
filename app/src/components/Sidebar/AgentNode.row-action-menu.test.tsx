@@ -270,7 +270,26 @@ describe("an agent's row action and its menu item are one action (#8257)", () =>
         const item = byTestId(id)!;
         expect(item.getAttribute("data-disabled")).not.toBeNull();
         expect(item.textContent).toContain("Update the agent first");
+        // The glyph sits in the icon column, before the label and its reason line (#8273).
+        const first = item.firstElementChild!;
+        expect(first.tagName.toLowerCase()).toBe("svg");
+        expect(item.querySelector(".ui-menu__text svg")).toBeNull();
+        expect(item.querySelector(".ui-menu__description")?.textContent).toBe(
+          "Update the agent first"
+        );
       }
+    });
+
+    it("its empty list offers no New connection, and says to update first (#8273)", () => {
+      renderAgent(required());
+      const hint = byTestId(`agent-empty-${AGENT_ID}`)!;
+      expect(hint.textContent).toBe("No connections yet. Update the agent first.");
+      expect(byTestId(`agent-empty-new-connection-${AGENT_ID}`)).toBeNull();
+    });
+
+    it("an agent that works keeps its empty list's New connection", () => {
+      renderAgent(makeAgent());
+      expect(byTestId(`agent-empty-new-connection-${AGENT_ID}`)).not.toBeNull();
     });
 
     it("shows a reason line with Update agent as its step", () => {
