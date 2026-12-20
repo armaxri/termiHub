@@ -3,7 +3,12 @@
  * as a kind with a heading, one sentence and at most one next step.
  */
 import { describe, it, expect } from "vitest";
-import { classifyNetworkError, networkErrorCopy } from "./networkErrors";
+import {
+  classifyNetworkError,
+  invalidInputField,
+  invalidInputReason,
+  networkErrorCopy,
+} from "./networkErrors";
 
 describe("classifyNetworkError", () => {
   it.each([
@@ -73,12 +78,50 @@ describe("networkErrorCopy", () => {
     expect(networkErrorCopy("unreachable", "traceroute").step).toBeUndefined();
   });
 
-  it("explains the open-ports permission limit", () => {
+  it("says no port can be listed on this computer, without admin advice (#8338)", () => {
     const copy = networkErrorCopy("permission", "open-ports");
-    expect(copy.text).toBe(
-      "termiHub can only see its own user's ports. Run it as administrator to see all."
-    );
+    expect(copy.heading).toBe("Not allowed to list ports");
+    expect(copy.text).toContain("Listing ports on this computer needs more rights");
+    expect(copy.text).toContain("none can be listed");
+    // The listing failed as a whole: never promise the user's own ports.
+    expect(copy.text).not.toMatch(/own user's ports/);
+    expect(copy.text).not.toMatch(/administrator/i);
     expect(copy.step).toBeUndefined();
+  });
+
+  it("names the agent and its user for an open-ports run on an agent (#8338)", () => {
+    const copy = networkErrorCopy("permission", "open-ports", {
+      place: { kind: "agent", name: "build-box" },
+    });
+    expect(copy.text).toContain("Listing ports on build-box");
+    expect(copy.text).toContain("the agent's user");
+    expect(copy.text).not.toMatch(/termiHub|administrator/i);
+  });
+
+  it.each(["ping", "traceroute", "ping-sweep", "port-scanner"] as const)(
+    "never advises running termiHub as administrator for %s (#8338)",
+    (tool) => {
+      const local = networkErrorCopy("permission", tool);
+      const agent = networkErrorCopy("permission", tool, {
+        place: { kind: "agent", name: "edge" },
+      });
+      expect(local.text).not.toMatch(/administrator/i);
+      expect(local.text).toContain("Run the tool from an agent");
+      expect(agent.text).not.toMatch(/administrator|termiHub/i);
+      expect(agent.text).toContain("on edge");
+    }
+  );
+
+  it("shows an invalid input's own reason, naming the value (#8338)", () => {
+    const copy = networkErrorCopy("invalid", "ping-sweep", {
+      message: "Invalid parameter: invalid CIDR '192.168.1.0/33': invalid prefix",
+    });
+    expect(copy.heading).toBe("Check the input");
+    expect(copy.text).toBe("Invalid CIDR '192.168.1.0/33': invalid prefix");
+  });
+
+  it("keeps the generic sentence only for an empty reason", () => {
+    expect(networkErrorCopy("invalid", "ping").text).toBe("One of the values is not valid.");
   });
 
   it("gives no guessed advice for an unknown failure", () => {
@@ -86,5 +129,42 @@ describe("networkErrorCopy", () => {
       heading: "The tool failed",
       text: "",
     });
+  });
+});
+
+describe("invalidInputReason (#8338)", () => {
+  it.each([
+    ["Invalid parameter: invalid port: 'abc'", "Invalid port: 'abc'"],
+    [
+      "Invalid params for tool 'port_scan': Invalid parameter: invalid port: '0x'",
+      "Invalid port: '0x'",
+    ],
+    ["invalid MAC address 'zz'", "Invalid MAC address 'zz'"],
+    ["  ", "One of the values is not valid."],
+  ])("reads %j as %j", (message, reason) => {
+    expect(invalidInputReason(message)).toBe(reason);
+  });
+});
+
+describe("invalidInputField (#8338)", () => {
+  it.each([
+    ["port-scanner", "Invalid parameter: invalid port: 'x'", "port-scanner-ports"],
+    ["port-scanner", "Invalid parameter: invalid CIDR '10.0.0.0/40': x", "port-scanner-host"],
+    [
+      "port-scanner",
+      "Invalid parameter: target spec expands to more than 65536 hosts",
+      "port-scanner-host",
+    ],
+    ["ping-sweep", "Invalid parameter: invalid CIDR '1.2.3.0/99': x", "ping-sweep-host"],
+    ["dns-lookup", "Invalid parameter: invalid DNS server: 'x' (expected an IP)", "dns-server"],
+    ["wol", "Invalid parameter: invalid MAC address 'zz'", "wol-mac"],
+    ["wol", "Invalid parameter: invalid broadcast address: 'x:9'", "wol-broadcast"],
+  ] as const)("maps a %s failure %j to #%s", (tool, message, id) => {
+    expect(invalidInputField(tool, message)?.id).toBe(id);
+  });
+
+  it("names no field it does not know", () => {
+    expect(invalidInputField("open-ports", "Invalid parameter: x")).toBeNull();
+    expect(invalidInputField("dns-lookup", "Invalid parameter: missing field")).toBeNull();
   });
 });
