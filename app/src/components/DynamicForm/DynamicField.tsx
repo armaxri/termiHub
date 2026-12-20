@@ -194,7 +194,6 @@ export function DynamicField({
   // error/description via `aria-describedby`.
   const controlId = `${reactId}-${field.key}`;
   const errorId = `${controlId}-error`;
-  const descriptionId = field.description ? `${controlId}-description` : undefined;
   // Platform-honesty note: a non-null result means this field's
   // backend feature does nothing on the current platform, so it is disabled and
   // annotated (see `platformFieldSupport.ts`).
@@ -202,6 +201,11 @@ export function DynamicField({
   const platformNoteId = platformNote ? `${controlId}-platform-note` : undefined;
   // Only a boolean "save" toggle has a meaningful disabled/unticked state.
   const credentialStorageOff = credentialStorageOffProp && field.fieldType.type === "boolean";
+  // While storage is off, the storage-off line takes the place of the switch's
+  // own description (#8323): "Store credentials for automatic login" above
+  // "Passwords aren't saved." contradicted itself.
+  const hint = credentialStorageOff ? undefined : field.description || undefined;
+  const descriptionId = hint ? `${controlId}-description` : undefined;
   const storageOffId = credentialStorageOff ? `${controlId}-storage-off` : undefined;
   const notSavedId = passwordNotSaved ? `${controlId}-not-saved` : undefined;
   const credentialStorageChoose =
@@ -280,7 +284,7 @@ export function DynamicField({
       // A boolean is a toggle row: label and hint left, toggle right (#5641).
       layout={field.fieldType.type === "boolean" ? "inline" : "stack"}
       // The description is this field's own hint, directly under its control.
-      hint={field.description || undefined}
+      hint={hint}
       hintId={descriptionId}
       hintTestId={`${testIdBase}-hint`}
       labelTestId={`${testIdBase}-label`}
