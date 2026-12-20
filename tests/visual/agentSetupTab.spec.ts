@@ -6,8 +6,9 @@
  * says so instead of "ready to connect", in amber rather than green (#7546).
  * #7881: a failed download says the setup dialog's plain title and next step,
  * the raw text behind Details, and Set up again leads with the local file.
- * #8282: once the setup tab's shell ended, its tab mark draws what its notice
- * draws: the failure octagon for a failed setup, the stop glyph for a cancelled one.
+ * #8282: the setup tab's mark draws what its notice draws: the failure octagon
+ * for a failed setup, the stop glyph for a cancelled one, as soon as the strip
+ * says it, while the shell is still open (#8285) and once it ended.
  * At the default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentSetupTab.spec --workers=1`.
@@ -76,17 +77,19 @@ async function glyphOf(page: Page, selector: string): Promise<string | undefined
   return classes.split(/\s+/).find((c) => c.startsWith("lucide-"));
 }
 
-/**
- * #8282: end the setup tab's shell, as the script's exit does, and check the
- * tab's mark is `status` and draws the glyph its setup notice draws.
- */
-async function expectSetupTabMarkMatchesNotice(page: Page, status: string): Promise<void> {
+/** The active setup tab's id, read from its tab's test id. */
+async function activeTabId(page: Page): Promise<string> {
   const testId = await page
     .locator("[role=tab][aria-selected=true]")
     .first()
     .getAttribute("data-testid");
   const tabId = testId?.replace(/^tab-/, "") ?? "";
   expect(tabId, "the setup tab is active").not.toBe("");
+  return tabId;
+}
+
+/** End the setup tab's shell, as the script's exit does. */
+async function endShell(page: Page, tabId: string): Promise<void> {
   await page.evaluate(
     (t) =>
       window.__visual.setSessions({
@@ -99,12 +102,35 @@ async function expectSetupTabMarkMatchesNotice(page: Page, status: string): Prom
       }),
     tabId
   );
+}
+
+/**
+ * #8282: the setup tab's mark is `status` and draws the glyph its setup
+ * notice draws, never the green connected dot or the ended mark.
+ */
+async function expectSetupTabMarkMatchesNotice(
+  page: Page,
+  tabId: string,
+  status: string
+): Promise<void> {
   const dot = id(`tab-state-dot-${tabId}`);
   await expect(page.locator(dot)).toHaveClass(new RegExp(`\\btab__state-dot--${status}\\b`));
-  await expect(page.locator(dot)).not.toHaveClass(/tab__state-dot--disconnected/);
+  await expect(page.locator(dot)).not.toHaveClass(/tab__state-dot--(connected|disconnected)\b/);
   const notice = await glyphOf(page, `${STRIP} .ui-pane-notice__icon`);
   expect(notice, "the notice draws an icon").toBeTruthy();
   expect(await glyphOf(page, dot), "tab mark == notice icon").toBe(notice);
+}
+
+/**
+ * #8285: a failed or cancelled setup's mark follows its outcome while the
+ * shell is still open (a download or upload failure and a cancel leave it
+ * running), and still once the shell ended (#8282).
+ */
+async function expectSetupTabMarkOpenThenEnded(page: Page, status: string): Promise<void> {
+  const tabId = await activeTabId(page);
+  await expectSetupTabMarkMatchesNotice(page, tabId, status);
+  await endShell(page, tabId);
+  await expectSetupTabMarkMatchesNotice(page, tabId, status);
 }
 
 for (const win of CAPTURE_WINDOWS) {
@@ -159,6 +185,8 @@ for (const win of CAPTURE_WINDOWS) {
           /ui-btn--secondary/
         );
         await expect(again).toBeInViewport({ ratio: 1 });
+        // #8285: the shell is still open, and the tab already draws the octagon.
+        await expectSetupTabMarkMatchesNotice(page, await activeTabId(page), "failed");
         await restPointer(page);
         await CAPTURES.shoot(page, "failed", win, theme, STRIP);
 
@@ -176,7 +204,7 @@ for (const win of CAPTURE_WINDOWS) {
         await boot(page, { populated: true, choiceHelp: true }, theme);
         await installAgent(page, "failed", "Upload failed: Permission denied");
         await expect(page.locator(STRIP)).toHaveAttribute("data-variant", "agent-setup-failed");
-        await expectSetupTabMarkMatchesNotice(page, "failed");
+        await expectSetupTabMarkOpenThenEnded(page, "failed");
         expect(await glyphOf(page, `${STRIP} .ui-pane-notice__icon`)).toBe("lucide-octagon-x");
       });
 
@@ -184,7 +212,7 @@ for (const win of CAPTURE_WINDOWS) {
         await boot(page, { populated: true, choiceHelp: true }, theme);
         await installAgent(page, "cancelled", "Setup cancelled");
         await expect(page.locator(STRIP)).toHaveAttribute("data-variant", "agent-setup-cancelled");
-        await expectSetupTabMarkMatchesNotice(page, "cancelled");
+        await expectSetupTabMarkOpenThenEnded(page, "cancelled");
         expect(await glyphOf(page, `${STRIP} .ui-pane-notice__icon`)).toBe("lucide-square");
       });
 

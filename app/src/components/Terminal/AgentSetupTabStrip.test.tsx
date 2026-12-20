@@ -104,6 +104,27 @@ describe("withSetupOutcome (#5980, #5992)", () => {
     }
   });
 
+  it("a failed or cancelled setup shows its outcome while its shell is open (#8285)", () => {
+    for (const reportsExit of [true, false]) {
+      const failed = setupTab({ reportsExit, progress: { kind: "failed", message: "no" } });
+      const cancelled = setupTab({ reportsExit, progress: { kind: "cancelled" } });
+      for (const status of ["connected", "connecting"] as const) {
+        expect(withSetupOutcome(status, failed, undefined)).toBe("failed");
+        expect(withSetupOutcome(status, cancelled, undefined)).toBe("cancelled");
+        // Also after the user closed the strip.
+        expect(withSetupOutcome(status, { ...failed, dismissed: true }, undefined)).toBe("failed");
+      }
+    }
+  });
+
+  it("an installed or unknown outcome waits for the shell to end (#8285)", () => {
+    const unknown = setupTab({ reportsExit: false, progress: { kind: "unknown", message: "?" } });
+    expect(withSetupOutcome("connected", unknown, undefined)).toBe("connected");
+    expect(
+      withSetupOutcome("connected", setupTab({ progress: { kind: "installed" } }), undefined)
+    ).toBe("connected");
+  });
+
   it("keeps the status of a dropped POSIX link, a live setup and other tabs", () => {
     expect(withSetupOutcome("disconnected", setupTab(), exit(null))).toBe("disconnected");
     expect(withSetupOutcome("connected", setupTab(), undefined)).toBe("connected");

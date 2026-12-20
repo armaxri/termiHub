@@ -127,9 +127,10 @@ export const OUTCOME_STATUS: Record<AgentSetupOutcome, TabStatus> = {
 };
 
 /**
- * The name of an ended setup tab's mark when its status word would not say
- * it (#8282): a failed setup reads "Agent setup failed", not "Connection
- * failed". `undefined` keeps the status's own word.
+ * The name of a setup tab's mark when its status word would not say it
+ * (#8282): a failed setup reads "Agent setup failed", not "Connection
+ * failed", also while its shell is still open (#8285). `undefined` keeps the
+ * status's own word.
  */
 export function setupOutcomeMarkLabel(
   tab: AgentSetupTab | undefined,
@@ -141,9 +142,19 @@ export function setupOutcomeMarkLabel(
 }
 
 /**
- * An ended setup tab's status comes from its outcome (#5980), never from the
- * exit code alone: Windows reports 0 for a failed setup too (#5992). A setup
- * without an outcome (a dropped POSIX link) and any other tab keep their status.
+ * The outcomes a setup tab's mark shows as soon as they are known, while its
+ * shell is still open (#8285): a download or upload failure and a cancel leave
+ * the shell running, and the strip already says the outcome.
+ */
+const OPEN_SHELL_OUTCOMES: ReadonlySet<AgentSetupOutcome> = new Set(["failed", "cancelled"]);
+
+/**
+ * A setup tab's status comes from its outcome (#5980), never from the exit
+ * code alone: Windows reports 0 for a failed setup too (#5992). A failed or
+ * cancelled setup shows its outcome at once, also while its shell is open
+ * (#8285); an installed, checking or unknown one only once the shell ended.
+ * A setup without an outcome (a dropped POSIX link) and any other tab keep
+ * their status.
  */
 export function withSetupOutcome(
   status: TabStatus,
@@ -151,8 +162,10 @@ export function withSetupOutcome(
   exit: TerminalExitInfo | undefined,
   agentState?: string
 ): TabStatus {
-  if (status !== "disconnected" && status !== "exited") return status;
   const outcome = agentSetupTabOutcome(tab, exit);
+  if (status !== "disconnected" && status !== "exited") {
+    return outcome && OPEN_SHELL_OUTCOMES.has(outcome) ? OUTCOME_STATUS[outcome] : status;
+  }
   // An installed agent that is (re)connecting spins like its strip and its
   // sidebar row (#7622), instead of keeping the green "finished" check.
   if (outcome === "installed" && (agentState === "connecting" || agentState === "reconnecting")) {
