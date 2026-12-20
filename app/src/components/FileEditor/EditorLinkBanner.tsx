@@ -1,9 +1,13 @@
-import { MonitorDown, Unplug } from "lucide-react";
+import { MonitorDown } from "lucide-react";
 
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
 
 import { connectionLostReason, type RemoteLink } from "./remoteEditorSafety";
+
+/** The terminal's icon for a dropped link: the banner says the same. */
+const LinkLostIcon = SESSION_END_ICONS.link;
 
 /** Props for {@link EditorLinkBanner}. */
 export interface EditorLinkBannerProps {
@@ -38,7 +42,8 @@ export function EditorLinkBanner({ link, host, dirty, onSaveLocalCopy }: EditorL
       role="status"
       data-testid="file-editor-link-banner"
     >
-      <Unplug size={ICON_SIZE.sm} />
+      {/* A lost link, as the terminal draws one: not Disconnect. */}
+      <LinkLostIcon size={ICON_SIZE.sm} data-testid="file-editor-link-banner-icon" />
       <span className="file-editor__link-banner-text">{`${cause}${kept}${next}`}</span>
       {dirty && (
         <Button

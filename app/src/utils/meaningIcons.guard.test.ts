@@ -17,6 +17,7 @@ import { MEANING_ICONS, MEANING_TONE_CLASS, type IconMeaning } from "./meaningIc
 import { SERVICE_KIND_ICONS } from "./serviceKindIcons";
 import { StopIcon } from "@/components/ui/StopIcon";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
+import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const TYPE_ICON_MAP = path.join("utils", "connectionIcons.tsx");
@@ -164,6 +165,11 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // now and Wake (#8267). Each now means one thing.
   "keepsRunning",
   "automation",
+  // The unplug meant Disconnect, a lost link, a lost session and a deleted
+  // connection (#8274, #8275). It now means Disconnect only; a deleted
+  // connection draws the broken link, which nothing else draws.
+  "disconnect",
+  "connectionGone",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -990,18 +996,29 @@ const DISCONNECT_SURFACES: [string, RegExp][] = [
     path.join("components", "AutomationEditor", "stepMeta.tsx"),
     /"on-disconnect":\s*MEANING_ICONS\.disconnect\b/,
   ],
+  [
+    path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenuItems.tsx"),
+    /icon=\{<MEANING_ICONS\.disconnect\b[^]*?tid\("disconnect"\)/,
+  ],
 ];
 /**
- * Files that still import the unplug for itself: a lost link or session and a
- * deleted connection, which are not Disconnect, and the agent menu, which
- * moves to the meaning map in its own change. Anything new takes
- * `MEANING_ICONS.disconnect`.
+ * A dropped link is not Disconnect (#8275): a remote editor's "connection
+ * lost" banner and a terminal's "Session lost" draw the terminal's icon for a
+ * dropped link, and a deleted connection draws `MEANING_ICONS.connectionGone`.
  */
-const UNPLUG_ALLOWED = [
-  path.join("components", "Automations", "DeletedConnections.tsx"),
-  path.join("components", "FileEditor", "EditorLinkBanner.tsx"),
-  path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenuItems.tsx"),
-  path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
+const LOST_LINK_SURFACES: [string, RegExp][] = [
+  [path.join("components", "FileEditor", "EditorLinkBanner.tsx"), /=\s*SESSION_END_ICONS\.link\b/],
+  [
+    path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
+    /SessionLostIcon\s*=\s*SESSION_END_ICONS\.link\b/,
+  ],
+];
+const CONNECTION_GONE_SURFACES: [string, RegExp][] = [
+  [
+    path.join("components", "Automations", "DeletedConnections.tsx"),
+    /<MEANING_ICONS\.connectionGone\b/,
+  ],
+  [path.join("components", "Schedules", "ScheduleRow.tsx"), /<MEANING_ICONS\.connectionGone\b/],
 ];
 const importsOf = (f: string) => SOURCES.find((s) => s.file === f)?.imports ?? [];
 const fileImportsGlyph = (f: string, glyph: unknown) => importsGlyph(importsOf(f), glyph);
@@ -1035,17 +1052,12 @@ describe("Disconnect has one glyph (#8274)", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("only the listed files import the unplug", () => {
-    const offenders = SOURCES.filter(
-      ({ file, imports }) =>
-        file !== MEANING_MAP &&
-        !UNPLUG_ALLOWED.includes(file) &&
-        imports.some((n) => LUCIDE[n] === lucide.Unplug)
-    ).map(({ file }) => file);
-    // Draw it as MEANING_ICONS.disconnect.
-    expect(offenders).toEqual([]);
-    const stale = UNPLUG_ALLOWED.filter((f) => !fileImportsGlyph(f, lucide.Unplug));
-    expect(stale).toEqual([]);
+  it("a lost link, a lost session and a deleted connection draw their own glyph", () => {
+    const missing = [...LOST_LINK_SURFACES, ...CONNECTION_GONE_SURFACES]
+      .filter(([file, use]) => !use.test(sourceOf(file)))
+      .map(([f]) => f);
+    expect(missing).toEqual([]);
+    expect(SESSION_END_ICONS.link).not.toBe(MEANING_ICONS.disconnect);
   });
 
   it("a remote desktop's Session ended takes the terminal's session-end icon, never power", () => {

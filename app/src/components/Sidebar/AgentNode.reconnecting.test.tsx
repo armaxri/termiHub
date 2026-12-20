@@ -221,6 +221,8 @@ describe("AgentNode — a reconnecting agent row (#7125)", () => {
     expect(byTestId("context-agent-shutdown")).not.toBeNull();
     expect(byTestId("context-agent-running-sessions")).not.toBeNull();
     expect(byTestId("context-agent-stop-reconnecting")).toBeNull();
+    // Disconnect draws the one Disconnect glyph, the unplug (#8275).
+    expect(byTestId("context-agent-disconnect")?.querySelector("svg.lucide-unplug")).not.toBeNull();
   });
 
   it("shows plain Reconnecting… without a known cause", () => {

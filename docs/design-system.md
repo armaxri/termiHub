@@ -240,6 +240,8 @@ import of a type's glyph.
 | Retry: a failed connect's Retry and Retry now, a crashed panel, a file load or save, a transfer, a service, a plugin, monitoring, a listing                                                    | `refresh-cw`                                     | `MEANING_ICONS.retry`              |
 | Refresh a list and Reconnect: the same deed as Retry, so the same glyph                                                                                                                        | `refresh-cw`                                     | direct import                      |
 | Disconnect and the state it leaves: a terminal tab's, an agent's, Open connections' and a remote desktop's Disconnect, a disconnected tab, a session you ended, the "On disconnect" trigger    | `unplug`                                         | `MEANING_ICONS.disconnect`         |
+| A deleted connection still named by a trigger or a schedule, a schedule blocked until you pick another                                                                                         | `link-2-off`                                     | `MEANING_ICONS.connectionGone`     |
+| A dropped link: a terminal's "Session disconnected" and "Session lost", a remote editor's lost link                                                                                            | `wifi-off`                                       | `SESSION_END_ICONS.link`           |
 | Power on or off: Shut down agent…, Wake, switching a plugin or a schedule on or off                                                                                                            | `power`                                          | direct import                      |
 | Restart, Reset to default, Reload and Run again (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; a past run, "Set up again") | `rotate-ccw`                                     | direct import, listed in the guard |
 
@@ -261,7 +263,10 @@ Send does; the serial DTR line draws `monitor-check`.
 Disconnect has one glyph, `MEANING_ICONS.disconnect`: the unplug, on a terminal tab's menu, an
 agent's menu, Open connections and a remote desktop's toolbar. A session you ended draws it too, in a
 terminal and a remote desktop alike: both take their "Session ended" icon from the terminal's
-session-end icons, by cause. The log-out arrow is not drawn at all, and the power glyph means only
+session-end icons, by cause. Only the meaning map imports the unplug: a dropped link, a session
+lost with it and a remote editor's "connection lost" banner are not Disconnect and draw the
+terminal's dropped-link icon (`SESSION_END_ICONS.link`); a deleted connection draws the broken
+link, `MEANING_ICONS.connectionGone`, which only the meaning map imports too. The log-out arrow is not drawn at all, and the power glyph means only
 switching something on or off, never a session that ended. An agent is the server glyph wherever
 it is drawn, the status bar's agents chip included, from the type map (`ConnectionTypeIcon`).
 Retry has one glyph, `MEANING_ICONS.retry`: the refresh glyph, on every surface that offers it, Retry

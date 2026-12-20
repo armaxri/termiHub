@@ -1,8 +1,8 @@
-import { Unplug } from "lucide-react";
 import { BreakableToken, Button } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { deletedConnectionLabel } from "@/utils/deletedConnection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import "./DeletedConnections.css";
 
 /** Props of {@link DeletedConnections}. */
@@ -31,7 +31,7 @@ export function DeletedConnections({ ids, onRemove, testIdPrefix }: DeletedConne
             key={id}
             data-testid={`${testIdPrefix}-deleted-${index}`}
           >
-            <Unplug size={ICON_SIZE.sm} aria-hidden="true" />
+            <MEANING_ICONS.connectionGone size={ICON_SIZE.sm} aria-hidden="true" />
             <BreakableToken className="deleted-connection__name" text={label} />
             <Button
               variant="ghost"
