@@ -73,6 +73,7 @@ function fakeSession(over: Partial<RemoteDesktopSession> = {}): RemoteDesktopSes
     disconnect: vi.fn(),
     awaitingFirstFrame: false,
     noteFirstFrame: vi.fn(),
+    noteFirstFrameTimedOut: vi.fn(),
     ...over,
   };
 }
@@ -138,6 +139,14 @@ describe("RemoteDesktopTab — first frame (#5626)", () => {
     expect(q("remote-desktop-overlay-no-frame")).not.toBeNull();
     act(() => q("remote-desktop-first-frame-retry")?.click());
     expect(session.reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the timeout to the session hook, so the tab mark says failed (#8261)", () => {
+    const session = fakeSession();
+    render(session);
+    expect(session.noteFirstFrameTimedOut).toHaveBeenLastCalledWith(null);
+    act(() => vi.advanceTimersByTime(FIRST_FRAME_TIMEOUT_MS + 10));
+    expect(session.noteFirstFrameTimedOut).toHaveBeenLastCalledWith(SID);
   });
 
   it("never times out once a frame has painted", () => {

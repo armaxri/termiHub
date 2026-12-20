@@ -102,6 +102,7 @@ function fakeSession(state: GraphicalSessionState, viewOnly = false): RemoteDesk
     disconnect: vi.fn(),
     awaitingFirstFrame: false,
     noteFirstFrame: vi.fn(),
+    noteFirstFrameTimedOut: vi.fn(),
   };
 }
 

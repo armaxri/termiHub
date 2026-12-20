@@ -84,6 +84,7 @@ function fakeSession(state: GraphicalSessionState): RemoteDesktopSession {
     disconnect: vi.fn(),
     awaitingFirstFrame: true,
     noteFirstFrame: vi.fn(),
+    noteFirstFrameTimedOut: vi.fn(),
   };
 }
 
