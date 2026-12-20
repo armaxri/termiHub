@@ -569,6 +569,10 @@ class TestProductRunRowsNames(
             assert said.startswith("Stopped, last check failed"), f"the mark says {said!r}"
             failure = (monitor["lastResult"].get("error") or "").strip()
             assert failure and failure in said, f"the mark says {said!r}"
+            # #8333: the reason and its fix also show under the row, at rest.
+            under = self.driver.get_text(f"monitor-reason-{mid}") or ""
+            assert failure in under, f"the row's reason line says {under!r}"
+            assert self.driver.exists(f"monitor-reason-step-start-{mid}"), "no Start under it"
             # Edit… and Start are in its menu, as for a failed Services row (#7955).
             self.driver.context_menu(row)
             self.wait(

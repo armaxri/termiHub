@@ -37,7 +37,7 @@ const id = (testId: string) => `[data-testid="${testId}"]`;
 const STATES = {
   sidebar: "Which monitors check, from where, and which do not right now?",
   "sidebar--failed":
-    "A monitor stopped after its check failed: the reason on its row, with Edit… and Start.",
+    "A monitor stopped after its check failed and one still down: each says why under its row, at rest, with Edit… (and Start once stopped); Stopped differs from Down.",
   panel: "The monitor page with one open: its actions on its header, and why it does not check.",
   "panel--new":
     "A new monitor's draft: its own heading and Save and start, the URL on a row of its own.",
@@ -142,6 +142,15 @@ const FAILED = {
     timestampMs: AT,
     error: "Connection refused: nothing is listening on 127.0.0.1:65381",
   },
+  status: "stopped",
+};
+
+/** Stopped by the user after a good check: no failure (#8333). */
+const STOPPED = {
+  config: { ...config("stopped", "https://docs.example.com/"), name: "Docs" },
+  running: false,
+  paused: false,
+  lastResult: ok("stopped"),
   status: "stopped",
 };
 
@@ -295,13 +304,44 @@ for (const viewport of WINDOWS) {
       }
 
       test("sidebar--failed", async ({ page }) => {
-        await boot(page, theme, { network_http_monitor_list: [FAILED, ...MONITORS] });
+        await boot(page, theme, {
+          network_http_monitor_list: [FAILED, DOWN, STOPPED, ...MONITORS],
+        });
         // Why it failed and what to do, as a failed Services row says it (#7955).
         await expect(mark(page, "failed")).toHaveAttribute(
           "aria-label",
           /^Stopped, last check failed: Connection refused: nothing is listening on 127\.0\.0\.1:65381/
         );
         await expect(page.locator(id("monitor-start-failed"))).toHaveCount(1);
+        // #8333: the reason and its fix are on the row at rest, no hover, on
+        // the failed-row line a failed agent's row draws.
+        await page.mouse.move(0, 0);
+        const reason = page.locator(id("monitor-reason-failed"));
+        await expect(reason).toBeVisible();
+        await expect(reason).toContainText("Connection refused: nothing is listening");
+        await expect(reason).toHaveClass(/agent-node__reason/);
+        await expect(page.locator(id("monitor-reason-step-edit-failed"))).toBeVisible();
+        await expect(page.locator(id("monitor-reason-step-start-failed"))).toBeVisible();
+        // A Down one still checks: its reason and Edit…, never Start.
+        await expect(page.locator(id("monitor-reason-down"))).toContainText(
+          "HTTP 503, expected 200"
+        );
+        await expect(page.locator(id("monitor-reason-step-start-down"))).toHaveCount(0);
+        // Stopped after a failure reads "Stopped" beside the failure glyph; Down only the glyph.
+        await expect(mark(page, "failed")).toHaveText("Stopped");
+        await expect(mark(page, "failed").locator("svg[data-icon=failure]")).toHaveCount(1);
+        await expect(mark(page, "down")).toHaveText("");
+        await expect(mark(page, "down").locator("svg[data-icon=failure]")).toHaveCount(1);
+        // Stopped by the user: the grey stop square and "Stopped", nothing under it.
+        await expect(mark(page, "stopped")).toHaveText("Stopped");
+        await expect(mark(page, "stopped")).toHaveClass(/tree-row-mark--muted/);
+        await expect(mark(page, "stopped").locator("svg[data-icon=stop]")).toHaveCount(1);
+        await expect(page.locator(id("monitor-reason-stopped"))).toHaveCount(0);
+        // Not started where termiHub cannot read: why, and Set it up again.
+        await expect(page.locator(id("monitor-reason-cloud"))).toContainText("cannot read");
+        await expect(page.locator(id("monitor-reason-step-setUpAgain-cloud"))).toBeVisible();
+        // A row without a failure says nothing under it.
+        await expect(page.locator(id("monitor-reason-here"))).toHaveCount(0);
         await shot(page, "sidebar--failed", id("sidebar"));
         // Its menu has the fix (#7955).
         await openMore(page, "failed");
@@ -344,6 +384,18 @@ for (const viewport of WINDOWS) {
         const url = (await page.locator(id("http-monitor-url")).boundingBox())!;
         const method = (await page.locator(id("http-monitor-method")).boundingBox())!;
         expect(url.width).toBeGreaterThan(method.width * 3);
+        // #8341: its times in milliseconds, as every network tool's, each with
+        // its value in words; the description's hint says where it shows.
+        const form = page.locator(id("http-monitor-panel"));
+        await expect(form.locator('label[for="http-monitor-interval"]')).toContainText(
+          "Interval (ms)"
+        );
+        await expect(form.locator('label[for="http-monitor-timeout"]')).toContainText(
+          "Timeout (ms)"
+        );
+        await expect(page.locator(id("http-monitor-interval"))).toHaveValue("30000");
+        await expect(form).toContainText("= 30 s");
+        await expect(form).toContainText("Shown when you hover the monitor in the sidebar.");
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--new", ".network-panel");
       });
