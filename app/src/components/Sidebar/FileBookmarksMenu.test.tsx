@@ -1,12 +1,14 @@
 /**
- * File-browser bookmarks menu + manage dialog (#3558): add the
+ * File-browser bookmarks sub-menu + manage dialog (#3558, #8328): add the
  * current folder, jump to a bookmark, rename and remove — all scoped to the
- * current connection and routed through the backend-owned store.
+ * current connection and routed through the backend-owned store. Driven the
+ * way production uses it: a "Bookmarks ▸" sub-menu of the "…" drop-down, with
+ * the manage dialog owned by the caller.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ToastFailure } from "@/components/ui";
 import { failureTo } from "@/test/toastFailure";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, Root } from "react-dom/client";
 import type { FileBookmark } from "@/types/fileBookmark";
 
@@ -42,9 +44,14 @@ vi.mock("@/components/ui/Toast", async () => {
   };
 });
 
-import { TooltipProvider } from "@/components/ui";
+import {
+  DropdownMenuContent,
+  DropdownMenuRoot,
+  DropdownMenuTrigger,
+  TooltipProvider,
+} from "@/components/ui";
 import { useFileBookmarksStore } from "@/store/fileBookmarksStore";
-import { FileBookmarksMenu } from "./FileBookmarksMenu";
+import { FileBookmarksManageDialog, FileBookmarksSubmenu } from "./FileBookmarksMenu";
 import { RAW_DIR, RAW_DIR_SHOWN as RAW_SHOWN } from "@/test/rawAddressFixture";
 
 let container: HTMLDivElement;
@@ -67,26 +74,73 @@ async function flush() {
   });
 }
 
+/** A "…" drop-down hosting the sub-menu, with the manage dialog beside it — as FileBrowser does. */
+function Harness({
+  scope,
+  currentPath,
+  onNavigate,
+}: {
+  scope: string | null;
+  currentPath: string;
+  onNavigate: (path: string) => void;
+}) {
+  const [manageOpen, setManageOpen] = useState(false);
+  return (
+    <>
+      <DropdownMenuRoot>
+        <DropdownMenuTrigger asChild>
+          <button type="button" data-testid="more-trigger">
+            …
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent data-testid="more-menu">
+          <FileBookmarksSubmenu
+            scope={scope}
+            currentPath={currentPath}
+            onNavigate={onNavigate}
+            onManage={() => setManageOpen(true)}
+          />
+        </DropdownMenuContent>
+      </DropdownMenuRoot>
+      <FileBookmarksManageDialog
+        scope={scope}
+        open={manageOpen}
+        onOpenChange={setManageOpen}
+        onNavigate={onNavigate}
+      />
+    </>
+  );
+}
+
 function render(scope: string | null, currentPath = "/srv/app", onNavigate = vi.fn()) {
   act(() => {
     root.render(
       <TooltipProvider>
-        <FileBookmarksMenu scope={scope} currentPath={currentPath} onNavigate={onNavigate} />
+        <Harness scope={scope} currentPath={currentPath} onNavigate={onNavigate} />
       </TooltipProvider>
     );
   });
   return onNavigate;
 }
 
+/** Open the "…" menu, then the Bookmarks sub-menu with ArrowRight on its trigger row. */
 async function openMenu() {
-  const trigger = q("file-browser-bookmarks") as HTMLButtonElement;
+  const trigger = q("more-trigger") as HTMLButtonElement;
   await act(async () => {
     trigger.focus();
     trigger.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, bubbles: true })
     );
   });
+  for (let i = 0; i < 20 && !q("file-browser-bookmarks"); i++) await flush();
+  const subTrigger = q("file-browser-bookmarks") as HTMLElement;
+  expect(subTrigger).not.toBeNull();
+  await act(async () => {
+    subTrigger.focus();
+    subTrigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
   for (let i = 0; i < 20 && !q("file-bookmarks-menu"); i++) await flush();
+  expect(q("file-bookmarks-menu")).not.toBeNull();
 }
 
 async function select(testId: string) {
@@ -127,7 +181,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("FileBookmarksMenu", () => {
+describe("FileBookmarksSubmenu", () => {
   it("lists only the current connection's bookmarks and jumps to one", async () => {
     const onNavigate = render("connection:c1");
     await openMenu();
@@ -164,9 +218,6 @@ describe("FileBookmarksMenu", () => {
     render("connection:c1", "/var/log");
     await openMenu();
     expect(q("file-bookmarks-add")).toBeNull();
-    expect((q("file-browser-bookmarks") as HTMLButtonElement).getAttribute("aria-pressed")).toBe(
-      "true"
-    );
     await select("file-bookmarks-remove-current");
     expect(api.removeFileBookmark).toHaveBeenCalledWith("a");
   });
@@ -205,9 +256,10 @@ describe("FileBookmarksMenu", () => {
     useFileBookmarksStore.setState({ bookmarks: [], loaded: false });
     api.listFileBookmarks.mockResolvedValue([bookmark("x", "local", "/tmp")]);
     render("local");
-    await flush();
-    expect(api.listFileBookmarks).toHaveBeenCalled();
+    // The sub-menu mounts with its parent menu, so opening it is the first use.
     await openMenu();
+    expect(api.listFileBookmarks).toHaveBeenCalled();
+    for (let i = 0; i < 20 && !q("file-bookmark-item-x"); i++) await flush();
     expect(q("file-bookmark-item-x")).not.toBeNull();
   });
 
