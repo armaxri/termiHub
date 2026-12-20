@@ -9,6 +9,7 @@ import { createRoot, Root } from "react-dom/client";
 import { MetricSparkline } from "./MetricSparkline";
 
 const ctorData: unknown[] = [];
+const ctorOpts: { series: { points?: { show?: boolean } }[] }[] = [];
 const setDataCalls: unknown[] = [];
 const setData = vi.fn((d: unknown) => setDataCalls.push(d));
 const destroy = vi.fn();
@@ -16,7 +17,8 @@ const setSize = vi.fn();
 
 vi.mock("uplot/dist/uPlot.min.css", () => ({}));
 vi.mock("uplot", () => ({
-  default: vi.fn().mockImplementation(function (this: unknown, _opts: unknown, data: unknown) {
+  default: vi.fn().mockImplementation(function (this: unknown, opts: unknown, data: unknown) {
+    ctorOpts.push(opts as (typeof ctorOpts)[number]);
     ctorData.push(data);
     return { setData, destroy, setSize };
   }),
@@ -31,6 +33,7 @@ describe("MetricSparkline", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     ctorData.length = 0;
+    ctorOpts.length = 0;
     setDataCalls.length = 0;
     vi.clearAllMocks();
   });
@@ -58,6 +61,18 @@ describe("MetricSparkline", () => {
     });
     const latest = setDataCalls[setDataCalls.length - 1] as [number[], (number | null)[]];
     expect(latest[1]).toEqual([1, 2, 3]);
+  });
+
+  it("marks a lone sample as a dot, since one point draws no line (#8343)", async () => {
+    await act(async () => {
+      root.render(<MetricSparkline values={[null, 42]} ariaLabel="Net history" />);
+    });
+    expect(ctorOpts[0].series[1].points?.show).toBe(true);
+    await act(async () => {
+      root.render(<MetricSparkline values={[null, 42, 43]} ariaLabel="Net history" />);
+    });
+    // The second sample draws the line: the chart is rebuilt without the dot.
+    expect(ctorOpts[ctorOpts.length - 1].series[1].points?.show).toBe(false);
   });
 
   it("exposes an accessible label", async () => {

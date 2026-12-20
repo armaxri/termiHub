@@ -126,6 +126,23 @@ describe("ProcessTablePanel", () => {
     await flush();
   }
 
+  it("says no processes were reported, with a Refresh, instead of a bare header (#8343)", async () => {
+    listProcesses.mockResolvedValue([]);
+    await render();
+    const empty = byTestId("monitoring-processes-empty");
+    expect(empty?.textContent).toContain("No processes reported");
+    expect(document.querySelector('[role="columnheader"]')).toBeNull();
+    listProcesses.mockResolvedValue(SAMPLE);
+    await act(async () => {
+      byTestId("monitoring-processes-refresh")?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true })
+      );
+    });
+    await flush();
+    expect(byTestId("monitoring-processes-empty")).toBeNull();
+    expect(byTestId("process-row-4321")).not.toBeNull();
+  });
+
   it("renders a row per process with its pid and name", async () => {
     await render();
     const row = byTestId("process-row-4321");
