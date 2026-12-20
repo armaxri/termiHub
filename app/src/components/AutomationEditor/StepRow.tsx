@@ -22,7 +22,6 @@ import {
   stepKindLabel,
   stepNotes,
   stepSummary,
-  type AutomationStepKind,
 } from "./stepMeta";
 import { StepRowMenu } from "./StepRowMenu";
 
@@ -40,10 +39,8 @@ export interface StepRowProps {
   onMove: (direction: -1 | 1, keepFocus: boolean) => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  /** Path of the nested list it sits in, if any. */
-  nestedIn?: string;
-  /** Add a step after this one; returns what to do once the menu closed. */
-  onAddBelow: (kind: AutomationStepKind) => () => void;
+  /** Choose a step to add after this one (#8299). */
+  onAddBelow: () => void;
 }
 
 /**
@@ -60,11 +57,19 @@ export function StepRow({
   onMove,
   onDuplicate,
   onDelete,
-  nestedIn,
   onAddBelow,
 }: StepRowProps) {
-  const { automations, expanded, setExpanded, failureOpen, showFailure, errors, openSettings } =
-    useStepEditor();
+  const {
+    automations,
+    expanded,
+    setExpanded,
+    failureOpen,
+    showFailure,
+    errors,
+    openSettings,
+    stepNote,
+    clearStepNote,
+  } = useStepEditor();
   const localSwitchOff = localProcessSwitchOff(useLocalProcessSwitches());
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: draft.uid,
@@ -90,6 +95,12 @@ export function StepRow({
   const hasFailure = step.kind !== "wait-for-user";
   const hasPolicy = hasFailure && (step.continueOnError === true || step.retry !== undefined);
   const bodyId = `automation-step-body-${path}`;
+  // Why the last run failed here, until the step is edited (#8295).
+  const failedNote = stepNote?.uid === draft.uid ? stepNote.text : null;
+  const edit = (next: StepDraft) => {
+    if (failedNote !== null) clearStepNote(draft.uid);
+    onChange(next);
+  };
 
   /** Open the row, then focus a field of it. */
   const openAndFocus = (selector: string) => {
@@ -178,7 +189,6 @@ export function StepRow({
           path={path}
           index={index}
           total={total}
-          nestedIn={nestedIn}
           onAddBelow={onAddBelow}
           onFailure={
             hasFailure
@@ -205,6 +215,14 @@ export function StepRow({
           className="automation-step__body"
           data-testid={`automation-editor-step-body-${path}`}
         >
+          {failedNote !== null && (
+            <div
+              className="automation-step__note automation-step__note--warning"
+              data-testid={`automation-editor-step-failed-${path}`}
+            >
+              Failed in the last run: {failedNote}
+            </div>
+          )}
           {blocked !== null && (
             <div
               className="automation-step__note automation-step__note--warning"
@@ -228,7 +246,7 @@ export function StepRow({
               )}
             </div>
           )}
-          <StepFields draft={draft} path={path} stepNumber={index + 1} onChange={onChange} />
+          <StepFields draft={draft} path={path} stepNumber={index + 1} onChange={edit} />
           {(hasPolicy || (hasFailure && failureOpen.has(draft.uid))) && (
             <FailureOptions
               path={path}
@@ -237,7 +255,7 @@ export function StepRow({
                 count: errors[`steps.${draft.uid}.retry.count`],
                 delayMs: errors[`steps.${draft.uid}.retry.delayMs`],
               }}
-              onChange={(next) => onChange({ ...draft, step: next })}
+              onChange={(next) => edit({ ...draft, step: next })}
             />
           )}
         </div>

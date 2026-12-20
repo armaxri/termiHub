@@ -2664,9 +2664,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           right-most (#5755). The row never wraps or changes height, so nothing
           jumps while a test runs or its result appears. In a narrow pane a
           status line takes its own row above the buttons and reads in full
-          (#6702). */}
+          (#6702); a failed test or a blocked save does so at any width
+          (#8296). */}
       <div
-        className="connection-editor__actions"
+        className={`connection-editor__actions${
+          shownFailure || (blockedShown && saveBlocker)
+            ? " connection-editor__actions--status-row"
+            : ""
+        }`}
         data-testid="connection-editor-actions"
         {...TOAST_AVOID_PROPS}
       >
@@ -2696,10 +2701,28 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               Cancel test
             </Button>
           )}
-          {/* Why a click did not save (#6079), beside the actions. */}
+          {/* Why a click did not save (#6079), beside the actions. While fields
+              are still needed it names every one, with its link, not just the
+              first schema error (#8298). */}
           <InlineStatus
             kind="info"
-            message={blockedShown && saveBlocker ? `Not saved: ${saveBlocker.message}` : null}
+            message={
+              !blockedShown || !saveBlocker ? null : stillNeeded.length > 0 ? (
+                <>
+                  <StillNeededMessage
+                    lead="Not saved. "
+                    fields={stillNeeded}
+                    onGoToField={goToStillNeededField}
+                    testIdPrefix="connection-editor-still-needed-"
+                  />
+                  {/* A name that is set but refused (a duplicate) is not in
+                      the list; say it too. */}
+                  {nameError && nameError !== BLANK_NAME_ISSUE ? `. Name: ${nameError}` : null}
+                </>
+              ) : (
+                `Not saved: ${saveBlocker.message}`
+              )
+            }
             testId="connection-editor-blocked"
           />
           {/* What is still missing, before any click (#6321). */}

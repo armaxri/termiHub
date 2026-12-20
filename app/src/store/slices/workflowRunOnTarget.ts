@@ -279,8 +279,18 @@ export function toastRunOutcome(
     const what = step ? stepWhat(step) : "";
     // One wording of why and what next, shared with the History (#7158).
     const words = describeFailedRun(result);
-    // Run again… when nothing in the automation needs changing; else its editor.
-    const actions = automation ? failedRunActions(automation.id, words?.retryable === true) : {};
+    // Run again… when nothing in the automation needs changing; else its editor,
+    // opened at the step that failed (#8295).
+    const actions = automation
+      ? failedRunActions(automation.id, {
+          again: words?.retryable === true,
+          fixInStep: words?.fixInStep === true,
+          step:
+            step && !result.notStarted
+              ? { path: String(index), ...(words?.reason ? { note: words.reason } : {}) }
+              : undefined,
+        })
+      : {};
     toast.failure({
       title: result.notStarted
         ? `“${workflowName}” was not run`

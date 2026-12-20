@@ -13,6 +13,11 @@ export interface StillNeededMessageProps {
    * (`connection-editor-still-needed-host`).
    */
   testIdPrefix: string;
+  /**
+   * Words said before the line: "Not saved. " once a click on Save was
+   * blocked (#8298), so the line still names every field, with its link.
+   */
+  lead?: string;
 }
 
 /**
@@ -20,10 +25,16 @@ export interface StillNeededMessageProps {
  * so a field below the fold of a small window is one click away. Reads the
  * same as the plain line (#6321), in every editor (#8080).
  */
-export function StillNeededMessage({ fields, onGoToField, testIdPrefix }: StillNeededMessageProps) {
+export function StillNeededMessage({
+  fields,
+  onGoToField,
+  testIdPrefix,
+  lead,
+}: StillNeededMessageProps) {
   const [before, after] = stillNeededFrame();
   return (
     <>
+      {lead}
       {before}
       {fields.map((field, i) => (
         <Fragment key={field.key}>

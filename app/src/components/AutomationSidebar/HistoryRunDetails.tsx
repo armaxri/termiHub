@@ -5,6 +5,7 @@ import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { useAutomationEditor } from "@/components/AutomationEditor";
 import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
 import { openRunPicker } from "@/services/contextCommands";
+import { editStepLabel } from "@/store/slices/automationRunActions";
 import { t } from "@/i18n/catalog";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { formatDayTime } from "@/utils/formatters";
@@ -18,6 +19,7 @@ import {
   automationRunStatusLabel,
   automationRunTargets,
   automationRunTook,
+  failedStepOf,
   nextStepAfter,
   whyRunEnded,
 } from "./historyFormat";
@@ -64,6 +66,8 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
   const targets = automationRunTargets(run);
   const why = whyRunEnded(run);
   const next = nextStepAfter(run);
+  // A failed run's Edit opens the editor on the step that failed (#8295).
+  const failedStep = failedStepOf(run, automation);
 
   return (
     <div className="automation-history__details" id={id} data-testid={id}>
@@ -179,10 +183,12 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
               variant="secondary"
               size="sm"
               icon={<Pencil size={ICON_SIZE.xs} />}
-              onClick={() => openEditor(automation, false)}
+              onClick={() =>
+                openEditor(automation, false, failedStep ? { step: failedStep } : undefined)
+              }
               data-testid={`automation-run-edit-${run.id}`}
             >
-              Edit
+              {editStepLabel(failedStep)}
             </Button>
             <Button
               variant="secondary"

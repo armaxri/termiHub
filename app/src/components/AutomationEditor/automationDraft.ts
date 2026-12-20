@@ -255,3 +255,25 @@ export function visitStepDrafts(
 export function onlyTypesKeys(steps: readonly StepDraft[]): boolean {
   return steps.length > 0 && steps.every((s) => s.step.kind === "type-keys");
 }
+
+/**
+ * The step at `path`, as the rows name it (`2`, `2-then-1`), with the steps it
+ * sits in, outermost first; `null` when there is no such step (#8295).
+ */
+export function stepAtPath(
+  steps: readonly StepDraft[],
+  path: string
+): { step: StepDraft; ancestors: StepDraft[] } | null {
+  const parts = path.split("-");
+  const ancestors: StepDraft[] = [];
+  let list: readonly StepDraft[] | undefined = steps;
+  for (let i = 0; i < parts.length; i += 2) {
+    const index = Number(parts[i]);
+    if (!list || !/^\d+$/.test(parts[i]) || index >= list.length) return null;
+    const step: StepDraft = list[index];
+    if (i + 1 >= parts.length) return { step, ancestors };
+    ancestors.push(step);
+    list = step.lists?.[parts[i + 1] as StepListName];
+  }
+  return null;
+}

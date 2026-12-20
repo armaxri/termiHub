@@ -131,9 +131,12 @@ for (const viewport of [
 
     test("a save attempt shows every reason", async ({ page }) => {
       await openAutomations(page);
+      // New ▾ ▸ Automation…, then a Type keys step (#8297).
       await page.locator(id("automation-new-btn")).click();
-      await page.locator(id("automation-new-keys")).click();
+      await page.locator(id("automation-new-automation")).click();
       await page.locator(DIALOG).waitFor();
+      await page.locator(id("automation-editor-add-step")).click();
+      await page.locator(id("automation-editor-add-step-type-keys")).click();
       await check(page, "new-keys");
       await expect(page.locator(id("automation-editor-still-needed"))).toContainText(
         "Still needed:"
@@ -258,6 +261,58 @@ for (const viewport of [
       await page.keyboard.press("Escape");
       await expect(page.locator(DIALOG)).toBeVisible();
       await expect(page.locator(id("automation-editor-add-step"))).toBeFocused();
+    });
+
+    test("a failed run's Edit step N lands on that step, opened and focused (#8295)", async ({
+      page,
+    }) => {
+      await openAutomations(page);
+      // What the failure toast's "Edit step 3" asks for.
+      await page.evaluate(() =>
+        window.dispatchEvent(
+          new CustomEvent("termihub:edit-automation", {
+            detail: { automationId: "wf-4", step: { path: "2", note: "It never appeared." } },
+          })
+        )
+      );
+      await page.locator(DIALOG).waitFor();
+      const row = page.locator(id("automation-editor-step-2"));
+      await expect(page.locator(id("automation-editor-step-body-2"))).toBeVisible();
+      await expect(page.locator(id("automation-editor-step-body-0"))).toHaveCount(0);
+      await expect(page.locator(id("automation-editor-step-failed-2"))).toContainText(
+        "It never appeared."
+      );
+      expect(await row.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+      // In view inside the dialog's scroll area.
+      const body = (await page.locator(`${DIALOG} .ui-modal__body`).boundingBox())!;
+      const box = (await row.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(body.y - 1);
+      expect(box.y).toBeLessThan(body.y + body.height);
+      await check(page, "failed-step");
+    });
+
+    test("Add step below… opens at the gap, marked, clear of its row (#8299)", async ({ page }) => {
+      await openAutomations(page);
+      await edit(page, "wf-4");
+      await page.locator(id("automation-editor-step-more-1")).click();
+      await page.locator(id("automation-editor-step-add-below-1")).click();
+      await page.locator(id("automation-editor-step-add-below-1-wait")).waitFor();
+      const marker = page.locator(id("automation-editor-insert-marker-2"));
+      await expect(marker).toBeVisible();
+      const menu = (await page.locator("[role=menu]").last().boundingBox())!;
+      const overlaps = (b: { x: number; y: number; width: number; height: number }) =>
+        b.x < menu.x + menu.width &&
+        menu.x < b.x + b.width &&
+        b.y < menu.y + menu.height &&
+        menu.y < b.y + b.height;
+      const asking = (await page.locator(id("automation-editor-step-1")).boundingBox())!;
+      expect(overlaps(asking), "the kinds cover the row they add below").toBe(false);
+      expect(overlaps((await marker.boundingBox())!), "the kinds cover the marker").toBe(false);
+      expect(menu.y + menu.height).toBeLessThanOrEqual(viewport.height);
+      await check(page, "add-below");
+      await page.keyboard.press("Escape");
+      await expect(marker).toHaveCount(0);
+      await expect(page.locator(id("automation-editor-step-more-1"))).toBeFocused();
     });
 
     test("a step is dragged by its handle", async ({ page }) => {

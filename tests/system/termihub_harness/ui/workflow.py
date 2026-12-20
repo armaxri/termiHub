@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from .automation_sidebar import EDITOR, EDITOR_SAVE, NEW_STEPS, AutomationSidebarUi
+from .automation_sidebar import EDITOR, EDITOR_SAVE, AutomationSidebarUi
 
 EDITOR_CANCEL = "automation-editor-cancel"
 # The shared unsaved-changes prompt the Modal raises when a dirty editor is
@@ -49,8 +49,8 @@ class WorkflowUi(AutomationSidebarUi):
 
     # ── Editor dialog ───────────────────────────────────────────────────────
     def open_new_workflow(self) -> None:
-        """Open the editor on a fresh draft via New ▾ → Step by step…"""
-        self.open_new_automation(NEW_STEPS)
+        """Open the editor on a fresh draft via New ▾ → Automation…"""
+        self.open_new_automation()
 
     def editor_open(self) -> bool:
         """Whether the workflow editor dialog is currently mounted."""

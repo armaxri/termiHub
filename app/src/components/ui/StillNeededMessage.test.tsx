@@ -48,6 +48,27 @@ describe("StillNeededMessage (#7912, #8080)", () => {
     expect(onGoToField).toHaveBeenLastCalledWith("name");
   });
 
+  it("says a lead before the line, the links unchanged (#8298)", () => {
+    act(() =>
+      root.render(
+        <StillNeededMessage
+          lead="Not saved. "
+          fields={[
+            { key: "host", label: "host" },
+            { key: "username", label: "username" },
+          ]}
+          onGoToField={vi.fn()}
+          testIdPrefix="x-"
+        />
+      )
+    );
+    expect(container.textContent).toBe("Not saved. Still needed: host, username");
+    expect([...container.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "host",
+      "username",
+    ]);
+  });
+
   it("says what is wrong after a field's link, and reads as the plain line", () => {
     const fields = [
       { key: "name", label: "a name" },

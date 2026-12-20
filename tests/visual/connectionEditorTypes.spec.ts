@@ -306,6 +306,30 @@ async function expectStorageOffSwitch(page: Page): Promise<void> {
   await expect(page.locator(`${EDITOR} ${id("field-password-not-saved")}`)).toHaveCount(0);
 }
 
+/**
+ * #8296, #8298: a footer status line reads in full: its text is not cut by an
+ * ellipsis or clipped, and it sits inside the footer.
+ */
+async function expectReadsInFull(page: Page, testId: string): Promise<void> {
+  const line = page.locator(`${EDITOR} ${id(testId)}`);
+  await expect(line).toBeVisible();
+  const fit = await line.evaluate((el) => {
+    const text = el.querySelector(".ui-inline-status__text") ?? el;
+    const footer = el.closest('[data-testid="connection-editor-actions"]')!;
+    const box = el.getBoundingClientRect();
+    const bar = footer.getBoundingClientRect();
+    return {
+      scrollWidth: text.scrollWidth,
+      clientWidth: text.clientWidth,
+      inside: box.left >= bar.left - 1 && box.right <= bar.right + 1,
+    };
+  });
+  expect(fit.scrollWidth, `${testId} is not cut (${JSON.stringify(fit)})`).toBeLessThanOrEqual(
+    fit.clientWidth + 1
+  );
+  expect(fit.inside, `${testId} inside the footer (${JSON.stringify(fit)})`).toBe(true);
+}
+
 /** Point the open Telnet editor at `host` and run its Test. */
 async function runTest(page: Page, host: string): Promise<void> {
   await openEditor(page, TEST_ROW.id);
@@ -419,6 +443,21 @@ for (const win of CAPTURE_WINDOWS) {
         await CAPTURES.shoot(page, "ssh-new", win, theme, EDITOR);
       });
 
+      // #8298: a blocked save names every field still needed, each a link,
+      // and reads in full (#8296).
+      test("SSH: a blocked save", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openNewSshEditor(page);
+        // Save and connect is aria-disabled: a forced click is the user's click.
+        await page.locator(`${EDITOR} ${id("connection-editor-save-connect")}`).click({
+          force: true,
+        });
+        const blocked = page.locator(`${EDITOR} ${id("connection-editor-blocked")}`);
+        await expect(blocked).toHaveText("Not saved. Still needed: host, username");
+        await expect(blocked.locator(id("connection-editor-still-needed-username"))).toBeVisible();
+        await expectReadsInFull(page, "connection-editor-blocked");
+      });
+
       // #7901: the sign-in methods a new SSH connection offers, list open.
       test("SSH: the authentication method list", async ({ page }) => {
         await boot(page, SCENARIO, theme);
@@ -484,6 +523,11 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(result).toHaveAttribute("data-kind", "error");
         await expect(result).toContainText("Connection refused");
         await expect(result).toContainText("nothing is accepting connections on this port");
+        // #8296: the what-to-check half reads in full at every window, not cut mid-word.
+        await expect(result).toContainText(
+          "Check the port number and that the service is running on the host."
+        );
+        await expectReadsInFull(page, "connection-editor-test-result");
         await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
         await restPointer(page);
         await CAPTURES.shoot(page, "test-refused", win, theme, EDITOR);

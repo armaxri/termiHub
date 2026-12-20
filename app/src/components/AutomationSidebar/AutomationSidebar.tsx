@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { CircleDot, FolderPlus, Keyboard, ListPlus, Plus } from "lucide-react";
+import { CircleDot, FolderPlus, Plus } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -73,7 +73,7 @@ const nodeName = (node: AutomationTreeNode) => node.folder?.name ?? node.item?.n
  * The Automations sidebar (#5818, slice 6): the one place to find, run and
  * create an automation. It replaces the Macros and Workflows sidebars.
  *
- * Toolbar: New (step by step, typed keystrokes, folder) and Record, both named
+ * Toolbar: New (automation, folder) and Record, both named
  * in text and in view at every width; "Import or export…", a link to the
  * settings, ends its "…" (#8178). The list holds every automation, searchable by name, description and tag; rows show names and
  * state, never settings. Below it, the collapsible Schedules and History
@@ -218,7 +218,7 @@ export function AutomationSidebar() {
     [runAutomation, runTarget]
   );
 
-  const { edit, newFromAutomation, newFromKeys, newFromSteps } = useAutomationEditors();
+  const { edit, newAutomation, newFromAutomation } = useAutomationEditors();
 
   const handleStop = useCallback(
     (id: string) => {
@@ -454,19 +454,14 @@ export function AutomationSidebar() {
             primary: true,
             testId: "automation-new-btn",
             menu: [
+              // One entry, no kind to choose (#8297): the editor offers the
+              // first step, "Type keys" among them, and recording.
               {
-                id: "steps",
-                label: "Step by step…",
-                icon: <ListPlus size={ICON_SIZE.sm} />,
-                onSelect: newFromSteps,
-                testId: "automation-new-steps",
-              },
-              {
-                id: "keys",
-                label: "Typed keystrokes…",
-                icon: <Keyboard size={ICON_SIZE.sm} />,
-                onSelect: newFromKeys,
-                testId: "automation-new-keys",
+                id: "automation",
+                label: "Automation…",
+                icon: <Plus size={ICON_SIZE.sm} />,
+                onSelect: newAutomation,
+                testId: "automation-new-automation",
               },
               {
                 id: "folder",
@@ -574,9 +569,9 @@ export function AutomationSidebar() {
               testId: "automation-empty-record-btn",
             }}
             secondaryAction={{
-              label: "New step by step",
-              icon: <ListPlus size={ICON_SIZE.sm} />,
-              onClick: newFromSteps,
+              label: "New automation",
+              icon: <Plus size={ICON_SIZE.sm} />,
+              onClick: newAutomation,
               testId: "automation-empty-new-btn",
             }}
             data-testid="automation-empty"

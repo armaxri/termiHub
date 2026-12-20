@@ -3,7 +3,9 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { EditMenuItem, MenuItem } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAutomationEditor } from "@/components/AutomationEditor";
+import { failedStepOf } from "./historyFormat";
 import { openRunPicker } from "@/services/contextCommands";
+import { editStepLabel } from "@/store/slices/automationRunActions";
 import { localKeyShortcut } from "@/services/localKeys";
 import { collectLiveTabs, getActiveTab, useAppStore } from "@/store/appStore";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
@@ -54,13 +56,18 @@ export function HistoryRunMenuItems({ run, expanded, onToggle }: HistoryRunMenuI
       getActiveTab(s)?.id !== run.tabId &&
       collectLiveTabs(s).some((x) => x.id === run.tabId)
   );
+  // A failed run's Edit opens the editor on the step that failed (#8295).
+  const failedStep = failedStepOf(run, automation);
   return (
     <>
       <HistoryDetailsMenuItem id={run.id} expanded={expanded} onToggle={onToggle} />
       {automation ? (
         <>
           <EditMenuItem
-            onSelect={() => openEditor(automation, false)}
+            onSelect={() =>
+              openEditor(automation, false, failedStep ? { step: failedStep } : undefined)
+            }
+            label={failedStep ? `${editStepLabel(failedStep)}…` : undefined}
             testId={`automation-run-menu-edit-${run.id}`}
           />
           <MenuItem

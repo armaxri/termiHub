@@ -42,7 +42,9 @@ export function AutomationEditorHost() {
     const onEdit = (e: Event) => {
       const id = idOf(e);
       const automation = useAppStore.getState().automations.find((a) => a.id === id);
-      if (automation) openEditor(automation, false);
+      // At the step that failed, when the toast names one (#8295).
+      const step = (e as CustomEvent<AutomationEventDetail>).detail.step;
+      if (automation) openEditor(automation, false, step ? { step } : undefined);
       else toast.failure({ title: "Couldn't open the automation", reason: "It no longer exists." });
     };
     const onRuns = (e: Event) => showHistoryInSidebar(idOf(e));
@@ -96,6 +98,7 @@ export function AutomationEditorHost() {
           key={editing.automation.id}
           automation={editing.automation}
           isNew={editing.isNew}
+          step={editing.step}
           onClose={close}
           onSave={save}
         />
