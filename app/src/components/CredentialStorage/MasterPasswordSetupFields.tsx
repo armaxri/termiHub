@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { Check, Circle } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { SecretField } from "@/components/ui";
 import {
   MASTER_PASSWORD_MISMATCH_TEXT,
@@ -76,7 +76,7 @@ export function MasterPasswordSetupFields({
       <p className="credential-storage-warning" role="note" data-testid={`${testIdPrefix}-warning`}>
         <MEANING_ICONS.warning
           size={ICON_SIZE.sm}
-          className="credential-storage-warning__icon"
+          className={`credential-storage-warning__icon ${MEANING_TONE_CLASS.warning}`}
           aria-hidden="true"
         />
         <span>{MASTER_PASSWORD_NOT_RECOVERABLE_TEXT}</span>

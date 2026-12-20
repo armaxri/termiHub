@@ -1,4 +1,4 @@
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
@@ -32,7 +32,7 @@ export function PortableSystemStoreNotice({
     >
       <MEANING_ICONS.warning
         size={ICON_SIZE.sm}
-        className="credential-storage-warning__icon"
+        className={`credential-storage-warning__icon ${MEANING_TONE_CLASS.warning}`}
         aria-hidden="true"
       />
       <div className="portable-store-notice__body">

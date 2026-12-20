@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, Folder, Upload } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Modal, Button, Field, Input, Spinner } from "@/components/ui";
 import { isImeComposing } from "@/utils/imeComposition";
 import { errorMessage } from "@/utils/errorMessage";
@@ -142,8 +142,12 @@ export function RemoteDesktopUploadFolderDialog({
           </div>
         )}
         {list.status === "error" && (
-          <div className="rd-folder-picker__status" role="alert">
-            <MEANING_ICONS.failure size={ICON_SIZE.sm} aria-hidden />
+          <div className="rd-folder-picker__status rd-folder-picker__status--error" role="alert">
+            <MEANING_ICONS.failure
+              className={MEANING_TONE_CLASS.failure}
+              size={ICON_SIZE.sm}
+              aria-hidden
+            />
             <span>{list.message}</span>
           </div>
         )}

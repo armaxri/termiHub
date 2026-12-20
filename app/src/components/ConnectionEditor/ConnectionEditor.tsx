@@ -1,6 +1,6 @@
 import { toastingSaveFailure } from "@/utils/credentialSaveFailure";
 import { toastConnectCanceledNotice } from "@/utils/connectCanceledToast";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
 import { announceSessionsOnOldSettings } from "@/store/savedConnectionSessions";
@@ -2458,9 +2458,13 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
                   className="settings-form__hint settings-form__hint--warning connection-editor__forward-agent-risk"
                   data-testid="connection-editor-forward-agent-risk"
                 >
-                  <MEANING_ICONS.warning size={ICON_SIZE.xs} aria-hidden /> Anyone with admin rights
-                  on this host can use your keys while you're connected. Only turn this on for hosts
-                  you trust.
+                  <MEANING_ICONS.warning
+                    className={MEANING_TONE_CLASS.warning}
+                    size={ICON_SIZE.xs}
+                    aria-hidden
+                  />{" "}
+                  Anyone with admin rights on this host can use your keys while you're connected.
+                  Only turn this on for hosts you trust.
                 </span>
               </>
             }

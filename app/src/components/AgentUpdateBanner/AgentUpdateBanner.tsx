@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowUpCircle, Clock } from "lucide-react";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import type { AgentUpdateRefused, AgentUpdateWaiting } from "@/store/slices/agentsSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -12,7 +11,13 @@ import {
 } from "@/services/api";
 import { agentUpdateProgressToastId } from "@/hooks/useAgentUpdateOutcome";
 import { isExpectedApplyDisconnect } from "./expectedApplyDisconnect";
-import { describeRefusedUpdate, isRefusedKind, reportAgentUpdateError } from "./agentUpdateError";
+import {
+  AGENT_UPDATE_MEANING_LOOK,
+  agentUpdateOutcomeMeaning,
+  describeRefusedUpdate,
+  isRefusedKind,
+  reportAgentUpdateError,
+} from "./agentUpdateError";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useHostSessions, useStopSessionsAndUpdate } from "./useStopSessionsAndUpdate";
 import { StopNowButton } from "./StopNowButton";
@@ -412,6 +417,9 @@ export function AgentUpdateBanner({
       currentVersion: update.currentVersion,
     });
     const offerSetup = copy.action === "setup" && onSetupAgent !== undefined;
+    // The strip draws the meaning the toast for the same event draws (#8244).
+    const meaning = agentUpdateOutcomeMeaning(refused.kind);
+    const { Icon: MeaningIcon, toneClass } = AGENT_UPDATE_MEANING_LOOK[meaning];
     return (
       <div
         className="agent-update-banner agent-update-banner--refused"
@@ -420,12 +428,14 @@ export function AgentUpdateBanner({
         data-testid={`agent-update-banner-${agentId}`}
         data-state="refused"
         data-kind={refused.kind}
+        data-meaning={meaning}
       >
         <div className="agent-update-banner__head">
-          <MEANING_ICONS.warning
+          <MeaningIcon
             size={ICON_SIZE.sm}
-            className={`agent-update-banner__icon ${MEANING_TONE_CLASS.warning}`}
+            className={`agent-update-banner__icon ${toneClass}`}
             aria-hidden="true"
+            data-testid={`agent-update-banner-icon-${agentId}`}
           />
           <strong
             className="agent-update-banner__title"

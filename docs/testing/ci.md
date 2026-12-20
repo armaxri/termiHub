@@ -202,6 +202,25 @@ RDP sidecar with its scripted server. Run it on `ubuntu-24.04`, the image it was
 built on. The resolver accepts only a `push` run of `dev-build.yml` on the branch
 in this repository, because the consumer executes what it downloads.
 
+## Rendered visual checks: two shards
+
+The [rendered visual checks](visual.md#ci) run post-merge in
+[`code-quality.yml`](../../.github/workflows/code-quality.yml) as two parallel
+Playwright shards plus one merge job:
+
+| Job                                       | Does                                                                                                                                                        |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _Rendered Visual Checks (shard 1/2, 2/2)_ | `pnpm test:visual --shard=N/2`; uploads `visual-check-screenshots-N` and the blob report `visual-check-blob-N` (both kept 3 days)                           |
+| _Rendered Visual Checks_                  | merges the blob reports, lists every failure, writes the counts and the failed and did-not-run tests to the job summary, uploads `visual-check-screenshots` |
+
+The merge job is red when a shard is red or did not upload its blob report.
+`visual-check-screenshots` holds both shards' screenshots, so read that
+artifact, not the per-shard ones. Each shard keeps the same time bounds (100 min
+Playwright `globalTimeout`, 105 min step, 120 min job); a shard that outgrows
+them gets a third shard (`VISUAL_SHARDS` and the matrix) rather than a higher
+cap. Both shards run to the end (`fail-fast: false`), so one red shard never
+hides the other's results.
+
 ## Harness binding guard: test ids, UI copy and store keys
 
 The harness names three kinds of thing in the app by literal. A static per-PR

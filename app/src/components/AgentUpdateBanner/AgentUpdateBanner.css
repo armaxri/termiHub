@@ -117,9 +117,15 @@
 }
 
 /* A version the agent refused (7882): why, and the one next step that can
-   work, instead of the offer. Neutral background, a warning icon. */
+   work, instead of the offer. Neutral background; the icon is the outcome's
+   meaning, the same as its toast (8244): the red failure octagon, or the
+   info glyph for a downgrade (nothing to do), toned as the info toast. */
 .agent-update-banner--refused {
   background: var(--bg-secondary);
+}
+
+svg.agent-update-banner__icon--info {
+  color: var(--color-info);
 }
 
 /* Who else loses a session, under the Stop sessions and update list (7883). */

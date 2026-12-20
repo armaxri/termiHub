@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { FileDown } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Chip, ConfirmDialog, Modal, EmptyState } from "@/components/ui";
 import type { SshConfigImportConnection } from "@/types/connection";
 import { importSshConfigConnections } from "@/services/api";
@@ -106,6 +106,7 @@ export function SshConnectionImportDialog({
       {state.status === "error" && (
         <EmptyState
           variant="panel"
+          tone="failure"
           icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
           title="Could not read ~/.ssh/config."
           role="alert"
@@ -159,7 +160,12 @@ export function SshConnectionImportDialog({
                         <span id={`${rowId}-direct`}>
                           <Chip
                             label="Connects directly"
-                            icon={<MEANING_ICONS.warning size={ICON_SIZE.xs} />}
+                            icon={
+                              <MEANING_ICONS.warning
+                                className={MEANING_TONE_CLASS.warning}
+                                size={ICON_SIZE.xs}
+                              />
+                            }
                             data-testid={`ssh-connection-import-direct-${conn.name}`}
                           />
                         </span>

@@ -1,5 +1,5 @@
 import { Info, RotateCw } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Spinner, Tooltip } from "@/components/ui";
 import type { MonitorStatusReason } from "@/types/monitoring";
 import {
@@ -79,7 +79,7 @@ function UnavailableChip({
         {tone === "warning" ? (
           <MEANING_ICONS.warning
             size={ICON_SIZE.xs}
-            className="monitoring-status__warn-icon"
+            className={`monitoring-status__warn-icon ${MEANING_TONE_CLASS.warning}`}
             data-tone="warning"
             data-testid={`${testId}-icon`}
             aria-hidden="true"

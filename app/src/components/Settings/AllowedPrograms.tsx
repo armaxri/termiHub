@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { interpretersAmong } from "@/services/localProcessApi";
 import { errorMessage } from "@/utils/errorMessage";
@@ -52,7 +52,11 @@ export function AllowedPrograms({ programs, onRemove }: AllowedProgramsProps) {
                     className="settings-panel__list-item-meta allowed-programs__warning"
                     data-testid={`workflow-allowlist-interpreter-${program}`}
                   >
-                    <MEANING_ICONS.warning size={ICON_SIZE.sm} aria-hidden="true" />
+                    <MEANING_ICONS.warning
+                      className={MEANING_TONE_CLASS.warning}
+                      size={ICON_SIZE.sm}
+                      aria-hidden="true"
+                    />
                     Runs whatever it is told to: your automations can run any command with it.
                   </span>
                 )}

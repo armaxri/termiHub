@@ -1,15 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { Info } from "lucide-react";
 import {
   AGENT_UPDATE_FAILURE_KINDS,
+  AGENT_UPDATE_MEANING_LOOK,
   agentUpdateFailureKind,
+  agentUpdateOutcomeMeaning,
   describeAgentUpdateFailure,
   describeRefusedUpdate,
   isRefusedKind,
   reportAgentUpdateFailure,
 } from "./agentUpdateError";
 import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
-const toastMocks = vi.hoisted(() => ({ failure: vi.fn() }));
+const toastMocks = vi.hoisted(() => ({ failure: vi.fn(), info: vi.fn() }));
 
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
@@ -68,11 +72,13 @@ describe("agentUpdateFailureKind (#7126)", () => {
 
 describe("describeAgentUpdateFailure (#7126)", () => {
   it.each(AGENT_UPDATE_FAILURE_KINDS)(
-    "gives %s a Couldn't title, one sentence and one next step",
+    "gives %s a title of its meaning, one sentence and one next step",
     (kind) => {
       const copy = describeAgentUpdateFailure(kind, CTX);
-      // docs/copy-style.md "Error toasts": the title says what did not happen.
-      expect(copy.title).toMatch(/^Couldn't /);
+      // docs/copy-style.md "Error toasts": the title says what did not happen;
+      // an info outcome (#8244) says what is so, never "Couldn't …".
+      if (agentUpdateOutcomeMeaning(kind) === "failure") expect(copy.title).toMatch(/^Couldn't /);
+      else expect(copy.title).not.toMatch(/^Couldn't /);
       expect(copy.title).not.toMatch(/^(Failed to|Could not)/);
       expect(copy.summary).toMatch(/\.$/);
       expect(copy.nextStep).toMatch(/\.$/);
@@ -209,6 +215,7 @@ describe("describeAgentUpdateFailure (#7126)", () => {
 describe("reportAgentUpdateFailure (#7882)", () => {
   beforeEach(() => {
     toastMocks.failure.mockClear();
+    toastMocks.info.mockClear();
     useDiagnosticsDialogStore.setState({ exportOpen: false, onExportDone: null });
   });
 
@@ -226,7 +233,7 @@ describe("reportAgentUpdateFailure (#7882)", () => {
   );
 
   it("offers no action a refusal cannot use", () => {
-    for (const kind of ["signature", "downgrade", "unauthorized", "diskFull", "notStarting"]) {
+    for (const kind of ["signature", "unauthorized", "diskFull", "notStarting"]) {
       toastMocks.failure.mockClear();
       reportAgentUpdateFailure(kind as never, CTX, { testId: "t", onRetry: () => {} });
       const raised = toastMocks.failure.mock.calls[0][0];
@@ -239,6 +246,64 @@ describe("reportAgentUpdateFailure (#7882)", () => {
     const onRetry = vi.fn();
     reportAgentUpdateFailure("failed", { agentName: "x" }, { testId: "t", onRetry });
     expect(toastMocks.failure.mock.calls[0][0].retry).toBe(onRetry);
+  });
+});
+
+describe("one meaning per outcome (#8244)", () => {
+  it("pins each kind's meaning", () => {
+    expect(
+      Object.fromEntries(AGENT_UPDATE_FAILURE_KINDS.map((k) => [k, agentUpdateOutcomeMeaning(k)]))
+    ).toEqual({
+      signature: "failure",
+      downgrade: "info",
+      unauthorized: "failure",
+      noWriteAccess: "failure",
+      diskFull: "failure",
+      rolledBack: "failure",
+      notStarting: "failure",
+      versionMismatch: "failure",
+      failed: "failure",
+    });
+  });
+
+  it("draws a failure as the app's red octagon and info as the info toast's glyph", () => {
+    expect(AGENT_UPDATE_MEANING_LOOK.failure).toEqual({
+      Icon: MEANING_ICONS.failure,
+      toneClass: MEANING_TONE_CLASS.failure,
+    });
+    expect(AGENT_UPDATE_MEANING_LOOK.info.Icon).toBe(Info);
+    // No outcome draws the warning triangle: the strip once did for a refusal.
+    expect(Object.values(AGENT_UPDATE_MEANING_LOOK).map((l) => l.Icon)).not.toContain(
+      MEANING_ICONS.warning
+    );
+  });
+
+  it.each(AGENT_UPDATE_FAILURE_KINDS)("raises %s as a toast of its meaning", (kind) => {
+    toastMocks.failure.mockClear();
+    toastMocks.info.mockClear();
+    reportAgentUpdateFailure(kind, CTX, { testId: "t", onRetry: () => {} });
+    const failure = agentUpdateOutcomeMeaning(kind) === "failure";
+    expect(toastMocks.failure).toHaveBeenCalledTimes(failure ? 1 : 0);
+    expect(toastMocks.info).toHaveBeenCalledTimes(failure ? 0 : 1);
+    const title = failure
+      ? toastMocks.failure.mock.calls[0][0].title
+      : toastMocks.info.mock.calls[0][0];
+    // Only a failure says "Couldn't …".
+    expect(title.startsWith("Couldn't")).toBe(failure);
+  });
+
+  it("tells a downgrade there is nothing to do, in a neutral notice", () => {
+    toastMocks.info.mockClear();
+    reportAgentUpdateFailure(
+      "downgrade",
+      { agentName: "prod-box", currentVersion: "0.7.0", targetVersion: "0.6.0" },
+      { testId: "t", id: "progress", onRetry: () => {} }
+    );
+    expect(toastMocks.info).toHaveBeenCalledWith("No update needed on prod-box", {
+      id: "progress",
+      description: "The agent runs v0.7.0, newer than v0.6.0. Nothing to do.",
+      testId: "t-downgrade",
+    });
   });
 });
 

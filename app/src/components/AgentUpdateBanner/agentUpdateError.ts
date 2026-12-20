@@ -1,4 +1,6 @@
+import { Info } from "lucide-react";
 import { toast } from "@/components/ui";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 import { backendErrorMessage, parseBackendError } from "@/utils/backendErrorCode";
 import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
@@ -41,12 +43,57 @@ export function agentUpdateFailureKind(err: unknown): AgentUpdateFailureKind {
   return "failed";
 }
 
+/**
+ * What one agent update outcome means (#8244): `failure` when the update did
+ * not happen and something went wrong, `info` when nothing went wrong and
+ * there is nothing to do (the agent already runs a newer version). No outcome
+ * is a warning: a refused or failed update is a failure, not "wants a look".
+ */
+export type AgentUpdateOutcomeMeaning = "failure" | "info";
+
+/**
+ * The one meaning per kind (#8244). The update strip and the toast both read
+ * it, so a refused update never shows a warning triangle in the strip and a
+ * failure octagon in the toast for the same event.
+ */
+const OUTCOME_MEANING: Record<AgentUpdateFailureKind, AgentUpdateOutcomeMeaning> = {
+  signature: "failure",
+  downgrade: "info",
+  unauthorized: "failure",
+  noWriteAccess: "failure",
+  diskFull: "failure",
+  rolledBack: "failure",
+  notStarting: "failure",
+  versionMismatch: "failure",
+  failed: "failure",
+};
+
+/** The meaning of an agent update outcome of `kind` (see {@link AgentUpdateOutcomeMeaning}). */
+export function agentUpdateOutcomeMeaning(kind: AgentUpdateFailureKind): AgentUpdateOutcomeMeaning {
+  return OUTCOME_MEANING[kind];
+}
+
+/**
+ * How a meaning is drawn (#8244): the glyph and its tone class, the same the
+ * toast of that meaning draws. A failure is the app-wide crossed octagon in
+ * red (`MEANING_TONE_CLASS.failure`); info is the toast's info glyph in
+ * `--color-info` (the strip's own class, as the info toast tones it).
+ */
+export const AGENT_UPDATE_MEANING_LOOK = {
+  failure: { Icon: MEANING_ICONS.failure, toneClass: MEANING_TONE_CLASS.failure },
+  info: { Icon: Info, toneClass: "agent-update-banner__icon--info" },
+} as const satisfies Record<
+  AgentUpdateOutcomeMeaning,
+  { Icon: typeof MEANING_ICONS.failure; toneClass: string }
+>;
+
 /** What the user is told about a failed agent update. */
 export interface AgentUpdateFailureCopy {
   /**
    * Toast title, "Couldn't <verb> <thing>" (`docs/copy-style.md`). A refused
    * signature says "verify", so the one security failure stays distinct from
-   * every other failed update.
+   * every other failed update. An `info` outcome (a downgrade, #8244) says
+   * what is so, never "Couldn't …": nothing failed.
    */
   title: string;
   /** One plain sentence: what happened. */
@@ -102,8 +149,9 @@ export function describeAgentUpdateFailure(
       };
     case "downgrade":
       // Reconnecting changes nothing: the agent already runs the newer one (#7882).
+      // Nothing failed, so the title is not "Couldn't …" (#8244).
       return {
-        title,
+        title: tf("agent.update.downgrade.title", { agent: agentName }),
         summary: newerAgent(currentVersion, targetVersion),
         nextStep: t("agent.update.next.nothingToDo"),
         retryable: false,
@@ -284,11 +332,14 @@ function plainReason(reason: string | undefined): string | undefined {
 }
 
 /**
- * Raise a failed agent update as a {@link toast.failure} (#7126): the kind's
- * "Couldn't …" title, its sentence and next step as the reason, and "Retry"
- * (calling `onRetry`) only where the kind allows it. A kind whose next step
- * reads the agent's log offers "Export diagnostics…", which bundles it
- * (#7882). Never the async Button's generic "Couldn't complete that action".
+ * Raise an agent update that did not happen (#7126) in its kind's meaning
+ * ({@link agentUpdateOutcomeMeaning}, #8244). A failure is a
+ * {@link toast.failure}: the kind's "Couldn't …" title, its sentence and next
+ * step as the reason, and "Retry" (calling `onRetry`) only where the kind
+ * allows it. A kind whose next step reads the agent's log offers "Export
+ * diagnostics…", which bundles it (#7882). Never the async Button's generic
+ * "Couldn't complete that action". An info outcome (a downgrade: nothing to
+ * do) is a neutral {@link toast.info} with its sentence and next step.
  */
 export function reportAgentUpdateFailure(
   kind: AgentUpdateFailureKind,
@@ -296,6 +347,15 @@ export function reportAgentUpdateFailure(
   options: { testId: string; id?: string; onRetry?: () => void }
 ): void {
   const copy = describeAgentUpdateFailure(kind, context);
+  if (agentUpdateOutcomeMeaning(kind) === "info") {
+    // toast-policy: explains-outcome — the update did not run: nothing to do
+    toast.info(copy.title, {
+      id: options.id,
+      description: `${copy.summary} ${copy.nextStep}`,
+      testId: `${options.testId}-${kind}`,
+    });
+    return;
+  }
   toast.failure({
     id: options.id,
     title: copy.title,

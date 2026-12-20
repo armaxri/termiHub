@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Plug } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Checkbox, ConfirmDialog } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import type { RestoreTabInfo } from "@/utils/restoreMode";
@@ -119,7 +119,11 @@ export function SessionRestoreDialog(): React.ReactElement | null {
                   className="session-restore__tab-warning"
                   data-testid={`session-restore-tab-warning-${index}`}
                 >
-                  <MEANING_ICONS.warning size={ICON_SIZE.sm} aria-hidden="true" />
+                  <MEANING_ICONS.warning
+                    className={MEANING_TONE_CLASS.warning}
+                    size={ICON_SIZE.sm}
+                    aria-hidden="true"
+                  />
                   <span className="session-restore__tab-warning-text">
                     {tab.unreachableReason ?? "unavailable"}
                   </span>

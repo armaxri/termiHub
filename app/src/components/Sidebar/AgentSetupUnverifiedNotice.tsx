@@ -1,4 +1,4 @@
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Checkbox } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -20,7 +20,7 @@ export function AgentSetupUnverifiedNotice({
   return (
     <div className="agent-setup-dialog__warning" data-testid="agent-setup-local-unverified">
       <MEANING_ICONS.warning
-        className="agent-setup-dialog__warning-icon"
+        className={`agent-setup-dialog__warning-icon ${MEANING_TONE_CLASS.warning}`}
         size={ICON_SIZE.md}
         aria-hidden="true"
       />

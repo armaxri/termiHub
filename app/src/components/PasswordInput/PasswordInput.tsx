@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Input } from "@/components/ui/Input";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./PasswordInput.css";
@@ -107,7 +107,11 @@ export function PasswordInput({
           aria-live="assertive"
           data-testid={dataTestId ? `${dataTestId}-caps-lock` : undefined}
         >
-          <MEANING_ICONS.warning size={ICON_SIZE.xs} aria-hidden="true" />
+          <MEANING_ICONS.warning
+            className={MEANING_TONE_CLASS.warning}
+            size={ICON_SIZE.xs}
+            aria-hidden="true"
+          />
           <span>Caps Lock is on</span>
         </p>
       )}
