@@ -12,9 +12,12 @@ import {
   setOverride,
   unbindAction,
 } from "@/services/keybindings";
+import type { LeafPanel, PanelNode, TabGroup } from "@/types/terminal";
 import {
   DRAG_TAB_HINT,
+  EMPTY_GROUP_TITLE,
   EmptyWindowState,
+  emptyPanelClose,
   PALETTE_HINT,
   PRIVACY_LINE,
   WELCOME_PURPOSE,
@@ -111,9 +114,43 @@ vi.mock("@/utils/connectSavedConnection", () => ({
 }));
 
 const closePanelSpy = vi.fn((_panelId: string) => {});
+const closeGroupSpy = vi.fn((_groupId: string) => {});
 vi.mock("@/utils/tabGroupCloseGuard", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/utils/tabGroupCloseGuard")>()),
   closePanelGuarded: (panelId: string) => closePanelSpy(panelId),
+  closeTabGroupGuarded: (groupId: string) => closeGroupSpy(groupId),
+}));
+
+/** An empty leaf panel. */
+function leaf(id: string): LeafPanel {
+  return { type: "leaf", id, tabs: [], activeTabId: null };
+}
+
+/** A horizontal split of `children`. */
+function split(id: string, ...children: PanelNode[]): PanelNode {
+  return { type: "split", id, direction: "horizontal", children };
+}
+
+/** A tab group over `rootPanel`. */
+function group(id: string, rootPanel: PanelNode): TabGroup {
+  return { id, name: id, rootPanel, activePanelId: null };
+}
+
+// The window's layout as the empty panel reads it (#8358): a split of "left"
+// and "right" in the one group "g1" unless a test changes it.
+let mockTabGroups: TabGroup[] = [];
+let mockActiveTree: PanelNode = leaf("left");
+let mockActiveGroupId = "g1";
+function setLayout(groups: TabGroup[], activeGroupId: string): void {
+  mockTabGroups = groups;
+  mockActiveGroupId = activeGroupId;
+  mockActiveTree = groups.find((g) => g.id === activeGroupId)!.rootPanel;
+}
+vi.mock("@/store/layoutSelectors", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/layoutSelectors")>()),
+  useLayoutTabGroups: () => mockTabGroups,
+  useLayoutRenderTree: () => mockActiveTree,
+  useActiveTabGroupId: () => mockActiveGroupId,
 }));
 
 /** A saved SSH connection to `admin@<host>`. */
@@ -141,6 +178,8 @@ describe("EmptyWindowState (#1902)", () => {
   beforeEach(() => {
     connectSpy.mockClear();
     closePanelSpy.mockClear();
+    closeGroupSpy.mockClear();
+    setLayout([group("g1", split("s1", leaf("left"), leaf("right")))], "g1");
     mockConnections = [];
     mockWindowCount = 1;
     mockMobaxterm = [];
@@ -480,6 +519,69 @@ describe("EmptyWindowState (#1902)", () => {
       expect(name).not.toBeNull();
       expect(name?.classList.contains("ui-truncate")).toBe(true);
       expect(name?.textContent).toBe(long);
+    });
+  });
+
+  describe("compact, as the only panel of a tab group (#8358)", () => {
+    const render = () =>
+      act(() =>
+        root.render(
+          <TooltipProvider>
+            <EmptyWindowState panelId="right" />
+          </TooltipProvider>
+        )
+      );
+
+    it("says the group is empty and closes the group, never a dead Close panel", () => {
+      setLayout([group("g1", leaf("left")), group("g2", leaf("right"))], "g2");
+      const addLocalShellTab = vi.fn();
+      useAppStore.setState({ addLocalShellTab });
+      render();
+      expect(container.textContent).toContain(EMPTY_GROUP_TITLE);
+      expect(container.textContent).not.toContain("This panel is empty");
+      expect(q("empty-panel-close")).toBeNull();
+      expect(q("empty-group-close")?.textContent).toContain("Close group");
+      clickTestId(container, "empty-group-close");
+      expect(closeGroupSpy).toHaveBeenCalledWith("g2");
+      expect(closePanelSpy).not.toHaveBeenCalled();
+      // The next steps stay: a new terminal here and the drag hint.
+      clickTestId(container, "empty-window-new-terminal");
+      expect(addLocalShellTab).toHaveBeenCalledWith({ panelId: "right" });
+      expect(q("empty-panel-drag-hint")?.textContent).toBe(DRAG_TAB_HINT);
+    });
+
+    it("offers no close at all in the only panel of the only group", () => {
+      setLayout([group("g1", leaf("right"))], "g1");
+      render();
+      expect(q("empty-panel-close")).toBeNull();
+      expect(q("empty-group-close")).toBeNull();
+      expect(q("empty-window-new-terminal")).not.toBeNull();
+    });
+  });
+
+  describe("emptyPanelClose (#8358)", () => {
+    it("closes the panel when it shares its group with another panel", () => {
+      const tree = split("s1", leaf("a"), leaf("b"));
+      expect(emptyPanelClose("b", [group("g1", tree)], tree, "g1")).toEqual({ kind: "panel" });
+    });
+
+    it("closes the group when the panel is its group's only one and other groups exist", () => {
+      const groups = [group("g1", split("s1", leaf("a"), leaf("b"))), group("g2", leaf("c"))];
+      expect(emptyPanelClose("c", groups, leaf("c"), "g2")).toEqual({
+        kind: "group",
+        groupId: "g2",
+      });
+    });
+
+    it("reads the active group's live tree, not its saved one", () => {
+      // The saved tree still has one leaf; the live tree was split since.
+      const groups = [group("g1", leaf("a")), group("g2", leaf("x"))];
+      const live = split("s1", leaf("a"), leaf("b"));
+      expect(emptyPanelClose("b", groups, live, "g1")).toEqual({ kind: "panel" });
+    });
+
+    it("closes nothing in the only panel of the only group", () => {
+      expect(emptyPanelClose("a", [group("g1", leaf("a"))], leaf("a"), "g1")).toBeNull();
     });
   });
 
