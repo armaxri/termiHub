@@ -12,6 +12,7 @@ import {
 } from "./agentUpdateError";
 import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { FAILURE_REASON_MAX } from "@/components/ui/Toast/failureReason";
 
 const toastMocks = vi.hoisted(() => ({ failure: vi.fn(), info: vi.fn() }));
 
@@ -90,7 +91,7 @@ describe("describeAgentUpdateFailure (#7126)", () => {
 
   it("keeps a refused signature distinct and never offers to retry it", () => {
     const copy = describeAgentUpdateFailure("signature", CTX);
-    expect(copy.title).toBe("Couldn't verify the update");
+    expect(copy.title).toBe("Couldn't verify the update for prod-box");
     expect(copy.summary).toContain("signature");
     expect(copy.summary).toContain("Nothing was changed.");
     expect(copy.retryable).toBe(false);
@@ -163,11 +164,13 @@ describe("describeAgentUpdateFailure (#7126)", () => {
 
   it("makes the agent's log reachable where the next step reads it (#7882)", () => {
     // A connected agent's logs are in the diagnostics bundle (#4519).
-    for (const kind of ["rolledBack", "versionMismatch"] as const) {
-      expect(describeAgentUpdateFailure(kind, CTX).nextStep).toBe(
-        "Export diagnostics to read the agent's log, or set the agent up again."
-      );
-    }
+    expect(describeAgentUpdateFailure("versionMismatch", CTX).nextStep).toBe(
+      "Export diagnostics to read the agent's log, or set the agent up again."
+    );
+    // A rolled-back version is refused: it names the strip's button first (#8259).
+    expect(describeAgentUpdateFailure("rolledBack", CTX).nextStep).toBe(
+      "Set the agent up again, or export diagnostics to read its log."
+    );
     // An agent that does not start cannot send its log: name where it is.
     expect(describeAgentUpdateFailure("notStarting", CTX).nextStep).toBe(
       "Read its log in ~/.config/termihub-agent/logs on the host, or set the agent up again."
@@ -321,7 +324,7 @@ describe("refused strip (#7882)", () => {
   it("names the refused version and why", () => {
     expect(describeRefusedUpdate("signature", { version: "0.6.0" })).toEqual({
       title: "v0.6.0 was refused: signature check failed",
-      note: "Set the agent up again from this termiHub to install a verified copy.",
+      note: "Set the agent up again from this termiHub to install a verified copy. Report this if it happens again.",
       action: "setup",
     });
     expect(describeRefusedUpdate("unauthorized", { version: "0.6.0" })).toEqual({
@@ -348,5 +351,36 @@ describe("refused strip (#7882)", () => {
     expect(describeRefusedUpdate("downgrade", { version: "0.6.0" }).note).toBe(
       "The agent is newer than this update. Nothing to do."
     );
+  });
+});
+
+describe("one next step per refusal (#8259)", () => {
+  const refused = AGENT_UPDATE_FAILURE_KINDS.filter(isRefusedKind);
+
+  it.each(refused)("names the same next step in the %s toast and strip", (kind) => {
+    const ctx = { ...CTX, currentVersion: "0.7.0", targetVersion: "0.6.0" };
+    const toastCopy = describeAgentUpdateFailure(kind, ctx);
+    const strip = describeRefusedUpdate(kind, { version: "0.6.0", currentVersion: "0.7.0" });
+    // The strip's note ends with the toast's next step, word for word.
+    expect(strip.note.endsWith(toastCopy.nextStep)).toBe(true);
+    // A strip that offers setup says to set the agent up again, in both places.
+    if (strip.action === "setup") expect(toastCopy.nextStep).toMatch(/^Set the agent up again/);
+  });
+
+  it.each(refused)("shows the whole %s next step, never cut by the toast's cap", (kind) => {
+    const longName = "Raspberry Pi in the lab behind the office firewall, rack 3, shelf 2";
+    const ctx = { agentName: longName, restoredVersion: "10.20.30-rc.1" };
+    const copy = describeAgentUpdateFailure(kind, ctx);
+    expect(`${copy.summary} ${copy.nextStep}`.length).toBeLessThanOrEqual(FAILURE_REASON_MAX);
+  });
+
+  it("never tells a refused signature not to retry while the strip offers setup", () => {
+    const toastCopy = describeAgentUpdateFailure("signature", CTX);
+    expect(toastCopy.nextStep).toBe(
+      "Set the agent up again from this termiHub to install a verified copy. Report this if it happens again."
+    );
+    expect(toastCopy.nextStep).not.toMatch(/don't retry/i);
+    expect(toastCopy.retryable).toBe(false);
+    expect(describeRefusedUpdate("signature", { version: "0.6.0" }).action).toBe("setup");
   });
 });
