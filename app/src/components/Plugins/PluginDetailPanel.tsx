@@ -1,4 +1,5 @@
 import { Power, PowerOff, Settings2, Shield, SlidersHorizontal, Trash2 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { t } from "@/i18n/catalog";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
@@ -363,7 +364,7 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
         ) : isError ? (
           <Button
             variant="primary"
-            icon={<Power size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
             onClick={enable}
             data-testid="plugin-action-retry"
           >

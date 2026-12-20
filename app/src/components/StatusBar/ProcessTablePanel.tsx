@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RotateCw, Skull } from "lucide-react";
+import { Skull } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal } from "@/components/ui/Modal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
@@ -205,7 +206,7 @@ export function ProcessTablePanel({
               <Button
                 variant="secondary"
                 size="sm"
-                icon={<RotateCw size={ICON_SIZE.sm} />}
+                icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
                 onClick={() => refresh(true)}
                 data-testid="monitoring-processes-retry"
               >

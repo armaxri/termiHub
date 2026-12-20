@@ -1,4 +1,4 @@
-import { RotateCcw } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { ReactNode } from "react";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
@@ -41,7 +41,11 @@ export function PanelErrorBoundary({ children, label, tabTitle }: PanelErrorBoun
           error={error}
           componentStack={info.componentStack}
           failedRetries={info.failedRetries}
-          action={{ label: "Retry", icon: <RotateCcw size={ICON_SIZE.xs} />, onClick: reset }}
+          action={{
+            label: "Retry",
+            icon: <MEANING_ICONS.retry size={ICON_SIZE.xs} />,
+            onClick: reset,
+          }}
           onReport={openReportProblem}
           onExportDiagnostics={openDiagnosticsExport}
           data-testid="panel-error-boundary"

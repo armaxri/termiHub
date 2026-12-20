@@ -26,19 +26,22 @@ const KINDS = [
     testId: "root-crash",
     title: "termiHub's window crashed",
     action: "Reload window",
+    // Reload is the counter-clockwise arrow; Retry is the refresh glyph.
+    glyph: "lucide-rotate-ccw",
   },
   {
     kind: "panel",
     testId: "panel-error-boundary",
     title: "The panel with ‘prod-db’ crashed",
     action: "Retry",
+    glyph: "lucide-refresh-cw",
   },
 ] as const;
 
 test.use({ viewport: { width: 800, height: 600 } });
 
 for (const theme of THEMES) {
-  for (const { kind, testId, title, action } of KINDS) {
+  for (const { kind, testId, title, action, glyph } of KINDS) {
     test(`the ${kind} crash screen fits at 800x600 in ${theme}`, async ({ page }) => {
       await page.goto(`/tests/visual/harness/crash-screens.html?theme=${theme}&kind=${kind}`);
       const screen = page.locator(id(testId));
@@ -47,6 +50,7 @@ for (const theme of THEMES) {
 
       await expect(screen).toContainText(title);
       await expect(page.locator(id(`${testId}-action`))).toHaveText(action);
+      await expect(page.locator(`${id(`${testId}-action`)} svg.${glyph}`)).toHaveCount(1);
       for (const suffix of ["copy", "report", "export"]) {
         await expect(page.locator(id(`${testId}-${suffix}`))).toBeVisible();
       }

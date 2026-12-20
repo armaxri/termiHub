@@ -17,7 +17,6 @@ import {
   Pause,
   Play,
   Power,
-  RotateCw,
   Server,
   Terminal,
   Timer,
@@ -1268,7 +1267,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                     <Button
                       variant="ghost"
                       size="sm"
-                      icon={<RotateCw size={ICON_SIZE.sm} />}
+                      icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
                       onClick={() => retryAgentSessions(a.id)}
                       aria-label={`Retry listing sessions on ${a.name}`}
                       data-testid={`oc-agent-sessions-retry-${a.id}`}
@@ -2037,7 +2036,7 @@ function MonitorRowActions({
             aria-label="Retry monitor"
             data-testid={`monitor-retry-${entry.key}`}
           >
-            <RotateCw size={ICON_SIZE.sm} />
+            <MEANING_ICONS.retry size={ICON_SIZE.sm} />
           </Button>
         </Tooltip>
       )}

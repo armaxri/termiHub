@@ -6,7 +6,8 @@
  * connection type fails, aborts and retries with the same words and buttons.
  */
 import type { ReactNode } from "react";
-import { Copy, Pencil, RefreshCw, X } from "lucide-react";
+import { Copy, Pencil, X } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { Button } from "@/components/ui/Button";
 import { toast, Disclosure } from "@/components/ui";
@@ -189,7 +190,7 @@ export function ConnectFailureActions({
         <Button
           size="sm"
           variant={retrySecondary ? "secondary" : "primary"}
-          icon={<RefreshCw size={ICON_SIZE.sm} />}
+          icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
           onClick={onRetry}
           data-testid={testIds.retry}
         >

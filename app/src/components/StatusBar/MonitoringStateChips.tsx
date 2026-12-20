@@ -1,4 +1,4 @@
-import { Info, RotateCw } from "lucide-react";
+import { Info } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Spinner, Tooltip } from "@/components/ui";
 import type { MonitorStatusReason } from "@/types/monitoring";
@@ -101,7 +101,7 @@ function UnavailableChip({
           data-testid={`${testId}-retry`}
           onClick={onRetry}
         >
-          <RotateCw size={ICON_SIZE.xs} />
+          <MEANING_ICONS.retry size={ICON_SIZE.xs} />
           Retry
         </button>
       )}

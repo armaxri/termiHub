@@ -9,7 +9,6 @@ import {
   Pause,
   Play,
   Puzzle,
-  RotateCw,
   X,
 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
@@ -967,7 +966,7 @@ function MonitoringStatus() {
               data-testid="monitoring-retry-btn"
               onClick={handleRetry}
             >
-              <RotateCw size={ICON_SIZE.xs} />
+              <MEANING_ICONS.retry size={ICON_SIZE.xs} />
               Retry
             </button>
           </Tooltip>
@@ -1065,7 +1064,7 @@ function MonitoringStatus() {
             data-reason={monitoringStatusReason ?? undefined}
             onClick={handleRetry}
           >
-            <RotateCw size={ICON_SIZE.xs} />
+            <MEANING_ICONS.retry size={ICON_SIZE.xs} />
             {monitorOfflineLabel(monitoringStatusReason)} · Retry
           </button>
         </Tooltip>
@@ -1548,7 +1547,7 @@ function MonitoringDetailDropdown({
               {/* An unsupported host is permanent: a Retry could only fail (#5628). */}
               {statusReason !== "unsupported" && (
                 <MenuItem onSelect={onRetry} data-testid="monitoring-retry-btn">
-                  <RotateCw size={ICON_SIZE.sm} />
+                  <MEANING_ICONS.retry size={ICON_SIZE.sm} />
                   Retry
                 </MenuItem>
               )}

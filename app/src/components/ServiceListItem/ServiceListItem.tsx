@@ -6,8 +6,7 @@ import {
   type LucideIcon,
   Pencil,
   Play,
-  RefreshCw,
-  RotateCw,
+  RotateCcw,
   Trash2,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -100,12 +99,12 @@ const ICONS: Record<ServiceActionId, LucideIcon> = {
   start: Play,
   stop: StopIcon,
   stopWaiting: StopIcon,
-  retry: RotateCw,
+  retry: MEANING_ICONS.retry,
   copyAddress: Copy,
   openInBrowser: ExternalLink,
   activity: MEANING_ICONS.serviceActivity,
   edit: Pencil,
-  restart: RefreshCw,
+  restart: RotateCcw,
   duplicate: CopyPlus,
   delete: Trash2,
 };

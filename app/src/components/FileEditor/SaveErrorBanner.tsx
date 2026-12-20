@@ -1,4 +1,4 @@
-import { MonitorDown, RotateCcw, ShieldCheck, X } from "lucide-react";
+import { MonitorDown, ShieldCheck, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 import { Button } from "@/components/ui";
@@ -60,7 +60,7 @@ export function SaveErrorBanner({
           <Button
             variant="secondary"
             size="sm"
-            icon={<RotateCcw size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
             onClick={onRetry}
             title="Try the save again"
             data-testid="file-editor-save-error-retry"

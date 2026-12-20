@@ -1,4 +1,4 @@
-import { RotateCcw, X } from "lucide-react";
+import { X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 
 import { Button } from "@/components/ui";
@@ -40,7 +40,7 @@ export function EditorLoadError({ failure, onRetry, onClose }: EditorLoadErrorPr
         <Button
           variant="primary"
           size="sm"
-          icon={<RotateCcw size={ICON_SIZE.sm} />}
+          icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
           onClick={onRetry}
           data-testid="file-editor-error-retry"
         >

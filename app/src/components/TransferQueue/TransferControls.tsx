@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { Pause, Play, X, RotateCw, ListX, FolderOpen } from "lucide-react";
+import { Pause, Play, X, ListX, FolderOpen } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Tooltip } from "@/components/ui";
 import type { TransferQueueState } from "@/types/transfer";
 import { t } from "@/i18n/catalog";
@@ -119,7 +120,7 @@ export const TransferControls = memo(function TransferControls({
             aria-label="Retry transfer"
             aria-describedby={retryDescribedBy}
             data-testid="transfer-retry"
-            icon={<RotateCw size={ICON} />}
+            icon={<MEANING_ICONS.retry size={ICON} />}
             onClick={onRetry}
           />
         </Tooltip>

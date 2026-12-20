@@ -363,7 +363,7 @@ export function TerminalDisconnectOverlay({
             <Button
               variant={reentryPrimary ? "secondary" : "primary"}
               size="sm"
-              icon={<RefreshCw size={ICON_SIZE.sm} />}
+              icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
               onClick={handleReconnect}
               data-testid="terminal-disconnect-reconnect-btn"
             >

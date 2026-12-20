@@ -1,5 +1,5 @@
 import { useState, type Ref } from "react";
-import { Play, RotateCw, Save } from "lucide-react";
+import { Play, RotateCcw, Save } from "lucide-react";
 import { Button, InlineStatus } from "@/components/ui";
 import type { HttpMonitorState } from "@/types/network";
 import type { RemoteAgentDefinition } from "@/types/connection";
@@ -140,7 +140,7 @@ export function HttpMonitorEditor({
         <Button
           variant="primary"
           size="sm"
-          icon={running ? <RotateCw size={ICON_SIZE.sm} /> : <Play size={ICON_SIZE.sm} />}
+          icon={running ? <RotateCcw size={ICON_SIZE.sm} /> : <Play size={ICON_SIZE.sm} />}
           pendingLabel={running ? "Restarting…" : "Starting…"}
           errorToast={false}
           successFlash={false}

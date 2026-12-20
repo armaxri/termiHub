@@ -1,4 +1,4 @@
-import { Download, RotateCw } from "lucide-react";
+import { Download, RotateCcw } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { Button, Progress } from "@/components/ui";
 import { downloadLabel, inAppInstallRuledOut } from "./installRoute";
@@ -51,7 +51,7 @@ export function AppUpdateInstallActions({ testIdPrefix }: AppUpdateInstallAction
       <Button
         variant="primary"
         size="sm"
-        icon={<RotateCw size={ICON_SIZE.xs} />}
+        icon={<RotateCcw size={ICON_SIZE.xs} />}
         onClick={handleRestart}
         disabled={install.phase === "restarting"}
         title="termiHub restarts on the new version; open sessions are closed."

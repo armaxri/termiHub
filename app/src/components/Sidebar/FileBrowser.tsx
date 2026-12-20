@@ -5,7 +5,6 @@ import {
   File,
   FileSymlink,
   FolderSymlink,
-  RefreshCw,
   Upload,
   FolderPlus,
   Download,
@@ -1052,7 +1051,7 @@ function FileBrowserErrorActions({
       <Button
         variant="secondary"
         size="sm"
-        icon={<RefreshCw size={ICON_SIZE.sm} />}
+        icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
         onClick={onRetry}
         data-testid={`${testIdPrefix}-retry`}
       >
