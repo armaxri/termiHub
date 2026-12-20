@@ -218,7 +218,7 @@ describe("AgentNode — Replace with verified agent… (#7880)", () => {
   it("the row's one mark says how to fix it (#8251)", () => {
     render(makeAgent({ unverifiedInstall: true }));
     const mark = byTestId(`agent-state-${AGENT_ID}`)!;
-    expect(mark.getAttribute("data-mark")).toBe("attention");
+    expect(mark.getAttribute("data-mark")).toBe("warning");
     expect(mark.getAttribute("aria-label")).toBe(
       "Unverified: installed from a file termiHub could not check. " +
         "Replace it with a verified agent from the row menu."

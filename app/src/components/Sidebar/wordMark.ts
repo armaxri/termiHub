@@ -2,6 +2,7 @@ import { createElement, type ReactElement } from "react";
 import { Ban } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { StatusDot } from "@/components/ui/StatusDot";
 import { t } from "@/i18n/catalog";
 import type { TreeRowMarkTone, TreeRowMarkWord } from "./TreeListRow";
 
@@ -134,4 +135,27 @@ export function failureMark(text: string): StateMark {
  */
 export function warningMark(text: string): StateMark {
   return { text, tone: WARNING_TONE, children: warningGlyph() };
+}
+
+/** What an {@link updateMark} is given: what it says and its dot. */
+export interface UpdateMark {
+  /** Its tooltip and accessible name: "Update available", "Update waits for …". */
+  text: string;
+  /** The amber notice dot every update shows. */
+  children: ReactElement;
+}
+
+/**
+ * The one mark for an update offered or waiting for a step (#6901, #8256): a
+ * plugin with an update and a remote agent whose update is available or
+ * waits. The amber notice dot of the status bar's chips, the gear and the
+ * Settings nav (docs/copy-style.md "Needs attention"), never the warning
+ * triangle: an update the user may defer is no problem. Spread it on the mark:
+ * `<TreeRowMark {...updateMark(said)} testId="…" />`.
+ */
+export function updateMark(text: string): UpdateMark {
+  return {
+    text,
+    children: createElement(StatusDot, { tone: "notice", size: "sm", ariaHidden: true }),
+  };
 }

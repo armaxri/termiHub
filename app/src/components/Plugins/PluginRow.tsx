@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/rowState";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
+import { updateMark } from "@/components/Sidebar/wordMark";
 import { t, tf } from "@/i18n/catalog";
 import type { InstalledPlugin } from "@/types/plugin";
 import {
@@ -263,10 +264,8 @@ function rowMark({
       kind: "update",
       text,
       node: (
-        // The same amber dot as every other update (#6901).
-        <TreeRowMark text={text} testId={`plugin-update-badge-${id}`}>
-          <StatusDot tone="notice" size="sm" ariaHidden />
-        </TreeRowMark>
+        // The same amber dot as every other update (#6901, #8256).
+        <TreeRowMark {...updateMark(text)} testId={`plugin-update-badge-${id}`} />
       ),
     };
   }
