@@ -60,3 +60,22 @@ export const FAILED_TRANSFERS: Record<string, unknown> = {
     updatedAt: STAMP,
   },
 };
+
+/**
+ * A transfer the user cancelled, for the gallery only (#8316): its bar is
+ * neutral, not the failure red, and it has no failure glyph.
+ */
+export const CANCELLED_TRANSFER: Record<string, unknown> = {
+  id: "visual-transfer-cancelled",
+  sessionId: "visual-sftp-1",
+  direction: "upload",
+  name: "backup.tar",
+  path: "/srv/backups/backup.tar",
+  state: "cancelled",
+  transferred: 10_485_760,
+  totalBytes: 41_943_040,
+  percent: 25,
+  speedBytesPerSec: null,
+  etaSeconds: null,
+  updatedAt: STAMP,
+};

@@ -3,7 +3,8 @@
  * `TransferEntryRow`, wide (the Transfers panel) at a comfortable and a narrow
  * width, and compact (the transfer view and remote-desktop files list), in the
  * theme named by `?theme=` (`dark` default, `light`, `solarized-dark`,
- * `solarized-light`). Audited and screenshotted by
+ * `solarized-light`), with a cancelled row besides (#8316). Audited and
+ * screenshotted by
  * tests/visual/failedTransfers.spec.ts.
  */
 
@@ -17,7 +18,7 @@ import { applyTheme } from "../../../app/src/themes/engine";
 import { TooltipProvider } from "../../../app/src/components/ui";
 import { TransferEntryRow } from "../../../app/src/components/TransferQueue/TransferEntry";
 import type { TransferEntry } from "../../../app/src/types/transfer";
-import { FAILED_TRANSFERS } from "./failedTransfers";
+import { CANCELLED_TRANSFER, FAILED_TRANSFERS } from "./failedTransfers";
 
 const THEMES = ["dark", "light", "solarized-dark", "solarized-light"];
 const requested = new URLSearchParams(location.search).get("theme") ?? "dark";
@@ -39,7 +40,7 @@ const CELLS: RowCell[] = [
   { id: "compact", title: "Compact rows", width: 300, compact: true },
 ];
 
-const ENTRIES = Object.values(FAILED_TRANSFERS) as TransferEntry[];
+const ENTRIES = [...Object.values(FAILED_TRANSFERS), CANCELLED_TRANSFER] as TransferEntry[];
 const noop = () => {};
 
 function Cell({ cell }: { cell: RowCell }) {

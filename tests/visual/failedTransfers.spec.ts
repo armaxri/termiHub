@@ -7,12 +7,18 @@
  *   no tab stop; a long permanent reason is cut at two lines, becomes a tab
  *   stop, and opens a tooltip with the whole text on focus. Its "Retry won't
  *   help" hint is its own line under the reason (#6553), never cut, and stays
- *   visible however the reason is cut. No row is wider than its list.
+ *   visible however the reason is cut. No row is wider than its list. In the
+ *   Transfers panel the reason is one line (#8311). Rows follow the meaning
+ *   map (#8316): a failed status shows the failure octagon in the failure
+ *   tone, Cancel draws the stop square, and a cancelled bar is neutral.
  * - In the rendered app at the minimum window and the usual one, in dark and
  *   light: the docked Transfers panel with the same rows, the hint visible
  *   under the long reason, and the long reason's tooltip on hover. The running
  *   transfer is listed first, so its Pause and Cancel stay inside the capped
- *   list (#6599); rows below the fold are counted in the footer.
+ *   list (#6599); rows below the fold are counted in the footer. The long
+ *   failed row's hint lies inside the list's box without scrolling (#8311),
+ *   checked by geometry since `toBeVisible()` ignores clipping by the list. The
+ *   header names the failed count with the failure glyph (#8310).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -166,8 +172,8 @@ test.describe("failed transfer rows gallery", () => {
         expect
           .soft(long.text, `${theme} / ${cell}: the hint is not in the reason`)
           .not.toContain("Retry won't help");
-        // At the default window the panel is wide enough to show it whole.
-        expect.soft(long.cut, `${theme} / ${cell}: the long reason is cut`).toBe(cell !== "wide");
+        // The panel cuts a reason at one line (#8311); the compact row at two.
+        expect.soft(long.cut, `${theme} / ${cell}: the long reason is cut`).toBe(true);
         const hint = long.hint;
         expect.soft(hint, `${theme} / ${cell}: the long reason has a hint`).not.toBeNull();
         if (hint) {
@@ -179,6 +185,58 @@ test.describe("failed transfer rows gallery", () => {
           // Most of all where the reason is cut: the actionable part stays in view.
           expect.soft(hint.visible, `${at} is visible in its row`).toBe(true);
         }
+      }
+
+      // #8316: the rows follow the meaning map in every cell.
+      for (const cell of ["wide", "wide-narrow", "compact"]) {
+        const marks = await page.locator(`[data-testid=ftg-cell-${cell}]`).evaluate((root) => {
+          const rows = Array.from(root.querySelectorAll<HTMLElement>("[data-testid=transfer-row]"));
+          const byState = (cls: string) =>
+            rows.filter((r) => r.querySelector(`.transfer-row__status--${cls}`));
+          const errorProbe = document.createElement("span");
+          errorProbe.style.color = "var(--color-error)";
+          root.appendChild(errorProbe);
+          const errorColor = getComputedStyle(errorProbe).color;
+          errorProbe.remove();
+          const failedGlyphs = byState("failed").map((r) => {
+            const svg = r.querySelector<SVGElement>("[data-testid=transfer-row-failed-glyph]");
+            return svg
+              ? {
+                  octagon: svg.classList.contains("lucide-octagon-x"),
+                  toned: getComputedStyle(svg).color === errorColor,
+                }
+              : null;
+          });
+          const cancelIcon = root.querySelector("[data-testid=transfer-cancel] svg");
+          const cancelledBar = byState("cancelled")[0]?.querySelector("[role=progressbar]");
+          const fill = cancelledBar?.querySelector<HTMLElement>(".ui-progress__fill");
+          return {
+            failedGlyphs,
+            cancelIsStop:
+              cancelIcon?.classList.contains("lucide-square") === true &&
+              cancelIcon.getAttribute("fill") === "currentColor",
+            cancelledBarNeutral: cancelledBar?.classList.contains("ui-progress--neutral") ?? false,
+            cancelledFillIsError: fill
+              ? getComputedStyle(fill).backgroundColor === errorColor
+              : true,
+            cancelledGlyph: byState("cancelled")[0]?.querySelector(
+              "[data-testid=transfer-row-failed-glyph]"
+            )
+              ? true
+              : false,
+          };
+        });
+        const where = `${theme} / ${cell}`;
+        expect
+          .soft(marks.failedGlyphs, `${where}: failed statuses show the toned octagon`)
+          .toEqual([
+            { octagon: true, toned: true },
+            { octagon: true, toned: true },
+          ]);
+        expect.soft(marks.cancelIsStop, `${where}: Cancel draws the stop square`).toBe(true);
+        expect.soft(marks.cancelledBarNeutral, `${where}: a cancelled bar is neutral`).toBe(true);
+        expect.soft(marks.cancelledFillIsError, `${where}: a cancelled bar is not red`).toBe(false);
+        expect.soft(marks.cancelledGlyph, `${where}: no failure glyph when cancelled`).toBe(false);
       }
 
       const issues = await page.evaluate(auditLayout, {
@@ -244,9 +302,12 @@ for (const viewport of [
         await expect(panel.locator(REASON)).toHaveCount(2);
         // Only the permanent failure has a hint, outside its reason.
         await expect(panel.locator(HINT)).toHaveCount(1);
-        await expect(page.locator("[data-testid=transfer-queue-summary]")).toContainText(
-          "2 failed"
-        );
+        const summary = page.locator("[data-testid=transfer-queue-summary]");
+        await expect(summary).toContainText("2 failed");
+        // #8310: the failed count carries the failure glyph.
+        await expect(
+          summary.locator("[data-testid=transfer-summary-failed] svg.ui-meaning-tone--failure")
+        ).toHaveCount(1);
         const issues = await page.evaluate(auditLayout, {
           root: "[data-testid=transfer-queue]",
           styledClasses: STYLED_CLASSES,
@@ -281,6 +342,9 @@ for (const viewport of [
           return {
             pause: inside("[data-testid=transfer-pause]"),
             cancel: inside("[data-testid=transfer-cancel]"),
+            // #8311: by geometry, not toBeVisible(), which ignores the list's clipping.
+            hint: inside("[data-testid=transfer-row-hint]"),
+            scrollTop: list.scrollTop,
             below,
           };
         });
@@ -293,9 +357,10 @@ for (const viewport of [
         } else {
           await expect(more).toHaveCount(0);
         }
-        if (viewport.width < 1000) {
-          expect(view.below, "the long failed row is below the fold at 800x600").toBeGreaterThan(0);
-        }
+        // #8311: the long failed row's "Retry won't help" hint is on screen
+        // without scrolling, at the minimum window and the default one.
+        expect(view.scrollTop, "the list is not scrolled").toBe(0);
+        expect(view.hint, "the long failed row's hint lies inside the list's box").toBe(true);
 
         const longRow = panel.locator("[data-testid=transfer-row]").filter({ hasText: LONG_NAME });
         const long = longRow.locator(REASON);
@@ -306,10 +371,8 @@ for (const viewport of [
         await expect(longHint).toHaveText(LONG_HINT);
         await expect(long.locator(HINT)).toHaveCount(0);
         const cut = await long.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
-        // Cut at the minimum window; whole at the default one (the gallery checks both).
-        expect(cut, "the long reason is cut only at the minimum window").toBe(
-          viewport.width < 1000
-        );
+        // One line in the panel (#8311), so the long reason is cut at both sizes.
+        expect(cut, "the long reason is cut at one line").toBe(true);
         await long.hover();
         const tooltip = page.locator(TOOLTIP);
         if (cut) {
