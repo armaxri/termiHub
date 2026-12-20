@@ -86,6 +86,7 @@ function fakeSession(files: RemoteClipboardFile[], bound: number): RemoteDesktop
     disconnect: vi.fn(),
     awaitingFirstFrame: false,
     noteFirstFrame: vi.fn(),
+    noteFirstFrameTimedOut: vi.fn(),
   };
 }
 

@@ -477,12 +477,17 @@ for (const win of CAPTURE_WINDOWS) {
         await openDesktop(page, theme, scenario({}));
         await state(page, { state: "active" });
         await page.locator(id("remote-desktop-overlay-first-frame")).waitFor();
+        const mark = page.locator("[role=tab]", { hasText: HOST }).locator(".tab__state-dot");
         await page.clock.runFor(3_000);
         await restPointer(page);
         await shoot(page, "first-frame-wait");
 
         await page.clock.runFor(20_000);
         await page.locator(id("remote-desktop-overlay-no-frame")).waitFor();
+        // #8261: the tab agrees with the overlay — the failure glyph, not the
+        // connected dot.
+        await expect(mark).toHaveClass(/tab__state-dot--failed/);
+        await expect(mark).toHaveAttribute("aria-label", "Connection failed");
         await restPointer(page);
         await shoot(page, "first-frame-timed-out");
       });
