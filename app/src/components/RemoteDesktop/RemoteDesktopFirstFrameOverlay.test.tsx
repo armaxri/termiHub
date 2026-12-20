@@ -14,7 +14,10 @@ let root: Root;
 
 const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
-function render(timedOut: boolean, opts: { via?: string | null; editable?: boolean } = {}) {
+function render(
+  timedOut: boolean,
+  opts: { via?: string | null; editable?: boolean; protocol?: string } = {}
+) {
   const onRetry = vi.fn();
   const onEditConnection = vi.fn();
   const onCloseTab = vi.fn();
@@ -23,7 +26,7 @@ function render(timedOut: boolean, opts: { via?: string | null; editable?: boole
     root.render(
       <RemoteDesktopFirstFrameOverlay
         host="desk"
-        protocol="vnc"
+        protocol={opts.protocol ?? "vnc"}
         via={opts.via ?? null}
         timedOut={timedOut}
         onRetry={onRetry}
@@ -56,6 +59,22 @@ describe("RemoteDesktopFirstFrameOverlay", () => {
     expect(overlay?.textContent).toContain("First frame");
     expect(q("remote-desktop-overlay-no-frame")).toBeNull();
   });
+
+  it.each([
+    ["rdp", "lucide-laptop"],
+    ["vnc", "lucide-screen-share"],
+  ])(
+    "draws the %s type glyph in the hero and the chip, never the monitor (#8280)",
+    (protocol, glyph) => {
+      render(false, { protocol });
+      const overlay = q("remote-desktop-overlay-first-frame");
+      expect(
+        overlay?.querySelector(`[data-testid="connect-progress-ring"] svg.${glyph}`)
+      ).not.toBeNull();
+      expect(overlay?.querySelector(`.ui-chip__icon svg.${glyph}`)).not.toBeNull();
+      expect(overlay?.querySelector("svg.lucide-monitor")).toBeNull();
+    }
+  );
 
   it("heads the wait with the pending step, never 'Connecting to' (#5836)", () => {
     render(false);

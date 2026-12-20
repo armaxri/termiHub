@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from "react";
-import { Monitor, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { RefreshCw, ShieldCheck, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, ContentOverlay } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
@@ -27,6 +27,7 @@ import {
   restingConnectPhase,
 } from "@/components/Terminal/ConnectFailure";
 import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
+import { ConnectTypeIcon } from "@/components/Terminal/ConnectTypeIcon";
 import type { SessionEndKind } from "@/components/Terminal/dropCopy";
 import { graphicalStages } from "./graphicalStages";
 import {
@@ -155,7 +156,7 @@ export function RemoteDesktopOverlay({
   const common = {
     target: host,
     typeLabel: connectTypeLabel(protocol),
-    typeIcon: <Monitor size={ICON_SIZE.lg} aria-hidden />,
+    typeIcon: <ConnectTypeIcon type={protocol} />,
     details: via ? [`via SSH ${via}`] : undefined,
     startedAt,
   };

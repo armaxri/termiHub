@@ -551,6 +551,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
       {!evicted && (session.state === "active" || session.state === "resizing") && (
         <RemoteDesktopToolbar
           host={host}
+          protocol={protocol}
           resolution={resolution}
           viewOnly={session.viewOnly}
           scaleMode={scaleMode}

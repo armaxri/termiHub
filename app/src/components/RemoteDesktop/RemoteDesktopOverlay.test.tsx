@@ -143,6 +143,24 @@ describe("RemoteDesktopOverlay", () => {
     }
   );
 
+  it.each([
+    ["rdp", "lucide-laptop"],
+    ["vnc", "lucide-screen-share"],
+  ])(
+    "draws the %s type glyph in the hero and the type chip, never the monitor (#8280)",
+    (protocol, glyph) => {
+      for (const state of ["connecting", "reconnecting"] as const) {
+        render(state, { protocol });
+        const el = query(`remote-desktop-overlay-${state}`);
+        expect(
+          el?.querySelector(`[data-testid="connect-progress-ring"] svg.${glyph}`)
+        ).not.toBeNull();
+        expect(el?.querySelector(`.ui-chip__icon svg.${glyph}`)).not.toBeNull();
+        expect(el?.querySelector("svg.lucide-monitor")).toBeNull();
+      }
+    }
+  );
+
   it("shows the reconnecting overlay with a clamped attempt counter and Stop reconnecting", () => {
     const { onCancel } = render("reconnecting", { reconnectAttempt: 0 });
     const el = query("remote-desktop-overlay-reconnecting");

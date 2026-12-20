@@ -25,6 +25,7 @@ function handlers() {
 function render(
   overrides: Partial<{
     host: string;
+    protocol: string;
     resolution: { width: number; height: number } | null;
     viewOnly: boolean;
     scaleMode: ScaleMode;
@@ -46,6 +47,7 @@ function render(
     root.render(
       <RemoteDesktopToolbar
         host={overrides.host ?? "vnc-host"}
+        protocol={overrides.protocol ?? "vnc"}
         resolution={
           overrides.resolution === undefined ? { width: 1920, height: 1080 } : overrides.resolution
         }
@@ -122,6 +124,16 @@ describe("RemoteDesktopToolbar", () => {
     expect(query("remote-desktop-fullscreen")).not.toBeNull();
     expect(query("remote-desktop-disconnect")).not.toBeNull();
     expect(query("remote-desktop-viewonly")).toBeNull();
+  });
+
+  it.each([
+    ["rdp", "lucide-laptop"],
+    ["vnc", "lucide-screen-share"],
+  ])("draws the %s type glyph beside the host, never the monitor (#8280)", (protocol, glyph) => {
+    render({ protocol });
+    const hostLabel = container.querySelector(".rd-toolbar__host");
+    expect(hostLabel?.querySelector(`svg.${glyph}`)).not.toBeNull();
+    expect(hostLabel?.querySelector("svg.lucide-monitor")).toBeNull();
   });
 
   it("draws Disconnect as the unplug, the one Disconnect glyph (#8274)", () => {

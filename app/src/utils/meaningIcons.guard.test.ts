@@ -1093,3 +1093,47 @@ describe("an agent draws its glyph from the type-icon map (#8274)", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+/**
+ * A remote desktop drew lucide's monitor for its session (#8280) while its tab
+ * and sidebar row drew the type glyph (RDP the laptop, VNC screen-share). The
+ * monitor means "this computer" (the tunnel editor's endpoints, the file
+ * browser's local host), so no remote desktop surface imports it: the connect
+ * and first-frame heroes, the toolbar's host and the status-bar item draw the
+ * connection's type glyph from the type-icon map, as the terminal does.
+ */
+describe("a remote desktop draws its type glyph, never the monitor (#8280)", () => {
+  const RD_DIR = path.join("components", "RemoteDesktop");
+  const STATUS_BAR = path.join("components", "StatusBar", "StatusBar.tsx");
+  const TYPE_GLYPH_SURFACES: [string, RegExp][] = [
+    [
+      path.join(RD_DIR, "RemoteDesktopOverlay.tsx"),
+      /typeIcon:\s*<ConnectTypeIcon type=\{protocol\}/,
+    ],
+    [
+      path.join(RD_DIR, "RemoteDesktopFirstFrameOverlay.tsx"),
+      /typeIcon:\s*<ConnectTypeIcon type=\{protocol\}/,
+    ],
+    [path.join(RD_DIR, "RemoteDesktopToolbar.tsx"), /<ConnectionTypeIcon\s+type=\{protocol\}/],
+    [STATUS_BAR, /<ConnectionTypeIcon\s+type=\{activeTab\.config\.type\}/],
+  ];
+
+  it("RDP and VNC have their own type glyphs, neither the monitor", () => {
+    expect(getConnectionTypeIconInfo("rdp").component).toBe(lucide.Laptop);
+    expect(getConnectionTypeIconInfo("vnc").component).toBe(lucide.ScreenShare);
+  });
+
+  it("the heroes, the toolbar and the status-bar item draw the type glyph", () => {
+    const missing = TYPE_GLYPH_SURFACES.filter(([file, use]) => !use.test(sourceOf(file))).map(
+      ([f]) => f
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("no remote desktop surface imports the monitor", () => {
+    const rdFiles = SOURCES.map((s) => s.file).filter((f) => f.startsWith(RD_DIR + path.sep));
+    expect(rdFiles.length).toBeGreaterThan(0);
+    const offenders = [...rdFiles, STATUS_BAR].filter((f) => fileImportsGlyph(f, lucide.Monitor));
+    expect(offenders).toEqual([]);
+  });
+});
