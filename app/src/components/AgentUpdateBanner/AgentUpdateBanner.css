@@ -61,14 +61,6 @@
   }
 }
 
-/* The compact marker on the agent row itself (5821). */
-.agent-update-marker {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  color: var(--text-accent);
-}
-
 /* The open sessions' names, collapsed under the buttons (7039): the note
    only counts them, so the strip stays short and its primary in view at
    800x600. Each name stays on one line and ellipsizes; its tooltip is the
@@ -122,10 +114,6 @@
 .agent-update-banner__note--waiting {
   flex: 1;
   min-width: 0;
-}
-
-.agent-update-marker--waiting {
-  color: var(--text-secondary);
 }
 
 /* A version the agent refused (7882): why, and the one next step that can

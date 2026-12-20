@@ -8,8 +8,8 @@ import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarn
 import * as api from "@/services/api";
 import {
   AgentUpdateBanner,
-  AgentUpdateMarker,
   applyLabel,
+  useAgentUpdateMarker,
   waitingForDetail,
   waitingNote,
 } from "./AgentUpdateBanner";
@@ -91,6 +91,23 @@ async function render(openSessions?: number) {
       />
     );
   });
+}
+
+/**
+ * What the agent row's mark says about the update (#8251: the header's one
+ * mark carries these words), as a probe with the old marker's test hooks.
+ */
+function AgentUpdateMarker({ agentId }: { agentId: string }) {
+  const marker = useAgentUpdateMarker(agentId);
+  if (!marker) return null;
+  return (
+    <span
+      role="img"
+      aria-label={marker.label}
+      data-testid={`agent-update-marker-${agentId}`}
+      data-state={marker.waiting ? "waiting" : undefined}
+    />
+  );
 }
 
 /** The banner inside a sidebar at its narrowest width, beside the row marker. */

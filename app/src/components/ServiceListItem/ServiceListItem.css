@@ -40,10 +40,6 @@
   margin-right: var(--spacing-xs);
 }
 
-.service-row__marked-name > .ui-two-lines {
-  flex: 1 1 auto;
-}
-
 /* Paths, hosts and URLs in a reason wrap at their joints (BreakableToken,
    #6392); a part wider than the row alone still breaks. */
 .service-row__kind,
