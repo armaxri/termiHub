@@ -2072,6 +2072,9 @@ const en = {
   "networkTool.runOn.tabOnly": "This tab only",
   "networkTool.runOn.agentOffline": "{agent} is offline.",
   "networkTool.runOn.agentConnecting": "Connecting to {agent}…",
+  "networkTool.runOn.agentOfflineReason":
+    "Connect the agent to run here, or choose another place to run on.",
+  "networkTool.runOn.agentConnectingReason": "The tool can run here once the agent is connected.",
   // Disconnect and Shut down agent (#7123). Shutting the agent down ends its
   // tabs and stops its tunnels and services, but background sessions are
   // detached, not stopped: they keep running and reattach on the next connect.

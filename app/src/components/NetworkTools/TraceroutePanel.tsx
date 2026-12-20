@@ -20,6 +20,7 @@ import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { hopRowActions } from "@/utils/networkToolActions";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
+import { useRunLocationReady } from "./useRunLocationReady";
 import { validateHost, validateIntRange } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useNetworkTask, type NetworkTaskContext } from "@/hooks/useNetworkTask";
@@ -56,7 +57,10 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
   const hostError = validateHost(host);
   // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
   const { shown: hostShown, markEdited: markHostEdited } = useEditedFieldError(hostError);
-  const canRun = !hostError && !maxHopsError;
+  const fieldsValid = !hostError && !maxHopsError;
+  // Where it runs must be able to take the run (#8337).
+  const runPlace = useRunLocationReady("traceroute");
+  const canRun = fieldsValid && runPlace.ready;
 
   const subscribe = useCallback(async ({ forTask, register, finish }: NetworkTaskContext) => {
     register(
@@ -93,6 +97,11 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     onReset: useCallback(() => setHops([]), []),
     subscribe,
   });
+  // Start, Enter and a history re-run go through the same guard (#8337).
+  const handleRun = useCallback(async () => {
+    if (!canRun) return;
+    await run();
+  }, [canRun, run]);
 
   const handleExport = useCallback(async () => {
     await exportNetworkResults(`traceroute-${host || "results"}`, tracerouteHopsToCsv(hops));
@@ -139,7 +148,7 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
     error,
   }));
 
-  const requestRerun = useRerunAfterUpdate(run);
+  const requestRerun = useRerunAfterUpdate(handleRun);
   const handleRerun = useCallback(
     (past: NetworkToolRun) => {
       setHost(paramString(past, "host"));
@@ -223,8 +232,9 @@ export function TraceroutePanel({ prefillHost }: TraceroutePanelProps) {
               errorToast={false}
               successFlash={false}
               type="submit"
-              disabled={!canRun}
-              onClick={run}
+              disabled={!fieldsValid}
+              {...runPlace.startProps}
+              onClick={handleRun}
               data-testid="traceroute-run"
             >
               Start
