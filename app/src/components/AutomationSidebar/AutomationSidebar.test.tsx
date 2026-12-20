@@ -73,6 +73,12 @@ const click = (testId: string) =>
     el.click();
   });
 
+/** In the open editor, add a "Type keys" step from the "Add step" menu. */
+function newTypeKeysStep(): void {
+  openMenu("automation-editor-add-step");
+  click("automation-editor-add-step-type-keys");
+}
+
 function key(el: Element, keyName: string, mods: KeyboardEventInit = {}): void {
   act(() => {
     el.dispatchEvent(new KeyboardEvent("keydown", { key: keyName, bubbles: true, ...mods }));
@@ -282,8 +288,10 @@ describe("empty state", () => {
     expect(query("automation-empty")!.textContent).toContain("No automations yet");
     click("automation-empty-record-btn");
     expect(storeFns.toggleRecording).toHaveBeenCalledTimes(1);
+    // The same entry as New ▾ ▸ Automation…, named the same way (#8297).
+    expect(query("automation-empty-new-btn")!.textContent).toBe("New automation");
     click("automation-empty-new-btn");
-    expect(query("automation-editor-dialog")).not.toBeNull();
+    expect(query("automation-editor-no-steps")).not.toBeNull();
   });
 
   it("without a terminal offers to open one and record there", async () => {
@@ -319,19 +327,27 @@ describe("toolbar", () => {
   it("keeps New ▾ for new things only (#8178)", async () => {
     await render();
     openMenu("automation-new-btn");
-    expect(query("automation-new-steps")).not.toBeNull();
+    expect(query("automation-new-automation")).not.toBeNull();
     expect(query("automation-files-btn")).toBeNull();
   });
 
-  it("creates step by step or from typed keystrokes, in the one editor", async () => {
+  it("asks for no kind up front: one automation entry and a folder (#8297)", async () => {
     await render();
     openMenu("automation-new-btn");
-    click("automation-new-steps");
-    expect(query("automation-editor-no-steps")).not.toBeNull();
-    click("automation-editor-cancel");
-    expect(query("automation-editor-dialog")).toBeNull();
+    const items = Array.from(document.querySelectorAll("[role=menuitem]")).map(
+      (el) => el.textContent
+    );
+    expect(items).toEqual(["Automation…", "Folder"]);
+    expect(query("automation-new-steps")).toBeNull();
+    expect(query("automation-new-keys")).toBeNull();
+  });
+
+  it("opens the one editor with no steps, which offers typed keys as a step", async () => {
+    await render();
     openMenu("automation-new-btn");
-    click("automation-new-keys");
+    click("automation-new-automation");
+    expect(query("automation-editor-no-steps")).not.toBeNull();
+    newTypeKeysStep();
     expect(query("automation-editor-keys-text-0-0")).not.toBeNull();
   });
 
@@ -964,7 +980,8 @@ describe("the editor", () => {
   it("creates typed keys under a fresh id, and Save and run runs them", async () => {
     await render();
     openMenu("automation-new-btn");
-    click("automation-new-keys");
+    click("automation-new-automation");
+    newTypeKeysStep();
     set("automation-editor-name", "Greet");
     set("automation-editor-keys-text-0-0", "echo hi\\r");
     click("automation-editor-save-run");
@@ -1022,7 +1039,8 @@ describe("the editor", () => {
   it("opens the schedule editor for a new automation once it is saved", async () => {
     await render();
     openMenu("automation-new-btn");
-    click("automation-new-keys");
+    click("automation-new-automation");
+    newTypeKeysStep();
     set("automation-editor-name", "Greet");
     set("automation-editor-keys-text-0-0", "x");
     click("automation-editor-when-toggle");

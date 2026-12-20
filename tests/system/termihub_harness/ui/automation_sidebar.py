@@ -18,8 +18,8 @@ AUTOMATIONS_ITEM = "activity-bar-automations"
 AUTOMATION_SIDEBAR = "automation-sidebar"
 TOOLBAR_OVERFLOW = "automation-toolbar-overflow"
 NEW_BUTTON = "automation-new-btn"
-NEW_STEPS = "automation-new-steps"
-NEW_KEYS = "automation-new-keys"
+# New ▾ ▸ Automation…: the one entry, no kind chosen up front (#8297).
+NEW_AUTOMATION = "automation-new-automation"
 #: The one automation editor (slice 7), and its Save.
 EDITOR = "automation-editor-dialog"
 EDITOR_SAVE = "automation-editor-save"
@@ -177,8 +177,8 @@ class AutomationSidebarUi(HarnessMixin):
             self.driver.force_hover(None)
 
     # ── creating ─────────────────────────────────────────────────────────────
-    def open_new_automation(self, entry: str) -> None:
-        """New ▾: choose ``entry`` and wait for the editor."""
+    def open_new_automation(self, entry: str = NEW_AUTOMATION) -> None:
+        """New ▾: choose ``entry`` (Automation… by default) and wait for the editor."""
         self.show_automations()
         # "New" is the toolbar's primary action (inline beside the "…" menu); at a
         # width too narrow even for that it becomes a sub-menu of "…" (#4824).
@@ -188,8 +188,20 @@ class AutomationSidebarUi(HarnessMixin):
         self.wait(lambda: self.driver.exists(EDITOR), what="the automation editor")
 
     def open_new_keystrokes(self) -> None:
-        """New ▾ → Typed keystrokes…"""
-        self.open_new_automation(NEW_KEYS)
+        """New ▾ → Automation…, then Add step → Type keys (#8297).
+
+        New ▾ asks for no kind; an automation that only types keys is one
+        with a single "Type keys" step, added the way a user adds it.
+        """
+        self.open_new_automation()
+        self.driver.click("automation-editor-add-step")
+        item = "automation-editor-add-step-type-keys"
+        self.wait(lambda: self.driver.exists(item), what="the Type keys entry in Add step")
+        self.driver.click(item)
+        self.wait(
+            lambda: self.driver.exists("automation-editor-keys-text-0-0"),
+            what="the Type keys step",
+        )
 
     def expand_step(self, path: int | str) -> None:
         """Open the step row at ``path`` (``1``, ``"0-then-1"``) to its fields (idempotent).
