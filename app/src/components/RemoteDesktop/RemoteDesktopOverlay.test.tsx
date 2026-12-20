@@ -459,6 +459,18 @@ describe("RemoteDesktopOverlay", () => {
       }
     );
 
+    it.each([
+      // The terminal's session-end icon for the same cause (#8274): the unplug
+      // when you disconnected, the clean-end check when the server closed it.
+      ["closed", "lucide-unplug"],
+      ["serverClosed", "lucide-circle-check"],
+    ] as const)("%s draws the terminal's session-end icon, not power", (state, glyph) => {
+      render(state);
+      const hero = query("remote-desktop-overlay-error")?.querySelector("svg.rd-overlay__icon");
+      expect(hero?.classList.contains(glyph)).toBe(true);
+      expect(container.querySelector("svg.lucide-power")).toBeNull();
+    });
+
     it("styles the cause line as body text, not an error dump", () => {
       render("disconnected", { message: "The connection to desk.example was lost." });
       const cause = query("remote-desktop-ended-cause");

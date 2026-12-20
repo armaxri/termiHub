@@ -6,7 +6,6 @@ import {
   Scaling,
   Maximize,
   EyeOff,
-  LogOut,
   Columns2,
   FolderOpen,
   Grid2x2,
@@ -22,6 +21,7 @@ import {
   TooltipProvider,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useKeepFocusFromMenuItem } from "@/components/ui/useKeepFocusFromMenuItem";
 import type { MonitorRect, ScaleMode } from "@/types/remoteDesktop";
 import { SCALE_MODE_LABELS } from "@/types/remoteDesktop";
@@ -398,7 +398,7 @@ export function RemoteDesktopToolbar({
             variant="danger"
             size="sm"
             iconOnly
-            icon={<LogOut size={ICON_SIZE.sm} />}
+            icon={<MEANING_ICONS.disconnect size={ICON_SIZE.sm} />}
             aria-label="Disconnect"
             onClick={onDisconnect}
             data-testid="remote-desktop-disconnect"

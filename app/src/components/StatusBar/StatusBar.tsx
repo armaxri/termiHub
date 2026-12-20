@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import {
   AppWindow,
-  HardDrive,
   Highlighter,
   LineChart,
   ListTree,
@@ -114,6 +113,7 @@ import { sshTunnelVia } from "@/components/RemoteDesktop/graphicalStages";
 import { isFrozenMonitorBadge, monitorStatusBadge } from "@/utils/reconnectStatus";
 import { errorMessage } from "@/utils/errorMessage";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import "./StatusBar.css";
 import {
   connectionStateHeading,
@@ -640,7 +640,8 @@ function AgentUpdatesIndicator() {
         data-status-warning={failed.length > 0 ? "true" : undefined}
         onClick={() => (lookAt ? showRemoteAgent(lookAt.id) : setSidebarView("connections"))}
       >
-        <HardDrive size={ICON_SIZE.xs} />
+        {/* An agent is the server glyph, the one the Remote agents rows draw. */}
+        <ConnectionTypeIcon type="remote" size={ICON_SIZE.xs} aria-hidden />
         {/* The count in words and the dot every attention mark uses (#6901). */}
         <StatusBarCount text={copy.text} />
         {copy.tone && (

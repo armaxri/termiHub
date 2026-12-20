@@ -1,4 +1,4 @@
-import { WifiOff, CheckCircle2, Unplug, Usb } from "lucide-react";
+import { WifiOff, CheckCircle2, Usb } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { PaneNoticeTone } from "@/components/ui";
 import type { SessionEndKind } from "./dropCopy";
@@ -11,7 +11,7 @@ import type { SessionEndKind } from "./dropCopy";
 export const SESSION_END_ICONS: Record<SessionEndKind, typeof WifiOff> = {
   exited: MEANING_ICONS.terminal,
   ended: CheckCircle2,
-  user: Unplug,
+  user: MEANING_ICONS.disconnect,
   device: Usb,
   link: WifiOff,
 };

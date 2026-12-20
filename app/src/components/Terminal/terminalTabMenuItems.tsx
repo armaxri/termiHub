@@ -9,11 +9,11 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Unplug,
   type LucideIcon,
 } from "lucide-react";
 import { MenuCheckboxItem, MenuItem, MenuSeparator, StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { getActionAccelerator } from "@/services/keybindings";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
@@ -226,7 +226,7 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       testId: "tab-context-disconnect",
       label: endSessionMenuLabel(input.config),
       // A local shell is ended, not disconnected (#7077).
-      icon: isLocalProcessTab(input.config) ? StopIcon : Unplug,
+      icon: isLocalProcessTab(input.config) ? StopIcon : MEANING_ICONS.disconnect,
       onSelect: input.onEndSession,
     });
   }

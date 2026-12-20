@@ -1,5 +1,5 @@
 import { useId, useRef, type ReactNode } from "react";
-import { Power, Monitor, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { Monitor, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, ContentOverlay } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
@@ -26,6 +26,8 @@ import {
   restingConnectHeading,
   restingConnectPhase,
 } from "@/components/Terminal/ConnectFailure";
+import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
+import type { SessionEndKind } from "@/components/Terminal/dropCopy";
 import { graphicalStages } from "./graphicalStages";
 import {
   connectionStateHeading,
@@ -100,6 +102,16 @@ function restingCause(state: GraphicalSessionState, message: string | null): str
     default:
       return sessionEndedCause("lost", message);
   }
+}
+
+/**
+ * The session-end kind of a closed remote desktop, so its hero draws the icon a
+ * terminal draws for the same cause (`SESSION_END_ICONS`): the unplug when the
+ * user disconnected, the clean-end check when the server closed it. Never the
+ * power glyph, which means switching something on or off.
+ */
+function closedSessionEndKind(state: "serverClosed" | "closed"): SessionEndKind {
+  return state === "closed" ? "user" : "ended";
 }
 
 /**
@@ -317,14 +329,15 @@ export function RemoteDesktopOverlay({
   // Resting states of a session that was up: dropped (no retry running),
   // server closed, closed.
   const closed = state === "serverClosed" || state === "closed";
+  const EndIcon = closed ? SESSION_END_ICONS[closedSessionEndKind(state)] : null;
   const heading = connectionStateHeading("ended");
   const cause = restingCause(state, message);
   return (
     <div className="rd-overlay" data-testid="remote-desktop-overlay-error">
       <ContentOverlay
         icon={
-          closed ? (
-            <Power size={ICON_SIZE.hero} className="rd-overlay__icon" />
+          EndIcon ? (
+            <EndIcon size={ICON_SIZE.hero} className="rd-overlay__icon" />
           ) : (
             <MEANING_ICONS.failure
               size={ICON_SIZE.hero}

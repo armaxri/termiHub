@@ -124,6 +124,13 @@ describe("RemoteDesktopToolbar", () => {
     expect(query("remote-desktop-viewonly")).toBeNull();
   });
 
+  it("draws Disconnect as the unplug, the one Disconnect glyph (#8274)", () => {
+    render({ viewOnly: false });
+    const disconnect = query("remote-desktop-disconnect");
+    expect(disconnect?.querySelector("svg.lucide-unplug")).not.toBeNull();
+    expect(disconnect?.querySelector("svg.lucide-log-out")).toBeNull();
+  });
+
   it("hides Ctrl+Alt+Del and shows the view-only badge in view-only mode", () => {
     render({ viewOnly: true });
     expect(query("remote-desktop-cad")).toBeNull();

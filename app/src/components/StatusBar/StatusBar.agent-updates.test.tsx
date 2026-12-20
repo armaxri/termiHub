@@ -135,6 +135,9 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
       item!.querySelector("svg.lucide-circle-arrow-up, svg.lucide-arrow-up-circle")
     ).toBeNull();
     expect(tooltipText()).toBe(expected);
+    // An agent is the server glyph, not the file browser's drive (#8274).
+    expect(item!.querySelector("svg.lucide-server")).not.toBeNull();
+    expect(item!.querySelector("svg.lucide-hard-drive")).toBeNull();
   });
 
   it("uses the singular forms for one agent with one update", async () => {
