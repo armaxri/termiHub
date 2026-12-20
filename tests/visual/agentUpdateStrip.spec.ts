@@ -222,8 +222,17 @@ for (const viewport of WINDOWS) {
         expect.soft(name.ok, `the agent's name keeps a readable head: ${name.detail}`).toBe(true);
       }
 
+      /** The row's mark is the amber update dot a plugin row shows, not a triangle (#8256). */
+      async function expectUpdateDot(page: Page): Promise<void> {
+        const mark = page.locator(id(`agent-state-${AGENT}`));
+        await expect(mark).toHaveAttribute("data-mark", "update");
+        await expect(mark.locator(".status-dot--notice")).toHaveCount(1);
+        await expect(mark.locator("svg")).toHaveCount(0);
+      }
+
       test("waiting", async ({ page }) => {
         await boot(page, theme, true);
+        await expectUpdateDot(page);
         await expect(apply(page)).toHaveText("Update when sessions close");
         await expect(page.locator(id(`agent-update-banner-note-${AGENT}`))).toHaveText(
           "Waits for 3 open sessions to close."
@@ -296,6 +305,7 @@ for (const viewport of WINDOWS) {
 
       test("idle", async ({ page }) => {
         await boot(page, theme, false);
+        await expectUpdateDot(page);
         await expect(apply(page)).toHaveText("Restart agent and update");
         await expect(page.locator(id(`agent-update-banner-sessions-${AGENT}`))).toHaveCount(0);
         expect(await fullyInView(apply(page)), "the primary is in view").toBe(true);

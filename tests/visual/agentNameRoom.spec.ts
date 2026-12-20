@@ -4,8 +4,9 @@
  * name keeps a readable start (4+ characters) and its kept end, cut in its
  * middle like every other row, at rest, on hover and with keyboard focus.
  *
- * #8251: the agent header is the shared one-line row. Its update and its
- * unverified install are its one warning mark, whose tooltip says both; its
+ * #8251: the agent header is the shared one-line row. Its unverified install
+ * and its update are its one mark, the warning triangle (the unverified install
+ * outranks the update's amber dot, #8256), whose tooltip says both; its
  * "+" and "…" are the shared hover actions, hidden at rest and the shared
  * row-action size (#8050), so on hover and focus the name still shows 8+ of
  * its characters (start and kept end together). Dark and light.
@@ -129,11 +130,12 @@ async function bootNarrowAgent(page: Page, theme: string): Promise<void> {
     },
     { agent: AGENT, width: SIDEBAR_MIN_WIDTH }
   );
-  // Both in the row's one warning mark, whose words say both (#8251).
+  // Both in the row's one mark: the unverified install's warning triangle, whose
+  // words say the update too (#8251, #8256).
   const mark = page.locator(id(`agent-state-${AGENT}`));
   await expect(mark).toBeVisible();
-  await expect(mark).toHaveAttribute("data-mark", "attention");
-  await expect(mark).toHaveAttribute("aria-label", /Update to v99\.0\.0[\s\S]*verified agent/);
+  await expect(mark).toHaveAttribute("data-mark", "warning");
+  await expect(mark).toHaveAttribute("aria-label", /verified agent[\s\S]*Update to v99\.0\.0/);
   await settle(page);
   await page.waitForTimeout(200);
 }
