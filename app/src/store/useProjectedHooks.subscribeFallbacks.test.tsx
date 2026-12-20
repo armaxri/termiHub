@@ -233,6 +233,7 @@ const CASES: HookCase[] = [
       terminalEvicted: {},
       terminalExitedTabs: {},
       terminalEnds: {},
+      terminalPluginExits: {},
     }),
   },
   {

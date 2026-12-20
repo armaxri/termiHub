@@ -72,6 +72,13 @@ export interface TabStatusMaps {
    */
   terminalEvicted?: Record<string, boolean>;
   /**
+   * True when a tab's session ended because its sandboxed plugin process
+   * failed (#8286): it crashed, stopped responding, used too much memory or
+   * sent invalid data. The tab shows the failed mark, the failure octagon its
+   * crash strip draws, not an ended session's mark. Region-only, so optional.
+   */
+  terminalPluginExits?: Record<string, boolean>;
+  /**
    * True while a tab with shell integration on has not yet received its
    * shell's first OSC 133 command mark (#5891): the shell is still starting or
    * waits for input (a startup question) before its first prompt. Optional:
@@ -105,7 +112,8 @@ export interface TabStatusMaps {
  *  1. `disconnected` (session lost) — the live session is unrecoverable (#2512);
  *     this is terminal, so it wins over a lingering in-flight connect flag.
  *  2. `connecting`   — a connect or reconnect attempt is in flight.
- *  3. `failed`       — a spawn or reconnect attempt errored out.
+ *  3. `failed`       — a spawn or reconnect attempt errored out, or the
+ *     session's sandboxed plugin process failed (#8286).
  *  4. `exited`       — the session's process exited on its own (#5955).
  *     `disconnected` — the session ended otherwise, without a recorded error.
  *  5. `starting`     — live, but shell integration is on and the shell has not
@@ -128,7 +136,11 @@ export function deriveTabStatus(maps: TabStatusMaps, tabId: string): TabStatus {
   if (maps.terminalConnecting[tabId] || maps.terminalReconnectingTabs[tabId]) {
     return "connecting";
   }
-  if (maps.terminalSpawnErrors[tabId] || maps.terminalDisconnectErrors[tabId]) {
+  if (
+    maps.terminalSpawnErrors[tabId] ||
+    maps.terminalDisconnectErrors[tabId] ||
+    maps.terminalPluginExits?.[tabId]
+  ) {
     return "failed";
   }
   if (maps.terminalExitedTabs[tabId]) {

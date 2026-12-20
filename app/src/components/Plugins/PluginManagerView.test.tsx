@@ -161,9 +161,9 @@ describe("PluginManagerView (#1997)", () => {
       container.querySelector<HTMLElement>(`[data-testid="plugin-marker-${id}"]`)!;
     expect(mark("logcol").textContent).toBe("Off");
     expect(mark("logcol").classList.contains("tree-row-mark--muted")).toBe(true);
-    // Its own word, in the warning colour, and why in the list's words.
+    // Its own word, in the failure colour (#8286), and why in the list's words.
     expect(mark("sysl").textContent).toBe("Crashed");
-    expect(mark("sysl").classList.contains("tree-row-mark--warning")).toBe(true);
+    expect(mark("sysl").classList.contains("tree-row-mark--error")).toBe(true);
     expect(mark("sysl").getAttribute("aria-label")).toBe("Crashed · Switched off after 3 crashes");
     expect(container.textContent).not.toMatch(/Disabled|Enabled/);
   });

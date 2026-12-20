@@ -235,7 +235,7 @@ interface RowMark {
 /**
  * The plugin row's one mark (#8147), the most urgent first: a failure, a
  * plugin a switch holds back, one the host switched off after crashes
- * ("Crashed", in the warning colour, #8176), a switched-off one ("Off"), then an update
+ * ("Crashed", in the failure colour, #8176, #8286), a switched-off one ("Off"), then an update
  * waiting or a failed update check. An enabled plugin with nothing to say
  * shows none, as a closed connection.
  */

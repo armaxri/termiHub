@@ -31,6 +31,7 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
     terminalDisconnectErrors,
     terminalSessionLost,
     terminalEvicted,
+    terminalPluginExits,
     terminalExitedTabs,
     terminalEnds,
   } = useProjectedSessionLifecycleMaps();
@@ -56,6 +57,7 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
       terminalExitedTabs,
       terminalSessionLost,
       terminalEvicted,
+      terminalPluginExits,
       terminalAwaitingFirstPrompt,
       terminalProcessExited,
       terminalEndKinds,
@@ -68,6 +70,7 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
       terminalExitedTabs,
       terminalSessionLost,
       terminalEvicted,
+      terminalPluginExits,
       terminalAwaitingFirstPrompt,
       terminalProcessExited,
       terminalEndKinds,

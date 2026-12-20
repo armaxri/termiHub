@@ -96,11 +96,12 @@ const CASES = [
     name: "switched off after crashes (Crashed)",
     plugin: plugin("disabled", { errorMessage: CRASHED }),
     offReason: CRASHED,
-    tone: "warning",
+    // A crash is a failure (#8286): red, the octagon on its banner.
+    tone: "error",
     word: "Crashed",
     glyph: null,
     banner: "plugin-detail-disabled-reason-icon",
-    bannerGlyph: "svg[data-icon=warning]",
+    bannerGlyph: "svg[data-icon=failure]",
   },
   {
     name: "switched off by the user (Off)",

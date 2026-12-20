@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   connecting,
   connected,
+  disconnected,
   failed,
   flushSessionRegion,
   installSessionLifecycleHarness,
@@ -173,5 +174,22 @@ describe("useProjectedSessionLifecycleMaps (list consumers)", () => {
     await flushSessionRegion();
 
     expect(latest?.terminalSessionLost).toEqual({ d: true });
+  });
+
+  it("exposes a terminalPluginExits map of ended sessions whose plugin failed (#8286)", async () => {
+    const exit = {
+      pluginId: "acme",
+      pluginName: "Acme",
+      kind: "crashed" as const,
+      message: "plugin process exited",
+    };
+    harness.transport.setSession("p", { ...disconnected("unexpected"), pluginExit: exit });
+    // A stale exit over a live session is not a failure (the strip hides it too).
+    harness.transport.setSession("q", { ...connected(), pluginExit: exit });
+    let latest: ProjectedSessionLifecycleMaps | undefined;
+    mount(<Probe onValue={(v) => (latest = v)} />);
+    await flushSessionRegion();
+
+    expect(latest?.terminalPluginExits).toEqual({ p: true });
   });
 });

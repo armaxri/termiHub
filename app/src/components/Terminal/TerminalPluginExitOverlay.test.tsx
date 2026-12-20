@@ -112,6 +112,14 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
     expect(q("terminal-plugin-exit")!.textContent).toContain(heading);
   });
 
+  it("draws the red failure octagon, never the taken-over monitor (#8286)", async () => {
+    await renderWith(pluginExit("crashed", "plugin process exited"));
+    const icon = q("terminal-plugin-exit-icon");
+    expect(icon?.classList.contains("lucide-octagon-x")).toBe(true);
+    expect(icon?.classList.contains("ui-meaning-tone--failure")).toBe(true);
+    expect(container.querySelector("svg.lucide-monitor-x")).toBeNull();
+  });
+
   it("restarts the session on Restart session", async () => {
     await renderWith(pluginExit("crashed", "plugin process exited"));
     act(() => q("terminal-plugin-exit-restart-btn")!.click());

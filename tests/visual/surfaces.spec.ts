@@ -688,13 +688,13 @@ for (const win of WINDOWS) {
           );
           // #8176: the pill says the row's word for a plugin that crashed.
           await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveText("Crashed");
-          // #8227: the row's amber, and the warning triangle on the banner.
+          // #8227, #8286: a crash is a failure, red with the octagon on the banner.
           await expect(detail.locator("[data-testid=plugin-detail-status]")).toHaveClass(
-            /plugin-detail__status--warning/
+            /plugin-detail__status--error/
           );
           await expect(
             detail.locator(
-              "[data-testid=plugin-detail-disabled-reason-icon] svg[data-icon=warning]"
+              "[data-testid=plugin-detail-disabled-reason-icon] svg[data-icon=failure]"
             )
           ).toHaveCount(1);
         }

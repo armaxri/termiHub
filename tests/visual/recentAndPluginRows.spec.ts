@@ -166,7 +166,7 @@ test("plugins: an Off plugin reveals Switch on, and its row and detail say one w
     page.locator(id(testId)).evaluate((el) => getComputedStyle(el).opacity);
   for (const { pid, word, tone } of [
     { pid: INSTALLED_PLUGIN_IDS.active, word: "Off", tone: /tree-row-mark--muted/ },
-    { pid: INSTALLED_PLUGIN_IDS.disabled, word: "Crashed", tone: /tree-row-mark--warning/ },
+    { pid: INSTALLED_PLUGIN_IDS.disabled, word: "Crashed", tone: /tree-row-mark--error/ },
   ]) {
     const row = page.locator(id(`plugin-row-${pid}`));
     const on = `plugin-switch-on-${pid}`;
@@ -244,7 +244,8 @@ test("plugins: the page says the row's state with the row's mark (#8227)", async
     {
       kind: "disabled",
       word: "Crashed",
-      tone: "warning",
+      // A crash is a failure (#8286).
+      tone: "error",
       glyph: null,
       banner: "plugin-detail-disabled-reason-icon",
     },
@@ -259,14 +260,14 @@ test("plugins: the page says the row's state with the row's mark (#8227)", async
     await expect(mark).toHaveClass(new RegExp(`tree-row-mark--${tone}`));
     await expect(pill).toHaveClass(new RegExp(`plugin-detail__status--${tone}`));
     await expect(pill).toHaveText(word);
-    // …the row's glyph on the pill and the banner (Crashed: a word, and the triangle).
+    // …the row's glyph on the pill and the banner (Crashed: a word, and the octagon).
     if (glyph) {
       await expect(mark.locator(glyph)).toHaveCount(1);
       await expect(pill.locator(glyph)).toHaveCount(1);
       await expect(page.locator(id(banner)).locator(glyph)).toHaveCount(1);
     } else {
       await expect(pill.locator("svg")).toHaveCount(0);
-      await expect(page.locator(id(banner)).locator("svg[data-icon=warning]")).toHaveCount(1);
+      await expect(page.locator(id(banner)).locator("svg[data-icon=failure]")).toHaveCount(1);
     }
     await expect(
       page.locator(id("plugin-detail")).locator("svg.lucide-info, svg.lucide-circle-alert")
