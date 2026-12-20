@@ -173,6 +173,6 @@ describe("withSetupOutcome follows the installed agent's state (#7622)", () => {
 
   it("a failed setup keeps its own mark whatever the agent does", () => {
     const failed: AgentSetupTab = { ...SETUP_TAB, progress: { kind: "failed", message: "x" } };
-    expect(withSetupOutcome("exited", failed, undefined, "reconnecting")).toBe("disconnected");
+    expect(withSetupOutcome("exited", failed, undefined, "reconnecting")).toBe("failed");
   });
 });

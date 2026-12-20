@@ -11,7 +11,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { AgentSetupTabStrip, agentSetupTabNotice, withSetupOutcome } from "./AgentSetupTabStrip";
+import { readFileSync } from "fs";
+import { join } from "path";
+import {
+  AgentSetupTabStrip,
+  OUTCOME_STATUS,
+  agentSetupTabNotice,
+  withSetupOutcome,
+} from "./AgentSetupTabStrip";
+import { TabStatusMark } from "./TabStatusMark";
 import { TOP_NOTICE_INSET_VAR } from "./topNoticeInset";
 import { withTooltip } from "@/test/tooltip";
 import { useAppStore } from "@/store/appStore";
@@ -64,19 +72,19 @@ describe("withSetupOutcome (#5980, #5992)", () => {
     setupTab({ reportsExit: false, progress });
   const ended = ["disconnected", "exited"] as const;
 
-  it.each(ended)("POSIX, %s: exit 0 is finished, any other code the red plug", (s) => {
+  it.each(ended)("POSIX, %s: exit 0 is finished, any other code failed", (s) => {
     expect(withSetupOutcome(s, setupTab(), exit(0))).toBe("finished");
     // Also after the user closed the strip.
     expect(withSetupOutcome(s, setupTab({ dismissed: true }), exit(0))).toBe("finished");
-    expect(withSetupOutcome(s, setupTab(), exit(2))).toBe("disconnected");
+    expect(withSetupOutcome(s, setupTab(), exit(2))).toBe("failed");
   });
 
-  it.each(ended)("a %s setup that failed or was cancelled keeps the red plug", (s) => {
+  it.each(ended)("a %s setup that failed is failed, a cancelled one cancelled (#8282)", (s) => {
     for (const reportsExit of [true, false]) {
       const failed = setupTab({ reportsExit, progress: { kind: "failed", message: "no" } });
       const cancelled = setupTab({ reportsExit, progress: { kind: "cancelled" } });
-      expect(withSetupOutcome(s, failed, exit(0))).toBe("disconnected");
-      expect(withSetupOutcome(s, cancelled, exit(0))).toBe("disconnected");
+      expect(withSetupOutcome(s, failed, exit(0))).toBe("failed");
+      expect(withSetupOutcome(s, cancelled, exit(0))).toBe("cancelled");
     }
   });
 
@@ -91,7 +99,7 @@ describe("withSetupOutcome (#5980, #5992)", () => {
       expect(withSetupOutcome(s, windows({ kind: "installed" }), exit(code))).toBe("finished");
       expect(withSetupOutcome(s, unknown, exit(code))).toBe("unknown");
       expect(withSetupOutcome(s, windows({ kind: "failed", message: "" }), exit(code))).toBe(
-        "disconnected"
+        "failed"
       );
     }
   });
@@ -348,6 +356,61 @@ describe("AgentSetupTabStrip (#5865)", () => {
       render(exit(1));
       expect(q("agent-setup-tab-again-btn")).toBeNull();
       expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--primary");
+    });
+  });
+
+  describe("the tab mark draws what the notice draws (#8282)", () => {
+    const tabBarCss = readFileSync(join(__dirname, "TabBar.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      ""
+    );
+    /** The colour a status's mark takes from TabBar.css. */
+    function markColour(status: string): string | undefined {
+      for (const rule of tabBarCss.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        const selectors = rule[1].split(",").map((sel) => sel.trim());
+        if (!selectors.includes(`.tab__state-dot--${status}`)) continue;
+        const colour = rule[2].match(/(?:^|;|\s)color:\s*([^;]+);/)?.[1].trim();
+        if (colour) return colour;
+      }
+      return undefined;
+    }
+    /** The mark colour each notice icon tone stands for. */
+    const TONE_COLOUR: Record<string, string> = {
+      error: "var(--state-disconnected)",
+      neutral: "var(--text-secondary)",
+      success: "var(--color-success)",
+    };
+    const glyphOf = (el: Element | null | undefined) =>
+      Array.from(el?.classList ?? []).find((c) => c.startsWith("lucide-") && c !== "lucide-icon");
+
+    it.each([
+      ["installed", { kind: "installed" }, exit(0)],
+      ["failed", { kind: "failed", message: "Download failed" }, exit(1)],
+      ["cancelled", { kind: "cancelled" }, exit(1)],
+      ["unknown", { kind: "unknown", message: "Checking timed out." }, exit(0)],
+      ["checking", { kind: "running" }, exit(0)],
+    ] as const)("a %s setup's tab mark and notice agree", (kind, progress, exitInfo) => {
+      agents.remoteAgents = [{ id: "agent-1", name: "build-box", connectionState: "connected" }];
+      const tab = setupTab({ reportsExit: kind !== "checking" && kind !== "unknown", progress });
+      useAgentSetupStatus.setState({ phases: {}, tabs: { [TAB]: tab } });
+      const strip = render(exitInfo);
+      expect(strip.dataset.variant).toBe(`agent-setup-${kind}`);
+      const noticeIcon = strip.querySelector(".ui-pane-notice__icon");
+      const tone = Array.from(noticeIcon?.classList ?? [])
+        .find((c) => c.startsWith("ui-pane-notice__icon--"))
+        ?.replace("ui-pane-notice__icon--", "");
+
+      const status = withSetupOutcome("disconnected", tab, exitInfo);
+      expect(status).toBe(OUTCOME_STATUS[kind]);
+      const markHost = document.createElement("div");
+      document.body.appendChild(markHost);
+      const markRoot = createRoot(markHost);
+      act(() => markRoot.render(<TabStatusMark status={status} label="mark" />));
+      const mark = markHost.querySelector(".tab__state-dot");
+      expect(glyphOf(mark?.querySelector("svg"))).toBe(glyphOf(noticeIcon?.querySelector("svg")));
+      expect(markColour(status), `${kind}: ${tone}`).toBe(TONE_COLOUR[tone ?? ""]);
+      act(() => markRoot.unmount());
+      markHost.remove();
     });
   });
 

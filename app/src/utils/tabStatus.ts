@@ -23,10 +23,12 @@ export type TabStatus =
   | "evicted"
   /**
    * An ended agent setup tab (#5980): its agent was installed (`finished`),
-   * the host is still being checked, or the outcome is unknown (#5992). Not
-   * derived here: the tab strip sets them from the setup's outcome.
+   * the user cancelled the setup (`cancelled`, #8282), the host is still being
+   * checked, or the outcome is unknown (#5992). Not derived here: the tab
+   * strip sets them from the setup's outcome; a failed setup is `failed`.
    */
   | "finished"
+  | "cancelled"
   | "checking"
   | "unknown";
 

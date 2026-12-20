@@ -4,7 +4,8 @@
  * After "Agent installed" the setup tab kept the red disconnected plug, which
  * read as an error on a tab that finished correctly. A setup tab whose setup
  * exited 0 now shows a success check labelled "Finished"; a failed setup
- * keeps the red plug, and any other tab that exited keeps #5955's stop sign.
+ * draws its notice's failure octagon and a cancelled one its stop glyph
+ * (#8282), and any other tab that exited keeps #5955's stop sign.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React from "react";
@@ -148,18 +149,32 @@ describe("TabBar — finished agent setup tab (#5980)", () => {
     expect(dotFor("t1")?.className).toContain("tab__state-dot--finished");
   });
 
-  it("keeps the red plug for a setup that failed", async () => {
+  it("draws the failure octagon, named by the notice, for a setup that failed (#8282)", async () => {
     registerSetupTab("t1");
     harness.transport.setSession("t1", withExit(disconnected("unexpected"), exitInfo(1)));
     await render([makeTerminalTab("t1", true)]);
     await flushSessionRegion();
-    expect(dotFor("t1")?.className).toContain("tab__state-dot--disconnected");
+    const dot = dotFor("t1");
+    expect(dot?.className).toBe("tab__state-dot tab__state-dot--failed");
+    expect(dot?.getAttribute("aria-label")).toBe("Agent setup failed");
+    expect(dot?.querySelector("svg")?.classList).toContain("lucide-octagon-x");
+  });
+
+  it("draws the calm stop glyph for a setup the user cancelled (#8282)", async () => {
+    registerSetupTab("t1", { progress: { kind: "cancelled" } });
+    harness.transport.setSession("t1", withExit(disconnected("unexpected"), exitInfo(1)));
+    await render([makeTerminalTab("t1", true)]);
+    await flushSessionRegion();
+    const dot = dotFor("t1");
+    expect(dot?.className).toBe("tab__state-dot tab__state-dot--cancelled");
+    expect(dot?.getAttribute("aria-label")).toBe("Agent setup cancelled");
+    expect(dot?.querySelector("svg")?.classList).toContain("lucide-square");
   });
 
   it.each([
     [{ kind: "running" }, "checking", "Checking the agent…"],
     [{ kind: "unknown", message: "?" }, "unknown", "Agent setup outcome unknown"],
-    [{ kind: "failed", message: "no" }, "disconnected", "Session ended"],
+    [{ kind: "failed", message: "no" }, "failed", "Agent setup failed"],
     [{ kind: "installed" }, "finished", "Finished"],
   ] as const)("a Windows exit 0 with %o shows %s (#5992)", async (progress, status, label) => {
     registerSetupTab("t1", { reportsExit: false, progress });

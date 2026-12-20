@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import {
-  CheckCircle2,
-  CircleHelp,
-  RefreshCw,
-  RotateCcw,
-  ScanSearch,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { RefreshCw, RotateCcw, X, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -28,6 +20,11 @@ import { t, tf } from "@/i18n/catalog";
 import { setupFailureView, type SetupFailureView } from "@/components/Sidebar/agentSetupProgress";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import {
+  SETUP_OUTCOME_HEADINGS,
+  SETUP_OUTCOME_ICONS,
+  SETUP_OUTCOME_TONES,
+} from "./agentSetupOutcomeIcons";
 import "./TerminalDisconnectOverlay.css";
 
 /**
@@ -116,14 +113,32 @@ export function agentSetupTabOutcome(
   return agentSetupTabNotice({ ...tab, dismissed: false }, exit)?.kind ?? null;
 }
 
-/** The tab status each outcome shows: only a confirmed install is `finished`. */
-const OUTCOME_STATUS: Record<AgentSetupOutcome, TabStatus> = {
+/**
+ * The tab status each outcome shows: only a confirmed install is `finished`.
+ * A failed setup is `failed` and a cancelled one `cancelled` (#8282), so the
+ * tab's mark draws the icon its notice draws (`SETUP_OUTCOME_ICONS`).
+ */
+export const OUTCOME_STATUS: Record<AgentSetupOutcome, TabStatus> = {
   installed: "finished",
-  failed: "disconnected",
-  cancelled: "disconnected",
+  failed: "failed",
+  cancelled: "cancelled",
   checking: "checking",
   unknown: "unknown",
 };
+
+/**
+ * The name of an ended setup tab's mark when its status word would not say
+ * it (#8282): a failed setup reads "Agent setup failed", not "Connection
+ * failed". `undefined` keeps the status's own word.
+ */
+export function setupOutcomeMarkLabel(
+  tab: AgentSetupTab | undefined,
+  exit: TerminalExitInfo | undefined,
+  status: TabStatus | undefined
+): string | undefined {
+  const outcome = agentSetupTabOutcome(tab, exit);
+  return outcome === "failed" && status === "failed" ? SETUP_OUTCOME_HEADINGS.failed : undefined;
+}
 
 /**
  * An ended setup tab's status comes from its outcome (#5980), never from the
@@ -154,21 +169,9 @@ const TONES: Record<AgentSetupTabNotice["kind"], PaneNoticeTone> = {
   unknown: "neutral",
 };
 
-const HEADINGS: Record<AgentSetupTabNotice["kind"], string> = {
-  installed: "Agent installed",
-  failed: "Agent setup failed",
-  cancelled: "Agent setup cancelled",
-  checking: "Checking the agent…",
-  unknown: "Agent setup outcome unknown",
-};
+const HEADINGS = SETUP_OUTCOME_HEADINGS;
 
-const ICONS: Record<AgentSetupTabNotice["kind"], LucideIcon> = {
-  installed: CheckCircle2,
-  failed: MEANING_ICONS.failure,
-  cancelled: MEANING_ICONS.stop,
-  checking: ScanSearch,
-  unknown: CircleHelp,
-};
+const ICONS: Record<AgentSetupTabNotice["kind"], LucideIcon> = SETUP_OUTCOME_ICONS;
 
 const SCROLLBACK_KEPT = t("drop.overlay.scrollbackKept");
 
@@ -192,7 +195,7 @@ function installedIcon(row: AgentRowPresentation | undefined): {
     case "disconnected":
       return { Icon: MEANING_ICONS.warning, tone: "warning" };
     default:
-      return { Icon: CheckCircle2, tone: "success" };
+      return { Icon: SETUP_OUTCOME_ICONS.installed, tone: "success" };
   }
 }
 
@@ -384,7 +387,7 @@ export function AgentSetupTabStrip({
       : undefined;
   const installed = notice.kind === "installed" ? installedIcon(row) : undefined;
   const Icon = installed?.Icon ?? ICONS[notice.kind];
-  const iconTone = installed?.tone ?? (notice.kind === "failed" ? "error" : "neutral");
+  const iconTone = installed?.tone ?? SETUP_OUTCOME_TONES[notice.kind];
 
   return (
     <TerminalPaneNotice

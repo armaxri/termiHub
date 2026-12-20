@@ -6,6 +6,8 @@
  * says so instead of "ready to connect", in amber rather than green (#7546).
  * #7881: a failed download says the setup dialog's plain title and next step,
  * the raw text behind Details, and Set up again leads with the local file.
+ * #8282: once the setup tab's shell ended, its tab mark draws what its notice
+ * draws: the failure octagon for a failed setup, the stop glyph for a cancelled one.
  * At the default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentSetupTab.spec --workers=1`.
@@ -30,10 +32,10 @@ const CAPTURES = new CaptureSet<State>("agent-setup-tab", STATES);
 
 test.beforeAll(() => CAPTURES.writeIndex());
 
-/** Set up the edge agent and let its setup report `step` (the agent installed, or a failure). */
+/** Set up the edge agent and let its setup report `step` (installed, a failure, a cancel). */
 async function installAgent(
   page: Page,
-  step: "installed" | "failed" = "installed",
+  step: "installed" | "failed" | "cancelled" = "installed",
   message = "Agent installed",
   failureKind?: string
 ): Promise<void> {
@@ -66,6 +68,43 @@ async function installAgent(
   // The dialog steps aside: the setup tab under it is what this shows.
   await page.keyboard.press("Escape");
   await expect(page.locator("[role=dialog]")).toHaveCount(0);
+}
+
+/** The lucide glyph (`lucide-octagon-x`) the first svg under `selector` draws. */
+async function glyphOf(page: Page, selector: string): Promise<string | undefined> {
+  const classes = (await page.locator(`${selector} svg`).first().getAttribute("class")) ?? "";
+  return classes.split(/\s+/).find((c) => c.startsWith("lucide-"));
+}
+
+/**
+ * #8282: end the setup tab's shell, as the script's exit does, and check the
+ * tab's mark is `status` and draws the glyph its setup notice draws.
+ */
+async function expectSetupTabMarkMatchesNotice(page: Page, status: string): Promise<void> {
+  const testId = await page
+    .locator("[role=tab][aria-selected=true]")
+    .first()
+    .getAttribute("data-testid");
+  const tabId = testId?.replace(/^tab-/, "") ?? "";
+  expect(tabId, "the setup tab is active").not.toBe("");
+  await page.evaluate(
+    (t) =>
+      window.__visual.setSessions({
+        [t]: {
+          status: "disconnected",
+          reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+          endReason: "unexpected",
+          exit: { reason: "clean", code: 1 },
+        },
+      }),
+    tabId
+  );
+  const dot = id(`tab-state-dot-${tabId}`);
+  await expect(page.locator(dot)).toHaveClass(new RegExp(`\\btab__state-dot--${status}\\b`));
+  await expect(page.locator(dot)).not.toHaveClass(/tab__state-dot--disconnected/);
+  const notice = await glyphOf(page, `${STRIP} .ui-pane-notice__icon`);
+  expect(notice, "the notice draws an icon").toBeTruthy();
+  expect(await glyphOf(page, dot), "tab mark == notice icon").toBe(notice);
 }
 
 for (const win of CAPTURE_WINDOWS) {
@@ -131,6 +170,22 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("agent-setup-last-download-failed"))).toBeVisible();
         await expect(page.locator(id("agent-setup-binary-path"))).toBeVisible();
         await expect(strip).toBeAttached();
+      });
+
+      test("failed tab mark", async ({ page }) => {
+        await boot(page, { populated: true, choiceHelp: true }, theme);
+        await installAgent(page, "failed", "Upload failed: Permission denied");
+        await expect(page.locator(STRIP)).toHaveAttribute("data-variant", "agent-setup-failed");
+        await expectSetupTabMarkMatchesNotice(page, "failed");
+        expect(await glyphOf(page, `${STRIP} .ui-pane-notice__icon`)).toBe("lucide-octagon-x");
+      });
+
+      test("cancelled tab mark", async ({ page }) => {
+        await boot(page, { populated: true, choiceHelp: true }, theme);
+        await installAgent(page, "cancelled", "Setup cancelled");
+        await expect(page.locator(STRIP)).toHaveAttribute("data-variant", "agent-setup-cancelled");
+        await expectSetupTabMarkMatchesNotice(page, "cancelled");
+        expect(await glyphOf(page, `${STRIP} .ui-pane-notice__icon`)).toBe("lucide-square");
       });
 
       test("reconnecting", async ({ page }) => {
