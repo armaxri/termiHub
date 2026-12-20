@@ -23,7 +23,7 @@ export function OpenTabTrail({ place, mark, text }: OpenTabTrailProps): React.Re
           <TabStatusMark
             status={mark.status}
             endKind={mark.endKind}
-            label={STATUS_LABELS[mark.status]}
+            label={mark.label ?? STATUS_LABELS[mark.status]}
             testId={`command-palette-tab-status-${place.tab.id}`}
             className="command-palette__tab-status"
           />

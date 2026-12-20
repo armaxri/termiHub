@@ -1243,7 +1243,7 @@ describe("a plugin crash draws the failure octagon, not the taken-over monitor (
       terminalDisconnectErrors: {},
       // The plugin's exit ends the session, so the tab is exited too.
       terminalExitedTabs: { tab: true },
-      terminalPluginExits: { tab: true },
+      terminalPluginExits: { tab: "crashed" },
     };
     expect(STATUS_ICON[deriveTabStatus(maps, "tab")]).toBe(MEANING_ICONS.failure);
   });

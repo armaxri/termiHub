@@ -17,6 +17,12 @@ import { CONTEXT_COMMANDS } from "@/services/contextCommands";
 import type { SavedConnection } from "@/types/connection";
 import { CommandPalette } from "./CommandPalette";
 import { clearPaletteRecents } from "./paletteRecents";
+import {
+  disconnected,
+  flushSessionRegion,
+  installSessionLifecycleHarness,
+} from "@/test/sessionLifecycleRegionTestHarness";
+import { PLUGIN_EXIT_HEADINGS } from "@/components/Terminal/pluginExitCopy";
 
 const { connectSpy } = vi.hoisted(() => ({
   connectSpy: vi.fn((_connection: unknown) =>
@@ -74,6 +80,7 @@ async function render() {
 }
 
 setupConnectionsRegion();
+const sessions = installSessionLifecycleHarness();
 
 beforeEach(() => {
   container = document.createElement("div");
@@ -110,6 +117,23 @@ describe("CommandPalette — open tabs (#7930)", () => {
     expect(row.textContent).toContain("Lab");
     expect(q("command-palette-tab-status-db")?.getAttribute("aria-label")).toBe("Connected");
     expect(q("command-palette-item-tab:logs")!.textContent).toContain("Main · Right panel");
+  });
+
+  it("names a crashed plugin's tab mark by its crash strip, as the tab strip does (#8288)", async () => {
+    sessions.transport.setSession("db", {
+      ...disconnected("unexpected"),
+      pluginExit: {
+        pluginId: "acme-modbus",
+        pluginName: "Acme Modbus Terminal",
+        kind: "notResponding",
+        message: "plugin stopped answering",
+      },
+    });
+    await render();
+    await flushSessionRegion();
+    const mark = q("command-palette-tab-status-db");
+    expect(mark?.className).toContain("tab__state-dot--failed");
+    expect(mark?.getAttribute("aria-label")).toBe(PLUGIN_EXIT_HEADINGS.notResponding);
   });
 
   it("goes to a tab in a hidden tab group by its title, without connecting", async () => {
