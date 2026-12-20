@@ -230,9 +230,15 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
   it("marks a folder dropped on its own row as refused, and moves nothing", async () => {
     await renderLocal();
 
-    const seen = await dragTo("file-row-docs", "file-row-docs", { observe: ["file-row-docs"] });
+    const seen = await dragTo("file-row-docs", "file-row-docs", {
+      observe: ["file-row-docs", CHIP],
+    });
 
     expect(seen["file-row-docs"].attributes["data-drop-highlight"]).toBe("invalid");
+    // The chip says the drop is refused and why, not "Move" (#8317).
+    expect(seen[CHIP].text).toBe(`Can't move "docs" into itself`);
+    expect(seen[CHIP].attributes["data-refused"]).toBe("true");
+    expect(seen[CHIP].attributes.class).toContain("ui-drag-preview--refused");
     expect(toastError).toHaveBeenCalledWith(`Couldn't move "docs" into itself`);
     expect(calls("local_rename")).toEqual([]);
     expect(calls("local_copy_start")).toEqual([]);
