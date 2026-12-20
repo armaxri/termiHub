@@ -207,7 +207,9 @@ to the agent when it connects.
 **Updating an agent.** Each agent row shows the agent's version and one badge: **Up to date**,
 **Update available**, **Update required** (this termiHub cannot work with that version) or
 **Updating…**. **Update agent…** in the agent's … menu opens **Update agent on …** with the
-installed and available versions. When other termiHubs are connected to the same agent, the
+installed and available versions. An agent that needs an update before it works offers
+**Update agent…** as its row's action and first in its menu, with a red line under the row
+naming the fix; its new sessions and connections wait until it is updated. When other termiHubs are connected to the same agent, the
 dialog lists them and the button reads **Tell other termiHubs and update**: they are told, and
 their sessions reconnect on their own when the agent is back. A termiHub whose agent is updated
 by someone else says "… is being updated by another termiHub…".
