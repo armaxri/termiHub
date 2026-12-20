@@ -196,6 +196,19 @@ async function live(page: Page): Promise<void> {
   await expect(page.locator(id("remote-desktop-overlay-first-frame"))).toHaveCount(0);
 }
 
+/** Each type's glyph, the one its tab and sidebar row draw (#8280). */
+const TYPE_GLYPH = { rdp: "lucide-laptop", vnc: "lucide-screen-share" } as const;
+
+/** The tab draws the type glyph, and `root` draws the same one and never the monitor. */
+async function expectTypeGlyph(page: Page, type: "rdp" | "vnc", root: string): Promise<void> {
+  const glyph = TYPE_GLYPH[type];
+  await expect(page.locator("[role=tab]", { hasText: HOST }).locator(`svg.${glyph}`)).toHaveCount(
+    1
+  );
+  await expect(page.locator(`${root} svg.${glyph}`).first()).toBeVisible();
+  await expect(page.locator(`${root} svg.lucide-monitor`)).toHaveCount(0);
+}
+
 /** Put the pointer on the desktop, which shows the hover toolbar. */
 async function hoverDesktop(page: Page): Promise<void> {
   const box = await page.locator(TAB).boundingBox();
@@ -404,6 +417,25 @@ for (const win of CAPTURE_WINDOWS) {
         await shoot(page, "clipboard-files");
       });
 
+      for (const type of ["rdp", "vnc"] as const) {
+        test(`a ${type} session draws its type glyph on every surface (#8280)`, async ({
+          page,
+        }) => {
+          await openDesktop(page, theme, scenario({}, DESKTOP), type);
+          await live(page);
+          await hoverDesktop(page);
+          await expectTypeGlyph(page, type, ".rd-toolbar__host");
+          await expectTypeGlyph(page, type, id("status-bar-remote-desktop"));
+
+          await state(page, { state: "reconnecting", reconnect_attempt: 2 });
+          const reconnecting = id("remote-desktop-overlay-reconnecting");
+          await page.locator(reconnecting).waitFor();
+          await expectTypeGlyph(page, type, `${reconnecting} ${id("connect-progress-ring")}`);
+          await expectTypeGlyph(page, type, `${reconnecting} .ui-chip__icon`);
+          await expectTypeGlyph(page, type, id("status-bar-remote-desktop"));
+        });
+      }
+
       test("Reconnecting and the three Session ended states", async ({ page }) => {
         await openDesktop(page, theme, scenario({}, DESKTOP));
         await live(page);
@@ -502,6 +534,16 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("remote-desktop-overlay-first-frame")).waitFor();
         const mark = page.locator("[role=tab]", { hasText: HOST }).locator(".tab__state-dot");
         await page.clock.runFor(3_000);
+        await expectTypeGlyph(
+          page,
+          "rdp",
+          `${id("remote-desktop-overlay-first-frame")} ${id("connect-progress-ring")}`
+        );
+        await expectTypeGlyph(
+          page,
+          "rdp",
+          `${id("remote-desktop-overlay-first-frame")} .ui-chip__icon`
+        );
         await restPointer(page);
         await shoot(page, "first-frame-wait");
 
