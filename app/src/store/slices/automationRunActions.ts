@@ -3,6 +3,7 @@
  * stores that raise the toast must not import the views, so they ask for them.
  */
 import type { ToastOptions } from "@/components/ui";
+import type { AutomationStep } from "@/types/generated/AutomationStep";
 
 /** Open the editor of an automation. `AutomationEditorHost` does it. */
 export const EDIT_AUTOMATION_EVENT = "termihub:edit-automation";
@@ -32,9 +33,59 @@ function ask(event: string, automationId: string, step?: FailedStep): void {
   window.dispatchEvent(new CustomEvent(event, { detail }));
 }
 
-/** "Edit step 3" for a step path's top-level step, "Edit" without one. */
+/**
+ * A step path's number as the user counts: `3` for the third step, `3.2` for
+ * the second step inside it, whichever of its lists ("Then", "Else", "Do")
+ * that sits in (#8326).
+ */
+export function stepPathNumber(path: string): string {
+  return path
+    .split("-")
+    .filter((_, i) => i % 2 === 0)
+    .map((part) => Number(part) + 1)
+    .join(".");
+}
+
+/** "Edit step 3", "Edit step 3.2" inside a conditional or loop; "Edit" without one. */
 export function editStepLabel(step?: FailedStep): string {
-  return step ? `Edit step ${Number(step.path.split("-")[0]) + 1}` : "Edit";
+  return step ? `Edit step ${stepPathNumber(step.path)}` : "Edit";
+}
+
+/** The step at an editor row path (`2`, `2-then-1`) in `steps`, if there is one. */
+export function automationStepAt(
+  steps: readonly AutomationStep[],
+  path: string
+): AutomationStep | undefined {
+  const parts = path.split("-");
+  let list: readonly AutomationStep[] | undefined = steps;
+  for (let i = 0; i < parts.length; i += 2) {
+    if (!list || !/^\d+$/.test(parts[i])) return undefined;
+    const step: AutomationStep | undefined = list[Number(parts[i])];
+    if (!step || i + 1 >= parts.length) return step;
+    const name = parts[i + 1];
+    list =
+      step.kind === "conditional" && (name === "then" || name === "else")
+        ? step[name]
+        : step.kind === "loop" && name === "body"
+          ? step.body
+          : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * The path of the step a run failed at, as the editor opens it: the recorded
+ * path while it still names a step under the top-level step `index`, else that
+ * top-level step (a record from before #8326 keeps only the index); `undefined`
+ * when not even that exists.
+ */
+export function failedStepPath(
+  steps: readonly AutomationStep[],
+  index: number,
+  path?: string
+): string | undefined {
+  if (path && path.split("-")[0] === String(index) && automationStepAt(steps, path)) return path;
+  return index < steps.length ? String(index) : undefined;
 }
 
 /** What a failed run's toast offers besides how it failed (#6026, #8295). */

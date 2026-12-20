@@ -15,4 +15,12 @@ describe("permanentFailureHint (#6522)", () => {
     expect(permanentFailureHint("Connection reset by peer")).toBeNull();
     expect(permanentFailureHint("Operation timed out")).toBeNull();
   });
+
+  it("gives the permission hint for a refusal known by its code, whatever the text", () => {
+    expect(permanentFailureHint("", { permission: true })).toBe(
+      "Retry won't help until the permissions allow it."
+    );
+    expect(permanentFailureHint("boom", { permission: true })).toMatch(/permissions/);
+    expect(permanentFailureHint("boom")).toBeNull();
+  });
 });

@@ -516,6 +516,11 @@ describe("a failure / warning glyph carries its meaning's tone everywhere (#8238
     );
     expect(count).toBeGreaterThan(40);
     expect(text("FileEditor/SaveErrorBanner.tsx")).toMatch(MEANING_GLYPH_TAG);
+    // A network tool's failure draws the toned octagon on the shared notice (#8338).
+    expect(text("NetworkTools/NetworkToolError.tsx")).toMatch(
+      /<MEANING_ICONS\.failure\s+className=\{MEANING_TONE_CLASS\.failure\}/
+    );
+    expect(text("NetworkTools/NetworkToolError.tsx")).toMatch(/<PaneNotice\b/);
     expect(text("Sidebar/FileBrowser.tsx")).toMatch(/<EmptyState\s+tone="failure"/);
     expect(text("RemoteDesktop/RemoteDesktopUploadFolderDialog.tsx")).toMatch(
       /<MEANING_ICONS\.failure\s+className=\{MEANING_TONE_CLASS\.failure\}/

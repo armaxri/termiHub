@@ -155,6 +155,10 @@ for (const viewport of [
       // enabled", so the click skips that actionability wait.
       await page.locator(id("automation-editor-save-run")).click({ force: true });
       await expect(page.locator(id("automation-editor-keys-error-0-0"))).toBeVisible();
+      // The footer says the click was refused, as the connection editor's does (#8327).
+      await expect(page.locator(id("automation-editor-still-needed"))).toHaveText(
+        /^Not saved\. Still needed: a name, step 1/
+      );
       await expect(page.locator(id("automation-editor-name"))).toBeFocused();
       // One ring at a time (#6732): the focused Name in error draws its ring in
       // the error colour, never the blue focus ring around a red border.
@@ -289,6 +293,28 @@ for (const viewport of [
       expect(box.y).toBeGreaterThanOrEqual(body.y - 1);
       expect(box.y).toBeLessThan(body.y + body.height);
       await check(page, "failed-step");
+    });
+
+    test("Edit step N.M lands on the step inside a conditional (#8326)", async ({ page }) => {
+      await openAutomations(page);
+      // What "Edit step 4.1" asks for when the run failed in the Then branch.
+      await page.evaluate(() =>
+        window.dispatchEvent(
+          new CustomEvent("termihub:edit-automation", {
+            detail: { automationId: "wf-4", step: { path: "3-then-0", note: "Waited too long." } },
+          })
+        )
+      );
+      await page.locator(DIALOG).waitFor();
+      await expect(page.locator(id("automation-editor-step-body-3"))).toBeVisible();
+      await expect(page.locator(id("automation-editor-step-body-3-then-0"))).toBeVisible();
+      await expect(page.locator(id("automation-editor-step-body-2"))).toHaveCount(0);
+      await expect(page.locator(id("automation-editor-step-failed-3"))).toHaveCount(0);
+      await expect(page.locator(id("automation-editor-step-failed-3-then-0"))).toContainText(
+        "Waited too long."
+      );
+      const row = page.locator(id("automation-editor-step-3-then-0"));
+      expect(await row.evaluate((el) => el.contains(document.activeElement))).toBe(true);
     });
 
     test("Add step below… opens at the gap, marked, clear of its row (#8299)", async ({ page }) => {

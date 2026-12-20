@@ -458,6 +458,38 @@ for (const win of CAPTURE_WINDOWS) {
         await expectReadsInFull(page, "connection-editor-blocked");
       });
 
+      // #8324: a port that is filled in but out of range needs fixing, not
+      // filling in; its link still goes to the field.
+      test("SSH: a wrong port is named under Fix", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openNewSshEditor(page);
+        await page.locator(`${EDITOR} ${id("field-username")}`).fill("admin");
+        await page.locator(`${EDITOR} ${id("field-port")}`).fill("99999");
+        const stillNeeded = page.locator(`${EDITOR} ${id("connection-editor-still-needed")}`);
+        await expect(stillNeeded).toHaveText("Still needed: host · Fix: port");
+        await page.locator(`${EDITOR} ${id("connection-editor-save")}`).click({ force: true });
+        const blocked = page.locator(`${EDITOR} ${id("connection-editor-blocked")}`);
+        await expect(blocked).toHaveText("Not saved. Still needed: host · Fix: port");
+        await blocked.locator(id("connection-editor-still-needed-port")).click();
+        await expect(page.locator(`${EDITOR} ${id("field-port")}`)).toBeFocused();
+      });
+
+      // #8325: a refused Save never flashes the success state, not even when
+      // the last missing field is filled in while it would still show.
+      test("SSH: a refused save shows no success", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openNewSshEditor(page);
+        const save = page.locator(`${EDITOR} ${id("connection-editor-save")}`);
+        const saveConnect = page.locator(`${EDITOR} ${id("connection-editor-save-connect")}`);
+        await saveConnect.click({ force: true });
+        await save.click({ force: true });
+        await page.locator(`${EDITOR} ${id("field-host")}`).fill("10.0.0.1");
+        await page.locator(`${EDITOR} ${id("field-username")}`).fill("admin");
+        await expect(save).toHaveAttribute("aria-disabled", "false");
+        await expect(save).not.toHaveClass(/ui-btn--success/);
+        await expect(saveConnect).not.toHaveClass(/ui-btn--success/);
+      });
+
       // #7901: the sign-in methods a new SSH connection offers, list open.
       test("SSH: the authentication method list", async ({ page }) => {
         await boot(page, SCENARIO, theme);

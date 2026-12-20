@@ -302,6 +302,13 @@ export interface WorkflowRunResult {
   stepsCompleted: number;
   /** For `failed`: the 0-based index of the step that failed. */
   failedStepIndex?: number;
+  /**
+   * For `failed`: the path of the step that failed, as the editor's rows name it
+   * (`2`, `2-then-1`, `2-body-0`), so "Edit step" lands inside a conditional or
+   * loop (#8326). Its first part is always `failedStepIndex`; absent when the
+   * top-level step itself failed.
+   */
+  failedStepPath?: string;
   /** For `failed`: a human-readable reason (for the log and old History records). */
   error?: string;
   /** For `failed`: why, as a kind the UI words (#7158). */
@@ -553,6 +560,8 @@ export interface WorkflowNestedRunEvent {
   stepsCompleted: number;
   /** For a failed run: the 0-based index of its step that failed. */
   failedStepIndex?: number;
+  /** For a failed run: the path of its step that failed (`2-then-1`, #8326). */
+  failedStepPath?: string;
   /** For a failed run: why its step failed. */
   error?: string;
   /** For a failed run: why, as a kind (#7158). */
@@ -607,7 +616,31 @@ type StepOutcome =
       failure: RunFailure;
       /** Ends the run whatever the error handling of this step and those around it says. */
       fatal?: true;
+      /**
+       * Where inside this step the failing step sits, as the rest of an editor
+       * row path (`then-1`, `body-0-else-2`); absent when this step itself failed
+       * (#8326).
+       */
+      path?: string;
     };
+
+/**
+ * The path of a failing step: `index` in the list `name` (or the top-level
+ * list without one), followed by where inside it the failure sits (#8326).
+ */
+export function joinStepPath(index: number, inner?: string, list?: string): string {
+  const here = list ? `${list}-${index}` : String(index);
+  return inner ? `${here}-${inner}` : here;
+}
+
+/** A child's failure, passed up with its place in the container's list `list`. */
+function failedIn(
+  outcome: Extract<StepOutcome, { ok: false }>,
+  list: string,
+  index: number
+): StepOutcome {
+  return { ...outcome, path: joinStepPath(index, outcome.path, list) };
+}
 
 /** Line terminator appended to each sent line; the `send_input` seam normalises
  * it to the session's configured line ending. */
@@ -978,7 +1011,7 @@ async function runNestedAutomation(
   const finish = (
     status: WorkflowNestedRunEvent["status"],
     stepsCompleted: number,
-    failure?: { index: number; error: string; failure: RunFailure }
+    failure?: { index: number; path: string; error: string; failure: RunFailure }
   ): void => {
     const event: WorkflowNestedRunEvent = {
       automation: callee,
@@ -989,6 +1022,7 @@ async function runNestedAutomation(
     };
     if (failure) {
       event.failedStepIndex = failure.index;
+      if (failure.path.includes("-")) event.failedStepPath = failure.path;
       event.error = failure.error;
       event.failure = failure.failure;
     }
@@ -1011,7 +1045,12 @@ async function runNestedAutomation(
       chain
     );
     if (!outcome.ok) {
-      finish("failed", i, { index: i, error: outcome.error, failure: outcome.failure });
+      finish("failed", i, {
+        index: i,
+        path: joinStepPath(i, outcome.path),
+        error: outcome.error,
+        failure: outcome.failure,
+      });
       return {
         ok: false,
         error: `in automation “${callee.name}”, step ${i + 1}: ${outcome.error}`,
@@ -1167,8 +1206,10 @@ export async function executeStep(
       // The operands were interpolated by the substitution pass above, so the
       // comparison is over resolved values. A false condition with no `else`
       // selects an empty branch — a no-op that never fails the run.
-      const branch = evaluateCondition(resolved.condition) ? resolved.then : (resolved.else ?? []);
-      for (const child of branch) {
+      const taken = evaluateCondition(resolved.condition);
+      const branch = taken ? resolved.then : (resolved.else ?? []);
+      const list = taken ? "then" : "else";
+      for (const [j, child] of branch.entries()) {
         if (cancelled()) return { ok: true, cancelled: true };
         // Sub-steps run through their own substitution pass; forward the raw
         // (un-substituted) paramValues, not the resolved ones.
@@ -1181,7 +1222,7 @@ export async function executeStep(
           policy,
           callChain
         );
-        if (!outcome.ok) return outcome;
+        if (!outcome.ok) return failedIn(outcome, list, j);
         if (outcome.cancelled) return { ok: true, cancelled: true };
       }
       return { ok: true };
@@ -1201,7 +1242,7 @@ export async function executeStep(
       // propagate (failure/cancel), or `null` when the body completed normally.
       const runBody = async (i: number): Promise<StepOutcome | null> => {
         const augmented: WorkflowParamValues = { ...base, [LOOP_ITERATION_PARAM]: String(i) };
-        for (const child of resolved.body) {
+        for (const [j, child] of resolved.body.entries()) {
           if (cancelled()) return { ok: true, cancelled: true };
           const outcome = await executeStepWithPolicy(
             child,
@@ -1212,7 +1253,7 @@ export async function executeStep(
             policy,
             callChain
           );
-          if (!outcome.ok) return outcome;
+          if (!outcome.ok) return failedIn(outcome, "body", j);
           if (outcome.cancelled) return { ok: true, cancelled: true };
         }
         return null;
@@ -1364,12 +1405,14 @@ export async function executeStepWithPolicy(
   let attempt = 0;
   let lastError = "";
   let lastFailure: RunFailure = { kind: "other", detail: "" };
+  let lastPath: string | undefined;
   for (;;) {
     attempt += 1;
     const outcome = await executeStep(step, deps, signal, paramValues, depth, policy, callChain);
     if (outcome.ok || outcome.fatal) return outcome;
     lastError = outcome.error;
     lastFailure = outcome.failure;
+    lastPath = outcome.path;
     if (attempt >= maxAttempts) break;
     const delayMs = retryDelayMs(step.retry, attempt);
     frontendWarn(
@@ -1415,6 +1458,7 @@ export async function executeStepWithPolicy(
     ok: false,
     error: attempt > 1 ? `${lastError} (after ${attempt} attempts)` : lastError,
     failure: attempt > 1 ? { ...lastFailure, attempts: attempt } : lastFailure,
+    ...(lastPath ? { path: lastPath } : {}),
   };
 }
 
@@ -1494,6 +1538,8 @@ export function runWorkflow(
           status: "failed",
           stepsCompleted: i,
           failedStepIndex: i,
+          // Only inside a container: a top-level failure keeps its old shape.
+          ...(outcome.path ? { failedStepPath: joinStepPath(i, outcome.path) } : {}),
           error: outcome.error,
           failure: outcome.failure,
         });

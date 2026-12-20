@@ -343,3 +343,43 @@ fn manager_bounds_the_starters_name() {
         200
     );
 }
+
+#[test]
+fn a_failed_step_path_round_trips_and_old_records_still_read() {
+    // A run that failed inside a conditional names the inner step (#8326).
+    let nested = AutomationRun {
+        failed_step_path: Some("2-then-1".into()),
+        ..run("nested", &at(0, 0))
+    };
+    let json = serde_json::to_value(&nested).unwrap();
+    assert_eq!(json["failedStepIndex"], 2);
+    assert_eq!(json["failedStepPath"], "2-then-1");
+    let back: AutomationRun = serde_json::from_value(json).unwrap();
+    assert_eq!(back, nested);
+
+    // A record written before the path existed reads with only its index.
+    let old = serde_json::to_value(run("old", &at(0, 0))).unwrap();
+    assert!(old.get("failedStepPath").is_none(), "absent path omitted");
+    let read: AutomationRun = serde_json::from_value(old).unwrap();
+    assert_eq!(read.failed_step_index, Some(2));
+    assert_eq!(read.failed_step_path, None);
+}
+
+#[test]
+fn manager_drops_an_oversized_failed_step_path() {
+    let dir = TempDir::new().unwrap();
+    let manager = AutomationRunHistoryManager::with_storage(StoreFile::in_dir(dir.path())).unwrap();
+    let small = AutomationRun {
+        failed_step_path: Some("2-body-0".into()),
+        ..run("small", &at(0, 0))
+    };
+    let big = AutomationRun {
+        failed_step_path: Some("0-then-".repeat(100)),
+        ..run("big", &at(0, 1))
+    };
+    manager.record_at(small, now()).unwrap();
+    let listed = manager.record_at(big, now()).unwrap();
+    let by_id = |id: &str| listed.iter().find(|r| r.id == id).unwrap().clone();
+    assert_eq!(by_id("small").failed_step_path.as_deref(), Some("2-body-0"));
+    assert_eq!(by_id("big").failed_step_path, None);
+}

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  monitorStartFailureText,
   isMonitorUnsupported,
   monitorOfflineLabel,
   monitorOfflineReasonText,
@@ -49,5 +50,28 @@ describe("isMonitorUnsupported / monitorUnsupportedTooltip (#5628)", () => {
 
   it("explains why in the tooltip", () => {
     expect(monitorUnsupportedTooltip()).toMatch(/POSIX sh/);
+  });
+});
+
+describe("monitorStartFailureText (#8336)", () => {
+  it("names a refused sign-in by the typed code or the message", () => {
+    expect(monitorStartFailureText("[thub-code:auth_failed] nope")).toBe("sign-in refused");
+    expect(monitorStartFailureText("Permission denied (publickey)")).toBe("sign-in refused");
+  });
+
+  it("names a missing command channel", () => {
+    expect(monitorStartFailureText("cannot open exec channel: administratively prohibited")).toBe(
+      "no command channel"
+    );
+  });
+
+  it("names a timeout and a refused connection", () => {
+    expect(monitorStartFailureText("connect timed out after 10s")).toBe("timed out");
+    expect(monitorStartFailureText("Connection refused (os error 61)")).toBe("connection refused");
+  });
+
+  it("falls back to a plain phrase for anything else", () => {
+    expect(monitorStartFailureText("boom")).toBe("could not start");
+    expect(monitorStartFailureText(new Error("weird"))).toBe("could not start");
   });
 });

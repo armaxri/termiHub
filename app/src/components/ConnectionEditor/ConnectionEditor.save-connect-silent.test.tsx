@@ -369,6 +369,70 @@ describe("ConnectionEditor — Save and connect never does nothing (#6079)", () 
     expect(stillNeeded()).toBe("");
   });
 
+  it("names a filled-in but wrong value under Fix, not Still needed (#8324)", async () => {
+    const stillNeeded = () =>
+      container.querySelector('[data-testid="connection-editor-still-needed"]')?.textContent ?? "";
+    seedConnectionsRegion({ connections: [EXISTING] });
+    await render("new");
+    await flush();
+    await act(async () =>
+      setValue(container.querySelector<HTMLInputElement>('[data-testid="field-port"]')!, "99999")
+    );
+    await flush();
+    // The host is empty: still needed. The port has a value: it needs fixing.
+    expect(stillNeeded()).toBe("Still needed: host · Fix: port");
+    await saveAndConnect();
+    expect(terminalTabs()).toHaveLength(0);
+    expect(blocked()).toBe("Not saved. Still needed: host · Fix: port");
+    const line = container.querySelector('[data-testid="connection-editor-blocked"]')!;
+    expect(line.querySelector('[data-testid="connection-editor-still-needed-port"]')?.tagName).toBe(
+      "BUTTON"
+    );
+    // With the host filled in, only the port is left to fix.
+    await act(async () =>
+      setValue(container.querySelector<HTMLInputElement>('[data-testid="field-host"]')!, "10.0.0.1")
+    );
+    await flush();
+    expect(blocked()).toBe("Not saved. Fix: port");
+  });
+
+  it("never shows success for a refused Save or Save and connect (#8325)", async () => {
+    seedConnectionsRegion({ connections: [EXISTING] });
+    await render("new");
+    await flush();
+    const button = (id: string) =>
+      container.querySelector<HTMLButtonElement>(`[data-testid="connection-editor-${id}"]`)!;
+    await saveAndConnect();
+    await act(async () => {
+      button("save").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    await flush();
+    expect(blocked()).toBe("Not saved. Still needed: host");
+    // Filling the last field within the flash's time must not show success.
+    await act(async () =>
+      setValue(container.querySelector<HTMLInputElement>('[data-testid="field-host"]')!, "10.0.0.1")
+    );
+    await flush();
+    for (const id of ["save", "save-connect", "test"]) {
+      expect(button(id).className).not.toContain("ui-btn--success");
+    }
+  });
+
+  it("still flashes success for a save that happened (#8325)", async () => {
+    seedConnectionsRegion({ connections: [EXISTING] });
+    await render(EXISTING.id);
+    await flush();
+    const save = container.querySelector<HTMLButtonElement>(
+      '[data-testid="connection-editor-save"]'
+    )!;
+    await act(async () => {
+      save.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    await flush();
+    expect(mockedInvoke).toHaveBeenCalledWith("save_connection", expect.anything());
+    expect(save.className).toContain("ui-btn--success");
+  });
+
   it("says so when connecting fails in a way nobody expected", async () => {
     seedConnectionsRegion({ connections: [EXISTING] });
     await render(EXISTING.id);

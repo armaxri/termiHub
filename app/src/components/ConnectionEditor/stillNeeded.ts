@@ -1,5 +1,5 @@
 import { t } from "@/i18n/catalog";
-import { stillNeededText, type StillNeededField } from "@/components/ui/stillNeeded";
+import { stillNeededLine, type StillNeededField } from "@/components/ui/stillNeeded";
 import type { SettingsSchema } from "@/types/generated/SettingsSchema";
 
 /**
@@ -9,14 +9,28 @@ import type { SettingsSchema } from "@/types/generated/SettingsSchema";
 export const STILL_NEEDED_NAME_KEY = "name";
 
 /**
+ * Whether a field holds something: not unset, not blank text, not an empty
+ * list. A marked field that does is wrong rather than missing (#8324).
+ */
+export function hasValue(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value === "string") return value.trim() !== "";
+  if (Array.isArray(value)) return value.length > 0;
+  return true;
+}
+
+/**
  * The fields the connection editor still needs before it can save, in form
  * order of the marks: the Name first, then each field the form marks, named by
- * its label (#6321). The footer names each as a link to its field (#7912).
+ * its label (#6321). The footer names each as a link to its field (#7912). A
+ * marked field that holds a value (port 99999) is `invalid`: the line says
+ * "Fix: port", not "Still needed: port" (#8324).
  */
 export function connectionStillNeededFields(
   nameBlank: boolean,
   schemaErrors: Readonly<Record<string, string>>,
-  schema: SettingsSchema | undefined
+  schema: SettingsSchema | undefined,
+  values: Readonly<Record<string, unknown>> = {}
 ): StillNeededField[] {
   const fields: StillNeededField[] = [];
   if (nameBlank)
@@ -24,7 +38,8 @@ export function connectionStillNeededFields(
   const allFields = schema?.groups.flatMap((g) => g.fields) ?? [];
   for (const key of Object.keys(schemaErrors)) {
     const field = allFields.find((f) => f.key === key);
-    fields.push({ key, label: (field?.label ?? key).toLowerCase() });
+    const label = (field?.label ?? key).toLowerCase();
+    fields.push(hasValue(values[key]) ? { key, label, invalid: true } : { key, label });
   }
   return fields;
 }
@@ -39,9 +54,8 @@ export function connectionStillNeededFields(
 export function connectionStillNeeded(
   nameBlank: boolean,
   schemaErrors: Readonly<Record<string, string>>,
-  schema: SettingsSchema | undefined
+  schema: SettingsSchema | undefined,
+  values: Readonly<Record<string, unknown>> = {}
 ): string | null {
-  const fields = connectionStillNeededFields(nameBlank, schemaErrors, schema);
-  if (fields.length === 0) return null;
-  return stillNeededText(fields.map((f) => f.label));
+  return stillNeededLine(connectionStillNeededFields(nameBlank, schemaErrors, schema, values));
 }

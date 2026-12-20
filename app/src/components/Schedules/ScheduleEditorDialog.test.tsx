@@ -158,6 +158,28 @@ describe("ScheduleEditorDialog", () => {
     expect(summary().join()).not.toContain("Still needed");
   });
 
+  it("says Not saved after a refused Save, until it can be saved (#8327)", async () => {
+    const onSave = vi.fn();
+    render({ onSave });
+    const save = () => query("schedule-editor-save") as HTMLButtonElement;
+    await act(async () => save().click());
+    expect(onSave).not.toHaveBeenCalled();
+    expect(stillNeeded()).toBe(
+      "Not saved. Still needed: a name, a connection, what happens if a connection is closed"
+    );
+    expect(save().className).not.toContain("ui-btn--success");
+    setInput("schedule-editor-name", "Nightly");
+    expect(stillNeeded()).toBe(
+      "Not saved. Still needed: a connection, what happens if a connection is closed"
+    );
+    act(() => query("schedule-editor-connection-c2")!.click());
+    choose("skip");
+    expect(stillNeeded()).toBeNull();
+    // Broken again: nothing says Not saved before the next click.
+    setInput("schedule-editor-name", "");
+    expect(stillNeeded()).toBe("Still needed: a name");
+  });
+
   it("links each missing field to it (#8085)", async () => {
     render({});
     const link = (key: string) =>

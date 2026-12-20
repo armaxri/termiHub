@@ -87,6 +87,39 @@ describe("StillNeededMessage (#7912, #8080)", () => {
   });
 });
 
+describe("StillNeededMessage — a wrong value is not missing (#8324)", () => {
+  it("names the wrong ones under Fix, after the missing ones, each a link", () => {
+    const onGoToField = vi.fn();
+    const fields = [
+      { key: "port", label: "port", invalid: true },
+      { key: "host", label: "host" },
+    ];
+    act(() =>
+      root.render(
+        <StillNeededMessage
+          lead="Not saved. "
+          fields={fields}
+          onGoToField={onGoToField}
+          testIdPrefix="x-"
+        />
+      )
+    );
+    expect(container.textContent).toBe("Not saved. Still needed: host · Fix: port");
+    expect(container.textContent).toBe(`Not saved. ${stillNeededLine(fields)}`);
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid="x-port"]')!.click());
+    expect(onGoToField).toHaveBeenCalledWith("port");
+  });
+
+  it("says only Fix when nothing is missing", () => {
+    const fields = [{ key: "port", label: "port", invalid: true }];
+    act(() =>
+      root.render(<StillNeededMessage fields={fields} onGoToField={vi.fn()} testIdPrefix="x-" />)
+    );
+    expect(container.textContent).toBe("Fix: port");
+    expect(stillNeededLine(fields)).toBe("Fix: port");
+  });
+});
+
 describe("the plain line", () => {
   it("names each field in order", () => {
     expect(stillNeededText(["the folder", "a name"])).toBe("Still needed: the folder, a name");

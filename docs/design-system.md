@@ -137,6 +137,12 @@ advisory), `warning` (a dropped link, a running reconnect) or `error` (a failure
 resolves the state is the primary button (Reconnect, Restart, Retry now); the others are
 secondary. A running reconnect has no "x": **Stop reconnecting** ends it.
 
+A failure shown inside a panel's flow uses the same notice with `placement="inline"`: it sits
+between the form and the results, framed on every side in its tone. A network tool's failure is
+one: the failure glyph in the `error` tone (a permission limit in `warning`), the heading, one
+sentence that names the bad value or the machine whose rights are missing, at most one next step,
+and the raw text behind **Details**.
+
 An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner, optional
 `pendingLabel`), then a success flash (`successFlash`), or an error toast on rejection
 (`errorToast`, on by default). Under reduced motion the spinner is still and the button reads

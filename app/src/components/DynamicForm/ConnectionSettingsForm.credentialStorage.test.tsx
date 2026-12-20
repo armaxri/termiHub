@@ -101,6 +101,30 @@ describe("ConnectionSettingsForm credential storage modes (#5186)", () => {
     expect(query("field-password-not-saved")).toBeNull();
   });
 
+  it("shows only the storage-off line under the switch, not its description (#8323)", () => {
+    render("none");
+    expect(query("field-savePassword-hint")).toBeNull();
+    expect(query("dynamic-field-savePassword")?.textContent).not.toContain(
+      "Store credentials for automatic login"
+    );
+    const toggle = query("field-savePassword")!;
+    expect(toggle.getAttribute("aria-describedby")).not.toContain("description");
+  });
+
+  it("keeps the switch's description once storage is on (#8323)", () => {
+    render("os_keychain");
+    expect(query("field-savePassword-hint")?.textContent).toBe(
+      "Store credentials for automatic login"
+    );
+  });
+
+  it("draws Turn on saving… as the shared link action (#8323)", () => {
+    render("none");
+    const action = query("field-savePassword-enable-storage")!;
+    expect(action.classList.contains("ui-btn--link")).toBe(true);
+    expect(action.classList.contains("ui-btn--ghost")).toBe(false);
+  });
+
   it("opens Settings ▸ Passwords from Turn on saving…", () => {
     render("none");
     act(() => {

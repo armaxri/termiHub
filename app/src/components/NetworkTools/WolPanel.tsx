@@ -19,6 +19,7 @@ import {
 } from "@/services/networkApi";
 import type { NetworkRunStatus, NetworkToolRun, WolDevice } from "@/types/network";
 import { NetworkToolHistory } from "./NetworkToolHistory";
+import { NetworkToolError } from "./NetworkToolError";
 import { paramNumber, paramString, recordToolRun, useRerunAfterUpdate } from "./runHistory";
 import { validatePort, validateHost, validateMac } from "@/utils/fieldValidation";
 import { errorMessage } from "@/utils/errorMessage";
@@ -233,7 +234,7 @@ export function WolPanel() {
       </div>
 
       {sentMessage && <div className="network-panel__info">{sentMessage}</div>}
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} tool="wol" />}
 
       {/* Saved Devices */}
       <div className="ui-section-label network-panel__section-title">Saved devices</div>

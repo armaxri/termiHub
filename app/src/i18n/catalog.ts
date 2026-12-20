@@ -1704,6 +1704,8 @@ const en = {
   "server.editor.who.there": "Only that machine",
   "server.editor.who.anyoneThere": "Anyone who reaches that machine",
   "server.editor.missing": "Still needed: {fields}",
+  "server.editor.fix": "Fix: {fields}",
+  "server.editor.notSaved": "Not saved. ",
   "server.editor.copyName": "Copy of {name}",
   "server.editor.saveFailed": "Failed to save the file server",
   "server.editor.port": "Port",

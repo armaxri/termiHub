@@ -5,6 +5,7 @@ import type { MonitorStatusReason } from "@/types/monitoring";
 import {
   MONITOR_UNSUPPORTED_SHORT,
   monitorOfflineReasonText,
+  monitorStartFailureText,
   monitorUnsupportedTooltip,
 } from "@/utils/monitorStatusReason";
 
@@ -177,5 +178,57 @@ export function MonitoringUnavailable({ reason, onRetry }: MonitoringUnavailable
       tooltip={monitoringUnavailableTooltip(reason)}
       onRetry={onRetry}
     />
+  );
+}
+
+/** Props for {@link MonitoringFailed}. */
+export interface MonitoringFailedProps {
+  /** The backend's error from the failed start; its full text is the tooltip. */
+  error: string;
+  /** Try to start monitoring again; omitted while a connect is in flight. */
+  onRetry?: () => void;
+}
+
+/**
+ * Status-bar state when monitoring failed to start (#8336): "Monitoring failed
+ * · <short reason>" with the shared failure glyph and tone, then Retry, so it
+ * reads like its sibling failure states ("Offline — connection lost · Retry",
+ * "Monitoring unavailable · … · Retry") and says why without hovering. The
+ * backend's full text stays in the tooltip.
+ */
+export function MonitoringFailed({ error, onRetry }: MonitoringFailedProps) {
+  const short = monitorStartFailureText(error);
+  return (
+    // One group like its sibling failure chips, so the glyphs keep their gap.
+    <span className="monitoring-status" data-testid="monitoring-failed">
+      <span
+        className="status-bar__item status-bar__item--with-icon monitoring-status__error"
+        title={error}
+        aria-label={`Monitoring failed: ${short}`}
+        data-testid="monitoring-error"
+        data-reason={short}
+      >
+        <MEANING_ICONS.failure
+          size={ICON_SIZE.xs}
+          className={MEANING_TONE_CLASS.failure}
+          data-testid="monitoring-error-icon"
+          aria-hidden="true"
+        />
+        Monitoring failed · {short}
+      </span>
+      {onRetry && (
+        <Tooltip content="Retry monitoring connection" side="top">
+          <button
+            className="status-bar__item status-bar__item--interactive"
+            aria-label="Retry monitoring connection"
+            data-testid="monitoring-retry-btn"
+            onClick={onRetry}
+          >
+            <MEANING_ICONS.retry size={ICON_SIZE.xs} />
+            Retry
+          </button>
+        </Tooltip>
+      )}
+    </span>
   );
 }

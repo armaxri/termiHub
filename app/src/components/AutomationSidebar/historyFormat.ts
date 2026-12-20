@@ -17,7 +17,12 @@ import { formatDayTime, formatElapsed, formatTimeOfDay } from "@/utils/formatter
 import { compareNames } from "@/utils/locale";
 import { typedProgress } from "@/utils/runProgress";
 import { describeFailedRun } from "./runFailureText";
-import type { FailedStep } from "@/store/slices/automationRunActions";
+import {
+  automationStepAt,
+  failedStepPath,
+  stepPathNumber,
+  type FailedStep,
+} from "@/store/slices/automationRunActions";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 
 /** Who or what started a run; a schedule by its name. */
@@ -423,24 +428,30 @@ export function automationRunOutcome(run: AutomationRun, automation?: Automation
     return `${status}, ${automationRunProgress(run, automation)}${tolerated}`;
   }
   if (run.failedStepIndex === undefined) return status + tolerated;
-  const at = `${status} at step ${run.failedStepIndex + 1} of ${run.total}`;
   const unchanged = automation && Date.parse(automation.updatedAt) <= Date.parse(run.startedAt);
-  const step = unchanged ? automation.steps[run.failedStepIndex] : undefined;
+  // Inside a conditional or loop, the step in it (#8326): "step 3.2".
+  const path = unchanged
+    ? failedStepPath(automation.steps, run.failedStepIndex, run.failedStepPath)
+    : undefined;
+  const at = `${status} at step ${path ? stepPathNumber(path) : run.failedStepIndex + 1} of ${run.total}`;
+  const step = unchanged && path ? automationStepAt(automation.steps, path) : undefined;
   const what = step ? [stepKindLabel(step.kind), stepSummary(step)].filter(Boolean).join(": ") : "";
   return `${at}${what ? ` (${what})` : ""}${tolerated}`;
 }
 
 /**
  * The step a failed run stopped at, for "Edit step N" to open the editor on
- * (#8295), with why as its note. Only while the automation has not changed
+ * (#8295), nested steps included (#8326), with why as its note. Only while the automation has not changed
  * since the run: another step may stand there now.
  */
 export function failedStepOf(run: AutomationRun, automation?: Automation): FailedStep | undefined {
   if (run.status !== "failed" || run.failedStepIndex === undefined || !automation) return undefined;
   if (Date.parse(automation.updatedAt) > Date.parse(run.startedAt)) return undefined;
-  if (run.failedStepIndex >= automation.steps.length) return undefined;
+  // The step inside a conditional or loop when the run recorded it (#8326).
+  const path = failedStepPath(automation.steps, run.failedStepIndex, run.failedStepPath);
+  if (path === undefined) return undefined;
   const note = describeFailedRun(run)?.reason;
-  return { path: String(run.failedStepIndex), ...(note ? { note } : {}) };
+  return { path, ...(note ? { note } : {}) };
 }
 
 /**

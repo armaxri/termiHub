@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SettingsSchema } from "@/types/generated/SettingsSchema";
 
-import { connectionStillNeeded, connectionStillNeededFields } from "./stillNeeded";
+import { connectionStillNeeded, connectionStillNeededFields, hasValue } from "./stillNeeded";
 
 const SCHEMA = {
   groups: [
@@ -34,8 +34,39 @@ describe("connectionStillNeededFields (#7912)", () => {
     ]);
   });
 
+  it("marks a field that holds a wrong value as invalid, an empty one not (#8324)", () => {
+    expect(
+      connectionStillNeededFields(
+        false,
+        { host: "Host is required", username: "Too long" },
+        SCHEMA,
+        { host: "  ", username: "x".repeat(300) }
+      )
+    ).toEqual([
+      { key: "host", label: "host" },
+      { key: "username", label: "username", invalid: true },
+    ]);
+  });
+
   it("is empty when nothing is marked", () => {
     expect(connectionStillNeededFields(false, {}, SCHEMA)).toEqual([]);
+  });
+});
+
+describe("hasValue (#8324)", () => {
+  it.each([
+    [undefined, false],
+    [null, false],
+    ["", false],
+    ["   ", false],
+    [[], false],
+    ["x", true],
+    [0, true],
+    [99999, true],
+    [false, true],
+    [["a"], true],
+  ])("%j holds a value: %s", (value, expected) => {
+    expect(hasValue(value)).toBe(expected);
   });
 });
 
@@ -43,6 +74,17 @@ describe("connectionStillNeeded (#6321)", () => {
   it("joins the labels into the footer line", () => {
     expect(connectionStillNeeded(false, { host: "x", username: "x" }, SCHEMA)).toBe(
       "Still needed: host, username"
+    );
+  });
+
+  it("names a wrong value under Fix, after the missing ones (#8324)", () => {
+    expect(
+      connectionStillNeeded(false, { host: "Required", username: "Bad" }, SCHEMA, {
+        username: "root",
+      })
+    ).toBe("Still needed: host · Fix: username");
+    expect(connectionStillNeeded(false, { username: "Bad" }, SCHEMA, { username: "r" })).toBe(
+      "Fix: username"
     );
   });
 

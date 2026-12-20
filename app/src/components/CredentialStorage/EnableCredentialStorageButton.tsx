@@ -13,7 +13,8 @@ interface EnableCredentialStorageButtonProps {
 /**
  * The "Turn on saving…" link-style action shown beside a disabled save switch
  * while credential storage is off (#5186, #8294). Opens the storage setting via
- * {@link openCredentialStorageSetup}.
+ * {@link openCredentialStorageSetup}. It uses the shared link style, like the
+ * "More about …" links beside it (#8323).
  */
 export function EnableCredentialStorageButton({
   onBeforeOpen,
@@ -22,8 +23,7 @@ export function EnableCredentialStorageButton({
 }: EnableCredentialStorageButtonProps) {
   return (
     <Button
-      variant="ghost"
-      size="sm"
+      variant="link"
       onClick={(e) => {
         e.preventDefault();
         onBeforeOpen?.();

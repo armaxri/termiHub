@@ -35,6 +35,27 @@ export interface NetworkErrorCopy {
 }
 
 /**
+ * Where the failed run ran (#8338): this computer, or an agent by name. The
+ * permission copy names the machine and whose rights are missing — on an
+ * agent it is the agent's user, not termiHub's.
+ */
+export type NetworkErrorPlace = { kind: "thisComputer" } | { kind: "agent"; name: string };
+
+/** What {@link networkErrorCopy} reads besides the kind and the tool. */
+export interface NetworkErrorContext {
+  /** The raw backend text: an invalid input's reason is taken from it. */
+  message?: string;
+  /** Where the run ran; defaults to this computer. */
+  place?: NetworkErrorPlace;
+}
+
+/** The input field a rejected value belongs to (#8338): its element id and label. */
+export interface NetworkInvalidField {
+  id: string;
+  label: string;
+}
+
+/**
  * The kind each backend code names (the `IpcErrorCode` slugs a network tool
  * failure carries). A code not listed here falls back to the text patterns.
  */
@@ -74,8 +95,74 @@ export function classifyNetworkError(message: string, code?: string | null): Net
   return "other";
 }
 
-/** The plain-language copy of a failure of `tool`. */
-export function networkErrorCopy(kind: NetworkErrorKind, tool: NetworkTool): NetworkErrorCopy {
+/**
+ * The reason an input was rejected, in the backend's own words (#8338): the
+ * wrapper prefixes ("Invalid params for tool 'port_scan': ", "Invalid
+ * parameter: ") dropped and the first letter capitalised, so
+ * "Invalid parameter: invalid CIDR '10.0.0.0/33': …" reads "Invalid CIDR
+ * '10.0.0.0/33': …". It names the bad value; the generic sentence is only the
+ * fallback for an empty message.
+ */
+export function invalidInputReason(message: string): string {
+  let reason = message.trim();
+  for (;;) {
+    const next = reason
+      .replace(/^Invalid params for tool '[^']*':\s*/i, "")
+      .replace(/^Invalid parameter:\s*/i, "");
+    if (next === reason) break;
+    reason = next;
+  }
+  if (!reason) return "One of the values is not valid.";
+  return reason.charAt(0).toUpperCase() + reason.slice(1);
+}
+
+/**
+ * The field of `tool`'s form a rejected value names (#8338), read from the
+ * backend's reason: a bad CIDR or range is the host field, a bad port the
+ * ports field, a bad MAC the MAC field. `null` when the reason names no field
+ * this table knows.
+ */
+const INVALID_FIELDS: Partial<Record<NetworkTool, [RegExp, NetworkInvalidField][]>> = {
+  "port-scanner": [
+    [/CIDR|target spec|host/i, { id: "port-scanner-host", label: "Host / CIDR" }],
+    [/port/i, { id: "port-scanner-ports", label: "Ports" }],
+  ],
+  "ping-sweep": [
+    [/CIDR|target spec|range|host/i, { id: "ping-sweep-host", label: "Subnet or range" }],
+  ],
+  "dns-lookup": [[/DNS server/i, { id: "dns-server", label: "DNS server" }]],
+  wol: [
+    [/MAC/i, { id: "wol-mac", label: "MAC address" }],
+    [/broadcast/i, { id: "wol-broadcast", label: "Broadcast" }],
+  ],
+  ping: [[/host/i, { id: "ping-host", label: "Host" }]],
+  traceroute: [[/host/i, { id: "traceroute-host", label: "Host" }]],
+};
+
+/** The field a rejected value of `tool` belongs to, or `null` (#8338). */
+export function invalidInputField(tool: NetworkTool, message: string): NetworkInvalidField | null {
+  const reason = invalidInputReason(message);
+  for (const [re, field] of INVALID_FIELDS[tool] ?? []) if (re.test(reason)) return field;
+  return null;
+}
+
+/** The machine a run ran on, in a sentence: "this computer" or the agent's name. */
+function machine(place: NetworkErrorPlace): string {
+  return place.kind === "agent" ? place.name : "this computer";
+}
+
+/**
+ * The plain-language copy of a failure of `tool`. An invalid input's text is
+ * the backend's own reason (it names the value); a permission failure names
+ * the machine and never advises running termiHub as administrator (#8338).
+ */
+export function networkErrorCopy(
+  kind: NetworkErrorKind,
+  tool: NetworkTool,
+  context: NetworkErrorContext = {}
+): NetworkErrorCopy {
+  const place = context.place ?? { kind: "thisComputer" };
+  const onAgent = place.kind === "agent";
   switch (kind) {
     case "dns":
       return tool === "dns-lookup"
@@ -90,7 +177,7 @@ export function networkErrorCopy(kind: NetworkErrorKind, tool: NetworkTool): Net
           };
     case "timeout":
     case "unreachable":
-      return tool === "traceroute" || tool === "open-ports"
+      return tool === "traceroute" || tool === "open-ports" || tool === "wol"
         ? {
             heading: kind === "timeout" ? "No answer in time" : "Host unreachable",
             text: "Check the network connection, or run the tool from an agent in that network.",
@@ -101,17 +188,26 @@ export function networkErrorCopy(kind: NetworkErrorKind, tool: NetworkTool): Net
             step: "traceroute",
           };
     case "permission":
-      return tool === "open-ports"
-        ? {
-            heading: "Not allowed to list every port",
-            text: "termiHub can only see its own user's ports. Run it as administrator to see all.",
-          }
-        : {
-            heading: "Not allowed to send these packets",
-            text: "This needs administrator rights. Run termiHub as administrator, or run the tool from an agent.",
-          };
+      // The listing failed as a whole, so none of the ports is shown: the
+      // copy says so rather than promise the user's own ports.
+      if (tool === "open-ports")
+        return {
+          heading: "Not allowed to list ports",
+          text: onAgent
+            ? `Listing ports on ${machine(place)} needs more rights than the agent's user has, so none can be listed. Run the agent as a user that may read the socket table.`
+            : "Listing ports on this computer needs more rights than your user has, so none can be listed. Run the tool from an agent whose user may read the socket table.",
+        };
+      return {
+        heading: "Not allowed to send these packets",
+        text: onAgent
+          ? `Sending raw network packets on ${machine(place)} needs a permission the agent's user does not have (CAP_NET_RAW on Linux). Grant it to the agent's user, or run the tool on another machine.`
+          : "Sending raw network packets on this computer needs a permission your user does not have (CAP_NET_RAW on Linux). Run the tool from an agent instead.",
+      };
     case "invalid":
-      return { heading: "Check the input", text: "One of the values is not valid." };
+      return {
+        heading: "Check the input",
+        text: invalidInputReason(context.message ?? ""),
+      };
     case "other":
       // No guessed advice: the backend's own message is the text (it may
       // already say what to do, e.g. "Update the agent …").

@@ -106,6 +106,7 @@ import { ConnectionAppearanceSettings } from "./ConnectionAppearanceSettings";
 import { AgentExternalFilesSettings } from "./AgentExternalFilesSettings";
 import { connectionStillNeededFields, STILL_NEEDED_NAME_KEY } from "./stillNeeded";
 import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
+import { saveUnlessRefused, useRefusedSave } from "@/components/ui/useRefusedSave";
 import { deriveConnectionName, uniqueName } from "./derivedName";
 import { TestFailureActions } from "./TestFailureActions";
 import {
@@ -999,11 +1000,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   // What blocks a save, for the click handlers above its definition (#6079).
   const saveBlockerRef = useRef<{ message: string; page: EditorCategory } | null>(null);
-  // Shown once a click was blocked, until nothing blocks any more.
-  const [blockedShown, setBlockedShown] = useState(false);
-  useEffect(() => {
-    if (canSave) setBlockedShown(false);
-  }, [canSave]);
+  // Shown once a click was blocked, until nothing blocks any more: the same
+  // answer as the automation and schedule editors (#8327).
+  const refusedSave = useRefusedSave(canSave);
+  const blockedShown = refusedSave.refused;
+  const markSaveRefused = refusedSave.markRefused;
 
   // Category navigation
   const [activeCategory, setActiveCategory] = useState<EditorCategory>("connection");
@@ -1077,9 +1078,10 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         : connectionStillNeededFields(
             nameError === BLANK_NAME_ISSUE,
             schemaErrors,
-            currentTypeInfo?.schema
+            currentTypeInfo?.schema,
+            connSettings
           ),
-    [canSave, nameError, schemaErrors, currentTypeInfo]
+    [canSave, nameError, schemaErrors, currentTypeInfo, connSettings]
   );
 
   // Shared named credentials (#3557) serve saved connections and remote agents
@@ -1129,7 +1131,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
    */
   const focusFirstInvalidField = useCallback(() => {
     setSaveAttempted(true);
-    setBlockedShown(true);
+    markSaveRefused();
     const page = saveBlockerRef.current?.page ?? "connection";
     setActiveCategory(page);
     // Defer until the Connection tab content is mounted/visible.
@@ -1149,7 +1151,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         target.focus();
       }
     });
-  }, [nameError, schemaErrors]);
+  }, [nameError, schemaErrors, markSaveRefused]);
 
   // Focus the field a failed connect's Edit connection action asked for
   // (#5183). The schema form may still be loading the saved settings, so poll
@@ -2579,7 +2581,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     <Button
       ref={saveAndConnectIsPrimary ? primaryButtonRef : undefined}
       variant={saveAndConnectIsPrimary ? "primary" : "secondary"}
-      onClick={handleSaveAndConnect}
+      // A refused click returns no promise: no success flash (#8325).
+      onClick={() => saveUnlessRefused(canSave, focusFirstInvalidField, handleSaveAndConnect)}
       errorToast={false}
       aria-disabled={!canSave}
       data-invalid={!canSave || undefined}
@@ -2592,7 +2595,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     <Button
       ref={saveAndConnectIsPrimary ? undefined : primaryButtonRef}
       variant={saveAndConnectIsPrimary ? "secondary" : "primary"}
-      onClick={handleSave}
+      onClick={() => saveUnlessRefused(canSave, focusFirstInvalidField, handleSave)}
       aria-disabled={!canSave}
       data-invalid={!canSave || undefined}
       data-testid="connection-editor-save"
@@ -2681,7 +2684,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             // A bordered button (#6732): a ghost "Test" read as plain text.
             <Button
               variant="secondary"
-              onClick={handleTest}
+              onClick={() => saveUnlessRefused(canSave, focusFirstInvalidField, handleTest)}
               errorToast={false}
               aria-disabled={!canSave}
               data-invalid={!canSave || undefined}
@@ -2710,7 +2713,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
               !blockedShown || !saveBlocker ? null : stillNeeded.length > 0 ? (
                 <>
                   <StillNeededMessage
-                    lead="Not saved. "
+                    lead={refusedSave.lead}
                     fields={stillNeeded}
                     onGoToField={goToStillNeededField}
                     testIdPrefix="connection-editor-still-needed-"
