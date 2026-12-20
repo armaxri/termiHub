@@ -8,6 +8,8 @@ interface PerCoreCpuBarsProps {
    * an older agent supplies no per-core data (#3178).
    */
   values: number[];
+  /** The numbers are frozen (#8334): dimmed, neutral bars instead of severity tones. */
+  frozen?: boolean;
 }
 
 /**
@@ -18,10 +20,14 @@ interface PerCoreCpuBarsProps {
  * at a glance without enlarging the dropdown. Renders `null` when no per-core
  * data is available, leaving hosts without it unaffected.
  */
-export function PerCoreCpuBars({ values }: PerCoreCpuBarsProps) {
+export function PerCoreCpuBars({ values, frozen = false }: PerCoreCpuBarsProps) {
   if (values.length === 0) return null;
   return (
-    <div className="monitoring-menu__cores" data-testid="monitoring-per-core">
+    <div
+      className={`monitoring-menu__cores${frozen ? " monitoring-menu__cores--frozen" : ""}`}
+      data-testid="monitoring-per-core"
+      data-frozen={frozen ? "true" : undefined}
+    >
       <div className="monitoring-menu__spark-header">
         <span className="monitoring-menu__label">Cores</span>
         <span className="monitoring-menu__value">{values.length}</span>
@@ -39,7 +45,7 @@ export function PerCoreCpuBars({ values }: PerCoreCpuBarsProps) {
               orientation="vertical"
               className="monitoring-menu__core-bar"
               value={pct}
-              tone={severityTone(pct)}
+              tone={frozen ? "neutral" : severityTone(pct)}
               label={`Core ${i} usage`}
             />
           </div>

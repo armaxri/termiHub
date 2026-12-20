@@ -45,7 +45,6 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
   MenuItem,
-  MenuLabel,
   MenuSeparator,
   TOAST_AVOID_PROPS,
   StatusDot,
@@ -92,12 +91,19 @@ import {
   monitorOfflineReasonText,
 } from "@/utils/monitorStatusReason";
 import {
+  MonitoringFailed,
   MonitoringStopped,
   MonitoringUnavailable,
   MonitoringUnsupported,
   MonitoringWaiting,
 } from "./MonitoringStateChips";
 import { statslessMonitorChip } from "./monitoringStatsless";
+import {
+  isFrozenMenuState,
+  MonitoringMenuStateLine,
+  monitorMenuActions,
+  monitorMenuState,
+} from "./MonitoringMenuState";
 import { isMonitoringEnabledForTab, resolveStatusBarMetrics } from "./statusBarMetrics";
 import { sshTunnelVia } from "@/components/RemoteDesktop/graphicalStages";
 import { isFrozenMonitorBadge, monitorStatusBadge } from "@/utils/reconnectStatus";
@@ -940,27 +946,7 @@ function MonitoringStatus() {
         )}
 
         {monitoringError && (
-          <span
-            className="status-bar__item monitoring-status__error"
-            title={monitoringError}
-            data-testid="monitoring-error"
-          >
-            Monitor error
-          </span>
-        )}
-
-        {showRetry && (
-          <Tooltip content="Retry monitoring connection" side="top">
-            <button
-              className="status-bar__item status-bar__item--interactive"
-              aria-label="Retry monitoring connection"
-              data-testid="monitoring-retry-btn"
-              onClick={handleRetry}
-            >
-              <MEANING_ICONS.retry size={ICON_SIZE.xs} />
-              Retry
-            </button>
-          </Tooltip>
+          <MonitoringFailed error={monitoringError} onRetry={showRetry ? handleRetry : undefined} />
         )}
       </>
     );
@@ -1377,7 +1363,17 @@ function MonitoringDetailDropdown({
   const metricBlocks = useMemo(() => buildMetricBlocks(histories), [histories]);
   const hasAnyHistory = metricBlocks.some((b) => b.hasData);
   const isConnecting = status === "connecting" || (loading && !stats);
-  const isOffline = status === "offline";
+  // The menu leads with the monitor's state, dims frozen numbers and offers only
+  // the actions that can do something in that state (#8334).
+  const menuState = monitorMenuState({
+    status,
+    reason: statusReason,
+    paused,
+    hasStats: !!stats,
+    loading,
+  });
+  const actions = monitorMenuActions(menuState);
+  const frozen = isFrozenMenuState(menuState);
   // A mid-stream reconnect leaves `loading` false (the entry stays connected)
   // but reports status "reconnecting"; reflect it on the host button
   // with the same spinner + title as an in-flight connect so the recovery is
@@ -1441,8 +1437,16 @@ function MonitoringDetailDropdown({
               {host}
             </div>
           )}
+          {/* The state first (#8334): what is wrong, how old the numbers are, Retry. */}
+          {menuState !== "live" && (
+            <>
+              <MonitoringMenuStateLine state={menuState} reason={statusReason} onRetry={onRetry} />
+              <MenuSeparator />
+            </>
+          )}
           {stats && <MonitoringHostInfo stats={stats} configuredHost={host} />}
-          {(host || stats) && <MenuSeparator />}
+          {/* A state line already closed with a separator above. */}
+          {(stats || (host && menuState === "live")) && <MenuSeparator />}
           {/*
             One compact row per metric (#5628): label, inline mini-sparkline and
             the latest value, rendered only once a metric has a real
@@ -1450,7 +1454,7 @@ function MonitoringDetailDropdown({
           */}
           {hasAnyHistory && (
             <>
-              <MonitoringMetricRows blocks={metricBlocks} />
+              <MonitoringMetricRows blocks={metricBlocks} frozen={frozen} />
               {/* Open the fuller history panel with larger time-series charts. */}
               <MenuItem onSelect={() => setHistoryOpen(true)} data-testid="monitoring-history-open">
                 <LineChart size={ICON_SIZE.sm} />
@@ -1466,12 +1470,12 @@ function MonitoringDetailDropdown({
           */}
           {stats && stats.perCoreCpuPercent.length > 0 && (
             <>
-              <PerCoreCpuBars values={stats.perCoreCpuPercent} />
+              <PerCoreCpuBars values={stats.perCoreCpuPercent} frozen={frozen} />
               <MenuSeparator />
             </>
           )}
           {/* Process list + kill — opens the process table panel. */}
-          {monitorKey && (
+          {monitorKey && actions.processes && (
             <>
               {stats && isMetricUnavailable(stats, "processes") ? (
                 // The stats fallback cannot list processes (#3202): say so
@@ -1497,7 +1501,7 @@ function MonitoringDetailDropdown({
             Each lifecycle item says what it does (#5840), so Pause and Stop are
             never two names for the same thing.
           */}
-          {paused ? (
+          {!actions.pause ? null : paused ? (
             <MenuItem
               onSelect={() => onSetPaused(false)}
               disabled={!monitorKey}
@@ -1519,7 +1523,7 @@ function MonitoringDetailDropdown({
             </MenuItem>
           )}
 
-          {/* Cancel an in-flight connect, or Retry after going offline (#1233). */}
+          {/* Cancel an in-flight connect (#1233); Retry sits under the state line. */}
           {isConnecting && (
             <MenuItem
               onSelect={() => onCancel()}
@@ -1530,31 +1534,22 @@ function MonitoringDetailDropdown({
               {connectionVerb("abort")}
             </MenuItem>
           )}
-          {isOffline && (
+
+          {/* Refresh interval as one "Refresh: 2 s ▸" submenu row (#1233, #5628);
+              hidden while nothing is collected (#8334). */}
+          {actions.refresh && (
             <>
-              <MenuLabel className="monitoring-menu__label" data-testid="monitoring-offline-reason">
-                {monitorOfflineLabel(statusReason)}
-              </MenuLabel>
-              {/* An unsupported host is permanent: a Retry could only fail (#5628). */}
-              {statusReason !== "unsupported" && (
-                <MenuItem onSelect={onRetry} data-testid="monitoring-retry-btn">
-                  <MEANING_ICONS.retry size={ICON_SIZE.sm} />
-                  Retry
-                </MenuItem>
-              )}
+              <MenuSeparator />
+              <MonitoringRefreshSubmenu
+                intervalMs={intervalMs}
+                enabled={!!monitorKey}
+                onSetInterval={onSetInterval}
+              />
             </>
           )}
 
-          <MenuSeparator />
-
-          {/* Refresh interval as one "Refresh: 2 s ▸" submenu row (#1233, #5628). */}
-          <MonitoringRefreshSubmenu
-            intervalMs={intervalMs}
-            enabled={!!monitorKey}
-            onSetInterval={onSetInterval}
-          />
-
-          <MenuSeparator />
+          {/* Every block above ends in a separator when Pause, Abort and Refresh are all hidden. */}
+          {(actions.pause || isConnecting || actions.refresh) && <MenuSeparator />}
 
           {/* Only the readings stop, never the session (#5750), so not "Disconnect". */}
           <MenuItem

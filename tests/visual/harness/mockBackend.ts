@@ -1442,6 +1442,7 @@ function regionView(region: string, populated: boolean): unknown {
   const { transfers } = window.__VISUAL_SCENARIO__ ?? {};
   if (transfers && region === "transfers") return { queue: transfers, minimized: false };
   if (region === "system-monitors") {
+    if (systemMonitors.view) return systemMonitors.view;
     if (window.__VISUAL_SCENARIO__?.statusBarBusy) return BUSY_MONITORS_VIEW;
     return window.__VISUAL_SCENARIO__?.monitoring ? MONITORS_VIEW : {};
   }
@@ -1475,6 +1476,29 @@ export function setSessions(sessions: Record<string, unknown>): void {
     view: { sessions },
   };
   for (const channel of sessionLifecycle.channels) channel.onmessage?.(frame);
+}
+
+/**
+ * The `system-monitors` region a spec sets through `__visual.setMonitors`
+ * (#8334): the monitor states (stale, reconnecting, offline, a failed start…)
+ * are what the backend folds into this region, so a spec shows one by pushing
+ * the view the backend would. Until a spec sets it, the scenario's view stands.
+ */
+const systemMonitors = {
+  channels: [] as { onmessage?: (frame: unknown) => void }[],
+  view: null as unknown,
+};
+
+/** Replace the `system-monitors` region's view and push it to the page. */
+export function setMonitors(view: unknown): void {
+  systemMonitors.view = view;
+  const frame = {
+    kind: "snapshot" as const,
+    region: "system-monitors",
+    version: ++version,
+    view,
+  };
+  for (const channel of systemMonitors.channels) channel.onmessage?.(frame);
 }
 
 /** Runs recorded while the page is open. */
@@ -1595,6 +1619,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
       }
       if (region === "agents" && args?.channel) {
         agentStatus.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
+      }
+      if (region === "system-monitors" && args?.channel) {
+        systemMonitors.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
       }
       if (region === "session-lifecycle") {
         if (args?.channel) {
