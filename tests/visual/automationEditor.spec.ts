@@ -155,6 +155,10 @@ for (const viewport of [
       // enabled", so the click skips that actionability wait.
       await page.locator(id("automation-editor-save-run")).click({ force: true });
       await expect(page.locator(id("automation-editor-keys-error-0-0"))).toBeVisible();
+      // The footer says the click was refused, as the connection editor's does (#8327).
+      await expect(page.locator(id("automation-editor-still-needed"))).toHaveText(
+        /^Not saved\. Still needed: a name, step 1/
+      );
       await expect(page.locator(id("automation-editor-name"))).toBeFocused();
       // One ring at a time (#6732): the focused Name in error draws its ring in
       // the error colour, never the blue focus ring around a red border.
