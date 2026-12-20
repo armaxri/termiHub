@@ -96,16 +96,16 @@
   /* The Modified / Size columns hide by the pane's own width (#6643). */
   container-type: inline-size;
   container-name: transfer-pane;
-  /* Data-column widths, shared by the sort headers and the row cells. */
-  --transfer-pane-col-modified: 6.5em;
-  --transfer-pane-col-size: 5em;
+  /* Data-column widths of the sidebar file list's headers and cells, which the
+     pane draws with the same classes (#8315). */
+  --file-list-col-modified: 6.5em;
+  --file-list-col-size: 5em;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-sm);
   background-color: var(--bg-secondary);
 }
 
-.transfer-pane__header,
-.transfer-pane__toolbar {
+.transfer-pane__header {
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);
@@ -130,11 +130,11 @@
   white-space: nowrap;
 }
 
-/* The shared folding breadcrumb path bar (#5541) takes the toolbar's free
-   width; the leaf folder stays visible however long the path is. */
+/* The toolbar is the sidebar file browser's (#8315): the shared folding
+   breadcrumb path bar (#5541) on its own line, the action row below it. The
+   leaf folder stays visible however long the path is. */
 .transfer-pane__path {
   display: flex;
-  flex: 1;
   min-width: 0;
 }
 
@@ -169,93 +169,6 @@
   width: 100%;
 }
 
-/* Filter + hidden toggle, then the sort headers (#6643). */
-.transfer-pane__subbar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xxs);
-  padding: var(--spacing-xs) var(--spacing-sm);
-  border-bottom: 1px solid var(--border-secondary);
-}
-
-.transfer-pane__filter-row {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-}
-
-.transfer-pane__filter-row > :first-child {
-  flex: 1;
-  min-width: 0;
-}
-
-/* Sort headers, aligned over the row columns: the icon gutter on the left,
-   Modified / Size at their cell widths. */
-.transfer-pane__columns {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding-left: calc(var(--icon-sm) + var(--spacing-sm));
-}
-
-.transfer-pane__col {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xxs);
-  background: transparent;
-  cursor: pointer;
-  transition: color var(--transition-fast);
-}
-
-.transfer-pane__col:hover {
-  color: var(--text-primary);
-}
-
-.transfer-pane__col--active {
-  color: var(--text-accent);
-}
-
-.transfer-pane__col-caret {
-  flex-shrink: 0;
-}
-
-.transfer-pane__col--name {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.transfer-pane__col--modified,
-.transfer-pane__col--size {
-  flex: 0 0 auto;
-  justify-content: flex-end;
-}
-
-.transfer-pane__col--modified,
-.transfer-pane__modified {
-  width: var(--transfer-pane-col-modified);
-}
-
-.transfer-pane__col--size,
-.transfer-pane__size {
-  width: var(--transfer-pane-col-size);
-}
-
-/* Back, Forward (#7101) and Up sit together before the path bar. */
-.transfer-pane__nav {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--spacing-xxs);
-}
-
-/* A narrow pane keeps its path legible: Forward leaves the row (its keys and
-   the mouse's forward button still work), Back and Up stay (#7101). */
-@container transfer-pane (max-width: 359px) {
-  .transfer-pane__nav .file-browser__history-forward {
-    display: none;
-  }
-}
-
 /* A narrower pane keeps its current folder legible over the "This PC" drive
    menu (#7185): the menu leaves the row, and another drive is still a typed
    path away (click the bar or Cmd/Ctrl+L). The drive itself stays the bar's
@@ -266,54 +179,26 @@
   }
 }
 
-/* Narrow panes drop the Modified column, then Size, header and cells alike. */
+/* Narrow panes drop the Modified column, then Size, header and cells alike.
+   The sidebar hides them by its own container (FileBrowser.css). */
 @container transfer-pane (max-width: 279px) {
-  .transfer-pane__columns .transfer-pane__col--modified,
-  .transfer-pane__modified {
+  .transfer-pane .file-browser__columns .file-browser__col--modified,
+  .transfer-pane .file-browser__modified {
     display: none;
   }
 }
 
 @container transfer-pane (max-width: 199px) {
-  .transfer-pane__columns .transfer-pane__col--size,
-  .transfer-pane__size {
+  .transfer-pane .file-browser__columns .file-browser__col--size,
+  .transfer-pane .file-browser__size {
     display: none;
   }
 }
 
 /* The rows are the one file list's (#7911): FileList/FileList.css draws their
    geometry and drag states, ui/row.css their hover, selection (the
-   --bg-secondary pair, #5591) and focus ring. */
-
-.transfer-pane__icon {
-  flex-shrink: 0;
-  color: var(--text-secondary);
-}
-
-.transfer-pane__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Hidden (dot) entries are shown by default (#7145) and dimmed so they read
-   apart. --text-secondary follows the selection's on-selection override. */
-.transfer-pane__name--hidden {
-  color: var(--text-secondary);
-}
-
-.transfer-pane__cell {
-  flex: 0 0 auto;
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+   --bg-secondary pair, #5591) and focus ring, and their cells are the sidebar
+   file browser's (Sidebar/FileRowCells.tsx, FileBrowser.css, #8315). */
 
 /* #7328: the empty remote pane's saved connections, each a button that connects it. */
 .transfer-view__connect-list {

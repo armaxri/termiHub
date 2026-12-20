@@ -5,7 +5,6 @@ import {
   CodeXml,
   Columns2,
   Copy,
-  CornerLeftUp,
   ExternalLink,
   FilePlus,
   FolderPlus,
@@ -90,6 +89,139 @@ export interface FileBrowserActionsInput {
  */
 export const isRootPath = isRootDir;
 
+/** What {@link buildFileNavActions} needs to know about a file listing. */
+export interface FileNavActionsInput {
+  /** Test-id prefix: `<prefix>-back`, `-forward`, `-up` and `-refresh`. */
+  testIdPrefix: string;
+  /**
+   * Prefix of the buttons' accessible names, for a view that shows two
+   * listings ("Local: Go up one folder" in a transfer pane).
+   */
+  labelPrefix?: string;
+  currentPath: string;
+  isLoading: boolean;
+  /** Reduced motion: Refresh shows "Refreshing…" instead of a spinning icon. */
+  reducedMotion: boolean;
+  /** The folder Back opens, or `null` (#7101). */
+  backTarget: string | null;
+  /** The folder Forward opens, or `null` (#7101). */
+  forwardTarget: string | null;
+  onBack: () => void;
+  onForward: () => void;
+  onNavigateUp: () => void;
+  onRefresh: () => void;
+  /** Nothing listed yet (an unconnected transfer pane): every button is off. */
+  disabled?: boolean;
+}
+
+/**
+ * A file listing's pinned navigation, in display order: Back, Forward (#7101),
+ * Up and Refresh. The sidebar file browser and each transfer-view pane take
+ * their navigation from here, so both draw the same glyphs in the same order
+ * (#8315); Up is the parent-folder glyph, never the queue's upload arrow.
+ */
+export function buildFileNavActions(input: FileNavActionsInput): FileBrowserAction[] {
+  const refreshing = input.isLoading;
+  const off = !!input.disabled;
+  const prefix = input.labelPrefix ? `${input.labelPrefix}: ` : "";
+  const id = input.testIdPrefix;
+  return [
+    {
+      id: "back",
+      label: `${prefix}${navHistoryLabel("back", input.backTarget)}`,
+      tooltip: historyTooltip("back", input.backTarget),
+      icon: <ArrowLeft size={ICON_SIZE.sm} />,
+      iconName: "arrow-left",
+      onClick: input.onBack,
+      disabled: off || input.backTarget === null,
+      testId: `${id}-back`,
+      group: "navigate",
+      inline: 0,
+      pinned: true,
+    },
+    {
+      id: "forward",
+      label: `${prefix}${navHistoryLabel("forward", input.forwardTarget)}`,
+      tooltip: historyTooltip("forward", input.forwardTarget),
+      icon: <ArrowRight size={ICON_SIZE.sm} />,
+      iconName: "arrow-right",
+      onClick: input.onForward,
+      disabled: off || input.forwardTarget === null,
+      testId: `${id}-forward`,
+      group: "navigate",
+      inline: 0,
+      pinned: true,
+    },
+    {
+      id: "up",
+      label: `${prefix}Go up one folder`,
+      tooltip: "Go up",
+      // A parent-folder glyph, so Up never reads as Upload's tray-arrow (#5624)
+      // or the transfer queue's upload arrow (#8315).
+      icon: <MEANING_ICONS.upFolder size={ICON_SIZE.sm} />,
+      iconName: "corner-left-up",
+      onClick: input.onNavigateUp,
+      disabled: off || !input.currentPath || isRootPath(input.currentPath),
+      testId: `${id}-up`,
+      group: "navigate",
+      inline: 0,
+      pinned: true,
+    },
+    {
+      id: "refresh",
+      label: `${prefix}Refresh file list`,
+      tooltip: "Refresh",
+      icon: (
+        <RefreshCw
+          size={ICON_SIZE.sm}
+          className={refreshing ? "file-browser__spinner motion-essential-spinner" : ""}
+        />
+      ),
+      onClick: input.onRefresh,
+      disabled: off,
+      busy: refreshing,
+      inlineText: refreshing && input.reducedMotion ? "Refreshing…" : undefined,
+      testId: `${id}-refresh`,
+      group: "navigate",
+      inline: 1,
+      pinned: true,
+    },
+  ];
+}
+
+/** A file listing's Bookmarks sub-menu entry of its "…" menu (#5520, #8315). */
+export function fileBookmarksAction(
+  testIdPrefix: string,
+  menuNode: React.ReactNode
+): FileBrowserAction {
+  return {
+    id: "bookmarks",
+    label: "Bookmarks",
+    icon: null,
+    testId: `${testIdPrefix}-bookmarks`,
+    group: "navigate",
+    menuNode,
+  };
+}
+
+/** A file listing's "Show hidden files" check box in its "…" menu (#5832, #8315). */
+export function hiddenFilesAction(
+  testIdPrefix: string,
+  checked: boolean,
+  onToggle: () => void
+): FileBrowserAction {
+  return {
+    id: "toggle-hidden",
+    label: "Show hidden files",
+    // A toggle: its check box sits in the icon column of the menu (#5832, #6698).
+    icon: null,
+    onClick: onToggle,
+    checked,
+    testId: `${testIdPrefix}-toggle-hidden`,
+    group: "view",
+  };
+}
+
 /**
  * The file browser's header actions (#5520), in display order. Inline (icon)
  * by usefulness: Back, Forward (#7101), Up and Refresh are pinned (core
@@ -99,68 +231,21 @@ export const isRootPath = isRootDir;
  * sidebar narrows. Everything else is a labelled entry of the overflow menu.
  */
 export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBrowserAction[] {
-  const refreshing = input.isLoading;
   const blocked = !!input.changesUnavailable;
   const noTextPath = !!input.textPathUnavailable;
   const actions: FileBrowserAction[] = [
-    {
-      id: "back",
-      label: navHistoryLabel("back", input.backTarget),
-      tooltip: historyTooltip("back", input.backTarget),
-      icon: <ArrowLeft size={ICON_SIZE.sm} />,
-      iconName: "arrow-left",
-      onClick: input.onBack,
-      disabled: input.backTarget === null,
-      testId: "file-browser-back",
-      group: "navigate",
-      inline: 0,
-      pinned: true,
-    },
-    {
-      id: "forward",
-      label: navHistoryLabel("forward", input.forwardTarget),
-      tooltip: historyTooltip("forward", input.forwardTarget),
-      icon: <ArrowRight size={ICON_SIZE.sm} />,
-      iconName: "arrow-right",
-      onClick: input.onForward,
-      disabled: input.forwardTarget === null,
-      testId: "file-browser-forward",
-      group: "navigate",
-      inline: 0,
-      pinned: true,
-    },
-    {
-      id: "up",
-      label: "Go up one folder",
-      tooltip: "Go up",
-      // A parent-folder glyph, so Up never reads as Upload's tray-arrow (#5624).
-      icon: <CornerLeftUp size={ICON_SIZE.sm} />,
-      iconName: "corner-left-up",
-      onClick: input.onNavigateUp,
-      disabled: isRootPath(input.currentPath),
-      testId: "file-browser-up",
-      group: "navigate",
-      inline: 0,
-      pinned: true,
-    },
-    {
-      id: "refresh",
-      label: "Refresh file list",
-      tooltip: "Refresh",
-      icon: (
-        <RefreshCw
-          size={ICON_SIZE.sm}
-          className={refreshing ? "file-browser__spinner motion-essential-spinner" : ""}
-        />
-      ),
-      onClick: input.onRefresh,
-      busy: refreshing,
-      inlineText: refreshing && input.reducedMotion ? "Refreshing…" : undefined,
-      testId: "file-browser-refresh",
-      group: "navigate",
-      inline: 1,
-      pinned: true,
-    },
+    ...buildFileNavActions({
+      testIdPrefix: "file-browser",
+      currentPath: input.currentPath,
+      isLoading: input.isLoading,
+      reducedMotion: input.reducedMotion,
+      backTarget: input.backTarget,
+      forwardTarget: input.forwardTarget,
+      onBack: input.onBack,
+      onForward: input.onForward,
+      onNavigateUp: input.onNavigateUp,
+      onRefresh: input.onRefresh,
+    }),
     {
       // One slot for both creations (#5832): "New ▾" opens File / Folder.
       id: "new",
@@ -242,14 +327,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       testId: "file-browser-copy-path",
       group: "navigate",
     },
-    {
-      id: "bookmarks",
-      label: "Bookmarks",
-      icon: null,
-      testId: "file-browser-bookmarks",
-      group: "navigate",
-      menuNode: input.bookmarksMenu,
-    },
+    fileBookmarksAction("file-browser", input.bookmarksMenu),
     {
       id: "cd-here",
       label: input.canCd ? "cd the terminal here" : "cd the terminal here (no active terminal)",
@@ -259,16 +337,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       testId: "file-browser-cd-here",
       group: "terminal",
     },
-    {
-      id: "toggle-hidden",
-      label: "Show hidden files",
-      // A toggle: its check box sits in the icon column of the menu (#5832, #6698).
-      icon: null,
-      onClick: input.onToggleHidden,
-      checked: input.showHiddenFiles,
-      testId: "file-browser-toggle-hidden",
-      group: "view",
-    },
+    hiddenFilesAction("file-browser", input.showHiddenFiles, input.onToggleHidden),
     {
       id: "transfer-view",
       label: "Open dual-pane transfer view",

@@ -3,6 +3,7 @@ import {
   ChartColumn,
   ChevronsRight,
   Code,
+  CornerLeftUp,
   FileClock,
   Link2Off,
   MonitorCloud,
@@ -100,6 +101,10 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   targets, and a schedule blocked until another connection is chosen).
  *   Never Disconnect or a dropped link.
  *
+ * - `upFolder`: Up, going to the parent folder of a file listing: the sidebar
+ *   file browser's and each transfer-view pane's Up (#5624, #8315). Never the
+ *   straight up arrow, which the transfer queue draws for an upload.
+ *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
  * glyph, or when a file other than this map imports one of the action glyphs
@@ -125,6 +130,7 @@ export const MEANING_ICONS = {
   retry: RefreshCw,
   disconnect: Unplug,
   connectionGone: Link2Off,
+  upFolder: CornerLeftUp,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

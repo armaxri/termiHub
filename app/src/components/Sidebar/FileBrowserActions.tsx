@@ -151,6 +151,13 @@ export interface FileBrowserActionsProps {
    * disabled, e.g. a folder whose path is not valid UTF-8 (#7852).
    */
   note?: string | null;
+  /**
+   * Test-id prefix of the row, its "…" trigger and its menu (default
+   * `file-browser`): a transfer pane names its own (#8315).
+   */
+  testIdPrefix?: string;
+  /** Accessible name of the row (default "File actions"). */
+  toolbarLabel?: string;
 }
 
 /**
@@ -165,6 +172,8 @@ export function FileBrowserActions({
   overflowLabel = "More actions",
   folder,
   note,
+  testIdPrefix = "file-browser",
+  toolbarLabel = "File actions",
 }: FileBrowserActionsProps): React.ReactElement {
   const [observeRow, width] = useElementWidth<HTMLDivElement>();
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -235,8 +244,8 @@ export function FileBrowserActions({
       ref={setRowRef}
       className="file-browser__actions"
       role="toolbar"
-      aria-label="File actions"
-      data-testid="file-browser-actions"
+      aria-label={toolbarLabel}
+      data-testid={`${testIdPrefix}-actions`}
       data-inline-count={inline.length}
     >
       {inline.map((action, i) => (
@@ -263,7 +272,7 @@ export function FileBrowserActions({
               icon={<MoreHorizontal size={ICON_SIZE.sm} />}
               aria-label={overflowLabel}
               className="file-browser__actions-overflow"
-              data-testid="file-browser-more-actions"
+              data-testid={`${testIdPrefix}-more-actions`}
             />
           </DropdownMenuTrigger>
         </Tooltip>
@@ -278,13 +287,13 @@ export function FileBrowserActions({
           }}
           data-collision-left={menuLeft}
           onCloseAutoFocus={keepFieldFocus}
-          data-testid="file-browser-more-menu"
+          data-testid={`${testIdPrefix}-more-menu`}
         >
           {folder && (
             <MenuLabel
               className="file-browser__menu-folder"
               title={folder}
-              data-testid="file-browser-more-menu-folder"
+              data-testid={`${testIdPrefix}-more-menu-folder`}
             >
               <Folder size={ICON_SIZE.sm} aria-hidden="true" />
               <span className="file-browser__menu-folder-name">
@@ -295,7 +304,10 @@ export function FileBrowserActions({
           {note && (
             <>
               {folder && <MenuSeparator />}
-              <MenuLabel className="ui-menu__label--note" data-testid="file-browser-more-menu-note">
+              <MenuLabel
+                className="ui-menu__label--note"
+                data-testid={`${testIdPrefix}-more-menu-note`}
+              >
                 {note}
               </MenuLabel>
             </>
@@ -306,7 +318,7 @@ export function FileBrowserActions({
               {section.label ? (
                 <MenuGroup aria-label={section.label}>
                   <MenuLabel
-                    data-testid={`file-browser-menu-section-${section.label.toLowerCase()}`}
+                    data-testid={`${testIdPrefix}-menu-section-${section.label.toLowerCase()}`}
                   >
                     {section.label}
                   </MenuLabel>

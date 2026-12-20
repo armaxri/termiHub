@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, RefreshCw } from "lucide-react";
 import {
-  Button,
   ContextMenuContent,
   ContextMenuRoot,
   ContextMenuTrigger,
   EmptyState,
   Spinner,
-  Tooltip,
 } from "@/components/ui";
 import {
   FileListEmpty,
@@ -18,8 +15,21 @@ import {
   type FileListKeyContext,
 } from "@/components/FileList";
 import { DROP_LIST_OVER_CLASS } from "@/hooks/useListReorder";
-import { FileBookmarksMenu } from "@/components/Sidebar/FileBookmarksMenu";
-import { FileBrowserHistoryButtons } from "@/components/Sidebar/FileBrowserHistoryButtons";
+import {
+  FileBookmarksManageDialog,
+  FileBookmarksSubmenu,
+} from "@/components/Sidebar/FileBookmarksMenu";
+import { FileBrowserActions } from "@/components/Sidebar/FileBrowserActions";
+import {
+  buildFileNavActions,
+  fileBookmarksAction,
+  hiddenFilesAction,
+} from "@/components/Sidebar/fileBrowserHeaderActions";
+import {
+  FileEntryIcon,
+  FileRowCells,
+  fileRowAccessibleName,
+} from "@/components/Sidebar/FileRowCells";
 import {
   FileBrowserPathBar,
   historyMouseButton,
@@ -29,6 +39,7 @@ import {
 } from "@/components/Sidebar/FileBrowserPathBar";
 import { SelectionCountLine } from "@/components/Sidebar/SelectionCountLine";
 import { useFileListView } from "@/hooks/useFileListView";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { PaneSide } from "@/services/paneTransfer";
 import { useAppStore } from "@/store/appStore";
 import type { FileEntry } from "@/types/connection";
@@ -41,11 +52,9 @@ import {
 } from "@/utils/fileBrowserNav";
 import { getPlatform, isMac } from "@/utils/platform";
 import { tf } from "@/i18n/catalog";
-import { ICON_SIZE } from "@/components/ui/iconSize";
-import { isRootPath, type PaneListing } from "./usePaneListing";
+import type { PaneListing } from "./usePaneListing";
 import { paneSwitchTarget } from "./paneSwitch";
 import { PaneListHeader } from "./PaneListHeader";
-import { PaneEntryIcon, PaneRowCells } from "./PaneRowCells";
 import { PaneNewFolderItem, PaneRowMenuItems } from "./PaneRowMenu";
 import { usePaneFileActions } from "./usePaneFileActions";
 
@@ -101,12 +110,13 @@ export interface TransferPaneProps {
 }
 
 /**
- * One side of the dual-pane transfer view (#3558): the sidebar's
- * folding breadcrumb path bar (#5541; click the current folder or the empty
- * space after it, or press Cmd/Ctrl+L, to type a path), Up / Refresh, the
- * sidebar list's filter box and sort headers with a hidden-files toggle, and a
- * virtualized, keyboard-driven multi-select listbox (#6643) whose rows can be
- * dragged onto the other pane or onto a folder row in it.
+ * One side of the dual-pane transfer view (#3558), drawn like the sidebar file
+ * browser (#8315): its folding breadcrumb path bar (#5541; click the current
+ * folder or the empty space after it, or press Cmd/Ctrl+L, to type a path),
+ * its action row (Back, Forward, Up, Refresh, and a "…" menu with Bookmarks
+ * and "Show hidden files"), its filter box and sort headers, and its row cells
+ * in a virtualized, keyboard-driven multi-select listbox (#6643) whose rows can
+ * be dragged onto the other pane or onto a folder row in it.
  *
  * Keys (with the list focused): ↑/↓ move (Shift extends, Ctrl/Cmd moves the
  * cursor only), Home/End, Space toggles, Ctrl/Cmd+A selects all, Enter opens a
@@ -145,6 +155,8 @@ export function TransferPane({
     filterQuery,
   });
   const pathBarRef = useRef<FileBrowserPathBarHandle>(null);
+  const reducedMotion = usePrefersReducedMotion();
+  const [bookmarksManageOpen, setBookmarksManageOpen] = useState(false);
   const actions = usePaneFileActions(side, listing, side === "remote" ? title : null);
   const { setNodeRef: setDropRef, highlight: dropHighlight } = useFileDropTarget(
     `transfer-pane-${side}`,
@@ -234,6 +246,7 @@ export function TransferPane({
           onSecondary
           className="transfer-pane__row"
           testId={`transfer-pane-${side}-row-${entry.name}`}
+          ariaLabel={fileRowAccessibleName(entry)}
           ariaKeyShortcuts={
             isMac()
               ? "Space Enter Backspace F5 F2 Delete Meta+Backspace Shift+F10 ArrowLeft ArrowRight"
@@ -258,12 +271,47 @@ export function TransferPane({
           menuLabel={tf("rowMenu.more", { name: entry.name })}
           menuTestId={`transfer-pane-${side}-actions-${entry.name}`}
         >
-          <PaneRowCells entry={entry} columns={columns} />
+          <FileRowCells entry={entry} columns={columns} />
         </FileListRow>
       );
     });
 
   const slot = list.renamingSlot;
+  const prefix = `transfer-pane-${side}`;
+  const navigateTo = (target: string) => void listing.navigate(target);
+  // The sidebar file browser's action row, in its order (#8315): the pinned
+  // navigation, then Bookmarks and "Show hidden files" in the "…" menu.
+  const headerActions = [
+    ...buildFileNavActions({
+      testIdPrefix: prefix,
+      labelPrefix: title,
+      currentPath: path,
+      isLoading: loading,
+      reducedMotion,
+      backTarget: listing.backTarget,
+      forwardTarget: listing.forwardTarget,
+      onBack: () => void listing.back(),
+      onForward: () => void listing.forward(),
+      onNavigateUp: () => void listing.up(),
+      onRefresh: () => void listing.refresh(),
+      disabled: !!placeholder,
+    }),
+    ...(placeholder
+      ? []
+      : [
+          fileBookmarksAction(
+            prefix,
+            <FileBookmarksSubmenu
+              scope={bookmarkScope}
+              currentPath={path}
+              onNavigate={navigateTo}
+              onManage={() => setBookmarksManageOpen(true)}
+              testId={`${prefix}-bookmarks`}
+            />
+          ),
+        ]),
+    hiddenFilesAction(prefix, showHidden, () => setShowHidden((v) => !v)),
+  ];
 
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the pane's region catches Cmd/Ctrl+L and Back/Forward (keys and mouse buttons) bubbling up from its controls; it is not a control itself
@@ -296,70 +344,39 @@ export function TransferPane({
             title rather than repeating it beside a cut copy (#6662). */}
         {headerControls ?? <span className="transfer-pane__title">{title}</span>}
       </div>
-      <div className="transfer-pane__toolbar">
-        <div className="transfer-pane__nav">
-          <FileBrowserHistoryButtons
-            backTarget={listing.backTarget}
-            forwardTarget={listing.forwardTarget}
-            onBack={() => void listing.back()}
-            onForward={() => void listing.forward()}
-            testIdPrefix={`transfer-pane-${side}`}
-            labelPrefix={title}
-            disabled={!!placeholder}
-          />
-          <Tooltip content="Go up" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<ArrowUp size={ICON_SIZE.sm} />}
-              aria-label={`${title}: go up one folder`}
-              disabled={!path || isRootPath(path)}
-              onClick={() => void listing.up()}
-              data-testid={`transfer-pane-${side}-up`}
-            />
-          </Tooltip>
-        </div>
+      <div className="file-browser__toolbar transfer-pane__toolbar">
         <div className="transfer-pane__path">
           <FileBrowserPathBar
             ref={pathBarRef}
             currentPath={path}
-            onNavigate={(target) => void listing.navigate(target)}
-            testIdPrefix={`transfer-pane-${side}`}
+            onNavigate={navigateTo}
+            testIdPrefix={prefix}
             label={`${title} path`}
             disabled={!!placeholder || !path}
             dropTargets={false}
             localPlatform={side === "local" ? getPlatform() : undefined}
           />
         </div>
-        <Tooltip content="Refresh" side="top">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<RefreshCw size={ICON_SIZE.sm} />}
-            aria-label={`${title}: refresh`}
-            disabled={!!placeholder}
-            onClick={() => void listing.refresh()}
-            data-testid={`transfer-pane-${side}-refresh`}
-          />
-        </Tooltip>
-        {!placeholder && (
-          <FileBookmarksMenu
-            scope={bookmarkScope}
-            currentPath={path}
-            onNavigate={(target) => void listing.navigate(target)}
-            label={`${title}: bookmarks`}
-            testId={`transfer-pane-${side}-bookmarks`}
-          />
-        )}
+        <FileBrowserActions
+          actions={headerActions}
+          folder={path || undefined}
+          testIdPrefix={prefix}
+          toolbarLabel={`${title}: file actions`}
+          overflowLabel={`${title}: more actions`}
+        />
       </div>
+      <FileBookmarksManageDialog
+        scope={bookmarkScope}
+        open={bookmarksManageOpen}
+        onOpenChange={setBookmarksManageOpen}
+        onNavigate={navigateTo}
+      />
       {!placeholder && (
         <PaneListHeader
           side={side}
           title={title}
           filterQuery={filterQuery}
           onFilterChange={setFilterQuery}
-          showHidden={showHidden}
-          onToggleHidden={() => setShowHidden((v) => !v)}
           sort={sort}
           onSort={(key) => setSort((prev) => nextFileSort(prev, key))}
           columns={columns}
@@ -417,7 +434,7 @@ export function TransferPane({
                     entry={slot.entry}
                     top={slot.top}
                     field={list.rename.fieldFor(slot.entry.path, slot.entry.name)!}
-                    icon={<PaneEntryIcon entry={slot.entry} />}
+                    icon={<FileEntryIcon entry={slot.entry} />}
                     testId={`transfer-pane-${side}-rename-input`}
                     hintTestId={`transfer-pane-${side}-rename-hint`}
                   />

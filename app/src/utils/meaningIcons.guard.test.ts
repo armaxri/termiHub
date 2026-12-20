@@ -173,6 +173,9 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // connection draws the broken link, which nothing else draws.
   "disconnect",
   "connectionGone",
+  // Up drew the corner arrow in the sidebar and the straight up arrow (the
+  // transfer queue's upload) in a transfer pane (#8315). Both now take it here.
+  "upFolder",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {

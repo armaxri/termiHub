@@ -1,7 +1,5 @@
-import { Eye, EyeOff } from "lucide-react";
-import { Button, SearchInput, Tooltip } from "@/components/ui";
+import { SearchInput } from "@/components/ui";
 import { SortHeader } from "@/components/Sidebar/FileSortHeader";
-import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { FileListColumns } from "@/hooks/useFileListView";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileSortKey, SortDirection } from "@/utils/fileBrowserNav";
@@ -13,8 +11,6 @@ export interface PaneListHeaderProps {
   title: string;
   filterQuery: string;
   onFilterChange: (query: string) => void;
-  showHidden: boolean;
-  onToggleHidden: () => void;
   sort: { key: FileSortKey; dir: SortDirection };
   onSort: (key: FileSortKey) => void;
   columns: FileListColumns;
@@ -22,16 +18,14 @@ export interface PaneListHeaderProps {
 
 /**
  * The bar above a transfer-view pane's rows (#6643): the sidebar file list's
- * filter box and sort headers (Name / Modified / Size), plus the pane's own
- * hidden-files toggle.
+ * filter box and sort headers (Name / Modified / Size). "Show hidden files"
+ * sits in the pane's "…" menu, as in the sidebar (#8315).
  */
 export function PaneListHeader({
   side,
   title,
   filterQuery,
   onFilterChange,
-  showHidden,
-  onToggleHidden,
   sort,
   onSort,
   columns,
@@ -44,36 +38,22 @@ export function PaneListHeader({
       activeKey={sort.key}
       direction={sort.dir}
       onToggle={onSort}
-      block="transfer-pane"
       testIdPrefix={prefix}
     />
   );
   return (
-    <div className="transfer-pane__subbar">
-      <div className="transfer-pane__filter-row">
-        <SearchInput
-          size="sm"
-          value={filterQuery}
-          onValueChange={onFilterChange}
-          placeholder="Filter"
-          aria-label={`${title}: filter files`}
-          data-testid={`${prefix}-filter`}
-          clearLabel="Clear filter"
-          clearTestId={`${prefix}-filter-clear`}
-        />
-        <Tooltip content={showHidden ? "Hide hidden files" : "Show hidden files"} side="top">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={showHidden ? <Eye size={ICON_SIZE.sm} /> : <EyeOff size={ICON_SIZE.sm} />}
-            aria-label={`${title}: show hidden files`}
-            aria-pressed={showHidden}
-            onClick={onToggleHidden}
-            data-testid={`${prefix}-toggle-hidden`}
-          />
-        </Tooltip>
-      </div>
-      <div className="transfer-pane__columns">
+    <div className="file-browser__subbar">
+      <SearchInput
+        size="sm"
+        value={filterQuery}
+        onValueChange={onFilterChange}
+        placeholder="Filter"
+        aria-label={`${title}: filter files`}
+        data-testid={`${prefix}-filter`}
+        clearLabel="Clear filter"
+        clearTestId={`${prefix}-filter-clear`}
+      />
+      <div className="file-browser__columns">
         {header("name", "Name")}
         {columns.modified && header("modified", "Modified")}
         {columns.size && header("size", "Size")}
