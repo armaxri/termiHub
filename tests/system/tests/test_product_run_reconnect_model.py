@@ -222,6 +222,20 @@ class TestProductRunReconnectModel(
         self, tab: str, *, expected_cause: str, transport: str, off: bool
     ) -> None:
         self.wait(lambda: self.driver.exists(OVERLAY), timeout=30.0, what="the disconnect notice")
+        # The notice can show before the exit's code reaches it (an unknown
+        # cause reads as a lost link), and its hidden live region repeats the
+        # text one render late, so the text read too early mixed both states.
+        # Wait for the cause, then let the screen settle (the capture does),
+        # and only then read: a cause that never comes is still graded below.
+        try:
+            self.wait(
+                lambda: self.driver.get_attribute(OVERLAY, "data-cause") == expected_cause,
+                timeout=10.0,
+                what=f"the notice to name the {expected_cause!r} cause",
+            )
+        except AssertionError:
+            pass
+        self.shot(label=expected_cause)
         text = self.driver.get_text(OVERLAY)
         variant = self.driver.get_attribute(OVERLAY, "data-variant")
         cause = self.driver.get_attribute(OVERLAY, "data-cause")
@@ -230,7 +244,6 @@ class TestProductRunReconnectModel(
             "pane": self.driver.measure_element(f"terminal-context-trigger-{tab}")["rect"],
             "terminal": self.driver.measure_element(f"terminal-renderer-{tab}")["rect"],
         }
-        self.shot(label=expected_cause)
         self.evidence(f"notice {variant!r} cause {cause!r}: {text!r}; layout {layout}")
         problems = notice_problems(
             variant=variant or "",

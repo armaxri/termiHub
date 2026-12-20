@@ -459,6 +459,21 @@ class TestProductRunAutomations(
             f"the name {name} is not on the row's one line {row}"
         )
 
+    def _settled_opacity(self, testid: str, want: str, timeout: float = 2.0) -> str:
+        """``testid``'s computed opacity once its fade has ended (or the last read).
+
+        Row actions fade in and out (``--transition-fast``, #7915), and a forced
+        hover runs that transition too, so a read right after the hover changed
+        can land mid-fade. Poll until the opacity is ``want`` or the fade
+        cannot still be running; the caller grades the value returned.
+        """
+        deadline = time.monotonic() + timeout
+        value = self.driver.get_computed_style("opacity", testid)
+        while value != want and time.monotonic() < deadline:
+            time.sleep(0.05)
+            value = self.driver.get_computed_style("opacity", testid)
+        return value
+
     # ── macro row + history header grade (#5636) ─────────────────────────────
     def test_70_macro_row_actions(self):
         with self.step(
@@ -475,7 +490,7 @@ class TestProductRunAutomations(
             mid = self.ids["macro"]
             self.show_automations()
             self.driver.force_hover(None)
-            rest = self.driver.get_computed_style("opacity", f"automation-start-{mid}")
+            rest = self._settled_opacity(f"automation-start-{mid}", "0")
             classes = (self.driver.get_attribute(f"automation-row-{mid}", "class") or "").split()
             selected = "ui-row--selected" in classes
             self.evidence(f"Play at rest: opacity {rest}; row selected: {selected}")
@@ -491,7 +506,7 @@ class TestProductRunAutomations(
                 name = measured["rect"]
                 text_end = max((t["x"] + t["width"] for t in texts), default=name["x"] + name["width"])
                 play = self.driver.measure_element(f"automation-start-{mid}")["rect"]
-                shown = self.driver.get_computed_style("opacity", f"automation-start-{mid}")
+                shown = self._settled_opacity(f"automation-start-{mid}", "1")
                 self.evidence(
                     f"name {name}, text ends at {text_end}, play {play}, hovered opacity {shown}"
                 )
