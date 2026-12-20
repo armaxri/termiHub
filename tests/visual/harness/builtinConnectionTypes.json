@@ -981,7 +981,7 @@
               "fieldType": {
                 "type": "password"
               },
-              "helpText": "Stored in the credential store when \"Save password\" is on, never in the connection file. Leave empty to be asked when connecting.\n\nWarning: telnet is unencrypted. The username and password are sent in cleartext and can be read by anyone on the network path. Only use auto-login on trusted networks, and prefer SSH where the device supports it.",
+              "helpText": "Stored in the credential store when \"Save credentials\" is on, never in the connection file. Leave empty to be asked when connecting.\n\nWarning: telnet is unencrypted. The username and password are sent in cleartext and can be read by anyone on the network path. Only use auto-login on trusted networks, and prefer SSH where the device supports it.",
               "key": "password",
               "label": "Password",
               "required": false,
@@ -994,13 +994,13 @@
             },
             {
               "default": false,
-              "description": "Store the password in the credential store",
+              "description": "Store credentials for automatic login",
               "fieldType": {
                 "type": "boolean"
               },
               "helpText": "When enabled, termiHub keeps the password in its credential store (keychain or master-password vault) so you are not asked on every connection. The password is never written to the connection file.",
               "key": "savePassword",
-              "label": "Save password",
+              "label": "Save credentials",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false,
@@ -1975,12 +1975,12 @@
             },
             {
               "default": false,
-              "description": "Save the password to the credential store for reuse",
+              "description": "Store credentials for automatic login",
               "fieldType": {
                 "type": "boolean"
               },
               "key": "savePassword",
-              "label": "Save password",
+              "label": "Save credentials",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
@@ -2986,12 +2986,12 @@
             },
             {
               "default": false,
-              "description": "Save the password to the credential store for reuse",
+              "description": "Store credentials for automatic login",
               "fieldType": {
                 "type": "boolean"
               },
               "key": "savePassword",
-              "label": "Save password",
+              "label": "Save credentials",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false

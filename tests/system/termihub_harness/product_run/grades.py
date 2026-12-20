@@ -267,7 +267,7 @@ def connection_editor_layout_problems(m: dict) -> list[str]:
     - ``footer``: the footer buttons, each ``{testId, rect}``. Test is left of
       Cancel and every button sits on one row.
     - ``fields``: ``{key: rect}`` of a remote-desktop editor's shown fields.
-      Save password only shows with a password field; the password follows the
+      Save credentials only shows with a password field; the password follows the
       username directly; the SSH tunnel toggle sits after Port, before Username.
     - ``terminal_page`` with ``terminal``: whether the editor offers a Terminal
       page, and whether the type has a terminal. A terminal-less type has none.
@@ -308,13 +308,13 @@ def _footer_layout_problems(buttons: "list[dict]") -> list[str]:
 
 
 def _remote_desktop_order_problems(fields: dict) -> list[str]:
-    """Password beside Username; Save password only with a password; tunnel after Port."""
+    """Password beside Username; Save credentials only with a password; tunnel after Port."""
     if not fields:
         return []
     problems: list[str] = []
     y = {key: float(rect["y"]) for key, rect in fields.items()}
     if "savePassword" in y and "password" not in y:
-        problems.append("Save password shows without a password field")
+        problems.append("Save credentials shows without a password field")
     if "username" in y and "password" in y:
         between = [k for k, v in y.items() if y["username"] < v < y["password"]]
         if y["password"] <= y["username"] or between:

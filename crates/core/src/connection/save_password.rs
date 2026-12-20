@@ -18,6 +18,19 @@ use serde_json::Value;
 /// The unified settings key for "keep this password in the credential store".
 pub const SAVE_PASSWORD_KEY: &str = "savePassword";
 
+/// The label of the [`SAVE_PASSWORD_KEY`] switch, the same on every connection
+/// type (#8300).
+///
+/// "Credentials", not "password": for SSH key authentication the switch saves
+/// the key's passphrase, so "Save password" would misname it there, while
+/// "Save credentials" is accurate for every type (SSH password or passphrase,
+/// Telnet, VNC and RDP passwords).
+pub const SAVE_PASSWORD_LABEL: &str = "Save credentials";
+
+/// The one-line description under the [`SAVE_PASSWORD_LABEL`] switch, the same
+/// on every connection type (#8300).
+pub const SAVE_PASSWORD_DESCRIPTION: &str = "Store credentials for automatic login";
+
 /// The legacy remote-desktop key, accepted on read and rewritten to
 /// [`SAVE_PASSWORD_KEY`].
 pub const LEGACY_SAVE_TO_STORE_KEY: &str = "saveToStore";

@@ -1,5 +1,8 @@
 //! Settings schema for the telnet connection type (rendered by `DynamicForm`).
 
+use crate::connection::save_password::{
+    SAVE_PASSWORD_DESCRIPTION, SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL,
+};
 use crate::connection::{
     Condition, FieldType, SelectOption, SettingsField, SettingsGroup, SettingsSchema,
 };
@@ -209,15 +212,15 @@ fn login_group() -> SettingsGroup {
             SettingsField {
                 description: Some("Sent at the password prompt".to_string()),
                 help_text: Some(format!(
-                    "Stored in the credential store when \"Save password\" is on, never in \
-                     the connection file. Leave empty to be asked when connecting.\n\n\
+                    "Stored in the credential store when \"{SAVE_PASSWORD_LABEL}\" is on, never \
+                     in the connection file. Leave empty to be asked when connecting.\n\n\
                      {CLEARTEXT_WARNING}"
                 )),
                 visible_when: when_auto_login(),
                 ..field("password", "Password", FieldType::Password)
             },
             SettingsField {
-                description: Some("Store the password in the credential store".to_string()),
+                description: Some(SAVE_PASSWORD_DESCRIPTION.to_string()),
                 help_text: Some(
                     "When enabled, termiHub keeps the password in its credential store \
                      (keychain or master-password vault) so you are not asked on every \
@@ -226,7 +229,7 @@ fn login_group() -> SettingsGroup {
                 ),
                 default: Some(serde_json::json!(false)),
                 visible_when: when_auto_login(),
-                ..field("savePassword", "Save password", FieldType::Boolean)
+                ..field(SAVE_PASSWORD_KEY, SAVE_PASSWORD_LABEL, FieldType::Boolean)
             },
             SettingsField {
                 description: Some("Text that ends the login prompt".to_string()),

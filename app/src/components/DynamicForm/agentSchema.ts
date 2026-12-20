@@ -77,7 +77,7 @@ export const AGENT_SCHEMA: SettingsSchema = {
         },
         {
           key: "savePassword",
-          label: "Save password",
+          label: "Save credentials",
           fieldType: { type: "boolean" },
           required: false,
           default: false,
