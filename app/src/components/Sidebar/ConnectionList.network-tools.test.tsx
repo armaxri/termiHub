@@ -14,6 +14,15 @@ import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connection
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { TooltipProvider } from "@/components/ui";
 import type { SavedConnection } from "@/types/connection";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { LucideIcon } from "lucide-react";
+import { NETWORK_TOOL_ICON } from "@/components/NetworkTools/networkToolIcon";
+
+/** The class attribute `Icon` renders with. */
+function iconClassOf(Icon: LucideIcon): string {
+  const markup = renderToStaticMarkup(React.createElement(Icon, { size: 16 }));
+  return /class="([^"]*)"/.exec(markup)?.[1] ?? "";
+}
 
 vi.mock("@/services/api", () => ({
   listAvailableShells: vi.fn(() => Promise.resolve([])),
@@ -94,7 +103,23 @@ describe("ConnectionList — Network tools submenu (#6833)", () => {
     const items = Array.from(
       q("context-connection-network-tools-submenu").querySelectorAll('[role="menuitem"]')
     ).map((el) => el.textContent);
-    expect(items).toEqual(["Ping", "Traceroute", "DNS lookup", "Port check"]);
+    expect(items).toEqual(["Ping…", "Traceroute…", "DNS lookup…", "Port check…"]);
+  });
+
+  it("shows each tool's own icon, the one its sidebar launcher shows (#8342)", async () => {
+    await renderWith([connection("db1", "ssh", { host: "db1.example.com", port: 2222 })]);
+    openSubmenu("db1");
+    const icon = (testId: string) => q(testId).querySelector("svg")?.getAttribute("class") ?? "";
+    const menu = ["ping", "traceroute", "dns-lookup", "port-check"].map((t) =>
+      icon(`context-connection-${t}`)
+    );
+    expect(menu.every((c) => c.includes("lucide"))).toBe(true);
+    expect(new Set(menu).size).toBe(4);
+    // The class an icon renders with names the glyph (`lucide lucide-route`).
+    const expected = (["ping", "traceroute", "dns-lookup", "port-scanner"] as const).map((tool) =>
+      iconClassOf(NETWORK_TOOL_ICON[tool])
+    );
+    expect(menu).toEqual(expected);
   });
 
   it("opens the tool prefilled with the connection's host", async () => {
