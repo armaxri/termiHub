@@ -456,6 +456,13 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   A failure, a warning and a held-back row each have one mark and one glyph in every list, from
   the same file (#8206): `failureMark()` (red crossed octagon), `warningMark()` (amber triangle)
   and `blockedMark()` (amber "no" sign). No glyph says two states by its colour alone.
+  A word mark may draw one glyph before its word (#8333): a stopped monitor shows the grey stop
+  square (`MEANING_ICONS.stop`) with "Stopped", one stopped after a failed check the red failure
+  octagon with "Stopped", and one that is down and still checks the octagon alone.
+- **A failed row says why under it, at rest** (#6160, #8333): one line with the reason and its
+  next steps ("Connection refused: … · Edit… · Start"), drawn by `RowReasonLine`
+  (`app/src/components/Sidebar/RowReasonLine.tsx`). A failed agent connect and a monitor that is
+  down, stopped after a failed check or not started use it; nothing else under a list row.
 - **Launcher rows** that open a tool and hold no menu (Network tools' quick actions and "View open
   ports") take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
   they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;
