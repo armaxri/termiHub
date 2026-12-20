@@ -101,6 +101,29 @@ describe("describeEditorFailure (#7097)", () => {
     expect(failure.reason).toMatch(/^Permission denied/);
   });
 
+  it("names the access the verb needed: write for a save, read for open and reload (#8313)", () => {
+    const err = new Error("Permission denied");
+    expect(describeEditorFailure("save", "a", err, REMOTE).reason).toBe(
+      "Permission denied: you don't have write access to this file."
+    );
+    for (const verb of ["open", "reload"]) {
+      expect(describeEditorFailure(verb, "a", err, REMOTE).reason).toBe(
+        "Permission denied: you don't have read access to this file."
+      );
+    }
+  });
+
+  it("says Retry won't help for a permanent failure, and not for a lost link (#8313)", () => {
+    const denied = describeEditorFailure("open", "a", new Error("EACCES"), REMOTE);
+    expect(denied.hint).toBe("Retry won't help until the permissions allow it.");
+    const full = describeEditorFailure("save", "a", new Error("No space left on device"), REMOTE);
+    expect(full.hint).toBe("Retry won't help until there is free space.");
+    const lost = describeEditorFailure("save", "a", new Error("broken pipe"), REMOTE);
+    expect(lost.hint).toBeNull();
+    const odd = describeEditorFailure("save", "a", new Error("boom"), REMOTE);
+    expect(odd.hint).toBeNull();
+  });
+
   it("says the server when the host is unknown", () => {
     expect(connectionLostReason(null)).toBe("The connection to the server was lost.");
   });

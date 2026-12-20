@@ -26,6 +26,7 @@ const WINDOWS = [
   { width: 1280, height: 800 },
 ];
 const id = (testId: string) => `[data-testid="${testId}"]`;
+const PATH = "/etc/nginx/sites-available/build.example.com.conf";
 
 const STATES = [
   {
@@ -36,7 +37,7 @@ const STATES = [
   {
     state: "ended",
     shows: id("file-editor-link-banner"),
-    text: ["Session ended", "The connection to build.example.com was lost."],
+    text: ["Session ended", "The connection to build.example.com was lost.", "Reconnect"],
   },
   {
     state: "save-error",
@@ -51,7 +52,19 @@ const STATES = [
   {
     state: "load-error",
     shows: id("file-editor-error"),
-    text: ["Couldn't open build.example.com.conf", "Retry", "Close tab"],
+    // A lost link offers Reconnect, not a Retry that fails again (#8314).
+    text: ["Couldn't open build.example.com.conf", "Reconnect and retry", "Close tab"],
+  },
+  {
+    state: "load-permission",
+    shows: id("file-editor-error"),
+    // Read access for an open, and Retry is no help (#8313).
+    text: [
+      "Couldn't open build.example.com.conf",
+      "you don't have read access",
+      "Retry won't help until the permissions allow it.",
+      "Close tab",
+    ],
   },
 ] as const;
 
@@ -68,7 +81,22 @@ for (const viewport of WINDOWS) {
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         for (const line of text) await expect(frame).toContainText(line);
         await expect(frame).not.toContainText(/Failed to|Save failed|Could not/);
-        if (state === "save-error" || state === "load-error") {
+        if (state === "load-permission") {
+          // Close tab, not Retry, is the primary action of a permanent failure.
+          await expect(page.locator(id("file-editor-error-close"))).toHaveClass(/primary/);
+          await expect(page.locator(id("file-editor-error-retry"))).not.toHaveClass(/primary/);
+        }
+        if (state === "reconnecting" || state === "ended") {
+          // The path reads as it is: leading "/" first, file name last (#8309).
+          const path = page.locator(id("file-editor-filepath"));
+          const shown = (await path.innerText()).trim();
+          expect(shown.startsWith("/etc/")).toBe(true);
+          expect(shown.endsWith("build.example.com.conf")).toBe(true);
+          await expect(path).toHaveAttribute("title", PATH);
+          const style = await path.evaluate((el) => getComputedStyle(el).direction);
+          expect(style).toBe("ltr");
+        }
+        if (state === "save-error" || state === "load-error" || state === "load-permission") {
           // The failure octagon is red, the banner text stays --text-primary (#8238, #5740).
           const tone = await page.evaluate(meaningTone, {
             selector: `${shows} svg[data-icon="failure"]`,

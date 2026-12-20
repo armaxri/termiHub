@@ -2,7 +2,8 @@
  * The remote file editor's safety states (#7097), from the real components in
  * an editor frame: `?state=reconnecting` / `ended` (the toolbar badge and the
  * connection banner), `save-error` (the save-error banner) and `load-error`
- * (the view in place of a file that could not be read). `?theme=` is `dark`
+ * (the view in place of a file that could not be read: a lost connection) and
+ * `load-permission` (a file the user may not read). `?theme=` is `dark`
  * (default) or `light`. Audited by tests/visual/remoteEditorSafety.spec.ts.
  */
 
@@ -18,6 +19,7 @@ import { ICON_SIZE } from "../../../app/src/components/ui/iconSize";
 import { EditorLinkBadge } from "../../../app/src/components/FileEditor/EditorLinkBadge";
 import { EditorLinkBanner } from "../../../app/src/components/FileEditor/EditorLinkBanner";
 import { EditorLoadError } from "../../../app/src/components/FileEditor/EditorLoadError";
+import { EditorFilePath } from "../../../app/src/components/FileEditor/EditorFilePath";
 import { SaveErrorBanner } from "../../../app/src/components/FileEditor/SaveErrorBanner";
 import {
   describeEditorFailure,
@@ -55,9 +57,7 @@ function Frame({ link, children }: { link: RemoteLink; children?: React.ReactNod
             Remote
           </span>
           <EditorLinkBadge link={link} />
-          <span className="file-editor__filepath" title={PATH}>
-            {PATH}
-          </span>
+          <EditorFilePath path={PATH} />
         </div>
         <Button
           variant="secondary"
@@ -69,7 +69,13 @@ function Frame({ link, children }: { link: RemoteLink; children?: React.ReactNod
           Save
         </Button>
       </div>
-      <EditorLinkBanner link={link} host={HOST} dirty onSaveLocalCopy={noop} />
+      <EditorLinkBanner
+        link={link}
+        host={HOST}
+        dirty
+        onSaveLocalCopy={noop}
+        onReconnect={link === "reconnecting" ? null : noop}
+      />
       {children}
       <pre className="file-editor__editor-container" style={{ margin: 0, padding: 12 }}>
         {BUFFER}
@@ -84,6 +90,22 @@ function Gallery(): React.ReactElement {
       <div className="file-editor" data-testid="remote-editor-frame">
         <EditorLoadError
           failure={describeEditorFailure("open", FILE, new Error("session not found"), {
+            remote: true,
+            link: "up",
+            host: HOST,
+          })}
+          onRetry={noop}
+          onReconnect={noop}
+          onClose={noop}
+        />
+      </div>
+    );
+  }
+  if (state === "load-permission") {
+    return (
+      <div className="file-editor" data-testid="remote-editor-frame">
+        <EditorLoadError
+          failure={describeEditorFailure("open", FILE, new Error("Permission denied"), {
             remote: true,
             link: "up",
             host: HOST,
