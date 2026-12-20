@@ -1955,8 +1955,7 @@ const en = {
   "choice.sshAuthMethod.key.summary": "A private key file on this computer; the usual choice",
   "choice.sshAuthMethod.key.lead":
     "termiHub signs in with a private key file, such as ~/.ssh/id_ed25519.",
-  "choice.sshAuthMethod.key.how":
-    "The server must list its public key in ~/.ssh/authorized_keys. Leave Key path blank to try your default keys.",
+  "choice.sshAuthMethod.key.how": "The server must list its public key in ~/.ssh/authorized_keys.",
   "choice.sshAuthMethod.key.example":
     "Most servers, and any key made with ssh-keygen or Generate new key.",
   "choice.sshAuthMethod.password.summary":

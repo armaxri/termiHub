@@ -204,7 +204,9 @@ class TestDefaultShellOtherPath(SettingsUi, TerminalUi, TabsUi, SystemTest):
             what="the not-found warning under the Other shell… field",
         )
         assert missing in hint, hint
-        assert self.driver.get_attribute(PATH_FIELD, "aria-invalid") == "true"
+        # A path that cannot start is a warning, not an error (#8240): the
+        # field keeps no red invalid state, so it carries no aria-invalid.
+        assert self.driver.get_attribute(PATH_FIELD, "aria-invalid") in (None, "false")
         self.close_all_tabs()
 
         tab_id = self._new_terminal()

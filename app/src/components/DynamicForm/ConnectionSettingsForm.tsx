@@ -471,19 +471,22 @@ export function ConnectionSettingsForm({
     [shownSchemaErrors]
   );
 
-  // While nothing can save it, the shown password field says so and offers
-  // "Turn on saving…" (#5835); its save toggle then drops its own copy of it.
+  const saveBoxShown = schema.groups.some((g) =>
+    g.fields.some((f) => f.key === SAVE_PASSWORD_KEY && isShown(f))
+  );
+  // Before a storage choice exists, the shown password field says a typed
+  // password isn't saved and offers "Turn on saving…" (#5835). With storage
+  // off, that one line sits under the disabled save switch instead, the same
+  // for every type and auth method (#8294); the password field says it only
+  // when no save switch is shown. Never both.
   const passwordNotSaved =
-    (credentialStorageOff || credentialStorageChoose) === true &&
+    (credentialStorageChoose === true || (credentialStorageOff === true && !saveBoxShown)) &&
     schema.groups.some((g) => g.fields.some((f) => f.key === PASSWORD_KEY && isShown(f)));
 
   // A generated key's passphrase goes to the editor (#7075). "Save
   // credentials" decides whether it is saved (#6963); the Generate dialog may
   // tick it (the opt-in) only while a store is set up and the box is shown.
   const saveCredentials = watchedValues?.[SAVE_PASSWORD_KEY] === true;
-  const saveBoxShown = schema.groups.some((g) =>
-    g.fields.some((f) => f.key === SAVE_PASSWORD_KEY && isShown(f))
-  );
   const canTurnOnSave = saveBoxShown && !credentialStorageOff && !credentialStorageChoose;
   const keyPassphraseHandoff = useMemo((): KeyPassphraseHandoff | null => {
     if (!onGeneratedKeyPassphrase) return null;
@@ -612,7 +615,6 @@ export function ConnectionSettingsForm({
                                 credentialStorageChoose && field.key === SAVE_PASSWORD_KEY
                               }
                               passwordNotSaved={passwordNotSaved && field.key === PASSWORD_KEY}
-                              hideStorageOffNote={passwordNotSaved}
                               storedSecret={storedSecretFor(
                                 field,
                                 rhfField.value,

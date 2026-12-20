@@ -5,7 +5,8 @@
   background: var(--bg-primary);
 }
 
-.service-editor--hidden {
+.service-editor--hidden,
+.service-editor[hidden] {
   display: none;
 }
 

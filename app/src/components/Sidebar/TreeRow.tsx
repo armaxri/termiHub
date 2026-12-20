@@ -254,7 +254,9 @@ export const TreeFolderRow = React.forwardRef<HTMLButtonElement, TreeFolderRowPr
         aria-expanded={expanded}
         aria-level={ariaLevel}
         aria-label={rest["aria-label"] ?? countedName}
-        aria-description={rest["aria-description"] ?? rest.title}
+        // The tooltip's lines are the row's description, as on every sidebar
+        // row (#8147): a marked folder's says what its dot means (#5855).
+        aria-description={rest["aria-description"] ?? tooltip}
         tabIndex={tabIndex}
         // The tooltip is the shared styled one, on the name (#8147): never a native title.
         title={undefined}

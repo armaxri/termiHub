@@ -5,23 +5,24 @@ import {
   credentialStorageChooseText,
   credentialStorageChosenText,
   CREDENTIAL_STORAGE_DISMISS_SAVE_LABEL,
-  CREDENTIAL_STORAGE_OFF_TEXT,
   credentialStorageOffText,
   credentialStorageParagraph,
   modeAwareSaveHelpText,
   PORTABLE_SYSTEM_STORE_NOTE,
   recommendedCredentialStorageMode,
   SAVE_OFF_REMOVES_TEXT,
+  STORAGE_OFF_TEXT,
+  storageOffPromptText,
+  TURN_ON_SAVING_LABEL,
   withModeAwareSaveHelp,
 } from "./credentialStorageCopy";
 
 const BASE = "When enabled, termiHub saves your credentials.";
 
 describe("credentialStorageCopy (#5186)", () => {
-  it("tells a None-mode user storage is off and where to enable it", () => {
+  it("tells a None-mode user passwords aren't saved, in the one storage-off sentence", () => {
     const help = modeAwareSaveHelpText(BASE, "none")!;
-    expect(help.startsWith(CREDENTIAL_STORAGE_OFF_TEXT)).toBe(true);
-    expect(help).toContain("Settings ▸ Passwords");
+    expect(help.startsWith(STORAGE_OFF_TEXT)).toBe(true);
     expect(help).toContain(BASE);
     expect(help).not.toMatch(/master password/i);
   });
@@ -56,7 +57,7 @@ describe("credentialStorageCopy (#5186)", () => {
   });
 
   it("gives a field without help text just the mode paragraph", () => {
-    expect(modeAwareSaveHelpText(undefined, "none")).toBe(CREDENTIAL_STORAGE_OFF_TEXT);
+    expect(modeAwareSaveHelpText(undefined, "none")).toBe(STORAGE_OFF_TEXT);
   });
 
   it("only rewrites the savePassword field", () => {
@@ -71,8 +72,16 @@ describe("credentialStorageCopy (#5186)", () => {
     const save = { ...other, key: "savePassword" } as SettingsField;
     const out = withModeAwareSaveHelp(save, "none");
     expect(out).not.toBe(save);
-    expect(out.helpText).toContain("Credential storage is off");
+    expect(out.helpText).toContain(STORAGE_OFF_TEXT);
     expect(save.helpText).toBe(BASE);
+  });
+});
+
+describe("one storage-off sentence and action (#8294)", () => {
+  it("words the off state as the connect-time prompt does", () => {
+    expect(STORAGE_OFF_TEXT).toBe("Passwords aren't saved.");
+    expect(storageOffPromptText("password")).toBe(STORAGE_OFF_TEXT);
+    expect(TURN_ON_SAVING_LABEL).toBe("Turn on saving…");
   });
 });
 
@@ -80,7 +89,7 @@ describe("first-use storage chooser copy (#5187)", () => {
   it("says the first save asks, instead of storage being off, before any choice", () => {
     const help = modeAwareSaveHelpText(BASE, "none", true)!;
     expect(help.startsWith(credentialStorageChooseText())).toBe(true);
-    expect(help).not.toContain(CREDENTIAL_STORAGE_OFF_TEXT);
+    expect(help).not.toContain(STORAGE_OFF_TEXT);
     expect(help).toContain(BASE);
   });
 

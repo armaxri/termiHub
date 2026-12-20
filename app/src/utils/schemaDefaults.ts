@@ -248,7 +248,7 @@ function findFieldKey(schema: SettingsSchema, key: string): string | null {
  * typed password is still used for Test and Save and connect (the backend never
  * writes it to disk), and a "Save password" row without its password field
  * reads as broken (#5835). The `savePassword` field renders as a disabled row
- * with an "Enable credential storage…" action (#5186), so the user can
+ * with a "Turn on saving…" action (#5186, #8294), so the user can
  * discover that saving exists and reach the setting.
  *
  * In every mode the `savePassword` help text gains the paragraph describing
