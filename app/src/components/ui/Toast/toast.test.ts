@@ -5,6 +5,7 @@ const loading = vi.fn((_message: unknown, _opts?: unknown) => "toast-id");
 const success = vi.fn((_message: unknown, _opts?: unknown) => undefined);
 const error = vi.fn((_message: unknown, _opts?: unknown) => undefined);
 const info = vi.fn((_message: unknown, _opts?: unknown) => undefined);
+const warning = vi.fn((_message: unknown, _opts?: unknown) => undefined);
 const dismiss = vi.fn((_id?: unknown) => undefined);
 
 vi.mock("sonner", () => ({
@@ -17,6 +18,8 @@ vi.mock("sonner", () => ({
       opts === undefined ? error(message) : error(message, opts),
     info: (message: unknown, opts?: unknown) =>
       opts === undefined ? info(message) : info(message, opts),
+    warning: (message: unknown, opts?: unknown) =>
+      opts === undefined ? warning(message) : warning(message, opts),
     dismiss: (id?: unknown) => dismiss(id),
   },
 }));
@@ -36,6 +39,7 @@ import {
   toast,
   type InlineStatus,
 } from "./toast";
+import { getToastHistory, resetToastHistory } from "./toastHistory";
 
 describe("toast API", () => {
   beforeEach(() => {
@@ -50,6 +54,33 @@ describe("toast API", () => {
   it("error persists until dismissed (Infinity duration by default)", () => {
     toast.error("Boom");
     expect(error).toHaveBeenCalledWith("Boom", expect.objectContaining({ duration: Infinity }));
+  });
+
+  it("warning persists until dismissed and is kept in the history (#8359)", () => {
+    resetToastHistory();
+    const id = toast.warning("Couldn't reopen “Untitled”", {
+      description: "It was never saved, so its text is lost.",
+      testId: "lost",
+    });
+    expect(warning).toHaveBeenCalledWith(
+      "Couldn't reopen “Untitled”",
+      expect.objectContaining({
+        duration: Infinity,
+        description: "It was never saved, so its text is lost.",
+        testId: "lost",
+      })
+    );
+    expect(getToastHistory().entries[0]).toMatchObject({
+      id,
+      kind: "warning",
+      message: "Couldn't reopen “Untitled”",
+    });
+    // Not a success/info toast: a dialog opening does not take it down.
+    toast.info("Fyi", { id: "fyi" });
+    dismiss.mockClear();
+    toast.dismissTransient();
+    expect(dismiss).toHaveBeenCalledWith(sonnerId("fyi"));
+    expect(dismiss).not.toHaveBeenCalledWith(sonnerId(String(id)));
   });
 
   it("passes a testId through so system tests can target a toast (#4010)", () => {
