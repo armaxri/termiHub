@@ -75,12 +75,46 @@ describe("TransferEntryRow", () => {
     ["paused", "ui-progress--warning"],
     ["completed", "ui-progress--success"],
     ["failed", "ui-progress--critical"],
+    // #8316: a cancelled transfer was the user's choice, not a failure.
+    ["cancelled", "ui-progress--neutral"],
   ] as const)("draws a %s transfer's bar in its tone", (state, toneClass) => {
     render(entry({ state }));
     const bar = container.querySelector('[role="progressbar"]')!;
     expect(bar.classList.contains("ui-progress")).toBe(true);
     expect(bar.classList.contains(toneClass)).toBe(true);
   });
+
+  // #8316: a failed status carries the failure octagon, toned, so it differs
+  // from the other states by more than its colour.
+  it.each([false, true])(
+    "marks a failed status with the failure glyph (compact: %s)",
+    (compact) => {
+      act(() => {
+        root.render(
+          <TooltipProvider>
+            <TransferEntryRow
+              entry={entry({ state: "failed" })}
+              compact={compact}
+              {...handlers()}
+            />
+          </TooltipProvider>
+        );
+      });
+      const status = query("transfer-row-status");
+      const glyph = status?.querySelector('[data-testid="transfer-row-failed-glyph"]');
+      expect(glyph).not.toBeNull();
+      expect(glyph?.classList.contains("ui-meaning-tone--failure")).toBe(true);
+      expect(glyph?.classList.contains("lucide-octagon-x")).toBe(true);
+    }
+  );
+
+  it.each(["active", "completed", "cancelled", "queued"] as const)(
+    "draws no failure glyph on a %s row",
+    (state) => {
+      render(entry({ state }));
+      expect(query("transfer-row-failed-glyph")).toBeNull();
+    }
+  );
 
   it("renders name, path, percent, and throughput for an active transfer", () => {
     render(entry());

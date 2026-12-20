@@ -4,10 +4,11 @@ import "./ui.css";
 /**
  * The fill colour of a bar: `accent` for plain progress and a normal reading,
  * `success` for finished work, `warning` and `critical` for a high reading or
- * a paused or failed job. Every tone reaches 3:1 on the track in every built-in
+ * a paused or failed job, `neutral` for work the user stopped (a cancelled
+ * transfer is a choice, not a fault, #8316). Every tone reaches 3:1 on the track in every built-in
  * theme (`themes/barTrackContrast.test.ts`).
  */
-export type ProgressTone = "accent" | "success" | "warning" | "critical";
+export type ProgressTone = "accent" | "success" | "warning" | "critical" | "neutral";
 
 /**
  * The class that gives an element a tone's fill colour (as `--ui-progress-fill`).

@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Pause, Play, X, ListX, FolderOpen } from "lucide-react";
+import { Pause, Play, ListX, FolderOpen } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Tooltip } from "@/components/ui";
 import type { TransferQueueState } from "@/types/transfer";
@@ -49,6 +49,9 @@ const ICON = ICON_SIZE.sm;
  * - `queued`    → Cancel
  * - `completed` → Reveal in Finder (a download with a known destination), Remove
  * - `failed` / `cancelled` → Retry, Remove
+ *
+ * Cancel draws the stop square (`MEANING_ICONS.stop`, #8316): cancelling a
+ * transfer stops it, and the `X` means Close or Dismiss elsewhere.
  *
  * Remove only drops the row from the list, so it is a "list ×" icon labelled
  * "Remove from list" — never a trash can, which reads as deleting the file
@@ -134,7 +137,7 @@ export const TransferControls = memo(function TransferControls({
             size="sm"
             aria-label={inPlace ? t("transfer.cancel.inPlace.label") : "Cancel transfer"}
             data-testid="transfer-cancel"
-            icon={<X size={ICON} />}
+            icon={<MEANING_ICONS.stop size={ICON} />}
             onClick={onCancel}
           />
         </Tooltip>
