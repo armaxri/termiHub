@@ -39,6 +39,11 @@ export type WorkspaceTabKind =
 export interface SkippedRestoreTab {
   title: string;
   reason: string;
+  /**
+   * The tab held text that existed nowhere else — an editor buffer that was
+   * never saved to a file — so not reopening it lost that text (#8359).
+   */
+  lostText?: true;
 }
 
 /** What building a layout found besides its tabs (#7057). */
@@ -300,12 +305,10 @@ function buildEditorTab(
     return buildRemoteEditorTab(title, editor.filePath, tabDef.connectionRef, savedConnections);
   }
   if (!editor?.filePath || editor.remote || editor.unsaved) {
-    return {
-      skipped: {
-        title,
-        reason: editor?.remote ? "the file is on a remote session" : "it was never saved",
-      },
-    };
+    if (editor?.remote) {
+      return { skipped: { title, reason: "the file is on a remote session" } };
+    }
+    return { skipped: { title, reason: "it was never saved", lostText: true } };
   }
   return {
     opens: "other",
