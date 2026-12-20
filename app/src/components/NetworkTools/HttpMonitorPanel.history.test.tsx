@@ -148,7 +148,7 @@ describe("HttpMonitorPanel — persisted check history (#3462)", () => {
     await mount();
     await openMonitor("mon-1");
     const stats = container.querySelector('[data-testid="http-monitor-stats"]')!.textContent;
-    expect(stats).toBe("Checks: 1 · Success: 0 · Loss: 100.0%");
+    expect(stats).toBe("Checks: 1 · Success: 0 · Failed: 1 (100%)");
     const table = container.querySelector('[data-testid="http-monitor-history"]')!.textContent;
     expect(table).toContain("Connection refused");
   });

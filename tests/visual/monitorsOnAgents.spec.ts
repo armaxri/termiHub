@@ -454,6 +454,9 @@ for (const viewport of WINDOWS) {
         const down = page.locator(id("monitor-marker-down"));
         await expect(down).toHaveClass(/tree-row-mark--error/);
         await expect(down.locator("svg[data-icon=failure]")).toHaveCount(1);
+        // #8340: HTTP checks fail; they are not "lost" like ping replies.
+        await expect(page.locator(id("http-monitor-stats"))).toContainText("Failed: 3 (50%)");
+        await expect(page.locator(id("http-monitor-stats"))).not.toContainText("Loss");
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--open-down", ".network-panel");
       });

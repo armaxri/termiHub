@@ -619,16 +619,18 @@ Below each tool's heading, **Run on** picks where it runs: this computer or a co
 
 What each tool adds:
 
-- **Ping** draws a live latency chart. Without the privileges ICMP needs, it pings over TCP
-  instead and says so (TTL is then not available).
+- **Ping** draws a live latency chart; a dashed line marks a reply that was lost, and the legend
+  names it. Without the privileges ICMP needs, it pings over TCP instead and says so (TTL is then
+  not available).
 - **Port check** sorts ports into open, closed and filtered (no answer, usually a firewall).
   **Ping sweep** and **Port check** ask first when a run would take a while.
 - **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records.
 - **HTTP monitor** keeps checking a URL in the background. A monitor that goes down shows a toast
   and a badge on the Network tools icon until it answers again or you open it. Monitors are listed
   in the Network tools view; open one to see its checks, with **Edit**, **Pause**, **Start**,
-  **Stop** and **Delete** above them. A monitor whose last check failed says why on its row, with
-  **Edit…** and **Start**.
+  **Stop** and **Delete** above them, its response-time chart (a dashed line marks a check that
+  got no response) and how many checks failed. A monitor whose last check failed says why on its
+  row, with **Edit…** and **Start**.
 - **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**.
 
 A result list exports as CSV; a tool's **History** exports as JSON.

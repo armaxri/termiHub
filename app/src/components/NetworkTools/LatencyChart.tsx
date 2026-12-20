@@ -20,6 +20,11 @@ interface LatencyChartProps {
   height?: number;
   /** What the line measures, named in the legend (default `Latency`, #6895). */
   valueLabel?: string;
+  /**
+   * What a dashed drop marker means, named in the legend once the chart has a
+   * drop (default `Lost reply`; the HTTP monitor says `Failed check`, #8340).
+   */
+  dropLabel?: string;
 }
 
 const CHART_HEIGHT = 120;
@@ -86,6 +91,7 @@ export function LatencyChart({
   intervalMs,
   height = CHART_HEIGHT,
   valueLabel = "Latency",
+  dropLabel = "Lost reply",
 }: LatencyChartProps) {
   // Latest drops, read by the plugin closure without recreating the chart.
   const dropsRef = useRef<number[]>([]);
@@ -168,5 +174,18 @@ export function LatencyChart({
     },
   });
 
-  return <div ref={containerRef} className="latency-chart" />;
+  // The chart box holds the uPlot host and, once there is a drop, the legend
+  // entry that explains the dashed marker (#8340). uPlot owns its host's DOM,
+  // so the entry sits beside it rather than inside uPlot's own legend.
+  return (
+    <div className="latency-chart">
+      <div ref={containerRef} className="latency-chart__plot" />
+      {chart.drops.length > 0 && (
+        <div className="latency-chart__drop-key" data-testid="latency-chart-drop-key">
+          <span className="latency-chart__drop-swatch" aria-hidden="true" />
+          {dropLabel}
+        </div>
+      )}
+    </div>
+  );
 }

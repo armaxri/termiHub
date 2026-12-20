@@ -190,7 +190,7 @@ for (const viewport of WINDOWS) {
         );
         for (const state of ["open", "closed", "filtered"]) {
           await expect(
-            page.locator(`.port-scan__state[data-state="${state}"] svg`).first()
+            page.locator(`.network-result-state[data-state="${state}"] svg`).first()
           ).toBeVisible();
         }
         await shot(page, "range--all");
