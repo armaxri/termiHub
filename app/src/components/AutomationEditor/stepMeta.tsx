@@ -17,7 +17,6 @@ import {
   Repeat,
   ScanText,
   Unplug,
-  Zap,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { AutomationStep } from "@/types/generated/AutomationStep";
@@ -168,7 +167,7 @@ export const LOCAL_PROGRAMS_STEP_REASON = blockedText(
 /** Lucide icon component for each trigger kind. */
 const TRIGGER_ICONS: Record<AutomationTriggerKind, ComponentType<{ size?: number | string }>> = {
   hotkey: Keyboard,
-  "on-connect": Zap,
+  "on-connect": MEANING_ICONS.automation,
   "on-disconnect": Unplug,
   "on-output-match": ScanText,
 };
@@ -177,7 +176,7 @@ const TRIGGER_ICONS: Record<AutomationTriggerKind, ComponentType<{ size?: number
 export function triggerKindIcon(
   kind: AutomationTriggerKind
 ): ComponentType<{ size?: number | string }> {
-  return TRIGGER_ICONS[kind] ?? Zap;
+  return TRIGGER_ICONS[kind] ?? MEANING_ICONS.automation;
 }
 
 /**

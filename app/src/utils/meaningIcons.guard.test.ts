@@ -160,6 +160,11 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // surface now draws them as MEANING_ICONS.failure / .warning.
   "failure",
   "warning",
+  // The plug meant Connect on an agent, "keeps running in the background", an
+  // SSH hop and DTR (#8266); the bolt meant Automations, Quick connect, Retry
+  // now and Wake (#8267). Each now means one thing.
+  "keepsRunning",
+  "automation",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -652,5 +657,151 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
     expect(sourceOf(path.join("components", "Terminal", "AgentSetupTabStrip.tsx"))).toMatch(
       /cancelled:\s*"neutral"/
     );
+  });
+});
+
+/**
+ * Connect had two glyphs (#8266): the play triangle on a connection's row and
+ * menu, the plug on an offline agent's row, its menu and the agent setup tab.
+ * Every surface that offers Connect now draws `MEANING_ICONS.connect`. The
+ * triangle also means Run / Start elsewhere (an automation, a tool, a
+ * service), so it is not reserved to the map; instead each Connect surface is
+ * listed here and must draw it from the map, never import a glyph of its own.
+ */
+const CONNECT_SURFACES: [string, RegExp][] = [
+  [path.join("components", "Sidebar", "ConnectMenuItems.tsx"), /<MEANING_ICONS\.connect\b/],
+  [path.join("components", "Sidebar", "ConnectionList.tsx"), /<MEANING_ICONS\.connect\b/],
+  [path.join("components", "Sidebar", "ConnectionRowMenuItems.tsx"), /<MEANING_ICONS\.connect\b/],
+  [path.join("components", "Sidebar", "FavoriteRow.tsx"), /<MEANING_ICONS\.connect\b/],
+  [
+    path.join("components", "Sidebar", "AgentNode", "AgentConnectionItem.tsx"),
+    /<MEANING_ICONS\.connect\b/,
+  ],
+  [
+    path.join("components", "Sidebar", "AgentNode", "agentRowAction.ts"),
+    /\bconnect:\s*\{[^}]*Icon:\s*MEANING_ICONS\.connect\b/,
+  ],
+  [path.join("components", "Terminal", "AgentSetupTabStrip.tsx"), /<MEANING_ICONS\.connect\b/],
+  [
+    path.join("components", "NetworkTools", "NetworkToolRunLocation.tsx"),
+    /<MEANING_ICONS\.connect\b/,
+  ],
+  [
+    path.join("components", "RecentSessionsSidebar", "RecentSessionItem.tsx"),
+    /<MEANING_ICONS\.connect\b/,
+  ],
+  // Quick connect… is Connect to a host you type (#8267).
+  [
+    path.join("components", "RecentSessionsSidebar", "RecentSessionsSidebar.tsx"),
+    /<MEANING_ICONS\.connect\b/,
+  ],
+  [
+    path.join("components", "RecentSessionsSidebar", "QuickConnectBar.tsx"),
+    /<MEANING_ICONS\.connect\b/,
+  ],
+];
+/** Glyphs that drew Connect before #8266 or could pass for it. */
+const OTHER_CONNECT_GLYPHS = new Set<unknown>([
+  lucide.Play,
+  lucide.Plug,
+  lucide.PlugZap,
+  lucide.Zap,
+]);
+/** The plug-and-bolt draws the connection editor's "Connection" section, not Connect. */
+const PLUG_ZAP_ALLOWED = [path.join("components", "ConnectionEditor", "ConnectionEditor.tsx")];
+
+describe("Connect has one glyph (#8266)", () => {
+  it("is the play triangle, apart from the plug and the bolt", () => {
+    expect(MEANING_ICONS.connect).toBe(lucide.Play);
+    expect(MEANING_ICONS.keepsRunning).toBe(lucide.Plug);
+    expect(MEANING_ICONS.automation).toBe(lucide.Zap);
+  });
+
+  it("draws Connect from the meaning map on every surface that offers it", () => {
+    const missing = CONNECT_SURFACES.filter(([file, use]) => !use.test(sourceOf(file))).map(
+      ([f]) => f
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("no Connect surface imports a Connect glyph of its own", () => {
+    const offenders = CONNECT_SURFACES.map(([file]) => file).filter((file) =>
+      (SOURCES.find((s) => s.file === file)?.imports ?? []).some((n) =>
+        OTHER_CONNECT_GLYPHS.has(LUCIDE[n])
+      )
+    );
+    // Draw it as MEANING_ICONS.connect.
+    expect(offenders).toEqual([]);
+  });
+
+  it("only the connection editor's section imports the plug-and-bolt", () => {
+    const offenders = SOURCES.filter(
+      ({ file, imports }) =>
+        !PLUG_ZAP_ALLOWED.includes(file) && imports.some((n) => LUCIDE[n] === lucide.PlugZap)
+    ).map(({ file }) => file);
+    // Connect draws MEANING_ICONS.connect.
+    expect(offenders).toEqual([]);
+    const stale = PLUG_ZAP_ALLOWED.filter(
+      (f) =>
+        !(SOURCES.find((s) => s.file === f)?.imports ?? []).some(
+          (n) => LUCIDE[n] === lucide.PlugZap
+        )
+    );
+    expect(stale).toEqual([]);
+  });
+
+  it("draws the background, SSH-hop and DTR marks without the plug", () => {
+    const uses: [string, RegExp][] = [
+      [path.join("components", "SessionRestoreDialog.tsx"), /<MEANING_ICONS\.keepsRunning\b/],
+      [
+        path.join("components", "Terminal", "CloseWindowDecisionDialog.tsx"),
+        /<MEANING_ICONS\.keepsRunning\b/,
+      ],
+      [
+        path.join("components", "TunnelEditor", "TunnelChainPreviewDialog.tsx"),
+        /<ConnectionTypeIcon type="ssh"/,
+      ],
+      [path.join("components", "Terminal", "SerialLineMenuItems.tsx"), /<MonitorCheck\b/],
+      [path.join("services", "commandIcons.ts"), /"serial-toggle-dtr":\s*MonitorCheck\b/],
+    ];
+    const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([, use]) => use);
+    expect(missing).toEqual([]);
+  });
+});
+
+/**
+ * The bolt is Automations only (#8267). "Retry now" on the connect overlay
+ * drew it while "Retry" beside it drew the refresh glyph; now both draw the
+ * refresh glyph. Wake draws the power glyph, as Wake-on-LAN's Send and tool do.
+ */
+describe("Retry now is Retry, Wake is power (#8267)", () => {
+  it("the connect overlay's Retry and Retry now draw the refresh glyph", () => {
+    const overlay = sourceOf(path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"));
+    expect(overlay).toMatch(/retryNowBtn = [^]*?icon=\{<RefreshCw\b[^]*?Retry now/);
+    expect(overlay).toMatch(/icon=\{<RefreshCw\b[^>]*\/>\}\s*onClick=\{handleRetry\}/);
+  });
+
+  it("Wake draws the power glyph", () => {
+    const wol = sourceOf(path.join("components", "NetworkTools", "WolPanel.tsx"));
+    expect(wol).toMatch(/icon=\{<Power\b[^>]*\/>\}\s*onClick=\{\(\) => handleWakeDevice/);
+  });
+
+  it("the Automations surfaces draw the bolt from the meaning map", () => {
+    const uses: [string, RegExp][] = [
+      [
+        path.join("components", "ActivityBar", "activityBarItems.ts"),
+        /icon: MEANING_ICONS\.automation\b/,
+      ],
+      [
+        path.join("components", "AutomationSidebar", "AutomationRow.tsx"),
+        /<MEANING_ICONS\.automation\b/,
+      ],
+      [
+        path.join("components", "CommandPalette", "PaletteOptionIcon.tsx"),
+        /<MEANING_ICONS\.automation\b/,
+      ],
+    ];
+    const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([f]) => f);
+    expect(missing).toEqual([]);
   });
 });

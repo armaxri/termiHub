@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useRef } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { Link, Play, Star } from "lucide-react";
+import { Link, Star } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { CONNECTION_NETWORK_TOOLS, connectionNetworkTarget } from "@/utils/networkToolActions";
 import type { NetworkTool } from "@/types/terminal";
@@ -233,7 +233,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
             onSelect={() => onStartPersistent(agentId, definition)}
             data-testid="context-agent-def-start-persistent"
           >
-            <Play size={ICON_SIZE.sm} />
+            <MEANING_ICONS.connect size={ICON_SIZE.sm} />
             Start session
           </MenuItem>
           <MenuSeparator />
@@ -447,7 +447,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
                           variant="ghost"
                           size={ROW_ACTION_BUTTON_SIZE}
                           iconOnly
-                          icon={<Play size={ROW_ACTION_ICON_SIZE} />}
+                          icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
                           aria-label="Start session"
                           // Tab reaches only the current row's actions (#7915).
                           tabIndex={tabStop ? undefined : -1}

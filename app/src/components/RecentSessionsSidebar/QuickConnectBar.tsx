@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { CornerDownLeft, Zap } from "lucide-react";
+import { CornerDownLeft } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Input, Tooltip, toast } from "@/components/ui";
 import type { ConnectionConfig } from "@/types/terminal";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
@@ -137,7 +138,7 @@ export function QuickConnectBar({
   return (
     <div className="recent-sessions__quick-connect">
       <div className="recent-sessions__quick-connect-row">
-        <Zap
+        <MEANING_ICONS.connect
           size={ICON_SIZE.sm}
           className="recent-sessions__quick-connect-icon"
           aria-hidden="true"

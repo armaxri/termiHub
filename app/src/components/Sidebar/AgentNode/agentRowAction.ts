@@ -3,9 +3,9 @@
  * action, read by the row's hover action (`AgentHeaderAction`) and by its
  * menu (`AgentHeaderMenuItems`), so a failed agent's row and menu both say
  * "Reconnect" with the refresh glyph and a plain offline one both say
- * "Connect" with the plug.
+ * "Connect" with the Connect glyph.
  */
-import { ArrowUpCircle, Plug, Plus, RefreshCw, Upload, type LucideIcon } from "lucide-react";
+import { ArrowUpCircle, Plus, RefreshCw, Upload, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { connectionVerb } from "@/utils/connectionStateCopy";
 import type { AgentHeaderView } from "./agentHeaderTypes";
@@ -67,8 +67,8 @@ export const AGENT_ROW_ACTIONS: Readonly<Record<AgentRowActionKind, AgentRowActi
   },
   // After a failure (#1236): the same deed as Connect, named for the retry.
   reconnect: { label: "Reconnect", Icon: RefreshCw, testId: (id) => `agent-reconnect-${id}` },
-  // A plug, as Connect is elsewhere: a triangle reads as Run (#5621).
-  connect: { label: "Connect", Icon: Plug, testId: (id) => `agent-connect-${id}` },
+  // The Connect glyph, as on every connection row and menu (#8266).
+  connect: { label: "Connect", Icon: MEANING_ICONS.connect, testId: (id) => `agent-connect-${id}` },
   // A host without an agent (#5851).
   setup: { label: "Set up agent…", Icon: Upload, testId: (id) => `agent-setup-${id}` },
 };

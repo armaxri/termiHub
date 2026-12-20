@@ -1,4 +1,4 @@
-import { ClipboardCopy, ClipboardPaste, Link, Play, Puzzle, Route, Star } from "lucide-react";
+import { ClipboardCopy, ClipboardPaste, Link, Puzzle, Route, Star } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
@@ -134,7 +134,7 @@ export function ConnectionRowMenuItems({
     <>
       {persistent.capable && persistent.stopped && (
         <MenuItem onSelect={persistent.onStart} data-testid="context-connection-start-persistent">
-          <Play size={ICON_SIZE.sm} /> Start session
+          <MEANING_ICONS.connect size={ICON_SIZE.sm} /> Start session
         </MenuItem>
       )}
       {persistent.capable && persistent.running && (

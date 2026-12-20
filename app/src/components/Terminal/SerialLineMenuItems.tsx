@@ -3,8 +3,8 @@ import {
   CornerDownLeft,
   Gauge,
   Keyboard,
+  MonitorCheck,
   OctagonPause,
-  Plug,
   RotateCcw,
   ToggleRight,
 } from "lucide-react";
@@ -85,7 +85,7 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
         {SERIAL_LINE_LABELS.sendBreak()}
       </MenuItem>
       <MenuCheckboxItem
-        icon={icon(<Plug size={ICON_SIZE.sm} />, true)}
+        icon={icon(<MonitorCheck size={ICON_SIZE.sm} />, true)}
         shortcut={getActionAccelerator("serial-toggle-dtr")}
         checked={state?.dtr ?? false}
         disabled={!state}

@@ -379,3 +379,26 @@ for (const entry of SIDEBARS) {
     });
   }
 }
+
+/**
+ * One action, one glyph (#8266): a saved connection's Connect and an offline
+ * agent's Connect draw the same triangle, never the plug.
+ */
+test("connections and agents: Connect draws one glyph", async ({ page }) => {
+  await boot(page, "dark", "connections");
+  await page.locator("[data-agent-row]").first().waitFor();
+  const glyphs = await page.evaluate(() => {
+    const glyph = (el: Element) =>
+      [...(el.querySelector("svg")?.classList ?? [])].find(
+        (c) => c.startsWith("lucide-") && c !== "lucide-icon"
+      ) ?? "";
+    const of = (selector: string) => Array.from(document.querySelectorAll(selector), glyph);
+    return {
+      connections: of(".connection-tree__connect[aria-label^='Connect to ']"),
+      agents: of("[data-testid^='agent-connect-']"),
+    };
+  });
+  expect(glyphs.connections.length, "connection rows offer Connect").toBeGreaterThan(0);
+  expect(glyphs.agents.length, "an offline agent offers Connect").toBeGreaterThan(0);
+  expect(new Set([...glyphs.connections, ...glyphs.agents])).toEqual(new Set(["lucide-play"]));
+});

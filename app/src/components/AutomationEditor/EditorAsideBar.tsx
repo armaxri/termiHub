@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Zap } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BreakableToken, Button } from "@/components/ui";
 import { useAutomationEditor } from "./automationEditorStore";
 import { clock } from "@/utils/clock";
@@ -23,7 +23,7 @@ export function EditorAsideBar() {
   const name = editing.automation.name;
   return (
     <div className="recording-bar" data-testid="automation-editor-aside">
-      <Zap size={ICON_SIZE.sm} aria-hidden="true" />
+      <MEANING_ICONS.automation size={ICON_SIZE.sm} aria-hidden="true" />
       <span className="recording-bar__text" role="status">
         {name ? <BreakableToken text={`“${name}”`} /> : "The new automation"} is still open. Your
         changes are kept, not saved yet.

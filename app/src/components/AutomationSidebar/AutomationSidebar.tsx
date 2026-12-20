@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type React from "react";
-import { CircleDot, FolderPlus, Keyboard, ListPlus, Plus, Zap } from "lucide-react";
+import { CircleDot, FolderPlus, Keyboard, ListPlus, Plus } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { getActiveTab, useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { SidebarEmptyState, SidebarSearch, toast, StopIcon } from "@/components/ui";
@@ -556,7 +557,7 @@ export function AutomationSidebar() {
       {(hasRows && !listOpen) || nothingMatches ? null : !hasRows && creatingIn === undefined ? (
         <div className="automation-sidebar__list">
           <SidebarEmptyState
-            icon={Zap}
+            icon={MEANING_ICONS.automation}
             title={t("automation.empty.title")}
             purpose={t("automation.empty.description")}
             primaryAction={{

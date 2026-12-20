@@ -25,17 +25,8 @@ import {
   DragStartEvent,
 } from "@dnd-kit/core";
 import { useReorderSensors } from "@/components/ui/ReorderList";
-import {
-  FolderPlus,
-  Plus,
-  Play,
-  Server,
-  Route,
-  Link,
-  Puzzle,
-  Palette,
-  ArrowDownAZ,
-} from "lucide-react";
+import { FolderPlus, Plus, Server, Route, Link, Puzzle, Palette, ArrowDownAZ } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
 import { EmptyFolderHint } from "./EmptyFolderHint";
 import { useAppStore, getActiveTab } from "@/store/appStore";
@@ -983,7 +974,7 @@ const ConnectionItem = memo(function ConnectionItem({
                               variant="ghost"
                               size={ROW_ACTION_BUTTON_SIZE}
                               iconOnly
-                              icon={<Play size={ROW_ACTION_ICON_SIZE} />}
+                              icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
                               aria-label="Start session"
                               // Tab reaches only the current row's actions (#7915).
                               tabIndex={tabStop ? undefined : -1}
@@ -1021,7 +1012,7 @@ const ConnectionItem = memo(function ConnectionItem({
                         size={ROW_ACTION_BUTTON_SIZE}
                         iconOnly
                         className={`connection-tree__connect ${rowActionsClassName()}`}
-                        icon={<Play size={ROW_ACTION_ICON_SIZE} />}
+                        icon={<MEANING_ICONS.connect size={ROW_ACTION_ICON_SIZE} />}
                         aria-label={`Connect to ${connection.name}`}
                         tabIndex={-1}
                         onClick={(e) => {

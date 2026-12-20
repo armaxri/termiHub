@@ -161,6 +161,8 @@ for (const viewport of WINDOWS) {
         await expect(first).toHaveAttribute("data-testid", "context-agent-connect");
         await expect(first).toHaveText("Reconnect");
         expect(await first.evaluate(glyph)).toBe(actionGlyph);
+        // Connect is the triangle a connection row draws (#8266): never the plug.
+        await expect(page.locator('[role="menu"] svg.lucide-plug')).toHaveCount(0);
         await shot(page, "failed-menu", '[role="menu"]');
       });
 
