@@ -4,12 +4,8 @@ import { createRoot, Root } from "react-dom/client";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import {
-  TransferEntryRow,
-  failureReasonText,
-  permanentFailureHint,
-  splitTransferLocation,
-} from "./TransferEntry";
+import { TransferEntryRow, failureReasonText, splitTransferLocation } from "./TransferEntry";
+import { permanentFailureHint } from "@/utils/permanentFailureHint";
 import { TooltipProvider } from "@/components/ui";
 import type { TransferEntry } from "@/types/transfer";
 import { installResizeObserverMock } from "@/test/resizeObserver";
