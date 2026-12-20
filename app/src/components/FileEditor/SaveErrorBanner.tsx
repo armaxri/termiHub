@@ -54,6 +54,14 @@ export function SaveErrorBanner({
         >
           {failure.reason}
         </span>
+        {failure.hint && (
+          <span
+            className="file-editor__save-error-reason"
+            data-testid="file-editor-save-error-hint"
+          >
+            {failure.hint}
+          </span>
+        )}
       </span>
       <span className="file-editor__banner-actions">
         {onRetry && (

@@ -56,6 +56,7 @@ import { SaveErrorBanner } from "./SaveErrorBanner";
 import { EditorLoadError } from "./EditorLoadError";
 import { EditorLinkBadge } from "./EditorLinkBadge";
 import { EditorLinkBanner } from "./EditorLinkBanner";
+import { EditorFilePath } from "./EditorFilePath";
 import { useRemoteEditorLink, panelIdOfTab } from "./useRemoteEditorLink";
 import {
   describeEditorFailure,
@@ -279,7 +280,7 @@ export function FileEditor({
   );
   // The live state of the session behind a remote tab (#7097): the toolbar says
   // when it reconnects or is gone, and Save waits for it instead of failing.
-  const link = useRemoteEditorLink(meta);
+  const { link, reconnect: reconnectLink } = useRemoteEditorLink(meta);
   const remoteLinkDown = meta.isRemote && link !== "up";
   const linkHost = hostFromLabel(hostLabel);
 
@@ -302,6 +303,19 @@ export function FileEditor({
   // Bumped to re-run the file-load effect after the user chooses "Open anyway",
   // without changing the file identity that gates the guard.
   const [loadNonce, setLoadNonce] = useState(0);
+  // "Reconnect and retry" on a load error for a lost link (#8314): reconnect
+  // the session, then read the file again once the link is back up.
+  const retryLoadOnLinkUpRef = useRef(false);
+  const handleReconnectAndRetry = useCallback(() => {
+    if (!reconnectLink) return;
+    retryLoadOnLinkUpRef.current = true;
+    reconnectLink();
+  }, [reconnectLink]);
+  useEffect(() => {
+    if (link !== "up" || !retryLoadOnLinkUpRef.current) return;
+    retryLoadOnLinkUpRef.current = false;
+    setLoadNonce((n) => n + 1);
+  }, [link]);
   const [saving, setSaving] = useState(false);
   // Surfaced when a save fails (e.g. permission denied on a remote file). Unlike
   // `error` — which replaces the whole editor for a load failure — this is a
@@ -1353,6 +1367,7 @@ export function FileEditor({
           reason: `Incorrect sudo password: ${MAX_SUDO_ATTEMPTS} attempts failed.`,
           permission: false,
           connectionLost: false,
+          hint: null,
         });
         return;
       }
@@ -1770,6 +1785,7 @@ export function FileEditor({
         <EditorLoadError
           failure={failureFor("open", error)}
           onRetry={() => setLoadNonce((n) => n + 1)}
+          onReconnect={reconnectLink ? handleReconnectAndRetry : undefined}
           onClose={() => {
             const panelId = panelIdOfTab(tabId);
             if (panelId) closeTab(tabId, panelId);
@@ -1866,9 +1882,7 @@ export function FileEditor({
             </span>
           )}
           {/* A path that is not valid UTF-8 shows as its lossy text (#7842). */}
-          <span className="file-editor__filepath" title={displayAddress(effectivePath)}>
-            {displayAddress(effectivePath)}
-          </span>
+          <EditorFilePath path={displayAddress(effectivePath)} />
         </div>
         {offerEditWithSudo ? (
           <Button
@@ -1915,6 +1929,7 @@ export function FileEditor({
           link={link}
           host={linkHost}
           dirty={isDirty}
+          onReconnect={reconnectLink}
           onSaveLocalCopy={handleSaveLocalCopy}
         />
       )}

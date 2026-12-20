@@ -67,8 +67,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  direction: rtl;
-  text-align: left;
+  /* Fills the toolbar's free room, so the path's middle cut (#8309) is cut to it. */
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .file-editor__editor-container {

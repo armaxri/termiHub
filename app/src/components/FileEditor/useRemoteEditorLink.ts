@@ -1,3 +1,5 @@
+import { useCallback } from "react";
+
 import { useAppStore } from "@/store/appStore";
 import { collectLiveTabs } from "@/store/layoutHelpers";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
@@ -25,24 +27,51 @@ function owningTabId(
   return liveSessionOwner;
 }
 
-/**
- * The live link state of a remote editor tab's session (#7097), read from the
- * owning tab's projected session lifecycle. Local tabs and tabs whose owner has
- * no lifecycle record are always `up`.
- */
-export function useRemoteEditorLink(
+/** The id of the tab owning a remote editor tab's session, or `null`. */
+function useOwningTabId(
   meta: Pick<EditorTabMeta, "isRemote" | "sessionBrowser" | "sessionKey">
-): RemoteLink {
+): string | null {
   const sessionId = meta.sessionBrowser?.sessionId;
   const liveSessionOwner = useAppStore((s) =>
     sessionId && !meta.sessionKey
       ? (collectLiveTabs(s).find((t) => t.sessionId === sessionId)?.id ?? null)
       : null
   );
-  const owner = owningTabId(meta, liveSessionOwner);
+  return owningTabId(meta, liveSessionOwner);
+}
+
+/** A remote editor tab's link state and the way to bring it back. */
+export interface RemoteEditorLink {
+  /** The live link state of the tab's session. */
+  link: RemoteLink;
+  /**
+   * Reconnect the owning session, the same action as the terminal's
+   * session-end Reconnect (#8314). `null` while the link is up or
+   * reconnecting, and when there is no owning session to reconnect or its live
+   * session is lost for good (the terminal offers a new shell there instead).
+   */
+  reconnect: (() => void) | null;
+}
+
+/**
+ * The live link state of a remote editor tab's session (#7097), read from the
+ * owning tab's projected session lifecycle, and its Reconnect (#8314). Local
+ * tabs and tabs whose owner has no lifecycle record are always `up`.
+ */
+export function useRemoteEditorLink(
+  meta: Pick<EditorTabMeta, "isRemote" | "sessionBrowser" | "sessionKey">
+): RemoteEditorLink {
+  const owner = useOwningTabId(meta);
+  const reconnectTerminal = useAppStore((s) => s.reconnectTerminal);
   // An empty id subscribes to nothing: no record, so the link reads as up.
   const lifecycle = useProjectedSessionLifecycle(owner ?? "");
-  return owner ? remoteLinkFromLifecycle(lifecycle) : "up";
+  const link = owner ? remoteLinkFromLifecycle(lifecycle) : "up";
+  const canReconnect =
+    owner !== null && (link === "failed" || link === "ended") && !lifecycle.sessionLost;
+  const reconnect = useCallback(() => {
+    if (owner) reconnectTerminal(owner);
+  }, [owner, reconnectTerminal]);
+  return { link, reconnect: canReconnect ? reconnect : null };
 }
 
 /** The panel that holds `tabId`, for closing it from inside its content. */
