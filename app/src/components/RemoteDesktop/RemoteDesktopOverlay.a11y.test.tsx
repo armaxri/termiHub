@@ -76,7 +76,7 @@ describe("RemoteDesktopOverlay resting-state announcement (#4514)", () => {
   });
 
   it.each([
-    ["serverClosed", "Session ended. The server closed the connection."],
+    ["serverClosed", "Session ended. The server ended the session."],
     ["closed", "Session ended. You disconnected this session."],
   ] as const)("announces %s politely, with its cause (#7113)", (state, spoken) => {
     render(state, null);

@@ -3,7 +3,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
 import type { AgentSessionInfo } from "@/services/api";
-import type { TabStatus } from "@/utils/tabStatus";
+import type { TabMark } from "@/utils/tabStatus";
 import { AgentSessionGroups } from "./AgentSessionGroups";
 import { AgentSectionLabel } from "./AgentSectionLabel";
 
@@ -35,7 +35,7 @@ describe("AgentSessionGroups (#8057)", () => {
     });
   }
 
-  function renderGroups() {
+  function renderGroups(marks: Array<[string, TabMark]> = []) {
     const ids = [OPEN_ID, CLOSED_ID, DEAD_ID, EXITED_ID];
     render(
       React.createElement(AgentSessionGroups, {
@@ -49,7 +49,10 @@ describe("AgentSessionGroups (#8057)", () => {
         sessionLabels: new Map(ids.map((id) => [id, id])),
         sessionNames: ids,
         openSessionTabs: new Map([[OPEN_ID, "tab-1"]]),
-        openSessionStatuses: new Map<string, TabStatus>([[OPEN_ID, "connected"]]),
+        openSessionStatuses: new Map<string, TabMark>([
+          [OPEN_ID, { status: "connected" }],
+          ...marks,
+        ]),
         activeIndex: 0,
         getNodeIndex: (id: string) => ids.indexOf(id),
         getRowRef: () => () => {},
@@ -91,11 +94,37 @@ describe("AgentSessionGroups (#8057)", () => {
     saved.remove();
   });
 
-  it("marks Session ended with the tab's disconnected icon", () => {
+  it("leaves Session ended bare when its rows ended for different reasons (#8279)", () => {
+    // A row whose link dropped and one whose process exited share no icon.
     renderGroups();
     const ended = q(`agent-sessions-disconnected-label-${AGENT_ID}`)!;
-    expect(ended.querySelector(".lucide-unplug")).not.toBeNull();
+    expect(ended.querySelector("svg")).toBeNull();
     expect(ended.className).toBe(q(`agent-sessions-active-label-${AGENT_ID}`)!.className);
+  });
+
+  it("marks Session ended with its rows' shared kind of end, as their tabs do (#8279)", () => {
+    renderGroups([
+      [DEAD_ID, { status: "disconnected", endKind: "user" }],
+      [EXITED_ID, { status: "exited", endKind: "user" }],
+    ]);
+    const ended = q(`agent-sessions-disconnected-label-${AGENT_ID}`)!;
+    expect(ended.querySelector(".lucide-unplug")).not.toBeNull();
+    // The row draws the icon its tab draws.
+    expect(q(`agent-session-dot-${DEAD_ID}`)!.querySelector(".lucide-unplug")).not.toBeNull();
+  });
+
+  it("never draws the unplug over rows whose link dropped (#8279)", () => {
+    renderGroups([
+      [DEAD_ID, { status: "disconnected", endKind: "link" }],
+      [EXITED_ID, { status: "exited", endKind: "link" }],
+    ]);
+    const ended = q(`agent-sessions-disconnected-label-${AGENT_ID}`)!;
+    expect(ended.querySelector(".lucide-unplug")).toBeNull();
+    expect(ended.querySelector(".lucide-wifi-off")).not.toBeNull();
+    expect(ended.querySelector(".agent-node__section-label-icon--warning")).not.toBeNull();
+    const dot = q(`agent-session-dot-${DEAD_ID}`)!;
+    expect(dot.querySelector(".lucide-wifi-off")).not.toBeNull();
+    expect(dot.classList.contains("tab__state-dot--calm")).toBe(false);
   });
 
   it("sets no inline pixel padding on the headers", () => {

@@ -170,7 +170,7 @@ describe("every surface uses the map", () => {
 
 describe("sessionEndedCause (#7113)", () => {
   it("says who ended the session when no reason was given", () => {
-    expect(sessionEndedCause("server")).toBe("The server closed the connection.");
+    expect(sessionEndedCause("server")).toBe("The server ended the session.");
     expect(sessionEndedCause("user", null)).toBe("You disconnected this session.");
     expect(sessionEndedCause("lost", "  ")).toBe("The connection was lost.");
   });
