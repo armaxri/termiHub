@@ -55,7 +55,7 @@ function declared(body: string, prop: string): string | null {
 /** The colour token a part takes under `tone` (`null` = the untoned base rule). */
 function tokenOf(part: keyof typeof PARTS, tone: string | null): string | null {
   const { selector, prop } = PARTS[part];
-  const candidates = [selector];
+  const candidates: string[] = [selector];
   if (tone) candidates.push(`${ROOT}[data-tone="${tone}"] ${selector}`);
   let token: string | null = null;
   for (const r of RULES) {
