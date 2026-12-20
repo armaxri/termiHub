@@ -118,11 +118,13 @@ for (const viewport of WINDOWS) {
         await page.locator(id("context-agent-def-network-tools")).click();
         const submenu = page.locator(id("context-agent-def-network-tools-submenu"));
         await expect(submenu.locator('[role="menuitem"]')).toHaveText([
-          "Ping",
-          "Traceroute",
-          "DNS lookup",
-          "Port check",
+          "Ping…",
+          "Traceroute…",
+          "DNS lookup…",
+          "Port check…",
         ]);
+        // The same submenu as a local connection's: each tool with its icon (#8342).
+        await expect(submenu.locator('[role="menuitem"] svg')).toHaveCount(4);
         await shot(page, "agent-connection-menu");
 
         await page.locator(id("context-agent-def-ping")).click();

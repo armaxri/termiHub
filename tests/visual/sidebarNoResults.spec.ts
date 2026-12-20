@@ -49,7 +49,7 @@ const VIEWS: { view: string; things: string; staying: string[] }[] = [
   { view: "workspaces", things: "workspaces", staying: [] },
   { view: "automations", things: "automations", staying: ["Schedules", "History"] },
   { view: "services", things: "services", staying: [] },
-  { view: "network-tools", things: "monitors", staying: ["Quick actions", "This computer"] },
+  { view: "network-tools", things: "network tools", staying: [] },
   { view: "plugins", things: "plugins", staying: [] },
 ];
 

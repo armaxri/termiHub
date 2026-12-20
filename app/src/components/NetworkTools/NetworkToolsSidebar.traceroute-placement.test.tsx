@@ -1,7 +1,8 @@
 /**
  * Traceroute sits with the other tools aimed at another host (#6835): under
- * "Quick actions", right after "Ping host…", not under the section for this
- * computer.
+ * "Quick actions", right after "Ping host…". Open ports runs on this computer
+ * or on an agent, so it is a quick action too, with no "This computer"
+ * section of its own (#8342).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -59,9 +60,16 @@ describe("NetworkToolsSidebar — traceroute placement (#6835)", () => {
     expect(tools[ping + 1]).toBe("network-quick-action-traceroute");
   });
 
-  it("keeps open ports alone under This computer", () => {
+  it("lists open ports under Quick actions, last, with no This computer section", () => {
     const section = sectionOf("network-quick-action-open-ports");
-    expect(headingOf(section)).toBe("This computer");
-    expect(section!.querySelector('[data-testid="network-quick-action-traceroute"]')).toBeNull();
+    expect(headingOf(section)).toBe("Quick actions");
+    const tools = Array.from(
+      section!.querySelectorAll<HTMLElement>('[data-testid^="network-quick-action-"]')
+    ).map((el) => el.dataset.testid);
+    expect(tools[tools.length - 1]).toBe("network-quick-action-open-ports");
+    const headings = Array.from(container.querySelectorAll(".sidebar-section-header__text")).map(
+      (h) => h.textContent
+    );
+    expect(headings).not.toContain("This computer");
   });
 });

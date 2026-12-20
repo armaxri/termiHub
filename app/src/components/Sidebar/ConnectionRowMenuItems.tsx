@@ -6,9 +6,6 @@ import {
   EditMenuItem,
   MenuItem,
   MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
   MoveMenuItems,
   RenameMenuItem,
   StopIcon,
@@ -26,7 +23,6 @@ import {
 } from "@/utils/connectionFavorites";
 import type { ConnectionFileActions } from "@/utils/connectionFileActions";
 import type { FolderMoveTarget } from "@/utils/connectionKeyboardMove";
-import { CONNECTION_NETWORK_TOOLS } from "@/utils/networkToolActions";
 import type { PluginConnectionIssue } from "@/utils/pluginConnectionTypes";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { bulkEditLabel, useBulkEditRequest } from "./bulkEditRequest";
@@ -35,6 +31,7 @@ import { ConnectMenuItems } from "./ConnectMenuItems";
 import { modKeyHint } from "./connectionSelection";
 import type { FolderMoveActions } from "./FolderMoveMenuItems";
 import { MoveToFolderSubmenu } from "./MoveToFolderSubmenu";
+import { NetworkToolsSubmenu } from "./NetworkToolsSubmenu";
 import type { ConnectionClipboardActions } from "./useConnectionClipboard";
 
 /**
@@ -177,22 +174,7 @@ export function ConnectionRowMenuItems({
         testIdPrefix="context-connection"
       />
       {hasNetworkTarget && (
-        <MenuSub>
-          <MenuSubTrigger data-testid="context-connection-network-tools">
-            <MEANING_ICONS.networkTools size={ICON_SIZE.sm} /> Network tools
-          </MenuSubTrigger>
-          <MenuSubContent data-testid="context-connection-network-tools-submenu">
-            {CONNECTION_NETWORK_TOOLS.map(({ tool, label, testId }) => (
-              <MenuItem
-                key={tool}
-                onSelect={() => onNetworkTool(tool)}
-                data-testid={`context-connection-${testId}`}
-              >
-                {label}
-              </MenuItem>
-            ))}
-          </MenuSubContent>
-        </MenuSub>
+        <NetworkToolsSubmenu testIdPrefix="context-connection" onTool={onNetworkTool} />
       )}
       {/* A tunnel through this server, without Edit ▸ SSH tunnels (#7089). */}
       {onNewTunnel && (
