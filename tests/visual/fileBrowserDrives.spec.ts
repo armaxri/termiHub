@@ -29,6 +29,8 @@ const MENU = "[role=menu]";
 
 const STATES = {
   "drive-menu": "Reach another drive on Windows: are the drives listed, and which one am I on?",
+  "drive-error":
+    "The drives can't be read: does the menu say why, and can I try again without closing it?",
   "profile-hidden":
     "Browse a Windows profile folder: do NTUSER.DAT, AppData and desktop.ini read as hidden?",
 } as const;
@@ -79,9 +81,17 @@ const SCENARIO: VisualScenario = {
 test.use({ userAgent: WINDOWS_UA });
 test.beforeAll(() => CAPTURES.writeIndex());
 
+/** The drive listing fails (#8319). */
+const DRIVES_FAIL: VisualScenario = {
+  terminal: true,
+  fileListing: true,
+  answers: { local_list_dir: PROFILE },
+  rejects: { local_list_drives: "Access is denied. (os error 5)" },
+};
+
 /** Boot with a local terminal and show the Files sidebar. */
-async function openFiles(page: Page, theme: string): Promise<void> {
-  await boot(page, SCENARIO, theme);
+async function openFiles(page: Page, theme: string, scenario = SCENARIO): Promise<void> {
+  await boot(page, scenario, theme);
   await store(
     page,
     "addTab",
@@ -123,6 +133,22 @@ for (const win of CAPTURE_WINDOWS) {
         );
         await expect(page.locator(id("file-browser-drive-Z:"))).toContainText("Network Drive (Z:)");
         await CAPTURES.shoot(page, "drive-menu", win, theme, MENU);
+      });
+
+      test("a failed drive list says why and offers Try again (#8319)", async ({ page }) => {
+        await openFiles(page, theme, DRIVES_FAIL);
+        await page.locator(id("file-browser-drives")).click();
+        const error = page.locator(id("file-browser-drives-error"));
+        await expect(error).toContainText("Couldn't read the drives");
+        await expect(error).toContainText("Access is denied. (os error 5)");
+        const retry = page.locator(id("file-browser-drives-retry"));
+        await expect(retry).toHaveText("Try again");
+        await expect(retry.locator(".lucide-refresh-cw")).toHaveCount(1);
+        await CAPTURES.shoot(page, "drive-error", win, theme, MENU);
+        // Try again reads the drives again and keeps the menu open.
+        await retry.click();
+        await expect(page.locator(MENU)).toBeVisible();
+        await expect(error).toBeVisible();
       });
     });
   }

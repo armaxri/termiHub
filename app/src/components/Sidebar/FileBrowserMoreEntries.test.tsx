@@ -62,6 +62,7 @@ describe("FileBrowserMoreEntries (#7747, #7822)", () => {
       `Loaded the first ${n(50000)} entries. More are available. ${PARTIAL}`
     );
     expect(text?.getAttribute("role")).toBe("status");
+    expect(byTestId("file-browser-load-more")?.querySelector(".lucide-list-plus")).not.toBeNull();
     act(() => byTestId("file-browser-load-more")?.click());
     expect(loadMoreSession).toHaveBeenCalledTimes(1);
   });
@@ -103,6 +104,9 @@ describe("FileBrowserMoreEntries (#7747, #7822)", () => {
     expect(byTestId("file-browser-more")?.getAttribute("data-state")).toBe("error");
     const retry = byTestId("file-browser-load-more");
     expect(retry?.textContent).toContain("Retry");
+    // Retry draws the app's retry glyph, not "Load more"'s (#8319).
+    expect(retry?.querySelector(".lucide-refresh-cw")).not.toBeNull();
+    expect(retry?.querySelector(".lucide-list-plus")).toBeNull();
     act(() => retry?.click());
     expect(loadMoreSession).toHaveBeenCalledTimes(1);
   });
