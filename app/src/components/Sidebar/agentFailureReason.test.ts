@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { classifyAgentError } from "@/utils/classifyAgentError";
-import { agentFailureReason } from "./agentFailureReason";
+import { agentFailureReason, agentUpdateRequiredReason } from "./agentFailureReason";
 
 const reason = (error: string) => agentFailureReason(classifyAgentError(error), "box.example");
 const steps = (error: string) => reason(error).steps.map((s) => s.id);
@@ -136,5 +136,15 @@ describe("agentFailureReason (#6160)", () => {
     expect(reason("[thub-code:agent_outdated] x").host).toBe("box.example");
     expect(reason("[thub-code:second_factor_failed] x").host).toBeUndefined();
     expect(reason("Broken pipe (os error 32)").host).toBeUndefined();
+  });
+});
+
+describe("agentUpdateRequiredReason (#8268)", () => {
+  it("says a connected agent needs an update, as a failed connect to an outdated one does", () => {
+    const required = agentUpdateRequiredReason("box.example");
+    expect(required.text).toBe(reason("[thub-code:agent_outdated] x").text);
+    expect(required.host).toBe("box.example");
+    expect(required.tone).toBe("error");
+    expect(required.steps).toEqual([{ id: "update", label: "Update agent" }]);
   });
 });

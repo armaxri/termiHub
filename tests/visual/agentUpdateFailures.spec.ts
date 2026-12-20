@@ -21,6 +21,9 @@
  *   note with Cancel, and the row marker stays on.
  * - The Update agent dialog: a new version that did not start and was rolled
  *   back, and one that was installed but does not start.
+ * - An agent that needs an update before it works (#8268): its row's one
+ *   action and its menu's first item are "Update agent…" with one glyph, a
+ *   reason line names the fix, and the status bar counts the update.
  *
  * Each state is screenshotted at 800x600 in Dark and Light to
  * `screens/agent-update-failures/` (index.json lists the situations).
@@ -91,6 +94,8 @@ const STATES: Record<string, string> = {
   "strip-waiting": "The update waits for 3 sessions: is it still visible, can I cancel it?",
   "dialog-rolled-back": "The new version did not start and the old one runs again.",
   "dialog-not-starting": "The new version was installed but does not start.",
+  "row-update-required":
+    "The agent does not work with this termiHub until it is updated: is the update the obvious next step on the row, in its reason line and first in its menu?",
 };
 
 async function settle(page: Page): Promise<void> {
@@ -356,4 +361,41 @@ test("dialog: not starting", async ({ page }) => {
   await expect(toast).toContainText("~/.config/termihub-agent/logs");
   await expect(page.getByText("Couldn't complete that action")).toHaveCount(0);
   await shot(page, "dialog-not-starting");
+});
+
+test("row: update required", async ({ page }) => {
+  await boot(page, {
+    populated: true,
+    // A major version ahead of the desktop's 0.1.0: it does not work until updated.
+    labAgent: { capabilities: { connectionTypes: [], maxSessions: 4, agentVersion: "9.0.0" } },
+  });
+  const header = page.locator(id(`agent-header-${AGENT}`)).first();
+  await expect(page.locator(id(`agent-state-${AGENT}`))).toHaveAttribute("data-mark", "required");
+  await expect(page.locator(id(`agent-state-${AGENT}`))).toHaveAttribute(
+    "aria-label",
+    /Update the agent to use it/
+  );
+  // The reason line names the fix, as a failed connect's does.
+  const reason = page.locator(id(`agent-reason-${AGENT}`));
+  await expect(reason).toContainText("does not work with this termiHub");
+  await expect(page.locator(id(`agent-reason-step-update-${AGENT}`))).toHaveText("Update agent");
+  // The row's one action is the update, never New connection.
+  await header.hover();
+  const action = page.locator(id(`agent-update-required-${AGENT}`));
+  await expect(action).toHaveAttribute("aria-label", "Update agent…");
+  await expect(page.locator(id(`agent-new-connection-${AGENT}`))).toHaveCount(0);
+  const actionGlyph = await action.locator("svg").getAttribute("class");
+  // The status bar counts the required update.
+  await expect(page.locator(id("agent-updates-indicator"))).toHaveAttribute(
+    "aria-label",
+    /1 update required/
+  );
+  // The menu lists it first, named and drawn as the row's action.
+  await header.click({ button: "right" });
+  const first = page.getByRole("menuitem").first();
+  await expect(first).toHaveAttribute("data-testid", "context-agent-update");
+  await expect(first).toHaveText("Update agent…");
+  expect(await first.locator("svg").getAttribute("class")).toBe(actionGlyph);
+  await expect(page.locator(id("context-agent-new-shell"))).toContainText("Update the agent first");
+  await shot(page, "row-update-required");
 });
