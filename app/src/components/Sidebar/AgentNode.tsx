@@ -15,6 +15,7 @@ import { useAgentListLoad } from "@/store/agentListLoad";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentSetupStallLine } from "./AgentSetupStallLine";
 import { AgentReasonLine } from "./AgentReasonLine";
+import { agentUpdateRequiredReason } from "./agentFailureReason";
 import "@/components/ServiceListItem/ServiceListItem.css";
 import { resolveAgentUpdateState } from "@/utils/agentVersion";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
@@ -168,6 +169,15 @@ export function AgentNode({
   const canUpdateAgent =
     !!desktopVersion &&
     (agentUpdateState === "update-available" || agentUpdateState === "incompatible");
+  // It does not work with this termiHub until it is updated: the update is the
+  // row's one action, its menu's first item and its reason line's step (#8268).
+  const updateRequired = canUpdateAgent && agentUpdateState === "incompatible";
+  const updateReason = useMemo(
+    () => (updateRequired ? agentUpdateRequiredReason(agent.config.host) : null),
+    [updateRequired, agent.config.host]
+  );
+  const { handleOpenUpdate } = update;
+  const handleUpdateStep = useCallback(() => void handleOpenUpdate(), [handleOpenUpdate]);
   // The header's one mark (#8251) and its tooltip, which says the mark first.
   const stagedUpdate = useAgentStagedUpdate(agent.id, isConnected);
   const headerMark = agentHeaderMarkState({
@@ -261,6 +271,7 @@ export function AgentNode({
           setupElapsed,
           reasonOffersSetup,
           canUpdateAgent,
+          updateRequired,
           canReplaceUnverified: agent.unverifiedInstall === true,
           canMoveUp,
           canMoveDown,
@@ -276,7 +287,7 @@ export function AgentNode({
           newFolderMenu,
           handleRefresh,
           setRunningSessionsOpen,
-          handleOpenUpdate: update.handleOpenUpdate,
+          handleOpenUpdate,
           handleDisconnectFromMenu,
           requestShutdown: shutdown.requestShutdown,
           handleNewShellSession,
@@ -290,6 +301,11 @@ export function AgentNode({
 
       {failureReason && (
         <AgentReasonLine agentId={agent.id} reason={failureReason} onStep={handleFailureStep} />
+      )}
+
+      {/* Why a connected agent is red and the fix, as a failed connect's line (#8268). */}
+      {updateReason && (
+        <AgentReasonLine agentId={agent.id} reason={updateReason} onStep={handleUpdateStep} />
       )}
 
       {isDisconnected && rowPresentation.action === "installing" && setupElapsed?.stalled && (

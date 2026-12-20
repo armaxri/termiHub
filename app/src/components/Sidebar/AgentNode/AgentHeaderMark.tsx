@@ -34,10 +34,12 @@ export interface AgentHeaderMarkState {
 const UPDATE_AVAILABLE = "Update available";
 
 /**
- * What an agent that must be updated says. It does not work with this
- * termiHub until it is, so it is a failure, red as `AgentVersionBadge` draws it.
+ * What an agent that must be updated says: why, and the next step (#8268). It
+ * does not work with this termiHub until it is, so it is a failure, red as
+ * `AgentVersionBadge` draws it.
  */
-const UPDATE_REQUIRED = "Update required: this agent does not work with this termiHub";
+const UPDATE_REQUIRED =
+  "Update required: this agent does not work with this termiHub. Update the agent to use it";
 
 /** What decides an agent header's mark. */
 export interface AgentHeaderMarkInput {

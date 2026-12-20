@@ -141,6 +141,20 @@ describe("agents that failed (#7128)", () => {
     });
     expect(agentsChipCopy(counts(0, 2, 1))?.text).toBe("2 agents reconnecting · 1 failed");
   });
+
+  it("counts a required update among the updates, red and named (#8268)", () => {
+    expect(agentsChipCopy({ ...counts(1), requiredUpdates: 1 })).toEqual({
+      text: "1 agent · 1 update",
+      label: "1 agent · 1 update required — click to open Connections",
+      tone: "error",
+    });
+    expect(agentsChipCopy({ ...counts(2, 0, 1, 1), requiredUpdates: 1 })).toEqual({
+      text: "2 agents · 1 failed · 2 updates",
+      label:
+        "2 agents connected, 1 failed, 1 update required, 1 update available — click to open Connections",
+      tone: "error",
+    });
+  });
 });
 
 describe("Settings nav attention (#7141)", () => {

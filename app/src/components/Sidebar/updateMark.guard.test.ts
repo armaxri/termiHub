@@ -114,6 +114,8 @@ describe("one mark for an update (#8256)", () => {
     const mark = connectedMark({ updateState: "incompatible", unverified: true });
     expect(mark.kind).toBe("required");
     expect(mark.text).toMatch(/^Update required: /);
+    // It names the next step too (#8268).
+    expect(mark.text).toContain("Update the agent to use it");
     const header = read("components", "Sidebar", "AgentNode", "AgentHeaderMark.tsx");
     expect(header).toMatch(
       /case "failed":\s*case "required":\s*return <TreeRowMark \{\.\.\.failureMark\(/
