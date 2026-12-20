@@ -160,8 +160,7 @@ describe("AgentNode — row action keys (#5181)", () => {
   const q = (testId: string) =>
     document.querySelector(`[data-testid="${testId}"]`) as HTMLElement | null;
   const header = () => q(`agent-header-${AGENT_ID}`) as HTMLElement;
-  const headerToggle = () =>
-    header().querySelector(".connection-list__group-toggle") as HTMLElement;
+  const headerToggle = () => q(`agent-row-${AGENT_ID}`) as HTMLElement;
   const defRow = (id: string) => q(`agent-definition-${id}`) as HTMLElement;
   const folderRow = () => container.querySelector(".connection-tree__folder") as HTMLElement;
 
@@ -196,12 +195,10 @@ describe("AgentNode — row action keys (#5181)", () => {
       expect(q("context-agent-delete")).not.toBeNull();
     });
 
-    it("Shift+F10 on the focused header itself opens the agent menu", async () => {
+    it("the agent header's row is its one Tab stop (#8251)", async () => {
       await render();
-      const h = header();
-      h.tabIndex = 0; // dnd-kit's sortable attributes make it a Tab stop in the app
-      await openWith(h, "F10", { shiftKey: true });
-      expect(q("context-agent-delete")).not.toBeNull();
+      expect(headerToggle().tabIndex).toBe(0);
+      expect(headerToggle().parentElement).toBe(header());
     });
 
     it("the menu items show their row keys (#7173)", async () => {
@@ -352,8 +349,8 @@ describe("AgentNode — row action keys (#5181)", () => {
       it("an agent delete never lands on a header outside its list", async () => {
         const stray = document.createElement("div");
         stray.innerHTML =
-          '<div class="connection-list__group-header connection-list__group-header--agent">' +
-          '<button class="connection-list__group-toggle">other</button></div>';
+          '<div class="tree-list-row agent-header">' +
+          '<button data-agent-row="other">other</button></div>';
         document.body.appendChild(stray);
         try {
           await render();

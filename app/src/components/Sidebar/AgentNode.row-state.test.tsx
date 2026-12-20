@@ -9,7 +9,6 @@
  *  3. A user-initiated disconnect is not a failure: it returns to the neutral
  *     state.
  */
-import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -74,6 +73,10 @@ vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 // Tooltip, which needs a TooltipProvider. Stub it to a passthrough so these
 // isolated renders don't require the app-root provider — the Reconnect button
 // carries its help text via a native `title`, not this primitive.
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   const { cloneElement } = await import("react");
@@ -146,16 +149,16 @@ async function settle() {
 
 function expectNeutral() {
   const cls = stateDot()?.className ?? "";
-  expect(cls).toContain("status-dot--disabled");
-  expect(cls).not.toContain("status-dot--disconnected");
-  expect(stateDot()?.getAttribute("aria-label")).toBe("Not connected");
+  expect(cls).toContain("tree-row-mark--word");
+  expect(cls).not.toContain("tree-row-mark--error");
+  expect(stateDot()?.getAttribute("aria-label")).toBe("Offline");
   expect(connectButton()?.getAttribute("aria-label")).toBe("Connect");
   expect(reconnectButton()).toBeNull();
 }
 
 function expectFailed() {
   const cls = stateDot()?.className ?? "";
-  expect(cls).toContain("status-dot--disconnected");
+  expect(cls).toContain("tree-row-mark--error");
   expect(stateDot()?.getAttribute("aria-label")).toBe("Connection failed");
   expect(reconnectButton()?.getAttribute("aria-label")).toBe("Reconnect");
   expect(connectButton()).toBeNull();
@@ -184,19 +187,6 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
     expect(byTestId(`agent-name-${AGENT_ID}`)?.textContent).toBe("sys-pr-agent-MiXeD");
   });
 
-  it("never text-transforms the agent header (no group header is uppercased, #5848)", () => {
-    const css = readFileSync("app/src/components/Sidebar/ConnectionList.css", "utf8");
-    const toggleRules = Array.from(
-      css.matchAll(/([^{}]*\.connection-list__group-toggle[^{}]*)\{([^}]*)\}/g),
-      (m) => m[2]
-    );
-    expect(toggleRules.length, "group toggle rules").toBeGreaterThan(0);
-    for (const body of toggleRules) {
-      expect(body).not.toMatch(/text-transform:\s*uppercase/);
-      expect(body).not.toMatch(/letter-spacing/);
-    }
-  });
-
   it("names an agent in row text, not the section-header label style (rows-2)", () => {
     renderAgent(makeAgent());
     const toggle = byTestId(`agent-name-${AGENT_ID}`)!.closest("button")!;
@@ -210,26 +200,16 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
     expect(connect.querySelector("svg.lucide-play")).toBeNull();
   });
 
-  it("shows a connected agent's + and … muted at rest, not only on hover (#7548)", () => {
-    renderAgent(makeAgent({ connectionState: "connected" }));
-    const group = byTestId(`agent-new-connection-${AGENT_ID}`)!.closest(
-      ".connection-list__group-actions"
-    )!;
-    expect(group.classList.contains("connection-list__group-actions--muted")).toBe(true);
-    expect(group.classList.contains("connection-list__group-actions--reveal")).toBe(false);
-    expect(group.contains(byTestId(`agent-more-${AGENT_ID}`))).toBe(true);
-  });
-
-  it("reveals a connected agent's + like other rows' actions, the … stays at rest (#8042)", () => {
+  it("reveals a connected agent's + and … on hover, like every row's actions (#8251)", () => {
     renderAgent(makeAgent({ connectionState: "connected" }));
     const header = byTestId(`agent-header-${AGENT_ID}`)!;
     expect(header.classList.contains("ui-row-reveal")).toBe(true);
-    const plus = byTestId(`agent-new-connection-${AGENT_ID}`)!.closest(".ui-row-actions");
-    expect(plus).not.toBeNull();
-    expect(plus!.classList.contains("ui-row-actions--pinned")).toBe(false);
-    // The "…" shows at rest: a pinned row action (#8050).
-    const more = byTestId(`agent-more-${AGENT_ID}`)!.closest(".ui-row-actions");
-    expect(more?.classList.contains("ui-row-actions--pinned")).toBe(true);
+    for (const testId of [`agent-new-connection-${AGENT_ID}`, `agent-more-${AGENT_ID}`]) {
+      const action = byTestId(testId)!;
+      expect(action.classList.contains("ui-row-actions")).toBe(true);
+      expect(action.classList.contains("ui-row-actions--pinned")).toBe(false);
+      expect(action.parentElement).toBe(header);
+    }
   });
 
   it("gives a connected agent's + and … the shared row-action size (#8050)", () => {
@@ -300,7 +280,7 @@ describe("AgentNode — row state + name presentation (#5621)", () => {
     expectFailed();
     renderAgent(makeAgent({ connectionState: "connecting" }));
     renderAgent(makeAgent({ connectionState: "connected" }));
-    expect(stateDot()?.className).toContain("status-dot--connected");
+    expect(stateDot()?.className).toContain("tree-row-mark--success");
     // A later deliberate disconnect is neutral again — the old drop is gone.
     await openAgentMoreMenu(AGENT_ID);
     await act(async () => {

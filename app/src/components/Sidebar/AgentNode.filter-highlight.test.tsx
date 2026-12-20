@@ -235,19 +235,14 @@ describe("AgentNode — folder filter and match highlight (#6848)", () => {
     // The full tree shows: no content filter.
     expect(q("agent-definition-d-plain")).not.toBeNull();
     expect(highlighted().sort()).toEqual(["dev0", "dev0"]);
-    // The name matched, so the description is not marked as well.
-    expect(q(`agent-description-${AGENT_ID}`)?.querySelector("mark")).toBeNull();
+    // The description is in the tooltip, not on the row (#8251).
+    expect(q(`agent-description-${AGENT_ID}`)).toBeNull();
   });
 
-  it("marks the agent's description when only it matches, and clears with the query", () => {
+  it("marks nothing on the row when only the description matches (#8251)", () => {
     const agent = makeAgent({ name: "Build box", description: "Lab bench" });
     renderWith({ filterQuery: "", highlightQuery: "bench" }, [], [], agent);
-    const description = q(`agent-description-${AGENT_ID}`)!;
-    expect(description.querySelector("mark")?.textContent).toBe("bench");
     expect(highlighted()).toEqual([]);
-
-    renderWith({ filterQuery: "", highlightQuery: "" }, [], [], agent);
-    expect(q(`agent-description-${AGENT_ID}`)?.querySelector("mark")).toBeNull();
-    expect(highlights.has("tree-filter-match")).toBe(false);
+    expect(q(`agent-row-${AGENT_ID}`)?.getAttribute("aria-description")).toContain("Lab bench");
   });
 });

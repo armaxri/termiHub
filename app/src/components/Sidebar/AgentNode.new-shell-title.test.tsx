@@ -53,6 +53,10 @@ vi.mock("@/services/api", () => ({
 }));
 
 vi.mock("@/hooks/useDesktopVersion", () => ({ useDesktopVersion: () => "0.5.0" }));
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
@@ -66,7 +70,6 @@ vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null })
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 vi.mock("@/components/AgentUpdateBanner", () => ({
   AgentUpdateBanner: () => null,
-  AgentUpdateMarker: () => null,
   useAgentUpdateMarker: () => null,
 }));
 

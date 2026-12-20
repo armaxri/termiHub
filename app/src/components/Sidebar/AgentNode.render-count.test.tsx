@@ -79,7 +79,6 @@ vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null })
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 vi.mock("@/components/AgentUpdateBanner", () => ({
   AgentUpdateBanner: () => null,
-  AgentUpdateMarker: () => null,
   useAgentUpdateMarker: () => null,
 }));
 // The row menu's "…" button imports its Tooltip directly (#7966).
@@ -152,7 +151,8 @@ describe("AgentNode — render cost of the agent tree (#6623)", () => {
   });
 
   /** The rows that re-rendered since the last `rowRenders.clear()`. */
-  const rerendered = () => [...rowRenders.keys()].sort();
+  const rerendered = () =>
+    [...rowRenders.keys()].filter((id) => id.startsWith("agent-definition-")).sort();
 
   const row = (id: string) =>
     container.querySelector(`[data-testid="agent-definition-${id}"]`) as HTMLElement;

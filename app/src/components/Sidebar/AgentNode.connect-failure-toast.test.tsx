@@ -69,6 +69,10 @@ vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 // Tooltip, which needs a TooltipProvider. Stub it to a passthrough so these
 // isolated renders don't require the app-root provider — the Reconnect button
 // carries its help text via a native `title`, not this primitive.
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {

@@ -99,6 +99,16 @@ describe("one row menu on the shared list row (#8114)", () => {
   it.each(LIST_ROW_FILES)("%s says Delete… with the shared item", (file) => {
     expect(read(file)).toMatch(/<DeleteMenuItem\b/);
   });
+
+  it("a remote agent's header is the shared list row, with one item list (#8251)", () => {
+    const header = read("components/Sidebar/AgentNode/AgentHeader.tsx");
+    expect(header).toMatch(/<TreeListRow\b/);
+    expect(header).not.toMatch(/<(ContextMenuRoot|DropdownMenuRoot|RowMenu|TreeRowMenu)\b/);
+    const items = read("components/Sidebar/AgentNode/AgentHeaderMenuItems.tsx");
+    expect(items).not.toMatch(/<(ContextMenuContent|DropdownMenuContent)\b/);
+    expect(items).toMatch(/<EditMenuItem\b/);
+    expect(items).toMatch(/<DeleteMenuItem\b/);
+  });
 });
 
 /** The trees' row components (#7966). */

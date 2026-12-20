@@ -199,7 +199,7 @@ describe("AgentNode — move without dragging (#4641)", () => {
 
     it("Cmd+Shift+ArrowUp on the agent header moves it up", async () => {
       await render();
-      pressMove(header(), "ArrowUp", "metaKey");
+      pressMove(headerToggle(), "ArrowUp", "metaKey");
       expect(onMoveBy).toHaveBeenCalledWith(AGENT_ID, -1);
     });
 

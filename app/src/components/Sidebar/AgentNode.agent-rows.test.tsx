@@ -2,18 +2,16 @@
  * Agent rows (#5851): the agent's name gets the row width, empty states name
  * their action, and a host without the agent is a neutral next step.
  *
- *  - Connect / Reconnect are icon buttons; the description sits
- *    in the name's text column. jsdom does not lay out, so the narrow-width
- *    cases lock the structure and the CSS rules that let only the name shrink.
+ *  - Connect / Reconnect are icon buttons beside the shared row's name, and
+ *    the description is in its tooltip (#8251). jsdom does not lay out, so the
+ *    narrow-width cases lock the structure.
  *  - A connected agent with nothing saved says "No connections yet."
  *    with a "New connection" link, not "Right-click to create one."
- *  - A connect that finds no agent leaves the row neutral ("Agent not
- *    installed", grey dot) with Set up agent, not red + Reconnect.
+ *  - A connect that finds no agent leaves the row neutral ("Offline · Agent
+ *    not installed") with Set up agent, not red + Reconnect.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { AgentNode, agentRowPresentation } from "./AgentNode";
@@ -73,8 +71,11 @@ vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null })
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 vi.mock("@/components/AgentUpdateBanner", () => ({
   AgentUpdateBanner: () => null,
-  AgentUpdateMarker: () => null,
   useAgentUpdateMarker: () => null,
+}));
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
 }));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
@@ -131,14 +132,6 @@ async function settle() {
   });
 }
 
-/** The declarations of `selector`'s first rule in ConnectionList.css. */
-function cssRule(selector: string): string {
-  const css = readFileSync(resolve(__dirname, "ConnectionList.css"), "utf8");
-  const start = css.indexOf(`${selector} {`);
-  expect(start, `no rule for ${selector}`).toBeGreaterThanOrEqual(0);
-  return css.slice(start, css.indexOf("}", start));
-}
-
 setupAgentsRegion();
 
 describe("AgentNode — agent rows (#5851)", () => {
@@ -159,7 +152,7 @@ describe("AgentNode — agent rows (#5851)", () => {
     it.each([
       ["never connected", {}, "agent-connect"],
       ["failed", { lastError: "boom" }, "agent-reconnect"],
-      ["connected", { connectionState: "connected" as const }, "agent-more"],
+      ["connected", { connectionState: "connected" as const }, "agent-new-connection"],
     ])("%s: the actions are text-free icons beside the full name", (_l, over, actionId) => {
       renderAgent(makeAgent(over), width);
       const name = q(`agent-name-${AGENT_ID}`);
@@ -169,32 +162,19 @@ describe("AgentNode — agent rows (#5851)", () => {
       // An icon button: no visible text competes with the name for the row.
       expect(action!.textContent).toBe("");
       expect(action!.getAttribute("aria-label")).toBeTruthy();
-      const actions = action!.closest(".connection-list__group-actions--inline");
-      const row = name!.closest(".connection-list__group-row");
-      expect(actions?.parentElement).toBe(row);
-      // At most two buttons ever sit beside the name.
-      expect(actions!.querySelectorAll("button").length).toBeLessThanOrEqual(2);
+      // Beside the row button (#8251): the one action, then the "…".
+      const header = q(`agent-header-${AGENT_ID}`)!;
+      expect(action!.parentElement).toBe(header);
+      const more = q(`agent-more-${AGENT_ID}`);
+      expect(more?.parentElement).toBe(header);
+      expect(header.querySelectorAll(":scope > button:not([data-agent-row])")).toHaveLength(2);
     });
   });
 
-  it("lets only the name shrink: the text column flexes, markers and actions do not", () => {
-    expect(cssRule(".connection-list__group-text")).toMatch(/flex: 1 1 auto/);
-    expect(cssRule(".connection-list__group-text")).toMatch(/min-width: 0/);
-    expect(cssRule(".connection-list__group-title")).toMatch(/text-overflow: ellipsis/);
-    expect(
-      cssRule(".connection-list__group-header--agent .connection-list__group-actions--inline")
-    ).toMatch(/flex-shrink: 0/);
-    // The description is no longer indented by a guessed padding.
-    expect(cssRule(".connection-list__group-description")).not.toMatch(/padding-left/);
-  });
-
-  it("keeps the description under the name, in its text column", () => {
+  it("shows no description line: the description is in the tooltip (#8251)", () => {
     renderAgent(makeAgent({ description: "Lab bench" }), 160);
-    const desc = q(`agent-description-${AGENT_ID}`);
-    expect(desc?.parentElement).toBe(q(`agent-name-${AGENT_ID}`)?.parentElement);
-    expect(desc?.closest(".connection-list__group-row")?.className).toContain(
-      "connection-list__group-row--described"
-    );
+    expect(q(`agent-description-${AGENT_ID}`)).toBeNull();
+    expect(q(`agent-row-${AGENT_ID}`)?.getAttribute("aria-description")).toContain("Lab bench");
   });
 
   describe("empty states name their action", () => {
@@ -254,9 +234,9 @@ describe("AgentNode — agent rows (#5851)", () => {
       await settle();
 
       const dot = q(`agent-state-${AGENT_ID}`);
-      expect(dot?.className).toContain("status-dot--disabled");
-      expect(dot?.className).not.toContain("status-dot--disconnected");
-      expect(dot?.getAttribute("aria-label")).toBe("Agent not installed");
+      expect(dot?.className).toContain("tree-row-mark--word");
+      expect(dot?.className).not.toContain("tree-row-mark--error");
+      expect(dot?.getAttribute("aria-label")).toBe("Offline · Agent not installed");
       expect(q(`agent-reconnect-${AGENT_ID}`)).toBeNull();
       // One Set up action (#6721): the reason line's, no icon beside the name.
       expect(q(`agent-setup-${AGENT_ID}`)).toBeNull();
@@ -271,7 +251,7 @@ describe("AgentNode — agent rows (#5851)", () => {
 
     it("a stored not-installed error stays neutral after a remount", () => {
       renderAgent(makeAgent({ lastError: "[thub-code:agent_missing] not found" }));
-      expect(q(`agent-state-${AGENT_ID}`)?.className).toContain("status-dot--disabled");
+      expect(q(`agent-state-${AGENT_ID}`)?.className).toContain("tree-row-mark--word");
       expect(q(`agent-reason-step-setup-${AGENT_ID}`)).not.toBeNull();
       expect(q(`agent-setup-${AGENT_ID}`)).toBeNull();
     });
@@ -299,7 +279,7 @@ describe("AgentNode — agent rows (#5851)", () => {
       renderAgent(makeAgent());
       await act(async () => q(`agent-connect-${AGENT_ID}`)!.click());
       await settle();
-      expect(q(`agent-state-${AGENT_ID}`)?.className).toContain("status-dot--disconnected");
+      expect(q(`agent-state-${AGENT_ID}`)?.className).toContain("tree-row-mark--error");
       expect(q(`agent-reconnect-${AGENT_ID}`)).not.toBeNull();
       expect(q(`agent-setup-${AGENT_ID}`)).toBeNull();
     });

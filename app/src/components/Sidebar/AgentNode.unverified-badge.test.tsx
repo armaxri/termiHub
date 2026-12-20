@@ -48,6 +48,10 @@ vi.mock("@/services/api", () => ({
 }));
 
 // Passthrough Tooltip so the isolated render needs no app-root TooltipProvider.
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
@@ -113,13 +117,15 @@ describe("AgentNode — unverified agent badge (#7776)", () => {
     act(() => {
       root.render(React.createElement(AgentNode, { agent, filterQuery: "" }));
     });
-    return container.querySelector(`[data-testid="agent-unverified-badge-${AGENT_ID}"]`);
+    // The row's one mark (#8251): the warning mark says it.
+    const mark = container.querySelector(`[data-testid="agent-state-${AGENT_ID}"]`);
+    return mark?.getAttribute("data-mark") === "attention" ? (mark as HTMLElement) : null;
   }
 
   it("marks an agent installed from an unverified binary", () => {
     const badge = render(makeAgent({ unverifiedInstall: true }));
     expect(badge).not.toBeNull();
-    expect(badge?.textContent).toBe("Unverified");
+    expect(badge?.className).toContain("tree-row-mark--warning");
     expect(badge?.getAttribute("aria-label")).toContain("termiHub could not check");
   });
 

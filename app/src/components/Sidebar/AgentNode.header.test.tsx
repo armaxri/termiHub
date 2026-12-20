@@ -68,13 +68,16 @@ vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null })
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 vi.mock("@/components/AgentUpdateBanner", () => ({
   AgentUpdateBanner: () => null,
-  AgentUpdateMarker: () => null,
   useAgentUpdateMarker: () => null,
 }));
 
 // The header's action buttons wrap their icons in the Radix-backed Tooltip, which
 // needs a TooltipProvider. Stub it to a passthrough so isolated renders don't
 // require the app-root provider.
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   const { cloneElement } = await import("react");
@@ -161,28 +164,28 @@ describe("AgentNode — header presentation (#2524)", () => {
     it("shows the connected tone when connected", () => {
       renderAgent(makeAgent({ connectionState: "connected" }));
       const cls = stateDot()?.className ?? "";
-      expect(cls).toContain("status-dot--connected");
+      expect(cls).toContain("tree-row-mark--success");
     });
 
     it("shows the disconnected tone — not connected — after a failure", () => {
       renderAgent(makeAgent({ connectionState: "disconnected", lastError: "boom" }));
       const cls = stateDot()?.className ?? "";
-      expect(cls).toContain("status-dot--disconnected");
-      expect(cls).not.toContain("status-dot--connected");
+      expect(cls).toContain("tree-row-mark--error");
+      expect(cls).not.toContain("tree-row-mark--success");
     });
 
     it("shows the connecting tone — not connected — while reconnecting", () => {
       renderAgent(makeAgent({ connectionState: "reconnecting" }));
       const cls = stateDot()?.className ?? "";
-      expect(cls).toContain("status-dot--connecting");
-      expect(cls).not.toContain("status-dot--connected");
+      expect(cls).toContain("tree-row-mark--strong");
+      expect(cls).not.toContain("tree-row-mark--success");
     });
 
     it("shows the connecting tone — not connected — while connecting", () => {
       renderAgent(makeAgent({ connectionState: "connecting" }));
       const cls = stateDot()?.className ?? "";
-      expect(cls).toContain("status-dot--connecting");
-      expect(cls).not.toContain("status-dot--connected");
+      expect(cls).toContain("tree-row-mark--strong");
+      expect(cls).not.toContain("tree-row-mark--success");
     });
 
     it.each([
@@ -202,78 +205,76 @@ describe("AgentNode — header presentation (#2524)", () => {
     );
   });
 
-  describe("two-row layout keeps the agent name visible", () => {
-    it("marks the agent header with the two-row modifier", () => {
+  describe("the shared one-line row (#8251)", () => {
+    function row(): HTMLElement | null {
+      return container.querySelector<HTMLElement>(`[data-testid="agent-row-${AGENT_ID}"]`);
+    }
+
+    it("renders the header through the shared list row, with no dividers of its own", () => {
       renderAgent(makeAgent());
-      expect(header()?.className).toContain("connection-list__group-header--agent");
+      expect(header()?.className).toContain("tree-list-row");
+      expect(header()?.className).toContain("agent-header");
+      expect(container.querySelector(".connection-list__group-header")).toBeNull();
+      expect(row()?.getAttribute("role")).toBe("button");
+      expect(row()?.hasAttribute("aria-level")).toBe(false);
     });
 
-    it("keeps the name + state dot in the toggle and the buttons in a sibling", () => {
-      renderAgent(makeAgent());
+    it("leads with the chevron and says whether the agent is open", () => {
+      renderAgent(makeAgent({ isExpanded: true }));
+      expect(row()?.getAttribute("aria-expanded")).toBe("true");
+      expect(row()?.querySelector(".connection-tree__chevron")).not.toBeNull();
+      renderAgent(makeAgent({ isExpanded: false }));
+      expect(row()?.getAttribute("aria-expanded")).toBe("false");
+    });
 
-      const toggle = container.querySelector<HTMLElement>(".connection-list__group-toggle");
-      const actions = container.querySelector<HTMLElement>(".connection-list__group-actions");
-      const title = container.querySelector<HTMLElement>(".connection-list__group-title");
+    it("shows the name on one line, then the one mark, inside the row button", () => {
+      renderAgent(makeAgent({ description: "Lab bench" }));
+      const name = container.querySelector(`[data-testid="agent-name-${AGENT_ID}"]`);
+      expect(name?.textContent).toBe("Production Box");
+      expect(name?.className).toContain("connection-tree__label");
+      expect(row()!.contains(name)).toBe(true);
+      expect(row()!.contains(stateDot())).toBe(true);
+      expect(row()!.querySelectorAll(".tree-row-mark")).toHaveLength(1);
+      // The description is in the tooltip, not a second line.
+      expect(container.querySelector(`[data-testid="agent-description-${AGENT_ID}"]`)).toBeNull();
+      expect(row()?.getAttribute("aria-description")).toContain("Lab bench");
+    });
 
-      expect(toggle).not.toBeNull();
-      expect(actions).not.toBeNull();
-      expect(title?.textContent).toBe("Production Box");
-
-      // Row 1: the state bubble and the agent name live inside the toggle.
-      expect(toggle!.contains(stateDot())).toBe(true);
-      expect(toggle!.contains(title)).toBe(true);
-
-      // The action buttons are a *sibling* of the toggle, never nested inside
-      // it — so they can never crowd the name off its row.
-      expect(toggle!.contains(actions)).toBe(false);
-      expect(actions!.parentElement).toBe(toggle!.parentElement);
+    it("names the state in the row's accessible name", () => {
+      renderAgent(makeAgent({ connectionState: "disconnected", lastError: "boom" }));
+      expect(row()?.getAttribute("aria-label")).toBe("Production Box, Connection failed");
     });
   });
 
-  // #5702: the single state action (Connect / Reconnect / Cancel) sits
-  // on the agent row itself, beside the name — not on a second header row.
-  describe("the state action sits on the agent row", () => {
-    const row1 = () => header()?.querySelector<HTMLElement>(":scope > .connection-list__group-row");
-    const secondRowActions = () =>
-      header()?.querySelector<HTMLElement>(":scope > .connection-list__group-actions") ?? null;
+  // The state's one action and the "…" are the row's hover actions (#8251),
+  // beside the row button, never inside it.
+  describe("the state action is the row's hover action", () => {
+    function actionsOf(): string[] {
+      return [...header()!.querySelectorAll(":scope > button:not([data-agent-row])")].map(
+        (b) => b.getAttribute("aria-label") ?? ""
+      );
+    }
 
     it.each([
-      ["never connected → Connect", { connectionState: "disconnected" as const }, "agent-connect"],
+      ["never connected → Connect", { connectionState: "disconnected" as const }, "Connect"],
       [
         "failed → Reconnect",
         { connectionState: "disconnected" as const, lastError: "boom" },
-        "agent-reconnect",
+        "Reconnect",
       ],
-      ["connecting → Cancel", { connectionState: "connecting" as const }, "agent-cancel-connect"],
-    ])("%s is inline on row 1", (_label, overrides, testIdPrefix) => {
+      ["connecting → Abort", { connectionState: "connecting" as const }, "Abort"],
+      ["connected → New connection", { connectionState: "connected" as const }, "New connection"],
+    ])("%s, then the \u2026", (_label, overrides, action) => {
       renderAgent(makeAgent(overrides));
-
-      const row = row1();
-      const toggle = container.querySelector<HTMLElement>(".connection-list__group-toggle");
-      const action = container.querySelector<HTMLElement>(
-        `[data-testid="${testIdPrefix}-${AGENT_ID}"]`
-      );
-      expect(row).not.toBeNull();
-      expect(action).not.toBeNull();
-      expect(row!.contains(toggle)).toBe(true);
-      expect(row!.contains(action)).toBe(true);
-      // Never nested in the toggle button (no button-in-button), and no
-      // second header row is spent on a single action.
-      expect(toggle!.contains(action)).toBe(false);
-      expect(secondRowActions()).toBeNull();
+      expect(actionsOf()).toEqual([action, "More actions for Production Box"]);
+      for (const button of header()!.querySelectorAll(":scope > button:not([data-agent-row])")) {
+        expect(button.className).toContain("ui-row-actions");
+        expect(button.getAttribute("tabindex")).toBe("-1");
+      }
     });
 
-    it("folds a connected agent's actions into '+' and one '…' menu on row 1 (#5851)", () => {
+    it("keeps the connected agent's other actions in the menu, not on the row", () => {
       renderAgent(makeAgent({ connectionState: "connected" }));
-
-      expect(secondRowActions()).toBeNull();
-      const actions = row1()!.querySelector<HTMLElement>(".connection-list__group-actions");
-      expect(actions).not.toBeNull();
-      const buttons = [...actions!.querySelectorAll("button")].map((b) =>
-        b.getAttribute("aria-label")
-      );
-      expect(buttons).toEqual(["New connection", "More actions for Production Box"]);
-      // Detach / shutdown are menu entries now, not bare header icons.
       expect(container.querySelector(`[data-testid="agent-disconnect-${AGENT_ID}"]`)).toBeNull();
     });
 
@@ -286,15 +287,6 @@ describe("AgentNode — header presentation (#2524)", () => {
       const reconnect = container.querySelector(`[data-testid="agent-reconnect-${AGENT_ID}"]`);
       expect(reconnect?.textContent).toBe("");
       expect(reconnect?.getAttribute("data-tooltip")).toBe("Reconnect — boom");
-    });
-
-    it("puts the description in the name's text column (#5851)", () => {
-      renderAgent(makeAgent({ connectionState: "disconnected", description: "Lab bench" }));
-      const title = container.querySelector(`[data-testid="agent-name-${AGENT_ID}"]`);
-      const desc = container.querySelector(`[data-testid="agent-description-${AGENT_ID}"]`);
-      expect(desc?.textContent).toBe("Lab bench");
-      expect(desc?.parentElement).toBe(title?.parentElement);
-      expect(title?.parentElement?.className).toBe("connection-list__group-text");
     });
   });
 });

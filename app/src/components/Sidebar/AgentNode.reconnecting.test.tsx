@@ -60,6 +60,10 @@ const toastError = vi.fn();
 // Stub the Radix-backed Tooltip to a passthrough so these isolated renders do
 // not need the app-root TooltipProvider, and stub `toast` so we can assert the
 // Shutdown success feedback carries the detached-session count.
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
