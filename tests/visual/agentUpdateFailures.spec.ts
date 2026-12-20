@@ -13,6 +13,10 @@
  * - After a refusal that applying again cannot get past, the strip shows the
  *   refused version and one next step that can work instead of the offer
  *   (#7882): "Set up agent…", or only Dismiss for a downgrade.
+ * - A refused or failed apply never flashes the async button's green success
+ *   look (#8258), on the apply button or the refused strip's buttons.
+ * - One next step (#8259): the toast and the refused strip name the same
+ *   next step, and the strip's button is that step ("Set up agent…").
  * - An update that waits for sessions to close: the strip becomes a one-line
  *   note with Cancel, and the row marker stays on.
  * - The Update agent dialog: a new version that did not start and was rolled
@@ -77,7 +81,7 @@ const REFUSALS = {
 
 const STATES: Record<string, string> = {
   "strip-signature":
-    "The agent refused the new version's signature: is it clearly a security stop, a failure in the strip and the toast alike?",
+    "The agent refused the new version's signature: is it clearly a security stop, a failure in the strip and the toast alike, with one next step (set the agent up again) in both?",
   "strip-downgrade":
     "The agent refused an older version: is it a calm notice (nothing failed), the same in the strip and the toast?",
   "strip-unauthorized":
@@ -131,6 +135,38 @@ async function stageUpdate(page: Page): Promise<void> {
   await page.locator(id(`agent-update-banner-${AGENT}`)).waitFor();
 }
 
+/**
+ * Record every strip button that shows the async Button's success look
+ * (`ui-btn--success`) from now on (#8258), read by {@link successFlashes}.
+ */
+async function watchSuccessFlash(page: Page): Promise<void> {
+  await page.evaluate((agent) => {
+    const seen: string[] = [];
+    (window as unknown as { __successFlashes: string[] }).__successFlashes = seen;
+    const record = () => {
+      const strip = document.querySelector(`[data-testid="agent-update-banner-${agent}"]`);
+      strip?.querySelectorAll(".ui-btn--success").forEach((b) => {
+        seen.push(b.getAttribute("data-testid") ?? b.textContent ?? "?");
+      });
+    };
+    new MutationObserver(record).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }, AGENT);
+}
+
+/** The strip buttons seen with the success look since {@link watchSuccessFlash}. */
+async function successFlashes(page: Page): Promise<string[]> {
+  // Past the Button's success window (1-3 s), so a late flash is seen too.
+  await page.waitForTimeout(1500);
+  return page.evaluate(
+    () => (window as unknown as { __successFlashes: string[] }).__successFlashes
+  );
+}
+
 async function shot(page: Page, state: string): Promise<void> {
   for (const theme of THEMES) {
     await page.evaluate((t) => window.__visual.applyTheme(t), theme);
@@ -168,7 +204,7 @@ test.beforeAll(() => {
  */
 const STRIP_EXPECT = {
   signature: {
-    title: "Couldn't verify the update",
+    title: `Couldn't verify the update for ${AGENT_NAME}`,
     text: "signature check",
     retry: false,
     refused: "setup",
@@ -211,6 +247,7 @@ for (const kind of Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]) {
       rejects: { request_agent_deferred_update: REFUSALS[kind] },
     });
     await stageUpdate(page);
+    await watchSuccessFlash(page);
     await page.locator(id(`agent-update-banner-apply-${AGENT}`)).click();
     const toast = page.locator(id(`agent-update-error-${AGENT}-${kind}`));
     const expected = STRIP_EXPECT[kind];
@@ -232,6 +269,11 @@ for (const kind of Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]) {
       await expect(strip).toHaveAttribute("data-state", "refused");
       await expect(apply).toHaveCount(0);
       await expect(setup).toHaveCount(expected.refused === "setup" ? 1 : 0);
+      // One next step (#8259): the toast says what the strip's note says.
+      const note = await page.locator(id(`agent-update-banner-note-${AGENT}`)).innerText();
+      const nextStep = expected.refused === "setup" ? note : note.split(". ").pop()!;
+      await expect(toast).toContainText(nextStep);
+      await expect(toast).not.toContainText(/don't retry/i);
       // One event, one meaning (#8244): the strip's glyph is the toast's.
       await expect(strip).toHaveAttribute("data-meaning", expected.meaning);
       await expect(page.locator(id(`agent-update-banner-icon-${AGENT}`))).toHaveClass(
@@ -243,6 +285,8 @@ for (const kind of Object.keys(REFUSALS) as (keyof typeof REFUSALS)[]) {
       expected.meaning === "failure" ? "error" : "info"
     );
     if (expected.meaning === "info") await expect(toast).not.toContainText("Couldn't");
+    // No green success flash at any point since the click, on any strip button (#8258).
+    expect(await successFlashes(page)).toEqual([]);
     await shot(page, `strip-${kind}`);
   });
 }

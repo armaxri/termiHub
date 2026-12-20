@@ -713,6 +713,49 @@ describe("AgentUpdateBanner", () => {
       expect(byTestId(applyId)).not.toBeNull();
     });
 
+    // A refusal is never shown as a success (#8258): the apply click's flash
+    // must not carry over to the refused strip's buttons, at any point.
+    it.each([
+      "update_signature_rejected",
+      "update_unauthorized",
+      "permission_denied",
+      "update_downgrade_refused",
+    ])("never flashes success on the refused strip after %s", async (code) => {
+      await renderWithSetup();
+      await refuse(code);
+      const flashing = () =>
+        [setupId, dismissId].filter((id) => byTestId(id)?.classList.contains("ui-btn--success"));
+      expect(byTestId(bannerId)?.getAttribute("data-state")).toBe("refused");
+      expect(flashing()).toEqual([]);
+      for (let i = 0; i < 6; i++) {
+        await act(async () => {
+          vi.advanceTimersByTime(500);
+        });
+        expect(flashing()).toEqual([]);
+      }
+    });
+
+    it("does not flash success on the apply button when the apply failed", async () => {
+      await renderWithSetup();
+      await refuse("remote_error", "Failed to apply update: No space left on device");
+      const apply = byTestId(applyId);
+      expect(apply).not.toBeNull();
+      expect(apply?.classList.contains("ui-btn--success")).toBe(false);
+      // The failure has its own toast; the Button raises no generic one.
+      expect(toastMocks.failure).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells the same next step in the toast and the strip for a refused signature", async () => {
+      await renderWithSetup();
+      await refuse("update_signature_rejected");
+      const note = byTestId(`agent-update-banner-note-${AGENT_ID}`)?.textContent ?? "";
+      expect(note).toMatch(/^Set the agent up again/);
+      const raised = toastMocks.failure.mock.calls[0][0];
+      expect((raised.reason as string).endsWith(note)).toBe(true);
+      expect(raised.reason).not.toMatch(/Don't retry/);
+      expect(byTestId(setupId)?.textContent).toBe("Set up agent…");
+    });
+
     it("hides the row's update marker while the version is refused", async () => {
       await act(async () => {
         root.render(
@@ -748,7 +791,12 @@ describe("AgentUpdateBanner", () => {
 
   describe("failures and the waiting update (#7126)", () => {
     const failures = [
-      ["update_signature_rejected", "signature", "Couldn't verify the update", false],
+      [
+        "update_signature_rejected",
+        "signature",
+        `Couldn't verify the update for ${AGENT_NAME}`,
+        false,
+      ],
       ["update_unauthorized", "unauthorized", `Couldn't update the agent on ${AGENT_NAME}`, false],
       ["remote_error", "failed", `Couldn't update the agent on ${AGENT_NAME}`, true],
     ] as const;
