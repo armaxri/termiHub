@@ -42,6 +42,11 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
   const [deleted, setDeleted] = useState<{ index: number; step: StepDraft } | null>(null);
   const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
   const addedUid = useRef<string | null>(null);
+  // The gap whose "Add step" menu is open, marked while it is (#8299), and the
+  // row whose "Add step below…" opened it.
+  const [gap, setGap] = useState<{ at: number; below?: string } | null>(null);
+  // That row, until the menu has closed: its focus goes back there.
+  const askedBy = useRef<string | null>(null);
   const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
   const ids = useMemo(() => steps.map((s) => s.uid), [steps]);
   const base = nested ? `${nested.parent}-${nested.list}` : undefined;
@@ -72,6 +77,58 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
 
   const handleAdded = () => {
     if (addedUid.current) focusStep(addedUid.current, "field");
+  };
+
+  const pathAt = (index: number) => (base === undefined ? String(index) : `${base}-${index}`);
+  const place = base === undefined ? "" : `-${base}`;
+
+  /** The "Add step" menu at the gap before `index`, with its marker while open. */
+  const insertGap = (index: number) => {
+    const open = gap?.at === index;
+    const below = open ? gap.below : undefined;
+    return (
+      <li
+        className={
+          open
+            ? "automation-steps__insert automation-steps__insert--open"
+            : "automation-steps__insert"
+        }
+        role="presentation"
+      >
+        {open && (
+          <span
+            className="automation-steps__insert-marker"
+            aria-hidden="true"
+            data-testid={`automation-editor-insert-marker${place}-${index}`}
+          />
+        )}
+        <AddStepMenu
+          nestedIn={base}
+          before={index}
+          below={below}
+          open={open}
+          onOpenChange={(next) => setGap(next ? { at: index } : null)}
+          onAdd={(kind) => addStepAt(kind, index)}
+          onAdded={() => {
+            askedBy.current = null;
+            handleAdded();
+          }}
+          // Back to the menu it was asked from.
+          onDismissed={() => {
+            const row = askedBy.current;
+            askedBy.current = null;
+            const more =
+              row === null
+                ? null
+                : rootRef.current?.querySelector<HTMLElement>(
+                    `[data-testid="automation-editor-step-more-${row}"]`
+                  );
+            more?.focus();
+            return more != null;
+          }}
+        />
+      </li>
+    );
   };
 
   /** Move a step to `to`, keeping the focus on the handle that moved it. */
@@ -142,24 +199,14 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
             >
               {steps.map((step, index) => (
                 <Fragment key={step.uid}>
-                  {index > 0 && (
-                    <li className="automation-steps__insert" role="presentation">
-                      <AddStepMenu
-                        nestedIn={base}
-                        before={index}
-                        onAdd={(kind) => addStepAt(kind, index)}
-                        onAdded={handleAdded}
-                      />
-                    </li>
-                  )}
+                  {index > 0 && insertGap(index)}
                   <StepRow
-                    nestedIn={base}
-                    onAddBelow={(kind) => {
-                      addStepAt(kind, index + 1);
-                      return handleAdded;
+                    onAddBelow={() => {
+                      askedBy.current = pathAt(index);
+                      setGap({ at: index + 1, below: pathAt(index) });
                     }}
                     draft={step}
-                    path={base === undefined ? String(index) : `${base}-${index}`}
+                    path={pathAt(index)}
                     index={index}
                     total={steps.length}
                     onChange={(next) => onChange(steps.map((s, i) => (i === index ? next : s)))}
@@ -169,6 +216,8 @@ export function StepList({ steps, onChange, nested }: StepListProps) {
                   />
                 </Fragment>
               ))}
+              {/* Below the last step: only while its "Add step below…" asks. */}
+              {gap?.at === steps.length && insertGap(steps.length)}
             </ul>
           </SortableContext>
         </DndContext>

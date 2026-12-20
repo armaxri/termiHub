@@ -31,11 +31,12 @@ import {
   onlyTypesKeys,
   remapDraftTriggers,
   toDraft,
+  stepAtPath,
   visitStepDrafts,
   type AutomationDraft,
   type StepDraft,
 } from "./automationDraft";
-import { useAutomationEditor } from "./automationEditorStore";
+import { useAutomationEditor, type EditorStepTarget } from "./automationEditorStore";
 import { blockedSummary } from "./blockedSteps";
 import {
   draftErrors,
@@ -84,6 +85,11 @@ export interface AutomationEditorDialogProps {
   automation: Automation;
   /** Not stored yet. */
   isNew: boolean;
+  /**
+   * Open on this step (#8295): it and the steps it sits in open, scrolled into
+   * view, its first field focused, with the note at its top until it is edited.
+   */
+  step?: EditorStepTarget;
   /** Dismissed without saving. */
   onClose: () => void;
   /**
@@ -111,6 +117,10 @@ function outermostStep(el: Element): string | null {
   return step?.dataset.stepUid ?? null;
 }
 
+/** The first field of a step's own body, else its toggle (#8295). */
+const STEP_FIELD =
+  ":scope > .automation-step__body :is(input, textarea, select, button):not(.type-keys__more)";
+
 /** Every step uid of a list, nested ones included. */
 function allUids(steps: readonly StepDraft[]): string[] {
   const uids: string[] = [];
@@ -131,6 +141,7 @@ function allUids(steps: readonly StepDraft[]): string[] {
 export function AutomationEditorDialog({
   automation,
   isNew,
+  step: openOn,
   onClose,
   onSave,
 }: AutomationEditorDialogProps) {
@@ -142,8 +153,36 @@ export function AutomationEditorDialog({
   const [scheduleAfterSave, setScheduleAfterSave] = useState(false);
   // A new automation's steps are there to be filled in; stored ones read as one
   // line each until asked for (#5637).
+  // A failed run opens it on the step that failed, and the steps around it (#8295).
+  const [landOn] = useState(() => {
+    const found = openOn ? stepAtPath(initial.steps, openOn.path) : null;
+    return found ? { uid: found.step.uid, open: [...found.ancestors, found.step] } : null;
+  });
   const [expanded, setExpandedSet] = useState<ReadonlySet<string>>(
-    () => new Set(isNew ? allUids(initial.steps) : [])
+    () => new Set(isNew ? allUids(initial.steps) : (landOn?.open.map((s) => s.uid) ?? []))
+  );
+  // Why the run failed there, until the step is edited.
+  const [stepNote, setStepNote] = useState(() =>
+    landOn && openOn?.note ? { uid: landOn.uid, text: openOn.note } : null
+  );
+  // Read when the Modal's focus scope mounts: the row is rendered by then. Only
+  // the first opening lands there; a return from the settings starts as usual.
+  const landed = useRef(false);
+  const landRef = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        if (!landOn || landed.current) return null;
+        landed.current = true;
+        const row = document.querySelector<HTMLElement>(`[data-step-uid="${landOn.uid}"]`);
+        row?.scrollIntoView?.({ block: "center" });
+        return (
+          row?.querySelector<HTMLElement>(STEP_FIELD) ??
+          row?.querySelector<HTMLElement>(".automation-step__toggle") ??
+          null
+        );
+      },
+    }),
+    [landOn]
   );
   const [failureOpen, setFailureOpen] = useState<ReadonlySet<string>>(() => new Set());
   const [announcement, setAnnouncement] = useState("");
@@ -248,6 +287,8 @@ export function AutomationEditorDialog({
         openSettingsTab({ category });
       },
       announce: setAnnouncement,
+      stepNote,
+      clearStepNote: (uid) => setStepNote((note) => (note?.uid === uid ? null : note)),
       renderStepList: (props) => <StepList {...props} />,
     }),
     [
@@ -259,6 +300,7 @@ export function AutomationEditorDialog({
       failureOpen,
       openSettingsTab,
       setAside,
+      stepNote,
     ]
   );
 
@@ -446,7 +488,16 @@ export function AutomationEditorDialog({
       open
       // Back from a schedule editor, start at what opened it (#7044); back
       // from a recording, where it was asked for.
-      initialFocusRef={backFrom !== null ? backRef : wentRecording ? recordRef : undefined}
+      // Opened from a failed run, on the step that failed (#8295).
+      initialFocusRef={
+        backFrom !== null
+          ? backRef
+          : wentRecording
+            ? recordRef
+            : landOn !== null
+              ? landRef
+              : undefined
+      }
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

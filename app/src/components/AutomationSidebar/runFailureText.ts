@@ -21,6 +21,11 @@ export interface RunFailureText {
    * automation itself is wrong and its editor is the way on.
    */
   retryable: boolean;
+  /**
+   * Running it again can help, but so can changing the step that failed (the
+   * text it waits for, or how long): its editor is offered too (#8295).
+   */
+  fixInStep?: boolean;
 }
 
 /** A reason as a sentence: starts with a capital. */
@@ -39,6 +44,7 @@ function describeKind(failure: RunFailure): RunFailureText {
         }),
         next: t("automationHistory.next.pattern"),
         retryable: true,
+        fixInStep: true,
       };
     case "outputEnded":
       return {

@@ -81,6 +81,16 @@ export interface AddStepMenuProps {
   onAdd: (kind: AutomationStepKind) => void;
   /** The menu closed after adding: focus the new step instead of the button. */
   onAdded: () => void;
+  /** Whether it is open, for a list that opens it from a row's menu (#8299). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** Opened by the row at this path's "Add step below…": its kinds are named for it. */
+  below?: string;
+  /**
+   * It closed without adding: move the focus somewhere other than the "+" and
+   * return `true`, or leave it to the "+" with `false`.
+   */
+  onDismissed?: () => boolean;
 }
 
 /**
@@ -88,7 +98,16 @@ export interface AddStepMenuProps {
  * It portals into the dialog's content node: a modal dialog sets
  * `pointer-events: none` on the body, which leaves a menu there dead (#1868).
  */
-export function AddStepMenu({ nestedIn, before, onAdd, onAdded }: AddStepMenuProps) {
+export function AddStepMenu({
+  nestedIn,
+  before,
+  onAdd,
+  onAdded,
+  open,
+  onOpenChange,
+  below,
+  onDismissed,
+}: AddStepMenuProps) {
   const portalContainer = useModalPortalContainer();
   const addedRef = useRef(false);
   const place = nestedIn === undefined ? "" : `-${nestedIn}`;
@@ -98,7 +117,7 @@ export function AddStepMenu({ nestedIn, before, onAdd, onAdded }: AddStepMenuPro
       : `automation-editor-add-substep-${nestedIn}`;
 
   return (
-    <DropdownMenuRoot>
+    <DropdownMenuRoot open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         {before === undefined ? (
           <Button
@@ -127,7 +146,10 @@ export function AddStepMenu({ nestedIn, before, onAdd, onAdded }: AddStepMenuPro
         align="start"
         sideOffset={4}
         onCloseAutoFocus={(e) => {
-          if (!addedRef.current) return;
+          if (!addedRef.current) {
+            if (onDismissed?.()) e.preventDefault();
+            return;
+          }
           addedRef.current = false;
           e.preventDefault();
           onAdded();
@@ -135,6 +157,7 @@ export function AddStepMenu({ nestedIn, before, onAdd, onAdded }: AddStepMenuPro
       >
         <AddStepItems
           nestedIn={nestedIn}
+          below={below}
           onAdd={(kind) => {
             addedRef.current = true;
             onAdd(kind);
