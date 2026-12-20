@@ -19,6 +19,7 @@ import {
   Disclosure,
 } from "@/components/ui";
 import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
+import { useRefusedSave } from "@/components/ui/useRefusedSave";
 import type { SavedConnection } from "@/types/connection";
 import type { Automation } from "@/types/generated/Automation";
 import type { ScheduleAction, ScheduleInput } from "@/types/schedule";
@@ -266,9 +267,14 @@ export function ScheduleEditorDialog({
     field?.focus();
   };
 
+  // A refused Save says "Not saved." before the line, as in every editor (#8327).
+  const refusedSave = useRefusedSave(stillNeeded.length === 0);
+
   const handleSave = (switchOn: boolean) => {
     // Save stays enabled while invalid: activating it then points at the problem
-    // instead of saving, and the footer says what is missing.
+    // instead of saving, and the footer says what is missing. A refused click
+    // returns no promise, so the Button shows no success (#8325).
+    if (stillNeeded.length > 0) refusedSave.markRefused();
     if (!canSave) {
       revealAndFocus();
       return;
@@ -323,6 +329,7 @@ export function ScheduleEditorDialog({
                 kind="info"
                 message={
                   <StillNeededMessage
+                    lead={refusedSave.lead}
                     fields={stillNeeded}
                     onGoToField={goToStillNeeded}
                     testIdPrefix="schedule-editor-still-needed-"

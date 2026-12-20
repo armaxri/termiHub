@@ -13,6 +13,7 @@ import {
 } from "@/components/ui";
 import { stillNeededLine } from "@/components/ui/stillNeeded";
 import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
+import { useRefusedSave } from "@/components/ui/useRefusedSave";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
 import { useConnectionIdChanges } from "@/hooks/useFollowConnectionIdChanges";
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
@@ -268,6 +269,8 @@ export function AutomationEditorDialog({
   const { shown: errors, rootProps, revealAndFocus } = useRevealOnSave(allErrors, values);
   const dirty = scheduleAfterSave || draftContentKey(draft) !== draftContentKey(initial);
   const canSave = Object.keys(allErrors).length === 0;
+  // A refused Save says "Not saved." before the line, as in every editor (#8327).
+  const refusedSave = useRefusedSave(canSave);
 
   const patch = (change: Partial<AutomationDraft>) => setDraft((d) => ({ ...d, ...change }));
   const keysOnly = onlyTypesKeys(draft.steps) || draft.steps.length === 0;
@@ -360,7 +363,10 @@ export function AutomationEditorDialog({
   // Save stays reachable while invalid (aria-disabled, not disabled): using it
   // then points at the problem instead of saving (#5917).
   const handleSave = (run: boolean) => {
+    // A refused click returns no promise, so the Button shows no success
+    // (#8325), and the footer starts with "Not saved." (#8327).
     if (!canSave) {
+      refusedSave.markRefused();
       revealErrors();
       return;
     }
@@ -517,6 +523,7 @@ export function AutomationEditorDialog({
                 kind="info"
                 message={
                   <StillNeededMessage
+                    lead={refusedSave.lead}
                     fields={missing}
                     onGoToField={goToMissing}
                     testIdPrefix="automation-editor-still-needed-"
