@@ -135,6 +135,68 @@ describe("NetworkToolsSidebar — a failed monitor says why and what next (#7955
     expect(rowMark("monitor-row-mon-1")).toContain("HTTP 503, expected 200");
   });
 
+  it("shows the reason, Edit… and Start under a stopped failed row at rest (#8333)", async () => {
+    await render([monitor()]);
+    const line = q("monitor-reason-mon-1");
+    expect(line?.textContent).toContain(REFUSED);
+    expect(line?.getAttribute("data-state")).toBe("error");
+    // The shared failed-row line, the one a failed agent's row draws.
+    expect(line?.className).toContain("agent-node__reason");
+    expect(q("monitor-reason-step-edit-mon-1")?.textContent).toBe("Edit…");
+    expect(q("monitor-reason-step-start-mon-1")?.textContent).toBe("Start");
+    await act(async () => q("monitor-reason-step-start-mon-1")!.click());
+    await flush();
+    expect(networkHttpMonitorResume).toHaveBeenCalledWith("mon-1");
+    await act(async () => q("monitor-reason-step-edit-mon-1")!.click());
+    expect(useMonitorEditRequest.getState().editId).toBe("mon-1");
+  });
+
+  it("a down row says its reason and Edit…, but no Start (#8333)", async () => {
+    await render([monitor({ running: true })]);
+    expect(q("monitor-reason-mon-1")?.textContent).toContain(REFUSED);
+    expect(q("monitor-reason-step-edit-mon-1")).not.toBeNull();
+    expect(q("monitor-reason-step-start-mon-1")).toBeNull();
+  });
+
+  it("down, stopped after a failure and stopped each look their own way (#8333)", async () => {
+    const passed = {
+      monitorId: "mon-3",
+      timestampMs: Date.now(),
+      ok: true,
+      statusCode: 200,
+      latencyMs: 12,
+      error: null,
+    };
+    const ids = (m: HttpMonitorState, id: string): HttpMonitorState =>
+      ({ ...m, config: { ...m.config, id, name: id } }) as HttpMonitorState;
+    await render([
+      ids(monitor({ running: true }), "down"),
+      ids(monitor(), "failed"),
+      ids(monitor({ lastResult: passed } as Partial<HttpMonitorState>), "stopped"),
+    ]);
+    const look = (id: string) => {
+      const mark = q(`monitor-marker-${id}`)!;
+      return {
+        tone: [...mark.classList].find((c) => /^tree-row-mark--(error|muted)$/.test(c)),
+        glyph: mark.querySelector("svg")?.getAttribute("data-icon") ?? null,
+        word: mark.querySelector("span")?.textContent ?? null,
+      };
+    };
+    expect(look("down")).toEqual({ tone: "tree-row-mark--error", glyph: "failure", word: null });
+    expect(look("failed")).toEqual({
+      tone: "tree-row-mark--error",
+      glyph: "failure",
+      word: "Stopped",
+    });
+    expect(look("stopped")).toEqual({
+      tone: "tree-row-mark--muted",
+      glyph: "stop",
+      word: "Stopped",
+    });
+    // Only the failed ones say why under the row.
+    expect(q("monitor-reason-stopped")).toBeNull();
+  });
+
   it("a stopped monitor whose check passed says no failure", async () => {
     await render([
       monitor({
