@@ -117,9 +117,9 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
   const replaceItem = (
     <MenuItem
       onSelect={() => openSetupDialog("replace", "github")}
+      icon={<ShieldCheck size={ICON_SIZE.sm} />}
       data-testid={tid("replace-unverified")}
     >
-      <ShieldCheck size={ICON_SIZE.sm} />
       {t("agent.replaceUnverified.label")}
     </MenuItem>
   );
@@ -137,10 +137,10 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
         key={kind}
         onSelect={() => void run()}
         disabled={disabled}
+        icon={<Icon size={ICON_SIZE.sm} />}
         description={description}
         data-testid={tid(name)}
       >
-        <Icon size={ICON_SIZE.sm} />
         {label}
       </MenuItem>
     );
@@ -197,15 +197,18 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
           >
             {t("agent.shutdown.label")}
           </MenuItem>
-          <MenuItem onSelect={handleRefresh} data-testid={tid("refresh")}>
-            <RefreshCw size={ICON_SIZE.sm} />
+          <MenuItem
+            onSelect={handleRefresh}
+            icon={<RefreshCw size={ICON_SIZE.sm} />}
+            data-testid={tid("refresh")}
+          >
             Refresh sessions
           </MenuItem>
           <MenuItem
             onSelect={() => setRunningSessionsOpen(true)}
+            icon={<Terminal size={ICON_SIZE.sm} />}
             data-testid={tid("running-sessions")}
           >
-            <Terminal size={ICON_SIZE.sm} />
             Running sessions…
           </MenuItem>
           {canUpdateAgent && !updateRequired && actionItem("update", handleOpenUpdate)}
@@ -214,10 +217,10 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
           <MenuItem
             onSelect={handleNewShellSession}
             disabled={updateRequired}
+            icon={<Terminal size={ICON_SIZE.sm} />}
             description={waitsForUpdate}
             data-testid={tid("new-shell")}
           >
-            <Terminal size={ICON_SIZE.sm} />
             New shell session
           </MenuItem>
           {!updateRequired && (
@@ -241,9 +244,9 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
               // The input renders inside the agent's children, so open it.
               if (!agent.isExpanded) toggleRemoteAgent(agent.id);
             }}
+            icon={<FolderPlus size={ICON_SIZE.sm} />}
             data-testid={tid("new-folder")}
           >
-            <FolderPlus size={ICON_SIZE.sm} />
             New folder
           </MenuItem>
           {/* The folder tree's tools, as in every foldered list (#7907, #7986). The

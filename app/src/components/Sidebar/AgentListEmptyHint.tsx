@@ -4,6 +4,7 @@
  */
 import { Spinner } from "@/components/ui";
 import type { AgentListLoad } from "@/store/agentListLoad";
+import { UPDATE_AGENT_FIRST } from "./AgentNode/agentRowAction";
 
 /** Props for {@link AgentListEmptyHint}. */
 export interface AgentListEmptyHintProps {
@@ -13,6 +14,12 @@ export interface AgentListEmptyHintProps {
   load: AgentListLoad | undefined;
   /** A reconnecting agent cannot take a new connection yet, so it offers none (#7127). */
   isReconnecting: boolean;
+  /**
+   * The agent needs an update before it works: like its menu's New connection, the
+   * line offers none and says "Update the agent first" (#8268). Update agent is the
+   * row's action.
+   */
+  updateRequired?: boolean;
   /** Open the editor for a new connection at the agent's root. */
   onNewConnection: () => void;
   /** Load the agent's list again after a failed load. */
@@ -28,6 +35,7 @@ export function AgentListEmptyHint({
   agentId,
   load,
   isReconnecting,
+  updateRequired = false,
   onNewConnection,
   onRetry,
 }: AgentListEmptyHintProps) {
@@ -71,7 +79,8 @@ export function AgentListEmptyHint({
       data-testid={`agent-empty-${agentId}`}
     >
       No connections yet.
-      {!isReconnecting && (
+      {updateRequired && !isReconnecting && <> {UPDATE_AGENT_FIRST}.</>}
+      {!isReconnecting && !updateRequired && (
         <>
           {" "}
           <button

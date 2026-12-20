@@ -22,6 +22,8 @@ import { AgentSectionLabel } from "./AgentSectionLabel";
 export interface AgentNodeTreeProps {
   agent: RemoteAgentDefinition;
   isReconnecting: boolean;
+  /** The agent needs an update before it works (#8268): its empty list offers no new connection. */
+  updateRequired: boolean;
   /** Why the link dropped, while the agent reconnects (#7125). */
   reconnectCause: string | undefined;
   agentSessions: AgentSessionInfo[];
@@ -54,6 +56,7 @@ export interface AgentNodeTreeProps {
 export function AgentNodeTree({
   agent,
   isReconnecting,
+  updateRequired,
   reconnectCause,
   agentSessions,
   agentDefinitions,
@@ -243,6 +246,7 @@ export function AgentNodeTree({
           agentId={agent.id}
           load={listLoad}
           isReconnecting={isReconnecting}
+          updateRequired={updateRequired}
           onNewConnection={() => handleNewConnection(null)}
           onRetry={() => void refreshAgentSessions(agent.id)}
         />
