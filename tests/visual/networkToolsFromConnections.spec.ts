@@ -1,7 +1,8 @@
 /**
  * #6833: network tools start from a host the app already knows. A saved SSH
- * connection's context menu has a "Network tools" submenu (Ping, Traceroute,
- * DNS lookup, Port check, #7089); Port check opens the port check titled after
+ * connection's context menu has a "Network tools" submenu (Ping…, Traceroute…,
+ * DNS lookup…, Port check…, #7089), each with the icon its sidebar launcher
+ * shows (#8342); Port check opens the port check titled after
  * the host and prefilled with its host and port. A port check's open port 22
  * leads to a new SSH connection from the row's menu. The connection's menu also
  * offers New tunnel… (#7089), and the command palette finds each tool by name
@@ -42,7 +43,7 @@ const CONNECTION = {
 const STATES = {
   "connection-menu":
     "A saved SSH connection's context menu with the Network tools submenu open: " +
-    "Ping, Traceroute, DNS lookup, Port check.",
+    "Ping…, Traceroute…, DNS lookup…, Port check…, each with its tool's icon.",
   "port-check-prefilled":
     "Port check chosen from that submenu: the Port check tab is titled after the host, " +
     "its heading reads Port check with Run on right below it, and it starts with the " +
@@ -92,6 +93,32 @@ async function boot(page: Page, theme: string): Promise<void> {
   await page.locator(id(`connection-item-${CONNECTION.id}`)).waitFor();
 }
 
+/** The submenu items' test id suffixes and the tool each opens. */
+const SUBMENU_TOOLS: Record<string, string> = {
+  ping: "ping",
+  traceroute: "traceroute",
+  "dns-lookup": "dns-lookup",
+  "port-check": "port-scanner",
+};
+
+/** The icon (its lucide class) of `<prefix><suffix>` for each suffix of `keys`. */
+async function iconClasses(
+  page: Page,
+  prefix: string,
+  keys: Record<string, string>
+): Promise<Record<string, string>> {
+  return page.evaluate(
+    ({ prefix, suffixes }) =>
+      Object.fromEntries(
+        suffixes.map((suffix) => {
+          const svg = document.querySelector(`[data-testid="${prefix}${suffix}"] svg`);
+          return [suffix, svg?.getAttribute("class") ?? ""];
+        })
+      ),
+    { prefix, suffixes: Object.keys(keys) }
+  );
+}
+
 /** Right-click the saved connection and open its Network tools submenu. */
 async function openNetworkTools(page: Page): Promise<void> {
   await page.locator(id(`connection-item-${CONNECTION.id}`)).click({ button: "right" });
@@ -137,8 +164,34 @@ for (const viewport of WINDOWS) {
         const items = page.locator(
           `${id("context-connection-network-tools-submenu")} [role="menuitem"]`
         );
-        await expect(items).toHaveText(["Ping", "Traceroute", "DNS lookup", "Port check"]);
+        await expect(items).toHaveText(["Ping…", "Traceroute…", "DNS lookup…", "Port check…"]);
         await shot(page, "connection-menu");
+
+        // Each tool shows the icon its Network tools launcher shows (#8342).
+        const menuIcons = await iconClasses(page, "context-connection-", SUBMENU_TOOLS);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+        await page.evaluate(() =>
+          (
+            window.__visual.store.getState() as unknown as { setSidebarView(v: string): void }
+          ).setSidebarView("network-tools")
+        );
+        await page.locator(id("network-quick-action-ping")).waitFor();
+        const launcherIcons = await iconClasses(
+          page,
+          "network-quick-action-",
+          Object.fromEntries(Object.values(SUBMENU_TOOLS).map((tool) => [tool, tool]))
+        );
+        expect(new Set(Object.values(menuIcons)).size, "four different icons").toBe(4);
+        for (const [testId, tool] of Object.entries(SUBMENU_TOOLS)) {
+          expect(menuIcons[testId], `${testId} shows ${tool}'s icon`).toBe(launcherIcons[tool]);
+        }
+        await page.evaluate(() =>
+          (
+            window.__visual.store.getState() as unknown as { setSidebarView(v: string): void }
+          ).setSidebarView("connections")
+        );
+        await openNetworkTools(page);
 
         await page.locator(id("context-connection-port-check")).click();
         await expect(page.locator(shown("port-scanner-host"))).toHaveValue(HOST);
