@@ -83,6 +83,7 @@ export function SshConfigImportDialog({
       {state.status === "error" && (
         <EmptyState
           variant="panel"
+          tone="failure"
           icon={<MEANING_ICONS.failure size={ICON_SIZE.lg} aria-hidden />}
           title="Could not read ~/.ssh/config."
           role="alert"

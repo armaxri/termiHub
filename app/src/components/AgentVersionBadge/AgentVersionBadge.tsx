@@ -1,5 +1,5 @@
 import { CheckCircle2, ArrowUpCircle, Loader2 } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { AgentUpdateState } from "@/utils/agentVersion";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import "./AgentVersionBadge.css";
@@ -85,7 +85,9 @@ export function AgentVersionBadge({
           className={
             state === "updating"
               ? "agent-version-badge__icon motion-essential-spinner"
-              : "agent-version-badge__icon"
+              : state === "incompatible"
+                ? `agent-version-badge__icon ${MEANING_TONE_CLASS.failure}`
+                : "agent-version-badge__icon"
           }
           aria-hidden="true"
         />

@@ -1,5 +1,5 @@
 import { MonitorUp } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import {
   browseSourceForSession,
   useRemoteDesktopBrowseStore,
@@ -32,7 +32,11 @@ export function RemoteDesktopBrowseRoute({ sessionId }: RemoteDesktopBrowseRoute
       {channel.sameHost ? (
         <MonitorUp size={ICON_SIZE.sm} aria-hidden />
       ) : (
-        <MEANING_ICONS.warning size={ICON_SIZE.sm} aria-hidden />
+        <MEANING_ICONS.warning
+          className={MEANING_TONE_CLASS.warning}
+          size={ICON_SIZE.sm}
+          aria-hidden
+        />
       )}
       <span>
         <code>{browseRoute(channel)}</code>

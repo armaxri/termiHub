@@ -11,7 +11,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { isCompactSettingsWidth } from "./settingsCompact";
 import { logSettingsShown } from "./settingsShownLog";
 import { frontendLog } from "@/utils/frontendLog";
@@ -979,7 +979,11 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
             )}
             {saveAck === "failed" && (
               <>
-                <MEANING_ICONS.failure size={ICON_SIZE.xs} aria-hidden="true" />
+                <MEANING_ICONS.failure
+                  className={MEANING_TONE_CLASS.failure}
+                  size={ICON_SIZE.xs}
+                  aria-hidden="true"
+                />
                 Not saved
                 <span className="sr-only">: the change was undone</span>
               </>

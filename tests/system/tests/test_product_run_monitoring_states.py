@@ -60,7 +60,9 @@ OTHER_EXPLAINERS = ("monitoring-retry-btn", "monitoring-paused", "monitoring-sto
 METRIC_CHIPS = ("cpu", "mem", "disk", "swap", "net")
 
 
-def lifecycle_menu_problems(pause_text: str, stop_text: str, stop_icon_class: str) -> list[str]:
+def lifecycle_menu_problems(
+    pause_text: str, stop_text: str, stop_icon_class: str, stop_icon_fill: str = "currentColor"
+) -> list[str]:
     """What is wrong with the host menu's Pause / Stop items, or ``[]``."""
     problems: list[str] = []
     if menu_item_label(pause_text, PAUSE_DESCRIPTION) != PAUSE_LABEL:
@@ -71,11 +73,13 @@ def lifecycle_menu_problems(pause_text: str, stop_text: str, stop_icon_class: st
         problems.append(f"stop item reads {stop_text!r}")
     if STOP_DESCRIPTION not in stop_text:
         problems.append("stop item has no description line")
+    # The one stop icon is the solid square (StopIcon, #8163): an empty square reads
+    # as a box to tick (#6342).
     classes = stop_icon_class.split()
-    if "lucide-square" in classes:
-        problems.append("stop item uses the empty-checkbox square icon")
-    if "lucide-circle-stop" not in classes:
+    if "lucide-square" not in classes:
         problems.append(f"stop item has no stop icon ({stop_icon_class!r})")
+    elif stop_icon_fill in ("", "none"):
+        problems.append("stop item uses the empty-checkbox square icon")
     return problems
 
 
@@ -182,8 +186,9 @@ class TestProductRunMonitoringStates(
             pause = self.driver.get_text("monitoring-pause-btn")
             stop = self.driver.get_text("monitoring-stop")
             icon = self.driver.get_attribute("monitoring-stop-icon", "class") or ""
-            self.evidence(f"pause {pause!r}; stop {stop!r}; stop icon {icon!r}")
-            problems = lifecycle_menu_problems(pause, stop, icon)
+            fill = self.driver.get_attribute("monitoring-stop-icon", "fill") or ""
+            self.evidence(f"pause {pause!r}; stop {stop!r}; stop icon {icon!r} fill {fill!r}")
+            problems = lifecycle_menu_problems(pause, stop, icon, fill)
 
             chip = self.driver.get_text("monitoring-host")
             heading = (self.driver.get_text("monitoring-menu-host")
@@ -252,21 +257,26 @@ _STOP = f"{STOP_LABEL}{STOP_DESCRIPTION}"
 
 
 def test_described_items_with_a_stop_icon_pass():
-    assert lifecycle_menu_problems(_PAUSE, _STOP, "lucide lucide-circle-stop") == []
+    assert lifecycle_menu_problems(_PAUSE, _STOP, "lucide lucide-square") == []
+
+
+def test_another_stop_glyph_is_named():
+    problems = lifecycle_menu_problems(_PAUSE, _STOP, "lucide lucide-circle-stop")
+    assert "stop item has no stop icon ('lucide lucide-circle-stop')" in problems
 
 
 def test_the_empty_square_icon_is_named():
-    problems = lifecycle_menu_problems(_PAUSE, _STOP, "lucide lucide-square")
+    problems = lifecycle_menu_problems(_PAUSE, _STOP, "lucide lucide-square", "none")
     assert "stop item uses the empty-checkbox square icon" in problems
 
 
 def test_an_undescribed_item_is_named():
-    problems = lifecycle_menu_problems(PAUSE_LABEL, STOP_LABEL, "lucide-circle-stop")
+    problems = lifecycle_menu_problems(PAUSE_LABEL, STOP_LABEL, "lucide-square")
     assert problems == ["pause item has no description line", "stop item has no description line"]
 
 
 def test_a_renamed_stop_is_named():
-    assert lifecycle_menu_problems(_PAUSE, f"Disconnect{STOP_DESCRIPTION}", "lucide-circle-stop") == [
+    assert lifecycle_menu_problems(_PAUSE, f"Disconnect{STOP_DESCRIPTION}", "lucide-square") == [
         f"stop item reads 'Disconnect{STOP_DESCRIPTION}'"
     ]
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useState } from "react";
 import { Check, Clock, X } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { ContentOverlay } from "./ContentOverlay";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { formatElapsed } from "@/utils/formatters";
@@ -97,7 +97,9 @@ const RING_R = 28;
 const RING_C = 2 * Math.PI * RING_R;
 
 const RESTING_ICON: Record<"failed" | "timeout" | "aborted", React.ReactNode> = {
-  failed: <MEANING_ICONS.failure size={ICON_SIZE.xl} aria-hidden />,
+  failed: (
+    <MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} size={ICON_SIZE.xl} aria-hidden />
+  ),
   timeout: <Clock size={ICON_SIZE.xl} aria-hidden />,
   aborted: <MEANING_ICONS.stop size={ICON_SIZE.xl} aria-hidden />,
 };

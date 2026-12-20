@@ -521,3 +521,10 @@
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
 }
+
+/* A listing that failed (#8243): the octagon takes the failure tone
+   (MEANING_TONE_CLASS), the message --text-primary so it reads as more than the
+   neutral "Listing folders…" line and keeps AA contrast (#5740). */
+.rd-folder-picker__status--error {
+  color: var(--text-primary);
+}

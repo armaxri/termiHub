@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { open } from "@/services/nativeDialog";
 import { ChevronDown, Info, Plus, RefreshCw, X } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { SettingsField, FieldType } from "@/types/schema";
 import { SshKeyActions } from "./SshKeyActions";
 import { BrowseButton, FilePathInput } from "./FilePathInput";
@@ -601,7 +601,11 @@ function NoticeField({
       role="note"
       data-testid={testIdBase}
     >
-      <Icon size={ICON_SIZE.sm} aria-hidden="true" />
+      <Icon
+        size={ICON_SIZE.sm}
+        className={severity === "warning" ? MEANING_TONE_CLASS.warning : undefined}
+        aria-hidden="true"
+      />
       <span>{field.description}</span>
     </div>
   );

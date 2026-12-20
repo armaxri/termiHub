@@ -354,7 +354,10 @@ describe("a failure or warning never draws the circle-! (#8235)", () => {
     const failure = /<MEANING_ICONS\.failure\b/;
     const warning = /<MEANING_ICONS\.warning\b/;
     const uses: [string, RegExp][] = [
-      [path.join("components", "ui", "ConnectProgress.tsx"), /failed:\s*<MEANING_ICONS\.failure\b/],
+      [
+        path.join("components", "ui", "ConnectProgress.tsx"),
+        /failed:\s*\(?\s*<MEANING_ICONS\.failure\b/,
+      ],
       [path.join("components", "RemoteDesktop", "RemoteDesktopOverlay.tsx"), failure],
       [path.join("components", "RemoteDesktop", "RemoteDesktopUploadFolderDialog.tsx"), failure],
       [path.join("components", "FileEditor", "EditorLoadError.tsx"), failure],
@@ -375,51 +378,169 @@ describe("a failure or warning never draws the circle-! (#8235)", () => {
 });
 
 /**
- * A banner keeps its text in `--text-primary` for contrast (#5740), so a glyph
- * that inherits the text colour draws the failure octagon white or black and
- * the warning triangle the same (#8238). A failure or warning glyph drawn in a
- * banner, i.e. the nearest class before it names a banner or an error box,
- * carries its meaning's tone class (`MEANING_TONE_CLASS`), the one way every
- * banner tones it.
+ * A failure octagon is red and a warning triangle amber wherever it is drawn
+ * (#8238, #8242, #8243). A glyph that inherits its surroundings' colour draws
+ * the octagon white or black in a banner (whose text is `--text-primary`,
+ * #5740) and grey in an empty state or a status line (`--text-secondary`), so
+ * it reads as neutral. Every failure / warning glyph therefore takes its tone
+ * one way, the shared `MEANING_TONE_CLASS`:
+ *
+ * - drawn as a tag, `<MEANING_ICONS.failure … />`, it carries
+ *   `MEANING_TONE_CLASS.failure` (`.warning` for the triangle) itself, or
+ * - it is the `icon` of a primitive that tones its icon by a prop
+ *   (`TONING_PRIMITIVES`, e.g. `<EmptyState tone="failure" icon={…} />`), or
+ * - drawn through a variable (`const Icon = MEANING_ICONS.failure`), its file
+ *   names `MEANING_TONE_CLASS` or is listed in `TONED_INDIRECTLY` with the
+ *   class rule that tones it.
  */
-const BANNER_CLASS = /banner|__error|--error|-errors?\b/;
 const MEANING_GLYPH_TAG = /<MEANING_ICONS\.(failure|warning)\b[^>]*>/g;
-const CLASS_LITERAL = /className=(?:"([^"]*)"|\{`([^`]*)`\})/g;
+const MEANING_GLYPH_REF = /MEANING_ICONS\.(failure|warning)\b/g;
+type ToneMeaning = keyof typeof MEANING_TONE_CLASS;
 
-/** Every failure / warning glyph drawn in a banner: its file, meaning and tag. */
-function bannerGlyphs(): { file: string; meaning: "failure" | "warning"; tag: string }[] {
+/**
+ * Primitives that tone the glyph passed as their `icon`, and the prop value
+ * that does it for each meaning. A pane notice tones its icon by `iconTone`
+ * when set, else by `tone`.
+ */
+const TONING_PRIMITIVES: Record<string, (openTag: string, meaning: ToneMeaning) => boolean> = {
+  EmptyState: (tag, meaning) => new RegExp(`\\btone="${meaning}"`).test(tag),
+  PaneNotice: (tag, meaning) => {
+    const want = meaning === "failure" ? "error" : "warning";
+    const iconTone = /\biconTone="([^"]*)"/.exec(tag)?.[1];
+    return (iconTone ?? /\btone="([^"]*)"/.exec(tag)?.[1]) === want;
+  },
+  BottomBanner: (tag, meaning) =>
+    new RegExp(`\\btone="${meaning === "failure" ? "error" : "warning"}"`).test(tag),
+};
+
+/**
+ * Files that draw a failure / warning glyph through a variable (a status map,
+ * a tone switch) and tone it with a class rule of their own, keyed to that
+ * rule so a reader can check it.
+ */
+const TONED_INDIRECTLY: Record<string, string> = {
+  [path.join("components", "Sidebar", "ConnectionErrorDialog.tsx")]:
+    ".connection-error-dialog__icon",
+  [path.join("components", "Sidebar", "ConnectionPathDialog.tsx")]:
+    ".connection-path-dialog__status--failed",
+  [path.join("components", "ui", "ConfirmDialog.tsx")]: ".ui-confirm__title-icon--danger / --warn",
+  [path.join("components", "ui", "InlineStatus.tsx")]:
+    '.ui-inline-status[data-kind="error"] .ui-inline-status__icon',
+  [path.join("components", "ui", "Toast", "NotificationHistory.tsx")]:
+    ".th-notification-history__row--error .th-notification-history__icon",
+  [path.join("components", "ui", "Toast", "ToastProvider.tsx")]: "the toast's kind",
+  [path.join("components", "Settings", "PluginCatalogEntryCard.tsx")]:
+    ".plugin-catalog__badge--warn",
+  [path.join("components", "Terminal", "AgentSetupTabStrip.tsx")]: "the strip row's tone",
+  [path.join("components", "Terminal", "tabStatusIcons.ts")]: "the tab status's tone",
+  [path.join("components", "AutomationSidebar", "HistoryRunRow.tsx")]:
+    ".automation-history__outcome-icon[data-tone]",
+  [path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx")]:
+    ".workflow-run-output--failed .workflow-run-output__status",
+};
+
+/** The opening tag of the JSX element that starts at `start` (`<Name …>`), braces and quotes respected. */
+function openingTag(text: string, start: number): string {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = start + 1; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'" || c === "`") {
+      if (depth === 0 || c === "`") quote = c;
+    } else if (c === "{") depth++;
+    else if (c === "}") depth--;
+    else if (c === ">" && depth === 0) return text.slice(start, i + 1);
+  }
+  return text.slice(start);
+}
+
+/** Whether the glyph tag at `index` is the `icon` of a primitive that tones it for `meaning`. */
+function tonedByPrimitive(text: string, index: number, meaning: ToneMeaning): boolean {
+  const before = text.slice(0, index);
+  if (!/\bicon=\{\s*$/.test(before)) return false;
+  const owner = [...before.matchAll(/<([A-Z][\w.]*)/g)].pop();
+  if (!owner) return false;
+  const tones = TONING_PRIMITIVES[owner[1]];
+  return Boolean(tones?.(openingTag(text, owner.index), meaning));
+}
+
+/** Every failure / warning glyph tag that carries no tone: `file:line meaning`. */
+function untonedGlyphTags(): string[] {
   return SOURCES.filter(({ file }) => file.endsWith(".tsx")).flatMap(({ file }) => {
     const text = sourceOf(file);
     return [...text.matchAll(MEANING_GLYPH_TAG)].flatMap((m) => {
-      const before = text.slice(Math.max(0, m.index - 600), m.index);
-      const classes = [...before.matchAll(CLASS_LITERAL)];
-      const last = classes[classes.length - 1];
-      const enclosing = last ? (last[1] ?? last[2]) : "";
-      if (!BANNER_CLASS.test(enclosing)) return [];
-      return [{ file, meaning: m[1] as "failure" | "warning", tag: m[0] }];
+      const meaning = m[1] as ToneMeaning;
+      if (m[0].includes(`MEANING_TONE_CLASS.${meaning}`)) return [];
+      if (tonedByPrimitive(text, m.index, meaning)) return [];
+      const line = text.slice(0, m.index).split("\n").length;
+      return [`${file}:${line} ${meaning}`];
     });
   });
 }
 
-describe("a banner's failure / warning glyph carries its meaning's tone (#8238)", () => {
-  const glyphs = bannerGlyphs();
+/** Files that name a failure / warning glyph other than as a tag (a variable, a map entry). */
+function indirectGlyphFiles(): string[] {
+  return SOURCES.filter(({ file }) => file !== MEANING_MAP)
+    .filter(({ file }) => {
+      const text = sourceOf(file).replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
+      return [...text.matchAll(MEANING_GLYPH_REF)].some((m) => text[m.index - 1] !== "<");
+    })
+    .map(({ file }) => file);
+}
 
-  it("finds the banners", () => {
-    const files = new Set(glyphs.map((g) => g.file));
-    for (const file of [
-      path.join("components", "FileEditor", "SaveErrorBanner.tsx"),
-      path.join("components", "FileEditor", "FileEditor.tsx"),
-      path.join("components", "Sidebar", "FileBrowser.tsx"),
-    ])
-      expect(files).toContain(file);
+describe("a failure / warning glyph carries its meaning's tone everywhere (#8238, #8242)", () => {
+  it("finds the glyphs: banners, empty states and status lines", () => {
+    const text = (file: string) => sourceOf(path.join("components", ...file.split("/")));
+    const count = SOURCES.filter(({ file }) => file.endsWith(".tsx")).reduce(
+      (n, { file }) => n + [...sourceOf(file).matchAll(MEANING_GLYPH_TAG)].length,
+      0
+    );
+    expect(count).toBeGreaterThan(40);
+    expect(text("FileEditor/SaveErrorBanner.tsx")).toMatch(MEANING_GLYPH_TAG);
+    expect(text("Sidebar/FileBrowser.tsx")).toMatch(/<EmptyState\s+tone="failure"/);
+    expect(text("RemoteDesktop/RemoteDesktopUploadFolderDialog.tsx")).toMatch(
+      /<MEANING_ICONS\.failure\s+className=\{MEANING_TONE_CLASS\.failure\}/
+    );
   });
 
-  it("tones every one with MEANING_TONE_CLASS", () => {
-    const untoned = glyphs
-      .filter(({ meaning, tag }) => !tag.includes(`MEANING_TONE_CLASS.${meaning}`))
-      .map(({ file, meaning }) => `${file}: ${meaning}`);
-    // <MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} />
+  it("tones every glyph tag with MEANING_TONE_CLASS or a toning primitive", () => {
+    // <MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} />, or
+    // <EmptyState tone="failure" icon={<MEANING_ICONS.failure />} />.
+    expect(untonedGlyphTags()).toEqual([]);
+  });
+
+  it("flags an untoned glyph in an empty state, a status line and a mistoned primitive", () => {
+    const sample = [
+      '<EmptyState variant="panel" icon={<MEANING_ICONS.failure size={16} />} />',
+      '<EmptyState tone="warning" icon={<MEANING_ICONS.failure size={16} />} />',
+      '<div className="x__status"><MEANING_ICONS.failure aria-hidden /></div>',
+      '<PaneNotice tone="error" iconTone="neutral" icon={<MEANING_ICONS.failure />} />',
+    ].join("\n");
+    const flagged = [...sample.matchAll(MEANING_GLYPH_TAG)].filter(
+      (m) =>
+        !m[0].includes(`MEANING_TONE_CLASS.${m[1]}`) &&
+        !tonedByPrimitive(sample, m.index, m[1] as ToneMeaning)
+    );
+    expect(flagged).toHaveLength(4);
+    const toned = '<EmptyState\n  tone="failure"\n  icon={<MEANING_ICONS.failure size={16} />}\n/>';
+    const m = [...toned.matchAll(MEANING_GLYPH_TAG)][0];
+    expect(tonedByPrimitive(toned, m.index, "failure")).toBe(true);
+  });
+
+  it("tones every glyph drawn through a variable", () => {
+    const untoned = indirectGlyphFiles().filter(
+      (file) => !(file in TONED_INDIRECTLY) && !sourceOf(file).includes("MEANING_TONE_CLASS")
+    );
+    // Give the drawn element className={MEANING_TONE_CLASS.<meaning>}.
     expect(untoned).toEqual([]);
+  });
+
+  it("keeps the indirect list honest", () => {
+    const indirect = new Set(indirectGlyphFiles());
+    const stale = Object.keys(TONED_INDIRECTLY).filter((file) => !indirect.has(file));
+    expect(stale).toEqual([]);
   });
 
   it("names a tone class for the failure and the warning glyph", () => {

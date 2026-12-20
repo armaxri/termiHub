@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { Fingerprint } from "lucide-react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { useOsAuthInfo } from "@/hooks/useOsAuthInfo";
 import {
@@ -153,7 +153,10 @@ export function BiometricUnlockSettings() {
           data-tone={note.tone}
         >
           {note.tone === "warning" ? (
-            <MEANING_ICONS.warning className="ui-field__hint-icon" aria-hidden="true" />
+            <MEANING_ICONS.warning
+              className={`ui-field__hint-icon ${MEANING_TONE_CLASS.warning}`}
+              aria-hidden="true"
+            />
           ) : null}
           <span>{note.text}</span>
         </p>

@@ -1,5 +1,5 @@
 import type { KeyboardEventHandler, ReactNode, RefObject, FocusEvent } from "react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { BreakableToken, TOAST_AVOID_FORM_PROPS, TOAST_AVOID_PROPS } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { focusRovingTab, rovingTabIndexFromKey } from "@/utils/rovingTablist";
@@ -230,7 +230,7 @@ export function ServiceEditorWarning({
       <MEANING_ICONS.warning
         size={ICON_SIZE.sm}
         aria-hidden="true"
-        className="service-editor__warning-icon"
+        className={`service-editor__warning-icon ${MEANING_TONE_CLASS.warning}`}
       />
       <span>{children}</span>
     </div>

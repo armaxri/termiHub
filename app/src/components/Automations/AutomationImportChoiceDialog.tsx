@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, Modal, RadioGroup, type RadioGroupOption } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { ExistingChoice, ImportConflict } from "@/services/automationFileIo";
@@ -175,7 +175,7 @@ export function AutomationImportChoiceDialog({
           <MEANING_ICONS.warning
             size={ICON_SIZE.sm}
             aria-hidden="true"
-            className="automation-import-choice__note-icon"
+            className={`automation-import-choice__note-icon ${MEANING_TONE_CLASS.warning}`}
           />
           <span>{note}</span>
         </p>
