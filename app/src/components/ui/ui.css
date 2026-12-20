@@ -2978,7 +2978,11 @@ label[data-disabled] {
   color: var(--text-primary);
 }
 
-/* Resting outcome badge (failed / timed out / aborted). */
+/* Resting outcome badge (failed / timed out / aborted). Its tone, like the
+   stopped stage's and the error box's, follows the root's data-tone, set from
+   ConnectProgress's RESTING_LOOK table, never data-phase: a failure (failed,
+   timed out) is red throughout, a stop (aborted) neutral throughout (#8260).
+   ConnectProgress.tone.guard.test.ts fails if the three diverge. */
 .ui-connect-progress__badge {
   display: grid;
   place-items: center;
@@ -2989,12 +2993,7 @@ label[data-disabled] {
   background: var(--color-error-bg);
 }
 
-.ui-connect-progress[data-phase="timeout"] .ui-connect-progress__badge {
-  color: var(--color-warning);
-  background: var(--bg-warning);
-}
-
-.ui-connect-progress[data-phase="aborted"] .ui-connect-progress__badge {
+.ui-connect-progress[data-tone="neutral"] .ui-connect-progress__badge {
   color: var(--text-secondary);
   background: var(--bg-tertiary);
 }
@@ -3171,7 +3170,7 @@ label[data-disabled] {
 
 /* An aborted attempt is the user's choice, not an error: its stopped stage is
    shown neutral rather than red. */
-.ui-connect-progress[data-phase="aborted"]
+.ui-connect-progress[data-tone="neutral"]
   .ui-connect-progress__step[data-state="failed"]
   .ui-connect-progress__step-dot {
   border-color: var(--text-secondary);
@@ -3180,14 +3179,14 @@ label[data-disabled] {
 
 /* Its stage draws the stop square (#8245), drawn at two thirds so it sits
    inside the dot as the other stages' tick and cross do. */
-.ui-connect-progress[data-phase="aborted"]
+.ui-connect-progress[data-tone="neutral"]
   .ui-connect-progress__step[data-state="failed"]
   .ui-connect-progress__step-dot
   svg {
   transform: scale(0.67);
 }
 
-.ui-connect-progress[data-phase="aborted"]
+.ui-connect-progress[data-tone="neutral"]
   .ui-connect-progress__step[data-state="failed"]
   .ui-connect-progress__step-label {
   color: var(--text-secondary);
