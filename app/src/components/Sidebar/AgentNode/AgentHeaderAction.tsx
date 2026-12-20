@@ -7,7 +7,12 @@ import {
   rowActionsClassName,
 } from "@/components/ui/rowState";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
-import { AGENT_ROW_ACTIONS, agentRowActionKind, type AgentRowActionKind } from "./agentRowAction";
+import {
+  AGENT_ROW_ACTIONS,
+  UPDATE_REQUIRED_REASON,
+  agentRowActionKind,
+  type AgentRowActionKind,
+} from "./agentRowAction";
 
 /** What the agent header's one hover action is: its words, glyph, hook and deed. */
 interface AgentAction {
@@ -32,6 +37,8 @@ function actionDeed(
       return actions.handleStopReconnecting;
     case "new-connection":
       return () => actions.handleNewConnection(null);
+    case "update":
+      return actions.handleOpenUpdate;
     case "reconnect":
     case "connect":
       return actions.handleConnect;
@@ -44,7 +51,8 @@ function actionDeed(
  * The agent's one hover action for its state (#8251), as every row has one:
  * Abort while it connects (#1235), Stop reconnecting (#7125), Reconnect after
  * a failure (#1236), Connect (#5621), Set up agent on a host without one
- * (#5851), or New connection once connected. A running setup offers none.
+ * (#5851), Update agent… on a connected agent that needs an update before it
+ * works (#8268), or New connection once connected. A running setup offers none.
  * Its name and glyph come from {@link AGENT_ROW_ACTIONS}, as the menu's (#8257).
  */
 function agentAction(
@@ -58,7 +66,13 @@ function agentAction(
   if (kind === "setup" && view.reasonOffersSetup) return null;
   const { label, Icon, testId } = AGENT_ROW_ACTIONS[kind];
   // A failure's tooltip carries the stored last error, so the user learns why.
-  const tooltip = kind === "reconnect" && agent.lastError ? `${label} — ${agent.lastError}` : label;
+  // A required update's tooltip says why the update is the next step (#8268).
+  const tooltip =
+    kind === "reconnect" && agent.lastError
+      ? `${label} — ${agent.lastError}`
+      : kind === "update"
+        ? `${label} — ${UPDATE_REQUIRED_REASON}`
+        : label;
   return {
     name: label,
     tooltip,

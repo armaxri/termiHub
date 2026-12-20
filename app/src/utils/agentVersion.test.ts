@@ -94,18 +94,20 @@ describe("summarizeAgentUpdates", () => {
       [
         agent("connected", "0.1.0"), // update-available vs 0.2.0
         agent("connected", "0.2.0"), // up-to-date
-        agent("connected", "1.0.0"), // incompatible (not counted as update)
+        agent("connected", "1.0.0"), // incompatible: a required update (#8268)
         agent("connecting", "0.1.0"), // not connected
       ],
       "0.2.0"
     );
     expect(summary.connectedCount).toBe(3);
     expect(summary.updatesAvailable).toBe(1);
+    expect(summary.updatesRequired).toBe(1);
   });
 
   it("reports zero updates while the desktop version is unknown", () => {
     const summary = summarizeAgentUpdates([agent("connected", "0.1.0")], null);
     expect(summary.connectedCount).toBe(1);
     expect(summary.updatesAvailable).toBe(0);
+    expect(summary.updatesRequired).toBe(0);
   });
 });

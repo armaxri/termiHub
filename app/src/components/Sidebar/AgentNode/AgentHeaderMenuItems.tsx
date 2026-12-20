@@ -1,12 +1,4 @@
-import {
-  RefreshCw,
-  Terminal,
-  FolderPlus,
-  Unplug,
-  Power,
-  ArrowUpCircle,
-  ShieldCheck,
-} from "lucide-react";
+import { RefreshCw, Terminal, FolderPlus, Unplug, Power, ShieldCheck } from "lucide-react";
 import { MenuItem, MenuSeparator, MoveMenuItems } from "@/components/ui";
 import { DeleteMenuItem, EditMenuItem } from "@/components/ui/RowMenuItems";
 import { RemoteAgentDefinition } from "@/types/connection";
@@ -16,7 +8,12 @@ import { t } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
-import { AGENT_ROW_ACTIONS, agentMenuConnectKind, type AgentRowActionKind } from "./agentRowAction";
+import {
+  AGENT_ROW_ACTIONS,
+  UPDATE_AGENT_FIRST,
+  agentMenuConnectKind,
+  type AgentRowActionKind,
+} from "./agentRowAction";
 
 /** Every item of the agent header's menu, by its test-hook name. */
 export const AGENT_MENU_ITEMS = [
@@ -64,7 +61,10 @@ const NO_SERIAL_PORTS: string[] = [];
  * The agent header's one item list (#8251): right-click, its "…" and
  * Shift+F10 show the same items. What the agent offers in its current state
  * (Abort, Stop reconnecting, Reconnect or Connect and Set up, or a connected
- * agent's actions; each state action named and drawn as the row's, #8257), then Move up / down, Edit and Delete. The two menus keep their
+ * agent's actions; each state action named and drawn as the row's, #8257),
+ * then Move up / down, Edit and Delete. An agent that needs an update before
+ * it works lists Update agent… first, and its new sessions and connections
+ * wait for it (#8268). The two menus keep their
  * own test hooks (`context-agent-*`, `agent-*-<id>`).
  */
 export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeaderMenuItemsProps) {
@@ -74,6 +74,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
     isReconnecting,
     setupPhase,
     canUpdateAgent,
+    updateRequired,
     canReplaceUnverified,
     canMoveUp,
     canMoveDown,
@@ -126,17 +127,26 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
   const actionItem = (
     kind: AgentRowActionKind,
     run: () => void | Promise<void>,
-    disabled?: boolean
+    disabled?: boolean,
+    description?: string
   ) => {
     const { label, Icon } = AGENT_ROW_ACTIONS[kind];
     const name: AgentMenuItem = kind === "reconnect" ? "connect" : kind;
     return (
-      <MenuItem key={kind} onSelect={() => void run()} disabled={disabled} data-testid={tid(name)}>
+      <MenuItem
+        key={kind}
+        onSelect={() => void run()}
+        disabled={disabled}
+        description={description}
+        data-testid={tid(name)}
+      >
         <Icon size={ICON_SIZE.sm} />
         {label}
       </MenuItem>
     );
   };
+  // The agent does not work until it is updated (#8268): what needs it waits, and says why.
+  const waitsForUpdate = updateRequired ? UPDATE_AGENT_FIRST : undefined;
   // A setup still installs it: its path is stored when it is done (#5518).
   const connectItem = actionItem(
     agentMenuConnectKind(view),
@@ -165,6 +175,13 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
         </>
       ) : (
         <>
+          {updateRequired && (
+            // The row's action first, named and drawn as on the row (#8268).
+            <>
+              {actionItem("update", handleOpenUpdate)}
+              <MenuSeparator />
+            </>
+          )}
           <MenuItem
             onSelect={handleDisconnectFromMenu}
             icon={<Unplug size={ICON_SIZE.sm} />}
@@ -191,26 +208,33 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
             <Terminal size={ICON_SIZE.sm} />
             Running sessions…
           </MenuItem>
-          {canUpdateAgent && (
-            <MenuItem onSelect={() => void handleOpenUpdate()} data-testid={tid("update")}>
-              <ArrowUpCircle size={ICON_SIZE.sm} />
-              Update agent…
-            </MenuItem>
-          )}
+          {canUpdateAgent && !updateRequired && actionItem("update", handleOpenUpdate)}
           {canReplaceUnverified && replaceItem}
           <MenuSeparator />
-          <MenuItem onSelect={handleNewShellSession} data-testid={tid("new-shell")}>
+          <MenuItem
+            onSelect={handleNewShellSession}
+            disabled={updateRequired}
+            description={waitsForUpdate}
+            data-testid={tid("new-shell")}
+          >
             <Terminal size={ICON_SIZE.sm} />
             New shell session
           </MenuItem>
-          <AgentNewSerialSessionItem
-            agentId={agent.id}
-            snapshot={agent.capabilities?.availableSerialPorts ?? NO_SERIAL_PORTS}
-            canRescan={agent.capabilities?.serialPortRescan === true}
-            onSelectPort={handleNewSerialSession}
-          />
+          {!updateRequired && (
+            <AgentNewSerialSessionItem
+              agentId={agent.id}
+              snapshot={agent.capabilities?.availableSerialPorts ?? NO_SERIAL_PORTS}
+              canRescan={agent.capabilities?.serialPortRescan === true}
+              onSelectPort={handleNewSerialSession}
+            />
+          )}
           <MenuSeparator />
-          {actionItem("new-connection", () => handleNewConnection(null))}
+          {actionItem(
+            "new-connection",
+            () => handleNewConnection(null),
+            updateRequired,
+            waitsForUpdate
+          )}
           <MenuItem
             onSelect={() => {
               newFolderMenu.request();
