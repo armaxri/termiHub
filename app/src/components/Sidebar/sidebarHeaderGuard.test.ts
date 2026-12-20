@@ -307,6 +307,19 @@ describe("every sidebar view has the one header layout (#7904)", () => {
       expect(code(file), file).not.toContain("network-refresh-monitors");
   });
 
+  it("the Remote agents headers are the shared list row, not a group header (#8251)", () => {
+    expect(code("components/Sidebar/AgentNode/AgentHeader.tsx")).toMatch(/<TreeListRow\b/);
+    // The two-line agent header's own markup and styles are gone.
+    const old = ["connection-list__group-header", "connection-list__group-row"];
+    const users = [
+      ...collectTsx(join(SRC_DIR, "components")),
+      join(SRC_DIR, "components", "Sidebar", "ConnectionList.css"),
+    ]
+      .filter((file) => old.some((name) => readFileSync(file, "utf8").includes(name)))
+      .map((file) => relative(SRC_DIR, file));
+    expect(users).toEqual([]);
+  });
+
   it("there is one section header: the old group header is gone", () => {
     // Spelled in two parts so `git grep` for the old name finds nothing (#7904).
     const old = ["SidebarGroup", "Header"].join("");

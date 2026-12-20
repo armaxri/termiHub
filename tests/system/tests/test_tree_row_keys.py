@@ -139,11 +139,15 @@ class TestTreeRowKeys(
         return row
 
     def agent_row(self, name: str) -> str:
-        """Save a remote agent (never connected); the testid of its header row."""
+        """Save a remote agent (never connected); the testid of its header's row button.
+
+        The header is the shared one-line row (#8251): its row button takes
+        focus and the row's keys.
+        """
         agent = self.create_remote_agent(
             name, host="127.0.0.1", port=1, username="nobody"
         )
-        row = self.agent_header_testid(agent["id"])
+        row = f"agent-row-{agent['id']}"
         self.wait(lambda: self.driver.exists(row), what=f"the {name!r} agent row")
         return row
 

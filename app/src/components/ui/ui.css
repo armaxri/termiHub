@@ -2810,36 +2810,6 @@ label[data-disabled] {
   white-space: pre;
 }
 
-/* A name on up to two lines (#6439, TwoLineName): whole words on the first,
-   the rest on the second, cut there in its middle if it must be. The hidden
-   copy keeps the label as wide as the whole name, so where it breaks never
-   changes its own width. */
-.ui-two-lines {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.ui-two-lines::after {
-  content: attr(data-full);
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-  white-space: pre;
-}
-
-.ui-two-lines__line {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-/* A name too narrow for its head's readable start and a tail (#7884): cut at
-   its end, and the "…" is drawn, never a clipped stub. */
-.ui-two-lines__line--end-cut {
-  text-overflow: ellipsis;
-}
-
 /* A URL shown as a name (#6439): the domain and the last segment stay whole,
    the path's middle and then the subdomains give way to a "…" (UrlCut sets a
    dropped piece's width to the ellipsis's), and then the path goes to a second

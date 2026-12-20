@@ -56,6 +56,10 @@ vi.mock("@/services/api", () => ({
   deleteAgentFolder: vi.fn(() => Promise.resolve()),
 }));
 
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {

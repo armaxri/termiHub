@@ -131,12 +131,6 @@ function showSessionsLabel(openSessions: number): string {
   return `Show ${sessionCount(openSessions)}`;
 }
 
-/** Props for {@link AgentUpdateMarker}. */
-export interface AgentUpdateMarkerProps {
-  /** Id of the agent whose staged update the marker flags. */
-  agentId: string;
-}
-
 /** What an agent row's update marker says, see {@link useAgentUpdateMarker}. */
 export interface AgentUpdateMarkerState {
   /** The marker's words, for its tooltip and screen readers. */
@@ -148,7 +142,7 @@ export interface AgentUpdateMarkerState {
 /**
  * What the agent's row marker flags (#5821): a staged update, or a confirmed
  * one waiting for the sessions to close; `null` when there is nothing to flag.
- * Shared by {@link AgentUpdateMarker} and the row's merged status marker (#8042).
+ * The agent header's one mark says it (#8251).
  */
 export function useAgentUpdateMarker(agentId: string): AgentUpdateMarkerState | null {
   const update = useVisibleUpdate(agentId);
@@ -161,29 +155,6 @@ export function useAgentUpdateMarker(agentId: string): AgentUpdateMarkerState | 
   }
   if (!update || refused || waiting?.phase === "applying") return null;
   return { label: `Update to v${update.availableVersion} available`, waiting: false };
-}
-
-/**
- * The compact "update available" marker on the agent's sidebar row (#5821).
- * The row carries only this icon; the words and the action live in the
- * full-width {@link AgentUpdateBanner} strip under the row.
- */
-export function AgentUpdateMarker({ agentId }: AgentUpdateMarkerProps) {
-  const marker = useAgentUpdateMarker(agentId);
-  if (!marker) return null;
-  const Icon = marker.waiting ? Clock : ArrowUpCircle;
-  return (
-    <span
-      className={`agent-update-marker${marker.waiting ? " agent-update-marker--waiting" : ""}`}
-      role="img"
-      aria-label={marker.label}
-      title={marker.label}
-      data-testid={`agent-update-marker-${agentId}`}
-      data-state={marker.waiting ? "waiting" : undefined}
-    >
-      <Icon size={ICON_SIZE.sm} aria-hidden="true" />
-    </span>
-  );
 }
 
 /**

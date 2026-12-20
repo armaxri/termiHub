@@ -22,6 +22,8 @@
  * button a monitor uses, never a switch. Recent sessions and Plugins too
  * (#8147), seeded with rows.
  *
+ * Remote agents' headers too (#8251): the shared row, its one action and "…".
+ *
  * Every tree row (#8115): its inline actions read star, action, "…" and keep
  * the same slots hovered, focused and selected, at the minimum width and at
  * 280px, where the "…" shows beside the row's action.
@@ -59,6 +61,9 @@ const SIDEBARS = [
   // A connection row's Connect is not in the tab order: the row itself takes
   // keyboard focus and reveals Connect beside its name (#6632).
   { name: "connections", view: "connections", rows: "[data-testid^=connection-item-]" },
+  // A remote agent's header is the shared row too (#8251): the row takes
+  // focus and reveals its one action and "…".
+  { name: "agents", view: "connections", rows: "[data-agent-row]" },
   // A monitor or service row is the connection tree's row too (#8114).
   { name: "network-tools", view: "network-tools", rows: "[data-testid^=monitor-row-]" },
   { name: "services", view: "services", rows: "[data-testid^=tunnel-item-]" },
@@ -292,6 +297,9 @@ for (const theme of THEMES) {
   }
 }
 
+/** A row's button: a tree item, or an agent header's disclosure button (#8251). */
+const ROW_BUTTON = ":is([role=treeitem], [data-agent-row])";
+
 /** A width where the "…" shows beside a row's action (240px and wider, #8026). */
 const WIDE = 280;
 
@@ -306,7 +314,10 @@ function rowsWithActions([rows, moreOnly]: readonly [string, boolean]): number[]
   return Array.from(document.querySelectorAll<HTMLElement>(".connection-tree__item-row"))
     .map((row, i) => ({ row, i }))
     .filter(
-      ({ row }) => row.querySelector(`[role=treeitem]:is(${rows})`) && row.querySelector(actions)
+      // An agent header is a disclosure button, not a tree item (#8251).
+      ({ row }) =>
+        row.querySelector(`:is([role=treeitem], [data-agent-row]):is(${rows})`) &&
+        row.querySelector(actions)
     )
     .map(({ i }) => i);
 }
@@ -333,20 +344,16 @@ for (const entry of SIDEBARS) {
       const wrappers = page.locator(".connection-tree__item-row");
       for (const i of rows) {
         const wrapper = wrappers.nth(i);
-        const name =
-          (await wrapper.locator("[role=treeitem]").first().getAttribute("aria-label")) ??
-          `row ${i}`;
+        const rowButton = wrapper.locator(ROW_BUTTON).first();
+        const name = (await rowButton.getAttribute("aria-label")) ?? `row ${i}`;
         // Hovered.
         await wrapper.scrollIntoViewIfNeeded();
-        await wrapper.locator("[role=treeitem]").first().hover();
+        await rowButton.hover();
         await settle(page);
         const hovered: ShownRowAction[] = await page.evaluate(shownRowActions, i);
         // Focused from the keyboard, the pointer away.
         await page.mouse.move(0, 0);
-        await wrapper
-          .locator("[role=treeitem]")
-          .first()
-          .evaluate((el) => (el as HTMLElement).focus());
+        await rowButton.evaluate((el) => (el as HTMLElement).focus());
         await page.keyboard.press("Shift");
         await settle(page);
         const focused: ShownRowAction[] = await page.evaluate(shownRowActions, i);

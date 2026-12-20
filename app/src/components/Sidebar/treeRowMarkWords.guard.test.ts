@@ -109,6 +109,8 @@ describe("one word per row mark (#8146)", () => {
       "MonitorListRow.tsx",
       "ScheduleRow.tsx",
       "WorkspaceListItem.tsx",
+      // The Remote agents headers in Connections (#8251).
+      "AgentHeaderMark.tsx",
     ]) {
       expect(files).toContain(known);
     }
@@ -174,6 +176,11 @@ describe("one word per row mark (#8146)", () => {
     expect(startsWithWord("Off until you switch it on", "Off")).toBe(true);
     expect(startsWithWord("Offline", "Off")).toBe(false);
     expect(startsWithWord("Disabled", "Off")).toBe(false);
+  });
+
+  it("says an offline agent with the word its line in Services shows (#8251)", () => {
+    const header = USERS.find(({ file }) => file.endsWith("AgentHeaderMark.tsx"))!.text;
+    expect(header).toContain('wordMark("treeRow.mark.offline"');
   });
 
   it("names an offline agent's services by the word their rows show", () => {
@@ -435,6 +442,8 @@ describe("a warning differs from a failure by more than colour (#8206)", () => {
     path.join("components", "AutomationSidebar", "AutomationRow.tsx"),
     path.join("components", "Plugins", "pluginStateMark.ts"),
     path.join("components", "Sidebar", "AgentNode", "BackgroundSessionMark.tsx"),
+    // An agent header's failed connect and its update or unverified install (#8251).
+    path.join("components", "Sidebar", "AgentNode", "AgentHeaderMark.tsx"),
   ];
 
   it("gives a failure and a warning their own glyph and tone", () => {

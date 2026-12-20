@@ -1,5 +1,8 @@
 import React, { useCallback } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Tooltip, type InlineRenameInputProps } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
+import type { MatchRange } from "@/utils/textHighlight";
 import type { RowMenuItems } from "@/components/ui/RowMenu";
 import { t, type MessageId } from "@/i18n/catalog";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
@@ -140,6 +143,12 @@ export interface TreeListRowRoving {
   onPointerDown?: () => void;
 }
 
+/** The chevron of a row that opens and closes, the tree folder row's. */
+function RowChevron({ expanded }: { expanded: boolean }) {
+  const Chevron = expanded ? ChevronDown : ChevronRight;
+  return <Chevron size={ICON_SIZE.md} className="connection-tree__chevron" aria-hidden />;
+}
+
 /** A row that is not in a roving list: focusable, at the first level. */
 const LONE_ROW: TreeListRowRoving = { tabIndex: 0 };
 
@@ -153,6 +162,19 @@ export interface TreeListRowProps {
   siblingNames?: readonly string[];
   /** The leading icon, as a connection row leads with its type. */
   icon: React.ReactNode;
+  /**
+   * A row that opens and closes what it holds (a remote agent, #8251): it
+   * leads with the tree's chevron, as a folder row does, and says
+   * `aria-expanded`. Omitted on a row that holds nothing.
+   */
+  expanded?: boolean;
+  /**
+   * The row heads a section outside any list (a remote agent, #8251): a
+   * disclosure `button`, not a tree item. Its list's rows are `treeitem`s.
+   */
+  disclosure?: boolean;
+  /** Part of the name a filter matched, highlighted without touching its cut. */
+  nameHighlight?: MatchRange | null;
   /** At most one {@link TreeRowMark} after the name. */
   mark?: React.ReactNode;
   /**
@@ -206,6 +228,10 @@ export interface TreeListRowProps {
   nameTestId?: string;
   /** Test hook of the "…" button. */
   moreTestId: string;
+  /** Test hook of the open "…" menu. */
+  moreMenuTestId?: string;
+  /** Runs first when the row's menu closes (an item that opens an inline field). */
+  onMenuCloseAutoFocus?: (event: Event) => void;
   /** Test hook of the rename row. */
   renameTestId?: string;
   /** Extra data attributes for the row button. */
@@ -228,6 +254,9 @@ export function TreeListRow({
   name,
   siblingNames,
   icon,
+  expanded,
+  disclosure = false,
+  nameHighlight,
   mark,
   action,
   details,
@@ -248,6 +277,8 @@ export function TreeListRow({
   testId,
   nameTestId,
   moreTestId,
+  moreMenuTestId,
+  onMenuCloseAutoFocus,
   renameTestId,
   dataAttributes,
   current = false,
@@ -279,7 +310,14 @@ export function TreeListRow({
   }
 
   return (
-    <TreeRowMenu items={menu} name={name} buttonTestId={moreTestId} contextLabel={contextLabel}>
+    <TreeRowMenu
+      items={menu}
+      name={name}
+      buttonTestId={moreTestId}
+      menuTestId={moreMenuTestId}
+      contextLabel={contextLabel}
+      onCloseAutoFocus={onMenuCloseAutoFocus}
+    >
       {(more) => (
         <div
           className={[
@@ -312,13 +350,16 @@ export function TreeListRow({
             aria-description={lines.join("\n") || undefined}
             aria-label={ariaLabel ?? name}
             aria-current={current ? "true" : undefined}
+            aria-expanded={expanded}
+            itemRole={disclosure ? "button" : "treeitem"}
             testId={testId}
             onClick={onClick}
             onKeyDown={onKeyDown}
             onDoubleClick={onDoubleClick}
           >
+            {expanded !== undefined && <RowChevron expanded={expanded} />}
             {icon}
-            <TreeLabel siblings={siblingNames} testId={nameTestId}>
+            <TreeLabel siblings={siblingNames} testId={nameTestId} highlight={nameHighlight}>
               {name}
             </TreeLabel>
             {mark}

@@ -9,14 +9,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
-import {
-  AgentNode,
-  agentHeaderTooltip,
-  agentHeaderTooltipLines,
-  agentSessionStatusLabel,
-} from "./AgentNode";
+import { AgentNode, agentHeaderTooltipLines, agentSessionStatusLabel } from "./AgentNode";
 import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
+import { t } from "@/i18n/catalog";
 
 // --- mocks required by AgentNode --------------------------------------------
 
@@ -70,7 +66,6 @@ vi.mock("./ConnectionErrorDialog", () => ({ ConnectionErrorDialog: () => null })
 vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 vi.mock("@/components/AgentUpdateBanner", () => ({
   AgentUpdateBanner: () => null,
-  AgentUpdateMarker: () => null,
   useAgentUpdateMarker: () => null,
 }));
 
@@ -170,39 +165,42 @@ describe("AgentNode — names, not settings (#5770)", () => {
     expect(header.textContent).toContain("Build box");
     expect(header.textContent).not.toContain("build.example.com");
     // The shared tooltip, not a native title, names it (#6466); the details
-    // stay reachable as the header's accessible description.
-    expect(header.hasAttribute("title")).toBe(false);
-    expect(header.getAttribute("aria-description")).toBe("ci@build.example.com:2222");
+    // stay reachable as the row's accessible description, its mark's words first.
+    const row = q(`agent-row-${AGENT_ID}`)!;
+    expect(row.hasAttribute("title")).toBe(false);
+    expect(row.getAttribute("aria-description")).toBe("Connected\nci@build.example.com:2222");
   });
 
-  it("names the agent in full in the shared tooltip (#6466)", () => {
+  it("names the agent in full in the shared row tooltip (#6466, #8251)", () => {
     renderAgent(makeAgent());
     const name = q(`agent-name-${AGENT_ID}`)!;
     const trigger = name.closest("[data-full-text-tooltip]");
-    expect(trigger?.classList.contains("connection-list__group-text")).toBe(true);
+    expect(trigger?.classList.contains("connection-tree__label-tip")).toBe(true);
     expect(container.querySelector("[title*='build.example.com']")).toBeNull();
   });
 
-  it("hides the version badge of an up-to-date agent, keeps it when an update is due", () => {
+  it("says a due update with the row's one warning mark, not a badge (#8251)", () => {
     type Caps = RemoteAgentDefinition["capabilities"];
     renderAgent(makeAgent({ capabilities: { agentVersion: "1.4.0" } as Caps }));
     expect(q(`agent-version-badge-${AGENT_ID}`)).toBeNull();
-    expect(q(`agent-header-${AGENT_ID}`)?.getAttribute("aria-description")).toContain(
+    expect(q(`agent-state-${AGENT_ID}`)?.getAttribute("data-mark")).toBe("connected");
+    expect(q(`agent-row-${AGENT_ID}`)?.getAttribute("aria-description")).toContain(
       "Agent version 1.4.0"
     );
 
     renderAgent(makeAgent({ capabilities: { agentVersion: "1.2.0" } as Caps }));
-    expect(q(`agent-version-badge-${AGENT_ID}`)?.textContent).toContain("v1.2.0");
+    expect(q(`agent-version-badge-${AGENT_ID}`)).toBeNull();
+    const mark = q(`agent-state-${AGENT_ID}`);
+    expect(mark?.getAttribute("data-mark")).toBe("attention");
+    expect(mark?.getAttribute("aria-label")).toBe("Update available");
   });
 
-  it("shows the agent's description muted under its name", () => {
+  it("says the agent's description in its tooltip, never on a line of its own", () => {
     renderAgent(makeAgent({ description: "Lab bench" }));
-    expect(q(`agent-description-${AGENT_ID}`)?.textContent).toBe("Lab bench");
-  });
-
-  it("shows no description line without one", () => {
-    renderAgent(makeAgent());
     expect(q(`agent-description-${AGENT_ID}`)).toBeNull();
+    expect(q(`agent-row-${AGENT_ID}`)?.getAttribute("aria-description")).toBe(
+      "Connected\nLab bench\nci@build.example.com:2222"
+    );
   });
 
   it("shows a saved definition by name, without its session type", () => {
@@ -221,16 +219,36 @@ describe("AgentNode — names, not settings (#5770)", () => {
   });
 });
 
-describe("agentHeaderTooltip / agentSessionStatusLabel", () => {
-  it("adds the version when the agent reported one", () => {
-    expect(agentHeaderTooltip(makeAgent(), "1.2.3")).toBe(
-      "Build box\nci@build.example.com:2222\nAgent version 1.2.3"
-    );
+describe("agentHeaderTooltipLines / agentSessionStatusLabel", () => {
+  it("says the mark's words, then the address and the version (#8199)", () => {
+    expect(agentHeaderTooltipLines(makeAgent(), "Connected", "1.2.3")).toEqual([
+      "Build box",
+      "Connected",
+      "ci@build.example.com:2222",
+      "Agent version 1.2.3",
+    ]);
   });
 
-  it("leads the tooltip lines with the full name", () => {
-    expect(agentHeaderTooltipLines(makeAgent())).toEqual([
+  it("leaves out what the agent does not have", () => {
+    expect(agentHeaderTooltipLines(makeAgent(), null)).toEqual([
       "Build box",
+      "ci@build.example.com:2222",
+    ]);
+  });
+
+  it("says an unverified install once: in the tooltip when the mark does not (#8251)", () => {
+    const unverified = makeAgent({ unverifiedInstall: true });
+    const said = t("agent.unverified.description");
+    expect(agentHeaderTooltipLines(unverified, "Offline")).toEqual([
+      "Build box",
+      "Offline",
+      said,
+      "ci@build.example.com:2222",
+    ]);
+    const mark = `Connected · ${said}`;
+    expect(agentHeaderTooltipLines(unverified, mark)).toEqual([
+      "Build box",
+      mark,
       "ci@build.example.com:2222",
     ]);
   });

@@ -41,7 +41,7 @@ const FOLDERED_LISTS: { name: string; files: string[] }[] = [
       "components/Sidebar/AgentNode/AgentFolderNode.tsx",
       "components/Sidebar/AgentNode/AgentNodeTree.tsx",
       "components/Sidebar/AgentNode/useAgentTree.ts",
-      "components/Sidebar/AgentMoreMenu.tsx",
+      "components/Sidebar/AgentNode/AgentHeaderMenuItems.tsx",
     ],
   },
 ];

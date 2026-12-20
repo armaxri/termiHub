@@ -30,12 +30,11 @@ import { useOpenAfterMenuClose } from "./useOpenAfterMenuClose";
 import { findMatchRange } from "@/utils/connectionSearch";
 import { useAgentReconnectCause } from "@/store/agentReconnectCause";
 import {
-  AGENT_HEADER_SELECTOR,
-  AGENT_TOGGLE_CLASS,
-  AGENT_TOGGLE_SELECTOR,
-  agentHeaderTooltipLines,
+  AGENT_ROW_SELECTOR,
+  agentHeaderDetails,
   agentListScope,
 } from "./AgentNode/agentHeaderHelpers";
+import { agentHeaderMarkState, useAgentStagedUpdate } from "./AgentNode/AgentHeaderMark";
 import { AgentRootDropZone } from "./AgentNode/AgentRootDropZone";
 import { useAgentConnection } from "./AgentNode/useAgentConnection";
 import { useAgentFailureSteps } from "./AgentNode/useAgentFailureSteps";
@@ -55,10 +54,13 @@ export {
   agentSessionStatusLabel,
   type AgentRowPresentation,
 } from "./AgentNode/agentRowPresentation";
-export { agentHeaderTooltip, agentHeaderTooltipLines } from "./AgentNode/agentHeaderHelpers";
+export { agentHeaderDetails, agentHeaderTooltipLines } from "./AgentNode/agentHeaderHelpers";
 export { agentDefinitionHighlight, bucketAgentTree } from "./AgentNode/agentTreeModel";
 
 // ── Main agent node ─────────────────────────────────────────────────
+
+/** The header row is no drop target of its own: the agent node is. */
+function noNodeRef(): void {}
 
 interface AgentNodeProps {
   agent: RemoteAgentDefinition;
@@ -94,7 +96,9 @@ export function AgentNode({
   // The shared reorder row (#7906): the agent node drags, and an agent
   // dragged onto it takes its place, like a connection on a connection.
   const reorder = useReorderRow({ id: agent.id, type: "agent" });
-  const { attributes, listeners, setNodeRef: setSortableRef } = reorder;
+  const { setNodeRef: setSortableRef } = reorder;
+  // The node is the drop target; its header row is the drag handle.
+  const headerReorder = useMemo(() => ({ ...reorder, setNodeRef: noNodeRef }), [reorder]);
 
   const toggleRemoteAgent = useAppStore((s) => s.toggleRemoteAgent);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -150,13 +154,6 @@ export function AgentNode({
     () => (highlightQuery ? findMatchRange(agent.name, highlightQuery) : null),
     [agent.name, highlightQuery]
   );
-  const agentDescriptionHighlight = useMemo(
-    () =>
-      highlightQuery && !agentNameHighlight && agent.description
-        ? findMatchRange(agent.description, highlightQuery)
-        : null,
-    [agent.description, highlightQuery, agentNameHighlight]
-  );
 
   // Agent version + derived update state (#1347). An outdated or incompatible
   // agent offers "Update Agent..." in its context menu (#4038).
@@ -165,13 +162,21 @@ export function AgentNode({
   // loading, the badge stays hidden ("unknown") rather than flashing incompatible.
   const desktopVersion = useDesktopVersion();
   const agentVersion = agent.capabilities?.agentVersion;
-  const headerTooltipLines = agentHeaderTooltipLines(agent, agentVersion);
   const agentUpdateState = isConnected
     ? resolveAgentUpdateState(agentVersion, desktopVersion)
     : "unknown";
   const canUpdateAgent =
     !!desktopVersion &&
     (agentUpdateState === "update-available" || agentUpdateState === "incompatible");
+  // The header's one mark (#8251) and its tooltip, which says the mark first.
+  const stagedUpdate = useAgentStagedUpdate(agent.id, isConnected);
+  const headerMark = agentHeaderMarkState({
+    view: { isConnected, rowPresentation, setupElapsed },
+    unverified: agent.unverifiedInstall === true,
+    updateState: agentUpdateState,
+    stagedUpdate,
+  });
+  const headerDetails = agentHeaderDetails(agent, headerMark.text, agentVersion);
 
   // Only a connected/reconnecting agent renders its tree, so the roving-nav
   // node list is empty otherwise (keeps activeIndex clamped to nothing).
@@ -201,28 +206,20 @@ export function AgentNode({
   const canMoveDown = canMoveBy?.(agent.id, 1) ?? false;
   const handleHeaderKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
-      // Row-action keys on the header or its toggle (#5181): Shift+F10 menu,
-      // F2 edit, Delete confirm. Not on the header's action buttons.
-      const target = event.target as HTMLElement;
-      const isToggle = target.classList.contains(AGENT_TOGGLE_CLASS);
-      if (target === event.currentTarget || isToggle) {
-        const handled = handleTreeRowActionKey(
-          event,
-          {
-            onRename: () => openConnectionEditorTab(agent.id),
-            onDelete: (row) => {
-              deleteFocusRef.current = captureNeighborFocus(
-                row,
-                isToggle ? AGENT_TOGGLE_SELECTOR : AGENT_HEADER_SELECTOR,
-                agentListScope(row)
-              );
-              setConfirmingDelete(true);
-            },
-          },
-          target
-        );
-        if (handled) return;
-      }
+      // Row-action keys on the header row (#5181): Shift+F10 menu, F2 edit,
+      // Delete confirm.
+      const handled = handleTreeRowActionKey(event, {
+        onRename: () => openConnectionEditorTab(agent.id),
+        onDelete: (row) => {
+          deleteFocusRef.current = captureNeighborFocus(
+            row,
+            AGENT_ROW_SELECTOR,
+            agentListScope(row)
+          );
+          setConfirmingDelete(true);
+        },
+      });
+      if (handled) return;
       const delta = moveShortcutDelta(event);
       if (delta === null || !onMoveBy) return;
       event.preventDefault();
@@ -249,15 +246,11 @@ export function AgentNode({
     >
       <AgentHeader
         agent={agent}
-        dragAttributes={attributes}
-        dragListeners={listeners}
-        reorderClassName={reorder.className}
+        reorder={headerReorder}
         onKeyDown={handleHeaderKeyDown}
-        headerTooltipLines={headerTooltipLines}
+        details={headerDetails}
+        mark={headerMark}
         agentNameHighlight={agentNameHighlight}
-        agentDescriptionHighlight={agentDescriptionHighlight}
-        agentUpdateState={agentUpdateState}
-        agentVersion={agentVersion}
         view={{
           isConnected,
           isConnecting,

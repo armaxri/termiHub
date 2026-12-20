@@ -1,7 +1,7 @@
 /**
  * What an agent's header row, its inline actions and its context menu read
- * and do. Shared by {@link AgentHeader}, `AgentHeaderInlineActions` and
- * `AgentHeaderMenu`.
+ * and do. Shared by {@link AgentHeader}, `AgentHeaderAction` and
+ * `AgentHeaderMenuItems`.
  */
 import type { AppState } from "@/store/appStore";
 import type { AgentSetupPhase } from "@/store/agentSetupStatus";

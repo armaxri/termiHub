@@ -18,23 +18,31 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-#: The words a running setup shows on the agent row.
+#: The words a running setup's mark on the agent row starts with ("Installing… 0:42").
 INSTALLING = "Installing…"
+#: What a not-connected agent's one mark says (#8251), as its line in Services.
+OFFLINE = "Offline"
 #: The empty line the review saw beside a live agent shell.
 NO_SESSIONS = "No sessions"
 
 
 def read_lifecycle_row(driver: Any, agent_id: str) -> dict[str, Any]:
-    """Read agent ``agent_id``'s row: dot, inline marker and actions, body text."""
+    """Read agent ``agent_id``'s row: its one mark, its actions, its body text.
+
+    The header is the shared one-line row (#8251): its state is the one mark
+    after the name (``agent-state-<id>``), whose words a running setup starts
+    with "Installing…".
+    """
 
     def text(test_id: str) -> Optional[str]:
         return driver.get_text(test_id).strip() if driver.exists(test_id) else None
 
     dot = f"agent-state-{agent_id}"
+    label = driver.get_attribute(dot, "aria-label")
     return {
         "dot_class": driver.get_attribute(dot, "class") or "",
-        "dot_label": driver.get_attribute(dot, "aria-label"),
-        "installing": text(f"agent-installing-{agent_id}"),
+        "dot_label": label,
+        "installing": INSTALLING if (label or "").startswith(INSTALLING) else None,
         "has_connect": driver.exists(f"agent-connect-{agent_id}"),
         "has_reconnect": driver.exists(f"agent-reconnect-{agent_id}"),
         # The icon, or the reason line's step that replaces it (#6721).
@@ -47,8 +55,8 @@ def read_lifecycle_row(driver: Any, agent_id: str) -> dict[str, Any]:
 
 def _red(row: dict[str, Any]) -> list[str]:
     problems: list[str] = []
-    if "status-dot--disconnected" in row.get("dot_class", ""):
-        problems.append("the row's dot is red (the failure state)")
+    if "tree-row-mark--error" in row.get("dot_class", ""):
+        problems.append("the row's mark is red (the failure state)")
     if row.get("has_reconnect"):
         problems.append("the row offers Reconnect (the failure action)")
     return problems
@@ -57,10 +65,8 @@ def _red(row: dict[str, Any]) -> list[str]:
 def installing_row_problems(row: dict[str, Any]) -> list[str]:
     """What keeps the row from saying a setup is installing; empty when it does."""
     problems = _red(row)
-    if row.get("dot_label") != INSTALLING:
-        problems.append(f"the dot reads {row.get('dot_label')!r}, not {INSTALLING!r}")
     if row.get("installing") != INSTALLING:
-        problems.append(f"the row shows no {INSTALLING!r} beside the name")
+        problems.append(f"the row's mark says {row.get('dot_label')!r}, no {INSTALLING!r}")
     if row.get("has_connect") or row.get("has_setup"):
         problems.append("the row offers Connect / Set up agent while the setup runs")
     return problems
@@ -69,8 +75,8 @@ def installing_row_problems(row: dict[str, Any]) -> list[str]:
 def installed_row_problems(row: dict[str, Any]) -> list[str]:
     """What keeps the row neutral after a successful setup; empty when it is."""
     problems = _red(row)
-    if row.get("dot_label") != "Not connected":
-        problems.append(f"the dot reads {row.get('dot_label')!r}, not 'Not connected'")
+    if row.get("dot_label") != OFFLINE:
+        problems.append(f"the row's mark reads {row.get('dot_label')!r}, not {OFFLINE!r}")
     if not row.get("has_connect"):
         problems.append("the row offers no Connect after the setup succeeded")
     if row.get("installing"):

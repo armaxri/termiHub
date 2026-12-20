@@ -73,6 +73,10 @@ vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 // Tooltip, which needs a TooltipProvider. Stub it to a passthrough so these
 // isolated renders don't require the app-root provider — the Reconnect button
 // carries its help text via a native `title`, not this primitive.
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return { ...actual, Tooltip: ({ children }: { children: React.ReactNode }) => children };
@@ -121,7 +125,11 @@ function byTestId<T extends HTMLElement = HTMLElement>(id: string): T | null {
 
 // The reason line's step is the row's one Set up action (#6721).
 const setupButton = () => byTestId<HTMLButtonElement>(`agent-reason-step-setup-${AGENT_ID}`);
-const installingMarker = () => byTestId(`agent-installing-${AGENT_ID}`);
+/** The row's one mark while a setup installs the agent (#8251): "Installing… 0:42". */
+const installingMarker = () => {
+  const mark = byTestId(`agent-state-${AGENT_ID}`);
+  return mark?.getAttribute("aria-label")?.startsWith("Installing…") ? mark : null;
+};
 
 async function settle() {
   await act(async () => {
@@ -163,15 +171,17 @@ describe("AgentNode — a stalled setup shows its time and a way out (#6692)", (
     vi.useRealTimers();
   });
 
-  const elapsed = () => byTestId(`agent-installing-elapsed-${AGENT_ID}`);
+  /** The elapsed time the installing mark says (#6692, #8251). */
+  const elapsed = () =>
+    installingMarker()?.getAttribute("aria-label")?.replace("Installing…", "") ?? null;
   const stallLine = () => byTestId(`agent-setup-stalled-${AGENT_ID}`);
 
   it("shows the elapsed time beside Installing…", () => {
     renderAgent(makeAgent({ lastError: NOT_INSTALLED }));
     setPhase("installing");
     act(() => vi.advanceTimersByTime(42_000));
-    expect(installingMarker()?.textContent).toBe("Installing…");
-    expect(elapsed()?.textContent?.trim()).toBe("0:42");
+    expect(installingMarker()).not.toBeNull();
+    expect(elapsed()?.trim()).toBe("0:42");
     expect(stallLine()).toBeNull();
   });
 
@@ -184,7 +194,7 @@ describe("AgentNode — a stalled setup shows its time and a way out (#6692)", (
     act(() => vi.advanceTimersByTime(59_000));
     expect(stallLine()).toBeNull();
     act(() => vi.advanceTimersByTime(66_000));
-    expect(elapsed()?.textContent?.trim()).toBe("2:35");
+    expect(elapsed()?.trim()).toBe("2:35");
     expect(stallLine()?.textContent).toContain(
       "No progress from the setup on host.example.com for 2:05. It may be stuck."
     );

@@ -1,5 +1,6 @@
 /**
- * #7125: a reconnecting agent row offers Stop reconnecting inline, names the
+ * #7125: a reconnecting agent row offers Stop reconnecting as its hover action
+ * (the shared row's, #8251), with its one busy mark after the name, names the
  * cause of the drop on its line ("Connection timed out — reconnecting…"), and
  * its context menu offers only Stop reconnecting, Edit and Delete: none of the
  * actions the backend refuses while the link is down. 1280x800, dark and
@@ -79,6 +80,9 @@ for (const theme of ["dark", "light"]) {
     await expect(page.locator(id(`agent-reconnecting-line-${AGENT}`))).toHaveText(
       "Connection timed out — reconnecting…"
     );
+    await expect(page.locator(id(`agent-state-${AGENT}`))).toHaveAttribute("data-mark", "busy");
+    // The shared row reveals its action on hover (#8251).
+    await page.locator(id(`agent-row-${AGENT}`)).hover();
     await page.locator(id(`agent-stop-reconnecting-${AGENT}`)).hover();
     await settle(page);
     await page.screenshot({ path: join(DIR, `row-${theme}.png`) });

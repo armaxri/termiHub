@@ -6,9 +6,10 @@ descriptions, a connected agent's four bare icons over "No sessions.
 Right-click to create one.", and a red error triangle with focus on
 Close for the routine "agent not installed yet" first run.
 
-Now every agent action is an icon button (Connect, Reconnect, Set up agent,
-Cancel; "+" and one "…" menu once connected), the description shares the
-name's text column, the empty states end in a link naming their action, and
+Now the header is the shared one-line row (#8251): the name, one state mark
+after it, and one icon action (Connect, Reconnect, Set up agent, Abort; "+"
+once connected) with the "…" menu on hover; the description is in the row's
+tooltip. The empty states end in a link naming their action, and
 "not installed" is a neutral row state whose one next step, Set up agent,
 opens the setup wizard; there is no "Show error" and so no error dialog for
 it (#6692), and the expanded row says it once (#7262).
@@ -40,8 +41,9 @@ def _ids(agent_id: str) -> dict[str, str]:
     return {
         "node": f"agent-node-{agent_id}",
         "header": f"agent-header-{agent_id}",
+        # The header's row button (#8251): the name, its mark and the row's keys.
+        "row": f"agent-row-{agent_id}",
         "name": f"agent-name-{agent_id}",
-        "description": f"agent-description-{agent_id}",
         "dot": f"agent-state-{agent_id}",
         "empty": f"agent-empty-{agent_id}",
         "reconnect": f"agent-reconnect-{agent_id}",
@@ -186,20 +188,20 @@ class SavedListClearer:
 
 
 def read_agent_row(driver: Any, agent_id: str) -> dict[str, Any]:
-    """Read agent ``agent_id``'s row: name and description boxes, buttons, state, empty line."""
+    """Read agent ``agent_id``'s row: its name box, action buttons, mark, empty line."""
     ids = _ids(agent_id)
 
     def measured(test_id: str, descendants: Optional[str] = None) -> Optional[dict[str, Any]]:
         return driver.measure_element(test_id, descendants) if driver.exists(test_id) else None
 
     header = measured(ids["header"], "buttons") or {}
+    # The row button is a button too ("<name>, <state>"); only the actions beside it count.
+    row_label = driver.get_attribute(ids["row"], "aria-label")
     return {
         "name": measured(ids["name"]),
-        "description": measured(ids["description"]),
-        # The toggle is a button too; only the actions beside it count.
         "buttons": [
             b for b in header.get("items") or []
-            if b.get("visible", True) and b.get("label")
+            if b.get("visible", True) and b.get("label") and b.get("label") != row_label
         ],
         "dot_class": driver.get_attribute(ids["dot"], "class") or "",
         "dot_label": driver.get_attribute(ids["dot"], "aria-label"),
@@ -220,9 +222,8 @@ def read_agent_row(driver: Any, agent_id: str) -> dict[str, Any]:
 def row_width_problems(row: dict[str, Any], name: str) -> list[str]:
     """What keeps the agent's name from having the row; empty when it has.
 
-    The name shows in full (no ellipsis), every action beside it is an icon
-    without visible text, at most :data:`MAX_ROW_ACTIONS` of them, and a
-    description starts exactly under the name.
+    The name shows in full (no ellipsis), and every action beside it is an
+    icon without visible text, at most :data:`MAX_ROW_ACTIONS` of them.
     """
     problems: list[str] = []
     box = row.get("name")
@@ -243,13 +244,11 @@ def row_width_problems(row: dict[str, Any], name: str) -> list[str]:
         labels = [b.get("label") for b in actions]
         problems.append(f"{len(actions)} buttons beside the name ({labels}), at most "
                         f"{MAX_ROW_ACTIONS}")
-    desc = row.get("description")
-    if desc:
-        dx = desc["rect"]["x"] - box["rect"]["x"]
-        if abs(dx) > EPS:
-            problems.append(f"the description starts {dx:+.0f}px from the name")
     return problems
 
+
+#: What a not-installed agent's one mark says (#8251): the word, then why.
+NOT_INSTALLED = "Offline · Agent not installed"
 
 #: An expanded, disconnected agent's empty line: no second Connect (#5980).
 DISCONNECTED_EMPTY = "Not connected."
@@ -286,10 +285,10 @@ def empty_state_problems(text: Optional[str], *, state: str, host: str = "") -> 
 def not_installed_row_problems(row: dict[str, Any]) -> list[str]:
     """What makes "agent not installed" look like an error; empty when neutral."""
     problems: list[str] = []
-    if "status-dot--disconnected" in row.get("dot_class", ""):
-        problems.append("the row's dot is red for an agent that is just not installed yet")
-    if row.get("dot_label") != "Agent not installed":
-        problems.append(f"the dot reads {row.get('dot_label')!r}, not 'Agent not installed'")
+    if "tree-row-mark--error" in row.get("dot_class", ""):
+        problems.append("the row's mark is red for an agent that is just not installed yet")
+    if row.get("dot_label") != NOT_INSTALLED:
+        problems.append(f"the row's mark reads {row.get('dot_label')!r}, not {NOT_INSTALLED!r}")
     if row.get("has_reconnect"):
         problems.append("the row offers Reconnect instead of the next step")
     if not row.get("has_setup"):

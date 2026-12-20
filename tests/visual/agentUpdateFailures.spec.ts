@@ -262,9 +262,10 @@ test("strip: waiting", async ({ page }) => {
     "Updates to v0.6.0 when the last session closes."
   );
   await expect(page.locator(id(`agent-update-banner-cancel-${AGENT}`))).toBeVisible();
-  await expect(page.locator(id(`agent-update-marker-${AGENT}`))).toHaveAttribute(
+  // The agent row's one mark says it (#8251).
+  await expect(page.locator(id(`agent-state-${AGENT}`))).toHaveAttribute(
     "aria-label",
-    "Update waits for 3 sessions to close"
+    /Update waits for 3 sessions to close/
   );
   await expect(strip).not.toContainText(/swap|disconnect/i);
   await shot(page, "strip-waiting");

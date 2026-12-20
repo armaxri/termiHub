@@ -1,60 +1,67 @@
 /**
- * Helpers for an agent's header row: its tooltip text and placement, and the
- * DOM selectors that find agent headers for focus rescue.
+ * Helpers for an agent's header row: its tooltip text, and the DOM selectors
+ * that find agent headers for focus rescue.
  */
 import { RemoteAgentDefinition } from "@/types/connection";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
+import { rowTooltip } from "@/utils/rowTooltip";
+
+/** An unverified install's line, unless the mark's words already say it (#8251). */
+function unverifiedFact(
+  agent: Pick<RemoteAgentDefinition, "unverifiedInstall">,
+  state: string | null
+): string | null {
+  if (!agent.unverifiedInstall) return null;
+  const said = t("agent.unverified.description");
+  return state?.includes(said) ? null : said;
+}
 
 /**
- * The agent header's hover help (#5770): the name, then the address and the
- * agent version. The header itself shows only the name, the state dot and a
- * version badge when an update needs attention. Shown in the shared tooltip,
- * leading with the full name (#6466).
+ * The agent header's tooltip lines under its name (#5770, #8199), the shared
+ * row-tooltip recipe: what its mark says, then the user's description, an
+ * unverified install (said once, when the mark does not say it), the
+ * address and the agent version.
  */
-export function agentHeaderTooltipLines(
-  agent: Pick<RemoteAgentDefinition, "name" | "config">,
+export function agentHeaderDetails(
+  agent: Pick<RemoteAgentDefinition, "description" | "config" | "unverifiedInstall">,
+  state: string | null,
   version?: string
 ): string[] {
-  const lines = [
-    agent.name,
-    tf("agent.tooltip.address", {
-      user: agent.config.username,
-      host: agent.config.host,
-      port: agent.config.port,
-    }),
-  ];
-  if (version) lines.push(tf("agent.tooltip.version", { version }));
-  return lines;
+  return rowTooltip({
+    state,
+    facts: [
+      agent.description,
+      unverifiedFact(agent, state),
+      tf("agent.tooltip.address", {
+        user: agent.config.username,
+        host: agent.config.host,
+        port: agent.config.port,
+      }),
+      version ? tf("agent.tooltip.version", { version }) : null,
+    ],
+  });
 }
-
-/** {@link agentHeaderTooltipLines} as one text, a line each. */
-export function agentHeaderTooltip(
-  agent: Pick<RemoteAgentDefinition, "name" | "config">,
-  version?: string
-): string {
-  return agentHeaderTooltipLines(agent, version).join("\n");
-}
-
-/** Gap in px between the agent header's end and its tooltip. */
-export const AGENT_TOOLTIP_GAP = 6;
 
 /**
- * How far the agent header's tooltip sits from its name: beside the header's
- * end, so it never covers the header's actions or the rows below (#6063).
+ * The agent header's whole tooltip, a line each: the name, then
+ * {@link agentHeaderDetails}.
  */
-export function distanceToHeaderEnd(name: HTMLElement | null): number {
-  const header = name?.closest(".connection-list__group-header");
-  if (!name || !header) return AGENT_TOOLTIP_GAP;
-  const rest = header.getBoundingClientRect().right - name.getBoundingClientRect().right;
-  return Math.max(0, rest) + AGENT_TOOLTIP_GAP;
+export function agentHeaderTooltipLines(
+  agent: Pick<RemoteAgentDefinition, "name" | "description" | "config" | "unverifiedInstall">,
+  state: string | null,
+  version?: string
+): string[] {
+  return [agent.name, ...agentHeaderDetails(agent, state, version)];
 }
 
-/** Class of an agent header's expand/collapse toggle (its focusable control). */
-export const AGENT_TOGGLE_CLASS = "connection-list__group-toggle";
+/** Class of an agent header's row wrapper (the shared list row's). */
+export const AGENT_HEADER_CLASS = "agent-header";
+/** The data attribute naming the agent on its header's row button. */
+export const AGENT_ROW_ATTRIBUTE = "data-agent-row";
 /** Every agent header in the Remote Agents section. */
-export const AGENT_HEADER_SELECTOR = ".connection-list__group-header--agent";
-/** Every agent header's toggle, in section order. */
-export const AGENT_TOGGLE_SELECTOR = `${AGENT_HEADER_SELECTOR} .${AGENT_TOGGLE_CLASS}`;
+export const AGENT_HEADER_SELECTOR = `.${AGENT_HEADER_CLASS}`;
+/** Every agent header's row button (its focusable control), in section order. */
+export const AGENT_ROW_SELECTOR = `[${AGENT_ROW_ATTRIBUTE}]`;
 
 /**
  * The list holding every agent header — the focus-rescue scope of an agent

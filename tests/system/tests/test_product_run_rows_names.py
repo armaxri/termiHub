@@ -412,11 +412,11 @@ class TestProductRunRowsNames(
         t = self.tag
         with self.step(
             "rows-names.agent",
-            "A remote agent row shows its name, description, state dot and Connect; its "
-            "address is in the tooltip",
-            expect="the Connections sidebar, Remote Agents: 'Rows agent …' with a grey dot, "
-            "its name, Connect and 'Lab bench' muted under it; no 'rows@127.0.0.1:22' and no "
-            "version on the row (#5770)",
+            "A remote agent row shows its name and one state mark on one line; its "
+            "description and address are in the tooltip (#8251)",
+            expect="the Connections sidebar, Remote Agents: 'Rows agent …' on one line with "
+            "a grey 'Offline' after it; no 'Lab bench', no 'rows@127.0.0.1:22' and no "
+            "version on the row (#5770, #8251)",
         ):
             self.require("rows-names.items")
             name = f"Rows agent {t}"
@@ -428,13 +428,12 @@ class TestProductRunRowsNames(
             text = self.row_text(header)
             # The shared tooltip since #6466 (no native `title`); its details
             # are the header's accessible description.
-            tip = self.row_tooltip(header)
+            tip = self.row_tooltip(f"agent-row-{agent['id']}")
             self.evidence(f"agent header {text!r}; tooltip {tip!r}")
-            left = row_leftover_text(text, [name, "Connect", "Lab bench"])
+            left = row_leftover_text(text, [name, "Offline"])
             assert left == "", f"the agent row shows settings text: {left!r}"
             assert "rows@127.0.0.1:22" in tip, f"the address is not in the tooltip {tip!r}"  # unbound: the address of this step's connection
-            desc = self.driver.get_text(f"agent-description-{agent['id']}").strip()
-            assert desc == "Lab bench", f"the agent description reads {desc!r}"
+            assert "Lab bench" in tip, f"the description is not in the tooltip {tip!r}"
             self.shot(label="agent")
 
     @pytest.fixture

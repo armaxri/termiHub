@@ -50,6 +50,10 @@ vi.mock("@/services/api", () => ({
 }));
 
 // Passthrough Tooltip so the isolated render needs no app-root TooltipProvider.
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return {
@@ -211,13 +215,13 @@ describe("AgentNode — Replace with verified agent… (#7880)", () => {
     expect(props.presetSource).toBeUndefined();
   });
 
-  it("the badge says how to fix it", () => {
+  it("the row's one mark says how to fix it (#8251)", () => {
     render(makeAgent({ unverifiedInstall: true }));
-    const badge = byTestId(`agent-unverified-badge-${AGENT_ID}`)!;
-    expect(badge.getAttribute("title")).toBe(
+    const mark = byTestId(`agent-state-${AGENT_ID}`)!;
+    expect(mark.getAttribute("data-mark")).toBe("attention");
+    expect(mark.getAttribute("aria-label")).toBe(
       "Unverified: installed from a file termiHub could not check. " +
         "Replace it with a verified agent from the row menu."
     );
-    expect(badge.getAttribute("aria-label")).toBe(badge.getAttribute("title"));
   });
 });

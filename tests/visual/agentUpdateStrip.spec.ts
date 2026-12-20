@@ -145,10 +145,8 @@ const MIN_HEAD_CHARS = 4;
  */
 async function nameHasReadableHead(page: Page): Promise<{ ok: boolean; detail: string }> {
   return page.locator(id(`agent-name-${AGENT}`)).evaluate((label, minChars) => {
-    const start =
-      label.querySelector<HTMLElement>(".ui-truncate__head") ??
-      label.querySelector<HTMLElement>(".ui-two-lines__line");
-    if (!start) return { ok: false, detail: "no line" };
+    // A name cut in its middle draws its start in the head; an uncut one is whole.
+    const start = label.querySelector<HTMLElement>(".ui-truncate__head") ?? (label as HTMLElement);
     const text = start.textContent ?? "";
     const probe = document.createElement("span");
     probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";

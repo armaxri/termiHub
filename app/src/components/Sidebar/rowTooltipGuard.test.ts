@@ -27,7 +27,7 @@ import { recentSessionRowTooltip } from "@/components/RecentSessionsSidebar/Rece
 import { scheduleRowTooltip } from "@/components/Schedules/ScheduleRow";
 import { automationRowTooltip } from "@/components/AutomationSidebar/automationRowInfo";
 import { agentHeaderTooltipLines } from "@/components/Sidebar/AgentNode/agentHeaderHelpers";
-import { blockedMark } from "@/components/Sidebar/wordMark";
+import { blockedMark, wordMark } from "@/components/Sidebar/wordMark";
 import { connectionRowTooltip } from "@/components/Sidebar/connectionRowTooltip";
 
 const NOW = 1_700_000_100_000;
@@ -387,12 +387,26 @@ function rows(): { list: string; name: string; lines: string[]; hasState: boolea
     true
   );
 
-  // Connections: a remote agent's header (its first line is the name).
-  const [agentName, ...agentLines] = agentHeaderTooltipLines(
-    { name: "Build Box", config: { host: "build.example", port: 22, username: "ci" } as never },
-    "0.9.0"
-  );
-  add("remote agent", agentName, agentLines, false);
+  // Connections: a remote agent's header (#8251): its mark's words, then
+  // its description, address and version.
+  const agent = {
+    name: "Build Box",
+    description: "Lab bench",
+    config: { host: "build.example", port: 22, username: "ci" } as never,
+  };
+  for (const [state, mark] of [
+    ["connected", "Connected"],
+    ["connecting", "Connecting"],
+    ["offline", wordMark("treeRow.mark.offline", "Agent not installed").text],
+    ["failed", "Connection failed"],
+    [
+      "update due",
+      "Update available · Unverified: installed from a file termiHub could not check.",
+    ],
+  ] as const) {
+    const [agentName, ...agentLines] = agentHeaderTooltipLines(agent, mark, "0.9.0");
+    add(`remote agent ${state}`, agentName, agentLines, true);
+  }
   return out;
 }
 

@@ -159,9 +159,8 @@ class AgentUi(HarnessMixin):
     # ``i`` is ``agent-update-banner-session-<agentId>-<i>``.
     UPDATE_BANNER_SESSIONS = "agent-update-banner-sessions"
     UPDATE_BANNER_SESSION = "agent-update-banner-session"
-    # The compact marker on the agent row and the confirm that "Update when
-    # sessions close" shows while the agent has open session tabs (#5821, #7039).
-    UPDATE_MARKER = "agent-update-marker"
+    # The confirm that "Update when sessions close" shows while the agent has
+    # open session tabs (#7039).
     UPDATE_CONFIRM = "agent-update-confirm"
 
     # ── lookups ─────────────────────────────────────────────────────────────────
@@ -182,9 +181,18 @@ class AgentUi(HarnessMixin):
         """The context-menu trigger element for an agent row (the header, not the node)."""
         return f"agent-header-{agent_id}"
 
-    def unverified_badge_testid(self, agent_id: str) -> str:
-        """The agent row's "Unverified" badge (#7776)."""
-        return f"agent-unverified-badge-{agent_id}"
+    def agent_row_says_unverified(self, agent_id: str) -> bool:
+        """Whether the agent's row says its install is unverified (#7776).
+
+        The header is the shared one-line row (#8251): its tooltip, which is
+        also the row's accessible description, says it, and so does its one
+        warning mark while the agent is connected.
+        """
+        row = f"agent-row-{agent_id}"
+        if not self.driver.exists(row):
+            return False
+        said = self.driver.get_attribute(row, "aria-description") or ""
+        return "Unverified" in said
 
     def agent_unverified(self, name: str) -> bool:
         """Whether the backend marked the agent's install unverified (#7776)."""

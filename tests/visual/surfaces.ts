@@ -82,12 +82,13 @@ export const SIDEBAR_ROWS: readonly SidebarRowKind[] = [
     name: ".connection-tree__label",
     actions: TREE_ROW_ACTIONS,
   },
+  // A remote agent's header is the shared list row too (#8251).
   {
     kind: "agent",
     view: "connections",
-    row: ".connection-list__group-header--agent",
-    name: ".connection-list__group-title",
-    actions: ".connection-list__group-actions button",
+    row: ".tree-list-row.agent-header",
+    name: ".connection-tree__label",
+    actions: TREE_ROW_ACTIONS,
   },
   // The shared tree row since #8114: the Connections row, its one hover
   // action where a connection's Connect lies, and the shared "…".

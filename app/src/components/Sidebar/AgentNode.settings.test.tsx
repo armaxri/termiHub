@@ -146,7 +146,9 @@ describe("AgentNode — definition settings forwarding (bug #633)", () => {
       );
     });
 
-    const defButton = container.querySelector(".connection-tree__item") as HTMLButtonElement;
+    const defButton = container.querySelector(
+      ".connection-tree__item:not([data-agent-row])"
+    ) as HTMLButtonElement;
     expect(defButton).not.toBeNull();
 
     act(() => {
@@ -188,7 +190,9 @@ describe("AgentNode — definition settings forwarding (bug #633)", () => {
       );
     });
 
-    const defButton = container.querySelector(".connection-tree__item") as HTMLButtonElement;
+    const defButton = container.querySelector(
+      ".connection-tree__item:not([data-agent-row])"
+    ) as HTMLButtonElement;
     act(() => {
       defButton.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     });
@@ -226,7 +230,9 @@ describe("AgentNode — definition settings forwarding (bug #633)", () => {
       );
     });
 
-    const defButton = container.querySelector(".connection-tree__item") as HTMLButtonElement;
+    const defButton = container.querySelector(
+      ".connection-tree__item:not([data-agent-row])"
+    ) as HTMLButtonElement;
     act(() => {
       defButton.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     });

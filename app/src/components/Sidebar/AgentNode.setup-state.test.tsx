@@ -76,6 +76,10 @@ vi.mock("./InlineFolderInput", () => ({ InlineFolderInput: () => null }));
 // Tooltip, which needs a TooltipProvider. Stub it to a passthrough so these
 // isolated renders don't require the app-root provider — the Reconnect button
 // carries its help text via a native `title`, not this primitive.
+vi.mock("@/components/ui/Tooltip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/ui/Tooltip")>()),
+  Tooltip: ({ children }: { children: React.ReactNode }) => children,
+}));
 vi.mock("@/components/ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ui")>();
   return { ...actual, Tooltip: ({ children }: { children: React.ReactNode }) => children };
@@ -127,7 +131,11 @@ const connectButton = () => byTestId<HTMLButtonElement>(`agent-connect-${AGENT_I
 const reconnectButton = () => byTestId<HTMLButtonElement>(`agent-reconnect-${AGENT_ID}`);
 // The reason line's step is the row's one Set up action (#6721).
 const setupButton = () => byTestId<HTMLButtonElement>(`agent-reason-step-setup-${AGENT_ID}`);
-const installingMarker = () => byTestId(`agent-installing-${AGENT_ID}`);
+/** The row's one mark while a setup installs the agent (#8251): "Installing… 0:42". */
+const installingMarker = () => {
+  const mark = byTestId(`agent-state-${AGENT_ID}`);
+  return mark?.getAttribute("aria-label")?.startsWith("Installing…") ? mark : null;
+};
 
 async function settle() {
   await act(async () => {
@@ -149,10 +157,10 @@ function setPhase(phase: "installing" | "installed" | null): void {
 
 function expectInstalling() {
   const cls = stateDot()?.className ?? "";
-  expect(cls).toContain("status-dot--connecting");
-  expect(cls).not.toContain("status-dot--disconnected");
-  expect(stateDot()?.getAttribute("aria-label")).toBe("Installing…");
-  expect(installingMarker()?.textContent).toBe("Installing…");
+  expect(cls).toContain("tree-row-mark--strong");
+  expect(cls).not.toContain("tree-row-mark--error");
+  expect(stateDot()?.getAttribute("aria-label")).toMatch(/^Installing… \d+:\d\d$/);
+  expect(installingMarker()).not.toBeNull();
   expect(reconnectButton()).toBeNull();
   expect(connectButton()).toBeNull();
   expect(setupButton()).toBeNull();
@@ -160,9 +168,9 @@ function expectInstalling() {
 
 function expectNeutral() {
   const cls = stateDot()?.className ?? "";
-  expect(cls).toContain("status-dot--disabled");
-  expect(cls).not.toContain("status-dot--disconnected");
-  expect(stateDot()?.getAttribute("aria-label")).toBe("Not connected");
+  expect(cls).toContain("tree-row-mark--word");
+  expect(cls).not.toContain("tree-row-mark--error");
+  expect(stateDot()?.getAttribute("aria-label")).toBe("Offline");
   expect(connectButton()?.getAttribute("aria-label")).toBe("Connect");
   expect(reconnectButton()).toBeNull();
   expect(installingMarker()).toBeNull();
@@ -240,7 +248,7 @@ describe("AgentNode — row state during and after an agent setup (#5906)", () =
     setPhase("installing");
     act(() => useAgentSetupStatus.getState().applyProgress(AGENT_ID, "error"));
     expect(installingMarker()).toBeNull();
-    expect(stateDot()?.getAttribute("aria-label")).toBe("Agent not installed");
+    expect(stateDot()?.getAttribute("aria-label")).toBe("Offline · Agent not installed");
     expect(setupButton()).not.toBeNull();
   });
 
@@ -256,8 +264,8 @@ describe("AgentNode — row state during and after an agent setup (#5906)", () =
       act(() => useAgentSetupStatus.getState().applyProgress(AGENT_ID, "unknown"));
       expect(installingMarker()).toBeNull();
       const cls = stateDot()?.className ?? "";
-      expect(cls).toContain("status-dot--disabled");
-      expect(stateDot()?.getAttribute("aria-label")).toBe("Setup outcome unknown");
+      expect(cls).toContain("tree-row-mark--word");
+      expect(stateDot()?.getAttribute("aria-label")).toBe("Offline · Setup outcome unknown");
       expect(btn()).not.toBeNull();
     }
   );
@@ -269,7 +277,7 @@ describe("AgentNode — row state during and after an agent setup (#5906)", () =
     expectInstalling();
     act(() => useAgentSetupStatus.getState().applyProgress(AGENT_ID, "failed"));
     expect(reconnectButton()).not.toBeNull();
-    expect(stateDot()?.className).toContain("status-dot--disconnected");
+    expect(stateDot()?.className).toContain("tree-row-mark--error");
   });
 
   it("forgets the finished setup when a new connect starts", async () => {

@@ -48,8 +48,7 @@ const ALLOWED: Record<string, string[]> = {
   // shell sessions, and an agent's "Running sessions…" / "New shell session".
   local: [
     path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
-    path.join("components", "Sidebar", "AgentMoreMenu.tsx"),
-    path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenu.tsx"),
+    path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenuItems.tsx"),
     path.join("components", "Spawn", "SpawnPicker.tsx"),
   ],
   // The server glyph is a remote agent: its sidebar row, empty section and drag
@@ -618,8 +617,8 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
       [path.join("components", "RemoteDesktop", "RemoteDesktopFirstFrameOverlay.tsx"), stop],
       [path.join("components", "Terminal", "FileBrowserTab.tsx"), stop],
       [path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"), stop],
-      [path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenu.tsx"), stop],
-      [path.join("components", "Sidebar", "AgentNode", "AgentHeaderInlineActions.tsx"), stop],
+      [path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenuItems.tsx"), stop],
+      [path.join("components", "Sidebar", "AgentNode", "AgentHeaderAction.tsx"), stop],
       [
         path.join("components", "Terminal", "AgentSetupTabStrip.tsx"),
         /cancelled:\s*MEANING_ICONS\.stop\b/,
