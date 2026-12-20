@@ -1,6 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import {
-  Monitor,
   Keyboard,
   Clipboard,
   Scaling,
@@ -22,6 +21,7 @@ import {
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { useKeepFocusFromMenuItem } from "@/components/ui/useKeepFocusFromMenuItem";
 import type { MonitorRect, ScaleMode } from "@/types/remoteDesktop";
 import { SCALE_MODE_LABELS } from "@/types/remoteDesktop";
@@ -34,6 +34,11 @@ import { toolbarFitAt, useToolbarFit } from "./toolbarFit";
 interface RemoteDesktopToolbarProps {
   /** Host label (badge). */
   host: string;
+  /**
+   * The connection type (`"rdp"` / `"vnc"`): the host label draws its type
+   * glyph, the same one the tab and the sidebar row draw.
+   */
+  protocol: string;
   /** Current framebuffer resolution, or null before the first frame. */
   resolution: { width: number; height: number } | null;
   /** Whether the session is view-only (shows the badge, hides input actions). */
@@ -126,6 +131,7 @@ interface OverflowAction {
  */
 export function RemoteDesktopToolbar({
   host,
+  protocol,
   resolution,
   viewOnly,
   scaleMode,
@@ -239,7 +245,11 @@ export function RemoteDesktopToolbar({
         data-fit={fitLevel}
       >
         <span className="rd-toolbar__host" title={host}>
-          <Monitor size={ICON_SIZE.sm} aria-hidden={fit.hostIconOnly || undefined} />
+          <ConnectionTypeIcon
+            type={protocol}
+            size={ICON_SIZE.sm}
+            aria-hidden={fit.hostIconOnly || undefined}
+          />
           {fit.hostIconOnly ? <span className="sr-only">{host}</span> : host}
         </span>
         {!viewOnly && (

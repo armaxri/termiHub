@@ -1,15 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import {
-  AppWindow,
-  Highlighter,
-  LineChart,
-  ListTree,
-  Monitor,
-  Pause,
-  Play,
-  Puzzle,
-  X,
-} from "lucide-react";
+import { AppWindow, Highlighter, LineChart, ListTree, Pause, Play, Puzzle, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { needsLook } from "@/utils/serviceRows";
@@ -357,7 +347,7 @@ function effectiveColorDepth(type: string, value: unknown): string | undefined {
 /**
  * Shared status-bar segment for the active graphical remote-desktop tab (#1709).
  *
- * Shows `<monitor> host:port · via SSH user@host · WxH · N-bit` while a
+ * Shows `<type glyph> host:port · via SSH user@host · WxH · N-bit` while a
  * `remote-desktop` tab is active: `host:port`, the SSH gateway of a tunnelled
  * session and (RDP / VNC) colour depth come from the connection config, and the
  * live `WxH` resolution comes from the framebuffer surfaced to the store
@@ -413,7 +403,7 @@ function RemoteDesktopStatus() {
       data-testid="status-bar-remote-desktop"
       title={`Remote desktop: ${label}`}
     >
-      <Monitor size={ICON_SIZE.xs} />
+      <ConnectionTypeIcon type={activeTab.config.type} size={ICON_SIZE.xs} aria-hidden />
       <StatusBarName text={label} />
     </span>
   );

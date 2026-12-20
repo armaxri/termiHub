@@ -163,7 +163,7 @@ describe("StatusBar — remote-desktop segment", () => {
     expect(query()!.textContent).toContain("via SSH arne@bastion");
   });
 
-  it("spaces the monitor icon from its text like the other items (#5626)", async () => {
+  it("spaces the type glyph from its text like the other items (#5626)", async () => {
     setActiveTab({ config: { type: "vnc", config: { host: "kiosk", port: 5901 } } });
 
     act(() => root.render(React.createElement(StatusBar)));
@@ -171,6 +171,22 @@ describe("StatusBar — remote-desktop segment", () => {
 
     expect(query()!.classList.contains("status-bar__item--with-icon")).toBe(true);
   });
+
+  it.each([
+    ["rdp", "lucide-laptop"],
+    ["vnc", "lucide-screen-share"],
+  ])(
+    "draws the %s type glyph, the one its tab draws, never the monitor (#8280)",
+    async (type, glyph) => {
+      setActiveTab({ config: { type, config: { host: "kiosk", port: 5901 } } });
+
+      act(() => root.render(React.createElement(StatusBar)));
+      await flushAsync();
+
+      expect(query()!.querySelector(`svg.${glyph}`)).not.toBeNull();
+      expect(query()!.querySelector("svg.lucide-monitor")).toBeNull();
+    }
+  );
 
   it.each([
     ["reconnecting", "Reconnecting"],
