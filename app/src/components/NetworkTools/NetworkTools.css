@@ -373,6 +373,26 @@
   height: 8px;
 }
 
+/* The legend entry for the dashed drop marker (#8340): drawn like the marker
+   itself (a dashed vertical line in the error colour at half strength). */
+.latency-chart__drop-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  padding-bottom: var(--spacing-xxs);
+  font-size: var(--font-size-sm);
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+
+.latency-chart__drop-swatch {
+  width: 0;
+  height: var(--font-size-sm);
+  border-left: 1px dashed var(--color-error);
+  opacity: 0.5;
+}
+
 /* Stats row */
 .network-panel__stats {
   display: flex;
@@ -594,29 +614,30 @@
   display: contents;
 }
 
-/* Port scan results (#6834): each state has a tone and its own icon shape, and
-   keeps its word, so open, closed and filtered read apart without colour. */
-.port-scan__state {
+/* A result's state in a network tool's results table (#6834, #8339): each state
+   has a tone and its own icon shape, and keeps its word, so open/up, closed/down
+   and filtered read apart without colour. */
+.network-result-state {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-xs);
   white-space: nowrap;
 }
 
-.port-scan__state-icon {
+.network-result-state__icon {
   flex-shrink: 0;
 }
 
-.port-scan__state--success {
+.network-result-state--success {
   color: var(--color-success);
   font-weight: var(--font-weight-semibold);
 }
 
-.port-scan__state--neutral {
+.network-result-state--neutral {
   color: var(--text-secondary);
 }
 
-.port-scan__state--warning {
+.network-result-state--warning {
   color: var(--color-warning);
 }
 
