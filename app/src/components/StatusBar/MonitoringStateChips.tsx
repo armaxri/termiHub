@@ -199,9 +199,10 @@ export interface MonitoringFailedProps {
 export function MonitoringFailed({ error, onRetry }: MonitoringFailedProps) {
   const short = monitorStartFailureText(error);
   return (
-    <>
+    // One group like its sibling failure chips, so the glyphs keep their gap.
+    <span className="monitoring-status" data-testid="monitoring-failed">
       <span
-        className="status-bar__item monitoring-status__error"
+        className="status-bar__item status-bar__item--with-icon monitoring-status__error"
         title={error}
         aria-label={`Monitoring failed: ${short}`}
         data-testid="monitoring-error"
@@ -228,6 +229,6 @@ export function MonitoringFailed({ error, onRetry }: MonitoringFailedProps) {
           </button>
         </Tooltip>
       )}
-    </>
+    </span>
   );
 }
