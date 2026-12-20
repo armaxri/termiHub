@@ -8,6 +8,8 @@
  * - The plugin-exit strip of a plugin turned off after repeated crashes:
  *   Switch on… instead of a dead Restart session, with the reason, under the
  *   failure octagon (#8286).
+ * - A crashed plugin's tab in the app: its failed mark is named by the strip's
+ *   heading, not "Connection failed" (#8288).
  *
  * Each state is screenshotted in Dark and Light to `screens/plugin-dead-ends/`.
  * The detail tab's missing-plugin card is caught by surfaces.spec.ts.
@@ -21,6 +23,7 @@ import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 import { clickToolbarAction } from "./toolbarAction";
+import { boot as bootApp, id } from "./captureKit";
 
 declare global {
   interface Window {
@@ -250,4 +253,52 @@ async function expectFailureGlyph(page: Page): Promise<void> {
   await expect(icon).toHaveClass(/lucide-octagon-x/);
   await expect(icon).toHaveClass(/ui-meaning-tone--failure/);
   await expect(slot.locator("svg.lucide-monitor-x")).toHaveCount(0);
+}
+
+/**
+ * #8288: a crashed plugin's tab draws the failed mark, and the mark's name is
+ * its pane strip's heading, never the generic "Connection failed".
+ */
+for (const [kind, heading] of [
+  ["crashed", "The plugin stopped unexpectedly"],
+  ["outOfMemory", "The plugin used too much memory"],
+] as const) {
+  test(`a plugin tab's mark (${kind}) is named by its strip's heading`, async ({ page }) => {
+    await bootApp(page, { populated: true, terminal: true }, "dark");
+    const tab = await page.evaluate(
+      () =>
+        window.__visual.store
+          .getState()
+          .addTab(
+            "Acme Modbus",
+            "local",
+            { type: "local", config: {} },
+            { contentType: "terminal" }
+          ) as string
+    );
+    await page.evaluate(
+      ([t, k]) =>
+        window.__visual.setSessions({
+          [t]: {
+            status: "disconnected",
+            reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+            endReason: "unexpected",
+            pluginExit: {
+              pluginId: "acme-modbus",
+              pluginName: "Acme Modbus Terminal",
+              kind: k,
+              message: "plugin process exited with signal 11",
+            },
+          },
+        }),
+      [tab, kind] as const
+    );
+    const strip = page.locator(id("terminal-plugin-exit"));
+    const stripHeading = strip.locator(".ui-pane-notice__heading");
+    await expect(stripHeading).toHaveText(heading);
+    const mark = page.locator(id(`tab-state-dot-${tab}`));
+    await expect(mark).toHaveClass(/tab__state-dot--failed/);
+    await expect(mark).toHaveAttribute("aria-label", (await stripHeading.textContent()) ?? "");
+    await expect(mark).toHaveAttribute("title", heading);
+  });
 }
