@@ -130,6 +130,26 @@ describe("CutName among siblings in a narrow label (#6471)", () => {
     expect(wider.querySelector(".ui-truncate__tail")?.textContent).toBe("database replica");
   });
 
+  it("gives up a caller-measured file name wider than its label (#8309)", async () => {
+    const PATH =
+      "/home/visual/Minutes of the review meeting in Frankfurt and Amsterdam 2026-12-08.md";
+    const at = PATH.lastIndexOf("/");
+    // Room for `/home/v…/Minutes of …`? No: the file name alone is wider.
+    layout(30);
+    const narrow = await renderMeasured(<CutName text={PATH} tailStart={at} />);
+    const tail = narrow.querySelector(".ui-truncate__tail")?.textContent ?? "";
+    expect(tail.length).toBeLessThan(PATH.length - at);
+    expect(tail).toMatch(/2026-12-08\.md$/u);
+    expect(narrow.textContent).toBe(PATH);
+  });
+
+  it("keeps a caller-measured file name while it fits (#8309)", async () => {
+    const PATH = "/etc/nginx/sites-available/app.conf";
+    layout(20);
+    const label = await renderMeasured(<CutName text={PATH} tailStart={PATH.lastIndexOf("/")} />);
+    expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("/app.conf");
+  });
+
   it("keeps the sibling tail where nothing can be measured", async () => {
     const label = await renderMeasured(<CutName text={PROD} siblings={[PROD, STAGING]} />);
     expect(label.querySelector(".ui-truncate__tail")?.textContent).toBe("production cluster");
