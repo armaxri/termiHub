@@ -1,12 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { Bookmark, BookmarkCheck, BookmarkMinus, BookmarkPlus, ListChecks } from "lucide-react";
 import {
-  Button,
-  Tooltip,
   toast,
-  DropdownMenuContent,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
   MenuGroup,
   MenuItem,
   MenuSeparator,
@@ -21,19 +16,6 @@ import { FileBookmarksDialog } from "./FileBookmarksDialog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
 import { displayAddress } from "@/utils/rawPath";
-/** Props for {@link FileBookmarksMenu}. */
-export interface FileBookmarksMenuProps {
-  /** The current connection's bookmark scope; `null` when it cannot be scoped. */
-  scope: string | null;
-  /** The directory the browser is showing. */
-  currentPath: string;
-  /** Navigate the browser to a bookmarked directory. */
-  onNavigate: (path: string) => void;
-  /** Accessible label of the trigger (default "Bookmarks"). */
-  label?: string;
-  /** Test id of the trigger, distinct per menu when a view shows several. */
-  testId?: string;
-}
 
 /** The current scope's bookmarks, the one for `currentPath`, and add/remove actions. */
 function useScopedBookmarks(scope: string | null, currentPath: string) {
@@ -87,7 +69,7 @@ interface BookmarkEntriesProps {
   onManage: () => void;
 }
 
-/** The bookmark rows, shared by the toolbar drop-down and the overflow sub-menu. */
+/** The bookmark rows of the "Bookmarks ▸" sub-menu. */
 function BookmarkEntries({
   scope,
   currentPath,
@@ -156,74 +138,6 @@ function BookmarkEntries({
   );
 }
 
-/**
- * Toolbar dropdown for the file browser's per-connection bookmarks
- * (#3558): bookmark / un-bookmark the current folder, jump to a bookmark, and
- * open the manage dialog to rename or remove them. The trigger shows a filled
- * bookmark (and `aria-pressed`) while the current folder is bookmarked.
- */
-export function FileBookmarksMenu({
-  scope,
-  currentPath,
-  onNavigate,
-  label = "Bookmarks",
-  testId = "file-browser-bookmarks",
-}: FileBookmarksMenuProps) {
-  const { bookmarks, current, handleAdd, handleRemoveCurrent } = useScopedBookmarks(
-    scope,
-    currentPath
-  );
-  const [manageOpen, setManageOpen] = useState(false);
-
-  return (
-    <>
-      <DropdownMenuRoot>
-        <Tooltip content={current ? `Bookmarked: ${current.name}` : "Bookmarks"} side="top">
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={
-                current ? <BookmarkCheck size={ICON_SIZE.sm} /> : <Bookmark size={ICON_SIZE.sm} />
-              }
-              aria-label={label}
-              aria-pressed={current !== null}
-              data-testid={testId}
-            />
-          </DropdownMenuTrigger>
-        </Tooltip>
-        <DropdownMenuContent
-          className="file-bookmarks__menu"
-          align="end"
-          data-testid="file-bookmarks-menu"
-        >
-          <BookmarkEntries
-            scope={scope}
-            currentPath={currentPath}
-            bookmarks={bookmarks}
-            current={current}
-            onAdd={() => void handleAdd()}
-            onRemoveCurrent={() => void handleRemoveCurrent()}
-            onNavigate={onNavigate}
-            onManage={() => setManageOpen(true)}
-          />
-        </DropdownMenuContent>
-      </DropdownMenuRoot>
-      {manageOpen && (
-        <FileBookmarksDialog
-          open={manageOpen}
-          onOpenChange={setManageOpen}
-          bookmarks={bookmarks}
-          onOpen={(path) => {
-            setManageOpen(false);
-            onNavigate(path);
-          }}
-        />
-      )}
-    </>
-  );
-}
-
 /** Props for {@link FileBookmarksSubmenu}. */
 export interface FileBookmarksSubmenuProps {
   /** The current connection's bookmark scope; `null` when it cannot be scoped. */
@@ -243,7 +157,9 @@ export interface FileBookmarksSubmenuProps {
 
 /**
  * The bookmarks as a "Bookmarks ▸" sub-menu of another drop-down — the file
- * browser's overflow "…" menu (#5520). Same rows as {@link FileBookmarksMenu}.
+ * browser's and transfer panes' overflow "…" menu (#5520, #8315): bookmark /
+ * un-bookmark the current folder, jump to a bookmark, and open the manage
+ * dialog to rename or remove them (#3558).
  */
 export function FileBookmarksSubmenu({
   scope,

@@ -9,6 +9,7 @@ import {
   remoteStatChanged,
   type FailureContext,
 } from "./remoteEditorSafety";
+import { permanentFailureHint } from "@/utils/permanentFailureHint";
 
 const UP = {
   reconnecting: false,
@@ -122,6 +123,24 @@ describe("describeEditorFailure (#7097)", () => {
     expect(lost.hint).toBeNull();
     const odd = describeEditorFailure("save", "a", new Error("boom"), REMOTE);
     expect(odd.hint).toBeNull();
+  });
+
+  it("takes the hint wording from the shared permanentFailureHint, as the transfer queue does", () => {
+    for (const text of ["No space left on device", "No such file or directory", "Disk full"]) {
+      const failure = describeEditorFailure("save", "a", new Error(text), REMOTE);
+      expect(failure.hint).not.toBeNull();
+      expect(failure.hint).toBe(permanentFailureHint(text));
+    }
+    // A refusal known only by its code still gets the shared permission hint.
+    const coded = describeEditorFailure(
+      "save",
+      "a",
+      { code: "permission_denied", message: "nope" },
+      REMOTE
+    );
+    expect(coded.permission).toBe(true);
+    expect(permanentFailureHint("nope")).toBeNull();
+    expect(coded.hint).toBe(permanentFailureHint("nope", { permission: true }));
   });
 
   it("says the server when the host is unknown", () => {
