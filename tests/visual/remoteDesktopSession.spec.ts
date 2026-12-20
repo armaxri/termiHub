@@ -482,7 +482,16 @@ for (const win of CAPTURE_WINDOWS) {
         await shoot(page, "first-frame-wait");
 
         await page.clock.runFor(20_000);
-        await page.locator(id("remote-desktop-overlay-no-frame")).waitFor();
+        const noFrame = page.locator(id("remote-desktop-overlay-no-frame"));
+        await noFrame.waitFor();
+        // #8260: no picture is a failed connect: the red octagon, not an amber clock.
+        await expect(noFrame.locator(".ui-connect-progress")).toHaveAttribute(
+          "data-tone",
+          "failure"
+        );
+        await expect(
+          noFrame.locator(".ui-connect-progress__badge svg.lucide-octagon-x")
+        ).toHaveCount(1);
         await restPointer(page);
         await shoot(page, "first-frame-timed-out");
       });
