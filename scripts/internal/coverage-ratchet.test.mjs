@@ -52,6 +52,12 @@ describe("componentFor", () => {
     expect(componentFor("/elsewhere/core/src/lib.rs", ROOT)).toBeNull();
   });
 
+  it("counts the test-only fake plugin runner in unified only", () => {
+    expect(componentFor(`${ROOT}/crates/plugin-runner/fake-runner/src/main.rs`, ROOT)).toBeNull();
+    expect(componentFor("crates/plugin-runner/fake-runner/src/main.rs", ROOT)).toBeNull();
+    expect(componentFor(`${ROOT}/crates/plugin-runner/src/main.rs`, ROOT)).toBe("plugin-runner");
+  });
+
   it("handles Windows paths", () => {
     expect(componentFor("C:\\w\\termiHub\\crates\\core\\src\\lib.rs", "C:\\w\\termiHub")).toBe(
       "core"

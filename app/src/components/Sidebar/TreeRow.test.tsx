@@ -200,6 +200,7 @@ describe("TreeFolderRow", () => {
     expect(treeitem().classList.contains("connection-tree__folder--contains-active")).toBe(false);
     expect(container.querySelector(".connection-tree__active-marker")).toBeNull();
     expect(treeitem().hasAttribute("title")).toBe(false);
+    expect(treeitem().hasAttribute("aria-description")).toBe(false);
 
     render("Contains the active connection");
     const btn = treeitem();
@@ -212,6 +213,8 @@ describe("TreeFolderRow", () => {
     // The styled tooltip, never a native title (#8147).
     expect(btn.hasAttribute("title")).toBe(false);
     expect(hoverTooltip()).toContain("LabContains the active connection");
+    // The tooltip's lines are the row's description (#8147).
+    expect(btn.getAttribute("aria-description")).toBe("Lab\nContains the active connection");
     expect(marker?.previousElementSibling?.classList.contains("connection-tree__label-tip")).toBe(
       true
     );

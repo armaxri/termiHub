@@ -11,7 +11,8 @@
 //   core           crates/core/**           (cargo-llvm-cov)
 //   agent          crates/agent/**
 //   src-tauri      app/src-tauri/**
-//   plugin-runner  crates/plugin-runner/**  (the plugin sandbox, IPC and loader; #4341)
+//   plugin-runner  crates/plugin-runner/**  (the plugin sandbox, IPC and loader; #4341;
+//                                     not its test-only fake-runner/)
 //   plugin-api     crates/plugin-api/**     (the frozen plugin ABI; #4341)
 //   rdp-sidecar    crates/rdp-sidecar/**    (outside the workspace: its own llvm-cov
 //                                     pass in coverage.sh; #4341)
@@ -68,6 +69,13 @@ const DIR_TO_COMPONENT = {
   "crates/plugin-api": "plugin-api",
   "crates/rdp-sidecar": "rdp-sidecar",
 };
+/**
+ * Test-only code inside a gated folder, counted in `unified` only. The fake
+ * plugin runner is a scripted stand-in the core plugin tests build into their
+ * own scratch target and spawn, so llvm-cov never sees it run: gating it made
+ * every line a test fixture gained read as lost plugin-runner coverage.
+ */
+const TEST_ONLY_PREFIXES = ["crates/plugin-runner/fake-runner/"];
 export const DEFAULT_TOLERANCE = 0.25;
 /** What scripts/coverage.sh / coverage.cmd write: frontend, workspace Rust, RDP sidecar. */
 export const DEFAULT_LCOVS = [
@@ -85,6 +93,7 @@ export function componentFor(sfPath, root) {
     p = p.slice(r.length + 1);
   }
   if (p.startsWith("/") || /^[A-Za-z]:\//.test(p)) return null; // outside the repo
+  if (TEST_ONLY_PREFIXES.some((prefix) => p.startsWith(prefix))) return null;
   const [top, second] = p.split("/");
   return DIR_TO_COMPONENT[`${top}/${second}`] ?? null;
 }
