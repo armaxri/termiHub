@@ -541,8 +541,8 @@ agent's own header row is a `TreeListRow` (#8251): the chevron, the server icon,
 line and one mark after it (a spinner while it connects, reconnects or installs, the failure mark
 for a failed connect or an agent that needs an update before it works ("Update required", red as
 its version badge), "Offline", the warning mark for an unverified install, the amber update dot
-(`updateMark()`, a plugin row's update) for an update offered or waiting, else the running green;
-#8256). Its one action (Abort, Stop reconnecting, Reconnect, Connect, Set up agent…, or "+" once
+(`updateMark()`, a plugin row's update) for an update offered or waiting, else the running green.
+Its one action (Abort, Stop reconnecting, Reconnect, Connect, Set up agent…, or "+" once
 connected) and its "…" show on hover like every row's; right-click, "…" and Shift+F10 show one
 agent menu, where F2 opens the agent's editor. The row's action and the menu's item for the same
 deed share one name and glyph from one table, `AGENT_ROW_ACTIONS` (#8257): a failed agent's row and
