@@ -12,6 +12,12 @@ const ROW_SPARK_HEIGHT = 14;
 export interface MonitoringMetricRowsProps {
   /** The metric blocks to show; blocks without a real sample are skipped. */
   blocks: MetricBlock[];
+  /**
+   * The numbers are frozen (stale, reconnecting, paused, offline; #8334): the
+   * rows are dimmed and the bars drop their threshold tones, so frozen values
+   * never read as live.
+   */
+  frozen?: boolean;
 }
 
 /** The last-known value of a block, formatted for its unit. */
@@ -26,14 +32,14 @@ function blockValueLabel(block: MetricBlock): string {
  * reads from the first sample, where a row-sized sparkline drew the same flat
  * rule for every value. It takes the per-core bars' tones.
  */
-function UsageBar({ block }: { block: MetricBlock }) {
+function UsageBar({ block, frozen }: { block: MetricBlock; frozen: boolean }) {
   const value = latestValue(block.values) ?? 0;
   return (
     <Progress
       kind="meter"
       className="monitoring-menu__usage"
       value={value}
-      tone={severityTone(value)}
+      tone={frozen ? "neutral" : severityTone(value)}
       label={`${block.label} usage`}
     />
   );
@@ -45,14 +51,18 @@ function UsageBar({ block }: { block: MetricBlock }) {
  * which made the menu ~700 px tall; the larger charts stay in View history. The
  * lines share one start so they read on one time axis (#5840).
  */
-export function MonitoringMetricRows({ blocks }: MonitoringMetricRowsProps) {
+export function MonitoringMetricRows({ blocks, frozen = false }: MonitoringMetricRowsProps) {
   // One shared start column for every line (#5840): rate metrics prime a sample late.
   const shown = alignBlockStarts(blocks.filter((b) => b.hasData));
   if (shown.length === 0) return null;
   const hasBars = shown.some((b) => b.unit === "percent");
   return (
     <>
-      <div className="monitoring-menu__metrics" data-testid="monitoring-sparklines">
+      <div
+        className={`monitoring-menu__metrics${frozen ? " monitoring-menu__metrics--frozen" : ""}`}
+        data-testid="monitoring-sparklines"
+        data-frozen={frozen ? "true" : undefined}
+      >
         {shown.map((block) => (
           <div
             key={block.key}
@@ -61,7 +71,7 @@ export function MonitoringMetricRows({ blocks }: MonitoringMetricRowsProps) {
           >
             <span className="monitoring-menu__label">{block.label}</span>
             {block.unit === "percent" ? (
-              <UsageBar block={block} />
+              <UsageBar block={block} frozen={frozen} />
             ) : (
               <MetricSparkline
                 values={block.values}
@@ -76,7 +86,7 @@ export function MonitoringMetricRows({ blocks }: MonitoringMetricRowsProps) {
           </div>
         ))}
       </div>
-      {hasBars && <UsageThresholds />}
+      {hasBars && !frozen && <UsageThresholds />}
     </>
   );
 }

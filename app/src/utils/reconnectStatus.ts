@@ -54,7 +54,11 @@ export function monitorStatusBadge(
   return null;
 }
 
-/** Whether a badge means the shown numbers are frozen (dimmed, not live). */
+/**
+ * Whether a badge means the shown numbers are frozen (dimmed, not live). Every
+ * badge does: offline numbers are as frozen as stale ones, and older (#8335),
+ * so they lose their threshold tones too.
+ */
 export function isFrozenMonitorBadge(badge: MonitorStatusBadge): boolean {
-  return badge === "reconnecting" || badge === "stale" || badge === "paused";
+  return badge === "offline" || badge === "reconnecting" || badge === "stale" || badge === "paused";
 }
