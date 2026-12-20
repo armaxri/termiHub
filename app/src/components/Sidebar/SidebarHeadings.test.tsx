@@ -178,11 +178,11 @@ describe("NetworkToolsSidebar section titles (#6626)", () => {
 
   it("are h3s; the Monitors header has no Refresh (#8180)", async () => {
     await renderView();
-    expect(h3s()).toEqual(["Quick actions", "Monitors", "This computer"]);
+    expect(h3s()).toEqual(["Quick actions", "Monitors"]);
     expect(container.querySelector('[data-testid="network-refresh-monitors"]')).toBeNull();
     expect(
       container.querySelectorAll(".network-sidebar__section > .sidebar-section-header")
-    ).toHaveLength(3);
+    ).toHaveLength(2);
   });
 
   it("has no axe violations", async () => {

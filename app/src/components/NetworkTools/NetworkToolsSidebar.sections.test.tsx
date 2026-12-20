@@ -1,9 +1,9 @@
 /**
- * #8162: Network tools' sections fold like every view's. Quick actions,
- * Monitors and This computer each have the shared section header with the one
- * chevron; a click closes the section, and the choice is kept in the one
- * sections store, so it survives switching the view away and back. A search
- * opens a closed Monitors, as Automations opens its list.
+ * #8162: Network tools' sections fold like every view's. Quick actions and
+ * Monitors each have the shared section header with the one chevron; a click
+ * closes the section, and the choice is kept in the one sections store, so it
+ * survives switching the view away and back. A search opens each closed
+ * section it finds something in (#8342), as Automations opens its list.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -62,7 +62,7 @@ function click(testId: string) {
 }
 
 function type(value: string) {
-  const input = el("network-monitor-search") as HTMLInputElement;
+  const input = el("network-tools-search") as HTMLInputElement;
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
   act(() => {
     setter.call(input, value);
@@ -73,7 +73,6 @@ function type(value: string) {
 const TOGGLES = [
   ["network-quick-actions-toggle", "network-quick-action-ping"],
   ["network-monitors-toggle", "monitor-row-api"],
-  ["network-this-computer-toggle", "network-quick-action-open-ports"],
 ] as const;
 
 describe("NetworkToolsSidebar — sections fold like every view's (#8162)", () => {
@@ -135,5 +134,21 @@ describe("NetworkToolsSidebar — sections fold like every view's (#8162)", () =
     expect(el("network-monitors-toggle")!.getAttribute("aria-expanded")).toBe("true");
     expect(el("monitor-row-shop")).not.toBeNull();
     expect(el("monitor-row-api")).toBeNull();
+  });
+
+  it("a search opens a closed Quick actions to show its matching tools (#8342)", async () => {
+    await render();
+    click("network-quick-actions-toggle");
+    expect(el("network-quick-action-dns-lookup")).toBeNull();
+    type("dns");
+    expect(el("network-quick-actions-toggle")!.getAttribute("aria-expanded")).toBe("true");
+    expect(el("network-quick-action-dns-lookup")).not.toBeNull();
+  });
+
+  it("a search that finds no tool leaves a closed Quick actions closed", async () => {
+    await render();
+    click("network-quick-actions-toggle");
+    type("shop");
+    expect(el("network-quick-actions-toggle")!.getAttribute("aria-expanded")).toBe("false");
   });
 });
