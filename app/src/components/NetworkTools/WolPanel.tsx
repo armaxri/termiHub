@@ -264,8 +264,8 @@ export function WolPanel() {
               variant="ghost"
               size="sm"
               icon={<Power size={ICON_SIZE.xs} />}
-              {...runPlace.startProps}
               onClick={() => handleWakeDevice(device)}
+              {...runPlace.startProps}
               aria-label={`Wake ${device.name}`}
             />
           </Tooltip>
