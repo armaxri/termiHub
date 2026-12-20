@@ -14,6 +14,8 @@ import {
   StopIcon,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
 import {
   ROW_ACTION_BUTTON_SIZE,
   ROW_ACTION_ICON_SIZE,
@@ -29,6 +31,7 @@ import type { HttpMonitorState } from "@/types/network";
 import type { HostChoice } from "@/utils/hostChoice";
 import {
   monitorNextSteps,
+  monitorReasonLine,
   monitorRowMarker,
   monitorRowName,
   monitorRowTooltip,
@@ -36,6 +39,7 @@ import {
   monitorMarkWord,
   monitorRunActions,
   type MonitorNextStep,
+  type MonitorReasonStepId,
   type MonitorStateKind,
 } from "./monitorRow";
 
@@ -76,10 +80,15 @@ export interface MonitorRowProps {
   justSaved?: boolean;
 }
 
-/** The mark of each state: one word that must read at rest, or an icon; none when up. */
+/**
+ * The mark of each state: an icon, a word that must read at rest, or both
+ * (#8333); none when up. Down, stopped and stopped after a failed check each
+ * look their own way: the failure octagon, a grey stop square with "Stopped",
+ * and the red octagon with "Stopped".
+ */
 function markOf(kind: MonitorStateKind): {
   tone: "muted" | "error" | "warning" | "strong";
-  icon: "spinner" | "error" | "warning" | null;
+  icon: "spinner" | "error" | "warning" | "stop" | null;
 } | null {
   switch (kind) {
     case "up":
@@ -92,25 +101,29 @@ function markOf(kind: MonitorStateKind): {
     case "lastCheckFailed":
     case "notStarted":
       return { tone: "error", icon: "error" };
+    // Stopped by the user: the stop glyph, neutral, with its word (#8245, #8333).
+    case "stopped":
+      return { tone: "muted", icon: "stop" };
     case "overdue":
       return { tone: "warning", icon: "warning" };
     // A word (monitorMarkWord): its agent is gone, the word a service under
     // that agent shows (#8146), and its tooltip starts with it (#8163).
     case "agentOffline":
     case "paused":
-    case "stopped":
       return { tone: "muted", icon: null };
   }
 }
 
 /**
  * One HTTP monitor in the sidebar, on the shared tree row (#8114): its icon,
- * its name (its URL when it has none) and at most one mark: a muted
- * "Stopped" or "Paused", a spinner while it checks or starts, an error mark
- * when its check fails, a warning when its reading is overdue. Its one run
- * control (Start, Pause or Stop) and "…" show on hover, focus and selection;
- * why it fails, where it runs and its last reading are its tooltip. A click
- * opens it; Edit…, the run controls and the next steps are in its menu.
+ * its name (its URL when it has none) and at most one mark: "Stopped" with
+ * the stop square, "Paused", a spinner while it checks or starts, the failure
+ * mark when its check fails ("Stopped" beside it once it stopped, #8333), a
+ * warning when its reading is overdue. Its one run control (Start, Pause or
+ * Stop) and "…" show on hover, focus and selection. A failed one says why
+ * under the row, with Edit… and Start, on the sidebar's one failed-row line
+ * (#8333); where it runs and its last reading are its tooltip. A click opens
+ * it; Edit…, the run controls and the next steps are also in its menu.
  */
 export function MonitorRow({
   monitor,
@@ -145,6 +158,7 @@ export function MonitorRow({
   // Only what can be done now, and what helps with why it does not check.
   const runs = monitorRunActions(monitor, host);
   const nextSteps = monitorNextSteps(monitor, host, agentConnected);
+  const reason = monitorReasonLine(monitor, now, host, agentConnected);
   const marker = monitorRowMarker(monitor, now);
   const label = monitorRowName(monitor);
   const where =
@@ -169,6 +183,8 @@ export function MonitorRow({
           failureGlyph()
         ) : look.icon === "warning" ? (
           warningGlyph()
+        ) : look.icon === "stop" ? (
+          <MEANING_ICONS.stop size={ICON_SIZE.xs} aria-hidden="true" data-icon="stop" />
         ) : null}
       </TreeRowMark>
     );
@@ -227,6 +243,13 @@ export function MonitorRow({
       />
     </Tooltip>
   );
+
+  /** Take a step of the reason line under the row (#8333). */
+  const onReasonStep = (step: MonitorReasonStepId) => {
+    if (step === "edit") onEdit(id);
+    else if (step === "start") onResume(id);
+    else onNextStep(step, id);
+  };
 
   // One item list for the right-click menu, "…" and Shift+F10 (#7908).
   const menu = (
@@ -290,7 +313,7 @@ export function MonitorRow({
     </>
   );
 
-  return (
+  const row = (
     <TreeListRow
       menu={menu}
       name={label}
@@ -316,5 +339,19 @@ export function MonitorRow({
       renameTestId={`monitor-rename-${id}`}
       dataAttributes={{ "data-state": marker.kind }}
     />
+  );
+  // Not while its name is edited: the field stands alone, as on an agent's row.
+  if (!reason || rename) return row;
+  return (
+    <>
+      {row}
+      <RowReasonLine
+        reason={reason}
+        onStep={onReasonStep}
+        testId={`monitor-reason-${id}`}
+        stepsTestId={`monitor-reason-steps-${id}`}
+        stepTestId={(step) => `monitor-reason-step-${step}-${id}`}
+      />
+    </>
   );
 }

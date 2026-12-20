@@ -6,6 +6,7 @@ import { formatCheckedAgo, isMonitorStale } from "./monitorStaleness";
 import { rowTooltip } from "@/utils/rowTooltip";
 import { wordMark } from "@/components/Sidebar/wordMark";
 import type { TreeRowMarkWord } from "@/components/Sidebar/TreeListRow";
+import type { RowReason } from "@/components/Sidebar/RowReasonLine";
 
 /** The URL as a row shows it when the monitor has no name: without its scheme. */
 function shortMonitorUrl(url: string): string {
@@ -171,6 +172,9 @@ const MARK_WORDS: Partial<Record<MonitorStateKind, TreeRowMarkWord>> = {
   agentOffline: "treeRow.mark.offline",
   paused: "monitor.marker.paused",
   stopped: "monitor.marker.stopped",
+  // Stopped after a failed check (#8333): the word "Stopped" beside the
+  // failure glyph, so it never looks like a Down one that still checks.
+  lastCheckFailed: "monitor.marker.stopped",
 };
 
 /** The word the mark of a monitor in state `kind` shows, if it shows one. */
@@ -235,4 +239,45 @@ export function monitorRowTooltip(
         : null,
     ],
   });
+}
+
+/** A step a monitor's reason line offers (#8333). */
+export type MonitorReasonStepId = MonitorNextStep["id"] | "edit" | "start";
+
+/** The states whose row says why under it (#8333): down, failed and stopped, not started. */
+const REASON_KINDS: ReadonlySet<MonitorStateKind> = new Set([
+  "down",
+  "lastCheckFailed",
+  "notStarted",
+]);
+
+/**
+ * What a failed monitor's row says under it (#8333), on the sidebar's one
+ * failed-row line, as a failed agent's row does: why, readable at rest, and
+ * what helps: its next step (Set it up again), Edit… and, when it is
+ * stopped, Start. `null` for every other state: those say all in their mark.
+ */
+export function monitorReasonLine(
+  monitor: HttpMonitorState,
+  now: number,
+  host: HostChoice,
+  agentConnected: boolean
+): RowReason<MonitorReasonStepId> | null {
+  const { kind } = monitorRowMarker(monitor, now);
+  if (!REASON_KINDS.has(kind)) return null;
+  const text = monitor.reason ?? monitorFailure(monitor);
+  if (!text) return null;
+  const nextSteps = monitorNextSteps(monitor, host, agentConnected);
+  const runs = monitorRunActions(monitor, host);
+  const steps: RowReason<MonitorReasonStepId>["steps"] = [
+    ...nextSteps,
+    // Setting it up again is its edit; otherwise Edit… is the fix.
+    ...(nextSteps.some((step) => step.id === "setUpAgain")
+      ? []
+      : [{ id: "edit" as const, label: t("monitor.next.edit") }]),
+    ...(!monitor.running && runs.resume
+      ? [{ id: "start" as const, label: t("service.action.start") }]
+      : []),
+  ];
+  return { text, steps, tone: "error" };
 }
