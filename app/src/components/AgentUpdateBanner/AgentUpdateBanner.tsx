@@ -79,6 +79,18 @@ function useWaitingUpdate(agentId: string): AgentUpdateWaiting | undefined {
 const NO_SESSIONS: readonly string[] = [];
 
 /**
+ * The apply click's rejection when the update did not happen (#8258): its
+ * failure toast is already up, so the async Button only returns to idle
+ * (`errorToast={false}`) and never flashes success over a refusal.
+ */
+class ApplyNotDoneError extends Error {
+  constructor() {
+    super("The agent update did not happen");
+    this.name = "ApplyNotDoneError";
+  }
+}
+
+/**
  * The row marker's label while an update waits (#7126): "Update waits for 3
  * sessions to close".
  */
@@ -238,7 +250,9 @@ export function AgentUpdateBanner({
     [agentId, agentName, fromVersion, setWaiting, targetVersion]
   );
 
-  const handleApply = useCallback(async (): Promise<void> => {
+  // Resolves `true` when the update runs or waits, `false` when it failed
+  // (its toast says why).
+  const handleApply = useCallback(async (): Promise<boolean> => {
     try {
       const coordinated = isCoordinated ? await requestAgentUpdate(agentId) : null;
       const result = coordinated ?? (await requestAgentDeferredUpdate(agentId));
@@ -253,6 +267,7 @@ export function AgentUpdateBanner({
           phase: "waiting",
         });
       }
+      return true;
     } catch (err) {
       // An immediate apply re-execs the agent, tearing down its transport — so a
       // failure here is expected *only if it was that transport closing*. Decide
@@ -263,7 +278,7 @@ export function AgentUpdateBanner({
       // was locale-fragile and over-broad.
       if (await isExpectedApplyDisconnect(agentId, err)) {
         markApplying();
-        return;
+        return true;
       }
       // A real failure: say which (#7126), never the Button's generic toast.
       const kind = reportAgentUpdateError(
@@ -273,6 +288,7 @@ export function AgentUpdateBanner({
       );
       // Applying this version again cannot work: stop offering it (#7882).
       if (isRefusedKind(kind)) setRefused(agentId, { version: targetVersion, kind });
+      return false;
     }
   }, [
     agentId,
@@ -346,13 +362,14 @@ export function AgentUpdateBanner({
     dismissAgentUpdate(agentId);
   }, [agentId, dismissAgentUpdate]);
 
-  // With sessions open the apply waits for them, so say that first.
+  // With sessions open the apply waits for them, so say that first. A failed
+  // apply rejects, so the Button never flashes success over it (#8258).
   const handleApplyClick = useCallback(async () => {
     if (openSessions > 0) {
       setConfirming(true);
       return;
     }
-    await handleApply();
+    if (!(await handleApply())) throw new ApplyNotDoneError();
   }, [handleApply, openSessions]);
 
   const handleConfirm = useCallback(async () => {
@@ -451,7 +468,10 @@ export function AgentUpdateBanner({
           {copy.note}
         </span>
         <div className="agent-update-banner__actions">
+          {/* Own keys (#8258): never the offer's Button instances, so no
+              state of the apply click (its success flash) carries over. */}
           <Button
+            key="refused-dismiss"
             variant="ghost"
             size="sm"
             onClick={handleDismiss}
@@ -461,6 +481,7 @@ export function AgentUpdateBanner({
           </Button>
           {offerSetup && (
             <Button
+              key="refused-setup"
               variant="primary"
               size="sm"
               onClick={onSetupAgent}
@@ -502,6 +523,7 @@ export function AgentUpdateBanner({
       </span>
       <div className="agent-update-banner__actions">
         <Button
+          key="offer-later"
           variant="ghost"
           size="sm"
           onClick={handleDismiss}
@@ -510,6 +532,7 @@ export function AgentUpdateBanner({
           Later
         </Button>
         <Button
+          key="offer-apply"
           variant="primary"
           size="sm"
           onClick={handleApplyClick}

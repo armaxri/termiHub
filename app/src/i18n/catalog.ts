@@ -2162,14 +2162,17 @@ const en = {
   "agent.update.exportDiagnostics": "Export diagnostics…",
   // The update strip once a version was refused (#7882).
   "agent.update.refused.signature.title": "v{version} was refused: signature check failed",
-  "agent.update.refused.signature.note":
-    "Set the agent up again from this termiHub to install a verified copy.",
+  // A bad signature means the offered file can't be trusted: setup installs a
+  // copy this termiHub verifies itself (#8259), so the toast and the strip both say it.
+  "agent.update.refused.signature.next":
+    "Set the agent up again from this termiHub to install a verified copy. Report this if it happens again.",
   "agent.update.refused.downgrade.title": "v{version} was not installed",
   "agent.update.refused.unauthorized.title": "v{version} was refused: not allowed",
   "agent.update.refused.noWriteAccess.title": "v{version} could not be installed: no write access",
   "agent.update.refused.rolledBack.title": "v{version} did not start",
-  "agent.update.refused.rolledBack.note":
-    "The previous version runs again. Set the agent up again, or export diagnostics to read its log.",
+  "agent.update.refused.rolledBack.lead": "The previous version runs again.",
+  "agent.update.refused.rolledBack.next":
+    "Set the agent up again, or export diagnostics to read its log.",
   "agent.update.refused.setup": "Set up agent…",
   "agent.update.refused.dismiss": "Dismiss",
   "agent.update.refused.region": "Refused update for {agent}",
