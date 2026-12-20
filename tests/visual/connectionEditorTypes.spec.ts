@@ -284,6 +284,28 @@ async function expectFirstFieldInView(page: Page, type: string): Promise<void> {
   ).toBe(true);
 }
 
+/**
+ * #8293: every choice's "More about" lines stay closed until asked for. The
+ * chevron says closed, so the lines must not show.
+ */
+async function expectChoiceHelpClosed(page: Page): Promise<void> {
+  const more = page.locator(`${EDITOR} .settings-form__choice-more`);
+  const count = await more.count();
+  for (let i = 0; i < count; i++) await expect(more.nth(i)).toBeHidden();
+}
+
+/**
+ * #8294: with credential storage off, a save switch is disabled and carries
+ * the one storage-off line and action, the same for every type and auth
+ * method; the password field never says it a second time.
+ */
+async function expectStorageOffSwitch(page: Page): Promise<void> {
+  await expect(page.locator(`${EDITOR} ${id("field-savePassword")}`)).toBeDisabled();
+  const note = page.locator(`${EDITOR} ${id("field-savePassword-storage-off")}`);
+  await expect(note).toHaveText(/^Passwords aren't saved\.\s*Turn on saving…$/);
+  await expect(page.locator(`${EDITOR} ${id("field-password-not-saved")}`)).toHaveCount(0);
+}
+
 /** Point the open Telnet editor at `host` and run its Test. */
 async function runTest(page: Page, host: string): Promise<void> {
   await openEditor(page, TEST_ROW.id);
@@ -301,6 +323,8 @@ for (const win of CAPTURE_WINDOWS) {
         for (const state of Object.keys(ROWS) as TypeState[]) {
           await openEditor(page, ROWS[state].id);
           await expectFirstFieldInView(page, ROWS[state].config.type);
+          await expectChoiceHelpClosed(page);
+          if (state === "vnc" || state === "rdp") await expectStorageOffSwitch(page);
           await page
             .locator(`${EDITOR} ${id(`dynamic-field-${SCROLL_TO[state]}`)}`)
             .evaluate((el) => {
@@ -376,6 +400,8 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(
           page.locator(`${EDITOR} ${id("connection-editor-still-needed")}`)
         ).toBeVisible();
+        await expectChoiceHelpClosed(page);
+        await expectStorageOffSwitch(page);
         // #7912: Host shows without scrolling, and the footer's "host" leads to it.
         await expectFirstFieldInView(page, "ssh");
         const hostLink = page.locator(`${EDITOR} ${id("connection-editor-still-needed-host")}`);
@@ -407,8 +433,29 @@ for (const win of CAPTURE_WINDOWS) {
         for (const option of ["SSH key", "Password", "SSH agent", /Keyboard/]) {
           await expect(list.getByRole("option", { name: option })).toBeVisible();
         }
+        await expectChoiceHelpClosed(page);
         await restPointer(page);
         await CAPTURES.shoot(page, "ssh-auth-open", win, theme, EDITOR);
+      });
+
+      // #8293: "More about <choice>" opens its lines and closes them again.
+      // #8294: a password sign-in says "not saved" once, on the switch.
+      test("SSH: More about the method, storage off with a password", async ({ page }) => {
+        await boot(page, SCENARIO, theme);
+        await openNewSshEditor(page);
+        await page.locator(`${EDITOR} ${id("field-authMethod")}`).click();
+        await page.getByRole("option", { name: "Password" }).click();
+        await expectStorageOffSwitch(page);
+        const about = page.locator(`${EDITOR} ${id("field-authMethod-choice-about")}`);
+        const lines = page.locator(`${EDITOR} .settings-form__choice-more`).first();
+        await expect(about).toHaveAttribute("aria-expanded", "false");
+        await expect(lines).toBeHidden();
+        await about.click();
+        await expect(about).toHaveAttribute("aria-expanded", "true");
+        await expect(lines).toBeVisible();
+        await about.click();
+        await expect(about).toHaveAttribute("aria-expanded", "false");
+        await expect(lines).toBeHidden();
       });
 
       // Each on a fresh page, so no result of an earlier test shows (#6648).

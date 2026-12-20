@@ -31,7 +31,7 @@ import { SerialPortField } from "./SerialPortField";
 import { BaudRateField } from "./BaudRateField";
 import { EnableCredentialStorageButton } from "@/components/CredentialStorage";
 import {
-  CREDENTIAL_STORAGE_OFF_TEXT,
+  STORAGE_OFF_TEXT,
   TURN_ON_SAVING_LABEL,
   TYPED_PASSWORD_USE_TEXT,
   credentialStorageChosenText,
@@ -61,9 +61,9 @@ interface DynamicFieldProps {
   error?: string;
   /**
    * When true, credential storage is off (None mode, #5186): a boolean "save"
-   * field renders disabled and unticked, with a hint and an "Enable credential
-   * storage…" action that opens the storage setting. The stored value is left
-   * untouched.
+   * field renders disabled and unticked, with the one storage-off line and its
+   * "Turn on saving…" action that opens the storage setting (#8294). The
+   * stored value is left untouched.
    */
   credentialStorageOff?: boolean;
   /**
@@ -78,11 +78,6 @@ interface DynamicFieldProps {
    * with a "Turn on saving…" link (#5835).
    */
   passwordNotSaved?: boolean;
-  /**
-   * Keeps a storage-off save toggle disabled but drops its own note and action,
-   * because the password field above it already says so (#5835).
-   */
-  hideStorageOffNote?: boolean;
   /**
    * A schema secret other than `password` that is stored in the credential
    * store for this saved connection (#4431). An empty password field then
@@ -166,7 +161,6 @@ export function DynamicField({
   credentialStorageOff: credentialStorageOffProp = false,
   credentialStorageChoose: credentialStorageChooseProp = false,
   passwordNotSaved = false,
-  hideStorageOffNote = false,
   storedSecret,
   availablePorts,
   serialPortAgentId,
@@ -208,8 +202,7 @@ export function DynamicField({
   const platformNoteId = platformNote ? `${controlId}-platform-note` : undefined;
   // Only a boolean "save" toggle has a meaningful disabled/unticked state.
   const credentialStorageOff = credentialStorageOffProp && field.fieldType.type === "boolean";
-  const storageOffId =
-    credentialStorageOff && !hideStorageOffNote ? `${controlId}-storage-off` : undefined;
+  const storageOffId = credentialStorageOff ? `${controlId}-storage-off` : undefined;
   const notSavedId = passwordNotSaved ? `${controlId}-not-saved` : undefined;
   const credentialStorageChoose =
     !credentialStorageOff && credentialStorageChooseProp && field.fieldType.type === "boolean";
@@ -376,8 +369,10 @@ function FieldStatusNotes({
       )}
       {storageOffId && (
         <div className="settings-form__storage-off" data-testid={`${testIdBase}-storage-off`}>
+          {/* The same line and action as the connect-time prompt, for every
+              type and auth method (#5838, #8294). */}
           <p id={storageOffId} className="settings-form__hint">
-            {CREDENTIAL_STORAGE_OFF_TEXT}
+            {STORAGE_OFF_TEXT}
           </p>
           <EnableCredentialStorageButton data-testid={`${testIdBase}-enable-storage`} />
         </div>

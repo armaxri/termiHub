@@ -14,9 +14,13 @@ import { credentialStoreName, type Platform } from "@/utils/platform";
 /** Settings key every connection type uses for "save my secret" (core `SAVE_PASSWORD_KEY`). */
 export const SAVE_PASSWORD_KEY = "savePassword";
 
-/** Shown wherever saving is offered while credential storage is off. */
-export const CREDENTIAL_STORAGE_OFF_TEXT =
-  "Credential storage is off — enable it under Settings ▸ Passwords to save this.";
+/**
+ * The one sentence for "credential storage is off" wherever saving is offered
+ * (#5838, #8294): the connect-time prompt and every editor save switch, for
+ * every connection type and auth method. Followed by
+ * {@link TURN_ON_SAVING_LABEL} as the one action.
+ */
+export const STORAGE_OFF_TEXT = "Passwords aren't saved.";
 
 /**
  * Help paragraph for the editor's save toggle before any storage choice exists
@@ -55,7 +59,7 @@ export const CREDENTIAL_STORAGE_CHOOSE_HINT =
  * replaces a disabled box, a sentence and a separate action.
  */
 export function storageOffPromptText(secretNoun: "password" | "passphrase"): string {
-  return secretNoun === "passphrase" ? "Passphrases aren't saved." : "Passwords aren't saved.";
+  return secretNoun === "passphrase" ? "Passphrases aren't saved." : STORAGE_OFF_TEXT;
 }
 
 /**
@@ -65,11 +69,12 @@ export function storageOffPromptText(secretNoun: "password" | "passphrase"): str
  */
 export const TYPED_PASSWORD_USE_TEXT = "This one is used only for Test and this connect.";
 
-/** The link after {@link storageOffPromptText}: opens the storage setting. */
+/**
+ * The one action after {@link STORAGE_OFF_TEXT} and {@link storageOffPromptText}:
+ * opens the storage setting. The only label for it, in the editor and the
+ * connect-time prompt (#8294).
+ */
 export const TURN_ON_SAVING_LABEL = "Turn on saving…";
-
-/** Label of the action that leads a user in None mode to the storage setting. */
-export const ENABLE_CREDENTIAL_STORAGE_LABEL = "Enable credential storage…";
 
 /**
  * What turning the editor's save toggle off does (#6963): saving the
@@ -83,7 +88,7 @@ export const SAVE_OFF_REMOVES_TEXT =
 function modeParagraph(mode: CredentialStorageMode, platform?: Platform): string {
   switch (mode) {
     case "none":
-      return CREDENTIAL_STORAGE_OFF_TEXT;
+      return STORAGE_OFF_TEXT;
     case "os_keychain":
       return (
         `Credentials are stored in ${credentialStoreName(platform).place}. ` +
