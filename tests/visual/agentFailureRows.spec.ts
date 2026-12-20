@@ -4,7 +4,9 @@
  * Edit connection; an SSH agent that is not ready reads "SSH agent not ready."
  * with Copy start command, and its Show error dialog carries the start command
  * to copy and Edit connection. An expanded agent whose host has no agent yet
- * says so once, with one Set up agent (#7262). 800x600 and 1280x800, dark and light.
+ * says so once, with one Set up agent (#7262). A failed agent's row action and
+ * its menu item are one action: "Reconnect" with the refresh glyph in both
+ * (#8257). 800x600 and 1280x800, dark and light.
  * Screenshots and `index.json` land in screens/agent-failures/ for review.
  */
 
@@ -41,6 +43,8 @@ const STATES = {
     "The SSH agent was not ready: the full error, the start command to copy, Edit connection.",
   "not-installed":
     "An expanded agent whose host has no agent yet: is it said once, with one Set up agent?",
+  "failed-menu":
+    "A failed agent's menu: does it name and draw its first item as the row's Reconnect?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -137,6 +141,27 @@ for (const viewport of WINDOWS) {
           "Copy start command"
         );
         await shot(page, "rows", id("sidebar"));
+      });
+
+      test("failed-menu", async ({ page }) => {
+        await boot(page, theme);
+        const header = page.locator(id("agent-header-agent-edge"));
+        await header.hover();
+        const action = page.locator(id("agent-reconnect-agent-edge"));
+        await expect(action).toHaveAttribute("aria-label", "Reconnect");
+        const glyph = (el: Element) =>
+          [...(el.querySelector("svg")?.classList ?? [])].find(
+            (c) => c.startsWith("lucide-") && c !== "lucide-icon"
+          ) ?? "";
+        const actionGlyph = await action.evaluate(glyph);
+        expect(actionGlyph).toBe("lucide-refresh-cw");
+        await header.click({ button: "right" });
+        // One action, one name, one glyph (#8257): the menu leads with the row's action.
+        const first = page.locator('[role="menu"] [role="menuitem"]').first();
+        await expect(first).toHaveAttribute("data-testid", "context-agent-connect");
+        await expect(first).toHaveText("Reconnect");
+        expect(await first.evaluate(glyph)).toBe(actionGlyph);
+        await shot(page, "failed-menu", '[role="menu"]');
       });
 
       test("agent-not-ready", async ({ page }) => {

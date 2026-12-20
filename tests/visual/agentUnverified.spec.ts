@@ -44,7 +44,7 @@ async function bootUnverified(page: Page, theme: string): Promise<void> {
   await boot(page, { choiceHelp: true, unverifiedAgent: true }, theme);
   await showSidebar(page, "connections");
   // The row's one warning mark says it (#8251).
-  await expect(page.locator(id(`agent-state-${AGENT}`))).toHaveAttribute("data-mark", "attention");
+  await expect(page.locator(id(`agent-state-${AGENT}`))).toHaveAttribute("data-mark", "warning");
 }
 
 async function openContextMenu(page: Page): Promise<void> {

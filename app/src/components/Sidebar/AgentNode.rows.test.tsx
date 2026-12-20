@@ -179,7 +179,7 @@ describe("AgentNode — names, not settings (#5770)", () => {
     expect(container.querySelector("[title*='build.example.com']")).toBeNull();
   });
 
-  it("says a due update with the row's one warning mark, not a badge (#8251)", () => {
+  it("says a due update with the row's one update dot, not a badge (#8251, #8256)", () => {
     type Caps = RemoteAgentDefinition["capabilities"];
     renderAgent(makeAgent({ capabilities: { agentVersion: "1.4.0" } as Caps }));
     expect(q(`agent-version-badge-${AGENT_ID}`)).toBeNull();
@@ -191,8 +191,11 @@ describe("AgentNode — names, not settings (#5770)", () => {
     renderAgent(makeAgent({ capabilities: { agentVersion: "1.2.0" } as Caps }));
     expect(q(`agent-version-badge-${AGENT_ID}`)).toBeNull();
     const mark = q(`agent-state-${AGENT_ID}`);
-    expect(mark?.getAttribute("data-mark")).toBe("attention");
+    expect(mark?.getAttribute("data-mark")).toBe("update");
     expect(mark?.getAttribute("aria-label")).toBe("Update available");
+    // The amber notice dot every update shows, never the warning triangle (#8256).
+    expect(mark?.querySelector(".status-dot--notice")).not.toBeNull();
+    expect(mark?.querySelector('[data-icon="warning"]')).toBeNull();
   });
 
   it("says the agent's description in its tooltip, never on a line of its own", () => {

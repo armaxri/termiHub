@@ -2,14 +2,26 @@ import { Spinner, StatusDot } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAgentUpdateMarker } from "@/components/AgentUpdateBanner";
 import { TreeRowMark } from "@/components/Sidebar/TreeListRow";
-import { failureMark, warningMark, wordMark } from "@/components/Sidebar/wordMark";
+import { failureMark, updateMark, warningMark, wordMark } from "@/components/Sidebar/wordMark";
 import { connectionStateWord } from "@/utils/connectionStateCopy";
 import type { AgentUpdateState } from "@/utils/agentVersion";
 import { t } from "@/i18n/catalog";
 import type { AgentHeaderView } from "./agentHeaderTypes";
 
-/** Which look an agent header's one mark has (#8251). */
-export type AgentHeaderMarkKind = "busy" | "failed" | "offline" | "attention" | "connected";
+/**
+ * Which look an agent header's one mark has (#8251, #8256): a spinner, the
+ * failure mark (a failed connect, or an agent that needs an update before it
+ * works), "Offline", the warning triangle (an unverified install), the amber
+ * update dot (an update offered or waiting), or the running green.
+ */
+export type AgentHeaderMarkKind =
+  | "busy"
+  | "failed"
+  | "offline"
+  | "required"
+  | "warning"
+  | "update"
+  | "connected";
 
 /** An agent header's one mark: its look and what it says (tooltip, accessible name). */
 export interface AgentHeaderMarkState {
@@ -18,11 +30,14 @@ export interface AgentHeaderMarkState {
   text: string;
 }
 
-/** What a connected agent's version check says on its row, when it needs a look. */
-const VERSION_ATTENTION: Partial<Record<AgentUpdateState, string>> = {
-  "update-available": "Update available",
-  incompatible: "Update required: this agent does not work with this termiHub",
-};
+/** What an offered update says on the row: the plugin row's words (#8256). */
+const UPDATE_AVAILABLE = "Update available";
+
+/**
+ * What an agent that must be updated says. It does not work with this
+ * termiHub until it is, so it is a failure, red as `AgentVersionBadge` draws it.
+ */
+const UPDATE_REQUIRED = "Update required: this agent does not work with this termiHub";
 
 /** What decides an agent header's mark. */
 export interface AgentHeaderMarkInput {
@@ -39,8 +54,12 @@ export interface AgentHeaderMarkInput {
  * The one mark after an agent's name (#8251), as every list's row shows its
  * state: a spinner while it connects, reconnects or installs; the failure mark
  * when the last connect failed or the link dropped; "Offline" while it is not
- * connected (as its line in Services says); the warning mark when a connected
- * agent needs a look (an update, an unverified install); else the running green.
+ * connected (as its line in Services says). A connected agent then shows, the
+ * most urgent first (#8256): the failure mark when it needs an update before it
+ * works ("Update required", red as its version badge), the warning triangle
+ * for an unverified install, the amber update dot when an update is offered or
+ * waits (as a plugin row's update); else the running green. The mark's text
+ * lists every line that applies.
  */
 export function agentHeaderMarkState({
   view,
@@ -64,12 +83,18 @@ export function agentHeaderMarkState({
       text: wordMark("treeRow.mark.offline", plain ? null : rowPresentation.label).text,
     };
   }
-  const attention = [
-    VERSION_ATTENTION[updateState],
-    stagedUpdate,
+  const required = updateState === "incompatible";
+  const update = updateState === "update-available" || !!stagedUpdate;
+  const lines = [
+    required ? UPDATE_REQUIRED : null,
     unverified ? t("agent.unverified.description") : null,
+    updateState === "update-available" ? UPDATE_AVAILABLE : null,
+    stagedUpdate,
   ].filter((line): line is string => !!line);
-  if (attention.length > 0) return { kind: "attention", text: attention.join(" · ") };
+  const text = lines.join(" · ");
+  if (required) return { kind: "required", text };
+  if (unverified) return { kind: "warning", text };
+  if (update) return { kind: "update", text };
   return { kind: "connected", text: rowPresentation.label };
 }
 
@@ -81,8 +106,8 @@ export interface AgentHeaderMarkProps {
 
 /**
  * The agent header's {@link TreeRowMark}, drawn through the shared marks:
- * `wordMark()`, `failureMark()`, `warningMark()`, or the spinner and the
- * running dot every list shows.
+ * `wordMark()`, `failureMark()`, `warningMark()`, `updateMark()` (a plugin
+ * row's update dot), or the spinner and the running dot every list shows.
  */
 export function AgentHeaderMark({ agentId, state }: AgentHeaderMarkProps) {
   const testId = `agent-state-${agentId}`;
@@ -95,6 +120,7 @@ export function AgentHeaderMark({ agentId, state }: AgentHeaderMarkProps) {
         </TreeRowMark>
       );
     case "failed":
+    case "required":
       return <TreeRowMark {...failureMark(state.text)} testId={testId} dataAttributes={data} />;
     case "offline":
       return (
@@ -104,8 +130,10 @@ export function AgentHeaderMark({ agentId, state }: AgentHeaderMarkProps) {
           dataAttributes={data}
         />
       );
-    case "attention":
+    case "warning":
       return <TreeRowMark {...warningMark(state.text)} testId={testId} dataAttributes={data} />;
+    case "update":
+      return <TreeRowMark {...updateMark(state.text)} testId={testId} dataAttributes={data} />;
     case "connected":
       return (
         <TreeRowMark text={state.text} tone="success" testId={testId} dataAttributes={data}>

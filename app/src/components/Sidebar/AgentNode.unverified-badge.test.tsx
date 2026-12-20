@@ -119,7 +119,7 @@ describe("AgentNode — unverified agent badge (#7776)", () => {
     });
     // The row's one mark (#8251): the warning mark says it.
     const mark = container.querySelector(`[data-testid="agent-state-${AGENT_ID}"]`);
-    return mark?.getAttribute("data-mark") === "attention" ? (mark as HTMLElement) : null;
+    return mark?.getAttribute("data-mark") === "warning" ? (mark as HTMLElement) : null;
   }
 
   it("marks an agent installed from an unverified binary", () => {

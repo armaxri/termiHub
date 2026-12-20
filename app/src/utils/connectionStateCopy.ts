@@ -169,8 +169,8 @@ export const RETIRED_CONNECTION_STATE_WORDS = [
 export const CONNECTION_STATE_SURFACES = [
   // Sidebar
   "components/Sidebar/AgentNode/agentRowPresentation.ts",
-  "components/Sidebar/AgentNode/AgentHeaderAction.tsx",
-  "components/Sidebar/AgentNode/AgentHeaderMenuItems.tsx",
+  // The header action and its menu item both read agentRowAction.ts.
+  "components/Sidebar/AgentNode/agentRowAction.ts",
   "components/Sidebar/AgentNode/AgentNodeIdleHint.tsx",
   "components/Sidebar/AgentNode/AgentSessionGroups.tsx",
   "components/Sidebar/AgentNode/AgentSessionRow.tsx",
