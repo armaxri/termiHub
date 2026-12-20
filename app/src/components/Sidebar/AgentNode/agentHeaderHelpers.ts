@@ -3,16 +3,27 @@
  * that find agent headers for focus rescue.
  */
 import { RemoteAgentDefinition } from "@/types/connection";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { rowTooltip } from "@/utils/rowTooltip";
+
+/** An unverified install's line, unless the mark's words already say it (#8251). */
+function unverifiedFact(
+  agent: Pick<RemoteAgentDefinition, "unverifiedInstall">,
+  state: string | null
+): string | null {
+  if (!agent.unverifiedInstall) return null;
+  const said = t("agent.unverified.description");
+  return state?.includes(said) ? null : said;
+}
 
 /**
  * The agent header's tooltip lines under its name (#5770, #8199), the shared
- * row-tooltip recipe: what its mark says, then the user's description, the
+ * row-tooltip recipe: what its mark says, then the user's description, an
+ * unverified install (said once, when the mark does not say it), the
  * address and the agent version.
  */
 export function agentHeaderDetails(
-  agent: Pick<RemoteAgentDefinition, "description" | "config">,
+  agent: Pick<RemoteAgentDefinition, "description" | "config" | "unverifiedInstall">,
   state: string | null,
   version?: string
 ): string[] {
@@ -20,6 +31,7 @@ export function agentHeaderDetails(
     state,
     facts: [
       agent.description,
+      unverifiedFact(agent, state),
       tf("agent.tooltip.address", {
         user: agent.config.username,
         host: agent.config.host,
@@ -35,7 +47,7 @@ export function agentHeaderDetails(
  * {@link agentHeaderDetails}.
  */
 export function agentHeaderTooltipLines(
-  agent: Pick<RemoteAgentDefinition, "name" | "description" | "config">,
+  agent: Pick<RemoteAgentDefinition, "name" | "description" | "config" | "unverifiedInstall">,
   state: string | null,
   version?: string
 ): string[] {

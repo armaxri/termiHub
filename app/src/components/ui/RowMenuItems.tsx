@@ -41,16 +41,19 @@ export function EditMenuItem({
   disabled,
   label,
   enterOpens = false,
+  shortcut,
 }: RowMenuItemProps & {
   /** Show Enter as its key: Enter on the row opens the editor too. */
   enterOpens?: boolean;
+  /** The key that opens the editor from the row, where it is not Enter (an agent's F2). */
+  shortcut?: string;
 }) {
   return (
     <MenuItem
       icon={<Pencil size={ICON_SIZE.sm} />}
       onSelect={onSelect}
       disabled={disabled}
-      shortcut={enterOpens ? localKeyShortcut("listRow", "activate") : undefined}
+      shortcut={shortcut ?? (enterOpens ? localKeyShortcut("listRow", "activate") : undefined)}
       data-testid={testId}
     >
       {label ?? t("rowMenu.edit")}

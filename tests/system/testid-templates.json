@@ -57,6 +57,11 @@
       "extract": { "kind": "property-union", "type": "PluginTrustInfo", "property": "level" }
     },
     {
+      "globs": ["context-agent-*"],
+      "source": "app/src/components/Sidebar/AgentNode/AgentHeaderMenuItems.tsx",
+      "extract": { "kind": "array", "const": "AGENT_MENU_ITEMS" }
+    },
+    {
       "globs": ["indent-spaces-*", "indent-tabs-*"],
       "source": "app/src/components/StatusBar/EditorStatusItems.tsx",
       "extract": { "kind": "array", "const": "INDENT_SIZES" }

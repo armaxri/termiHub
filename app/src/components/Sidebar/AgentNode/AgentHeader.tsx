@@ -55,6 +55,8 @@ export function AgentHeader({
       name={agent.name}
       icon={<Server size={ICON_SIZE.sm} aria-hidden="true" />}
       expanded={agent.isExpanded}
+      // It heads the agent's own tree, outside any list (#8251).
+      disclosure
       nameHighlight={agentNameHighlight}
       mark={<AgentHeaderMark agentId={agent.id} state={mark} />}
       action={<AgentHeaderAction agent={agent} view={view} actions={actions} />}

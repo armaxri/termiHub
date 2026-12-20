@@ -17,9 +17,41 @@ import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentNewSerialSessionItem } from "../AgentNewSerialSessionItem";
 import { FolderTreeMenuItems } from "../FolderTreeMenu";
 import { t } from "@/i18n/catalog";
+import { localKeyShortcut } from "@/services/localKeys";
 import { connectionVerb } from "@/utils/connectionStateCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
+
+/** Every item of the agent header's menu, by its test-hook name. */
+export const AGENT_MENU_ITEMS = [
+  "replace-unverified",
+  "cancel-connect",
+  "stop-reconnecting",
+  "connect",
+  "setup",
+  "disconnect",
+  "shutdown",
+  "refresh",
+  "running-sessions",
+  "update",
+  "new-shell",
+  "new-connection",
+  "new-folder",
+  "move-up",
+  "move-down",
+  "edit",
+  "delete",
+] as const;
+type AgentMenuItem = (typeof AGENT_MENU_ITEMS)[number];
+
+/** The items whose "…" menu id would repeat the row action's (`agent-connect-<id>`, …). */
+const ROW_ACTION_NAMES: ReadonlySet<AgentMenuItem> = new Set<AgentMenuItem>([
+  "connect",
+  "cancel-connect",
+  "stop-reconnecting",
+  "setup",
+  "new-connection",
+]);
 
 /** Props of {@link AgentHeaderMenuItems}. */
 export interface AgentHeaderMenuItemsProps {
@@ -71,9 +103,18 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
     setConfirmingDelete,
     setAllFoldersExpanded,
   } = actions;
-  /** The item's test hook in this menu: `context-agent-<name>` or `agent-<name>-<id>`. */
-  const tid = (name: string) =>
-    menu === "context" ? `context-agent-${name}` : `agent-${name}-${agent.id}`;
+  /**
+   * The item's test hook in this menu: `context-agent-<name>` in the context
+   * menu, `agent-<name>-<id>` in the "…" menu, or `agent-menu-<name>-<id>`
+   * where that would repeat the row action's id.
+   */
+  const tid = (name: AgentMenuItem) => {
+    const contextTestId = `context-agent-${name}`;
+    if (menu === "context") return contextTestId;
+    return ROW_ACTION_NAMES.has(name)
+      ? `agent-menu-${name}-${agent.id}`
+      : `agent-${name}-${agent.id}`;
+  };
   // An Unverified agent can be replaced, connected or not (#7880).
   const replaceItem = (
     <MenuItem
@@ -142,7 +183,10 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
             <RefreshCw size={ICON_SIZE.sm} />
             Refresh sessions
           </MenuItem>
-          <MenuItem onSelect={() => setRunningSessionsOpen(true)} data-testid={tid("running-sessions")}>
+          <MenuItem
+            onSelect={() => setRunningSessionsOpen(true)}
+            data-testid={tid("running-sessions")}
+          >
             <Terminal size={ICON_SIZE.sm} />
             Running sessions…
           </MenuItem>
@@ -202,7 +246,12 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
         </>
       )}
       <MenuSeparator />
-      <EditMenuItem onSelect={() => openConnectionEditorTab(agent.id)} testId={tid("edit")} />
+      <EditMenuItem
+        onSelect={() => openConnectionEditorTab(agent.id)}
+        // F2 on the agent's row opens its editor: it has no name to rename in place.
+        shortcut={localKeyShortcut("treeRow", "rename")}
+        testId={tid("edit")}
+      />
       <DeleteMenuItem onSelect={() => setConfirmingDelete(true)} testId={tid("delete")} />
     </>
   );
