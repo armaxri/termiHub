@@ -42,8 +42,6 @@
     {
       "globs": [
         "transfer-pane-*",
-        "transfer-pane-*-up",
-        "transfer-pane-*-refresh",
         "transfer-pane-*-error",
         "transfer-pane-*-placeholder",
         "transfer-pane-*-list"
