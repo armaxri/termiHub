@@ -20,10 +20,12 @@ function blankAutomation(steps: AutomationStep[]): Automation {
 
 /** Result of {@link useAutomationEditors}. */
 export interface AutomationEditors {
-  /** Create an automation step by step. */
-  newFromSteps: () => void;
-  /** Create an automation by writing the keystrokes it types. */
-  newFromKeys: () => void;
+  /**
+   * Create an automation: the editor opens with no steps and offers the first
+   * one, "Type keys" among them, and recording (#8297). Every "New automation"
+   * entry uses this, so none asks for a kind up front.
+   */
+  newAutomation: () => void;
   /** Create an automation that runs `automationId` as its first step. */
   newFromAutomation: (automationId: string) => void;
   /** Edit a stored automation. */
@@ -35,11 +37,7 @@ export function useAutomationEditors(): AutomationEditors {
   const automations = useAppStore((s) => s.automations);
   const open = useAutomationEditor((s) => s.open);
 
-  const newFromSteps = useCallback(() => open(blankAutomation([]), true), [open]);
-  const newFromKeys = useCallback(
-    () => open(blankAutomation([{ kind: "type-keys", chunks: [], timing: "recorded" }]), true),
-    [open]
-  );
+  const newAutomation = useCallback(() => open(blankAutomation([]), true), [open]);
 
   const newFromAutomation = useCallback(
     (automationId: string) => {
@@ -61,5 +59,5 @@ export function useAutomationEditors(): AutomationEditors {
     [automations, open]
   );
 
-  return { newFromSteps, newFromKeys, newFromAutomation, edit };
+  return { newAutomation, newFromAutomation, edit };
 }

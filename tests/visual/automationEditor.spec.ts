@@ -131,9 +131,12 @@ for (const viewport of [
 
     test("a save attempt shows every reason", async ({ page }) => {
       await openAutomations(page);
+      // New ▾ ▸ Automation…, then a Type keys step (#8297).
       await page.locator(id("automation-new-btn")).click();
-      await page.locator(id("automation-new-keys")).click();
+      await page.locator(id("automation-new-automation")).click();
       await page.locator(DIALOG).waitFor();
+      await page.locator(id("automation-editor-add-step")).click();
+      await page.locator(id("automation-editor-add-step-type-keys")).click();
       await check(page, "new-keys");
       await expect(page.locator(id("automation-editor-still-needed"))).toContainText(
         "Still needed:"

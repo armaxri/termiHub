@@ -475,10 +475,13 @@ for (const theme of THEMES) {
         if (state.sidebarView !== "automations") state.setSidebarView("automations");
         return state.loadAutomations();
       });
+      // New ▾ ▸ Automation…, then a Type keys step (#8297).
       await page.locator("[data-testid=automation-new-btn]").click();
-      await page.locator("[data-testid=automation-new-keys]").click();
+      await page.locator("[data-testid=automation-new-automation]").click();
       const dialog = page.locator("[data-testid=automation-editor-dialog]");
       await dialog.waitFor();
+      await page.locator("[data-testid=automation-editor-add-step]").click();
+      await page.locator("[data-testid=automation-editor-add-step-type-keys]").click();
       // Save lists every reason and focuses the first invalid field.
       await page.locator("[data-testid=automation-editor-save-run]").click({ force: true });
       const error = page.locator("[data-testid=automation-editor-keys-error-0-0]");

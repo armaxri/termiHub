@@ -66,6 +66,7 @@ const STATES = {
   "sidebar--delete-used": "Delete an automation that a schedule and another one use.",
   "sidebar--long": "Many automations with long names and many connections.",
   "sidebar--search-empty": "A search finds nothing: get back to the list.",
+  "sidebar--new-menu": "Make an automation without first choosing a kind of it (#8297).",
   "editor--new-steps": "Make an automation step by step.",
   "editor--new-keys": "Make one that only types keys; nothing else should be in the way.",
   "editor--full": "Read a long automation: steps, triggers, values, tags.",
@@ -681,10 +682,19 @@ async function openRowMenu(page: Page, automationId: string): Promise<void> {
   await page.locator("[role=menu]").waitFor();
 }
 
+/**
+ * New ▾ ▸ Automation…, the one way to make one (#8297). With `"keys"` it then
+ * adds a "Type keys" step, as a user makes one that only types keys.
+ */
 async function newAutomation(page: Page, entry: "steps" | "keys"): Promise<void> {
   await page.locator(id("automation-new-btn")).click();
-  await page.locator(id(`automation-new-${entry}`)).click();
+  await page.locator(id("automation-new-automation")).click();
   await page.locator(id("automation-editor-dialog")).waitFor();
+  if (entry === "keys") {
+    await page.locator(id("automation-editor-add-step")).click();
+    await page.locator(id("automation-editor-add-step-type-keys")).click();
+    await page.locator(id("automation-editor-keys-text-0-0")).waitFor();
+  }
 }
 
 /** Choose "Run on…" of a row. */
@@ -1447,9 +1457,22 @@ for (const viewport of WINDOWS) {
 
       test("editor", async ({ page }) => {
         await boot(page, theme);
+        // New ▾ asks for no kind: one entry, then Folder (#8297).
+        await page.locator(id("automation-new-btn")).click();
+        const newMenu = page.locator("[role=menu]");
+        await expect(newMenu.locator("[role=menuitem]")).toHaveText(["Automation…", "Folder"]);
+        const menuBox = (await newMenu.boundingBox())!;
+        expect.soft(menuBox.x + menuBox.width).toBeLessThanOrEqual(viewport.width);
+        expect.soft(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
+        await shot(page, "sidebar--new-menu", SIDEBAR);
+        await page.keyboard.press("Escape");
+        await expect(newMenu).toHaveCount(0);
         await newAutomation(page, "keys");
         await shot(page, "editor--new-keys", EDITOR);
+        // The added Type keys step is a change: Cancel asks first.
         await page.locator(id("automation-editor-cancel")).click();
+        await page.locator(id("unsaved-changes-just-close")).click();
+        await expect(page.locator(EDITOR)).toHaveCount(0);
         await newAutomation(page, "steps");
         await shot(page, "editor--new-steps", EDITOR);
         await page.locator(id("automation-editor-add-step")).click();
