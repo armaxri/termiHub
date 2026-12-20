@@ -37,6 +37,7 @@ function Toolbar({ commandKey }: { commandKey: CommandKeyMode }) {
     >
       <RemoteDesktopToolbar
         host="win-desk"
+        protocol="rdp"
         resolution={{ width: 1920, height: 1080 }}
         viewOnly={false}
         scaleMode="fit"

@@ -102,6 +102,7 @@ function Strip({ combo }: { combo: Combo }) {
     >
       <RemoteDesktopToolbar
         host={combo.host}
+        protocol="rdp"
         resolution={{ width: combo.monitors ? 2560 : 1920, height: 1080 }}
         viewOnly={combo.viewOnly}
         scaleMode="fit"
