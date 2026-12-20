@@ -129,7 +129,7 @@ describe("Progress", () => {
   });
 
   it("gives each tone its own class", () => {
-    const tones: ProgressTone[] = ["accent", "success", "warning", "critical"];
+    const tones: ProgressTone[] = ["accent", "success", "warning", "critical", "neutral"];
     expect(new Set(tones.map(progressToneClass)).size).toBe(tones.length);
   });
 });

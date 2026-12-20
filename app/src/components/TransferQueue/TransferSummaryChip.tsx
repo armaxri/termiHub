@@ -3,10 +3,12 @@ import { ArrowDownUp, FolderOpen } from "lucide-react";
 import { Button, Tooltip } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
-import { isTerminalTransferState, type TransferEntry } from "@/types/transfer";
+import { isTerminalTransferState } from "@/types/transfer";
 import { getBasename } from "@/utils/paths";
 import { hostTransferSummary, showTransferSummary } from "./transferSummaryVisibility";
 import { latestRevealableDownload, revealDownload, revealDownloadLabel } from "./revealDownload";
+import { sessionSummaryParts } from "./transferSummary";
+import { TransferSummaryParts } from "./TransferSummaryParts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TransferQueue.css";
 
@@ -14,23 +16,6 @@ import "./TransferQueue.css";
 export interface TransferSummaryChipProps {
   /** The session whose transfers are summarised; `null` renders nothing. */
   sessionId: string | null;
-}
-
-const plural = (n: number) => `${n} transfer${n === 1 ? "" : "s"}`;
-
-/**
- * One line for a set of transfers: what is still running wins, then what
- * failed, then what finished (`2 transfers in progress`, `1 transfer failed`,
- * `3 transfers done`).
- */
-function summarizeSessionTransfers(entries: TransferEntry[]): string {
-  const pending = entries.filter((e) => !isTerminalTransferState(e.state)).length;
-  if (pending > 0) return `${plural(pending)} in progress`;
-  const failed = entries.filter((e) => e.state === "failed").length;
-  if (failed > 0) return `${plural(failed)} failed`;
-  const done = entries.filter((e) => e.state === "completed").length;
-  if (done > 0) return `${plural(done)} done`;
-  return `${plural(entries.length)} cancelled`;
 }
 
 /**
@@ -45,6 +30,9 @@ function summarizeSessionTransfers(entries: TransferEntry[]): string {
  * …" toast and the status-bar count stay away while it is on screen. Once
  * nothing is running, the download that just finished offers "Reveal in Finder"
  * (worded per platform) beside the line.
+ *
+ * A failure shows beside the running count ("2 transfers in progress · 1
+ * failed", #8310), with the failure glyph, and the tooltip says how many failed.
  */
 export function TransferSummaryChip({ sessionId }: TransferSummaryChipProps) {
   const { queue } = useProjectedTransfers();
@@ -68,15 +56,19 @@ export function TransferSummaryChip({ sessionId }: TransferSummaryChipProps) {
   if (!visible) return null;
 
   const pending = entries.some((e) => !isTerminalTransferState(e.state));
-  const failed = !pending && entries.some((e) => e.state === "failed");
-  const tone = pending ? "pending" : failed ? "failed" : "settled";
+  const failedCount = entries.filter((e) => e.state === "failed").length;
+  const tone = pending ? "pending" : failedCount > 0 ? "failed" : "settled";
+  const tooltip =
+    failedCount > 0
+      ? `Show in the transfers panel (${failedCount} failed)`
+      : "Show in the transfers panel";
   const revealPath = pending ? null : (latestRevealableDownload(entries)?.localPath ?? null);
   const revealName = revealPath ? getBasename(revealPath) : "";
   const revealLabel = revealDownloadLabel();
 
   return (
     <div className="transfer-summary-chip__bar">
-      <Tooltip content="Show in the transfers panel" side="top">
+      <Tooltip content={tooltip} side="top">
         <button
           type="button"
           className={`transfer-summary-chip transfer-summary-chip--${tone}`}
@@ -84,7 +76,9 @@ export function TransferSummaryChip({ sessionId }: TransferSummaryChipProps) {
           onClick={() => setMinimized(false)}
         >
           <ArrowDownUp size={ICON_SIZE.xs} aria-hidden="true" />
-          <span className="transfer-summary-chip__label">{summarizeSessionTransfers(entries)}</span>
+          <span className="transfer-summary-chip__label">
+            <TransferSummaryParts parts={sessionSummaryParts(entries)} />
+          </span>
         </button>
       </Tooltip>
       {revealPath && (

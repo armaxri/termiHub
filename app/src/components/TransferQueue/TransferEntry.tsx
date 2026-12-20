@@ -1,11 +1,13 @@
 import { displayAddress } from "@/utils/rawPath";
 import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowDown, Clock } from "lucide-react";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Progress, Tooltip, type ProgressTone } from "@/components/ui";
 import { formatThroughput, type TransferEntry, type TransferQueueState } from "@/types/transfer";
 import { formatBytes, formatElapsed } from "@/utils/formatters";
 import { TransferControls } from "./TransferControls";
 import { revealDownload, revealDownloadLabel, revealableDownloadPath } from "./revealDownload";
+import { permanentFailureHint } from "@/utils/permanentFailureHint";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -56,26 +58,6 @@ function statusLabel(entry: TransferEntry): string {
     default:
       return "";
   }
-}
-
-/**
- * What a failure's reason means for Retry (#6522): a cause that will not go
- * away by itself — no permission, no free space, a missing path — gets a hint
- * so the user does not retry in vain. A transient cause (a dropped connection,
- * a timeout) gets none: Retry may well help.
- */
-export function permanentFailureHint(error: string): string | null {
-  const text = error.toLowerCase();
-  if (/permission denied|access (is )?denied|not permitted|eacces|eperm/.test(text)) {
-    return "Retry won't help until the permissions allow it.";
-  }
-  if (/no space|disk full|quota exceeded|enospc|edquot/.test(text)) {
-    return "Retry won't help until there is free space.";
-  }
-  if (/no such file|not found|does not exist|enoent/.test(text)) {
-    return "Retry won't help until the path exists.";
-  }
-  return null;
 }
 
 /**
@@ -219,15 +201,38 @@ export function splitTransferLocation(path: string, name: string): { head: strin
   return { head: folder.slice(0, cut), tail: folder.slice(cut) };
 }
 
-/** The bar tone of each transfer state (#8079): paused amber, done green, failed red. */
+/**
+ * The bar tone of each transfer state (#8079): paused amber, done green, failed
+ * red. A cancelled bar is neutral (#8316): the user stopped it, nothing failed.
+ */
 export const TRANSFER_BAR_TONE: Record<TransferQueueState, ProgressTone> = {
   queued: "accent",
   active: "accent",
   paused: "warning",
   completed: "success",
   failed: "critical",
-  cancelled: "critical",
+  cancelled: "neutral",
 };
+
+/**
+ * The glyph before a row's status text: the clock for a queued row, the failure
+ * octagon in the failure tone for a failed one (#8316), the way failed services,
+ * runs and agents draw it, so a failure differs by more than its colour.
+ */
+function StatusGlyph({ state }: { state: TransferQueueState }) {
+  if (state === "queued") return <Clock size={ICON_SIZE.xs} />;
+  if (state === "failed") {
+    return (
+      <MEANING_ICONS.failure
+        size={ICON_SIZE.xs}
+        className={MEANING_TONE_CLASS.failure}
+        aria-hidden="true"
+        data-testid="transfer-row-failed-glyph"
+      />
+    );
+  }
+  return null;
+}
 
 /**
  * A single Transfer Queue row (#1337): direction icon, name, remote path, a
@@ -331,7 +336,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
               title={state === "paused" ? entry.error : undefined}
               data-testid="transfer-row-status"
             >
-              {state === "queued" && <Clock size={ICON_SIZE.xs} />}
+              <StatusGlyph state={state} />
               {status}
             </span>
           )}
@@ -398,7 +403,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         title={state === "paused" ? entry.error : undefined}
         data-testid="transfer-row-status"
       >
-        {state === "queued" && <Clock size={ICON_SIZE.xs} />}
+        <StatusGlyph state={state} />
         {status}
       </span>
 

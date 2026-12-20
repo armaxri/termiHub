@@ -60,7 +60,11 @@ describe("planFileDrop", () => {
   it("refuses moving a folder into itself", () => {
     const d = entry("/home/u/docs", true);
     const plan = planFileDrop([d], "/home/u/docs", "move");
-    expect(plan).toMatchObject({ kind: "refuse", reason: "into-self" });
+    expect(plan).toMatchObject({
+      kind: "refuse",
+      reason: "into-self",
+      hint: `Can't move "docs" into itself`,
+    });
   });
 
   it("refuses moving or copying a folder into one of its descendants", () => {
@@ -81,6 +85,10 @@ describe("planFileDrop", () => {
     expect(planFileDrop([f], dest.path, "move", dest)).toMatchObject({
       kind: "refuse",
       reason: "read-only",
+      hint: `Can't move into "locked": it is a read-only folder`,
+    });
+    expect(planFileDrop([f], dest.path, "copy", dest)).toMatchObject({
+      hint: `Can't copy into "locked": it is a read-only folder`,
     });
   });
 

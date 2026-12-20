@@ -171,8 +171,24 @@ fn set_permissions_applies_the_mode_bits() {
 fn set_owner_with_no_ids_leaves_the_file_alone() {
     let dir = TempDir::new().unwrap();
     let path = write(dir.path(), "f.txt", "x");
-    wait(local_set_owner(path, None, None)).unwrap();
-    assert!(wait(local_set_owner(p(dir.path(), "missing"), None, None)).is_err());
+    wait(local_set_owner(path, None, None, None, None)).unwrap();
+    assert!(wait(local_set_owner(
+        p(dir.path(), "missing"),
+        None,
+        None,
+        None,
+        None
+    ))
+    .is_err());
+    // An unknown name is refused before anything changes (#8318).
+    assert!(wait(local_set_owner(
+        p(dir.path(), "missing"),
+        None,
+        None,
+        Some("termihub-no-such-user-8318".to_string()),
+        None
+    ))
+    .is_err());
 }
 
 #[cfg(unix)]

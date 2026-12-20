@@ -40,6 +40,7 @@ fn entry(path: &str) -> FileEntry {
         hidden: false,
         undecodable_name: false,
         raw_path: None,
+        owner: None,
     }
 }
 

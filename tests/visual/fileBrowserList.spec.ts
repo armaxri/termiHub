@@ -99,7 +99,9 @@ const LINK_TARGET_CUT: ByDesign = {
 /** The drag preview follows the pointer, so it lies over the row it is dropped on. */
 const DRAG_PREVIEW_OVER_TARGET: ByDesign = {
   kind: "text-overlap",
-  match: /^span "Move ".*" — text "Move" overlaps \[data-testid=file-row-/,
+  // "Move …", or over a refused target the refusal "Can't move …" (#8317).
+  match:
+    /^span "(?:Move|Can't move) ".*" — text "(?:Move|Can't move).*" overlaps \[data-testid=file-row-/,
   why: "the drag preview under the pointer covers the folder row it would land in",
 };
 
@@ -385,13 +387,38 @@ for (const win of CAPTURE_WINDOWS) {
 
         await pickRowAction(page, LISTING_NAMES.acl, "permissions");
         await expect(page.locator(id("permissions-unknown"))).toBeVisible();
+        // The note names the ACL instead of claiming it could not read it (#8318).
+        await expect(page.locator(id("permissions-unknown"))).toContainText(
+          "This file has extra access rules (an ACL, the + in -rw-r-----+)"
+        );
+        await expect(page.locator(id("permissions-unknown"))).not.toContainText("Could not read");
+        await expect(page.locator(id("permissions-grid"))).toHaveAttribute("data-disabled", "true");
+        // Disabled boxes and their headings read as unavailable: the
+        // headings and the boxes' borders take the shared --text-disabled.
+        const disabled = await page.evaluate(() => {
+          const probe = document.createElement("span");
+          probe.style.color = "var(--text-disabled)";
+          document.body.appendChild(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        });
+        await expect(page.locator(`${id("permissions-grid")} th[scope=row]`).first()).toHaveCSS(
+          "color",
+          disabled
+        );
+        await expect(page.locator(id("perm-owner-read"))).toHaveCSS("border-top-color", disabled);
         await expect(page.locator(id("permissions-apply"))).toBeDisabled();
         await restPointer(page);
         await CAPTURES.shoot(page, "permissions-unknown", win, theme, DIALOG);
         await page.locator(id("permissions-cancel")).click();
 
         await pickRowAction(page, LISTING_NAMES.notes, "owner");
-        await page.locator(id("owner-uid")).fill("1001");
+        // The dialog says who owns the file now and takes a name (#8318).
+        await expect(page.locator(id("owner-current"))).toHaveText("Now: arne (1001) / staff (20)");
+        await page.locator(id("owner-uid")).fill("www-data");
+        await expect(page.locator(id("owner-uid-error"))).toHaveCount(0);
+        await expect(page.locator(id("owner-apply"))).toBeEnabled();
         await restPointer(page);
         await CAPTURES.shoot(page, "owner", win, theme, DIALOG);
         await page.locator(id("owner-cancel")).click();
@@ -457,10 +484,14 @@ for (const win of CAPTURE_WINDOWS) {
         await page.mouse.up();
         await expect(page.locator(".ui-row--drop-over")).toHaveCount(0);
 
-        // A folder over itself: the dashed error outline.
+        // A folder over itself: the dashed error outline and a refused chip.
         await holdDragOver(page, "projects", "projects");
         await expect(page.locator(folder)).toHaveAttribute("data-drop-highlight", "invalid");
         await expect(page.locator(`.ui-row--drop-refused:has(> ${folder})`)).toHaveCount(1);
+        // The chip says the drop is refused and why, not "Move" (#8317).
+        const chip = page.getByTestId("file-browser-drag-chip");
+        await expect(chip).toHaveText(`Can't move "projects" into itself`);
+        await expect(chip).toHaveClass(/ui-drag-preview--refused/);
         await CAPTURES.shoot(page, "drop-refused", win, theme, SIDEBAR, [
           LINK_TARGET_CUT,
           DRAG_PREVIEW_OVER_TARGET,

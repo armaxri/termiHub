@@ -62,6 +62,14 @@ for (const theme of ["dark", "light"] as const) {
       if (s.state === "error") {
         await expect(text).toHaveAttribute("data-kind", "error");
         await expect(text.locator("svg")).toBeVisible();
+        // Retry draws the app's retry glyph, not "Load more"'s (#8319).
+        await expect(
+          page.locator("[data-testid=file-browser-load-more] .lucide-refresh-cw")
+        ).toHaveCount(1);
+      } else {
+        await expect(
+          page.locator("[data-testid=file-browser-load-more] .lucide-list-plus")
+        ).toHaveCount(1);
       }
 
       // Nothing spills out of the 300px sidebar.

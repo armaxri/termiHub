@@ -1040,9 +1040,11 @@ svg.ui-meaning-tone--warning {
   border-color: var(--accent-color);
 }
 
+/* A disabled box dims its border with the same --text-disabled token as its
+   label[data-disabled] (#8318): --text-muted drew it like an enabled box. */
 .ui-checkbox:disabled {
   background: var(--bg-tertiary);
-  border-color: var(--text-muted);
+  border-color: var(--text-disabled);
   cursor: not-allowed;
 }
 
@@ -1298,6 +1300,10 @@ label[data-disabled] {
 
 .ui-progress--critical {
   --ui-progress-fill: var(--color-error);
+}
+
+.ui-progress--neutral {
+  --ui-progress-fill: var(--text-secondary);
 }
 
 .ui-progress__fill {

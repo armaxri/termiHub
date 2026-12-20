@@ -995,6 +995,22 @@ describe("api pass-through wrappers (#2975)", () => {
         path: "/a",
         uid: null,
         gid: 20,
+        user: null,
+        group: null,
+      });
+    });
+
+    it("localSetOwner forwards a typed name as the name, not an id (#8318)", async () => {
+      mockedInvoke.mockResolvedValue(undefined);
+
+      await localSetOwner("/a", "www-data", 33);
+
+      expect(mockedInvoke).toHaveBeenCalledWith("local_set_owner", {
+        path: "/a",
+        uid: null,
+        gid: 33,
+        user: "www-data",
+        group: null,
       });
     });
 

@@ -23,9 +23,12 @@ export type FileDropRefusal = "into-self" | "read-only" | "empty";
 /**
  * Outcome of {@link planFileDrop}. A refusal's `message` is an error toast
  * title in the "Couldn't …" form (#7012); fileDragMove.test.ts checks each.
+ * Its `hint` says the same while the drag is still held over the target, in
+ * the "Can't …" form: the drag chip and the screen-reader announcement show
+ * it (#8317).
  */
 export type FileDropPlan =
-  | { kind: "refuse"; reason: FileDropRefusal; message: string }
+  | { kind: "refuse"; reason: FileDropRefusal; message: string; hint: string }
   | { kind: "noop" }
   | { kind: "ok"; entries: FileEntry[] };
 
@@ -71,6 +74,7 @@ export function planFileDrop(
       kind: "refuse",
       reason: "empty",
       message: `Couldn't ${operation}: nothing is selected`,
+      hint: `Can't ${operation}: nothing is selected`,
     };
   }
   const intoSelf = entries.find((e) => e.isDirectory && isSameOrDescendant(e.path, destDir));
@@ -79,6 +83,7 @@ export function planFileDrop(
       kind: "refuse",
       reason: "into-self",
       message: `Couldn't ${operation} "${intoSelf.name}" into itself`,
+      hint: `Can't ${operation} "${intoSelf.name}" into itself`,
     };
   }
   if (destEntry && destEntry.writable === false) {
@@ -86,6 +91,7 @@ export function planFileDrop(
       kind: "refuse",
       reason: "read-only",
       message: `Couldn't ${operation} into "${destEntry.name}": it is read-only`,
+      hint: `Can't ${operation} into "${destEntry.name}": it is a read-only folder`,
     };
   }
   const dest = normalizeDirPath(destDir);

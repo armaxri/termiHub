@@ -436,6 +436,32 @@ fn clear_completed_drops_only_completed_rows() {
 }
 
 #[test]
+fn clear_finished_drops_completed_failed_and_cancelled_rows() {
+    let store = TransferStore::new();
+    store.progress(
+        &progress("done", TransferQueueState::Completed, 1_000),
+        1_000,
+    );
+    store.progress(&progress("fail", TransferQueueState::Failed, 300), 1_000);
+    store.progress(&progress("stop", TransferQueueState::Cancelled, 200), 1_000);
+    store.progress(&progress("live", TransferQueueState::Active, 500), 1_000);
+    store.progress(&progress("held", TransferQueueState::Paused, 100), 1_000);
+    store.seed(&seed("wait"), 1_000);
+
+    let mut removed = store.clear_finished();
+    removed.sort();
+    assert_eq!(removed, vec!["done", "fail", "stop"]);
+    for id in ["done", "fail", "stop"] {
+        assert!(store.get(id).is_none(), "{id} dropped");
+    }
+    for id in ["live", "held", "wait"] {
+        assert!(store.get(id).is_some(), "{id} retained");
+    }
+    // Nothing left to clear: a second call drops nothing.
+    assert!(store.clear_finished().is_empty());
+}
+
+#[test]
 fn set_minimized_toggles_the_panel_flag() {
     let store = TransferStore::new();
     assert_eq!(store.snapshot()["minimized"], json!(false));

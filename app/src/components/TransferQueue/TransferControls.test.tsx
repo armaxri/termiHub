@@ -46,6 +46,16 @@ describe("TransferControls", () => {
     container.remove();
   });
 
+  // #8316: cancelling stops the transfer, so Cancel draws the stop square of
+  // MEANING_ICONS.stop, never the X that means Close or Dismiss.
+  it.each(["active", "paused", "queued"] as const)("Cancel draws the stop glyph (%s)", (state) => {
+    render(state);
+    const svg = query("transfer-cancel")?.querySelector("svg");
+    expect(svg?.classList.contains("lucide-square")).toBe(true);
+    expect(svg?.getAttribute("fill")).toBe("currentColor");
+    expect(svg?.classList.contains("lucide-x")).toBe(false);
+  });
+
   it("active state shows Pause + Cancel only", () => {
     render("active");
     expect(query("transfer-pause")).not.toBeNull();

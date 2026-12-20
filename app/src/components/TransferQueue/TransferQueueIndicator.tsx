@@ -2,8 +2,9 @@ import { ArrowDownUp } from "lucide-react";
 import { Tooltip } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
-import { isTerminalTransferState } from "@/types/transfer";
 import { isTransferSummaryShown, useTransferSummariesVersion } from "./transferSummaryVisibility";
+import { countTransfers, indicatorSummaryParts } from "./transferSummary";
+import { TransferSummaryParts } from "./TransferSummaryParts";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -17,6 +18,9 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * queued transfer belongs to a session whose file browser already shows its
  * "N transfers done" line, that line is the one transfer summary. A transfer of
  * any other session (or a local copy) brings the count back.
+ *
+ * A failure always shows (#8310): "1 transferring · 2 failed", "1 finished ·
+ * 2 failed", with the failure glyph, and the tooltip says how many failed.
  */
 export function TransferQueueIndicator() {
   // Render from the authoritative `transfers` region (#2229).
@@ -29,10 +33,9 @@ export function TransferQueueIndicator() {
   if (!minimized || entries.length === 0) return null;
   if (entries.every((e) => isTransferSummaryShown(e.sessionId))) return null;
 
-  const inProgress = entries.filter((e) => !isTerminalTransferState(e.state)).length;
-  const count = inProgress > 0 ? inProgress : entries.length;
-  const label = inProgress > 0 ? `${inProgress} transferring` : `${entries.length} finished`;
-  const tooltip = "Show transfer queue";
+  const { pending, failed } = countTransfers(entries);
+  const count = pending > 0 ? pending : entries.length;
+  const tooltip = failed > 0 ? `Show transfers (${failed} failed)` : "Show transfers";
 
   return (
     <Tooltip content={tooltip} side="top">
@@ -43,7 +46,7 @@ export function TransferQueueIndicator() {
         onClick={() => setMinimized(false)}
       >
         <ArrowDownUp size={ICON_SIZE.xs} />
-        {label}
+        <TransferSummaryParts parts={indicatorSummaryParts(entries)} />
         <span className="transfer-queue-indicator__count" aria-hidden="true">
           {count}
         </span>

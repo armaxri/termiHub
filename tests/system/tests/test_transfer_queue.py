@@ -78,7 +78,7 @@ RESUME = "transfer-resume"
 CANCEL = "transfer-cancel"
 RETRY = "transfer-retry"
 REMOVE = "transfer-remove"
-CLEAR_COMPLETED = "transfer-clear-completed"
+CLEAR_FINISHED = "transfer-clear-finished"
 CANCEL_ALL = "transfer-cancel-all"
 MINIMIZE = "transfer-minimize"
 
@@ -381,7 +381,7 @@ class TestTransferQueueLiveTransfer(
         )
 
     def test_clear_completed_empties_the_panel_after_a_real_transfer(self):
-        """Clear Completed drops the settled rows, and the panel unmounts."""
+        """Clear finished drops the settled rows, and the panel unmounts."""
         self.paste_a_file()
         # With every transfer completed the panel collapses a moment later (#5625).
         self.wait(
@@ -390,7 +390,7 @@ class TestTransferQueueLiveTransfer(
         )
         self.restore_panel()
 
-        self.driver.click(CLEAR_COMPLETED)
+        self.driver.click(CLEAR_FINISHED)
 
         self.wait(
             lambda: self.queue_entries() == [],
@@ -573,12 +573,14 @@ class TestTransferQueuePanel(TransferQueueReads, SystemTest):
         assert self.driver.exists(QUEUE)
 
     def test_clear_completed_keeps_unfinished_rows(self):
-        """Clear Completed drops only `completed` rows, keeping an active one."""
+        """Clear finished drops done, failed and cancelled rows, keeps an active one (#8312)."""
         self.emit_progress(transferId="t-1", phase="done", state="completed", transferred=1000)
         self.emit_progress(transferId="t-2", fileName="b.bin", transferred=100)
-        self.wait_for_queue_size(2)
+        self.emit_progress(transferId="t-3", fileName="c.bin", phase="error", state="failed")
+        self.emit_progress(transferId="t-4", fileName="d.bin", phase="cancelled", state="cancelled")
+        self.wait_for_queue_size(4)
 
-        self.driver.click(CLEAR_COMPLETED)
+        self.driver.click(CLEAR_FINISHED)
 
         remaining = self.wait(
             lambda: self.queue_entries() if len(self.queue_entries()) == 1 else False,

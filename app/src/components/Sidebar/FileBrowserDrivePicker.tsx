@@ -15,6 +15,7 @@ import type { DriveKind } from "@/types/generated/DriveKind";
 import type { LocalDrive } from "@/types/generated/LocalDrive";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { driveMenuLabel, pathDriveLetter } from "@/utils/localDrives";
 
 /** Props for {@link FileBrowserDrivePicker}. */
@@ -47,7 +48,7 @@ function DriveIcon({ kind }: { kind: DriveKind }) {
 type DriveList =
   | { state: "loading" }
   | { state: "loaded"; drives: LocalDrive[] }
-  | { state: "failed" };
+  | { state: "failed"; reason: string };
 
 /**
  * The "This PC" drive menu at the start of a local Windows path bar (#7185).
@@ -65,17 +66,24 @@ export function FileBrowserDrivePicker({
   const [list, setList] = useState<DriveList>({ state: "loading" });
   const current = pathDriveLetter(currentPath);
 
-  const handleOpenChange = useCallback((open: boolean) => {
-    if (!open) return;
+  const readDrives = useCallback(() => {
     setList({ state: "loading" });
     localListDrives().then(
       (drives) => setList({ state: "loaded", drives }),
       (err: unknown) => {
-        frontendLog("file_browser", `listing local drives failed: ${errorMessage(err)}`);
-        setList({ state: "failed" });
+        const reason = errorMessage(err);
+        frontendLog("file_browser", `listing local drives failed: ${reason}`);
+        setList({ state: "failed", reason });
       }
     );
   }, []);
+
+  const handleOpenChange = useCallback(
+    (open: boolean) => {
+      if (open) readDrives();
+    },
+    [readDrives]
+  );
 
   return (
     <DropdownMenuRoot onOpenChange={handleOpenChange}>
@@ -100,9 +108,34 @@ export function FileBrowserDrivePicker({
           </MenuItem>
         )}
         {list.state === "failed" && (
-          <MenuItem disabled data-testid={`${testIdPrefix}-drives-error`}>
-            Could not read the drives
-          </MenuItem>
+          <>
+            {/* Why the drives could not be read, and a way to try again
+                without closing the menu (#8319). */}
+            <MenuItem
+              disabled
+              icon={
+                <MEANING_ICONS.failure
+                  size={ICON_SIZE.sm}
+                  className={MEANING_TONE_CLASS.failure}
+                  aria-hidden="true"
+                />
+              }
+              description={list.reason}
+              data-testid={`${testIdPrefix}-drives-error`}
+            >
+              Couldn&apos;t read the drives
+            </MenuItem>
+            <MenuItem
+              icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} aria-hidden="true" />}
+              onSelect={(event) => {
+                event.preventDefault();
+                readDrives();
+              }}
+              data-testid={`${testIdPrefix}-drives-retry`}
+            >
+              Try again
+            </MenuItem>
+          </>
         )}
         {list.state === "loaded" && list.drives.length === 0 && (
           <MenuItem disabled data-testid={`${testIdPrefix}-drives-empty`}>

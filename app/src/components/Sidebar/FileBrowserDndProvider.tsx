@@ -15,12 +15,14 @@ import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import { Copy, MoveRight } from "lucide-react";
 import type { FileEntry } from "@/types/connection";
 import { describeEntries, type FileTransferOperation } from "@/utils/fileDragMove";
+import { BLOCKED_GLYPH } from "./wordMark";
 import { isOutsideViewport } from "@/utils/fileDragOut";
 import {
   FileDragSourceProvider,
   asFileDragData,
   asFileDropData,
   fileListCollisionDetection,
+  type FileDropData,
   type FileDropJudge,
 } from "@/components/FileList";
 import { planFileDrop } from "@/utils/fileDragMove";
@@ -82,6 +84,21 @@ const moveJudge: FileDropJudge = (drag, drop) =>
     ? "valid"
     : "invalid";
 
+/**
+ * Why `entries` can't go into the drop target `drop` as `operation`, in the
+ * "Can't …" form, or `null` when the drop is allowed (#8317). The drag chip
+ * and the screen-reader announcement both say it.
+ */
+function dropRefusal(
+  entries: FileEntry[],
+  drop: FileDropData | null,
+  operation: FileTransferOperation
+): string | null {
+  if (!drop) return null;
+  const plan = planFileDrop(entries, drop.destDir, operation, drop.destEntry);
+  return plan.kind === "refuse" ? plan.hint : null;
+}
+
 /** Whether a pointer/keyboard event carries the copy modifier (Alt / Option). */
 function hasCopyModifier(event: Event | null | undefined): boolean {
   return !!event && "altKey" in event && (event as KeyboardEvent).altKey === true;
@@ -95,12 +112,19 @@ function announcements(copy: () => boolean): Announcements {
   };
   const dest = (data: unknown) => asFileDropData(data)?.destDir ?? "this location";
   const verb = () => (copy() ? "copy" : "move");
+  const refusal = (activeData: unknown, overData: unknown) => {
+    const drag = asFileDragData(activeData);
+    return drag ? dropRefusal(drag.entries, asFileDropData(overData), verb()) : null;
+  };
   return {
     onDragStart: ({ active }) => `Picked up ${label(active.data.current)}.`,
-    onDragOver: ({ active, over }) =>
-      over
-        ? `${label(active.data.current)} will ${verb()} into ${dest(over.data.current)}.`
-        : `${label(active.data.current)} is not over a folder.`,
+    onDragOver: ({ active, over }) => {
+      if (!over) return `${label(active.data.current)} is not over a folder.`;
+      const refused = refusal(active.data.current, over.data.current);
+      return refused
+        ? `${refused}.`
+        : `${label(active.data.current)} will ${verb()} into ${dest(over.data.current)}.`;
+    },
     onDragEnd: ({ active, over }) =>
       over
         ? `Dropped ${label(active.data.current)} into ${dest(over.data.current)}.`
@@ -129,6 +153,8 @@ export function FileBrowserDndProvider({
   const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
   const [dragging, setDragging] = useState<FileEntry[] | null>(null);
   const [copyMode, setCopyMode] = useState(false);
+  // The drop target under the pointer, so the chip can say why it is refused (#8317).
+  const [overDrop, setOverDrop] = useState<FileDropData | null>(null);
   const copyRef = useRef(false);
   const draggingRef = useRef<FileEntry[] | null>(null);
   const draggedOutRef = useRef(false);
@@ -148,6 +174,7 @@ export function FileBrowserDndProvider({
     draggingRef.current = entries;
     draggedOutRef.current = false;
     setDragging(entries);
+    setOverDrop(null);
   }, []);
 
   // dnd-kit only calls onDragEnd/onDragCancel once it has committed the drag's
@@ -265,6 +292,7 @@ export function FileBrowserDndProvider({
   }, []);
 
   const handleDragOver = useCallback((event: DragOverEvent) => {
+    setOverDrop(asFileDropData(event.over?.data.current));
     logFileDrag(
       () => `over: active=${describeDndId(event.active.id)} over=${describeDndId(event.over?.id)}`
     );
@@ -328,14 +356,49 @@ export function FileBrowserDndProvider({
       <FileDragSourceProvider judge={moveJudge}>{children}</FileDragSourceProvider>
       <DragOverlay dropAnimation={null}>
         {dragging && (
-          <div className="ui-drag-preview" data-testid="file-browser-drag-chip">
-            {copyMode ? <Copy size={ICON_SIZE.xs} /> : <MoveRight size={ICON_SIZE.xs} />}
-            <span>
-              {copyMode ? "Copy" : "Move"} {describeEntries(dragging)}
-            </span>
-          </div>
+          <FileDragChip
+            entries={dragging}
+            copy={copyMode}
+            refusal={dropRefusal(dragging, overDrop, copyMode ? "copy" : "move")}
+          />
         )}
       </DragOverlay>
     </DndContext>
+  );
+}
+
+/**
+ * The chip under the pointer: "Move|Copy <items>", or, over a target the drop
+ * is refused on (a folder into itself, a read-only folder), the refusal and
+ * its reason with the "no" sign, the words the screen reader hears (#8317).
+ */
+function FileDragChip({
+  entries,
+  copy,
+  refusal,
+}: {
+  entries: FileEntry[];
+  copy: boolean;
+  refusal: string | null;
+}) {
+  if (refusal) {
+    return (
+      <div
+        className="ui-drag-preview ui-drag-preview--refused"
+        data-testid="file-browser-drag-chip"
+        data-refused="true"
+      >
+        <BLOCKED_GLYPH size={ICON_SIZE.xs} aria-hidden="true" />
+        <span>{refusal}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="ui-drag-preview" data-testid="file-browser-drag-chip">
+      {copy ? <Copy size={ICON_SIZE.xs} /> : <MoveRight size={ICON_SIZE.xs} />}
+      <span>
+        {copy ? "Copy" : "Move"} {describeEntries(entries)}
+      </span>
+    </div>
   );
 }

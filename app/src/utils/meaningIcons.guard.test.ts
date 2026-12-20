@@ -643,6 +643,11 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         /cancelled:\s*MEANING_ICONS\.stop\b/,
       ],
       [path.join("components", "Terminal", "CloseWindowDecisionDialog.tsx"), stop],
+      // Cancelling a transfer stops it (#8316).
+      [
+        path.join("components", "TransferQueue", "TransferControls.tsx"),
+        /data-testid="transfer-cancel"\s*icon=\{<MEANING_ICONS\.stop\b/,
+      ],
       [
         path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx"),
         /Icon:\s*MEANING_ICONS\.stop\b/,
@@ -669,6 +674,10 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
       /case "cancelled":\s*return "neutral";/
     );
     expect(sourceOf(path.join("components", "Terminal", "AgentSetupTabStrip.tsx"))).toMatch(
+      /cancelled:\s*"neutral"/
+    );
+    // A cancelled transfer's bar (#8316): the user stopped it, nothing failed.
+    expect(sourceOf(path.join("components", "TransferQueue", "TransferEntry.tsx"))).toMatch(
       /cancelled:\s*"neutral"/
     );
   });
@@ -1259,5 +1268,39 @@ describe("a plugin crash draws the failure octagon, not the taken-over monitor (
     expect(mark?.kind).toBe("crashed");
     expect(mark?.mark.tone).toBe("error");
     expect(mark?.glyph?.type).toBe(MEANING_ICONS.failure);
+  });
+});
+
+/**
+ * Transfers follow the meaning map (#8310, #8316): a failed row's status and a
+ * failed count in every transfer summary (the panel header, the status-bar
+ * item, the file browser's line) draw the failure octagon in the failure tone,
+ * and the transfer controls never draw the X that means Close or Dismiss.
+ */
+describe("transfers draw failure and stop from the meaning map (#8310, #8316)", () => {
+  const transferFile = (name: string) => path.join("components", "TransferQueue", name);
+  const tonedFailure = /<MEANING_ICONS\.failure\b[^>]*className=\{MEANING_TONE_CLASS\.failure\}/;
+
+  it("a failed row's status and a summary's failed count draw the toned failure glyph", () => {
+    expect(sourceOf(transferFile("TransferEntry.tsx"))).toMatch(tonedFailure);
+    expect(sourceOf(transferFile("TransferSummaryParts.tsx"))).toMatch(tonedFailure);
+  });
+
+  it("every transfer summary draws its counts through the one summary component", () => {
+    for (const file of [
+      "TransferQueue.tsx",
+      "TransferQueueIndicator.tsx",
+      "TransferSummaryChip.tsx",
+    ]) {
+      expect(sourceOf(transferFile(file))).toMatch(/<TransferSummaryParts\b/);
+    }
+  });
+
+  it("no transfer control draws the X", () => {
+    const xFiles = SOURCES.filter(
+      ({ file, imports }) =>
+        file.startsWith(path.join("components", "TransferQueue")) && importsGlyph(imports, lucide.X)
+    ).map(({ file }) => file);
+    expect(xFiles).toEqual([]);
   });
 });

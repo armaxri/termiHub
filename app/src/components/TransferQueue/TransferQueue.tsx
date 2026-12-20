@@ -5,7 +5,7 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import { useTransferControls } from "@/hooks/useTransferControls";
 import { frontendLog } from "@/utils/frontendLog";
-import { transferCancel } from "@/services/api";
+import { transferCancel, transferRetry } from "@/services/api";
 import {
   formatThroughput,
   isTerminalTransferState,
@@ -14,22 +14,12 @@ import {
 } from "@/types/transfer";
 import { formatElapsed } from "@/utils/formatters";
 import { TransferEntryRow } from "./TransferEntry";
+import { panelSummaryParts } from "./transferSummary";
+import { TransferSummaryParts } from "./TransferSummaryParts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import "./TransferQueue.css";
 import { clock } from "@/utils/clock";
-
-/** Build the header summary (`2 active · 1 queued · 1 done · 1 failed`). */
-function summarize(entries: TransferEntry[]): string {
-  const count = (s: TransferEntry["state"]) => entries.filter((e) => e.state === s).length;
-  const parts: string[] = [];
-  const active = count("active") + count("paused");
-  if (active) parts.push(`${active} active`);
-  if (count("queued")) parts.push(`${count("queued")} queued`);
-  if (count("completed")) parts.push(`${count("completed")} done`);
-  if (count("failed")) parts.push(`${count("failed")} failed`);
-  if (count("cancelled")) parts.push(`${count("cancelled")} cancelled`);
-  return parts.join(" · ");
-}
 
 /**
  * Where a row sorts in the panel (#6599): running work first, then what waits
@@ -154,8 +144,10 @@ function useAutoCollapse(
 /**
  * The connection-type-agnostic Transfer Queue panel (#1337), docked above the
  * status bar. Shows one {@link TransferEntryRow} per transfer with per-row
- * controls, a header summary + Minimize, and a footer with Clear Completed and
- * Cancel All (shown only while something can be cancelled, #5625). It is the
+ * controls, a header summary + Minimize, and a footer with Retry failed (shown
+ * once two or more transfers failed, #8312), Clear finished (drops done, failed
+ * and cancelled rows, #8312) and Cancel All (shown only while something can be
+ * cancelled, #5625). It is the
  * one place transfers are listed; the file browser only links here (#5625).
  *
  * Renders nothing when the queue is empty or minimized — the minimized state is
@@ -165,14 +157,14 @@ export function TransferQueue() {
   // Render from the authoritative `transfers` region (#2229).
   const { queue: transferQueue, minimized } = useProjectedTransfers();
   const removeTransfer = useAppStore((s) => s.removeTransfer);
-  const clearCompleted = useAppStore((s) => s.clearCompleted);
+  const clearFinished = useAppStore((s) => s.clearFinished);
   const setMinimized = useAppStore((s) => s.setTransferQueueMinimized);
 
   const entries = useMemo(() => Object.values(transferQueue), [transferQueue]);
   const rows = useMemo(() => sortTransferRows(entries), [entries]);
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const hiddenBelow = useRowsBelow(list, rows);
-  const summary = useMemo(() => summarize(entries), [entries]);
+  const summary = useMemo(() => panelSummaryParts(entries), [entries]);
   const throughput = useMemo(() => summarizeQueueThroughput(entries), [entries]);
 
   // The per-row control handlers are shared with the file-browser footer so both
@@ -201,9 +193,31 @@ export function TransferQueue() {
     }
   };
 
+  // Retry every failed row in one click (#8312); a partial failure is one toast,
+  // like Cancel all. Cancelled rows were stopped on purpose: they keep their own
+  // Retry.
+  const handleRetryFailed = async () => {
+    const failedRows = entries.filter((e) => e.state === "failed");
+    if (failedRows.length === 0) return;
+    const results = await Promise.allSettled(failedRows.map((e) => transferRetry(e.id)));
+    const rejected = results.filter((r) => r.status === "rejected").length;
+    if (rejected > 0) {
+      frontendLog("transfer_queue", `retryFailed: ${rejected}/${failedRows.length} retries failed`);
+      const reason = results.find(
+        (r): r is PromiseRejectedResult => r.status === "rejected"
+      )?.reason;
+      toast.failure({
+        title: `Couldn't retry ${rejected} transfer${rejected === 1 ? "" : "s"}`,
+        reason,
+        retry: () => void handleRetryFailed(),
+      });
+    }
+  };
+
   if (entries.length === 0 || minimized) return null;
 
-  const hasCompleted = entries.some((e) => e.state === "completed");
+  const failedCount = entries.filter((e) => e.state === "failed").length;
+  const hasFinished = entries.some((e) => isTerminalTransferState(e.state));
   const hasPending = entries.some((e) => !isTerminalTransferState(e.state));
 
   return (
@@ -219,7 +233,7 @@ export function TransferQueue() {
         <ArrowDownUp size={ICON_SIZE.xs} />
         <span className="transfer-queue__title">Transfers</span>
         <span className="transfer-queue__summary" data-testid="transfer-queue-summary">
-          {summary}
+          <TransferSummaryParts parts={summary} />
         </span>
         <div className="transfer-queue__header-actions">
           <Tooltip content="Minimize" side="top">
@@ -277,15 +291,28 @@ export function TransferQueue() {
             {throughput.etaSeconds != null && ` · ~${formatElapsed(throughput.etaSeconds)} left`}
           </span>
         )}
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!hasCompleted}
-          data-testid="transfer-clear-completed"
-          onClick={() => clearCompleted()}
-        >
-          Clear completed
-        </Button>
+        {failedCount >= 2 && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+            data-testid="transfer-retry-failed"
+            onClick={handleRetryFailed}
+          >
+            Retry failed ({failedCount})
+          </Button>
+        )}
+        <Tooltip content="Remove every transfer that is no longer running from the list" side="top">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!hasFinished}
+            data-testid="transfer-clear-finished"
+            onClick={() => clearFinished()}
+          >
+            Clear finished
+          </Button>
+        </Tooltip>
         {hasPending && (
           <Button
             variant="secondary"

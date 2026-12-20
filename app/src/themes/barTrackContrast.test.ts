@@ -45,6 +45,7 @@ const TONES: Record<string, { key: keyof ThemeColors; cssVar: string }> = {
   success: { key: "colorSuccess", cssVar: "--color-success" },
   warning: { key: "colorWarning", cssVar: "--color-warning" },
   critical: { key: "colorError", cssVar: "--color-error" },
+  neutral: { key: "textSecondary", cssVar: "--text-secondary" },
 };
 
 describe("the bar track (#8079)", () => {

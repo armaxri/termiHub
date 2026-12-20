@@ -537,6 +537,15 @@
   color: var(--text-primary);
 }
 
+/* While the mode is unknown (#8318) the grid and the Special row are
+   unavailable: their headings dim with the disabled boxes, as a disabled
+   checkbox label does (label[data-disabled] in ui.css). */
+.permissions-dialog__grid[data-disabled] th,
+.permissions-dialog__grid[data-disabled] th[scope="row"],
+.permissions-dialog__special[data-disabled] .permissions-dialog__special-label {
+  color: var(--text-disabled);
+}
+
 .permissions-dialog__special {
   display: flex;
   flex-wrap: wrap;
@@ -616,6 +625,21 @@
   color: var(--text-secondary);
 }
 
+/* Who owns the entry now (#8318), read before typing a new owner. */
+.owner-dialog__current {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+/* A field and its inline error, kept together. */
+.owner-dialog__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
 .owner-dialog__field,
 .move-to-dialog__field,
 .symlink-dialog__field {
@@ -642,8 +666,10 @@
   flex: 1;
 }
 
-/* A destination refused because it could name a lossy twin (#7866). */
-.move-to-dialog__error {
+/* A destination refused because it could name a lossy twin (#7866), and an
+   owner field that is not an id or a name (#8318). */
+.move-to-dialog__error,
+.owner-dialog__error {
   margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-error);

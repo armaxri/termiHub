@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::config::expand_tilde_only;
 use crate::errors::FileError;
 
+use super::owner::OwnerNames;
 use super::raw_path::{display_path, fs_path, raw_path_of};
 use super::utils::{chrono_from_epoch, normalize_path_separators, normalize_platform_path};
 use super::FileEntry;
@@ -15,6 +16,8 @@ pub fn list_dir_sync(path: &str) -> Result<Vec<FileEntry>, std::io::Error> {
     let entries = std::fs::read_dir(&dir)?;
 
     let mut result = Vec::new();
+    // One user/group lookup per distinct id for the whole listing (#8318).
+    let mut owners = OwnerNames::default();
     for entry in entries {
         let entry = entry?;
         let os_name = entry.file_name();
@@ -59,6 +62,7 @@ pub fn list_dir_sync(path: &str) -> Result<Vec<FileEntry>, std::io::Error> {
             .unwrap_or_default();
 
         let permissions = get_permissions(&metadata);
+        let owner = owners.of_metadata(&metadata);
 
         // The non-following `file_type` detects the link and `read_link` records
         // its target; `is_directory` above already reflects the followed target,
@@ -83,6 +87,7 @@ pub fn list_dir_sync(path: &str) -> Result<Vec<FileEntry>, std::io::Error> {
             hidden,
             undecodable_name,
             raw_path,
+            owner,
         });
     }
 
@@ -313,6 +318,7 @@ pub fn stat_sync(path: &str) -> Result<FileEntry, FileError> {
         hidden,
         undecodable_name,
         raw_path: raw_path_of(p),
+        owner: OwnerNames::default().of_metadata(&metadata),
     })
 }
 

@@ -118,7 +118,35 @@ describe("FileBrowserDrivePicker (#7185)", () => {
     });
     render("C:/", "windows");
     await openDrives();
-    expect(byTestId("file-browser-drives-error")?.textContent).toBe("Could not read the drives");
+    // The failure says why (#8319).
+    const error = byTestId("file-browser-drives-error");
+    expect(error?.querySelector(".ui-menu__title")?.textContent).toBe("Couldn't read the drives");
+    expect(error?.querySelector(".ui-menu__description")?.textContent).toBe("boom");
+    expect(error?.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("offers Try again after a failed listing, which reads the drives again (#8319)", async () => {
+    let calls = 0;
+    const backend = fakeBackend({
+      local_list_drives: () => (++calls === 1 ? Promise.reject(new Error("boom")) : DRIVES),
+    });
+    render("C:/", "windows");
+    await openDrives();
+    const retry = byTestId("file-browser-drives-retry");
+    expect(retry?.textContent).toBe("Try again");
+    expect(retry?.querySelector(".lucide-refresh-cw")).not.toBeNull();
+
+    await act(async () => {
+      retry!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(backend.callsTo("local_list_drives")).toHaveLength(2);
+    // The menu stays open and now lists the drives.
+    expect(byTestId("file-browser-drives-error")).toBeNull();
+    expect(byTestId("file-browser-drive-C:")?.textContent).toBe("Windows (C:)current");
   });
 
   it("uses the pane's test id prefix in the transfer view", async () => {

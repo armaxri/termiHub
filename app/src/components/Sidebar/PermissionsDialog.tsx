@@ -161,20 +161,17 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
             data-testid="permissions-unknown"
           >
             <p>
-              {entry?.permissions ? (
-                <>
-                  Could not read the current permissions{" "}
-                  <code data-testid="permissions-raw">{entry.permissions}</code>.
-                </>
-              ) : (
-                "The current permissions are unknown."
-              )}{" "}
-              To change them, type the full octal mode, for example 644 or 755.
+              <UnknownModeReason permissions={entry?.permissions ?? null} /> To change them, type
+              the full octal mode, for example 644 or 755.
             </p>
           </div>
         )}
 
-        <table className="permissions-dialog__grid" data-testid="permissions-grid">
+        <table
+          className="permissions-dialog__grid"
+          data-testid="permissions-grid"
+          data-disabled={unknownMode || undefined}
+        >
           <thead>
             <tr>
               <th />
@@ -214,6 +211,7 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
           role="group"
           aria-labelledby="permissions-special-label"
           data-testid="permissions-special"
+          data-disabled={unknownMode || undefined}
         >
           <span id="permissions-special-label" className="permissions-dialog__special-label">
             Special
@@ -261,4 +259,22 @@ export function PermissionsDialog({ entry, onApply, onClose }: PermissionsDialog
       </div>
     </Modal>
   );
+}
+
+/**
+ * Why the dialog has no mode to edit (#8318). A trailing `+` is an ACL: the
+ * file has extra access rules beyond the nine bits, which the grid can't show,
+ * so the note names it rather than claiming the permissions could not be read.
+ */
+function UnknownModeReason({ permissions }: { permissions: string | null }) {
+  if (!permissions) return <>The current permissions are unknown.</>;
+  const raw = <code data-testid="permissions-raw">{permissions}</code>;
+  if (permissions.endsWith("+")) {
+    return (
+      <>
+        This file has extra access rules (an ACL, the + in {raw}) that this dialog can&apos;t show.
+      </>
+    );
+  }
+  return <>This dialog doesn&apos;t recognise the permissions {raw}.</>;
 }
