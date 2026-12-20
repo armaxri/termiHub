@@ -17,6 +17,7 @@ import { formatDayTime, formatElapsed, formatTimeOfDay } from "@/utils/formatter
 import { compareNames } from "@/utils/locale";
 import { typedProgress } from "@/utils/runProgress";
 import { describeFailedRun } from "./runFailureText";
+import type { FailedStep } from "@/store/slices/automationRunActions";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 
 /** Who or what started a run; a schedule by its name. */
@@ -427,6 +428,19 @@ export function automationRunOutcome(run: AutomationRun, automation?: Automation
   const step = unchanged ? automation.steps[run.failedStepIndex] : undefined;
   const what = step ? [stepKindLabel(step.kind), stepSummary(step)].filter(Boolean).join(": ") : "";
   return `${at}${what ? ` (${what})` : ""}${tolerated}`;
+}
+
+/**
+ * The step a failed run stopped at, for "Edit step N" to open the editor on
+ * (#8295), with why as its note. Only while the automation has not changed
+ * since the run: another step may stand there now.
+ */
+export function failedStepOf(run: AutomationRun, automation?: Automation): FailedStep | undefined {
+  if (run.status !== "failed" || run.failedStepIndex === undefined || !automation) return undefined;
+  if (Date.parse(automation.updatedAt) > Date.parse(run.startedAt)) return undefined;
+  if (run.failedStepIndex >= automation.steps.length) return undefined;
+  const note = describeFailedRun(run)?.reason;
+  return { path: String(run.failedStepIndex), ...(note ? { note } : {}) };
 }
 
 /**

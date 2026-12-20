@@ -1547,7 +1547,7 @@ for (const viewport of WINDOWS) {
         await open(2, "editor--loop-step");
         await open(3, "editor--wait-for-user-step");
         await page.locator(id("automation-editor-step-more-1")).click();
-        await page.locator(id("automation-editor-step-add-below-1")).press("ArrowRight");
+        await page.locator(id("automation-editor-step-add-below-1")).click();
         await page.locator(id("automation-editor-step-add-below-1-wait")).waitFor();
         await expect
           .poll(async () => {

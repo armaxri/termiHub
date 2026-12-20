@@ -42,6 +42,13 @@ export interface StepEditorContextValue {
   /** Tell a screen reader what a reorder or a delete just did. */
   announce: (message: string) => void;
   /**
+   * Why the last run failed at a step, shown at its top until the step is
+   * edited (#8295); `null` when the editor did not open on a failed step.
+   */
+  stepNote: { uid: string; text: string } | null;
+  /** The step `uid` was edited: drop its note. */
+  clearStepNote: (uid: string) => void;
+  /**
    * Render a nested step list. A step that holds steps renders them through
    * this, so its fields do not import the list that renders them.
    */

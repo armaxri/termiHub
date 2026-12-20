@@ -777,3 +777,19 @@
   border-radius: var(--radius-sm);
   vertical-align: baseline;
 }
+
+/* Where "Add step" will put the step, while its menu is open (#8299). */
+.automation-steps__insert-marker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--accent-color);
+  pointer-events: none;
+}
+
+.automation-steps__insert--open .automation-steps__insert-button {
+  opacity: 1;
+}

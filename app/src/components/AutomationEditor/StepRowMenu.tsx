@@ -16,14 +16,8 @@ import {
   DropdownMenuTrigger,
   MenuItem,
   MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
   useModalPortalContainer,
 } from "@/components/ui";
-
-import { AddStepItems } from "./AddStepMenu";
-import type { AutomationStepKind } from "./stepMeta";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Props of {@link StepRowMenu}. */
@@ -33,10 +27,11 @@ export interface StepRowMenuProps {
   /** Position in its list, from 0. */
   index: number;
   total: number;
-  /** Path of the nested list it sits in, if any. */
-  nestedIn?: string;
-  /** Add a step of `kind` right after this one; returns what to do once the menu closed. */
-  onAddBelow: (kind: AutomationStepKind) => () => void;
+  /**
+   * Choose a step to add right after this one: the list opens its "Add step"
+   * menu at the gap below, marked, once this menu has closed (#8299).
+   */
+  onAddBelow: () => void;
   /** Show the step's failure options; absent for a step that has none. */
   onFailure?: () => void;
   /** Show the step's typing speed; absent for a step that does not type keys. */
@@ -51,7 +46,6 @@ export function StepRowMenu({
   path,
   index,
   total,
-  nestedIn,
   onAddBelow,
   onFailure,
   onSpeed,
@@ -109,21 +103,15 @@ export function StepRowMenu({
           </MenuItem>
         )}
         {(onSpeed || onFailure) && <MenuSeparator />}
-        <MenuSub>
-          <MenuSubTrigger
-            icon={<Plus size={ICON_SIZE.sm} />}
-            data-testid={`automation-editor-step-add-below-${path}`}
-          >
-            Add step below
-          </MenuSubTrigger>
-          <MenuSubContent container={portalContainer} collisionPadding={8}>
-            <AddStepItems
-              nestedIn={nestedIn}
-              below={path}
-              onAdd={(kind) => later(onAddBelow(kind))()}
-            />
-          </MenuSubContent>
-        </MenuSub>
+        {/* Not a flyout: one beside this menu covered the steps it is about. The
+            kinds open where the step will go, as the "+" between rows does (#8299). */}
+        <MenuItem
+          icon={<Plus size={ICON_SIZE.sm} />}
+          onSelect={later(onAddBelow)}
+          data-testid={`automation-editor-step-add-below-${path}`}
+        >
+          Add step below…
+        </MenuItem>
         <MenuItem
           icon={<ArrowUp size={ICON_SIZE.sm} />}
           disabled={index === 0}

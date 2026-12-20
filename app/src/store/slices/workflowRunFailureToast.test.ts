@@ -75,8 +75,45 @@ describe("a failed run's toast (#7158)", () => {
     expect(toast.next).toMatch(/If it was only slow, run it again/);
     expect(toast.action.testId).toBe("automation-failed-again");
     expect(toast.action.label).toBe("Run again…");
-    expect(toast.cancel.testId).toBe("automation-failed-history");
+    // Changing the step can fix it too: its editor, at that step, instead of History (#8295).
+    expect(toast.cancel.testId).toBe("automation-failed-edit-step");
+    expect(toast.cancel.label).toBe("Edit step 2");
     expect(mocks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it("opens the editor at the failed step, with why as its note (#8295)", () => {
+    const failure: RunFailure = {
+      kind: "outputTimeout",
+      pattern: "deployed",
+      isRegex: false,
+      timeoutMs: 60_000,
+    };
+    toastRunOutcome("Deploy and verify", failAt(failure), 2, "t1", AUTOMATION);
+    const seen: unknown[] = [];
+    const listen = (e: Event) => seen.push((e as CustomEvent).detail);
+    window.addEventListener(EDIT_AUTOMATION_EVENT, listen);
+    shown().cancel.onClick();
+    window.removeEventListener(EDIT_AUTOMATION_EVENT, listen);
+    expect(seen).toEqual([
+      {
+        automationId: "verify",
+        step: { path: "1", note: "Waited 60 s for “deployed”, but it never appeared." },
+      },
+    ]);
+  });
+
+  it("names the failed step on Edit when the automation is wrong (#8295)", () => {
+    toastRunOutcome(
+      "Deploy",
+      failAt({ kind: "invalidPattern", pattern: "(" }),
+      2,
+      "t1",
+      AUTOMATION
+    );
+    const toast = shown();
+    expect(toast.action.testId).toBe("automation-failed-edit");
+    expect(toast.action.label).toBe("Edit step 2");
+    expect(toast.cancel.testId).toBe("automation-failed-history");
   });
 
   it.each<[RunFailure, string]>([
