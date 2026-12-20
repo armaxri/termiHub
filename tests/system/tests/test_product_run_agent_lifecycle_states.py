@@ -60,8 +60,8 @@ INSTALL_DIR = "agent-lifecycle-agent"
 # ── app-free grade tests ──────────────────────────────────────────────────
 def _row(**over: Any) -> dict[str, Any]:
     r = {
-        "dot_class": "status-dot status-dot--disabled",
-        "dot_label": "Not connected",
+        "dot_class": "tree-row-mark tree-row-mark--muted tree-row-mark--word",
+        "dot_label": "Offline",
         "installing": None,
         "has_connect": True,
         "has_reconnect": False,
@@ -74,12 +74,12 @@ def _row(**over: Any) -> dict[str, Any]:
 
 
 #: The failing shape: the failure state of the connect that offered setup.
-RED = _row(dot_class="status-dot status-dot--disconnected", dot_label="Connection failed",
+RED = _row(dot_class="tree-row-mark tree-row-mark--error", dot_label="Connection failed",
            has_connect=False, has_reconnect=True)
 
 
 def test_grade_installing_row():
-    good = _row(dot_class="status-dot status-dot--connecting", dot_label=INSTALLING,
+    good = _row(dot_class="tree-row-mark tree-row-mark--strong", dot_label=f"{INSTALLING} 0:42",
                 installing=INSTALLING, has_connect=False)
     assert installing_row_problems(good) == []
     problems = installing_row_problems(RED)
@@ -87,7 +87,7 @@ def test_grade_installing_row():
     assert any("Reconnect" in p for p in problems)
     assert any(f"no {INSTALLING!r}" in p for p in problems)
     # The #5851 neutral "not installed" row is not "installing" either.
-    setup = _row(dot_label="Agent not installed", has_connect=False, has_setup=True)
+    setup = _row(dot_label="Offline · Agent not installed", has_connect=False, has_setup=True)
     assert any("Set up agent" in p for p in installing_row_problems(setup))
 
 
@@ -98,7 +98,7 @@ def test_grade_installed_row():
     assert any("no Connect" in p for p in problems)
     stuck = _row(dot_label=INSTALLING, installing=INSTALLING, has_connect=False)
     assert any("still shows" in p for p in installed_row_problems(stuck))
-    setup = _row(dot_label="Agent not installed", has_connect=False, has_setup=True)
+    setup = _row(dot_label="Offline · Agent not installed", has_connect=False, has_setup=True)
     assert any("Set up agent" in p for p in installed_row_problems(setup))
 
 

@@ -233,8 +233,9 @@ class TestAgentUpdateRealSwapLive(
         # version (see the module docstring), now running the staged bytes. An
         # up-to-date agent shows its version in the header tooltip, not as a
         # badge on the row (#5770). That is the shared tooltip since #6466 (no
-        # native `title`); its lines are the header's accessible description.
-        header = f"agent-header-{holder['id']}"
+        # native `title`); its lines are the description of the header's row
+        # button (#8251).
+        header = f"agent-row-{holder['id']}"
         self.wait(
             lambda: f"Agent version {version_before}" in self.row_tooltip(header),
             what="the agent version in the header tooltip",

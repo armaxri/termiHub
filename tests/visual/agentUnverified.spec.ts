@@ -1,6 +1,6 @@
 /**
- * #7880: an agent installed from a binary termiHub could not check carries an
- * "Unverified" badge on its row, and the row offers the fix while connected:
+ * #7880: an agent installed from a binary termiHub could not check carries a
+ * warning mark on its row (#8251), and the row offers the fix while connected:
  * "Replace with verified agent…" in its context menu and its "…" menu, which
  * opens setup on the verified GitHub download. Each at the default and the
  * minimum window, in dark and light, audited for layout.
@@ -43,7 +43,8 @@ test.beforeAll(() => CAPTURES.writeIndex());
 async function bootUnverified(page: Page, theme: string): Promise<void> {
   await boot(page, { choiceHelp: true, unverifiedAgent: true }, theme);
   await showSidebar(page, "connections");
-  await expect(page.locator(id(`agent-unverified-badge-${AGENT}`))).toBeVisible();
+  // The row's one warning mark says it (#8251).
+  await expect(page.locator(id(`agent-state-${AGENT}`))).toHaveAttribute("data-mark", "attention");
 }
 
 async function openContextMenu(page: Page): Promise<void> {
@@ -64,8 +65,8 @@ for (const win of CAPTURE_WINDOWS) {
           let root = `${id("sidebar")}`;
           switch (state) {
             case "row":
-              await expect(page.locator(id(`agent-unverified-badge-${AGENT}`))).toHaveAttribute(
-                "title",
+              await expect(page.locator(id(`agent-state-${AGENT}`))).toHaveAttribute(
+                "aria-label",
                 /Replace it with a verified agent from the row menu/
               );
               break;

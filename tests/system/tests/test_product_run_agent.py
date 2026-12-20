@@ -404,8 +404,9 @@ class TestProductRunAgent(
         """Grade the agent row the UI review flagged (#5621) on a fresh agent."""
         with self.step(
             "agent.row-presentation",
-            "A fresh agent's row shows its name as typed, a neutral dot and a Connect action",
-            expect="the new mixed-case agent row with a grey dot and 'Connect', not red 'Reconnect'",
+            "A fresh agent's row shows its name as typed, a neutral mark and a Connect action",
+            expect="the new mixed-case agent row with a grey 'Offline' and 'Connect', not red "
+            "'Reconnect'",
         ):
             native = self.need_native()
             # Mixed case so a text-transform on the row cannot go unnoticed.
@@ -427,9 +428,10 @@ class TestProductRunAgent(
 
             dot_class = self.driver.get_attribute(dot_id, "class") or ""
             dot_label = self.driver.get_attribute(dot_id, "aria-label")
-            self.evidence(f"dot class {dot_class!r}, label {dot_label!r}")
-            assert "status-dot--disconnected" not in dot_class, "a never-connected agent shows red"
-            assert dot_label == "Not connected", f"dot label {dot_label!r}"
+            self.evidence(f"mark class {dot_class!r}, label {dot_label!r}")
+            assert "tree-row-mark--error" not in dot_class, "a never-connected agent shows red"
+            # One mark per state on the shared row (#8251), as the Services agent line.
+            assert dot_label == "Offline", f"mark label {dot_label!r}"
 
             connect_id = f"agent-connect-{agent_id}"
             assert self.driver.exists(connect_id), "no 'Connect' action on the fresh agent"

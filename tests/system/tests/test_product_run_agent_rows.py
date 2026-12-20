@@ -89,10 +89,9 @@ NAME = "sys-pr-agent-5d5f-rows"
 def _row(**over: Any) -> dict[str, Any]:
     r = {
         "name": _box(40.0, 150.0, text=NAME),
-        "description": None,
         "buttons": [_button("Connect")],
-        "dot_class": "status-dot status-dot--disabled",
-        "dot_label": "Not connected",
+        "dot_class": "tree-row-mark tree-row-mark--muted tree-row-mark--word",
+        "dot_label": "Offline",
         "empty_text": "Not connected.",
         "has_reconnect": False,
         "has_setup": False,
@@ -104,8 +103,8 @@ def _row(**over: Any) -> dict[str, Any]:
 
 def test_grade_full_name_and_icon_actions_pass():
     assert row_width_problems(_row(), NAME) == []
-    described = _row(description=_box(40.0, 120.0, text="Lab bench"))
-    assert row_width_problems(described, NAME) == []
+    connected = _row(buttons=[_button("New connection"), _button(f"More actions for {NAME}")])
+    assert row_width_problems(connected, NAME) == []
 
 
 def test_grade_text_button_cutting_the_name_fails():
@@ -117,15 +116,13 @@ def test_grade_text_button_cutting_the_name_fails():
     assert any("text buttons" in p for p in problems)
 
 
-def test_grade_too_many_icons_and_misaligned_description_fail():
-    # Four bare icons, and a description indented by a guess.
+def test_grade_too_many_icons_fail():
+    # Four bare icons beside the name.
     crowded = _row(
         buttons=[_button(x) for x in ("New folder", "New connection", "Disconnect", "Shutdown")],
-        description=_box(52.0, 120.0, text="Lab bench"),
     )
     problems = row_width_problems(crowded, NAME)
     assert any("4 buttons" in p for p in problems)
-    assert any("description starts +12px" in p for p in problems)
 
 
 def test_grade_empty_states():
@@ -145,10 +142,10 @@ def test_grade_empty_states():
 
 
 def test_grade_not_installed_row():
-    neutral = _row(dot_label="Agent not installed", has_setup=True)
+    neutral = _row(dot_label="Offline · Agent not installed", has_setup=True)
     assert not_installed_row_problems(neutral) == []
-    # The failing shape: red dot + Reconnect for an expected first run.
-    red = _row(dot_class="status-dot status-dot--disconnected", dot_label="Connection failed",
+    # The failing shape: red mark + Reconnect for an expected first run.
+    red = _row(dot_class="tree-row-mark tree-row-mark--error", dot_label="Connection failed",
                has_reconnect=True)
     problems = not_installed_row_problems(red)
     assert any("red" in p for p in problems)
@@ -431,7 +428,7 @@ class TestProductRunAgentRows(
             self.state["fresh"] = agent["id"]
             self.wait(lambda: self.driver.exists(f"agent-name-{agent['id']}"), what="the row")
             row = read_agent_row(self.driver, agent["id"])
-            self.evidence(f"name {row['name']}, description {row['description']}, "
+            self.evidence(f"name {row['name']}, "
                           f"buttons {row['buttons']}")
             self.shot(label=None)
             problems = row_width_problems(row, name)

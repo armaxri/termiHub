@@ -222,7 +222,6 @@ export function middleEllipsisProblems(): string[] {
   // cut at its end. A name label the browser ellipsized at its end is flagged.
   const names = [
     ".connection-tree__label",
-    ".connection-list__group-title",
     ".automation-history__name",
     ".automation-history__terminal-name",
     ".file-browser-host__label",

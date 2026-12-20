@@ -3,7 +3,7 @@
 The product-run UI review saw the agent's "update available" notice rendered
 as three columns inside the 260 px sidebar row: the text wrapped one word per
 line and ran off the bottom, and "Apply now" did not say what it does.
-The row now carries only a compact marker; the notice is a full-width
+The row now carries only its one mark, the warning mark (#8251); the notice is a full-width
 strip under the row ("Update to v<x> available", a short note, Later and the
 apply button). The button says when the update happens (#7039): "Update when
 sessions close" while sessions are open, "Restart agent and update" when none
@@ -77,19 +77,15 @@ def _inside(inner: dict[str, Any], outer: dict[str, Any]) -> bool:
 def _shown_marker(
     measured: Callable[[str], Optional[dict[str, Any]]], agent_id: str
 ) -> Optional[dict[str, Any]]:
-    """The update marker the row shows: its own, or the merged status marker.
+    """The update marker the row shows: its one mark, the warning mark (#8251).
 
-    An unverified agent in a narrow row shows its unverified badge and update
-    marker as one merged marker (#8042), hiding the two; the update marker then
-    measures an empty box.
+    The agent header is the shared one-line row: a staged update, an update
+    due and an unverified install are its one mark, whose words say them.
     """
-    own = measured(f"agent-update-marker-{agent_id}")
-    if own is not None and float(own["rect"]["width"]) > 0:
-        return own
-    merged = measured(f"agent-status-marker-{agent_id}")
-    if merged is not None and float(merged["rect"]["width"]) > 0:
-        return merged
-    return own
+    mark = measured(f"agent-state-{agent_id}")
+    if mark is not None and float(mark["rect"]["width"]) > 0:
+        return mark
+    return None
 
 
 def measure_agent_update_notice(driver: Any, agent_id: str) -> dict[str, Any]:

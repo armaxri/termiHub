@@ -117,8 +117,8 @@ class HarnessMixin:
 
         Sidebar rows and the agent header show the shared ``Tooltip``, not a
         native ``title`` (#6466); its lines are the element's
-        ``aria-description``. The agent header's leaves out the name, which
-        is the header's own text.
+        ``aria-description``; an agent header's is on its row button,
+        ``agent-row-<id>`` (#8251).
         """
         return self.driver.get_attribute(row_testid, "aria-description") or ""
 

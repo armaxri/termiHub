@@ -93,8 +93,8 @@ class TestReplaceUnverifiedAgentLive(
         agent = self._install_unverified_agent("agent-replace-unverified")
         name = agent["name"]
         self.wait(
-            lambda: self.driver.exists(self.unverified_badge_testid(agent["id"])),
-            what="the Unverified badge on the agent row",
+            lambda: self.agent_row_says_unverified(agent["id"]),
+            what="the agent row saying it is Unverified",
         )
 
         # Disconnected: the menu offers Connect, Set up agent… and Replace.

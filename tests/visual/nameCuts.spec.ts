@@ -520,38 +520,32 @@ test("a monitor's row runs to the sidebar's edge (#6503, #8114)", async ({ page 
     .screenshot({ path: join(DIR, "monitor-url-wide.png") });
 });
 
-test("an agent name on two lines is not also cut on its first", async ({ page }) => {
+test("an agent name is one line, cut in its middle (#8251)", async ({ page }) => {
   await boot(page);
   await showSidebar(page, "connections");
-  await page.locator(".connection-list__group-title").first().waitFor();
+  const names = page.locator(".agent-header .connection-tree__label");
+  await names.first().waitFor();
   await settle(page);
-  const titles = await page.evaluate(() =>
-    Array.from(document.querySelectorAll<HTMLElement>(".connection-list__group-title")).map(
-      (el) => {
-        const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 16;
-        const lines = Math.round(el.getBoundingClientRect().height / lineHeight);
-        // Every box on the first line that the browser ellipsized.
-        const top = el.getBoundingClientRect().top;
-        const cutOnFirst = Array.from(el.querySelectorAll<HTMLElement>("*")).some(
-          (box) =>
-            box.getBoundingClientRect().top < top + lineHeight / 2 &&
-            box.children.length === 0 &&
-            box.scrollWidth > box.clientWidth + 1
-        );
-        return { text: el.textContent ?? "", lines, cutOnFirst };
-      }
-    )
+  const lines = await names.evaluateAll((els) =>
+    els.map((el) => {
+      const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 16;
+      return {
+        text: el.textContent ?? "",
+        lines: Math.round(el.getBoundingClientRect().height / lineHeight),
+      };
+    })
   );
-  const wrapped = titles.filter((t) => t.lines > 1);
-  expect.soft(wrapped.length, "a long agent name wraps at the minimum width").toBeGreaterThan(0);
-  for (const t of wrapped) {
-    expect.soft(t.cutOnFirst, `"${t.text}": its first line is whole`).toBe(false);
-  }
+  for (const name of lines) expect.soft(name.lines, `"${name.text}": one line`).toBe(1);
   expect.soft(await page.evaluate(middleEllipsisProblems)).toEqual([]);
   await page.locator("[data-testid=sidebar]").screenshot({ path: join(DIR, "agent-names.png") });
-  // The header names the agent in full, with its address and version, in the
-  // shared tooltip (#6466).
-  await hoverShot(page, "agent-names", ".connection-list__group-title", "[data-testid=sidebar]");
+  // The header names the agent in full, with its state, address and version,
+  // in the shared row tooltip (#6466, #8199).
+  await hoverShot(
+    page,
+    "agent-names",
+    ".agent-header .connection-tree__label",
+    "[data-testid=sidebar]"
+  );
 });
 
 /** Two names that share their start and part at one word (#6461). */

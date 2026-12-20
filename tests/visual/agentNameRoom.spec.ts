@@ -2,14 +2,13 @@
  * #8042: in the 200 px sidebar a connected agent with an id-like name, an
  * update waiting and an unverified install read "S…" beside its markers. The
  * name keeps a readable start (4+ characters) and its kept end, cut in its
- * middle like every other row, at rest, on hover and with keyboard focus. The
- * "+" (new connection) joins the shared row-action reveal: hidden at rest,
- * shown on hover and focus. The unverified badge and the update marker show
- * as one marker whose tooltip lists both. Dark and light.
+ * middle like every other row, at rest, on hover and with keyboard focus.
  *
- * #8050: the agent row's "+" and "…" take the shared row-action button size
- * of the connection tree's rows, so on hover and focus, with the "+" shown,
- * the name still shows 8+ of its characters (start and kept end together).
+ * #8251: the agent header is the shared one-line row. Its update and its
+ * unverified install are its one warning mark, whose tooltip says both; its
+ * "+" and "…" are the shared hover actions, hidden at rest and the shared
+ * row-action size (#8050), so on hover and focus the name still shows 8+ of
+ * its characters (start and kept end together). Dark and light.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentNameRoom --workers=1`.
  * The shots land in `test-results/screens/agent-name-room/`.
@@ -58,7 +57,7 @@ interface NameRoom {
  */
 function agentNameRoom(agentId: string): NameRoom {
   const label = document.querySelector<HTMLElement>(`[data-testid="agent-name-${agentId}"]`);
-  const row = label?.closest<HTMLElement>(".connection-list__group-row");
+  const row = label?.closest<HTMLElement>(".agent-header");
   if (!label || !row) return { readable: 0, tail: "", tailClear: false, shown: "" };
   const shownAt = (el: HTMLElement): boolean => {
     for (let n: HTMLElement | null = el; n && n !== row; n = n.parentElement) {
@@ -70,18 +69,13 @@ function agentNameRoom(agentId: string): NameRoom {
   };
   const start = label.getBoundingClientRect().left;
   let limit = label.getBoundingClientRect().right;
-  const after = row.querySelectorAll<HTMLElement>(
-    ".agent-version-badge, .agent-unverified-badge, .agent-update-marker, .agent-status-marker, .connection-list__group-actions .ui-btn"
-  );
+  const after = row.querySelectorAll<HTMLElement>(".tree-row-mark, .ui-row-actions");
   for (const el of Array.from(after)) {
     const b = el.getBoundingClientRect();
     if (b.left <= start || !shownAt(el)) continue;
     limit = Math.min(limit, b.left);
   }
-  const head =
-    label.querySelector<HTMLElement>(".ui-truncate__head") ??
-    label.querySelector<HTMLElement>(".ui-two-lines__line") ??
-    label;
+  const head = label.querySelector<HTMLElement>(".ui-truncate__head") ?? label;
   // A head cut with text-overflow draws its "…" over the end of its box: a
   // character under it is not readable.
   let ellipsis = 0;
@@ -135,12 +129,11 @@ async function bootNarrowAgent(page: Page, theme: string): Promise<void> {
     },
     { agent: AGENT, width: SIDEBAR_MIN_WIDTH }
   );
-  // Both markers as one, whose tooltip lists both.
-  const merged = page.locator(id(`agent-status-marker-${AGENT}`));
-  await expect(merged).toBeVisible();
-  await expect(merged).toHaveAttribute("title", /verified agent[\s\S]*Update to v99\.0\.0/);
-  await expect(page.locator(id(`agent-update-marker-${AGENT}`))).toBeHidden();
-  await expect(page.locator(id(`agent-unverified-badge-${AGENT}`))).toBeHidden();
+  // Both in the row's one warning mark, whose words say both (#8251).
+  const mark = page.locator(id(`agent-state-${AGENT}`));
+  await expect(mark).toBeVisible();
+  await expect(mark).toHaveAttribute("data-mark", "attention");
+  await expect(mark).toHaveAttribute("aria-label", /Update to v99\.0\.0[\s\S]*verified agent/);
   await settle(page);
   await page.waitForTimeout(200);
 }
@@ -160,20 +153,20 @@ async function expectNameRoom(page: Page, state: string, minChars = 0): Promise<
 }
 
 /**
- * The "+" and "…" are the connection tree's row-action size (#8050): no
- * larger, and no smaller than the shared hit target.
+ * The "+" is the connection tree's row-action size (#8050): no larger, and no
+ * smaller than the shared hit target.
  */
 async function expectRowActionSize(page: Page): Promise<void> {
-  for (const testId of [`agent-new-connection-${AGENT}`, `agent-more-${AGENT}`]) {
+  for (const testId of [`agent-new-connection-${AGENT}`]) {
     const box = await page.locator(id(testId)).boundingBox();
     expect.soft(box?.width, `${testId} width`).toBe(ROW_ACTION_SIZE);
     expect.soft(box?.height, `${testId} height`).toBe(ROW_ACTION_SIZE);
   }
 }
 
-/** Whether the "+" is drawn (not hidden by the shared reveal). */
-async function plusShown(page: Page): Promise<boolean> {
-  return page.locator(id(`agent-new-connection-${AGENT}`)).evaluate((btn) => {
+/** Whether the action is drawn (not hidden by the shared reveal). */
+async function actionShown(page: Page, testId: string): Promise<boolean> {
+  return page.locator(id(testId)).evaluate((btn) => {
     for (let n: HTMLElement | null = btn as HTMLElement; n; n = n.parentElement) {
       const cs = getComputedStyle(n);
       if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0)
@@ -183,13 +176,26 @@ async function plusShown(page: Page): Promise<boolean> {
   });
 }
 
+/**
+ * Narrow, the shared row keeps one action beside its name (#8026, #8251): the
+ * "+" shows and the "…" steps back, as on every tree row; right-click and
+ * Shift+F10 still open the same menu.
+ */
+async function expectNarrowActions(page: Page, when: string): Promise<void> {
+  const plus = `agent-new-connection-${AGENT}`;
+  const more = `agent-more-${AGENT}`;
+  expect.soft(await actionShown(page, plus), `${plus} shows ${when}`).toBe(true);
+  expect.soft(await actionShown(page, more), `${more} steps back ${when}`).toBe(false);
+}
+
 for (const theme of CAPTURE_THEMES) {
   test.describe(`agent name room at ${SIDEBAR_MIN_WIDTH}px, ${theme}`, () => {
     test("at rest", async ({ page }) => {
       await bootNarrowAgent(page, theme);
       await restPointer(page);
       await settle(page);
-      expect.soft(await plusShown(page), 'the "+" is hidden at rest').toBe(false);
+      for (const testId of [`agent-new-connection-${AGENT}`, `agent-more-${AGENT}`])
+        expect.soft(await actionShown(page, testId), `${testId} is hidden at rest`).toBe(false);
       await expectNameRoom(page, "at rest");
       await page
         .locator(id("sidebar"))
@@ -200,7 +206,7 @@ for (const theme of CAPTURE_THEMES) {
       await bootNarrowAgent(page, theme);
       await page.locator(id(`agent-header-${AGENT}`)).hover();
       await settle(page);
-      expect.soft(await plusShown(page), 'the "+" shows on hover').toBe(true);
+      await expectNarrowActions(page, "on hover");
       await expectNameRoom(page, "hovered", MIN_REVEALED_CHARS);
       await expectRowActionSize(page);
       await page
@@ -211,14 +217,11 @@ for (const theme of CAPTURE_THEMES) {
     test("keyboard focus", async ({ page }) => {
       await bootNarrowAgent(page, theme);
       await restPointer(page);
-      // Tab from the agent's row reaches the "+", hidden at rest.
-      await page.locator(id(`agent-header-${AGENT}`)).focus();
+      // Keyboard focus on the agent's row reveals its actions, as on every row.
+      await page.locator(id(`agent-row-${AGENT}`)).focus();
       await settle(page);
-      // The row, then its toggle, then the "+".
-      for (let i = 0; i < 2; i++) await page.keyboard.press("Tab");
-      await settle(page);
-      await expect(page.locator(id(`agent-new-connection-${AGENT}`))).toBeFocused();
-      expect.soft(await plusShown(page), 'the "+" shows on keyboard focus').toBe(true);
+      await expect(page.locator(id(`agent-row-${AGENT}`))).toBeFocused();
+      await expectNarrowActions(page, "on focus");
       await expectNameRoom(page, "focused", MIN_REVEALED_CHARS);
       await expectRowActionSize(page);
       await page
