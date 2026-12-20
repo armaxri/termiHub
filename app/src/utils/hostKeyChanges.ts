@@ -58,7 +58,8 @@ export function hostKeyChanges(
  * (#7819): a previous key from known_hosts (alone or also in termiHub's store),
  * or a host recorded there only under other key types. termiHub checks
  * known_hosts first, so remembering the new key in termiHub does not stop
- * the prompt; only removing that entry does (the prompt offers to, #7819).
+ * the prompt; "Replace trusted key…" then rewrites that entry after a confirm
+ * (#8252).
  */
 export function knownHostsHoldsOldKey(
   prompt: Pick<SshHostKeyPromptPayload, "changed" | "previous_keys" | "other_key_type">

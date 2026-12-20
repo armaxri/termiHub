@@ -2,23 +2,28 @@
 import type { SshKnownHostKey } from "./SshKnownHostKey";
 
 /**
- * What removing a host's entries from the user's known_hosts would remove
- * (#7819), for the confirmation shown before anything is written.
+ * What replacing a host's key in the user's known_hosts would change
+ * (#8252), for the confirmation shown before anything is written.
  */
-export type SshKnownHostsRemovalPreview = { 
+export type SshKnownHostsReplacePreview = { 
 /**
  * The file that would change; `null` when the home directory is unknown.
  */
 file: string | null, 
 /**
- * The keys recorded for the host that would be removed.
+ * The keys recorded for the host that the new key would replace.
  */
 keys: Array<SshKnownHostKey>, 
 /**
  * Lines that cover the host only through a wildcard pattern; termiHub
- * never removes them.
+ * never changes them.
  */
 wildcard_lines: Array<number>, 
+/**
+ * `@revoked` lines that cover the host; while there is one, termiHub
+ * replaces nothing.
+ */
+revoked_lines: Array<number>, 
 /**
  * Why the file could not be read, in words for the user.
  */

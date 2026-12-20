@@ -709,8 +709,8 @@ pub fn run() -> anyhow::Result<()> {
             commands::ssh_host_key::ssh_host_key_decision,
             commands::ssh_host_key::ssh_trust_list,
             commands::ssh_host_key::ssh_trust_forget,
-            commands::ssh_host_key::ssh_known_hosts_removal_preview,
-            commands::ssh_host_key::ssh_known_hosts_remove,
+            commands::ssh_host_key::ssh_known_hosts_replace_preview,
+            commands::ssh_host_key::ssh_known_hosts_replace,
             // SSH keyboard-interactive / OTP prompts (#3371)
             commands::ssh_host_key::ssh_keyboard_interactive_respond,
             // Stateless-UI projection substrate (#2149)

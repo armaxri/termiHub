@@ -1,21 +1,14 @@
 import { useEffect, useState, useCallback } from "react";
-import { Copy } from "lucide-react";
-import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
-import { Button, TrustPrompt, toast, type TrustFact } from "@/components/ui";
-import { ICON_SIZE } from "@/components/ui/iconSize";
+import { TrustPrompt, type TrustFact } from "@/components/ui";
 import { onSshHostKeyPrompt, onSshHostKeyPromptClosed } from "@/services/events";
 import { sshHostKeyDecision } from "@/services/api";
 import type { SshHostKeyPromptPayload } from "@/types/sshHostKey";
 import { useAppStore } from "@/store/appStore";
 import { collectLiveTabs } from "@/store/layoutHelpers";
 import { promptConnectionName } from "@/utils/promptOwner";
-import {
-  hostKeyChanges,
-  knownHostsHoldsOldKey,
-  knownHostsRemoveCommand,
-} from "@/utils/hostKeyChanges";
+import { hostKeyChanges, knownHostsHoldsOldKey } from "@/utils/hostKeyChanges";
 import { hostKeyRoleText } from "@/utils/hostKeyRole";
-import { KnownHostsRemoveConfirm } from "./KnownHostsRemoveConfirm";
+import { KnownHostsReplaceConfirm } from "./KnownHostsReplaceConfirm";
 import { t } from "@/i18n/catalog";
 import type { HostKeySource } from "@/types/generated/HostKeySource";
 import "./SshHostKeyPrompt.css";
@@ -28,54 +21,6 @@ function priorKeyLabel(source: HostKeySource | undefined): string {
   if (source === "termihub") return "Remembered in termiHub";
   if (source === "knownHosts") return "In known_hosts";
   return "Previously trusted";
-}
-
-/**
- * What "Remember in termiHub" will not do, and the fix (#7819, #7860): the old
- * key stays in `~/.ssh/known_hosts`, so termiHub asks again until it is
- * removed. "Remove old key…" opens a confirmation that removes it (#7819), or
- * the user runs the copyable `ssh-keygen -R`. Pinned above the verdicts so it
- * is in view without scrolling, even at 800x600.
- */
-function KnownHostsNote({ command, onRemove }: { command: string; onRemove: () => void }) {
-  const noun = t("sshHostKey.knownHosts.copyNoun");
-  const copy = () =>
-    writeClipboard(command)
-      .then(() => {
-        // toast-policy: no-in-place-surface — the command is on the clipboard
-        toast.success(`Copied ${noun} to clipboard`);
-      })
-      .catch((err: unknown) => {
-        toast.failure({ title: `Couldn't copy ${noun}`, reason: err });
-      });
-  return (
-    <span className="ssh-hostkey-command">
-      <span>{t("sshHostKey.knownHosts.consequence")}</span>
-      <span className="ssh-hostkey-command__row">
-        <code className="ssh-hostkey-command__code" data-testid="ssh-hostkey-known-hosts-command">
-          {command}
-        </code>
-        <Button
-          iconOnly
-          size="xs"
-          variant="ghost"
-          aria-label={`Copy ${noun}`}
-          data-testid="ssh-hostkey-known-hosts-command-copy"
-          icon={<Copy size={ICON_SIZE.xs} aria-hidden="true" />}
-          onClick={() => void copy()}
-        />
-      </span>
-      <Button
-        size="xs"
-        variant="secondary"
-        className="ssh-hostkey-command__remove"
-        data-testid="ssh-hostkey-known-hosts-remove"
-        onClick={onRemove}
-      >
-        {t("sshHostKey.knownHosts.removeButton")}
-      </Button>
-    </span>
-  );
 }
 
 /**
@@ -122,15 +67,14 @@ function KnownHostsNote({ command, onRemove }: { command: string; onRemove: () =
  * #7769) gets a neutral note: its administrator uses SSH host certificates,
  * which termiHub does not check yet, so the user compares the fingerprint.
  *
- * When the old key comes from `~/.ssh/known_hosts` (#7819), "Replace trusted
- * key" would be a false promise: termiHub checks known_hosts first, so the
- * prompt returns on every connect while the old entry is there. The button
- * then reads "Remember in termiHub". A note pinned above the buttons says
- * termiHub will ask again until that entry is removed and shows a copyable
- * `ssh-keygen -R` for the host, in view without scrolling at any size (#7860).
- * Its "Remove old key…" opens {@link KnownHostsRemoveConfirm}, which names the
- * host, the old and the new key and the file; once the old entry is removed,
- * the new key is trusted as "Replace trusted key" would (#7819).
+ * When the old key comes from `~/.ssh/known_hosts` (#7819), termiHub checks
+ * that file first, so remembering the new key only in termiHub would not stop
+ * the prompt. "Replace trusted key…" then opens
+ * {@link KnownHostsReplaceConfirm} (#8252), which names the host, the old and
+ * the new key and the file before anything is written; once known_hosts holds
+ * the new key, the key is trusted as "Replace trusted key" would. If the file
+ * cannot be changed, the confirmation says why and shows the copyable
+ * `ssh-keygen -R` command instead.
  *
  * On a jump-host connect the backend says where the host sits on the path
  * (`role`, #6968); a "Via" row then reads "Jump host 1 of 2", so a bastion that
@@ -139,8 +83,8 @@ function KnownHostsNote({ command, onRemove }: { command: string; onRemove: () =
 export function SshHostKeyPrompt() {
   const [queue, setQueue] = useState<SshHostKeyPromptPayload[]>([]);
   const current = queue[0] ?? null;
-  // The known_hosts removal confirmation, for the prompt with this id (#7819).
-  const [removeFor, setRemoveFor] = useState<string | null>(null);
+  // The known_hosts replace confirmation, for the prompt with this id (#8252).
+  const [replaceFor, setReplaceFor] = useState<string | null>(null);
   // The connection behind the prompt: the terminal tab that raised it first
   // (#5862), else the name the backend connect gave it — a tunnel, SFTP
   // browser, agent or Test has no tab (#5943). A string selector, so the
@@ -193,7 +137,7 @@ export function SshHostKeyPrompt() {
   const hostPort = current ? `${current.host}:${current.port}` : "";
   const via = hostKeyRoleText(current?.role);
   // The old key is in ~/.ssh/known_hosts, which termiHub reads first:
-  // remembering the new key here does not stop the prompt (#7819).
+  // "Replace trusted key…" rewrites it there after a confirm (#8252).
   const staleKnownHosts = current ? knownHostsHoldsOldKey(current) : false;
 
   const facts: TrustFact[] = current
@@ -268,7 +212,9 @@ export function SshHostKeyPrompt() {
         noticeTestId="ssh-hostkey-cert-authority"
         onReject={() => decide(false, false)}
         onAcceptOnce={() => decide(true, false)}
-        onAcceptForHost={() => decide(true, true)}
+        onAcceptForHost={() =>
+          staleKnownHosts && current ? setReplaceFor(current.prompt_id) : decide(true, true)
+        }
         changedAcceptForHostLabel={
           staleKnownHosts ? t("sshHostKey.knownHosts.acceptForHost") : "Replace trusted key"
         }
@@ -283,15 +229,6 @@ export function SshHostKeyPrompt() {
             </>
           )
         }
-        changedDecisionNote={
-          staleKnownHosts && current ? (
-            <KnownHostsNote
-              command={knownHostsRemoveCommand(current.host, current.port)}
-              onRemove={() => setRemoveFor(current.prompt_id)}
-            />
-          ) : undefined
-        }
-        decisionNoteTestId="ssh-hostkey-known-hosts-note"
         modalTestId="ssh-hostkey-prompt"
         rejectTestId="ssh-hostkey-reject"
         acceptOnceTestId="ssh-hostkey-accept-once"
@@ -299,16 +236,17 @@ export function SshHostKeyPrompt() {
         warningTestId="ssh-hostkey-mitm-warning"
       />
       {current && (
-        <KnownHostsRemoveConfirm
-          open={removeFor === current.prompt_id}
+        <KnownHostsReplaceConfirm
+          open={replaceFor === current.prompt_id}
+          promptId={current.prompt_id}
           host={current.host}
           port={current.port}
           newKeyType={current.key_type}
           newFingerprint={current.fingerprint}
-          onCancel={() => setRemoveFor(null)}
-          onRemoved={() => {
-            setRemoveFor(null);
-            // The old entry is gone: trust the new key, as "Replace trusted key".
+          onCancel={() => setReplaceFor(null)}
+          onReplaced={() => {
+            setReplaceFor(null);
+            // known_hosts holds the new key: trust it, as "Replace trusted key".
             decide(true, true);
           }}
         />

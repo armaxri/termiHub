@@ -289,6 +289,27 @@ impl<R: tauri::Runtime> SshHostKeyEventSink for tauri::AppHandle<R> {
     }
 }
 
+/// The key a pending prompt asks about, for a confirmed "Replace trusted
+/// key" that writes it into known_hosts (#8252).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptedHostKey {
+    /// The host being connected to.
+    pub host: String,
+    /// Its SSH port.
+    pub port: u16,
+    /// The presented key in OpenSSH `type base64` form.
+    pub public_key: String,
+}
+
+/// A prompt awaiting the user's verdict.
+struct PendingPrompt {
+    reply: oneshot::Sender<Decision>,
+    key: PromptedHostKey,
+}
+
+/// Prompts awaiting a verdict, keyed by `prompt_id`.
+type PendingPrompts = Mutex<HashMap<String, PendingPrompt>>;
+
 /// The user's verdict for a pending prompt.
 #[derive(Debug, Clone, Copy)]
 struct Decision {
@@ -336,7 +357,7 @@ pub struct SshHostKeyVerifier {
     trust_store: Arc<SshTrustStore>,
     sink: Arc<dyn SshHostKeyEventSink>,
     /// Prompts awaiting a user verdict, keyed by `prompt_id`.
-    pending: Mutex<HashMap<String, oneshot::Sender<Decision>>>,
+    pending: PendingPrompts,
     /// Hosts with a prompt in flight, so prompts are one at a time per
     /// `host:port` (#7755).
     host_locks: HostLocks,
@@ -351,7 +372,7 @@ pub struct SshHostKeyVerifier {
 /// guard then tells the frontend to close the dialog (#5185); removing the entry
 /// is what makes a late answer to it a no-op in [`SshHostKeyVerifier::resolve`].
 struct PendingGuard<'a> {
-    pending: &'a Mutex<HashMap<String, oneshot::Sender<Decision>>>,
+    pending: &'a PendingPrompts,
     sink: &'a dyn SshHostKeyEventSink,
     prompt_id: String,
 }
@@ -403,12 +424,23 @@ impl SshHostKeyVerifier {
             .unwrap_or_else(|e| e.into_inner())
             .remove(prompt_id);
         match sender {
-            Some(tx) => {
-                let _ = tx.send(Decision { accept, remember });
+            Some(pending) => {
+                let _ = pending.reply.send(Decision { accept, remember });
                 true
             }
             None => false,
         }
+    }
+
+    /// The key the pending prompt `prompt_id` asks about (#8252); `None` once it
+    /// is answered or its connect gave up. The frontend never supplies key
+    /// material: a replace in known_hosts writes exactly the presented key.
+    pub fn prompted_key(&self, prompt_id: &str) -> Option<PromptedHostKey> {
+        self.pending
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(prompt_id)
+            .map(|pending| pending.key.clone())
     }
 
     /// Accept `info`, reporting how it was trusted to the connect's owner, if
@@ -543,7 +575,17 @@ impl SshHostKeyVerifier {
         self.pending
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(prompt_id.clone(), tx);
+            .insert(
+                prompt_id.clone(),
+                PendingPrompt {
+                    reply: tx,
+                    key: PromptedHostKey {
+                        host: info.host.clone(),
+                        port: info.port,
+                        public_key: info.public_key.clone(),
+                    },
+                },
+            );
         // Guarantee the pending entry is removed on every exit path — including
         // when this future is dropped mid-await (connect timeout) — not just the
         // normal resolve/reply path (#1979).
@@ -691,6 +733,7 @@ mod tests {
             port,
             key_type: "ssh-ed25519".to_string(),
             fingerprint: fp.to_string(),
+            public_key: format!("ssh-ed25519 KEY-{fp}"),
             known_hosts,
             known_hosts_previous: Vec::new(),
             known_hosts_cert_authority: false,
@@ -729,6 +772,43 @@ mod tests {
             }
             tokio::task::yield_now().await;
         }
+    }
+
+    /// A pending prompt hands out the key it asks about, so a confirmed
+    /// replace writes exactly the presented key (#8252); once answered, it is
+    /// gone.
+    #[tokio::test]
+    async fn a_pending_prompt_exposes_its_key_until_answered() {
+        let store = Arc::new(SshTrustStore::in_memory());
+        let sink = Arc::new(RecordingSink::default());
+        let verifier = Arc::new(SshHostKeyVerifier::new(store, sink.clone()));
+        let changed = info_kh("srv", 2222, "SHA256:NEW", KnownHostsStatus::Changed);
+        let v = verifier.clone();
+        let handle = tokio::spawn(async move { v.verify(&changed).await });
+        let id = loop {
+            let id = sink
+                .prompts
+                .lock()
+                .unwrap()
+                .last()
+                .map(|p| p.prompt_id.clone());
+            if let Some(id) = id {
+                break id;
+            }
+            tokio::task::yield_now().await;
+        };
+        assert_eq!(
+            verifier.prompted_key(&id),
+            Some(PromptedHostKey {
+                host: "srv".to_string(),
+                port: 2222,
+                public_key: "ssh-ed25519 KEY-SHA256:NEW".to_string(),
+            })
+        );
+        assert_eq!(verifier.prompted_key("other"), None);
+        assert!(verifier.resolve(&id, false, false));
+        assert!(!handle.await.unwrap());
+        assert_eq!(verifier.prompted_key(&id), None);
     }
 
     // ── Unattended connects (#3527): never prompt ─────────────────────

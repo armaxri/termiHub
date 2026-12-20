@@ -479,6 +479,8 @@ impl russh::client::Handler for TermiHubHandler {
             port: self.port,
             key_type: super::host_key::key_algorithm(server_public_key),
             fingerprint: super::host_key::fingerprint_sha256(server_public_key),
+            // Written into known_hosts only after a confirmed replace (#8252).
+            public_key: super::host_key::openssh_public_key(server_public_key),
             known_hosts: verdict.status,
             // On a changed key (or one of another type), what the file had
             // recorded, so the prompt can show what was trusted before (#5627).

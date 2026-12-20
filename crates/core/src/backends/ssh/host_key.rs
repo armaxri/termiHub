@@ -49,6 +49,15 @@ pub fn key_algorithm(key: &russh::keys::PublicKey) -> String {
     key.algorithm().as_str().to_string()
 }
 
+/// The host key in OpenSSH `type base64` form, as a known_hosts line records
+/// it (#8252). Empty in the (not expected) case that the key cannot be
+/// encoded; a replace then fails with a reason instead of writing a bad line.
+pub fn openssh_public_key(key: &russh::keys::PublicKey) -> String {
+    let mut key = key.clone();
+    key.set_comment("");
+    key.to_openssh().unwrap_or_default()
+}
+
 /// The verdict of consulting the OpenSSH known_hosts files (the user's
 /// `~/.ssh/known_hosts`, then the system-wide `ssh_known_hosts`) for a
 /// presented server key (#1969, #7754).
@@ -194,8 +203,8 @@ fn system_known_hosts_files() -> Vec<PathBuf> {
 }
 
 pub use super::known_hosts_edit::{
-    preview_known_host_removal, remove_known_host_keys, KnownHostsEditError, KnownHostsRemoval,
-    KnownHostsRemovalPreview,
+    preview_known_host_replacement, replace_known_host_keys, KnownHostsEditError,
+    KnownHostsReplacePreview, KnownHostsReplacement,
 };
 
 /// The user's own known_hosts file, the only one termiHub may change (#7819):
@@ -260,6 +269,9 @@ pub struct HostKeyInfo {
     pub key_type: String,
     /// The SHA-256 fingerprint in OpenSSH `SHA256:BASE64` form.
     pub fingerprint: String,
+    /// The presented key in OpenSSH `type base64` form, so a confirmed
+    /// "Replace trusted key" can write it into known_hosts (#8252).
+    pub public_key: String,
     /// What the host's own `~/.ssh/known_hosts` says about this key (#1969).
     /// Both the strict headless default and the desktop verifier consult it so a
     /// key recorded there is trusted and a *changed* key is never quietly
@@ -503,6 +515,7 @@ mod tests {
             port: 2222,
             key_type: "ssh-ed25519".to_string(),
             fingerprint: "SHA256:AABBCC".to_string(),
+            public_key: String::new(),
             known_hosts: KnownHostsStatus::Unknown,
             known_hosts_previous: Vec::new(),
             known_hosts_cert_authority: false,

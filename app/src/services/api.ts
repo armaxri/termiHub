@@ -125,8 +125,8 @@ import type { GeneratedSshKey } from "@/types/generated/GeneratedSshKey";
 import type { SshKeyInstallOutcome } from "@/types/generated/SshKeyInstallOutcome";
 import type { ScrollbackReplay } from "@/types/generated/ScrollbackReplay";
 import type { SshTrustedHost } from "@/types/generated/SshTrustedHost";
-import type { SshKnownHostsRemoval } from "@/types/generated/SshKnownHostsRemoval";
-import type { SshKnownHostsRemovalPreview } from "@/types/generated/SshKnownHostsRemovalPreview";
+import type { SshKnownHostsReplacement } from "@/types/generated/SshKnownHostsReplacement";
+import type { SshKnownHostsReplacePreview } from "@/types/generated/SshKnownHostsReplacePreview";
 import type { TransferProgress } from "@/types/generated/TransferProgress";
 import type { TransferQueueState } from "@/types/generated/TransferQueueState";
 import type { NativeTrustAckError } from "@/types/generated/NativeTrustAckError";
@@ -1427,34 +1427,35 @@ export async function sshTrustForget(host: string, fingerprint?: string): Promis
 }
 
 /**
- * What removing `host:port` from the user's `~/.ssh/known_hosts` would remove
- * (#7819): the file, the recorded keys and any wildcard lines termiHub leaves
- * alone. Reads only; shown in the confirmation before anything is written.
+ * What replacing the key of `host:port` in the user's `~/.ssh/known_hosts`
+ * would change (#8252): the file, the recorded keys, any wildcard lines
+ * termiHub leaves alone and any `@revoked` line that blocks the replace. Reads
+ * only; shown in the confirmation before anything is written.
  */
-export async function sshKnownHostsRemovalPreview(
+export async function sshKnownHostsReplacePreview(
   host: string,
   port: number
-): Promise<SshKnownHostsRemovalPreview> {
-  return await invoke<SshKnownHostsRemovalPreview>("ssh_known_hosts_removal_preview", {
+): Promise<SshKnownHostsReplacePreview> {
+  return await invoke<SshKnownHostsReplacePreview>("ssh_known_hosts_replace_preview", {
     host,
     port,
   });
 }
 
 /**
- * Remove the confirmed `fingerprints` recorded for `host:port` from the user's
- * `~/.ssh/known_hosts` (#7819), after the user confirmed it. The backend saves
- * `known_hosts.old` first and writes atomically; a `failed` outcome means the
- * file is unchanged and carries the reason.
+ * Replace the confirmed `fingerprints` recorded in the user's
+ * `~/.ssh/known_hosts` for the host of the pending host-key prompt `promptId`
+ * by the key that prompt asks about (#8252), after the user confirmed it. The
+ * backend takes the key from the prompt, saves `known_hosts.old` first and
+ * writes atomically; a `failed` outcome means the file is unchanged and
+ * carries the reason.
  */
-export async function sshKnownHostsRemove(
-  host: string,
-  port: number,
+export async function sshKnownHostsReplace(
+  promptId: string,
   fingerprints: string[]
-): Promise<SshKnownHostsRemoval> {
-  return await invoke<SshKnownHostsRemoval>("ssh_known_hosts_remove", {
-    host,
-    port,
+): Promise<SshKnownHostsReplacement> {
+  return await invoke<SshKnownHostsReplacement>("ssh_known_hosts_replace", {
+    promptId,
     fingerprints,
   });
 }

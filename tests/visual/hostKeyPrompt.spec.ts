@@ -13,13 +13,13 @@
  *   have between them, and has focus.
  *
  * The #7755/#7768/#7769 states are shot too (#7819): an old key recorded in
- * known_hosts (the "Remember in termiHub" button and the copyable
- * `ssh-keygen -R` command, which must fit in the dialog), a host known only
- * under another key type, and the certificate-authority notice. In both
- * known_hosts states the note that termiHub will ask again, and the command,
- * are in view without scrolling, at 800x600 too (#7860). The confirmation
- * before termiHub removes the old known_hosts key shows the host and port, both
- * fingerprints and the file in full (#7819).
+ * known_hosts (the "Replace trusted key…" button, #8252), a host known only
+ * under another key type, and the certificate-authority notice. The
+ * confirmation before termiHub replaces the old known_hosts key shows the host
+ * and port, both fingerprints and the file in full (#8252); when the file
+ * cannot be changed it shows the reason and the copyable `ssh-keygen -R`
+ * command, which must fit in the dialog, and an `@revoked` line for the host
+ * blocks the replace with an explanation.
  *
  * Runs the real app against the in-browser IPC mock; the SSH prompts arrive as
  * backend events, the RDP prompt as the session's pending prompt.
@@ -123,58 +123,56 @@ async function sshPrompt(
 }
 
 /**
- * The ssh-keygen command is shown whole, inside the dialog, its copy button
- * beside it. It and the note that termiHub will ask again are in view without
- * scrolling (#7860): wholly inside the viewport and outside the scrolling
- * body, above the verdicts they explain.
+ * The fallback `ssh-keygen -R` command in the replace confirmation (#8252) is
+ * shown whole, inside the dialog and the viewport, its copy button beside it.
  */
 async function expectCommandFits(page: Page, command: string) {
   const report = await page.evaluate(() => {
     const code = document.querySelector<HTMLElement>(
-      "[data-testid=ssh-hostkey-known-hosts-command]"
+      "[data-testid=ssh-known-hosts-replace-command]"
     );
     const copy = document.querySelector<HTMLElement>(
-      "[data-testid=ssh-hostkey-known-hosts-command-copy]"
+      "[data-testid=ssh-known-hosts-replace-command-copy]"
     );
-    const note = document.querySelector<HTMLElement>("[data-testid=ssh-hostkey-known-hosts-note]");
-    const remember = document.querySelector<HTMLElement>(
-      "[data-testid=ssh-hostkey-accept-remember]"
-    );
-    const modal = document.querySelector<HTMLElement>("[data-testid=ssh-hostkey-prompt]");
-    if (!code || !copy || !note || !remember || !modal) return null;
+    const dialog = document.querySelector<HTMLElement>("[data-testid=ssh-known-hosts-replace]");
+    if (!code || !copy || !dialog) return null;
     const c = code.getBoundingClientRect();
     const b = copy.getBoundingClientRect();
-    const n = note.getBoundingClientRect();
-    const r = remember.getBoundingClientRect();
-    const m = modal.getBoundingClientRect();
-    const inView = (x: DOMRect) =>
-      x.top >= Math.max(0, m.top) &&
-      x.bottom <= Math.min(window.innerHeight, m.bottom) &&
-      x.left >= Math.max(0, m.left) &&
-      x.right <= Math.min(window.innerWidth, m.right);
+    const d = dialog.getBoundingClientRect();
     return {
       text: code.textContent,
-      noteText: note.textContent,
       scrolls: code.scrollWidth > code.clientWidth + 1,
-      inDialog: c.left >= m.left && c.right <= m.right && b.right <= m.right,
+      inDialog: c.left >= d.left && c.right <= d.right && b.right <= d.right,
+      inViewport: c.bottom <= window.innerHeight && b.bottom <= window.innerHeight,
       copyGap: b.left - c.right,
-      noteInView: inView(n),
-      commandInView: inView(c) && inView(b),
-      // Pinned outside the body, so no scroll position can hide it.
-      inScrollingBody: note.closest(".ui-modal__body") !== null,
-      aboveVerdicts: n.bottom <= r.top + 0.5,
     };
   });
   expect(report, "ssh-keygen command rendered").not.toBeNull();
   expect(report!.text).toBe(command);
-  expect(report!.noteText).toContain("termiHub will ask again");
   expect(report!.scrolls).toBe(false);
   expect(report!.inDialog).toBe(true);
+  expect(report!.inViewport).toBe(true);
   expect(report!.copyGap).toBeGreaterThanOrEqual(MIN_COPY_GAP);
-  expect(report!.noteInView, "the known_hosts note is in view").toBe(true);
-  expect(report!.commandInView, "the ssh-keygen command is in view").toBe(true);
-  expect(report!.inScrollingBody).toBe(false);
-  expect(report!.aboveVerdicts).toBe(true);
+}
+
+/** The replace confirmation's answers: the file and the one old key (#8252). */
+const KNOWN_HOSTS_FILE = "/Users/ana/.ssh/known_hosts";
+const REPLACE_PREVIEW = {
+  file: KNOWN_HOSTS_FILE,
+  keys: [{ key_type: "ssh-ed25519", fingerprint: OLD_FP }],
+  wildcard_lines: [],
+  revoked_lines: [],
+  error: null,
+};
+
+/** Open "Replace trusted key…" on a changed key recorded in known_hosts. */
+async function openReplaceConfirm(page: Page): Promise<void> {
+  await sshPrompt(page, true, false, { port: 2222, source: "knownHosts" });
+  await page.locator("[data-testid=ssh-hostkey-accept-remember]").click();
+  await page.locator("[data-testid=ssh-known-hosts-replace]").waitFor();
+  await expect(page.locator("[data-testid=ssh-known-hosts-replace-file]")).toHaveText(
+    KNOWN_HOSTS_FILE
+  );
 }
 
 /**
@@ -313,52 +311,43 @@ for (const viewport of VIEWPORTS) {
       await shoot(page, "ssh-hostkey-prompt", "ssh-unknown-jump-host", size);
     });
 
-    test("an old key in known_hosts says termiHub asks again and shows ssh-keygen -R (#7819)", async ({
+    test("an old key in known_hosts offers Replace trusted key… (#7819, #8252)", async ({
       page,
     }) => {
       await boot(page);
       await sshPrompt(page, true, false, { port: 2222, source: "knownHosts" });
       await expect(page.locator("[data-testid=ssh-hostkey-accept-remember]")).toHaveText(
-        "Remember in termiHub"
+        "Replace trusted key…"
       );
-      await expectCommandFits(page, "ssh-keygen -R '[prod.example]:2222'");
+      await expect(page.locator("[data-testid=ssh-hostkey-prompt]")).toContainText(
+        "asks before writing it"
+      );
       await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-prev-fingerprint", OLD_FP);
       await expectFullyVisible(page, "ssh-hostkey-prompt", "ssh-hostkey-fingerprint", NEW_FP);
       await expectRejectApart(page, "ssh-hostkey", true);
       await shoot(page, "ssh-hostkey-prompt", "ssh-changed-known-hosts", size);
     });
 
-    test("removing the old known_hosts key asks first, naming host, keys and file (#7819)", async ({
+    test("replacing the known_hosts key asks first, naming host, keys and file (#8252)", async ({
       page,
     }) => {
-      const file = "/Users/ana/.ssh/known_hosts";
-      await boot(page, {
-        answers: {
-          ssh_known_hosts_removal_preview: {
-            file,
-            keys: [{ key_type: "ssh-ed25519", fingerprint: OLD_FP }],
-            wildcard_lines: [],
-            error: null,
-          },
-        },
-      });
-      await sshPrompt(page, true, false, { port: 2222, source: "knownHosts" });
-      await page.locator("[data-testid=ssh-hostkey-known-hosts-remove]").click();
-      const confirm = page.locator("[data-testid=ssh-known-hosts-remove]");
-      await confirm.waitFor();
-      await expect(page.locator("[data-testid=ssh-known-hosts-remove-host]")).toHaveText(
+      await boot(page, { answers: { ssh_known_hosts_replace_preview: REPLACE_PREVIEW } });
+      await openReplaceConfirm(page);
+      await expect(page.locator("[data-testid=ssh-known-hosts-replace-host]")).toHaveText(
         "[prod.example]:2222"
       );
-      await expect(page.locator("[data-testid=ssh-known-hosts-remove-file]")).toHaveText(file);
-      await expect(page.locator("[data-testid=ssh-known-hosts-remove-confirm]")).toBeEnabled();
+      await expect(page.locator("[data-testid=ssh-known-hosts-replace-confirm]")).toBeEnabled();
+      await expect(page.locator("[data-testid=ssh-known-hosts-replace-backup]")).toContainText(
+        `${KNOWN_HOSTS_FILE}.old`
+      );
       await settle(page);
       // Both fingerprints and the file in full, inside the dialog, nothing cut.
       const report = await page.evaluate(() => {
-        const dialog = document.querySelector<HTMLElement>("[data-testid=ssh-known-hosts-remove]");
+        const dialog = document.querySelector<HTMLElement>("[data-testid=ssh-known-hosts-replace]");
         const ids = [
-          "ssh-known-hosts-remove-old",
-          "ssh-known-hosts-remove-new",
-          "ssh-known-hosts-remove-file",
+          "ssh-known-hosts-replace-old",
+          "ssh-known-hosts-replace-new",
+          "ssh-known-hosts-replace-file",
         ];
         if (!dialog) return null;
         const d = dialog.getBoundingClientRect();
@@ -374,12 +363,51 @@ for (const viewport of VIEWPORTS) {
         });
       });
       expect(report).not.toBeNull();
-      expect(report!.map((r) => r.text)).toEqual([OLD_FP, NEW_FP, file]);
+      expect(report!.map((r) => r.text)).toEqual([OLD_FP, NEW_FP, KNOWN_HOSTS_FILE]);
       for (const r of report!) {
         expect(r.inside, `${r.id} inside the dialog`).toBe(true);
         expect(r.scrolls, `${r.id} not cut`).toBe(false);
       }
-      await shoot(page, "ssh-known-hosts-remove", "ssh-known-hosts-remove-confirm", size);
+      await shoot(page, "ssh-known-hosts-replace", "ssh-known-hosts-replace-confirm", size);
+    });
+
+    test("a failed replace says why and shows ssh-keygen -R (#8252)", async ({ page }) => {
+      await boot(page, {
+        answers: {
+          ssh_known_hosts_replace_preview: REPLACE_PREVIEW,
+          ssh_known_hosts_replace: {
+            outcome: "failed",
+            file: KNOWN_HOSTS_FILE,
+            reason: `termiHub could not write ${KNOWN_HOSTS_FILE}: Permission denied (os error 13). The file was not changed.`,
+          },
+        },
+      });
+      await openReplaceConfirm(page);
+      await page.locator("[data-testid=ssh-known-hosts-replace-confirm]").click();
+      await page.locator("[data-testid=ssh-known-hosts-replace-error]").waitFor();
+      await expect(page.locator("[data-testid=ssh-known-hosts-replace-error]")).toContainText(
+        "The file was not changed"
+      );
+      await settle(page);
+      await expectCommandFits(page, "ssh-keygen -R '[prod.example]:2222'");
+      await shoot(page, "ssh-known-hosts-replace", "ssh-known-hosts-replace-failed", size);
+    });
+
+    test("an @revoked line for the host blocks the replace and says why (#8252)", async ({
+      page,
+    }) => {
+      await boot(page, {
+        answers: {
+          ssh_known_hosts_replace_preview: { ...REPLACE_PREVIEW, revoked_lines: [7] },
+        },
+      });
+      await openReplaceConfirm(page);
+      await expect(page.locator("[data-testid=ssh-known-hosts-replace-revoked]")).toContainText(
+        "Line 7"
+      );
+      await expect(page.locator("[data-testid=ssh-known-hosts-replace-confirm]")).toBeDisabled();
+      await settle(page);
+      await shoot(page, "ssh-known-hosts-replace", "ssh-known-hosts-replace-revoked", size);
     });
 
     test("a host known only under another key type says so once (#7768, #7819)", async ({
@@ -398,7 +426,9 @@ for (const viewport of VIEWPORTS) {
       await expect(page.locator("[data-testid=ssh-hostkey-changes]")).toHaveText(
         "The server now presents ssh-ed25519."
       );
-      await expectCommandFits(page, "ssh-keygen -R prod.example");
+      await expect(page.locator("[data-testid=ssh-hostkey-accept-remember]")).toHaveText(
+        "Replace trusted key…"
+      );
       await expectRejectApart(page, "ssh-hostkey", true);
       await shoot(page, "ssh-hostkey-prompt", "ssh-other-key-type", size);
     });
