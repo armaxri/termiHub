@@ -10,6 +10,7 @@ import {
   Play,
   Plug,
   RadioTower,
+  RefreshCw,
   Signal,
   Stethoscope,
   TriangleAlert,
@@ -73,7 +74,15 @@ import { StopIcon } from "@/components/ui/StopIcon";
  * - `automation`: the bolt, for Automations only: the activity bar, an
  *   automation's row, menu and triggers, the editor's trigger steps, a run
  *   started by a trigger and the palette's automation entries. Never Quick
- *   connect, Retry now (the refresh glyph, as every connect Retry) or Wake.
+ *   connect, Retry now (the `retry` glyph) or Wake.
+ * - `retry`: Retry, trying a failed thing again, wherever it is offered: a
+ *   failed connect's Retry and Retry now, a lost session's Retry, a crashed
+ *   panel or region, a file that did not load or save, a transfer, a service,
+ *   a plugin that failed to start, monitoring and its process list, a remote
+ *   desktop's file list and a file browser's listing. It is the refresh glyph,
+ *   the circling arrows that Refresh and Reconnect draw too, as both are the
+ *   same deed (fetch or connect again). Never the counter-clockwise arrow,
+ *   which means Restart, Reset to default, Reload or Run again.
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -97,6 +106,7 @@ export const MEANING_ICONS = {
   connect: Play,
   keepsRunning: Plug,
   automation: Zap,
+  retry: RefreshCw,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

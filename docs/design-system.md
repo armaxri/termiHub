@@ -216,27 +216,30 @@ owns the type glyphs; a surface that shows a type draws `ConnectionIcon` or `Con
 Generic meanings take their glyph from `MEANING_ICONS` in `utils/meaningIcons.ts`, never a direct
 import of a type's glyph.
 
-| Meaning                                                                                                                                           | Glyph (lucide)                                   | Owner                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------- |
-| SSH connection                                                                                                                                    | `square-terminal`                                | `TYPE_ICONS.ssh`                |
-| A shell: a local shell connection or an agent shell session                                                                                       | `terminal` (`>_`)                                | `TYPE_ICONS.local`              |
-| Serial · Telnet · Docker                                                                                                                          | `cable` · `router` · `container`                 | `TYPE_ICONS`                    |
-| VNC · RDP · WSL · remote agent                                                                                                                    | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`                    |
-| A terminal: Settings ▸ Terminal, New/Show terminal, exited process, cd here                                                                       | `panel-bottom`                                   | `MEANING_ICONS.terminal`        |
-| A palette command without its own glyph                                                                                                           | `chevrons-right`                                 | `MEANING_ICONS.command`         |
-| A command line: the "Run command" step, a workflow run's command                                                                                  | `code`                                           | `MEANING_ICONS.commandLine`     |
-| A service (SSH tunnel, file server): Services view, indicator, rows, palette                                                                      | `radio-tower`                                    | `MEANING_ICONS.service`         |
-| A remote host that is not an agent: SSH host import, jump host, path hop, files                                                                   | `monitor-cloud`                                  | `MEANING_ICONS.host`            |
-| Ping: the tool, its tab and quick action, "Ping this host", a failed connect's step                                                               | `activity`                                       | `MEANING_ICONS.ping`            |
-| The Network tools view: activity bar, a row menu's "Network tools" submenu                                                                        | `stethoscope`                                    | `MEANING_ICONS.networkTools`    |
-| Open connections: gear menu, Services "…", palette                                                                                                | `signal`                                         | `MEANING_ICONS.openConnections` |
-| A service's Activity                                                                                                                              | `file-clock`                                     | `MEANING_ICONS.serviceActivity` |
-| A host's live stats: status-bar host item, Settings ▸ Monitoring                                                                                  | `chart-column`                                   | `MEANING_ICONS.hostStats`       |
-| Something failed: a row's failure mark, a failed tab, a failed agent setup, a danger confirm, an error notice                                     | `octagon-x`                                      | `MEANING_ICONS.failure`         |
-| Something wants a look but did not fail: a row's warning mark, a warn confirm, a caution hint                                                     | `triangle-alert`                                 | `MEANING_ICONS.warning`         |
-| Connect: a connection's, favorite's, recent session's and offline agent's row action and menu, the agent setup tab, Quick connect…, Start session | `play`                                           | `MEANING_ICONS.connect`         |
-| A session that keeps running in the background: the restore prompt, the close-window dialog's detach                                              | `plug`                                           | `MEANING_ICONS.keepsRunning`    |
-| Automations: activity bar, automation rows, menus and triggers, the palette's automation entries                                                  | `zap`                                            | `MEANING_ICONS.automation`      |
+| Meaning                                                                                                                                                                                        | Glyph (lucide)                                   | Owner                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ---------------------------------- |
+| SSH connection                                                                                                                                                                                 | `square-terminal`                                | `TYPE_ICONS.ssh`                   |
+| A shell: a local shell connection or an agent shell session                                                                                                                                    | `terminal` (`>_`)                                | `TYPE_ICONS.local`                 |
+| Serial · Telnet · Docker                                                                                                                                                                       | `cable` · `router` · `container`                 | `TYPE_ICONS`                       |
+| VNC · RDP · WSL · remote agent                                                                                                                                                                 | `screen-share` · `laptop` · `penguin` · `server` | `TYPE_ICONS`                       |
+| A terminal: Settings ▸ Terminal, New/Show terminal, exited process, cd here                                                                                                                    | `panel-bottom`                                   | `MEANING_ICONS.terminal`           |
+| A palette command without its own glyph                                                                                                                                                        | `chevrons-right`                                 | `MEANING_ICONS.command`            |
+| A command line: the "Run command" step, a workflow run's command                                                                                                                               | `code`                                           | `MEANING_ICONS.commandLine`        |
+| A service (SSH tunnel, file server): Services view, indicator, rows, palette                                                                                                                   | `radio-tower`                                    | `MEANING_ICONS.service`            |
+| A remote host that is not an agent: SSH host import, jump host, path hop, files                                                                                                                | `monitor-cloud`                                  | `MEANING_ICONS.host`               |
+| Ping: the tool, its tab and quick action, "Ping this host", a failed connect's step                                                                                                            | `activity`                                       | `MEANING_ICONS.ping`               |
+| The Network tools view: activity bar, a row menu's "Network tools" submenu                                                                                                                     | `stethoscope`                                    | `MEANING_ICONS.networkTools`       |
+| Open connections: gear menu, Services "…", palette                                                                                                                                             | `signal`                                         | `MEANING_ICONS.openConnections`    |
+| A service's Activity                                                                                                                                                                           | `file-clock`                                     | `MEANING_ICONS.serviceActivity`    |
+| A host's live stats: status-bar host item, Settings ▸ Monitoring                                                                                                                               | `chart-column`                                   | `MEANING_ICONS.hostStats`          |
+| Something failed: a row's failure mark, a failed tab, a failed agent setup, a danger confirm, an error notice                                                                                  | `octagon-x`                                      | `MEANING_ICONS.failure`            |
+| Something wants a look but did not fail: a row's warning mark, a warn confirm, a caution hint                                                                                                  | `triangle-alert`                                 | `MEANING_ICONS.warning`            |
+| Connect: a connection's, favorite's, recent session's and offline agent's row action and menu, the agent setup tab, Quick connect…, Start session                                              | `play`                                           | `MEANING_ICONS.connect`            |
+| A session that keeps running in the background: the restore prompt, the close-window dialog's detach                                                                                           | `plug`                                           | `MEANING_ICONS.keepsRunning`       |
+| Automations: activity bar, automation rows, menus and triggers, the palette's automation entries                                                                                               | `zap`                                            | `MEANING_ICONS.automation`         |
+| Retry: a failed connect's Retry and Retry now, a crashed panel, a file load or save, a transfer, a service, a plugin, monitoring, a listing                                                    | `refresh-cw`                                     | `MEANING_ICONS.retry`              |
+| Refresh a list and Reconnect: the same deed as Retry, so the same glyph                                                                                                                        | `refresh-cw`                                     | direct import                      |
+| Restart, Reset to default, Reload and Run again (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; a past run, "Set up again") | `rotate-ccw`                                     | direct import, listed in the guard |
 
 `utils/meaningIcons.guard.test.ts` fails when a production file imports a built-in connection
 type's glyph (SSH, local shell, serial, Telnet, Docker, VNC, RDP or agent) outside the type map and
@@ -251,9 +254,14 @@ Connect has one glyph, the triangle, on every row, menu and strip that offers it
 included; the guard lists each Connect surface and fails when one draws Connect another way. The
 triangle also means Run and Start elsewhere (an automation, a tool, a service), which is the same
 deed. The plug means only a session that keeps running in the background, and the bolt only
-Automations: only the meaning map imports either. Retry, Retry now included, draws the refresh
-glyph on the connect overlay; Wake-on-LAN's Wake draws the power glyph, as its Send does; the
-serial DTR line draws `monitor-check`.
+Automations: only the meaning map imports either. Wake-on-LAN's Wake draws the power glyph, as its
+Send does; the serial DTR line draws `monitor-check`.
+Retry has one glyph, `MEANING_ICONS.retry`: the refresh glyph, on every surface that offers it, Retry
+now included. Refresh and Reconnect draw the same glyph, as they are the same deed, so the map does
+not own it alone; instead the guard lists each Retry surface and fails when an arrow glyph is drawn
+beside a Retry. The clockwise arrow (`rotate-cw`) is not drawn at all. The counter-clockwise arrow
+means Restart, Reset to default, Reload or Run again, never Retry, and only the files the guard
+lists for those import it.
 The octagon is red and the triangle amber on every surface (#8238). A banner keeps its text in
 `--text-primary` for contrast, so a glyph drawn in one carries its meaning's tone class,
 `MEANING_TONE_CLASS.failure` / `.warning` (`utils/meaningIcons.ts`, rules in `ui/ui.css`), instead

@@ -1,5 +1,6 @@
 import type React from "react";
 import { Power, PowerOff, RefreshCw } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, DeleteMenuItem, MenuItem, StatusDot, Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import {
@@ -101,7 +102,15 @@ export function PluginRow({
   const menu = (
     <>
       <MenuItem
-        icon={enabled ? <PowerOff size={ICON_SIZE.sm} /> : <Power size={ICON_SIZE.sm} />}
+        icon={
+          enabled ? (
+            <PowerOff size={ICON_SIZE.sm} />
+          ) : dot === "error" ? (
+            <MEANING_ICONS.retry size={ICON_SIZE.sm} />
+          ) : (
+            <Power size={ICON_SIZE.sm} />
+          )
+        }
         onSelect={() => (enabled ? onDisable(plugin) : onEnable(plugin))}
         disabled={!enabled && !canSwitchOn}
         data-testid={`plugin-menu-${enabled ? "disable" : "enable"}-${id}`}

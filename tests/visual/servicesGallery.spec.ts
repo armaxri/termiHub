@@ -1184,6 +1184,8 @@ for (const viewport of WINDOWS) {
             );
             await expect(restart).toBeVisible();
             await expect(restart).toHaveAttribute("aria-label", "Restart");
+            // Restart is the counter-clockwise arrow, never Retry's refresh glyph.
+            await expect(restart.locator("svg.lucide-rotate-ccw")).toHaveCount(1);
             await expect(page.locator(id(`${kind}-stop-${first}`))).toHaveCount(0);
             await page.mouse.move(viewport.width - 20, viewport.height / 2);
           }
@@ -1204,6 +1206,10 @@ for (const viewport of WINDOWS) {
               await page.keyboard.press("Escape");
             }
             await expect(page.locator(id("tunnel-retry-silent"))).toHaveCount(1);
+            // Retry draws the one Retry glyph, the refresh glyph.
+            await expect(
+              page.locator(`${id("tunnel-retry-silent")} svg.lucide-refresh-cw`)
+            ).toHaveCount(1);
             await page.mouse.move(viewport.width - 20, viewport.height / 2);
           }
           // #8206: a failure (crossed octagon) and a warning (triangle) differ by

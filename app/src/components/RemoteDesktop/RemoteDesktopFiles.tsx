@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Download, FolderOpen, RefreshCw, ShieldCheck, Upload, X } from "lucide-react";
+import { Download, FolderOpen, ShieldCheck, Upload, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, Spinner } from "@/components/ui";
 import { TransferEntryRow } from "@/components/TransferQueue";
@@ -106,7 +106,7 @@ function RouteStatus({
       <Button
         variant="ghost"
         size="xs"
-        icon={<RefreshCw size={ICON_SIZE.xs} />}
+        icon={<MEANING_ICONS.retry size={ICON_SIZE.xs} />}
         onClick={onRetry}
         data-testid="remote-desktop-files-retry"
       >

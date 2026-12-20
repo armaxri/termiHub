@@ -777,8 +777,8 @@ describe("Connect has one glyph (#8266)", () => {
 describe("Retry now is Retry, Wake is power (#8267)", () => {
   it("the connect overlay's Retry and Retry now draw the refresh glyph", () => {
     const overlay = sourceOf(path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"));
-    expect(overlay).toMatch(/retryNowBtn = [^]*?icon=\{<RefreshCw\b[^]*?Retry now/);
-    expect(overlay).toMatch(/icon=\{<RefreshCw\b[^>]*\/>\}\s*onClick=\{handleRetry\}/);
+    expect(overlay).toMatch(/retryNowBtn = [^]*?icon=\{<MEANING_ICONS\.retry\b[^]*?Retry now/);
+    expect(overlay).toMatch(/icon=\{<MEANING_ICONS\.retry\b[^>]*\/>\}\s*onClick=\{handleRetry\}/);
   });
 
   it("Wake draws the power glyph", () => {
@@ -803,5 +803,157 @@ describe("Retry now is Retry, Wake is power (#8267)", () => {
     ];
     const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([f]) => f);
     expect(missing).toEqual([]);
+  });
+});
+
+/**
+ * Retry drew three glyphs (#8270): the refresh glyph on the connect overlay, the
+ * counter-clockwise arrow on crash screens and the file editor, the clockwise
+ * arrow on monitoring, transfers, services and Open connections. Every Retry
+ * now draws `MEANING_ICONS.retry`, the refresh glyph. Refresh and Reconnect
+ * keep drawing that glyph (the same deed), so it is not reserved to the map;
+ * instead each Retry surface is listed here, and the arrows are held to the
+ * meanings `docs/design-system.md` gives them.
+ */
+const RETRY_SURFACES: string[] = [
+  path.join("components", "CrashScreens", "RegionErrorBoundary.tsx"),
+  path.join("components", "SplitView", "PanelErrorBoundary.tsx"),
+  path.join("components", "FileEditor", "EditorLoadError.tsx"),
+  path.join("components", "FileEditor", "SaveErrorBanner.tsx"),
+  path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
+  path.join("components", "ServiceListItem", "ServiceListItem.tsx"),
+  path.join("components", "StatusBar", "MonitoringStateChips.tsx"),
+  path.join("components", "StatusBar", "ProcessTablePanel.tsx"),
+  path.join("components", "StatusBar", "StatusBar.tsx"),
+  path.join("components", "TransferQueue", "TransferControls.tsx"),
+  path.join("components", "RemoteDesktop", "RemoteDesktopFiles.tsx"),
+  path.join("components", "Sidebar", "FileBrowser.tsx"),
+  path.join("components", "Terminal", "ConnectFailure.tsx"),
+  path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"),
+  path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
+  path.join("components", "Plugins", "PluginDetailPanel.tsx"),
+  path.join("components", "Plugins", "PluginRow.tsx"),
+];
+
+/**
+ * The files that draw the counter-clockwise arrow, each for Restart, Reset to
+ * default, Reload or Run again, never Retry.
+ */
+const ROTATE_CCW_ALLOWED: string[] = [
+  // Reload: the crashed window, a file changed on disk or too large to open.
+  path.join("components", "CrashScreens", "RootCrashScreen.tsx"),
+  path.join("components", "ui", "ErrorBoundary.tsx"),
+  path.join("components", "FileEditor", "FileEditor.tsx"),
+  // Run again: a past network-tool run, the agent setup's "Set up again".
+  path.join("components", "NetworkTools", "NetworkRunDetailDialog.tsx"),
+  path.join("components", "NetworkTools", "NetworkToolHistory.tsx"),
+  path.join("components", "Terminal", "AgentSetupTabStrip.tsx"),
+  // Reset to default: settings, file types, keys, the plugin index, a layout,
+  // the zoom, the terminal text and a serial line pulse.
+  path.join("components", "Settings", "FileTypeSettings.tsx"),
+  path.join("components", "Settings", "KeyboardSettings.tsx"),
+  path.join("components", "Settings", "PluginIndexUrlOverride.tsx"),
+  path.join("components", "Settings", "SettingDefaultMarker.tsx"),
+  path.join("components", "WorkspaceEditor", "LayoutDesigner.tsx"),
+  path.join("components", "Terminal", "SerialLineMenuItems.tsx"),
+  path.join("services", "commandIcons.ts"),
+  // Restart: a session, a plugin, a service, a monitor and the app update.
+  path.join("components", "Settings", "NativePluginRow.tsx"),
+  path.join("components", "ServiceListItem", "ServiceListItem.tsx"),
+  path.join("components", "NetworkTools", "HttpMonitorEditor.tsx"),
+  path.join("components", "UpdateNotification", "AppUpdateInstallActions.tsx"),
+  path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
+  path.join("components", "Terminal", "TerminalPluginExitOverlay.tsx"),
+  path.join("components", "Terminal", "TerminalViewModeBanner.tsx"),
+  path.join("components", "Terminal", "terminalTabMenuItems.tsx"),
+];
+
+/** A glyph tag `<Name` for the lucide arrows, by the names a file imports them as. */
+const ARROW_GLYPHS = new Set<unknown>([lucide.RefreshCw, lucide.RotateCcw, lucide.RotateCw]);
+/** Words that make a control a Retry. */
+const RETRY_WORDS = /\bRetry\b|\bonRetry\b|\bhandleRetry\b|-retry\b|connectionVerb\("retry"\)/;
+
+/** `file:line` of each arrow glyph drawn within a few lines of a Retry word. */
+function arrowsOnRetry(file: string, text: string, localNames: string[]): string[] {
+  if (localNames.length === 0) return [];
+  const tag = new RegExp(`<(?:${localNames.join("|")})\\b`);
+  const lines = text.split("\n");
+  const out: string[] = [];
+  lines.forEach((line, i) => {
+    if (!tag.test(line)) return;
+    const near = lines.slice(Math.max(0, i - 6), i + 7).join("\n");
+    if (RETRY_WORDS.test(near)) out.push(`${file}:${i + 1}`);
+  });
+  return out;
+}
+
+/** The names a file imports the lucide arrows as (aliases included). */
+function arrowNames(text: string): string[] {
+  const names: string[] = [];
+  for (const match of text.matchAll(LUCIDE_IMPORT)) {
+    for (const raw of match[1].split(",")) {
+      const [name, alias] = raw
+        .trim()
+        .replace(/^type\s+/, "")
+        .split(/\s+as\s+/);
+      if (name && ARROW_GLYPHS.has(LUCIDE[name])) names.push(alias ?? name);
+    }
+  }
+  return names;
+}
+
+describe("Retry has one glyph (#8270)", () => {
+  it("is the refresh glyph, apart from the arrows Restart and Reset draw", () => {
+    expect(MEANING_ICONS.retry).toBe(lucide.RefreshCw);
+    expect(MEANING_ICONS.retry).not.toBe(lucide.RotateCcw);
+    expect(MEANING_ICONS.retry).not.toBe(lucide.RotateCw);
+  });
+
+  it("draws Retry from the meaning map on every surface that offers it", () => {
+    const missing = RETRY_SURFACES.filter((f) => !/MEANING_ICONS\.retry\b/.test(sourceOf(f)));
+    expect(missing).toEqual([]);
+  });
+
+  it("no production file draws an arrow glyph beside a Retry", () => {
+    const offenders = SOURCES.flatMap(({ file }) => {
+      if (file === MEANING_MAP) return [];
+      const text = sourceOf(file);
+      return arrowsOnRetry(file, text, arrowNames(text));
+    });
+    // Draw it as MEANING_ICONS.retry.
+    expect(offenders).toEqual([]);
+  });
+
+  it("flags an arrow beside a Retry, and leaves a Reset alone", () => {
+    const retry =
+      'import { RotateCw } from "lucide-react";\n<Button icon={<RotateCw />}>Retry</Button>';
+    expect(arrowsOnRetry("x.tsx", retry, arrowNames(retry))).toEqual(["x.tsx:2"]);
+    const aliased =
+      'import { RefreshCw as Again } from "lucide-react";\n<Button onClick={onRetry} icon={<Again />} />';
+    expect(arrowsOnRetry("x.tsx", aliased, arrowNames(aliased))).toEqual(["x.tsx:2"]);
+    const reset =
+      'import { RotateCcw } from "lucide-react";\n<Button icon={<RotateCcw />}>Reset</Button>';
+    expect(arrowsOnRetry("x.tsx", reset, arrowNames(reset))).toEqual([]);
+  });
+
+  it("no production file imports the clockwise arrow", () => {
+    const offenders = SOURCES.filter(({ imports }) =>
+      imports.some((n) => LUCIDE[n] === lucide.RotateCw)
+    ).map(({ file }) => file);
+    // Retry is MEANING_ICONS.retry; Restart is the counter-clockwise arrow.
+    expect(offenders).toEqual([]);
+  });
+
+  it("only Restart, Reset, Reload and Run again surfaces import the counter-clockwise arrow", () => {
+    const imports = (f: string) => SOURCES.find((s) => s.file === f)?.imports ?? [];
+    const offenders = SOURCES.filter(
+      ({ file, imports: names }) =>
+        !ROTATE_CCW_ALLOWED.includes(file) && names.some((n) => LUCIDE[n] === lucide.RotateCcw)
+    ).map(({ file }) => file);
+    expect(offenders).toEqual([]);
+    const stale = ROTATE_CCW_ALLOWED.filter(
+      (f) => !imports(f).some((n) => LUCIDE[n] === lucide.RotateCcw)
+    );
+    expect(stale).toEqual([]);
   });
 });
