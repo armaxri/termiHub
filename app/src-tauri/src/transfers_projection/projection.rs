@@ -26,6 +26,7 @@
 //! | `transfer.progress`        | `{ progress }`             | fold a `transfer-progress` event             |
 //! | `transfer.remove`          | `{ id }`                   | drop one queue row                           |
 //! | `transfer.clearCompleted`  | `{}`                       | drop every `completed` row                   |
+//! | `transfer.clearFinished`   | `{}`                       | drop completed, failed and cancelled rows    |
 //! | `transfer.setMinimized`    | `{ minimized }`            | collapse/expand the panel                    |
 //! | `transfer.replace`         | `{ queue, minimized }`     | overwrite the whole slice (render mirror)    |
 //!
@@ -333,6 +334,21 @@ pub fn register_transfer_intents(registry: &mut HandlerRegistry, app_handle: App
     registry.route("transfer.clearCompleted", move |_intent, projector| {
         let store = store_of(&handle)?;
         store.clear_completed();
+        Ok(publish_transfers(projector, &store))
+    });
+
+    let handle = app_handle.clone();
+    registry.route("transfer.clearFinished", move |_intent, projector| {
+        let store = store_of(&handle)?;
+        let removed = store.clear_finished();
+        // A cleared failed or cancelled row must not resurrect on the next
+        // launch either, so prune it from the persisted queue as
+        // `transfer.remove` does (#8312).
+        if let Some(pm) = handle.try_state::<crate::files::transfer::TransferPersistenceManager>() {
+            for id in &removed {
+                pm.remove(id);
+            }
+        }
         Ok(publish_transfers(projector, &store))
     });
 
