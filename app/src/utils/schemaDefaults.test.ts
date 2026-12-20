@@ -344,7 +344,7 @@ describe("filterCredentialFields", () => {
     const keys = result.groups[0].fields.map((f) => f.key);
     // A "Save password" row never shows without its password field (#5835).
     expect(keys).toContain("password");
-    // Kept so the form can show it disabled with an "Enable credential storage…" action.
+    // Kept so the form can show it disabled with a "Turn on saving…" action.
     expect(keys).toContain("savePassword");
     expect(keys).toContain("authMethod");
     expect(keys).toContain("keyPath");
@@ -355,7 +355,7 @@ describe("filterCredentialFields", () => {
       filterCredentialFields(CREDENTIAL_SCHEMA, mode).groups[0].fields.find(
         (f) => f.key === "savePassword"
       )?.helpText;
-    expect(help("none")).toContain("Credential storage is off");
+    expect(help("none")).toContain("Passwords aren't saved.");
     expect(help("os_keychain")).toContain("Secret Service keyring");
     expect(help("os_keychain")).not.toMatch(/master password/i);
     expect(help("master_password")).toContain("master password");

@@ -173,7 +173,9 @@ describe("the SSH sign-in method (#7899)", () => {
     );
     expect(byTestId("field-authMethod-choice-about")?.textContent).toBe("More about SSH agent");
     render(SSH_AUTH, "key");
-    expect(description(byTestId("field-authMethod")!)).toContain("Leave Key path blank");
+    expect(description(byTestId("field-authMethod")!)).toContain("authorized_keys");
+    // The Key path field's own hint says what a blank path tries (#8293).
+    expect(description(byTestId("field-authMethod")!)).not.toContain("Leave Key path blank");
   });
 
   it("leaves telnet's Login choice without SSH words", () => {

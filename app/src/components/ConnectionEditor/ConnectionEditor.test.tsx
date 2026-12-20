@@ -196,7 +196,7 @@ describe("ConnectionEditor — credential hint", () => {
     expect(backend.callsTo("resolve_credential")).toEqual([]);
   });
 
-  it("says a typed password is not saved and links to saving when storage is off (#5186, #5835)", async () => {
+  it("says passwords aren't saved under the disabled switch when storage is off (#5186, #8294)", async () => {
     useAppStore.setState({ credentialStoreStatus: { mode: "none", status: "unlocked" } });
     await render();
     await act(async () => {
@@ -207,10 +207,11 @@ describe("ConnectionEditor — credential hint", () => {
     const toggle = container.querySelector('[data-testid="field-savePassword"]')!;
     expect(toggle.hasAttribute("disabled")).toBe(true);
     expect(
-      container.querySelector('[data-testid="field-password-not-saved"]')?.textContent
-    ).toContain("This one is used only for Test and this connect.");
+      container.querySelector('[data-testid="field-savePassword-storage-off"]')?.textContent
+    ).toBe("Passwords aren't saved.Turn on saving…");
+    expect(container.querySelector('[data-testid="field-password-not-saved"]')).toBeNull();
     const enable = container.querySelector<HTMLButtonElement>(
-      '[data-testid="field-password-turn-on-saving"]'
+      '[data-testid="field-savePassword-enable-storage"]'
     )!;
     expect(enable.textContent).toBe("Turn on saving…");
     await act(async () => enable.click());

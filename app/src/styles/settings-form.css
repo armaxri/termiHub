@@ -301,6 +301,12 @@
   color: var(--text-secondary);
 }
 
+/* Closed until "More about <choice>" opens it (#8293): the display above
+   would otherwise override the hidden attribute's UA rule. */
+.settings-form__choice-more[hidden] {
+  display: none;
+}
+
 /* "More about <choice>": a text disclosure, so it never reads as the "?" help
    tip (#6902). The chevron turns when the lines are open. */
 .ui-btn.settings-form__choice-toggle {

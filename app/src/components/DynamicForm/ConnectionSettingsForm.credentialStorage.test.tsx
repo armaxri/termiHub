@@ -1,15 +1,19 @@
 /**
  * #5186: with credential storage off (None mode) the editor keeps the
- * "Save credentials" row visible — disabled, with a "storage is off" hint and
- * an "Enable credential storage…" action that opens Settings ▸ Passwords —
- * instead of silently dropping it. With storage on the row is a normal toggle.
+ * "Save credentials" row visible — disabled, with the one storage-off line
+ * "Passwords aren't saved." and its "Turn on saving…" action (#8294) — instead
+ * of silently dropping it. With storage on the row is a normal toggle.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync } from "fs";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import type { SettingsSchema } from "@/types/schema";
 import { useAppStore } from "@/store/appStore";
 import { filterCredentialFields } from "@/utils/schemaDefaults";
+import { TooltipProvider } from "@/components/ui";
 import { ConnectionSettingsForm } from "./ConnectionSettingsForm";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn().mockResolvedValue(null) }));
@@ -81,29 +85,46 @@ describe("ConnectionSettingsForm credential storage modes (#5186)", () => {
     container.remove();
   });
 
-  it("keeps the password field in None mode and says it is not saved (#5835)", () => {
+  it("keeps the password field in None mode; the disabled switch says why (#5835, #8294)", () => {
     render("none", { savePassword: true });
     const toggle = query("field-savePassword")!;
     expect(toggle.hasAttribute("disabled")).toBe(true);
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     // The password field stays beside its save toggle, empty.
     expect((query("field-password") as HTMLInputElement | null)?.value).toBe("");
-    // It says plainly what a typed password is for, with #5838's line and link.
-    expect(query("field-password-not-saved")?.textContent).toContain(
-      "Passwords aren't saved. This one is used only for Test and this connect."
+    // One note, not two: the switch carries the line and action, the
+    // password field nothing.
+    expect(query("field-savePassword-storage-off")?.textContent).toBe(
+      "Passwords aren't saved.Turn on saving…"
     );
-    expect(query("field-password-turn-on-saving")?.textContent).toBe("Turn on saving…");
-    expect(query("field-password")!.getAttribute("aria-describedby")).toContain("not-saved");
-    // One note, not two: the save row drops its own storage-off copy.
-    expect(query("field-savePassword-storage-off")).toBeNull();
+    expect(toggle.getAttribute("aria-describedby")).toContain("storage-off");
+    expect(query("field-password-not-saved")).toBeNull();
   });
 
   it("opens Settings ▸ Passwords from Turn on saving…", () => {
     render("none");
     act(() => {
-      query("field-password-turn-on-saving")!.click();
+      query("field-savePassword-enable-storage")!.click();
     });
     expect(useAppStore.getState().pendingSettingsCategory).toBe("security");
+  });
+
+  it("says it under the password field when no save switch is shown", () => {
+    act(() => {
+      root.render(
+        <ConnectionSettingsForm
+          schema={filterCredentialFields(SCHEMA, "none")}
+          settings={{}}
+          onChange={() => {}}
+          credentialStorageOff
+          hiddenFieldKeys={["savePassword"]}
+        />
+      );
+    });
+    expect(query("field-password-not-saved")?.textContent).toContain(
+      "Passwords aren't saved. This one is used only for Test and this connect."
+    );
+    expect(query("field-password-turn-on-saving")?.textContent).toBe("Turn on saving…");
   });
 
   it("keeps the save row's own note when no password field is shown", () => {
@@ -119,12 +140,10 @@ describe("ConnectionSettingsForm credential storage modes (#5186)", () => {
       );
     });
     expect(query("field-password-not-saved")).toBeNull();
-    expect(query("field-savePassword-storage-off")?.textContent).toContain(
-      "Credential storage is off"
+    expect(query("field-savePassword-storage-off")?.textContent).toBe(
+      "Passwords aren't saved.Turn on saving…"
     );
-    expect(query("field-savePassword-enable-storage")?.textContent).toBe(
-      "Enable credential storage…"
-    );
+    expect(query("field-savePassword-enable-storage")?.textContent).toBe("Turn on saving…");
   });
 
   it("says nothing about saving once storage is on", () => {
@@ -140,7 +159,7 @@ describe("ConnectionSettingsForm credential storage modes (#5186)", () => {
   it("says storage is off in the None-mode help", () => {
     render("none");
     const help = openHelp();
-    expect(help).toContain("Credential storage is off");
+    expect(help).toContain("Passwords aren't saved.");
     expect(help).not.toMatch(/master password/i);
   });
 
@@ -158,4 +177,70 @@ describe("ConnectionSettingsForm credential storage modes (#5186)", () => {
     expect(query("field-savePassword-enable-storage")).toBeNull();
     expect(openHelp()).toContain("master password");
   });
+});
+
+/** The built-in types' real schemas, as the backend sends them. */
+const BUILTIN_TYPES: { typeId: string; schema: SettingsSchema }[] = JSON.parse(
+  readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../../tests/visual/harness/builtinConnectionTypes.json"
+    ),
+    "utf8"
+  )
+);
+
+function builtinSchema(typeId: string): SettingsSchema {
+  const type = BUILTIN_TYPES.find((t) => t.typeId === typeId);
+  if (!type) throw new Error(`no built-in type ${typeId}`);
+  return type.schema;
+}
+
+describe("one storage-off state for every type and auth method (#8294)", () => {
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    useAppStore.setState(useAppStore.getInitialState());
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const CASES: { name: string; typeId: string; settings: Record<string, unknown> }[] = [
+    { name: "SSH with a password", typeId: "ssh", settings: { authMethod: "password" } },
+    { name: "SSH with a key", typeId: "ssh", settings: { authMethod: "key" } },
+    { name: "Telnet with a password", typeId: "telnet", settings: { authMethod: "password" } },
+    { name: "VNC", typeId: "vnc", settings: {} },
+    { name: "RDP", typeId: "rdp", settings: {} },
+  ];
+
+  for (const { name, typeId, settings } of CASES) {
+    it(`${name}: a disabled switch with the one line and action`, () => {
+      act(() => {
+        root.render(
+          <TooltipProvider delayDuration={0}>
+            <ConnectionSettingsForm
+              schema={filterCredentialFields(builtinSchema(typeId), "none")}
+              settings={{ ...settings, savePassword: true }}
+              onChange={() => {}}
+              credentialStorageOff
+            />
+          </TooltipProvider>
+        );
+      });
+      const toggle = query("field-savePassword")!;
+      expect(toggle.hasAttribute("disabled")).toBe(true);
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      expect(query("field-savePassword-storage-off")?.textContent).toBe(
+        "Passwords aren't saved.Turn on saving…"
+      );
+      // Said once: never again under the password field.
+      expect(query("field-password-not-saved")).toBeNull();
+      expect(document.body.textContent).not.toContain("Credential storage is off");
+      expect(document.body.textContent).not.toContain("Enable credential storage");
+    });
+  }
 });
