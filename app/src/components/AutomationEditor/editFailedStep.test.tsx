@@ -154,3 +154,40 @@ describe("Edit step N from a failed run (#8295)", () => {
     expect(query("automation-editor-step-body-1")).not.toBeNull();
   });
 });
+
+describe("Edit step N.M from a run that failed inside a container (#8326)", () => {
+  const innerRun: AutomationRun = { ...failedRun, id: "r2", failedStepPath: "1-then-1" };
+
+  it("History's run details name and open the inner step", () => {
+    act(() => root.render(withTooltip(<HistoryRunDetails run={innerRun} id="details-r2" />)));
+    const edit = query("automation-run-edit-r2")!;
+    expect(edit.textContent).toBe("Edit step 2.2");
+    act(() => edit.click());
+    expect(useAutomationEditor.getState().editing?.step).toEqual({
+      path: "1-then-1",
+      note: "Waited 5 s for “deployed”, but it never appeared.",
+    });
+  });
+
+  it("History falls back to the container when the inner step is not there", () => {
+    const gone = { ...failedRun, id: "r3", failedStepPath: "1-else-4" };
+    act(() => root.render(withTooltip(<HistoryRunDetails run={gone} id="details-r3" />)));
+    expect(query("automation-run-edit-r3")?.textContent).toBe("Edit step 2");
+  });
+
+  it("the toast's Edit step N.M opens the container and the inner step", () => {
+    act(() => root.render(withTooltip(<AutomationEditorHost />)));
+    const actions = failedRunActions(nested.id, {
+      again: true,
+      fixInStep: true,
+      step: { path: "1-then-1", note: "why" },
+    });
+    expect(actions.cancel?.label).toBe("Edit step 2.2");
+    act(() => actions.cancel?.onClick());
+    expect(query("automation-editor-step-body-1")).not.toBeNull();
+    expect(query("automation-editor-step-body-1-then-1")).not.toBeNull();
+    expect(query("automation-editor-step-failed-1-then-1")?.textContent).toBe(
+      "Failed in the last run: why"
+    );
+  });
+});
