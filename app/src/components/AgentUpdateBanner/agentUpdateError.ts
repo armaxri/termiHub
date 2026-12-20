@@ -142,9 +142,11 @@ export function describeAgentUpdateFailure(
   switch (kind) {
     case "signature":
       return {
-        title: "Couldn't verify the update",
-        summary: `The agent on ${agentName} was not updated: the new version failed its signature check. Nothing was changed.`,
-        nextStep: "Don't retry. Report this if it happens again.",
+        // The name is in the title, so the reason keeps its next step within
+        // the toast's length cap however long the name is (#8259).
+        title: `Couldn't verify the update for ${agentName}`,
+        summary: "The new version failed its signature check. Nothing was changed.",
+        nextStep: refusedNextStep("signature"),
         retryable: false,
       };
     case "downgrade":
@@ -153,21 +155,21 @@ export function describeAgentUpdateFailure(
       return {
         title: tf("agent.update.downgrade.title", { agent: agentName }),
         summary: newerAgent(currentVersion, targetVersion),
-        nextStep: t("agent.update.next.nothingToDo"),
+        nextStep: refusedNextStep("downgrade"),
         retryable: false,
       };
     case "unauthorized":
       return {
         title,
         summary: "termiHub isn't allowed to update this agent over this connection.",
-        nextStep: t("agent.update.next.setUpAgain"),
+        nextStep: refusedNextStep("unauthorized"),
         retryable: false,
       };
     case "noWriteAccess":
       return {
         title,
         summary: t("agent.update.noWriteAccess.summary"),
-        nextStep: t("agent.update.noWriteAccess.next"),
+        nextStep: refusedNextStep("noWriteAccess"),
         retryable: false,
       };
     case "diskFull":
@@ -184,7 +186,7 @@ export function describeAgentUpdateFailure(
         summary: restoredVersion
           ? `The new version did not start; v${restoredVersion} is running again.`
           : "The new version did not start; the previous version is running again.",
-        nextStep: t("agent.update.next.exportLog"),
+        nextStep: refusedNextStep("rolledBack"),
         retryable: false,
       };
     case "notStarting":
@@ -259,49 +261,67 @@ export function isRefusedKind(kind: AgentUpdateFailureKind): boolean {
 export interface RefusedUpdateCopy {
   /** "v0.6.0 was refused: signature check failed". */
   title: string;
-  /** The one next step, which can succeed. */
+  /** The one next step, which can succeed: the toast's {@link AgentUpdateFailureCopy.nextStep}. */
   note: string;
   /** The strip's one action: set the agent up again, or nothing but Dismiss. */
   action: "setup" | "dismiss";
 }
 
-/** The refused kinds' strip copy: catalog ids for the title and note. */
+/** A catalog id that takes no parameters. */
+type CatalogId = Parameters<typeof t>[0];
+
+/**
+ * The refused kinds (#7882): the strip's title, its one action, and the one
+ * next step (#8259). The toast and the strip both read `next`, so they never
+ * name different next steps for the same event, and the strip's button is the
+ * action that next step names. A signature refusal says to set the agent up
+ * again: the offered file can't be trusted, and setup installs a copy this
+ * termiHub resolves and verifies itself, never the refused file.
+ */
 const REFUSED_STRIP: Partial<
   Record<
     AgentUpdateFailureKind,
     {
       title: Parameters<typeof tf>[0];
-      note: Parameters<typeof tf>[0];
+      next: CatalogId;
+      /** A sentence before the next step that the strip shows (the toast's summary says it). */
+      lead?: CatalogId;
       action: RefusedUpdateCopy["action"];
     }
   >
 > = {
   signature: {
     title: "agent.update.refused.signature.title",
-    note: "agent.update.refused.signature.note",
+    next: "agent.update.refused.signature.next",
     action: "setup",
   },
   downgrade: {
     title: "agent.update.refused.downgrade.title",
-    note: "agent.update.next.nothingToDo",
+    next: "agent.update.next.nothingToDo",
     action: "dismiss",
   },
   unauthorized: {
     title: "agent.update.refused.unauthorized.title",
-    note: "agent.update.next.setUpAgain",
+    next: "agent.update.next.setUpAgain",
     action: "setup",
   },
   noWriteAccess: {
     title: "agent.update.refused.noWriteAccess.title",
-    note: "agent.update.noWriteAccess.next",
+    next: "agent.update.noWriteAccess.next",
     action: "setup",
   },
   rolledBack: {
     title: "agent.update.refused.rolledBack.title",
-    note: "agent.update.refused.rolledBack.note",
+    lead: "agent.update.refused.rolledBack.lead",
+    next: "agent.update.refused.rolledBack.next",
     action: "setup",
   },
 };
+
+/** The one next step for a refused `kind`, as the toast and the strip both say it (#8259). */
+function refusedNextStep(kind: AgentUpdateFailureKind): string {
+  return t((REFUSED_STRIP[kind] ?? REFUSED_STRIP.signature!).next);
+}
 
 /** The strip copy for a version refused with `kind` (see {@link isRefusedKind}). */
 export function describeRefusedUpdate(
@@ -309,11 +329,15 @@ export function describeRefusedUpdate(
   { version, currentVersion }: { version: string; currentVersion?: string }
 ): RefusedUpdateCopy {
   const entry = REFUSED_STRIP[kind] ?? REFUSED_STRIP.signature!;
-  const note =
-    kind === "downgrade"
-      ? `${newerAgent(currentVersion, version)} ${t("agent.update.next.nothingToDo")}`
-      : t(entry.note);
-  return { title: tf(entry.title, { version }), note, action: entry.action };
+  // A downgrade names the versions; others show their fixed lead, if any.
+  let lead = entry.lead !== undefined ? t(entry.lead) : undefined;
+  if (kind === "downgrade") lead = newerAgent(currentVersion, version);
+  const next = refusedNextStep(kind);
+  return {
+    title: tf(entry.title, { version }),
+    note: lead ? `${lead} ${next}` : next,
+    action: entry.action,
+  };
 }
 
 /**
