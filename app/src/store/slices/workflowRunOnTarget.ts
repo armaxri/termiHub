@@ -81,7 +81,12 @@ import {
   openWorkflowOutputContent,
   setWorkflowOutputProcessResult,
 } from "../workflowRunBridge";
-import { failedRunActions } from "./automationRunActions";
+import {
+  automationStepAt,
+  failedRunActions,
+  failedStepPath,
+  stepPathNumber,
+} from "./automationRunActions";
 import { describeFailedRun } from "@/components/AutomationSidebar/runFailureText";
 import { automationForRun, recordAutomationRun } from "./automationStoreState";
 import { collectNestedRun, nestedRunRecord, workflowToAutomation } from "./automationViews";
@@ -274,7 +279,11 @@ export function toastRunOutcome(
     else collapseWorkflowRunOutcome(toastId);
   } else {
     const index = result.failedStepIndex ?? result.stepsCompleted;
-    const step = automation?.steps[index];
+    // Inside a conditional or loop, the step in it (#8326).
+    const path = automation
+      ? failedStepPath(automation.steps, index, result.failedStepPath)
+      : undefined;
+    const step = automation && path ? automationStepAt(automation.steps, path) : undefined;
     // What the step is, so the user need not count in the editor (#6026).
     const what = step ? stepWhat(step) : "";
     // One wording of why and what next, shared with the History (#7158).
@@ -287,14 +296,14 @@ export function toastRunOutcome(
           fixInStep: words?.fixInStep === true,
           step:
             step && !result.notStarted
-              ? { path: String(index), ...(words?.reason ? { note: words.reason } : {}) }
+              ? { path: path ?? String(index), ...(words?.reason ? { note: words.reason } : {}) }
               : undefined,
         })
       : {};
     toast.failure({
       title: result.notStarted
         ? `“${workflowName}” was not run`
-        : `“${workflowName}” failed at step ${index + 1}${what}`,
+        : `“${workflowName}” failed at step ${path ? stepPathNumber(path) : index + 1}${what}`,
       reason: [ranBefore(index, result), words?.reason].filter(Boolean).join(" ") || undefined,
       next: words?.next ?? undefined,
       // The whole command line, which the title names by its program only.
@@ -913,6 +922,11 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
       stepsCompleted: result.stepsCompleted,
       total,
       failedStepIndex: result.status === "failed" ? result.failedStepIndex : undefined,
+      // Only when it names a step inside a container: the index says the rest.
+      failedStepPath:
+        result.status === "failed" && result.failedStepPath?.includes("-")
+          ? result.failedStepPath
+          : undefined,
       // A run another one stopped says which (#6042).
       error:
         result.status === "failed"

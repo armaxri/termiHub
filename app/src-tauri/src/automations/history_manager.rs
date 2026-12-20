@@ -141,6 +141,10 @@ fn bounded(mut run: AutomationRun) -> AutomationRun {
     run.automation_name = truncate(run.automation_name);
     run.target_label = run.target_label.map(truncate);
     run.error = run.error.map(truncate);
+    // A cut path would name another step: drop an oversized one instead.
+    run.failed_step_path = run
+        .failed_step_path
+        .filter(|p| p.chars().count() <= MAX_TEXT_CHARS);
     run.failure = run
         .failure
         .filter(|f| f.to_string().chars().count() <= MAX_FAILURE_CHARS);

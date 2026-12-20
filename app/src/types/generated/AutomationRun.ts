@@ -45,6 +45,13 @@ total: number,
  */
 failedStepIndex?: number, 
 /**
+ * For a run that failed inside a conditional or loop: the path of the
+ * step that failed, as the editor's rows name it (`2-then-1`), so "Edit
+ * step" lands on it (#8326). Absent when a top-level step failed and on
+ * records written before it: those open the step at `failed_step_index`.
+ */
+failedStepPath?: string, 
+/**
  * For a cancelled or failed run: a human-readable reason.
  */
 error?: string, 

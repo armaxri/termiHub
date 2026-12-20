@@ -102,6 +102,34 @@ describe("a failed run's toast (#7158)", () => {
     ]);
   });
 
+  it("names and opens the step inside a conditional that failed (#8326)", () => {
+    const steps: AutomationStep[] = [
+      { kind: "send-command", command: "make deploy" },
+      {
+        kind: "conditional",
+        condition: { left: "a", op: "eq", right: "a" },
+        then: [
+          { kind: "send-command", command: "echo hi" },
+          { kind: "wait-for-output", pattern: "deployed", timeoutMs: 60_000 },
+        ],
+      },
+    ];
+    const result: WorkflowRunResult = {
+      ...failAt({ kind: "invalidPattern", pattern: "(" }),
+      failedStepPath: "1-then-1",
+    };
+    toastRunOutcome("Deploy", result, 2, "t1", { id: "verify", steps });
+    const toast = shown();
+    expect(toast.title).toBe("“Deploy” failed at step 2.2 (Wait for output: deployed · 60 s)");
+    expect(toast.action.label).toBe("Edit step 2.2");
+    const seen: unknown[] = [];
+    const listen = (e: Event) => seen.push((e as CustomEvent).detail);
+    window.addEventListener(EDIT_AUTOMATION_EVENT, listen);
+    toast.action.onClick();
+    window.removeEventListener(EDIT_AUTOMATION_EVENT, listen);
+    expect(seen).toMatchObject([{ automationId: "verify", step: { path: "1-then-1" } }]);
+  });
+
   it("names the failed step on Edit when the automation is wrong (#8295)", () => {
     toastRunOutcome(
       "Deploy",

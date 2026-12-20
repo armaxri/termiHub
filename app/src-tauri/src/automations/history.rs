@@ -88,6 +88,13 @@ pub struct AutomationRun {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub failed_step_index: Option<u32>,
+    /// For a run that failed inside a conditional or loop: the path of the
+    /// step that failed, as the editor's rows name it (`2-then-1`), so "Edit
+    /// step" lands on it (#8326). Absent when a top-level step failed and on
+    /// records written before it: those open the step at `failed_step_index`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub failed_step_path: Option<String>,
     /// For a cancelled or failed run: a human-readable reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -206,6 +213,7 @@ pub fn from_macro_run(run: &MacroRun, macro_ids: &HashMap<String, String>) -> Au
         steps_completed: run.steps_played,
         total: run.total_steps,
         failed_step_index: None,
+        failed_step_path: None,
         error: run.error.clone(),
         failure: None,
         continued_failures: None,
@@ -241,6 +249,7 @@ pub fn from_workflow_run(run: &WorkflowRun) -> AutomationRun {
         steps_completed: run.steps_completed,
         total: run.total,
         failed_step_index: run.failed_step_index,
+        failed_step_path: None,
         error: run.error.clone(),
         failure: None,
         continued_failures: run.continued_failures,

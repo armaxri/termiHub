@@ -104,6 +104,32 @@ describe("automation history format (#5818, slice 9)", () => {
       );
     });
 
+    it("names a step inside a loop by its place in it, and falls back to the loop (#8326)", () => {
+      const looped: Automation = {
+        ...steps,
+        steps: [
+          { kind: "wait", delayMs: 1 },
+          {
+            kind: "loop",
+            loop: { kind: "count", count: 2 },
+            body: [
+              { kind: "wait", delayMs: 1 },
+              { kind: "send-command", command: "make" },
+            ],
+          },
+        ],
+      };
+      const inner = { ...failed, failedStepPath: "1-body-1" };
+      expect(automationRunOutcome(inner, looped)).toBe(
+        "Failed at step 2.2 of 2 (Run command: make)"
+      );
+      // A path that names no step any more, or a record without one: the loop.
+      expect(automationRunOutcome({ ...failed, failedStepPath: "1-body-5" }, looped)).toMatch(
+        /^Failed at step 2 of 2 \(Loop/
+      );
+      expect(automationRunOutcome(failed, looped)).toMatch(/^Failed at step 2 of 2 \(Loop/);
+    });
+
     it("does not name a step of an automation that changed since, or is gone", () => {
       const edited = { ...steps, updatedAt: "2026-09-21T00:00:00Z" };
       expect(automationRunOutcome(failed, edited)).toBe("Failed at step 2 of 2");
