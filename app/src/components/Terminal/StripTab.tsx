@@ -2,6 +2,7 @@ import { memo } from "react";
 import type { TerminalTab } from "@/types/terminal";
 import type { WindowInfo } from "@/types/window";
 import type { TabStatus } from "@/utils/tabStatus";
+import type { SessionEndKind } from "./dropCopy";
 import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import type { ControllingWindow } from "@/utils/tabOwnership";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
@@ -79,6 +80,8 @@ interface StripTabProps {
   runningAutomation: RunningAutomationInfo | null;
   controlledByWindow: ControllingWindow | null;
   status?: TabStatus;
+  /** How an ended session ended, for its mark's icon (#8279). */
+  endKind?: SessionEndKind;
   /** The status in words, when the mark's own word does not say it (#7112). */
   statusLabel?: string;
   /** The group's other panels, for "Move to panel ▸" (#6750); shared by the strip. */

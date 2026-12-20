@@ -134,7 +134,10 @@ export type SessionEndedBy = "user" | "server" | "lost";
 
 const ENDED_CAUSE_IDS = {
   user: "drop.cause.user",
-  server: "drop.cause.server",
+  // The server ended the session on purpose (a remote desktop's logoff or an
+  // admin disconnect, #8279): not a terminal's "The server closed the
+  // connection.", a link closing under the session, which draws wifi-off.
+  server: "drop.cause.serverEnded",
   lost: "drop.cause.lost",
 } as const satisfies Record<SessionEndedBy, string>;
 

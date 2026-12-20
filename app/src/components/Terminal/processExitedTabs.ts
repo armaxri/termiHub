@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useAppStore } from "@/store/appStore";
 import { collectLiveTabs } from "@/store/layoutHelpers";
 import { useProjectedSessionLifecycleMaps, type TerminalEnd } from "@/store/useSessionLifecycle";
-import { isProcessEnd } from "./dropCopy";
+import { isProcessEnd, type SessionEndKind } from "./dropCopy";
 import { sessionEndNoticeForTab } from "./TerminalDisconnectOverlay";
 
 /**
@@ -13,20 +13,36 @@ import { sessionEndNoticeForTab } from "./TerminalDisconnectOverlay";
  */
 
 /**
+ * The kind of end of every exited tab (#8279): the kind its session-end strip
+ * names, which picks the strip's icon. The tab's mark and the agent's session
+ * list draw the same one from it.
+ */
+export function sessionEndKindMap(
+  exitedTabs: Readonly<Record<string, boolean>>,
+  ends: Readonly<Record<string, TerminalEnd>>
+): Record<string, SessionEndKind> {
+  const map: Record<string, SessionEndKind> = {};
+  for (const [tabId, end] of Object.entries(ends)) {
+    if (!exitedTabs[tabId]) continue;
+    map[tabId] = sessionEndNoticeForTab(tabId, end.exit, end.endCause).kind;
+  }
+  return map;
+}
+
+/**
  * The tabs whose session ended because its process exited (#5955), not because
  * a link dropped or the user disconnected it: every exited tab whose end the
- * session-end strip names a process end.
+ * session-end strip names a process end. `kinds` is the tabs'
+ * {@link sessionEndKindMap}, when the caller has it already.
  */
 export function processExitedTabMap(
   exitedTabs: Readonly<Record<string, boolean>>,
-  ends: Readonly<Record<string, TerminalEnd>>
+  ends: Readonly<Record<string, TerminalEnd>>,
+  kinds: Readonly<Record<string, SessionEndKind>> = sessionEndKindMap(exitedTabs, ends)
 ): Record<string, boolean> {
   const map: Record<string, boolean> = {};
-  for (const [tabId, end] of Object.entries(ends)) {
-    if (!exitedTabs[tabId]) continue;
-    if (isProcessEnd(sessionEndNoticeForTab(tabId, end.exit, end.endCause).kind)) {
-      map[tabId] = true;
-    }
+  for (const [tabId, kind] of Object.entries(kinds)) {
+    if (isProcessEnd(kind)) map[tabId] = true;
   }
   return map;
 }

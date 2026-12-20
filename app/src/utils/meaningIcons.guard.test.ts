@@ -367,7 +367,6 @@ describe("a failure or warning never draws the circle-! (#8235)", () => {
         path.join("components", "ui", "ConnectProgress.tsx"),
         /failure:\s*\(?\s*<MEANING_ICONS\.failure\b/,
       ],
-      [path.join("components", "RemoteDesktop", "RemoteDesktopOverlay.tsx"), failure],
       [path.join("components", "RemoteDesktop", "RemoteDesktopUploadFolderDialog.tsx"), failure],
       [path.join("components", "FileEditor", "EditorLoadError.tsx"), failure],
       [path.join("components", "FileEditor", "SaveErrorBanner.tsx"), failure],
@@ -985,10 +984,6 @@ const DISCONNECT_SURFACES: [string, RegExp][] = [
     /icon=\{<MEANING_ICONS\.disconnect\b[^]*?oc-agent-disconnect-/,
   ],
   [
-    path.join("components", "Terminal", "tabStatusIcons.ts"),
-    /disconnected:\s*MEANING_ICONS\.disconnect\b/,
-  ],
-  [
     path.join("components", "Terminal", "sessionEndIcons.ts"),
     /user:\s*MEANING_ICONS\.disconnect\b/,
   ],
@@ -1011,6 +1006,12 @@ const LOST_LINK_SURFACES: [string, RegExp][] = [
   [
     path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
     /SessionLostIcon\s*=\s*SESSION_END_ICONS\.link\b/,
+  ],
+  // An ended tab with no known cause is read as a dropped link, as its notice
+  // reads it (#8279): the unplug is drawn only for the user's own Disconnect.
+  [
+    path.join("components", "Terminal", "tabStatusIcons.ts"),
+    /disconnected:\s*SESSION_END_ICONS\.link\b/,
   ],
 ];
 const CONNECTION_GONE_SURFACES: [string, RegExp][] = [
@@ -1062,8 +1063,54 @@ describe("Disconnect has one glyph (#8274)", () => {
 
   it("a remote desktop's Session ended takes the terminal's session-end icon, never power", () => {
     const overlay = path.join("components", "RemoteDesktop", "RemoteDesktopOverlay.tsx");
-    expect(sourceOf(overlay)).toMatch(/SESSION_END_ICONS\[closedSessionEndKind\(state\)\]/);
+    expect(sourceOf(overlay)).toMatch(/SESSION_END_ICONS\[endKind\]/);
     expect(fileImportsGlyph(overlay, lucide.Power)).toBe(false);
+  });
+});
+
+/**
+ * An ended session drew the unplug on its tab and in the agent's list for
+ * every cause, and a remote desktop's lost link the failure octagon (#8279).
+ * Every surface that shows how a session ended now picks its icon by the one
+ * cause-to-kind map (`sessionEndKindOf`) from `SESSION_END_ICONS`, so the tab
+ * mark, the agent's group label, the terminal's notice and the remote
+ * desktop's hero cannot diverge per cause (`sessionEndIcons.guard.test.tsx`
+ * renders each of them per cause).
+ */
+const SESSION_END_SURFACES: [string, RegExp][] = [
+  [path.join("components", "Terminal", "TabStatusMark.tsx"), /sessionEndMarkIcon\(end\)/],
+  [
+    path.join("components", "Sidebar", "AgentNode", "AgentSectionLabel.tsx"),
+    /sessionEndMarkIcon\(endKind\)/,
+  ],
+  [
+    path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
+    /SESSION_END_ICONS\[notice\.kind\]/,
+  ],
+  [
+    path.join("components", "RemoteDesktop", "RemoteDesktopOverlay.tsx"),
+    /sessionEndKindOf\(graphicalEndCause\(state\)\)/,
+  ],
+  [path.join("utils", "tabStatus.ts"), /sessionEndKindOf\(cause\)/],
+];
+
+describe("an ended session draws its cause's icon everywhere (#8279)", () => {
+  it("takes the icon from the one cause-to-kind map on every surface", () => {
+    const missing = SESSION_END_SURFACES.filter(([file, use]) => !use.test(sourceOf(file))).map(
+      ([f]) => f
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("no ended-session surface draws the failure octagon or the unplug itself", () => {
+    // The terminal's notice draws the octagon for a failed connect, not an end.
+    const terminalNotice = path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx");
+    const offenders = SESSION_END_SURFACES.map(([file]) => file)
+      .filter((file) => file !== terminalNotice)
+      .filter((file) =>
+        /<MEANING_ICONS\.(failure|disconnect)\b|MEANING_ICONS\.disconnect\b/.test(sourceOf(file))
+      );
+    expect(offenders).toEqual([]);
   });
 });
 

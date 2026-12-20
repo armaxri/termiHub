@@ -22,7 +22,7 @@ const context: PaletteTrailContext = {
   runTarget: "zsh",
   anyTerminal: true,
   connectionTypes: [{ typeId: "ssh", displayName: "SSH" } as never],
-  tabStatusOf: () => "connected" as never,
+  tabStatusOf: () => ({ status: "connected" }),
 };
 
 const tab = { id: "t1", title: "Prod" } as TerminalTab;

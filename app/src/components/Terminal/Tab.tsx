@@ -22,6 +22,7 @@ import { isPinned } from "@/utils/pinnedTabs";
 import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 import { serviceKindIcon, type ServiceKindType } from "@/utils/serviceKindIcons";
 import { TabStatus } from "@/utils/tabStatus";
+import type { SessionEndKind } from "./dropCopy";
 import { TabConnectionIcon } from "./TabConnectionIcon";
 import { TabStatusMark } from "./TabStatusMark";
 import { STATUS_LABELS } from "./tabStatusIcons";
@@ -142,6 +143,11 @@ interface TabProps {
   /** Per-tab connection status; drives the status dot. `undefined` hides the dot. */
   status?: TabStatus;
   /**
+   * How an ended session ended (#8279): the mark draws the session-end
+   * notice's icon for the same cause.
+   */
+  endKind?: SessionEndKind;
+  /**
    * The status in words, for the dot's name and tooltip, when the mark's own
    * word does not say it: a reconnecting remote desktop reads "Reconnecting"
    * under the connecting mark (#7112). Defaults to the mark's word.
@@ -250,6 +256,7 @@ export function Tab({
   sessionAction,
   onSessionAction,
   status,
+  endKind,
   statusLabel: statusLabelProp,
   isBroadcast,
   isRecording,
@@ -436,6 +443,7 @@ export function Tab({
       {shownStatus && statusLabel && (
         <TabStatusMark
           status={shownStatus}
+          endKind={endKind}
           label={statusLabel}
           testId={`tab-state-dot-${tab.id}`}
         />

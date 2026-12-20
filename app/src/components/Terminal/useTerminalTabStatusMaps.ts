@@ -3,7 +3,7 @@ import { useAppStore } from "@/store/appStore";
 import { useAwaitingFirstPromptTabs } from "@/store/shellPromptStore";
 import { useProjectedSessionLifecycleMaps, type TerminalEnd } from "@/store/useSessionLifecycle";
 import type { TabStatusMaps } from "@/utils/tabStatus";
-import { processExitedTabMap } from "./processExitedTabs";
+import { processExitedTabMap, sessionEndKindMap } from "./processExitedTabs";
 
 /** The maps a terminal tab's status mark is derived from, and each tab's end. */
 export interface TerminalTabStatusSources {
@@ -34,12 +34,17 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
     terminalExitedTabs,
     terminalEnds,
   } = useProjectedSessionLifecycleMaps();
-  // A process that exited shows a neutral stop marker, not the network-drop
-  // plug (#5955): the same kind of end the session-end strip names. The agent
+  // Each ended tab's kind of end, the one the session-end strip names (#8279):
+  // the tab's mark draws the strip's icon for it. A process that exited shows
+  // a neutral stop marker, not a dropped link's mark (#5955); the agent
   // sidebar and the background count read the same answer (#7495).
-  const terminalProcessExited = useMemo(
-    () => processExitedTabMap(terminalExitedTabs, terminalEnds),
+  const terminalEndKinds = useMemo(
+    () => sessionEndKindMap(terminalExitedTabs, terminalEnds),
     [terminalEnds, terminalExitedTabs]
+  );
+  const terminalProcessExited = useMemo(
+    () => processExitedTabMap(terminalExitedTabs, terminalEnds, terminalEndKinds),
+    [terminalEnds, terminalExitedTabs, terminalEndKinds]
   );
   const terminalSpawnErrors = useAppStore((s) => s.terminalSpawnErrors);
   const maps = useMemo<TabStatusMaps>(
@@ -53,6 +58,7 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
       terminalEvicted,
       terminalAwaitingFirstPrompt,
       terminalProcessExited,
+      terminalEndKinds,
     }),
     [
       terminalConnecting,
@@ -64,6 +70,7 @@ export function useTerminalTabStatusMaps(): TerminalTabStatusSources {
       terminalEvicted,
       terminalAwaitingFirstPrompt,
       terminalProcessExited,
+      terminalEndKinds,
     ]
   );
   return { maps, terminalEnds };

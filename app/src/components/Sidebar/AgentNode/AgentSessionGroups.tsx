@@ -1,5 +1,6 @@
 import type { AgentSessionInfo } from "@/services/api";
-import type { TabStatus } from "@/utils/tabStatus";
+import type { TabMark } from "@/utils/tabStatus";
+import type { SessionEndKind } from "@/components/Terminal/dropCopy";
 import { t } from "@/i18n/catalog";
 import { connectionStateWord } from "@/utils/connectionStateCopy";
 import type { AgentSessionGroups as SessionGroups } from "../splitAgentSessions";
@@ -17,8 +18,11 @@ export interface AgentSessionGroupsProps {
   sessionNames: readonly string[];
   /** The open tab each listed session is shown in (#5960). */
   openSessionTabs: ReadonlyMap<string, string>;
-  /** The status mark of each open session's tab, by session id (#7498). */
-  openSessionStatuses: ReadonlyMap<string, TabStatus>;
+  /**
+   * The status mark of each open session's tab, by session id (#7498), with
+   * how an ended one ended (#8279).
+   */
+  openSessionStatuses: ReadonlyMap<string, TabMark>;
   /** Roving-tabindex active index into the flattened visible node list. */
   activeIndex: number;
   getNodeIndex: (id: string) => number;
@@ -28,6 +32,24 @@ export interface AgentSessionGroupsProps {
   onAttach: (session: AgentSessionInfo) => void;
   onReconnect: (session: AgentSessionInfo) => void;
   onStop: (session: AgentSessionInfo, name: string) => void;
+}
+
+/**
+ * How an ended row's session ended (#8279): its tab's kind of end, else a
+ * process exit for an exited row and, as its tab's notice reads an unknown
+ * cause, a dropped link for a disconnected one.
+ */
+function rowEndKind(mark: TabMark | undefined, ended: AgentSessionEnd): SessionEndKind {
+  return mark?.endKind ?? (ended === "exited" ? "exited" : "link");
+}
+
+/**
+ * The one kind of end every ended row shares (#8279), or `undefined` when
+ * they ended for different reasons: the group header then draws no icon.
+ */
+function sharedEndKind(kinds: readonly SessionEndKind[]): SessionEndKind | undefined {
+  const [first] = kinds;
+  return kinds.every((k) => k === first) ? first : undefined;
 }
 
 /**
@@ -60,7 +82,7 @@ export function AgentSessionGroups({
         ended={ended}
         label={sessionLabels.get(session.sessionId) ?? session.title}
         isOpen={openSessionTabs.has(session.sessionId)}
-        tabStatus={openSessionStatuses.get(session.sessionId)}
+        tabMark={openSessionStatuses.get(session.sessionId)}
         siblingNames={sessionNames}
         rowIndex={rowIndex}
         tabStop={rowIndex === activeIndex}
@@ -73,6 +95,13 @@ export function AgentSessionGroups({
       />
     );
   };
+
+  const endedKinds = [
+    ...groups.disconnected.map((s) =>
+      rowEndKind(openSessionStatuses.get(s.sessionId), "disconnected")
+    ),
+    ...groups.exited.map((s) => rowEndKind(openSessionStatuses.get(s.sessionId), "exited")),
+  ];
 
   return (
     <>
@@ -93,8 +122,10 @@ export function AgentSessionGroups({
           offers Reconnect; an exited one says "Process exited". */}
       {(groups.disconnected.length > 0 || groups.exited.length > 0) && (
         <>
+          {/* The rows' shared kind of end draws the header's icon (#8279);
+              rows that ended for different reasons leave it bare. */}
           <AgentSectionLabel
-            status="disconnected"
+            endKind={sharedEndKind(endedKinds)}
             testId={`agent-sessions-disconnected-label-${agentId}`}
           >
             {connectionStateWord("ended")}

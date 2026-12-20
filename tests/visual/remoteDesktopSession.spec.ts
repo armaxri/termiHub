@@ -457,20 +457,31 @@ for (const win of CAPTURE_WINDOWS) {
           "The connection to desk.example was lost."
         );
         await expect(page.locator(id("remote-desktop-reconnect"))).toBeFocused();
+        // #8279: a lost link draws the terminal's dropped-link icon in its
+        // warning tone, never the failure octagon, and the tab mark agrees.
+        const hero = page.locator(`${id("remote-desktop-overlay-error")} svg.rd-overlay__icon`);
+        const mark = page.locator("[role=tab]", { hasText: HOST }).locator(".tab__state-dot svg");
+        await expect(hero).toHaveClass(/\blucide-wifi-off\b/);
+        await expect(hero).toHaveClass(/\brd-overlay__icon--warning\b/);
+        await expect(hero).not.toHaveClass(/\blucide-octagon-x\b/);
+        await expect(mark).toHaveClass(/\blucide-wifi-off\b/);
         await shoot(page, "session-ended");
 
         // One heading for every ended state; the cause line says who ended it.
+        // A server that ended the session on purpose (a logoff) is a clean
+        // end: not the terminal's "The server closed the connection.", a link
+        // closing under a session, which draws wifi-off (#8279).
         await state(page, { state: "serverClosed" });
         await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
-          "The server closed the connection."
+          "The server ended the session."
         );
         await expect(page.locator(id("remote-desktop-overlay-error"))).not.toContainText(
           "Session ended by the server"
         );
         // The terminal's session-end icon for the same cause, never power (#8274).
-        const hero = page.locator(`${id("remote-desktop-overlay-error")} svg.rd-overlay__icon`);
         await expect(hero).toHaveClass(/\blucide-circle-check\b/);
         await expect(hero).not.toHaveClass(/\blucide-power\b/);
+        await expect(mark).toHaveClass(/\blucide-circle-check\b/);
         await shoot(page, "session-ended-by-server");
 
         await state(page, { state: "closed" });
@@ -478,6 +489,7 @@ for (const win of CAPTURE_WINDOWS) {
           "You disconnected this session."
         );
         await expect(hero).toHaveClass(/\blucide-unplug\b/);
+        await expect(mark).toHaveClass(/\blucide-unplug\b/);
         await shoot(page, "session-ended-by-user");
       });
 
@@ -508,6 +520,8 @@ for (const win of CAPTURE_WINDOWS) {
 
         await state(page, { state: "disconnected" });
         await expect(mark).toHaveAttribute("aria-label", "Session ended");
+        // #8279: a lost link's tab mark is the dropped-link icon, not the unplug.
+        await expect(mark.locator("svg")).toHaveClass(/\blucide-wifi-off\b/);
         await restPointer(page);
         await shoot(page, "background-session-ended", "body");
       });

@@ -454,7 +454,9 @@ describe("RemoteDesktopOverlay", () => {
 
   describe("ended screens (#7113)", () => {
     it.each([
-      ["serverClosed", "The server closed the connection."],
+      // A server's deliberate end is not a terminal's "The server closed the
+      // connection." (a link closing, wifi-off): one sentence, one icon (#8279).
+      ["serverClosed", "The server ended the session."],
       ["closed", "You disconnected this session."],
       ["disconnected", "The connection was lost."],
     ] as const)("%s without a reason says what ended it", (state, cause) => {
@@ -478,15 +480,19 @@ describe("RemoteDesktopOverlay", () => {
     );
 
     it.each([
-      // The terminal's session-end icon for the same cause (#8274): the unplug
-      // when you disconnected, the clean-end check when the server closed it.
-      ["closed", "lucide-unplug"],
-      ["serverClosed", "lucide-circle-check"],
-    ] as const)("%s draws the terminal's session-end icon, not power", (state, glyph) => {
+      // The terminal's session-end icon and tone for the same cause (#8274,
+      // #8279): the unplug when you disconnected, the clean-end check when the
+      // server ended the session, wifi-off in the warning tone for a lost link.
+      ["closed", "lucide-unplug", "neutral"],
+      ["serverClosed", "lucide-circle-check", "neutral"],
+      ["disconnected", "lucide-wifi-off", "warning"],
+    ] as const)("%s draws the terminal's session-end icon, not power", (state, glyph, tone) => {
       render(state);
       const hero = query("remote-desktop-overlay-error")?.querySelector("svg.rd-overlay__icon");
       expect(hero?.classList.contains(glyph)).toBe(true);
+      expect(hero?.classList.contains(`rd-overlay__icon--${tone}`)).toBe(true);
       expect(container.querySelector("svg.lucide-power")).toBeNull();
+      expect(container.querySelector("svg.lucide-octagon-x")).toBeNull();
     });
 
     it("styles the cause line as body text, not an error dump", () => {

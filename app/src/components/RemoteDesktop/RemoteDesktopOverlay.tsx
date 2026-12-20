@@ -1,6 +1,6 @@
 import { useId, useRef, type ReactNode } from "react";
 import { RefreshCw, ShieldCheck, X } from "lucide-react";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, ContentOverlay } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
@@ -26,9 +26,13 @@ import {
   restingConnectHeading,
   restingConnectPhase,
 } from "@/components/Terminal/ConnectFailure";
-import { SESSION_END_ICONS } from "@/components/Terminal/sessionEndIcons";
+import { SESSION_END_ICONS, SESSION_END_TONES } from "@/components/Terminal/sessionEndIcons";
 import { ConnectTypeIcon } from "@/components/Terminal/ConnectTypeIcon";
-import type { SessionEndKind } from "@/components/Terminal/dropCopy";
+import {
+  graphicalEndCause,
+  sessionEndKindOf,
+  type SessionEndKind,
+} from "@/components/Terminal/dropCopy";
 import { graphicalStages } from "./graphicalStages";
 import {
   connectionStateHeading,
@@ -90,8 +94,8 @@ interface RemoteDesktopOverlayProps {
 /**
  * The cause line of a dropped or closed session (#7113). Every ended state has
  * the one heading, "Session ended" (#6159); this line says what ended it: the
- * server's or backend's reason when given, else the server, the user's own
- * Disconnect, or a lost connection.
+ * server's or backend's reason when given, else the server that ended the
+ * session, the user's own Disconnect, or a lost connection.
  */
 function restingCause(state: GraphicalSessionState, message: string | null): string {
   switch (state) {
@@ -106,13 +110,16 @@ function restingCause(state: GraphicalSessionState, message: string | null): str
 }
 
 /**
- * The session-end kind of a closed remote desktop, so its hero draws the icon a
- * terminal draws for the same cause (`SESSION_END_ICONS`): the unplug when the
- * user disconnected, the clean-end check when the server closed it. Never the
- * power glyph, which means switching something on or off.
+ * The session-end kind of an ended remote desktop (#8279), so its hero draws
+ * the icon and tone a terminal's notice draws for the same cause
+ * (`SESSION_END_ICONS`, `SESSION_END_TONES`): the unplug when the user
+ * disconnected, wifi-off for a lost link, the clean-end check when the server
+ * ended the session on purpose. Never the failure octagon, which means a
+ * connect that failed, nor the power glyph, which means switching something
+ * on or off.
  */
-function closedSessionEndKind(state: "serverClosed" | "closed"): SessionEndKind {
-  return state === "closed" ? "user" : "ended";
+function endedSessionEndKind(state: GraphicalSessionState): SessionEndKind {
+  return sessionEndKindOf(graphicalEndCause(state));
 }
 
 /**
@@ -330,21 +337,19 @@ export function RemoteDesktopOverlay({
   // Resting states of a session that was up: dropped (no retry running),
   // server closed, closed.
   const closed = state === "serverClosed" || state === "closed";
-  const EndIcon = closed ? SESSION_END_ICONS[closedSessionEndKind(state)] : null;
+  const endKind = endedSessionEndKind(state);
+  const EndIcon = SESSION_END_ICONS[endKind];
   const heading = connectionStateHeading("ended");
   const cause = restingCause(state, message);
   return (
     <div className="rd-overlay" data-testid="remote-desktop-overlay-error">
       <ContentOverlay
         icon={
-          EndIcon ? (
-            <EndIcon size={ICON_SIZE.hero} className="rd-overlay__icon" />
-          ) : (
-            <MEANING_ICONS.failure
-              size={ICON_SIZE.hero}
-              className={`rd-overlay__icon rd-overlay__icon--error ${MEANING_TONE_CLASS.failure}`}
-            />
-          )
+          <EndIcon
+            size={ICON_SIZE.hero}
+            className={`rd-overlay__icon rd-overlay__icon--${SESSION_END_TONES[endKind]}`}
+            data-testid={`remote-desktop-end-icon-${endKind}`}
+          />
         }
         heading={heading}
         // Failures the user must act on interrupt; an intentional close

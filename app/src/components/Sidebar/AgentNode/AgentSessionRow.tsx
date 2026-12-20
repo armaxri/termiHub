@@ -8,7 +8,7 @@ import {
   StopIcon,
 } from "@/components/ui";
 import type { AgentSessionInfo } from "@/services/api";
-import type { TabStatus } from "@/utils/tabStatus";
+import type { TabMark } from "@/utils/tabStatus";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t } from "@/i18n/catalog";
@@ -37,8 +37,11 @@ export interface AgentSessionRowProps {
   label: string;
   /** An open tab shows the session (#5960). */
   isOpen: boolean;
-  /** The status mark of the tab that shows the session (#7498). */
-  tabStatus?: TabStatus;
+  /**
+   * The status mark of the tab that shows the session (#7498), with how an
+   * ended one ended (#8279).
+   */
+  tabMark?: TabMark;
   /** The labels listed side by side, for the label's cut (#6461). */
   siblingNames: readonly string[];
   /** The row's index in the flattened visible node list. */
@@ -73,7 +76,7 @@ export function AgentSessionRow({
   ended,
   label,
   isOpen,
-  tabStatus = "connected",
+  tabMark,
   siblingNames,
   rowIndex,
   tabStop,
@@ -113,11 +116,16 @@ export function AgentSessionRow({
               tab's mark (#5960, #7498), or the ended tab's (#7484, #7495),
               whose state the word after the name also says. */}
           {isOpen && !ended && (
-            <OpenSessionMarker sessionId={session.sessionId} status={tabStatus} />
+            <OpenSessionMarker
+              sessionId={session.sessionId}
+              status={tabMark?.status ?? "connected"}
+            />
           )}
           {ended && (
             <TabStatusMark
               status={ended}
+              // The tab's kind of end (#8279): the row draws the tab's icon.
+              endKind={tabMark?.endKind ?? (exited ? "exited" : undefined)}
               label={stateWord ?? ""}
               decorative
               className="agent-node__session-mark"

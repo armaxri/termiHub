@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { deriveTabStatus, remoteDesktopTabStatus, type TabStatusMaps } from "./tabStatus";
+import {
+  deriveTabEndKind,
+  deriveTabStatus,
+  remoteDesktopTabEndKind,
+  remoteDesktopTabStatus,
+  type TabStatusMaps,
+} from "./tabStatus";
 
 /** Build a maps object with all lifecycle records empty, then override selectively. */
 function makeMaps(overrides: Partial<TabStatusMaps> = {}): TabStatusMaps {
@@ -157,5 +163,60 @@ describe("remoteDesktopTabStatus (#7112)", () => {
 
   it("draws no mark before the pane reports a state", () => {
     expect(remoteDesktopTabStatus(undefined)).toBeUndefined();
+  });
+});
+
+describe("deriveTabEndKind (#8279)", () => {
+  it("has no end kind while the session has not ended", () => {
+    expect(deriveTabEndKind(makeMaps(), "t1")).toBeUndefined();
+    expect(deriveTabEndKind(makeMaps({ terminalConnecting: { t1: true } }), "t1")).toBeUndefined();
+  });
+
+  it("takes the kind the session-end notice names", () => {
+    const maps = makeMaps({
+      terminalExitedTabs: { a: true, b: true },
+      terminalProcessExited: { b: true },
+      terminalEndKinds: { a: "user", b: "ended" },
+    });
+    expect(deriveTabEndKind(maps, "a")).toBe("user");
+    expect(deriveTabEndKind(maps, "b")).toBe("ended");
+  });
+
+  it("reads a lost session and an end with no known cause as a dropped link", () => {
+    const lost = makeMaps({
+      terminalSessionLost: { t1: true },
+      terminalEndKinds: { t1: "user" },
+    });
+    expect(deriveTabEndKind(lost, "t1")).toBe("link");
+    expect(deriveTabEndKind(makeMaps({ terminalExitedTabs: { t1: true } }), "t1")).toBe("link");
+  });
+
+  it("reads a process exit with no recorded kind as an exit", () => {
+    const maps = makeMaps({
+      terminalExitedTabs: { t1: true },
+      terminalProcessExited: { t1: true },
+    });
+    expect(deriveTabEndKind(maps, "t1")).toBe("exited");
+  });
+});
+
+describe("remoteDesktopTabEndKind (#8279)", () => {
+  it.each([
+    ["disconnected", "link"],
+    ["closed", "user"],
+    ["serverClosed", "ended"],
+  ] as const)("names a %s desktop's end %s, as a terminal would", (state, kind) => {
+    expect(remoteDesktopTabEndKind(state)).toBe(kind);
+  });
+
+  it.each(["active", "reconnecting", "connectFailed", "authFailed"] as const)(
+    "has no end kind while %s",
+    (state) => {
+      expect(remoteDesktopTabEndKind(state)).toBeUndefined();
+    }
+  );
+
+  it("has no end kind before the pane reports a state", () => {
+    expect(remoteDesktopTabEndKind(undefined)).toBeUndefined();
   });
 });

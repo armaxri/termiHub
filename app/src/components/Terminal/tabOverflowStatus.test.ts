@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { TabStatus } from "@/utils/tabStatus";
-import { overflowStatusSummary, worstOverflowStatus } from "./tabOverflowStatus";
+import { overflowEndKind, overflowStatusSummary, worstOverflowStatus } from "./tabOverflowStatus";
 
 // The "N more" button's state mark and name (#7935): the worst state among
 // the tabs it hides, and how many hidden tabs are in each state that needs
@@ -43,5 +43,21 @@ describe("overflowStatusSummary (#7935)", () => {
 
   it("uses the singular for one tab", () => {
     expect(overflowStatusSummary(1, ["failed"])).toBe("1 more tab, 1 failed");
+  });
+});
+
+describe("overflowEndKind (#8279)", () => {
+  it("lets a dropped link or a lost device win over a calm end", () => {
+    expect(overflowEndKind(["user", "ended", "link"])).toBe("link");
+    expect(overflowEndKind(["user", "device"])).toBe("device");
+  });
+
+  it("takes the first calm end when none is a warning", () => {
+    expect(overflowEndKind(["user", "ended"])).toBe("user");
+  });
+
+  it("has none when no hidden tab ended", () => {
+    expect(overflowEndKind([undefined])).toBeUndefined();
+    expect(overflowEndKind([])).toBeUndefined();
   });
 });

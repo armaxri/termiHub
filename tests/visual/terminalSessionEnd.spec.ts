@@ -115,6 +115,24 @@ async function expectOnePaneNotice(page: Page, notice: string): Promise<void> {
   expect(look.heading?.[1], "a semibold heading").toBe("600");
 }
 
+/** The lucide glyph name an icon draws (`lucide-wifi-off`), from its classes. */
+async function glyphOf(page: Page, selector: string): Promise<string | undefined> {
+  const classes = (await page.locator(selector).first().getAttribute("class")) ?? "";
+  return classes.split(/\s+/).find((c) => c.startsWith("lucide-"));
+}
+
+/**
+ * #8279: an ended tab's mark draws the icon its pane's notice draws for the
+ * same cause, so the tab never says "you disconnected" over a dropped link.
+ */
+async function expectTabMarkMatchesPane(page: Page, tab: string, paneIcon: string): Promise<void> {
+  const pane = await glyphOf(page, paneIcon);
+  expect(pane, "the pane draws an icon").toBeTruthy();
+  expect(await glyphOf(page, `${id(`tab-state-dot-${tab}`)} svg`), "tab mark == pane icon").toBe(
+    pane
+  );
+}
+
 /** A connected record, the state every tab starts from. */
 const CONNECTED = { status: "connected", reconnect: { phase: "idle", attempt: 0, delayMs: 0 } };
 
@@ -326,6 +344,12 @@ for (const win of CAPTURE_WINDOWS) {
             "reconnect"
           );
           await expectOnePaneNotice(page, NOTICE);
+          // #8279: a link the server closed or that timed out is a dropped
+          // link on the tab too: wifi-off in the alert colour, never the unplug.
+          await expectTabMarkMatchesPane(page, tab, `${id("terminal-disconnect-icon-link")}`);
+          await expect(page.locator(`${id(`tab-state-dot-${tab}`)} svg.lucide-unplug`)).toHaveCount(
+            0
+          );
           await restPointer(page);
           await CAPTURES.shoot(page, state, win, theme, NOTICE);
         });
@@ -407,6 +431,8 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(
           page.locator(`${id("terminal-session-lost-icon")}.lucide-wifi-off`)
         ).toHaveCount(1);
+        // #8279: the tab draws the same dropped-link icon as the notice.
+        await expectTabMarkMatchesPane(page, tab, id("terminal-session-lost-icon"));
         await restPointer(page);
         await CAPTURES.shoot(page, "session-lost", win, theme, NOTICE);
       });
@@ -539,6 +565,18 @@ for (const win of CAPTURE_WINDOWS) {
             new RegExp(`tab__state-dot--${status}`)
           );
         }
+        // #8279: an ended tab's mark follows its cause, as its notice does: the
+        // dropped link and the lost session draw wifi-off, the exited process
+        // the stop sign; none draws the unplug, which means "you disconnected".
+        for (const tab of [dropped, lost]) {
+          await expect(
+            page.locator(`${id(`tab-state-dot-${tab}`)} svg.lucide-wifi-off`)
+          ).toHaveCount(1);
+        }
+        await expect(
+          page.locator(`${id(`tab-state-dot-${exited}`)} svg.lucide-circle-stop`)
+        ).toHaveCount(1);
+        await expect(page.locator(".tab__state-dot svg.lucide-unplug")).toHaveCount(0);
         // #8214: a failed tab draws the shared failure glyph, never the warning triangle.
         const failedDot = page.locator(id(`tab-state-dot-${failed}`));
         await expect(failedDot.locator("svg.lucide-octagon-x")).toHaveCount(1);
