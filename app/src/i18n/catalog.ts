@@ -231,6 +231,12 @@ const en = {
   "terminal.directoryFallback.editConnection": "Edit connection",
   "terminal.directoryFallback.editWorkspace": "Edit workspace",
   "terminal.directoryFallback.dismiss": "Dismiss starting directory notice",
+  // The way out of a focused terminal (#8497): the input's accessible
+  // description and the first-focus chip. Keys follow any rebinding.
+  "terminal.leaveKeys.description": "Press {next} to move to the next area, {prev} to go back.",
+  "terminal.leaveKeys.descriptionNext": "Press {next} to move to the next area.",
+  "terminal.leaveKeys.descriptionPrev": "Press {prev} to move to the previous area.",
+  "terminal.leaveKeys.hint": "{key} leaves the terminal",
   // SSH agent forwarding on, but no local agent runs (#6966): the strip above
   // the terminal.
   "terminal.agentForwarding.heading": "Agent forwarding is on, but no SSH agent is running",
