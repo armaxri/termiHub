@@ -660,9 +660,12 @@ its version badge), "Offline", the warning mark for an unverified install, the a
 (`updateMark()`, a plugin row's update) for an update offered or waiting, else the running green.
 Its one action (Abort, Stop reconnecting, Reconnect, Connect, Set up agent…, or "+" once
 connected) and its "…" show on hover like every row's; right-click, "…" and Shift+F10 show one
-agent menu, where F2 opens the agent's editor. The row's action and the menu's item for the same
+agent menu. F2 and its Rename rename the agent in place, as on every row, and Edit… shows no key
+(#8468). The row's action and the menu's item for the same
 deed share one name and glyph from one table, `AGENT_ROW_ACTIONS` (#8257): a failed agent's row and
-menu both say "Reconnect" with the refresh glyph, and the menu lists the row's action first. Its description, address and version are its tooltip.
+menu both say "Reconnect" with the refresh glyph, and the menu lists the row's action first. A
+connected agent's menu leads with the fix for its mark, then a separator: Update agent… when it needs
+an update, Replace with verified agent… for an unverified install (#8468). Its description, address and version are its tooltip.
 
 A terminal tab follows the same rule (#7928): its tab menu and the menu inside the terminal render
 one item list, `terminalTabMenuItems` (`app/src/components/Terminal/`), with one wording, key hint
