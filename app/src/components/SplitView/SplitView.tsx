@@ -20,15 +20,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
-import {
-  ArrowRightLeft,
-  ClipboardCopy,
-  Eraser,
-  FileDown,
-  FileInput,
-  Palette,
-  Pencil,
-} from "lucide-react";
+import { ClipboardCopy, Eraser, FileDown, FileInput, Palette, Pencil } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import {
@@ -556,7 +548,7 @@ export function SplitView() {
                     }
                     data-testid="zoom-context-horizontal-scroll"
                   >
-                    <ArrowRightLeft size={ICON_SIZE.sm} /> Horizontal scrolling
+                    Horizontal scrolling
                   </MenuCheckboxItem>
                   <MenuSeparator />
                 </>
