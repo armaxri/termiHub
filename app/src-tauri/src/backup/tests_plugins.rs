@@ -408,8 +408,8 @@ fn plugins_over_the_size_caps_are_skipped_with_a_warning() {
     let built = backup_of(src.path(), true).unwrap();
     assert!(built.json.len() <= MAX_BACKUP_FILE_BYTES);
     assert_eq!(built.warnings.len(), 2, "{:?}", built.warnings);
-    assert!(built.warnings.iter().any(|w| w.contains("\"huge\"")));
-    assert!(built.warnings.iter().any(|w| w.contains("\"big-b\"")));
+    assert!(built.warnings.iter().any(|w| w.contains("“huge”")));
+    assert!(built.warnings.iter().any(|w| w.contains("“big-b”")));
 
     let opened = restore::open(&built.json, Some(PASSPHRASE)).unwrap();
     let doc: plugins::PluginsDoc = serde_json::from_value(opened.sections[0].data.clone()).unwrap();

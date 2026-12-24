@@ -383,7 +383,7 @@ fn every_switch_is_required_also_for_an_approved_program() {
 fn a_refusal_names_the_program_the_file_and_where_to_allow_it() {
     let reason = authorize(Some(&settings(&[])), "true", None, &env(), own).unwrap_err();
     for part in [
-        "\"true\"",
+        "“true”",
         "/usr/bin/true",
         "Always allow",
         "Settings ▸ Local programs",

@@ -216,7 +216,7 @@ fn a_hop_that_exists_nowhere_is_not_found() {
 
     let err = resolve(&mgr, &["ghost"]).unwrap_err().to_string();
 
-    assert!(err.contains("'ghost' not found"), "{err}");
+    assert!(err.contains("“ghost” not found"), "{err}");
     assert!(!err.contains("disabled"), "{err}");
 }
 

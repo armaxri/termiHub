@@ -887,7 +887,7 @@
               "fieldType": {
                 "type": "text"
               },
-              "helpText": "Sent when the server asks for the terminal type (TERMINAL-TYPE, RFC 1091); it usually becomes TERM on the remote side. Use \"vt100\" for older devices that do not know \"xterm-256color\".",
+              "helpText": "Sent when the server asks for the terminal type (TERMINAL-TYPE, RFC 1091); it usually becomes TERM on the remote side. Use \"vt100\" for older devices that do not know “xterm-256color”.",
               "key": "terminalType",
               "label": "Terminal type",
               "placeholder": "xterm-256color",
@@ -981,7 +981,7 @@
               "fieldType": {
                 "type": "password"
               },
-              "helpText": "Stored in the credential store when \"Save credentials\" is on, never in the connection file. Leave empty to be asked when connecting.\n\nWarning: telnet is unencrypted. The username and password are sent in cleartext and can be read by anyone on the network path. Only use auto-login on trusted networks, and prefer SSH where the device supports it.",
+              "helpText": "Stored in the credential store when “Save credentials” is on, never in the connection file. Leave empty to be asked when connecting.\n\nWarning: telnet is unencrypted. The username and password are sent in cleartext and can be read by anyone on the network path. Only use auto-login on trusted networks, and prefer SSH where the device supports it.",
               "key": "password",
               "label": "Password",
               "required": false,
