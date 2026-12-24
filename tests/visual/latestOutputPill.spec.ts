@@ -3,7 +3,8 @@
  * light: a terminal scrolled up while output keeps arriving shows the pill at
  * its bottom-right with the count of new lines, without moving the viewport.
  * The pill sits inside the terminal and clear of its scroll gutter, and a click
- * scrolls to the bottom, hides it and leaves the focus in the terminal.
+ * scrolls to the bottom, hides it and leaves the focus in the terminal. The
+ * text size chip, shown at the same time, sits above the pill (#8498).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -201,6 +202,56 @@ test.describe("latest output pill", () => {
       const path = join(SCREENS, "latest-output-pill", `shown--800x600--${theme}.png`);
       await page.screenshot({ path });
       await test.info().attach(`shown (800x600, ${theme})`, { path, contentType: "image/png" });
+
+      // #8498: the text size chip shows above the pill, never on it, and names
+      // the reset shortcut. Hold the chip up past its 1.2 s timer.
+      await page.evaluate(async (id) => {
+        const { installClock } = await import("/app/src/utils/clock.ts");
+        const { TERMINAL_TEXT_SIZE_INDICATOR_MS } =
+          await import("/app/src/components/Terminal/TerminalTextSizeIndicator.tsx");
+        installClock({
+          setTimeout: (callback, ms) =>
+            ms === TERMINAL_TEXT_SIZE_INDICATOR_MS
+              ? (0 as unknown as ReturnType<typeof setTimeout>)
+              : globalThis.setTimeout(callback as () => void, ms),
+        });
+        const { stepTerminalTextSize } = await import("/app/src/services/terminalTextSize.ts");
+        stepTerminalTextSize(id, 1);
+      }, tabId);
+      const chip = page.locator(
+        ".terminal-container:not(.terminal-container--hidden) [data-testid=terminal-text-size-indicator]"
+      );
+      await expect(chip).toBeVisible();
+      await expect(chip).toHaveText(/^Text \d+ px · (Cmd|Ctrl)\+0 resets$/);
+      await expect(pill).toBeVisible();
+      const [chipBox, pillBox] = [await chip.boundingBox(), await pill.boundingBox()];
+      const disjoint =
+        chipBox!.y + chipBox!.height <= pillBox!.y ||
+        pillBox!.y + pillBox!.height <= chipBox!.y ||
+        chipBox!.x + chipBox!.width <= pillBox!.x ||
+        pillBox!.x + pillBox!.width <= chipBox!.x;
+      expect(disjoint, `chip ${JSON.stringify(chipBox)} and pill ${JSON.stringify(pillBox)}`).toBe(
+        true
+      );
+      expect(chipBox!.y + chipBox!.height, "the chip sits above the pill").toBeLessThanOrEqual(
+        pillBox!.y
+      );
+      await settle(page);
+      const withChip = join(SCREENS, "latest-output-pill", `with-text-size--800x600--${theme}.png`);
+      await page.screenshot({ path: withChip });
+      await test.info().attach(`with text size chip (800x600, ${theme})`, {
+        path: withChip,
+        contentType: "image/png",
+      });
+
+      // Back to the setting's size before the jump: a jump right after a text
+      // size change lands short of the bottom, a separate bug (#8507).
+      await page.evaluate(async (id) => {
+        const { resetTerminalTextSize } = await import("/app/src/services/terminalTextSize.ts");
+        resetTerminalTextSize(id);
+      }, tabId);
+      await expect(chip).toHaveText(/^Text \d+ px$/);
+      await settle(page);
 
       // A click jumps to the bottom, hides the pill and keeps the focus.
       await pill.click();

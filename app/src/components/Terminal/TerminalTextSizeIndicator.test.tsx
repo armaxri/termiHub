@@ -8,6 +8,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { resetTerminalTextSize, stepTerminalTextSize } from "@/services/terminalTextSize";
+import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
 import {
   TERMINAL_TEXT_SIZE_INDICATOR_MS,
   TerminalTextSizeIndicator,
@@ -48,7 +49,7 @@ describe("TerminalTextSizeIndicator", () => {
   it("shows the new size on a press, then hides again", () => {
     render("tab-a");
     act(() => stepTerminalTextSize("tab-a", 1));
-    expect(indicator()?.textContent).toBe("Text 15 px");
+    expect(indicator()?.textContent).toMatch(/^Text 15 px · /);
     act(() => vi.advanceTimersByTime(TERMINAL_TEXT_SIZE_INDICATOR_MS));
     expect(indicator()).toBeNull();
   });
@@ -58,6 +59,36 @@ describe("TerminalTextSizeIndicator", () => {
     act(() => stepTerminalTextSize("tab-a", 3));
     act(() => resetTerminalTextSize("tab-a"));
     expect(indicator()?.textContent).toBe("Text 14 px");
+  });
+
+  it("names the platform's reset shortcut while the size differs from the setting (#8498)", () => {
+    render("tab-a");
+    act(() => stepTerminalTextSize("tab-a", 1));
+    const accelerator = getActionAccelerator("reset-terminal-text");
+    expect(accelerator).toMatch(/^(Cmd|Ctrl)\+0$/);
+    expect(indicator()?.textContent).toBe(`Text 15 px · ${accelerator} resets`);
+  });
+
+  it("follows a rebound reset shortcut (#8498)", () => {
+    setOverride("reset-terminal-text", { key: "r", ctrl: true, alt: true });
+    try {
+      render("tab-a");
+      act(() => stepTerminalTextSize("tab-a", -1));
+      expect(indicator()?.textContent).toBe(
+        `Text 13 px · ${getActionAccelerator("reset-terminal-text")} resets`
+      );
+      expect(getActionAccelerator("reset-terminal-text")).toContain("R");
+    } finally {
+      clearOverrides();
+    }
+  });
+
+  it("drops the reset hint once back at the setting's size (#8498)", () => {
+    render("tab-a");
+    act(() => stepTerminalTextSize("tab-a", 1));
+    act(() => stepTerminalTextSize("tab-a", -1));
+    expect(indicator()?.textContent).toBe("Text 14 px");
+    expect(container.querySelector('[data-testid="terminal-text-size-reset-hint"]')).toBeNull();
   });
 
   it("is announced politely to screen readers", () => {
