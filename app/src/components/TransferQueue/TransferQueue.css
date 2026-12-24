@@ -182,15 +182,24 @@
 }
 
 /*
- * Room for "failed after 3 tries" and its failure glyph on one line (#8316)
- * where the panel has it; in a panel as narrow as the minimum window the name
- * keeps the room and the status wraps. The panel is the container
- * (`.transfer-queue`).
+ * Room for a running row's status where the panel has it (#8316). The panel is
+ * the container (`.transfer-queue`).
  */
 @container transfer-queue (min-width: 1000px) {
   .transfer-row__status {
     flex-basis: 116px;
   }
+}
+
+/*
+ * A finished row (done, failed, cancelled) has no speed or time left, so it
+ * drops those cells (#8392). Its status and glyph stay one unit on one line,
+ * "failed after 3 tries" included, even at the minimum window; the name takes
+ * the room the dropped cells free.
+ */
+.transfer-row--settled .transfer-row__status {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .transfer-row__status--completed {

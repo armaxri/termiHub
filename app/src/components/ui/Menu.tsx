@@ -328,30 +328,25 @@ function MenuCheckBox({ checked }: { checked: boolean }): React.ReactElement {
 }
 
 /**
- * The empty column a {@link MenuCheckboxItem}'s box takes, for the other rows
- * of a menu that mixes on/off rows with commands, so every label starts on one
- * line (the terminal toolbar's "…" menu).
+ * Props for {@link MenuCheckboxItem}. No `icon`: the check box is the row's
+ * one leading glyph (#8367).
  */
-export function MenuCheckSlot(): React.ReactElement {
-  return <span className="ui-menu__check" aria-hidden="true" />;
-}
-
-/** Props for {@link MenuCheckboxItem}. */
 export type MenuCheckboxItemProps = React.ComponentPropsWithoutRef<
   typeof RadixDropdownMenu.CheckboxItem
 > &
-  MenuRowExtras;
+  Omit<MenuRowExtras, "icon">;
 
 /**
  * The one on/off menu row (#8044): every on/off entry of every menu (context,
- * dropdown, row menus) is this row. It draws its own check box before the
- * icon — empty while off, ticked while on — and Radix gives it
+ * dropdown, row menus) is this row. Its check box — empty while off, ticked
+ * while on — sits in the icon column, in place of an icon, so its label starts
+ * where every command row's label does (#8367). Radix gives it
  * `role="menuitemcheckbox"`, `aria-checked` and Enter/Space toggling. Callers
- * pass the label (and an optional `icon`), never a tick of their own.
+ * pass only the label: never an icon and never a tick of their own.
  */
 export const MenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxItemProps>(
   function MenuCheckboxItem(
-    { className, danger, icon, shortcut, hint, description, children, onPointerUp, ...rest },
+    { className, danger, shortcut, hint, description, children, onPointerUp, ...rest },
     ref
   ) {
     const kind = useMenuKind("MenuCheckboxItem");
@@ -366,7 +361,7 @@ export const MenuCheckboxItem = React.forwardRef<HTMLDivElement, MenuCheckboxIte
         {...rest}
       >
         <MenuCheckBox checked={rest.checked === true} />
-        <RowBody icon={icon} hint={hint} shortcut={shortcut} description={description}>
+        <RowBody hint={hint} shortcut={shortcut} description={description}>
           {children}
         </RowBody>
       </Item>

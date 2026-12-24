@@ -63,10 +63,16 @@ describe("LargePasteDialog", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the plain large-paste wording for a single target", () => {
+  it("asks a question naming the size for a single target, like the other kinds (#8365)", () => {
     render(<LargePasteDialog {...baseProps} broadcastTargetCount={1} />);
     const dialog = document.querySelector('[data-testid="large-paste-dialog"]');
-    expect(dialog!.textContent).toContain("Large paste");
+    expect(dialog!.textContent).toContain(
+      `Paste ${baseProps.charCount.toLocaleString()} characters into this terminal?`
+    );
+    expect(dialog!.textContent).not.toContain("Large paste");
+    expect(dialog!.textContent).not.toContain("Are you sure");
+    // The warning glyph, as on every other paste confirmation.
+    expect(document.querySelector('[data-testid="large-paste-title-icon"]')).not.toBeNull();
   });
 
   it("Paste button fires onConfirm", () => {
@@ -117,7 +123,7 @@ describe("LargePasteDialog", () => {
       expect(onConfirmOneLine).toHaveBeenCalledTimes(1);
     });
 
-    it("disables paste as one line for an over-long paste", () => {
+    it("disables paste as one line for an over-long paste and says why (#8365)", () => {
       const long = "a\n" + "x".repeat(6000);
       render(
         <LargePasteDialog
@@ -126,7 +132,24 @@ describe("LargePasteDialog", () => {
           onConfirmOneLine={vi.fn()}
         />
       );
-      expect((byId("large-paste-one-line") as HTMLButtonElement).disabled).toBe(true);
+      const button = byId("large-paste-one-line") as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      const reason = byId("large-paste-one-line-reason");
+      expect(reason.textContent).toContain("Paste as one line is off");
+      expect(reason.textContent).toContain("can be joined into one line");
+      expect(button.getAttribute("aria-describedby")).toBe(reason.id);
+    });
+
+    it("says no reason while paste as one line is on", () => {
+      render(<LargePasteDialog {...props} onConfirmOneLine={vi.fn()} />);
+      expect((byId("large-paste-one-line") as HTMLButtonElement).disabled).toBe(false);
+      expect(document.querySelector('[data-testid="large-paste-one-line-reason"]')).toBeNull();
+    });
+
+    it("keeps the target name whole in the title (#8365)", () => {
+      render(<LargePasteDialog {...props} />);
+      const name = byId("large-paste-dialog").querySelector(".ui-confirm__name");
+      expect(name?.textContent).toBe("router-1");
     });
 
     it("turns the warning off only when pasting with Don't ask again ticked", () => {
@@ -151,10 +174,26 @@ describe("LargePasteDialog", () => {
       expect(document.activeElement).toBe(byId("large-paste-cancel"));
     });
 
-    it("shows the line count in the large-paste case", () => {
-      render(<LargePasteDialog {...props} details={{ kind: "large", text: text + "\n" }} />);
-      expect(byId("large-paste-dialog").textContent).toContain("(12 lines) into this terminal");
+    it("asks with the line count and target in the large-paste case (#8365)", () => {
+      render(
+        <LargePasteDialog
+          {...props}
+          details={{ kind: "large", text: text + "\n", targetName: "router-1" }}
+        />
+      );
+      const dialog = byId("large-paste-dialog");
+      expect(dialog.textContent).toContain("Paste 12 lines into router-1?");
+      expect(dialog.textContent).toContain("Pastes over");
+      expect(dialog.textContent).not.toContain("Are you sure");
+      expect(dialog.querySelector(".ui-confirm__name")?.textContent).toBe("router-1");
       expect(document.querySelector('[data-testid="large-paste-dont-ask-again"]')).toBeNull();
+    });
+
+    it("falls back to this terminal without a target name", () => {
+      render(<LargePasteDialog {...props} details={{ kind: "large", text: text + "\n" }} />);
+      expect(byId("large-paste-dialog").textContent).toContain(
+        "Paste 12 lines into this terminal?"
+      );
     });
   });
 
@@ -178,6 +217,17 @@ describe("LargePasteDialog", () => {
       expect(preview.textContent).toBe("echo hi\u241b[201~\nrm -rf ~^C");
       expect(preview.textContent).not.toContain("\x1b");
       expect(preview.querySelectorAll(".large-paste__control")).toHaveLength(2);
+    });
+
+    it("leaves paste as one line out for a single-line paste (#8365)", () => {
+      render(
+        <LargePasteDialog
+          {...props}
+          details={{ kind: "control-chars", text: "uptime\x03" }}
+          onConfirmOneLine={vi.fn()}
+        />
+      );
+      expect(document.querySelector('[data-testid="large-paste-one-line"]')).toBeNull();
     });
 
     it("previews a single-line paste too", () => {

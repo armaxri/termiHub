@@ -42,10 +42,11 @@ const STATES = [
   {
     state: "save-error",
     shows: id("file-editor-save-error"),
+    // A lost link offers the same Reconnect and retry as a failed open (#8391).
     text: [
       "Couldn't save build.example.com.conf",
       "The connection to build.example.com was lost.",
-      "Retry",
+      "Reconnect and retry",
       "Save a copy on this computer…",
     ],
   },
@@ -85,6 +86,11 @@ for (const viewport of WINDOWS) {
           // Close tab, not Retry, is the primary action of a permanent failure.
           await expect(page.locator(id("file-editor-error-close"))).toHaveClass(/primary/);
           await expect(page.locator(id("file-editor-error-retry"))).not.toHaveClass(/primary/);
+        }
+        if (state === "save-error") {
+          // Reconnect and retry replaces a Retry over the dead link (#8391).
+          await expect(page.locator(id("file-editor-save-error-reconnect"))).toHaveClass(/primary/);
+          await expect(page.locator(id("file-editor-save-error-retry"))).toHaveCount(0);
         }
         if (state === "reconnecting" || state === "ended") {
           // The path reads as it is: leading "/" first, file name last (#8309).

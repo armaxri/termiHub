@@ -101,6 +101,19 @@ export interface EditorFailure {
 }
 
 /**
+ * The "Reconnect and retry" handler for `failure` (#8314, #8391): `onReconnect`
+ * when the connection was lost and the session can be reconnected, else
+ * `undefined`, so Retry is offered instead. The failed open and the failed save
+ * both decide with this, so one cause always offers one action.
+ */
+export function reconnectActionFor(
+  failure: Pick<EditorFailure, "connectionLost">,
+  onReconnect: (() => void) | null | undefined
+): (() => void) | undefined {
+  return failure.connectionLost && onReconnect ? onReconnect : undefined;
+}
+
+/**
  * The plain cause of a permission refusal, in the access the verb needed
  * (#8313): a save needs write access, an open or a reload read access.
  */

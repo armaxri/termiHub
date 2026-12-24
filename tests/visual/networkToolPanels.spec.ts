@@ -76,6 +76,8 @@ const STATES = {
   "wol--idle": "Wake-on-LAN before a send: MAC, broadcast and port, no saved devices.",
   "wol--results": "Wake-on-LAN after a send: the sent confirmation and two saved devices.",
   "wol--error": "Wake-on-LAN when the send failed.",
+  "http-monitor--error":
+    "An HTTP monitor that could not be saved: the shared failure notice with the octagon (#8348).",
 } as const;
 type State = keyof typeof STATES;
 
@@ -642,6 +644,24 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(".network-error")).toContainText("unreachable");
         await expectFailureGlyph(page);
         await shot(page, "wol--error");
+      });
+
+      test("http monitor failed", async ({ page }) => {
+        await boot(page, theme, "http-monitor", {
+          answers: { network_http_monitor_list: [] },
+          rejects: { network_http_monitor_start: "connection refused by host" },
+        });
+        await page.locator(id("http-monitor-url")).fill("https://example.com");
+        await page.locator(id("http-monitor-start")).click();
+        // The monitor's error is the same notice as every tool's failure (#8348).
+        const error = page.locator(id("http-monitor-error"));
+        await expect(error).toContainText("connection refused by host");
+        await expect(error.locator(".network-error__heading")).toHaveText(
+          "The monitor could not be changed"
+        );
+        await expectFailureGlyph(page);
+        await expect(page.locator(".network-panel__error")).toHaveCount(0);
+        await shot(page, "http-monitor--error");
       });
     });
   }

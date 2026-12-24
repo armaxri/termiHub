@@ -176,7 +176,7 @@ describe("what a restore left switched off (#6056)", () => {
     expect(query("restored-off-steps-automations-x")).not.toBeNull();
     await click("restored-off-check-tunnels-x");
     await click("restored-off-turn-on");
-    expect(query("restored-off-error")).toBeNull();
+    expect(query("restored-off-error-tunnels-x")).toBeNull();
     expect(saveTunnel).toHaveBeenCalledOnce();
     expect(query("restored-off-dialog")).toBeNull();
   });
@@ -206,7 +206,7 @@ describe("what a restore left switched off (#6056)", () => {
     await render();
     await click("restored-off-check-tunnels-x");
     await click("restored-off-check-schedules-x");
-    expect(query("restored-off-turn-on")!.textContent).toBe("Turn on 2");
+    expect(query("restored-off-turn-on")!.textContent).toBe("Turn on 2 selected");
     await click("restored-off-turn-on");
     expect(setScheduleEnabled).toHaveBeenCalledExactlyOnceWith("x", true, true);
     expect(saveTunnel).toHaveBeenCalledExactlyOnceWith({
@@ -237,8 +237,16 @@ describe("what a restore left switched off (#6056)", () => {
   it("turns off a tick again", async () => {
     await render();
     await click("restored-off-check-tunnels-x");
+    expect(query("restored-off-turn-on")!.textContent).toBe("Turn on 1 selected");
+    expect(query("restored-off-nothing-chosen")).toBeNull();
     await click("restored-off-check-tunnels-x");
-    expect((query("restored-off-turn-on") as HTMLButtonElement).disabled).toBe(true);
+    const button = query("restored-off-turn-on") as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe("Turn on 0 selected");
+    // Greyed, it says why (#8366).
+    const hint = query("restored-off-nothing-chosen")!;
+    expect(hint.textContent).toBe("Tick at least one entry to turn it on.");
+    expect(button.getAttribute("aria-describedby")).toBe(hint.id);
   });
 
   it("keeps all off", async () => {
@@ -264,11 +272,21 @@ describe("what a restore left switched off (#6056)", () => {
     await render();
     for (const e of ALL) await click(`restored-off-check-${e.section}-x`);
     await click("restored-off-turn-on");
-    const errors = [...document.querySelectorAll('[data-testid="restored-off-error"]')];
-    expect(errors.map((e) => e.textContent)).toEqual([
-      "“The schedules” stays off: no such host",
-      "“The embeddedServers” stays off: the file server was not found.",
-    ]);
+    // Each failure sits on its own row, with the failure glyph (#8366).
+    const schedules = query("restored-off-row-schedules-x")!;
+    const failure = schedules.querySelector<HTMLElement>(
+      '[data-testid="restored-off-error-schedules-x"]'
+    )!;
+    expect(failure.getAttribute("role")).toBe("alert");
+    expect(failure.dataset.kind).toBe("error");
+    expect(failure.querySelector("svg.ui-inline-status__icon")).not.toBeNull();
+    expect(failure.textContent).toBe("“The schedules”: Stays off: no such host");
+    expect(
+      query("restored-off-row-embeddedServers-x")!.querySelector(
+        '[data-testid="restored-off-error-embeddedServers-x"]'
+      )!.textContent
+    ).toBe("“The embeddedServers”: Stays off: the file server was not found.");
+    expect(query("restored-off-error-automations-x")).toBeNull();
     expect(query("restored-off-row-tunnels-x")).toBeNull();
     expect((query("restored-off-turn-on") as HTMLButtonElement).disabled).toBe(true);
     expect(query("restored-off-row-schedules-x")).not.toBeNull();
@@ -281,12 +299,12 @@ describe("what a restore left switched off (#6056)", () => {
     await click("restored-off-check-tunnels-x");
     await click("restored-off-check-later-x");
     await click("restored-off-turn-on");
-    expect(
-      [...document.querySelectorAll('[data-testid="restored-off-error"]')].map((e) => e.textContent)
-    ).toEqual([
-      "“The tunnels” stays off: the tunnel was not found.",
-      "“The later” stays off: it cannot be turned on from here.",
-    ]);
+    expect(query("restored-off-error-tunnels-x")!.textContent).toBe(
+      "“The tunnels”: Stays off: the tunnel was not found."
+    );
+    expect(query("restored-off-error-later-x")!.textContent).toBe(
+      "“The later”: Stays off: it cannot be turned on from here."
+    );
   });
 
   it("opened again, it starts fresh", async () => {
@@ -300,10 +318,10 @@ describe("what a restore left switched off (#6056)", () => {
     await show(true);
     await click("restored-off-check-schedules-x");
     await click("restored-off-turn-on");
-    expect(query("restored-off-error")).not.toBeNull();
+    expect(query("restored-off-error-schedules-x")).not.toBeNull();
     await show(false);
     await show(true);
-    expect(query("restored-off-error")).toBeNull();
+    expect(query("restored-off-error-schedules-x")).toBeNull();
   });
 
   it("a list that cannot be read asks nothing", async () => {

@@ -130,6 +130,7 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { errorMessage } from "@/utils/errorMessage";
+import { permanentFailureHint } from "@/utils/permanentFailureHint";
 import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
 import {
   agentChangesUnavailableReason,
@@ -364,19 +365,15 @@ export function FileMenuItems({
       >
         <CopyPlus size={ICON_SIZE.sm} /> Copy to…
       </MenuItem>
-      <MenuItem
+      <CopyNameMenuItem
         onSelect={() => onContextAction(entry, "copyName")}
-        data-testid={`${testIdPrefix}-copy-name`}
-      >
-        <Copy size={ICON_SIZE.sm} /> Copy name
-      </MenuItem>
-      <MenuItem
-        disabled={blocked("copyPath")}
+        testIdPrefix={testIdPrefix}
+      />
+      <CopyPathMenuItem
+        entry={entry}
         onSelect={() => onContextAction(entry, "copyPath")}
-        data-testid={`${testIdPrefix}-copy-path`}
-      >
-        <Copy size={ICON_SIZE.sm} /> Copy path
-      </MenuItem>
+        testIdPrefix={testIdPrefix}
+      />
       <MenuSeparator />
       <MenuItem
         disabled={changesBlocked || blocked("rename")}
@@ -435,6 +432,68 @@ export function FileMenuItems({
         <Trash2 size={ICON_SIZE.sm} /> Delete
       </MenuItem>
     </>
+  );
+}
+
+/**
+ * "Copy name" of a file row's menu. The sidebar file browser and each
+ * transfer-view pane render this one item (#8390), so both menus share its
+ * label, glyph and test id (`<prefix>-copy-name`).
+ */
+export function CopyNameMenuItem({
+  onSelect,
+  testIdPrefix,
+}: {
+  onSelect: () => void;
+  testIdPrefix: string;
+}) {
+  return (
+    <MenuItem onSelect={onSelect} data-testid={`${testIdPrefix}-copy-name`}>
+      <MEANING_ICONS.copyName size={ICON_SIZE.sm} /> Copy name
+    </MenuItem>
+  );
+}
+
+/**
+ * "Copy path" of a file row's menu, shared like {@link CopyNameMenuItem}
+ * (#8390). Disabled for an entry whose path is not valid UTF-8 text (#7735).
+ */
+export function CopyPathMenuItem({
+  entry,
+  onSelect,
+  testIdPrefix,
+}: {
+  entry: FileEntry;
+  onSelect: () => void;
+  testIdPrefix: string;
+}) {
+  return (
+    <MenuItem
+      disabled={undecodableBlocks(entry, "copyPath")}
+      onSelect={onSelect}
+      data-testid={`${testIdPrefix}-copy-path`}
+    >
+      <MEANING_ICONS.copyPath size={ICON_SIZE.sm} /> Copy path
+    </MenuItem>
+  );
+}
+
+/**
+ * Put a file's name or path on the clipboard and say so (#8390): the one copy
+ * routine behind the sidebar file browser's and the transfer panes' Copy name
+ * and Copy path. `text` is already in the form to hand on (see `toDisplayPath`).
+ */
+export function copyFileText(kind: "name" | "path", text: string): Promise<void> {
+  return (
+    writeClipboard(text)
+      // toast-policy: no-in-place-surface — the text is on the clipboard
+      .then(() => {
+        toast.success(kind === "name" ? "Copied name" : "Copied path");
+      })
+      .catch((err: unknown) => {
+        frontendLog("file_browser", `Copy ${kind} failed: ${errorMessage(err)}`);
+        toast.failure({ title: `Couldn't copy ${kind}`, reason: err });
+      })
   );
 }
 
@@ -969,6 +1028,59 @@ function FileBrowserErrorActions({
   );
 }
 
+/** Props for {@link FileListingError}. */
+export interface FileListingErrorProps {
+  /** Why the folder could not be listed. */
+  error: string;
+  /** List the folder again. Returns a promise so Retry shows a pending state. */
+  onRetry: () => void | Promise<void>;
+  /** Dismiss the error. */
+  onDismiss: () => void;
+  /** Root of the controls' test ids (`<prefix>-retry` / `<prefix>-dismiss`). */
+  testIdPrefix: string;
+  /** The block's own test id, when it needs one. */
+  "data-testid"?: string;
+}
+
+/**
+ * A file listing's failure block: the failure glyph in the failure tone, the
+ * reason, the "Retry won't help…" hint when the cause is permanent (#6522),
+ * then Retry and Close. The sidebar file browser and each transfer-view pane
+ * render this one block (#8389), so a failed listing looks the same in both.
+ */
+export function FileListingError({
+  error,
+  onRetry,
+  onDismiss,
+  testIdPrefix,
+  "data-testid": testId,
+}: FileListingErrorProps) {
+  const hint = permanentFailureHint(error);
+  return (
+    <div className="file-browser__error" role="alert" data-testid={testId}>
+      <div className="file-browser__error-message">
+        <MEANING_ICONS.failure
+          size={ICON_SIZE.sm}
+          className={MEANING_TONE_CLASS.failure}
+          aria-hidden="true"
+          data-icon="failure"
+        />
+        <span>{error}</span>
+      </div>
+      {hint && (
+        <p className="file-browser__error-hint" data-testid={`${testIdPrefix}-hint`}>
+          {hint}
+        </p>
+      )}
+      <FileBrowserErrorActions
+        onRetry={onRetry}
+        onDismiss={onDismiss}
+        testIdPrefix={testIdPrefix}
+      />
+    </div>
+  );
+}
+
 export function FileBrowser() {
   const { navigateToCwd, hasCwd, cdToCurrentPath, canCd, placeholder } = useFileBrowserSync();
   // The refresh spinner is static under reduced motion (#4039); the refresh
@@ -1392,22 +1504,10 @@ export function FileBrowser() {
           });
           break;
         case "copyName":
-          writeClipboard(entry.name)
-            // toast-policy: no-in-place-surface — the name is on the clipboard
-            .then(() => toast.success("Copied name"))
-            .catch((err: unknown) => {
-              frontendLog("file_browser", `Copy name failed: ${errorMessage(err)}`);
-              toast.failure({ title: "Couldn't copy name", reason: err });
-            });
+          void copyFileText("name", entry.name);
           break;
         case "copyPath":
-          writeClipboard(clipboardPath(entry.path))
-            // toast-policy: no-in-place-surface — the path is on the clipboard
-            .then(() => toast.success("Copied path"))
-            .catch((err: unknown) => {
-              frontendLog("file_browser", `Copy path failed: ${errorMessage(err)}`);
-              toast.failure({ title: "Couldn't copy path", reason: err });
-            });
+          void copyFileText("path", clipboardPath(entry.path));
           break;
         case "rename": {
           // Inline rename: the row's slot shows the shared rename field.
@@ -1705,13 +1805,7 @@ export function FileBrowser() {
   );
 
   const copyCurrentPath = useCallback(() => {
-    writeClipboard(clipboardPath(currentPath))
-      // toast-policy: no-in-place-surface — the path is on the clipboard
-      .then(() => toast.success("Copied path"))
-      .catch((err: unknown) => {
-        frontendLog("file_browser", `Copy path failed: ${errorMessage(err)}`);
-        toast.failure({ title: "Couldn't copy path", reason: err });
-      });
+    void copyFileText("path", clipboardPath(currentPath));
   }, [currentPath, clipboardPath]);
 
   // A folder whose own or an ancestor's name is not valid UTF-8 (#7852): the
@@ -1913,22 +2007,12 @@ export function FileBrowser() {
           )}
 
           {error && (
-            <div className="file-browser__error">
-              <div className="file-browser__error-message">
-                <MEANING_ICONS.failure
-                  size={ICON_SIZE.sm}
-                  className={MEANING_TONE_CLASS.failure}
-                  aria-hidden="true"
-                  data-icon="failure"
-                />
-                <span>{error}</span>
-              </div>
-              <FileBrowserErrorActions
-                onRetry={refresh}
-                onDismiss={dismissError}
-                testIdPrefix="file-browser-error"
-              />
-            </div>
+            <FileListingError
+              error={error}
+              onRetry={refresh}
+              onDismiss={dismissError}
+              testIdPrefix="file-browser-error"
+            />
           )}
 
           {newFileName !== null && (

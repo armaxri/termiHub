@@ -1,13 +1,5 @@
-import { useEffect, type ReactNode } from "react";
-import {
-  CornerDownLeft,
-  Gauge,
-  Keyboard,
-  MonitorCheck,
-  OctagonPause,
-  RotateCcw,
-  ToggleRight,
-} from "lucide-react";
+import { useEffect } from "react";
+import { CornerDownLeft, Gauge, OctagonPause, RotateCcw } from "lucide-react";
 import {
   MenuCheckboxItem,
   MenuItem,
@@ -41,12 +33,6 @@ import {
 export interface SerialLineMenuItemsProps {
   /** The serial tab and its session. */
   tab: { id: string; sessionId: string };
-  /**
-   * Lays out a command row's leading column. The "…" menu passes its
-   * check-box-column layout so command labels line up with the on/off rows,
-   * which draw their own check box (the shared row, #8044).
-   */
-  rowIcon?: (icon: ReactNode) => ReactNode;
   /** Prefix of each row's `data-testid`. */
   testIdPrefix: string;
 }
@@ -60,7 +46,7 @@ export interface SerialLineMenuItemsProps {
  * submenu (#7110) set how the tab shows and sends what is typed. Rendered only
  * while its menu is open, so each opening re-reads the line levels.
  */
-export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMenuItemsProps) {
+export function SerialLineMenuItems({ tab, testIdPrefix }: SerialLineMenuItemsProps) {
   const state = useSerialLineStore((s) => s.states[tab.sessionId]);
   const localEcho = useLocalEcho(tab.id);
   const tabEnding = useAppStore((s) => s.tabTerminalOptions[tab.id]?.lineEnding);
@@ -70,14 +56,12 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
   }, [tab.sessionId]);
 
   const rtsLocked = state?.rtsFlowControlled ?? false;
-  // On/off rows draw their own check box; only command rows take the column.
-  const icon = (glyph: ReactNode, toggle: boolean) => (rowIcon && !toggle ? rowIcon(glyph) : glyph);
 
   return (
     <>
       <MenuSeparator />
       <MenuItem
-        icon={icon(<OctagonPause size={ICON_SIZE.sm} />, false)}
+        icon={<OctagonPause size={ICON_SIZE.sm} />}
         shortcut={getActionAccelerator("serial-send-break")}
         onSelect={() => void runSerialLineAction(tab, { kind: "sendBreak", durationMs: BREAK_MS })}
         data-testid={`${testIdPrefix}-serial-break`}
@@ -85,7 +69,6 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
         {SERIAL_LINE_LABELS.sendBreak()}
       </MenuItem>
       <MenuCheckboxItem
-        icon={icon(<MonitorCheck size={ICON_SIZE.sm} />, true)}
         shortcut={getActionAccelerator("serial-toggle-dtr")}
         checked={state?.dtr ?? false}
         disabled={!state}
@@ -95,7 +78,6 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
         {SERIAL_LINE_LABELS.dtr()}
       </MenuCheckboxItem>
       <MenuCheckboxItem
-        icon={icon(<ToggleRight size={ICON_SIZE.sm} />, true)}
         shortcut={getActionAccelerator("serial-toggle-rts")}
         checked={state?.rts ?? false}
         disabled={!state || rtsLocked}
@@ -107,7 +89,7 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
         {SERIAL_LINE_LABELS.rts()}
       </MenuCheckboxItem>
       <MenuItem
-        icon={icon(<RotateCcw size={ICON_SIZE.sm} />, false)}
+        icon={<RotateCcw size={ICON_SIZE.sm} />}
         shortcut={getActionAccelerator("serial-pulse-dtr")}
         onSelect={() =>
           void runSerialLineAction(tab, { kind: "pulseDtr", durationMs: DTR_PULSE_MS })
@@ -117,7 +99,6 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
         {SERIAL_LINE_LABELS.pulseDtr()}
       </MenuItem>
       <MenuCheckboxItem
-        icon={icon(<Keyboard size={ICON_SIZE.sm} />, true)}
         shortcut={getActionAccelerator("serial-toggle-local-echo")}
         checked={localEcho}
         title={t("serialLine.localEcho.hint")}
@@ -128,7 +109,7 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
       </MenuCheckboxItem>
       <MenuSub>
         <MenuSubTrigger
-          icon={icon(<CornerDownLeft size={ICON_SIZE.sm} />, false)}
+          icon={<CornerDownLeft size={ICON_SIZE.sm} />}
           data-testid={`${testIdPrefix}-serial-line-ending`}
         >
           {tf("serialLine.lineEnding.current", { ending: lineEndingShortLabel(lineEnding) })}
@@ -144,7 +125,7 @@ export function SerialLineMenuItems({ tab, rowIcon, testIdPrefix }: SerialLineMe
       {state?.baudRate != null && (
         <MenuSub>
           <MenuSubTrigger
-            icon={icon(<Gauge size={ICON_SIZE.sm} />, false)}
+            icon={<Gauge size={ICON_SIZE.sm} />}
             data-testid={`${testIdPrefix}-serial-baud`}
           >
             {tf("serialLine.baudRate.current", { rate: state.baudRate })}

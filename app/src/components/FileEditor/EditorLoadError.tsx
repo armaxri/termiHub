@@ -4,7 +4,8 @@ import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
-import type { EditorFailure } from "./remoteEditorSafety";
+import { ReconnectAndRetryButton } from "./ReconnectAndRetryButton";
+import { reconnectActionFor, type EditorFailure } from "./remoteEditorSafety";
 
 /** Props for {@link EditorLoadError}. */
 export interface EditorLoadErrorProps {
@@ -29,7 +30,7 @@ export interface EditorLoadErrorProps {
  * failure Retry cannot fix (a "Retry won't help…" hint says why), else Retry.
  */
 export function EditorLoadError({ failure, onRetry, onClose, onReconnect }: EditorLoadErrorProps) {
-  const reconnect = failure.connectionLost && onReconnect ? onReconnect : undefined;
+  const reconnect = reconnectActionFor(failure, onReconnect);
   // Retry alone would only fail again while the link is down.
   const retryPrimary = failure.hint === null;
   return (
@@ -53,16 +54,11 @@ export function EditorLoadError({ failure, onRetry, onClose, onReconnect }: Edit
       )}
       <div className="file-editor__banner-actions">
         {reconnect && (
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+          <ReconnectAndRetryButton
             onClick={reconnect}
             title="Reconnect the session, then open the file again"
-            data-testid="file-editor-error-reconnect"
-          >
-            Reconnect and retry
-          </Button>
+            testId="file-editor-error-reconnect"
+          />
         )}
         {!reconnect && (
           <Button

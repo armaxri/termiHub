@@ -11,6 +11,7 @@ import { HttpMonitorPanel } from "./HttpMonitorPanel";
 import { TraceroutePanel } from "./TraceroutePanel";
 import { WolPanel } from "./WolPanel";
 import { OpenPortsPanel } from "./OpenPortsPanel";
+import { NetworkFailureNotice } from "./NetworkFailureNotice";
 import { NetworkToolRunLocation } from "./NetworkToolRunLocation";
 import { NETWORK_TOOL_LOCATION } from "./networkToolLocation";
 import { NetworkToolRunLocationContext, NetworkToolTabContext } from "./networkToolTab";
@@ -45,9 +46,14 @@ function renderTool(meta: NetworkDiagnosticMeta) {
       return <OpenPortsPanel />;
     default:
       return (
-        <div className="network-panel__error">
-          Unknown tool: {(meta as NetworkDiagnosticMeta).tool}
-        </div>
+        <NetworkFailureNotice
+          heading="This tool is not available"
+          data-testid="network-unknown-tool"
+        >
+          <p className="network-error__text">
+            Unknown tool: {(meta as NetworkDiagnosticMeta).tool}
+          </p>
+        </NetworkFailureNotice>
       );
   }
 }

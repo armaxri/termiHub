@@ -863,14 +863,14 @@ svg.ui-meaning-tone--warning {
 
 /* The check box of an on/off row (#6698, #8044), drawn only by MenuCheckboxItem:
    muted and empty while off, accent and ticked while on, so the off state still
-   shows that the row can be ticked. Other rows of a mixed menu take the same
-   empty column (MenuCheckSlot) so the labels line up. */
+   shows that the row can be ticked. It stands in the icon column, as wide as a
+   menu icon (--icon-sm), so the row's label lines up with the others (#8367). */
 .ui-menu__check {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 14px;
+  width: var(--icon-sm);
   color: var(--text-secondary);
 }
 
@@ -1818,6 +1818,23 @@ label[data-disabled] {
 .ui-confirm__list-more {
   list-style: none;
   color: var(--text-secondary);
+}
+
+/* Why a ConfirmDialog choice is off, said under the body (#8365). */
+.ui-confirm__disabled-reason {
+  margin: var(--spacing-md) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* A name in a ConfirmDialog title or message (ConfirmName, #8365): one line,
+   never split at a hyphen; a long one is cut in its middle by CutName. */
+.ui-confirm__name {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 /* Variant-driven title accent icon (see ConfirmDialogVariant). */

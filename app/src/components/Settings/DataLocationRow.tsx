@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { Copy, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { Button, InlineStatus } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -57,7 +58,7 @@ export function DataLocationRow() {
             variant="secondary"
             size="sm"
             disabled={!dir}
-            icon={<Copy size={ICON_SIZE.xs} aria-hidden="true" />}
+            icon={<MEANING_ICONS.copyPath size={ICON_SIZE.xs} aria-hidden="true" />}
             onClick={() => void copy()}
             data-testid="stored-data-location-copy"
           >

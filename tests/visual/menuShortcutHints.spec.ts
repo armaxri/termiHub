@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { menuLabelLeft } from "./harness/menuLabel";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -83,6 +84,11 @@ test("the tab menu shows the keys for its actions", async ({ page }) => {
   await expect(shortcut(page, "tab-context-close")).toHaveText(/W$/);
   // Items without a key invent none.
   await expect(shortcut(page, "tab-context-close-others")).toHaveCount(0);
+  // The Horizontal scrolling check box stands in the icon column, so its label
+  // lines up with Pin's and Close tab's (#8367).
+  const pin = await menuLabelLeft(page, "tab-context-pin");
+  expect(await menuLabelLeft(page, "tab-context-horizontal-scroll")).toBeCloseTo(pin, 0);
+  expect(await menuLabelLeft(page, "tab-context-close")).toBeCloseTo(pin, 0);
   await shoot(page, "tab-menu");
 });
 

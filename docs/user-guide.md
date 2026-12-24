@@ -410,12 +410,16 @@ sessions in a hidden group keep running, so switching groups never disconnects a
   previous group.
 - **Double-click** a chip or press <kbd>F2</kbd> on it to rename it in place, as a tab renames; an
   empty name brings back "Group N". **Right-click** it for Rename, Set color…, Move left,
-  Move right and Close group. Drag chips to reorder them; chips that do not fit move into an
-  "N more" menu.
+  Move right, Close group and Close other groups. Drag chips to reorder them; chips that do not
+  fit move into an "N more" menu.
 - **Drag a tab onto a chip** to move it into that group. Hold it over the chip for half a second
   and termiHub switches to the group, so you can drop the tab on a panel edge there.
 - Closing a group (its ×, Delete on the focused chip, `Cmd+Shift+W` / `Ctrl+Shift+F4`) asks
-  first when it would end live sessions.
+  first when it would end live sessions or discard unsaved editors, as closing a panel does. The
+  dialog leads with **Move tabs to "…"**, which moves them into the neighbouring group and keeps
+  every session; **Close and end N sessions** is the second choice. **Close other groups** asks
+  once for all the groups it closes, and its **Move tabs to "…"** gathers their tabs into the
+  group you kept. Only **Never** in **Ask before closing a live session** closes without asking.
 
 ## Multiple Windows
 

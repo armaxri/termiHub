@@ -180,6 +180,10 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // the small dot and the ringing bell, so neither means anything else.
   "newOutput",
   "terminalBell",
+  // Copy (the file), Copy name and Copy path drew one glyph side by side in a
+  // file row's menu (#8394). The two text copies now take their own glyphs.
+  "copyName",
+  "copyPath",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -207,6 +211,38 @@ describe("one action glyph, one meaning (#8177)", () => {
       ({ file, imports }) => file !== MEANING_MAP && imports.some((n) => LUCIDE[n] === glyph)
     ).map(({ file }) => file);
     // Draw it as MEANING_ICONS.<meaning>, and only for that meaning.
+    expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * Copy, Copy name and Copy path (#8394): the plain copy glyph copies the file
+ * or item itself, so the two text copies draw their own meaning glyphs on
+ * every surface that offers them.
+ */
+describe("Copy name and Copy path have their own glyphs (#8394)", () => {
+  const read = (file: string) => readFileSync(path.join(SRC, file), "utf8");
+  it("gives Copy name and Copy path glyphs apart from the plain copy glyph", () => {
+    expect(MEANING_ICONS.copyName).not.toBe(LUCIDE.Copy);
+    expect(MEANING_ICONS.copyPath).not.toBe(LUCIDE.Copy);
+    expect(MEANING_ICONS.copyName).not.toBe(MEANING_ICONS.copyPath);
+  });
+
+  it.each([
+    [path.join("components", "Sidebar", "FileBrowser.tsx"), "copyName"],
+    [path.join("components", "Sidebar", "FileBrowser.tsx"), "copyPath"],
+    [path.join("components", "Sidebar", "fileBrowserHeaderActions.tsx"), "copyPath"],
+    [path.join("components", "Sidebar", "FileBrowserPathBar.tsx"), "copyPath"],
+    [path.join("components", "Sidebar", "FileBrowserBreadcrumbs.tsx"), "copyPath"],
+    [path.join("components", "Settings", "DataLocationRow.tsx"), "copyPath"],
+  ])("%s draws its %s item from the meaning map", (file, meaning) => {
+    expect(read(file)).toContain(`<MEANING_ICONS.${meaning} `);
+  });
+
+  it("never draws the plain copy glyph beside a Copy name or Copy path label", () => {
+    const offenders = SOURCES.filter(({ file }) =>
+      /<Copy\b[^>]*\/>\s*Copy (name|path)\b/.test(read(file))
+    ).map(({ file }) => file);
     expect(offenders).toEqual([]);
   });
 });
@@ -520,11 +556,23 @@ describe("a failure / warning glyph carries its meaning's tone everywhere (#8238
     );
     expect(count).toBeGreaterThan(40);
     expect(text("FileEditor/SaveErrorBanner.tsx")).toMatch(MEANING_GLYPH_TAG);
-    // A network tool's failure draws the toned octagon on the shared notice (#8338).
-    expect(text("NetworkTools/NetworkToolError.tsx")).toMatch(
+    // A network failure draws the toned octagon on the shared notice (#8338).
+    expect(text("NetworkTools/NetworkFailureNotice.tsx")).toMatch(
       /<MEANING_ICONS\.failure\s+className=\{MEANING_TONE_CLASS\.failure\}/
     );
-    expect(text("NetworkTools/NetworkToolError.tsx")).toMatch(/<PaneNotice\b/);
+    expect(text("NetworkTools/NetworkFailureNotice.tsx")).toMatch(/<PaneNotice\b/);
+    // Every network failure renders through that one notice (#8348): a tool's
+    // run failure, the HTTP monitor's error, a past run's error and the
+    // unknown-tool fallback. No bespoke error banner is left.
+    for (const file of [
+      "NetworkTools/NetworkToolError.tsx",
+      "NetworkTools/HttpMonitorPanel.tsx",
+      "NetworkTools/NetworkRunDetailDialog.tsx",
+      "NetworkTools/NetworkDiagnosticPanel.tsx",
+    ]) {
+      expect(text(file)).toMatch(/<NetworkFailureNotice\b/);
+      expect(text(file)).not.toMatch(/network-panel__error/);
+    }
     expect(text("Sidebar/FileBrowser.tsx")).toMatch(/<EmptyState\s+tone="failure"/);
     expect(text("RemoteDesktop/RemoteDesktopUploadFolderDialog.tsx")).toMatch(
       /<MEANING_ICONS\.failure\s+className=\{MEANING_TONE_CLASS\.failure\}/
@@ -658,6 +706,15 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
       [
         path.join("components", "TransferQueue", "TransferControls.tsx"),
         /data-testid="transfer-cancel"\s*icon=\{<MEANING_ICONS\.stop\b/,
+      ],
+      // A cancelled row's status and the panel's Cancel all (#8393).
+      [
+        path.join("components", "TransferQueue", "TransferEntry.tsx"),
+        /state === "cancelled"\) \{\s*return \(\s*<MEANING_ICONS\.stop\b/,
+      ],
+      [
+        path.join("components", "TransferQueue", "TransferQueue.tsx"),
+        /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid="transfer-cancel-all"/,
       ],
       [
         path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx"),
@@ -795,7 +852,6 @@ describe("Connect has one glyph (#8266)", () => {
         path.join("components", "TunnelEditor", "TunnelChainPreviewDialog.tsx"),
         /<ConnectionTypeIcon type="ssh"/,
       ],
-      [path.join("components", "Terminal", "SerialLineMenuItems.tsx"), /<MonitorCheck\b/],
       [path.join("services", "commandIcons.ts"), /"serial-toggle-dtr":\s*MonitorCheck\b/],
     ];
     const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([, use]) => use);

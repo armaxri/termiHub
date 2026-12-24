@@ -138,12 +138,6 @@
   min-width: 0;
 }
 
-.transfer-pane__error {
-  padding: var(--spacing-xs) var(--spacing-sm);
-  color: var(--color-error);
-  font-size: var(--font-size-sm);
-}
-
 .transfer-pane__loading {
   display: flex;
   flex: 1;

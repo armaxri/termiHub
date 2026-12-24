@@ -22,9 +22,12 @@ import {
 import { FileBrowserActions } from "@/components/Sidebar/FileBrowserActions";
 import {
   buildFileNavActions,
+  copyPathAction,
   fileBookmarksAction,
   hiddenFilesAction,
+  newFolderAction,
 } from "@/components/Sidebar/fileBrowserHeaderActions";
+import { copyFileText, FileListingError } from "@/components/Sidebar/FileBrowser";
 import {
   FileEntryIcon,
   FileRowCells,
@@ -52,10 +55,11 @@ import {
 } from "@/utils/fileBrowserNav";
 import { getPlatform, isMac } from "@/utils/platform";
 import { tf } from "@/i18n/catalog";
+import { currentFolderTextPathUnavailable } from "@/utils/undecodableName";
 import type { PaneListing } from "./usePaneListing";
 import { paneSwitchTarget } from "./paneSwitch";
 import { PaneListHeader } from "./PaneListHeader";
-import { PaneNewFolderItem, PaneRowMenuItems } from "./PaneRowMenu";
+import { PaneNewFolderItem, PaneRowMenuItems, paneClipboardPath } from "./PaneRowMenu";
 import { usePaneFileActions } from "./usePaneFileActions";
 
 /** Focusable controls a pane offers when it has no list (the remote picker, Connect). */
@@ -113,8 +117,9 @@ export interface TransferPaneProps {
  * One side of the dual-pane transfer view (#3558), drawn like the sidebar file
  * browser (#8315): its folding breadcrumb path bar (#5541; click the current
  * folder or the empty space after it, or press Cmd/Ctrl+L, to type a path),
- * its action row (Back, Forward, Up, Refresh, and a "…" menu with Bookmarks
- * and "Show hidden files"), its filter box and sort headers, and its row cells
+ * its action row (Back, Forward, Up, Refresh, and a "…" menu with New folder,
+ * Copy path, Bookmarks and "Show hidden files", #8390), a Copy path button at
+ * the end of the path bar, its filter box and sort headers, and its row cells
  * in a virtualized, keyboard-driven multi-select listbox (#6643) whose rows can
  * be dragged onto the other pane or onto a folder row in it.
  *
@@ -279,8 +284,13 @@ export function TransferPane({
   const slot = list.renamingSlot;
   const prefix = `transfer-pane-${side}`;
   const navigateTo = (target: string) => void listing.navigate(target);
+  // Copy path of the folder shown, as the sidebar's path bar and "…" menu
+  // offer it (#8390); unavailable for a folder whose path is not text (#7852).
+  const copyPathNote = path ? currentFolderTextPathUnavailable(path) : null;
+  const copyCurrentPath = () => void copyFileText("path", paneClipboardPath(side, path));
   // The sidebar file browser's action row, in its order (#8315): the pinned
-  // navigation, then Bookmarks and "Show hidden files" in the "…" menu.
+  // navigation, then New folder, Copy path, Bookmarks and "Show hidden files"
+  // in the "…" menu (#8390).
   const headerActions = [
     ...buildFileNavActions({
       testIdPrefix: prefix,
@@ -299,6 +309,8 @@ export function TransferPane({
     ...(placeholder
       ? []
       : [
+          newFolderAction(prefix, actions.newFolder, !path),
+          copyPathAction(prefix, copyCurrentPath, copyPathNote),
           fileBookmarksAction(
             prefix,
             <FileBookmarksSubmenu
@@ -352,6 +364,8 @@ export function TransferPane({
             onNavigate={navigateTo}
             testIdPrefix={prefix}
             label={`${title} path`}
+            onCopyPath={copyCurrentPath}
+            copyPathUnavailable={copyPathNote}
             disabled={!!placeholder || !path}
             dropTargets={false}
             localPlatform={side === "local" ? getPlatform() : undefined}
@@ -383,13 +397,13 @@ export function TransferPane({
         />
       )}
       {error && (
-        <div
-          className="transfer-pane__error"
-          role="alert"
+        <FileListingError
+          error={error}
+          onRetry={listing.retry}
+          onDismiss={listing.dismissError}
+          testIdPrefix={`transfer-pane-${side}-error`}
           data-testid={`transfer-pane-${side}-error`}
-        >
-          {error}
-        </div>
+        />
       )}
       {placeholder ? (
         <EmptyState
@@ -412,7 +426,9 @@ export function TransferPane({
                 onClick={list.onEmptyClick}
                 data-testid={`transfer-pane-${side}-list`}
               >
-                {loading && listing.entries.length === 0 ? (
+                {/* While a listing failed, the last folder's rows are not
+                    shown under the error as if they were its contents (#8389). */}
+                {error ? null : loading && listing.entries.length === 0 ? (
                   <div className="transfer-pane__loading">
                     <Spinner size="sm" />
                   </div>

@@ -197,4 +197,30 @@ describe("usePaneListing back / forward (#7101)", () => {
     expect(listing.backTarget).toBeNull();
     expect(listing.forwardTarget).toBeNull();
   });
+
+  it("retry lists the folder that failed again; dismissError clears the error (#8389)", async () => {
+    const PRIVATE = "/var/www/private";
+    let denied = true;
+    api.sessionListFiles.mockImplementation((_s: string, p: string) =>
+      p === PRIVATE && denied
+        ? Promise.reject(new Error("Permission denied (os error 13)"))
+        : Promise.resolve([ENTRY])
+    );
+    await mount("s3", HOME);
+    expect(listing.path).toBe(HOME);
+
+    await act(async () => listing.navigate(PRIVATE));
+    expect(listing.error).toContain("Permission denied");
+    expect(listing.path).toBe(HOME);
+
+    await act(async () => listing.dismissError());
+    expect(listing.error).toBeNull();
+
+    await act(async () => listing.navigate(PRIVATE));
+    denied = false;
+    await act(async () => listing.retry());
+    expect(api.sessionListFiles).toHaveBeenLastCalledWith("s3", PRIVATE);
+    expect(listing.path).toBe(PRIVATE);
+    expect(listing.error).toBeNull();
+  });
 });

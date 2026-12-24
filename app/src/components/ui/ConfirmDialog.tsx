@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Modal } from "./Modal";
+import { CutName } from "./TruncatedText";
 import { Button, ButtonVariant } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { ICON_SIZE } from "./iconSize";
@@ -48,8 +49,15 @@ export interface ConfirmAlternateAction {
   onClick: () => void | Promise<void>;
   /** Button variant (defaults to `"secondary"`). */
   variant?: ButtonVariant;
-  /** Disable the button (e.g. "Paste as one line" for an over-long paste, #6748). */
+  /** Disable the button. Prefer {@link ConfirmAlternateAction.disabledReason}, which says why. */
   disabled?: boolean;
+  /**
+   * Why the choice is off (e.g. "Paste as one line" for an over-long paste,
+   * #8365). Set, the button is disabled and the dialog says this line under its
+   * body, tied to the button with `aria-describedby`, so nobody faces a greyed
+   * button with no reason. A choice that can never apply is better left out.
+   */
+  disabledReason?: string;
   /**
    * Test id suffix for a {@link ConfirmDialogProps.secondaryActions} button
    * (its test id is `${testIdBase}-${testIdSuffix}`; defaults to `secondary-<index>`).
@@ -255,6 +263,9 @@ export function ConfirmDialog({
 }: ConfirmDialogProps): React.ReactElement {
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
   const messageId = useId();
+  const reasonIdBase = useId();
+  const actionTestId = (action: ConfirmAlternateAction, i: number) =>
+    `${testIdBase}-${action.testIdSuffix ?? `secondary-${i}`}`;
   // A danger confirm (a delete, a reset) is an alert dialog whose message is its
   // description, so a screen reader announces the consequence with it (#6155).
   const isDanger =
@@ -329,8 +340,9 @@ export function ConfirmDialog({
               key={action.testIdSuffix ?? i}
               variant={action.variant ?? "secondary"}
               onClick={action.onClick}
-              disabled={action.disabled}
-              data-testid={`${testIdBase}-${action.testIdSuffix ?? `secondary-${i}`}`}
+              disabled={action.disabled || !!action.disabledReason}
+              aria-describedby={action.disabledReason ? `${reasonIdBase}-${i}` : undefined}
+              data-testid={actionTestId(action, i)}
             >
               {action.label}
             </Button>
@@ -360,6 +372,18 @@ export function ConfirmDialog({
     >
       {message != null && message !== false ? <div id={messageId}>{message}</div> : null}
       {children}
+      {secondaryActions?.map((action, i) =>
+        action.disabledReason ? (
+          <p
+            key={action.testIdSuffix ?? i}
+            id={`${reasonIdBase}-${i}`}
+            className="ui-confirm__disabled-reason"
+            data-testid={`${actionTestId(action, i)}-reason`}
+          >
+            {action.disabledReason}
+          </p>
+        ) : null
+      )}
       {dontAskAgain && (
         <label className="ui-confirm__ask-again">
           <Checkbox
@@ -372,5 +396,19 @@ export function ConfirmDialog({
         </label>
       )}
     </Modal>
+  );
+}
+
+/**
+ * A name inside a {@link ConfirmDialog} title or message ("Paste 11 lines into
+ * router-1?", #8365): kept on one line, so a hyphen never splits it
+ * ("router-" / "1"), and cut in its middle with the full name in the shared
+ * tooltip when it is longer than the line.
+ */
+export function ConfirmName({ text }: { text: string }): React.ReactElement {
+  return (
+    <span className="ui-confirm__name">
+      <CutName text={text} tooltip side="top" />
+    </span>
   );
 }

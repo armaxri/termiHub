@@ -315,6 +315,11 @@
   word-break: break-word;
 }
 
+/* A permanent cause's "Retry won't help until …" hint (#6522, #8389). */
+.file-browser__error-hint {
+  margin: 0;
+}
+
 /* The session's agent is reconnecting: why its change actions are disabled
    (#7346). A quiet status line, not an error. */
 .file-browser__agent-reconnecting {

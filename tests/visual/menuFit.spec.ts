@@ -18,6 +18,7 @@ import { join } from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { menuLabelLeft } from "./harness/menuLabel";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
@@ -463,6 +464,12 @@ test.describe("both terminal-tab menus show one item list (#7928)", () => {
     expect(fromTerminal).toEqual(fromTab.filter((id) => !stripOnly.test(id)));
     await expect(page.locator("[data-testid='terminal-context-paste']")).toHaveCount(1);
     await expect(page.locator("[data-testid='tab-context-save']")).toHaveText("Save to file…");
+    // The on/off row's check box takes the icon's place: its label starts in
+    // the same column as a command row's (#8367).
+    expect(await menuLabelLeft(page, "tab-context-horizontal-scroll")).toBeCloseTo(
+      await menuLabelLeft(page, "tab-context-save"),
+      0
+    );
     await page
       .locator(MENU)
       .first()

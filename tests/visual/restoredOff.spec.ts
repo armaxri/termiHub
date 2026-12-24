@@ -291,9 +291,19 @@ for (const viewport of WINDOWS) {
         await page.locator(id("restored-off-check-schedules-sch-1")).click();
         await page.locator(id("restored-off-check-embeddedServers-embeddedServers")).click();
         await page.locator(dialog).getByText("Rotate the logs").scrollIntoViewIfNeeded();
+        // The button counts what it acts on, like "Reopen 4 selected" (#8366).
+        await expect(page.locator(id("restored-off-turn-on"))).toHaveText("Turn on 2 selected");
         await shot(page, "asked-read", dialog);
         await page.locator(id("restored-off-turn-on")).click();
-        await page.locator(id("restored-off-error")).scrollIntoViewIfNeeded();
+        // The failure sits on the Firmware images row, with the failure glyph (#8366).
+        const failure = page
+          .locator(id("restored-off-row-embeddedServers-embeddedServers"))
+          .locator(id("restored-off-error-embeddedServers-embeddedServers"));
+        await failure.scrollIntoViewIfNeeded();
+        await expect(failure).toContainText("Stays off:");
+        await expect(failure.locator("svg.ui-inline-status__icon")).toBeVisible();
+        await expect(page.locator(id("restored-off-turn-on"))).toHaveText("Turn on 0 selected");
+        await expect(page.locator(id("restored-off-nothing-chosen"))).toBeVisible();
         await shot(page, "failed", dialog);
       });
 

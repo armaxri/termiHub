@@ -543,6 +543,108 @@ describe("FileEditor — Reconnect (#8314)", () => {
   });
 });
 
+describe("FileEditor — save error on a lost link (#8391)", () => {
+  it("offers Reconnect and retry, reconnects, then saves the kept buffer", async () => {
+    const reconnectTerminal = vi.fn();
+    useAppStore.setState({ reconnectTerminal } as never);
+    writeError = new Error("channel closed");
+    render();
+    await flush();
+    editContent("key = 1\nunsaved work\n");
+    await flush();
+    await click("file-editor-save");
+    lifecycle("failed", { error: "timed out" });
+    await flush();
+
+    expect(query("file-editor-save-error-reason")?.textContent).toBe(
+      "The connection to the server was lost."
+    );
+    // The same action a failed open offers; Retry over a dead link is gone.
+    expect(query("file-editor-save-error-retry")).toBeNull();
+    expect(query("file-editor-save-error-reconnect")?.textContent).toBe("Reconnect and retry");
+    expect(query("file-editor-save-error-reconnect")?.className).toMatch(/primary/);
+    expect(query("file-editor-save-error-save-local")).not.toBeNull();
+
+    await click("file-editor-save-error-reconnect");
+    expect(reconnectTerminal).toHaveBeenCalledWith(OWNER_TAB);
+    // Nothing is written while the link is still down, and the buffer stays.
+    expect(writes()).toEqual(["key = 1\nunsaved work\n"]);
+    expect(currentModelValue).toBe("key = 1\nunsaved work\n");
+
+    writeError = null;
+    lifecycle("reconnecting");
+    await flush();
+    lifecycle("connected");
+    await flush();
+
+    expect(writes()).toEqual(["key = 1\nunsaved work\n", "key = 1\nunsaved work\n"]);
+    expect(diskContent).toBe("key = 1\nunsaved work\n");
+    expect(query("file-editor-save-error")).toBeNull();
+    expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(false);
+  });
+
+  it("keeps the banner and the buffer when the save after reconnect fails again", async () => {
+    const reconnectTerminal = vi.fn();
+    useAppStore.setState({ reconnectTerminal } as never);
+    writeError = new Error("channel closed");
+    render();
+    await flush();
+    editContent("work\n");
+    await flush();
+    await click("file-editor-save");
+    lifecycle("failed", { error: "timed out" });
+    await flush();
+    await click("file-editor-save-error-reconnect");
+    lifecycle("connected");
+    await flush();
+
+    expect(writes()).toEqual(["work\n", "work\n"]);
+    expect(query("file-editor-save-error")).not.toBeNull();
+    expect(currentModelValue).toBe("work\n");
+    expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(true);
+  });
+
+  it("does not save on a later reconnect once the banner was dismissed", async () => {
+    const reconnectTerminal = vi.fn();
+    useAppStore.setState({ reconnectTerminal } as never);
+    writeError = new Error("channel closed");
+    render();
+    await flush();
+    editContent("work\n");
+    await flush();
+    await click("file-editor-save");
+    lifecycle("failed", { error: "timed out" });
+    await flush();
+    await click("file-editor-save-error-reconnect");
+    await click("file-editor-save-error-dismiss");
+    writeError = null;
+    lifecycle("connected");
+    await flush();
+
+    expect(writes()).toEqual(["work\n"]);
+    expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(true);
+  });
+
+  it("keeps plain Retry and the won't-help hint for a permanent cause", async () => {
+    writeError = new Error("Permission denied");
+    render();
+    await flush();
+    editContent("x\n");
+    await flush();
+    lifecycle("failed", { error: "timed out" });
+    await flush();
+    lifecycle("connected");
+    await flush();
+    await click("file-editor-save");
+
+    expect(query("file-editor-save-error-hint")?.textContent).toBe(
+      "Retry won't help until the permissions allow it."
+    );
+    expect(query("file-editor-save-error-reconnect")).toBeNull();
+    expect(query("file-editor-save-error-retry")).not.toBeNull();
+  });
+});
+
 describe("FileEditor — permission load error (#8313)", () => {
   it("says read access, shows the won't-help hint and makes Close tab primary", async () => {
     readError = new Error("Permission denied");

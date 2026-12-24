@@ -46,7 +46,12 @@ vi.mock("@/components/ui", async () => {
   };
 });
 
-import { TransferQueue, TRANSFER_PANEL_AUTO_COLLAPSE_MS, countRowsBelow } from "./TransferQueue";
+import {
+  TransferQueue,
+  TRANSFER_PANEL_AUTO_COLLAPSE_MS,
+  countRowsBelow,
+  retryableFailedRows,
+} from "./TransferQueue";
 import { TransferQueueIndicator } from "./TransferQueueIndicator";
 import { resetTransferSummaries, showTransferSummary } from "./transferSummaryVisibility";
 import { TooltipProvider, toast } from "@/components/ui";
@@ -353,6 +358,58 @@ describe("TransferQueue panel", () => {
     );
   });
 
+  // #8393: a row that says "Retry won't help" is neither retried nor counted.
+  it("Retry failed skips and does not count rows Retry won't fix", async () => {
+    seed([
+      entry({ id: "f1", state: "failed", error: "Connection reset by peer" }),
+      entry({ id: "f2", state: "failed", error: "Permission denied (os error 13)" }),
+      entry({ id: "f3", state: "failed", error: "Timed out" }),
+    ]);
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <TransferQueue />
+        </TooltipProvider>
+      )
+    );
+    const retry = query("transfer-retry-failed");
+    expect(retry?.textContent).toBe("Retry failed (2)");
+    await act(async () => {
+      retry?.click();
+    });
+    await flush();
+    expect(transferRetry).toHaveBeenCalledTimes(2);
+    expect(transferRetry).toHaveBeenCalledWith("f1");
+    expect(transferRetry).toHaveBeenCalledWith("f3");
+    expect(transferRetry).not.toHaveBeenCalledWith("f2");
+  });
+
+  it("hides Retry failed when no failed row can be fixed by a retry", () => {
+    seed([
+      entry({ id: "f1", state: "failed", error: "Permission denied" }),
+      entry({ id: "f2", state: "failed", error: "No space left on device" }),
+    ]);
+    act(() =>
+      root.render(
+        <TooltipProvider>
+          <TransferQueue />
+        </TooltipProvider>
+      )
+    );
+    expect(query("transfer-retry-failed")).toBeNull();
+  });
+
+  it("retryableFailedRows keeps only failed rows without a permanent hint", () => {
+    const rows = retryableFailedRows([
+      entry({ id: "a", state: "failed", error: "Connection reset" }),
+      entry({ id: "b", state: "failed", error: "EACCES" }),
+      entry({ id: "c", state: "failed" }),
+      entry({ id: "d", state: "cancelled", error: "Permission denied" }),
+      entry({ id: "e", state: "active" }),
+    ]);
+    expect(rows.map((r) => r.id)).toEqual(["a", "c"]);
+  });
+
   it("offers Retry failed only once two or more transfers failed", () => {
     seed([entry({ id: "f1", state: "failed" }), entry({ id: "stop", state: "cancelled" })]);
     act(() =>
@@ -429,7 +486,8 @@ describe("TransferQueue panel", () => {
         </TooltipProvider>
       )
     );
-    expect(query("transfer-cancel-all")).not.toBeNull();
+    // #8393: Cancel all draws the stop square, like the row's Cancel.
+    expect(query("transfer-cancel-all")?.querySelector("svg.lucide-square")).not.toBeNull();
   });
 
   // #5625: the panel gets out of the way once its work is done. It

@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Copy, Folder, HardDrive } from "lucide-react";
+import { ChevronRight, Folder, HardDrive } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DropdownMenuContent,
   DropdownMenuRoot,
@@ -239,7 +240,7 @@ function CollapsedCrumbs({
           <>
             <MenuSeparator />
             <MenuItem
-              icon={<Copy size={ICON_SIZE.sm} />}
+              icon={<MEANING_ICONS.copyPath size={ICON_SIZE.sm} />}
               onSelect={onCopyPath}
               data-testid={`${testIdPrefix}-crumb-menu-copy-path`}
             >

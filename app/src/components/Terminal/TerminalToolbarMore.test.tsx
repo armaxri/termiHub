@@ -169,9 +169,13 @@ describe("TerminalToolbarMore (#5756)", () => {
       expect(row(id).getAttribute("role")).toBe("menuitem");
       expect(row(id).hasAttribute("aria-checked")).toBe(false);
     }
-    // No bare tick anywhere; every row has the check-box column so labels line up.
+    // No bare tick anywhere. Only the on/off row draws a check box, in the icon
+    // column, so it is the row's one leading glyph and labels line up (#8367).
     expect(menu.querySelector(".lucide-check")).toBeNull();
-    expect(menu.querySelectorAll(".ui-menu__check")).toHaveLength(4);
+    expect(menu.querySelectorAll(".ui-menu__check")).toHaveLength(1);
+    expect(row("terminal-view-toggle-logging").firstElementChild).toBe(
+      box("terminal-view-toggle-logging")
+    );
     act(() => root.unmount());
     root = createRoot(container);
 
