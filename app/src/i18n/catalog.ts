@@ -1521,7 +1521,6 @@ const en = {
   "service.action.stop.whenAgentBack": "Stops it when the agent connects",
   // The same stop, in words on the state line (services-1, #7524).
   "service.action.stop.whenBack": "Stop when back",
-  "service.action.cancelStart": "Cancel start",
   "service.action.cancel": "Cancel",
   "service.action.stopWaiting": "Don't start",
   "service.action.retry": "Retry",

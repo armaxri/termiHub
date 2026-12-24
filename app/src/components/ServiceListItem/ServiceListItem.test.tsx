@@ -269,7 +269,7 @@ describe("what the row offers", () => {
     expect(run(serverIn("stopped"))).toEqual(["Start", true, "-1"]);
     expect(run(serverIn("running"))).toEqual(["Stop", true, "-1"]);
     expect(run(serverIn("error"))).toEqual(["Retry", true, "-1"]);
-    expect(run(serverIn("starting"))).toEqual(["Cancel start", true, "-1"]);
+    expect(run(serverIn("starting"))).toEqual(["Don't start", true, "-1"]);
     expect(run(serverIn("waiting"))).toEqual(["Don't start", true, "-1"]);
   });
 
