@@ -4,7 +4,8 @@ import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
-import type { EditorFailure } from "./remoteEditorSafety";
+import { ReconnectAndRetryButton } from "./ReconnectAndRetryButton";
+import { reconnectActionFor, type EditorFailure } from "./remoteEditorSafety";
 
 /** Props for {@link SaveErrorBanner}. */
 export interface SaveErrorBannerProps {
@@ -12,6 +13,11 @@ export interface SaveErrorBannerProps {
   failure: EditorFailure;
   /** Try the save again; hidden when absent. */
   onRetry?: () => void;
+  /**
+   * Reconnect the tab's session, then save again; offered in place of Retry
+   * when the connection was lost and the session can be reconnected (#8391).
+   */
+  onReconnect?: () => void;
   /** Retry the save with sudo; hidden when absent. */
   onRetryWithSudo?: () => void;
   /** Write the buffer to a file on this computer; hidden when absent. */
@@ -24,15 +30,19 @@ export interface SaveErrorBannerProps {
  * The banner for a failed save (#969, #7097): "Couldn't save <file>", the plain
  * cause under it, then the safe ways on: Retry, Retry with sudo when a shell
  * can elevate, and "Save a copy on this computer…", which keeps the work with
- * no session at all. The buffer is never touched.
+ * no session at all. The buffer is never touched. A lost connection offers
+ * "Reconnect and retry" in place of Retry, as a failed open does (#8391); a
+ * failure Retry cannot fix carries the shared "Retry won't help…" hint.
  */
 export function SaveErrorBanner({
   failure,
   onRetry,
+  onReconnect,
   onRetryWithSudo,
   onSaveLocalCopy,
   onDismiss,
 }: SaveErrorBannerProps) {
+  const reconnect = reconnectActionFor(failure, onReconnect);
   return (
     <div className="file-editor__save-error" role="alert" data-testid="file-editor-save-error">
       <MEANING_ICONS.failure
@@ -64,7 +74,14 @@ export function SaveErrorBanner({
         )}
       </span>
       <span className="file-editor__banner-actions">
-        {onRetry && (
+        {reconnect && (
+          <ReconnectAndRetryButton
+            onClick={reconnect}
+            title="Reconnect the session, then save the file again"
+            testId="file-editor-save-error-reconnect"
+          />
+        )}
+        {!reconnect && onRetry && (
           <Button
             variant="secondary"
             size="sm"
