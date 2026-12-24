@@ -42,7 +42,7 @@ import {
   PUTTY_SESSION_COUNT,
 } from "./puttyImportPreview";
 import { SSH_CONFIG_CONNECTIONS } from "./sshConfigImportPreview";
-import { HOST_PLATFORM, INSTALLED_PLUGINS } from "./installedPlugins";
+import { HOST_PLATFORM, INSTALLED_PLUGINS, NATIVE_PLUGIN_TRUST } from "./installedPlugins";
 import {
   EDITOR_PICKER_ROWS,
   NAMED_CREDENTIALS,
@@ -2244,6 +2244,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
       // before it mounted is still removed (#4812).
       if (scenario.pluginJsInstall) return PLUGIN_JS_PREVIEW;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_PREVIEW : null;
+    case "get_native_plugin_trust":
+      // The backend's default state: native plugins off, nothing trusted (#8452).
+      return NATIVE_PLUGIN_TRUST;
     case "assess_plugin_trust":
       if (scenario.pluginJsInstall) return PLUGIN_JS_TRUST;
       return scenario.pluginUpdate ? PLUGIN_UPDATE_TRUST : null;

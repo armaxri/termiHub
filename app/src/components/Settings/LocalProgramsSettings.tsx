@@ -57,9 +57,9 @@ export function LocalProgramsSettings({ visibleFields }: LocalProgramsSettingsPr
       <div className="settings-panel__section" data-testid="settings-local-programs">
         <SettingsSectionHeading>Local programs run by automations</SettingsSectionHeading>
         <p className="settings-panel__description">
-          The “Run local process” step of an automation runs a program on this computer. This is off
-          by default. When enabled, each not-yet-trusted program still requires a one-time
-          confirmation before it can run; imported automations are never pre-authorized.
+          The “Run local process” step of an automation runs a program on this computer. When
+          enabled, each not-yet-trusted program still requires a one-time confirmation before it can
+          run; imported automations are never pre-authorized.
         </p>
 
         <LocalProgramsSwitch

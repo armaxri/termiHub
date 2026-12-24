@@ -40,8 +40,8 @@ export function FrontendPluginGateSettings() {
         <SettingsSectionHeading>Frontend plugins (experimental)</SettingsSectionHeading>
         <p className="settings-panel__description">
           Frontend plugins run untrusted JavaScript inside termiHub with {FRONTEND_PLUGIN_ACCESS}.
-          Enable this only for plugins you trust. It is off by default and can be turned off at any
-          time to stop all frontend-plugin code immediately.
+          Enable this only for plugins you trust. Turning it off stops all frontend-plugin code
+          immediately.
         </p>
 
         <SettingsField

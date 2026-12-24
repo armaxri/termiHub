@@ -40,7 +40,7 @@ export function PluginUpdateCheckSettings() {
 
         <SettingsField
           label="Check for plugin updates automatically"
-          hint="Checks update URLs and the plugin index once a day while termiHub runs. Off by default."
+          hint="Checks update URLs and the plugin index once a day while termiHub runs."
           defaultState={registeredDefaultState("pluginUpdateCheckEnabled", settings, () => {
             void updateSettingsWith((s) => ({ ...s, pluginUpdateCheckEnabled: undefined }));
           })}

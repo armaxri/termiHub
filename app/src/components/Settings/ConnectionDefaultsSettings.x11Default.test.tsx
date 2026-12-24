@@ -81,7 +81,6 @@ describe("ConnectionDefaultsSettings — X11 forwarding default (#5555)", () => 
       "[data-testid='settings-default-x11-forwarding-help']"
     )!;
     act(() => help.click());
-    expect(document.body.textContent).toContain("Off by default");
     expect(document.body.textContent).toContain("local X server");
   });
 });

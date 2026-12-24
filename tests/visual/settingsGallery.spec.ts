@@ -317,6 +317,12 @@ for (const viewport of WINDOWS) {
         await test.info().attach(state, { path, contentType: "image/png" });
         const issues = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
         expect.soft(issues, state).toEqual([]);
+        // A Settings page that loads normally raises no error (#8452): an
+        // unanswered mock or an unguarded load shows up here, not in review.
+        const errors = await page
+          .locator("[data-sonner-toast][data-type=error]")
+          .evaluateAll((toasts) => toasts.map((t) => t.textContent?.trim() ?? ""));
+        expect.soft(errors, `${state}: error toasts`).toEqual([]);
       }
 
       /**

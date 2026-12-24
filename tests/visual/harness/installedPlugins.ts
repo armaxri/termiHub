@@ -7,6 +7,7 @@
  * the native switch, and a JavaScript plugin while frontend plugins are off
  * (#6922).
  */
+import type { NativePluginTrust } from "../../../app/src/types/plugin";
 
 /** The plugin ids, so the spec can open each one's detail tab. */
 export const INSTALLED_PLUGIN_IDS = {
@@ -18,6 +19,20 @@ export const INSTALLED_PLUGIN_IDS = {
 } as const;
 
 const INSTALLED_AT = Date.parse("2026-10-01T12:00:00Z");
+
+/**
+ * `get_native_plugin_trust`, as the backend answers on a fresh install
+ * (#8452): native plugins off, nothing trusted, and its disclosure text.
+ */
+export const NATIVE_PLUGIN_TRUST: NativePluginTrust = {
+  enabled: false,
+  disclosure:
+    "Native plugins run in a separate, sandboxed process. A plugin can only use its own data " +
+    "folder and the access listed below; termiHub checks every network or file request it " +
+    "makes. Only trust plugins from sources you trust: a plugin still controls what appears in " +
+    "its terminal.",
+  acknowledged: [],
+};
 
 /** `get_plugin_host_platform`: this computer's target triple. */
 export const HOST_PLATFORM = "x86_64-unknown-linux-gnu";

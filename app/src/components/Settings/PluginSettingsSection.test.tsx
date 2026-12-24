@@ -180,14 +180,23 @@ describe("PluginSettingsSection (#2000)", () => {
     useAppStore.setState({ plugins: [] });
     await render();
     const empty = query("plugin-settings-empty");
-    expect(empty?.textContent).toContain("browse the plugin index");
-    expect(empty?.textContent).toContain("from a file or a URL");
+    // The text names the "Add a plugin" buttons right below it (#8452).
+    expect(empty?.textContent).toContain("Add one with Browse, From file or From URL below.");
     expect(empty?.textContent).not.toContain("in the Plugins view");
   });
 
+  it("offers no sidebar button when nothing is installed (#8452)", async () => {
+    useAppStore.setState({ plugins: [] });
+    await render();
+    // The next step is the "Add a plugin" section below, not the sidebar.
+    expect(query("plugin-settings-open-view")).toBeNull();
+  });
+
   describe("Show plugins in the sidebar (#6476, #6678)", () => {
+    const PLAIN = () => [plugin("plain", undefined)];
+
     it("says where the button goes", async () => {
-      useAppStore.setState({ plugins: [] });
+      useAppStore.setState({ plugins: PLAIN() });
       await render();
       expect(query("plugin-settings-open-view")?.textContent).toBe("Show plugins in the sidebar");
     });
@@ -201,7 +210,11 @@ describe("PluginSettingsSection (#2000)", () => {
     }
 
     it("shows the Plugins sidebar view from the empty state", async () => {
-      useAppStore.setState({ plugins: [], sidebarView: "connections", sidebarCollapsed: false });
+      useAppStore.setState({
+        plugins: PLAIN(),
+        sidebarView: "connections",
+        sidebarCollapsed: false,
+      });
       await render();
       clickOpenView();
       expect(useAppStore.getState().sidebarView).toBe("plugins");
@@ -209,7 +222,7 @@ describe("PluginSettingsSection (#2000)", () => {
     });
 
     it("leaves an open Plugins view open", async () => {
-      useAppStore.setState({ plugins: [], sidebarView: "plugins", sidebarCollapsed: false });
+      useAppStore.setState({ plugins: PLAIN(), sidebarView: "plugins", sidebarCollapsed: false });
       await render();
       clickOpenView();
       expect(useAppStore.getState().sidebarView).toBe("plugins");

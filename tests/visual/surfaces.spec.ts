@@ -939,11 +939,12 @@ for (const win of WINDOWS) {
       await report.finish();
     });
 
-    test("empty plugins view leads to the plugin index and back", async ({ page }, testInfo) => {
+    test("empty plugins view leads to the plugin index", async ({ page }, testInfo) => {
       // #6476: with nothing installed the Plugins view says what plugins are,
       // shows no search box, and "Browse plugins…" reaches Settings ▸ Plugins ▸
       // Add a plugin in one click (#6678); Settings ▸ Plugins says nothing is
-      // installed and leads back to the view.
+      // installed and points at the Add a plugin buttons below it, with no
+      // button leading away to the sidebar (#8452).
       const report = new SurfaceReport(page, testInfo, win.name);
       await boot(page);
       await showSidebar(page, "plugins");
@@ -956,14 +957,13 @@ for (const win of WINDOWS) {
       const browse = page.locator("[data-testid=settings-plugin-catalog]");
       await browse.waitFor();
       await expect(browse.getByRole("heading", { name: "Add a plugin" })).toBeInViewport();
-      await expect(page.locator("[data-testid=plugin-settings-empty]")).toContainText(
-        "No plugins installed yet."
+      const settingsEmpty = page.locator("[data-testid=plugin-settings-empty]");
+      await expect(settingsEmpty).toContainText("No plugins installed yet.");
+      await expect(settingsEmpty).toContainText(
+        "Add one with Browse, From file or From URL below."
       );
+      await expect(page.locator("[data-testid=plugin-settings-open-view]")).toHaveCount(0);
       await report.check("settings/plugins-empty", SETTINGS_PANEL);
-
-      await store(page, "setSidebarView", "connections");
-      await page.locator("[data-testid=plugin-settings-open-view]").click();
-      await expect(page.locator("[data-testid=plugin-manager]")).toBeVisible();
       await report.finish();
     });
 
