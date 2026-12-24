@@ -2,12 +2,15 @@ import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
+import { useAgentSetupStatus, type AgentSetupPhase } from "@/store/agentSetupStatus";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { agentsBadge, type CountAttention } from "@/utils/attention";
 import { nextSeen } from "@/components/ServicesSidebar/servicesAttention";
 import { toast } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
+import { isAgentNotInstalledError } from "./agentFailureReason";
 import { requestRemoteAgentReveal } from "./remoteAgentReveal";
+import { agentRowPresentation } from "./AgentNode/agentRowPresentation";
 
 interface AgentFailures {
   /**
@@ -50,27 +53,41 @@ type AgentLike = Pick<RemoteAgentDefinition, "id" | "connectionState" | "lastErr
 /**
  * Whether the agent's row reads the red "Connection failed" because the
  * connection was lost: a reconnect that gave up (`lastError`) or a drop. Not
- * "Not connected" and not "Agent not installed".
+ * "Not connected", not "Agent not installed" (#8524) and not a setup's
+ * "Installing…" or its outcome. Decided by the row's own model
+ * ({@link agentRowPresentation}), so the chip and the row never disagree.
  */
-export function isAgentFailed(agent: AgentLike, dropped: readonly string[]): boolean {
+export function isAgentFailed(
+  agent: AgentLike,
+  dropped: readonly string[],
+  setupPhase?: AgentSetupPhase
+): boolean {
+  const failed = !!agent.lastError || dropped.includes(agent.id);
+  const notInstalled = isAgentNotInstalledError(agent.lastError);
   return (
-    agent.connectionState === "disconnected" && (!!agent.lastError || dropped.includes(agent.id))
+    agentRowPresentation(agent.connectionState, failed, notInstalled, setupPhase).tone ===
+    "disconnected"
   );
 }
 
 /** The agents whose connection failed, in sidebar order. */
 export function failedAgents<T extends AgentLike>(
   agents: readonly T[],
-  dropped: readonly string[]
+  dropped: readonly string[],
+  setupPhases: Readonly<Record<string, AgentSetupPhase>> = {}
 ): T[] {
-  return agents.filter((agent) => isAgentFailed(agent, dropped));
+  return agents.filter((agent) => isAgentFailed(agent, dropped, setupPhases[agent.id]));
 }
 
 /** The remote agents whose connection failed, live. */
 export function useFailedAgents(): RemoteAgentDefinition[] {
   const { remoteAgents } = useProjectedAgents();
   const dropped = useAgentFailures((s) => s.dropped);
-  return useMemo(() => failedAgents(remoteAgents, dropped), [remoteAgents, dropped]);
+  const setupPhases = useAgentSetupStatus((s) => s.phases);
+  return useMemo(
+    () => failedAgents(remoteAgents, dropped, setupPhases),
+    [remoteAgents, dropped, setupPhases]
+  );
 }
 
 /**

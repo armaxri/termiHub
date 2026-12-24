@@ -5,7 +5,11 @@
  */
 import { t } from "@/i18n/catalog";
 import { LOOK_UP_HOST_LABEL, PING_HOST_LABEL } from "@/utils/networkToolActions";
-import type { AgentErrorCategory, ClassifiedAgentError } from "@/utils/classifyAgentError";
+import {
+  classifyAgentError,
+  type AgentErrorCategory,
+  type ClassifiedAgentError,
+} from "@/utils/classifyAgentError";
 
 /** A next step the reason row offers. */
 export type AgentFailureStepId =
@@ -175,4 +179,14 @@ export function agentUpdateRequiredReason(host: string): AgentFailureReason {
   const text = outdatedAgentText(host);
   const steps = [{ id: "update" as const, label: STEP_LABELS.update }];
   return host !== "" ? { text, host, steps, tone: "error" } : { text, steps, tone: "error" };
+}
+
+/**
+ * Whether an agent's stored `lastError` says its host has no termiHub agent yet
+ * (#5851): an expected first-run state, not a failure. The agent's row reads it
+ * as the neutral "Agent not installed" and the status-bar chip does not count
+ * it as failed, so the two never disagree (#8524).
+ */
+export function isAgentNotInstalledError(lastError: string | null | undefined): boolean {
+  return !!lastError && classifyAgentError(lastError).category === "agent-missing";
 }

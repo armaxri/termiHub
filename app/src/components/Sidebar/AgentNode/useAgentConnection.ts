@@ -6,7 +6,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { cancelConnectAgent } from "@/services/api";
 import { classifyAgentError, ClassifiedAgentError } from "@/utils/classifyAgentError";
-import { agentFailureReason } from "../agentFailureReason";
+import { agentFailureReason, isAgentNotInstalledError } from "../agentFailureReason";
 import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { errorMessage } from "@/utils/errorMessage";
@@ -67,7 +67,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
   // A stored "no agent on the host" error keeps the row neutral across a
   // remount, like the local flag does right after the failed connect (#5851).
   const lastErrorNotInstalled = useMemo(
-    () => !!agent.lastError && classifyAgentError(agent.lastError).category === "agent-missing",
+    () => isAgentNotInstalledError(agent.lastError),
     [agent.lastError]
   );
   // A setup running on (or just finished on) this agent's host (#5906).
