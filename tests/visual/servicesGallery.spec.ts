@@ -1127,6 +1127,9 @@ function cutCountParts(): string[] {
     const right = Math.min(...clip.map((r) => r.right));
     const top = Math.max(...clip.map((r) => r.top));
     const bottom = Math.min(...clip.map((r) => r.bottom));
+    // A line wider than its room was cut at its end, inside a word.
+    if (count.scrollWidth > count.clientWidth + 1)
+      out.push(`"${(count.textContent ?? "").trim()}" is cut at its end`);
     for (const part of Array.from(count.querySelectorAll(".services-sidebar__count-part"))) {
       const r = part.getBoundingClientRect();
       const seen = r.right > left && r.left < right && r.bottom > top && r.top < bottom;
