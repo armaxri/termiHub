@@ -82,8 +82,9 @@ export interface ConnectionRowMenuItemsProps {
   hasNetworkTarget: boolean;
   /** It goes through jump hosts (#5850). */
   hasJumpHosts: boolean;
+  /** Connects the row, or every row of its multi-selection (#8464). */
   onConnect: () => void;
-  /** Connects in a new panel beside the active one (#8201). */
+  /** Connects in a new panel beside the active one (#8201); a selection all goes there. */
   onConnectInNewPanel: () => void;
   onEdit: () => void;
   /** Starts the inline rename (F2 does the same, #7966). */
@@ -156,6 +157,7 @@ export function ConnectionRowMenuItems({
         onConnect={onConnect}
         onConnectInNewPanel={onConnectInNewPanel}
         shortcut={localKeyShortcut("treeRow", "activate")}
+        count={bulkCount}
         connectTestId="context-connection-connect"
         newPanelTestId="context-connection-connect-new-panel"
       />

@@ -28,7 +28,9 @@ termiHub uses a VS Code-inspired three-column layout:
 2. Fill in Name, Folder, Type (Local shell / SSH / Serial / Telnet / Docker / WSL / FTP, plus RDP / VNC when experimental features are enabled), and type-specific settings
 3. Click **Save**
 
-**Right-click** a connection for: Connect, **Connect in new panel** (splits the active panel and opens the session there, as in Recent), **Browse files** and **Open transfer view** (for a type that has a file system; see [Files](#files)), **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately.
+**Right-click** a connection for: Connect, **Connect in new panel** (splits the active panel and opens the session there, as in Recent), **Browse files** and **Open transfer view** (for a type that has a file system; see [Files](#files)), **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately. With several connections selected, the menu names the count: **Connect 3** opens each of them in its own tab, **Connect 3 in new panel** opens all of them in one new panel, and **Enter** on a selected row does the same as Connect 3.
+
+**Search for a host you have not saved** — Type a host such as `ops@newhost.example` or `db01:2222` into the Connections search. When nothing matches, the message offers **Connect to …** (an SSH quick connect, as in Recent) and **Save as new connection…** (opens the editor with the host, user and port filled in).
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 

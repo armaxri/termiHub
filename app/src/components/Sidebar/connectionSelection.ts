@@ -26,6 +26,24 @@ export function bulkNamesList(names: readonly string[]): string {
   return rest > 0 ? `${shown.join(", ")} +${rest} more` : shown.join(", ");
 }
 
+/**
+ * The connections a multi-selection connects (#8464), in the selection's
+ * order (the tree's), each once; an id with no connection (deleted since) is
+ * skipped.
+ */
+export function selectedConnectionsInOrder<T extends { id: string }>(
+  ids: readonly string[],
+  connections: readonly T[]
+): T[] {
+  const byId = new Map(connections.map((c) => [c.id, c]));
+  const out: T[] = [];
+  for (const id of new Set(ids)) {
+    const found = byId.get(id);
+    if (found) out.push(found);
+  }
+  return out;
+}
+
 /** Whether a key event toggles the focused row (Ctrl/Cmd+Space, APG tree). */
 export function isToggleSelectKey(event: {
   key: string;
