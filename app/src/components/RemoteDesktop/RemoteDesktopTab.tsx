@@ -147,9 +147,9 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     session.errorKind,
     session.reconnect
   );
-  // A fixed-resolution session only toggles Fit ↔ 1:1: it scales
+  // A fixed-resolution session only offers Fit and 1:1: it scales
   // locally and never asks the remote to resize.
-  const scaleCycle = scaleModesFor(session.fixedResolution);
+  const scaleModes = scaleModesFor(session.fixedResolution);
   const scaleMode = effectiveScaleMode(
     scaleModeOverride ?? session.scaleMode,
     session.fixedResolution
@@ -399,10 +399,18 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
       .forEach((code) => session.sendInput({ kind: "key", code, pressed: false }));
   }, [session]);
 
-  const nextScaleMode = scaleCycle[(scaleCycle.indexOf(scaleMode) + 1) % scaleCycle.length];
-  const handleCycleScaleMode = useCallback(() => {
-    setScaleModeOverride(nextScaleMode);
-  }, [nextScaleMode]);
+  // Whether this tab's desktop fills the screen, so its toolbar offers Exit
+  // full screen (#8477). Escape or the OS can leave full screen too, so it
+  // follows the document's fullscreenchange rather than the button.
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const sync = () =>
+      setFullscreen(
+        document.fullscreenElement != null && document.fullscreenElement === surfaceRef.current
+      );
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
 
   const handleFullscreen = useCallback(() => {
     const el = surfaceRef.current;
@@ -555,7 +563,8 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           resolution={resolution}
           viewOnly={session.viewOnly}
           scaleMode={scaleMode}
-          nextScaleMode={nextScaleMode}
+          scaleModes={scaleModes}
+          fullscreen={fullscreen}
           captured={captured}
           // While the clipboard panel is open the toolbar stays shown above it,
           // so its toggle and Disconnect stay in reach (#6936).
@@ -564,7 +573,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           commandKey={commandKey}
           onSendWindowsKey={handleSendWindowsKey}
           onToggleClipboard={handleToggleClipboard}
-          onCycleScaleMode={handleCycleScaleMode}
+          onScaleModeChange={setScaleModeOverride}
           onToggleFullscreen={handleFullscreen}
           onDisconnect={session.disconnect}
           monitors={monitors}

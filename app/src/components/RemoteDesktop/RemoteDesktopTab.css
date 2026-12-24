@@ -359,14 +359,18 @@
   display: inline-flex;
 }
 
-.rd-toolbar__dot {
+/* The Files button's warning (#8477): the warning triangle in the corner, on
+   the toolbar's own background so it reads apart from the folder glyph. A
+   glyph, not a coloured dot, so it never differs by colour alone. */
+.rd-toolbar__warning {
   position: absolute;
-  top: var(--spacing-xxs);
-  right: var(--spacing-xxs);
-  width: var(--spacing-xs-sm);
-  height: var(--spacing-xs-sm);
-  border-radius: var(--radius-full);
-  background: var(--color-warning);
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  padding: 1px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  line-height: 0;
   pointer-events: none;
 }
 

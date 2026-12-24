@@ -16,7 +16,7 @@ function handlers() {
   return {
     onSendCtrlAltDel: vi.fn(),
     onToggleClipboard: vi.fn(),
-    onCycleScaleMode: vi.fn(),
+    onScaleModeChange: vi.fn(),
     onToggleFullscreen: vi.fn(),
     onDisconnect: vi.fn(),
   };
@@ -36,7 +36,8 @@ function render(
     filesTitle: string;
     onToggleFiles: () => void;
     captured: boolean;
-    nextScaleMode: ScaleMode;
+    scaleModes: readonly ScaleMode[];
+    fullscreen: boolean;
     revealed: boolean;
     commandKey: "ctrl" | "meta" | null;
     onSendWindowsKey: () => void;
@@ -60,7 +61,8 @@ function render(
         filesTitle={overrides.filesTitle}
         onToggleFiles={overrides.onToggleFiles}
         captured={overrides.captured}
-        nextScaleMode={overrides.nextScaleMode}
+        scaleModes={overrides.scaleModes}
+        fullscreen={overrides.fullscreen}
         revealed={overrides.revealed}
         commandKey={overrides.commandKey}
         onSendWindowsKey={overrides.onSendWindowsKey}
@@ -69,6 +71,15 @@ function render(
     );
   });
   return h;
+}
+
+/** Open a toolbar drop-down from the keyboard, as Radix does for Enter. */
+function openMenu(testId: string) {
+  const trigger = query(testId);
+  if (!trigger) throw new Error(`no ${testId}`);
+  act(() => {
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
 }
 
 describe("RemoteDesktopToolbar", () => {
@@ -152,18 +163,70 @@ describe("RemoteDesktopToolbar", () => {
     expect(query("remote-desktop-disconnect")).not.toBeNull();
   });
 
-  it("labels the scale button with the active scale mode", () => {
-    render({ scaleMode: "pixel" });
-    expect(query("remote-desktop-scale")?.getAttribute("title")).toBe("Scaling: 1:1 pixel");
+  it("puts the view-only badge with the host and keeps Disconnect last (#8477)", () => {
+    render({ viewOnly: true });
+    const bar = query("remote-desktop-toolbar")!;
+    const children = Array.from(bar.children) as HTMLElement[];
+    expect(children[0].classList.contains("rd-toolbar__host")).toBe(true);
+    expect(children[1].dataset.testid).toBe("remote-desktop-viewonly");
+    expect(children[children.length - 1].dataset.testid).toBe("remote-desktop-disconnect");
   });
 
-  it("shows the active scale mode as visible text and names the next one (#5836)", () => {
-    render({ scaleMode: "fit", nextScaleMode: "pixel" });
+  it("draws Send Ctrl+Alt+Del apart from the keyboard chip's glyph (#8477)", () => {
+    render({ viewOnly: false, captured: true });
+    const cad = query("remote-desktop-cad");
+    expect(cad?.querySelector("svg.lucide-shield-ellipsis")).not.toBeNull();
+    expect(cad?.querySelector("svg.lucide-keyboard")).toBeNull();
+    expect(container.querySelectorAll("svg.lucide-keyboard")).toHaveLength(1);
+  });
+
+  it("names the active scale mode on the scaling menu's trigger (#5836, #8477)", () => {
+    render({ scaleMode: "pixel" });
     const scale = query("remote-desktop-scale");
-    expect(scale?.textContent).toBe("Fit to tab");
-    expect(scale?.getAttribute("data-scale-mode")).toBe("fit");
-    expect(scale?.getAttribute("title")).toBe("Scaling: Fit to tab — click for 1:1 pixel");
-    expect(scale?.getAttribute("aria-label")).toBe("Scaling: Fit to tab — click for 1:1 pixel");
+    expect(scale?.textContent).toBe("1:1 pixel");
+    expect(scale?.getAttribute("data-scale-mode")).toBe("pixel");
+    expect(scale?.getAttribute("aria-label")).toBe("Scaling: 1:1 pixel");
+    expect(scale?.getAttribute("aria-haspopup")).toBe("menu");
+    expect(scale?.hasAttribute("title")).toBe(false);
+  });
+
+  it("lists the modes with the current one ticked and switches to the chosen one (#8477)", () => {
+    const h = render({ scaleMode: "fit" });
+    openMenu("remote-desktop-scale");
+    const menu = document.querySelector('[data-testid="remote-desktop-scale-menu"]');
+    const rows = Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
+    expect(rows.map((r) => r.textContent)).toEqual(["Fit to tab", "1:1 pixel", "Match window"]);
+    expect(rows.map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
+    expect(rows[0].querySelector("svg.lucide-check")).not.toBeNull();
+    // The open menu keeps the hover toolbar shown.
+    expect(query("remote-desktop-toolbar")?.classList.contains("rd-toolbar--revealed")).toBe(true);
+    act(() => rows[2].click());
+    expect(h.onScaleModeChange).toHaveBeenCalledWith("match");
+  });
+
+  it("offers only the session's scale modes", () => {
+    render({ scaleMode: "fit", scaleModes: ["fit", "pixel"] });
+    openMenu("remote-desktop-scale");
+    expect(
+      Array.from(document.querySelectorAll('[role="menuitemradio"]')).map((r) => r.textContent)
+    ).toEqual(["Fit to tab", "1:1 pixel"]);
+  });
+
+  it("offers Exit full screen while the desktop fills the screen (#8477)", () => {
+    render({ fullscreen: false });
+    let btn = query("remote-desktop-fullscreen");
+    expect(btn?.getAttribute("aria-label")).toBe("Full screen");
+    expect(btn?.getAttribute("aria-pressed")).toBe("false");
+    expect(btn?.querySelector("svg.lucide-maximize")).not.toBeNull();
+    render({ fullscreen: true, captured: true });
+    btn = query("remote-desktop-fullscreen");
+    expect(btn?.getAttribute("aria-label")).toBe("Exit full screen");
+    expect(btn?.getAttribute("aria-pressed")).toBe("true");
+    expect(btn?.querySelector("svg.lucide-minimize")).not.toBeNull();
+    // With the keyboard held by the remote, the hint says how to leave.
+    expect(query("remote-desktop-release-hint")?.getAttribute("title")).toMatch(
+      /Exit full screen is on this toolbar/
+    );
   });
 
   it("says the keyboard goes to the remote desktop while the canvas holds it (#5836)", () => {
@@ -202,8 +265,6 @@ describe("RemoteDesktopToolbar", () => {
     expect(h.onSendCtrlAltDel).toHaveBeenCalledOnce();
     act(() => query("remote-desktop-clipboard-btn")?.click());
     expect(h.onToggleClipboard).toHaveBeenCalledOnce();
-    act(() => query("remote-desktop-scale")?.click());
-    expect(h.onCycleScaleMode).toHaveBeenCalledOnce();
     act(() => query("remote-desktop-fullscreen")?.click());
     expect(h.onToggleFullscreen).toHaveBeenCalledOnce();
     act(() => query("remote-desktop-disconnect")?.click());
@@ -228,7 +289,7 @@ describe("RemoteDesktopToolbar", () => {
       render({ monitors, viewport: null, onCycleViewport });
       const btn = query("remote-desktop-monitor") as HTMLButtonElement;
       expect(btn.textContent).toContain("All");
-      expect(btn.title).toBe("Showing: All monitors (2)");
+      expect(btn.getAttribute("aria-label")).toBe("Showing: All monitors (2)");
       act(() => btn.click());
       expect(onCycleViewport).toHaveBeenCalledTimes(1);
     });
@@ -237,7 +298,7 @@ describe("RemoteDesktopToolbar", () => {
       render({ monitors, viewport: 1, onCycleViewport: vi.fn() });
       const btn = query("remote-desktop-monitor") as HTMLButtonElement;
       expect(btn.textContent).toContain("2/2");
-      expect(btn.title).toBe("Showing: Monitor 2 (1280×1024)");
+      expect(btn.getAttribute("aria-label")).toBe("Showing: Monitor 2 (1280×1024)");
     });
   });
 
@@ -294,7 +355,7 @@ describe("RemoteDesktopToolbar", () => {
       for (const [id, label] of [
         ["remote-desktop-cad", "Send Ctrl+Alt+Del"],
         ["remote-desktop-clipboard-btn", "Clipboard"],
-        ["remote-desktop-fullscreen", "Fullscreen"],
+        ["remote-desktop-fullscreen", "Full screen"],
         ["remote-desktop-disconnect", "Disconnect"],
       ] as const) {
         const btn = query(id)!;
@@ -306,10 +367,29 @@ describe("RemoteDesktopToolbar", () => {
       }
     });
 
-    it("carries a warning dot when the route's host refused", () => {
+    it("carries the warning triangle when the route's host refused (#8477)", () => {
       render({ filesButton: "warning", filesTitle: "SFTP is not enabled", onToggleFiles: vi.fn() });
       expect(query("remote-desktop-files-btn")?.getAttribute("data-state")).toBe("warning");
-      expect(query("remote-desktop-files-warning")).not.toBeNull();
+      // A glyph, so the warning does not differ by colour alone.
+      const mark = query("remote-desktop-files-warning");
+      expect(mark?.querySelector("svg.lucide-triangle-alert")).not.toBeNull();
+    });
+
+    it("names the monitor selector and More actions in the shared tooltip (#8477)", () => {
+      render({
+        monitors: [
+          { x: 0, y: 0, width: 1920, height: 1080, primary: true, scale: 100 },
+          { x: 1920, y: 0, width: 1280, height: 1024, primary: false, scale: 100 },
+        ],
+        onCycleViewport: vi.fn(),
+      });
+      for (const id of ["remote-desktop-monitor", "remote-desktop-scale"]) {
+        const btn = query(id)!;
+        expect(btn.hasAttribute("title"), id).toBe(false);
+        act(() => btn.focus());
+        expect(document.querySelector(".ui-tooltip__content"), id).not.toBeNull();
+        act(() => btn.blur());
+      }
     });
   });
 

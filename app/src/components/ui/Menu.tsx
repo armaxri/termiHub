@@ -1,7 +1,7 @@
 import React, { createContext, useContext } from "react";
 import * as RadixContextMenu from "@radix-ui/react-context-menu";
 import * as RadixDropdownMenu from "@radix-ui/react-dropdown-menu";
-import { ChevronRight, Square, SquareCheck } from "lucide-react";
+import { Check, ChevronRight, Square, SquareCheck } from "lucide-react";
 import { ICON_SIZE } from "./iconSize";
 import { MenuScrollCues } from "./MenuScrollCues";
 import {
@@ -431,6 +431,23 @@ export const MenuItemIndicator = React.forwardRef<HTMLSpanElement, MenuItemIndic
     return <Indicator ref={ref} className={cx("ui-menu__indicator", className)} {...rest} />;
   }
 );
+
+/**
+ * The tick column of a single-choice row ({@link MenuRadioItem}): a tick while
+ * the row is the chosen one, and the same room while it is not, so the labels
+ * of every choice align in the icon column (#5671, #5832). Every single-choice
+ * menu draws it, the file list's "Sort by" and the remote desktop's scaling
+ * alike (#8477): one look, one implementation. Pass it as the row's first child.
+ */
+export function MenuTick(): React.ReactElement {
+  return (
+    <span className="ui-menu__tick">
+      <MenuItemIndicator>
+        <Check size={ICON_SIZE.sm} />
+      </MenuItemIndicator>
+    </span>
+  );
+}
 
 // ── Structure ─────────────────────────────────────────────────────────────
 

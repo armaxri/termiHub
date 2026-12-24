@@ -42,11 +42,28 @@ async function misfit(strip: Locator): Promise<string[]> {
     if (bar.scrollWidth > bar.clientWidth) {
       problems.push(`content ${bar.scrollWidth}px wider than the toolbar ${bar.clientWidth}px`);
     }
+    const glyphs = new Map<string, string[]>();
     for (const child of Array.from(bar.children) as HTMLElement[]) {
       const r = child.getBoundingClientRect();
       const name = child.dataset.testid ?? child.className;
       if (r.right > b.right + 0.5 || r.left < b.left - 0.5) problems.push(`${name} is cut off`);
       if (r.height > b.height) problems.push(`${name} wraps (${r.height}px tall)`);
+      // Each control's leading glyph (the scale menu's chevron is not one).
+      const glyph = Array.from(child.querySelectorAll("svg[class*='lucide-']"))
+        .map((svg) => (svg.getAttribute("class") ?? "").match(/lucide-[a-z0-9-]+/)?.[0])
+        .find((cls) => cls && cls !== "lucide-chevron-down");
+      if (glyph) glyphs.set(glyph, [...(glyphs.get(glyph) ?? []), name]);
+    }
+    // One glyph, one meaning (#8477): no two controls draw the same glyph.
+    for (const [glyph, names] of glyphs) {
+      if (names.length > 1) problems.push(`${names.join(" and ")} share ${glyph}`);
+    }
+    // Disconnect is the last control in every state (#8477).
+    const last = bar.lastElementChild as HTMLElement | null;
+    if (last?.dataset.testid !== "remote-desktop-disconnect") {
+      problems.push(
+        `the last control is ${last?.dataset.testid ?? last?.className}, not Disconnect`
+      );
     }
     return problems;
   });
@@ -108,7 +125,21 @@ for (const platform of PLATFORMS) {
         ]) {
           await expect.soft(menu.locator(id(action))).toBeVisible();
         }
+        // Scaling is a sub-menu of the modes with the current one ticked (#8477).
+        await expect(menu.locator(id("remote-desktop-scale"))).toHaveAttribute(
+          "data-scale-mode",
+          "fit"
+        );
         await page.screenshot({ path: join(DIR, `more-menu--${platform.name}--${theme}.png`) });
+        await menu.locator(id("remote-desktop-scale")).click();
+        const modes = page.locator(id("remote-desktop-scale-menu"));
+        await expect(modes).toBeVisible();
+        await expect(modes.locator(id("remote-desktop-scale-fit"))).toHaveAttribute(
+          "aria-checked",
+          "true"
+        );
+        await expect(modes.locator('[role="menuitemradio"]')).toHaveCount(3);
+        await page.screenshot({ path: join(DIR, `scale-menu--${platform.name}--${theme}.png`) });
       });
     }
   });

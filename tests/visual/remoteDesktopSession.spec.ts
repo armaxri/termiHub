@@ -30,7 +30,6 @@ import { expect, test, type Page } from "@playwright/test";
 
 import {
   boot,
-  type ByDesign,
   CAPTURE_THEMES,
   CAPTURE_WINDOWS,
   CaptureSet,
@@ -48,6 +47,7 @@ const STATES = {
     "A remote desktop just opened: where do my keystrokes go, and what can I do from the toolbar?",
   "toolbar-captured":
     "I clicked into the remote desktop: do I see that my keyboard goes there, and how to get it back?",
+  "toolbar-scale-menu": "How is the desktop scaled, and which other scalings can I pick?",
   "toolbar-view-only": "I watch a desktop I may not control: is it clear that input is off?",
   "toolbar-monitors": "A session spans two monitors: can I tell which one I see and switch?",
   "toolbar-files-warning": "Files is offered, but its route has a problem: do I notice, and why?",
@@ -92,47 +92,6 @@ const FILES_READY = {
   agentId: null,
   defaultDir: "/home/ana/Desktop",
 };
-
-/**
- * Known (#6936): the open clipboard panel covers the end of the toolbar,
- * which stays shown while its Clipboard button holds focus. Kept visible in
- * the shots so the review grades it; remove once #6936 lands.
- */
-const CLIPBOARD_UNDER_TOOLBAR: ByDesign = {
-  kind: "text-overlap",
-  match: /"Clipboard"|remote-desktop-(scale|monitor|files|fullscreen|disconnect|cad|clipboard-btn)/,
-  why: "known defect #6936: the clipboard panel is drawn over the hover toolbar",
-};
-
-/**
- * Known (#6938): at 800x600 a toolbar with Files or the monitor selector
- * squeezes the keyboard hint to a letter. Kept in the shots for the review.
- */
-const HINT_SQUEEZED: ByDesign = {
-  kind: "truncated-text",
-  match: /^\[data-testid=remote-desktop-release-hint\]/,
-  why: "known defect #6938: the keyboard hint has no room at the minimum window",
-};
-
-/**
- * Known (#6938): at 800x600 the toolbar with the monitor selector is wider
- * than the window, so Disconnect is pushed past the right edge. Kept in the
- * shots for the review; remove once #6938 lands.
- */
-const MONITOR_TOOLBAR_OVERFLOW: ByDesign[] = (["overflow", "clipped-control"] as const).map(
-  (kind) => ({
-    kind,
-    match: /remote-desktop-disconnect/,
-    why: "known defect #6938: the monitor toolbar is wider than the minimum window",
-  })
-);
-
-/** The known findings a state shows until their fixes land. */
-function knownFindings(state: State): ByDesign[] {
-  if (state.startsWith("clipboard-")) return [CLIPBOARD_UNDER_TOOLBAR, HINT_SQUEEZED];
-  if (state === "toolbar-monitors") return [HINT_SQUEEZED, ...MONITOR_TOOLBAR_OVERFLOW];
-  return state.startsWith("serial-") || state.startsWith("first-frame") ? [] : [HINT_SQUEEZED];
-}
 
 /** What the session's backend answers, per capture. */
 function scenario(answers: Record<string, unknown>, desktop?: MockDesktop): VisualScenario {
@@ -230,8 +189,7 @@ for (const win of CAPTURE_WINDOWS) {
   for (const theme of CAPTURE_THEMES) {
     test.describe(`remote desktop session at ${win.width}x${win.height}, ${theme}`, () => {
       test.use({ viewport: win });
-      const shoot = (page: Page, s: State, root = TAB) =>
-        CAPTURES.shoot(page, s, win, theme, root, knownFindings(s));
+      const shoot = (page: Page, s: State, root = TAB) => CAPTURES.shoot(page, s, win, theme, root);
 
       test("toolbar with the keyboard released and captured", async ({ page }) => {
         await openDesktop(page, theme, scenario({}, DESKTOP));
@@ -256,11 +214,41 @@ for (const win of CAPTURE_WINDOWS) {
         await shoot(page, "toolbar-captured");
       });
 
+      test("scaling menu with the current mode ticked", async ({ page }) => {
+        await openDesktop(page, theme, scenario({}, DESKTOP));
+        await live(page);
+        await hoverDesktop(page);
+        // Inline, or in "More actions" when the window is narrow (#6938).
+        const more = page.locator(id("remote-desktop-more"));
+        if (await more.isVisible()) await more.click();
+        // Send Ctrl+Alt+Del draws its own glyph, not the keyboard chip's (#8477).
+        const cad = page.locator(id("remote-desktop-cad"));
+        await expect(cad.locator("svg.lucide-shield-ellipsis")).toHaveCount(1);
+        await expect(cad.locator("svg.lucide-keyboard")).toHaveCount(0);
+        await page.locator(id("remote-desktop-scale")).click();
+        const menu = page.locator(id("remote-desktop-scale-menu"));
+        await expect(menu).toBeVisible();
+        await expect(menu.locator(id("remote-desktop-scale-fit"))).toHaveAttribute(
+          "aria-checked",
+          "true"
+        );
+        await expect(menu.locator('[role="menuitemradio"]')).toHaveCount(3);
+        await CAPTURES.shoot(page, "toolbar-scale-menu", win, theme, TAB);
+        await menu.locator(id("remote-desktop-scale-pixel")).click();
+        await hoverDesktop(page);
+        await expect(page.locator(`${TAB} canvas`).first()).toBeVisible();
+      });
+
       test("toolbar of a view-only session", async ({ page }) => {
         await openDesktop(page, theme, scenario({}, DESKTOP), "rdp", { viewOnly: true });
         await live(page);
         await hoverDesktop(page);
         await expect(page.locator(id("remote-desktop-viewonly"))).toBeVisible();
+        // The badge stands with the host; Disconnect stays last (#8477).
+        await expect(page.locator(`${id("remote-desktop-toolbar")} > :last-child`)).toHaveAttribute(
+          "data-testid",
+          "remote-desktop-disconnect"
+        );
         await shoot(page, "toolbar-view-only");
       });
 
@@ -304,6 +292,10 @@ for (const win of CAPTURE_WINDOWS) {
         await live(page);
         await hoverDesktop(page);
         await expect(page.locator(id("remote-desktop-files-warning"))).toBeVisible();
+        // A glyph, not a colour-only dot (#8477).
+        await expect(
+          page.locator(`${id("remote-desktop-files-warning")} svg.lucide-triangle-alert`)
+        ).toHaveCount(1);
         await shoot(page, "toolbar-files-warning");
       });
 

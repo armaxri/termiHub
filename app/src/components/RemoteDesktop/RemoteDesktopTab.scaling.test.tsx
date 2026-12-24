@@ -107,29 +107,53 @@ function render(fixedResolution: boolean, scaleMode: ScaleMode = "fit") {
 const canvasMode = () =>
   container.querySelector("[data-testid='remote-desktop-canvas']")?.getAttribute("data-scale-mode");
 
-/** Click the toolbar scaling button `times` times, recording each mode. */
-function cycle(times: number): Array<string | null | undefined> {
-  const seen: Array<string | null | undefined> = [];
-  for (let i = 0; i < times; i++) {
-    const btn = container.querySelector<HTMLButtonElement>("[data-testid='remote-desktop-scale']");
-    if (!btn) throw new Error("scale button not rendered");
-    act(() => btn.click());
-    seen.push(canvasMode());
-  }
-  return seen;
+/** Open the toolbar's scaling menu (#8477) and return its rows. */
+function openScaleMenu(): HTMLElement[] {
+  const btn = container.querySelector<HTMLButtonElement>("[data-testid='remote-desktop-scale']");
+  if (!btn) throw new Error("scale button not rendered");
+  act(() => {
+    btn.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
 }
 
-describe("RemoteDesktopTab — scale-mode cycling", () => {
-  it("cycles Fit → 1:1 → Match Window for a dynamic session", () => {
+/** Pick each scale mode from the scaling menu in turn, recording the canvas's mode. */
+function pick(labels: string[]): Array<string | null | undefined> {
+  return labels.map((label) => {
+    const row = openScaleMenu().find((r) => r.textContent === label);
+    if (!row) throw new Error(`no ${label} row`);
+    act(() => row.click());
+    return canvasMode();
+  });
+}
+
+describe("RemoteDesktopTab — scaling menu (#8477)", () => {
+  it("offers Fit, 1:1 and Match Window for a dynamic session", () => {
     render(false);
     expect(canvasMode()).toBe("fit");
-    expect(cycle(3)).toEqual(["pixel", "match", "fit"]);
+    expect(openScaleMenu().map((r) => r.textContent)).toEqual([
+      "Fit to tab",
+      "1:1 pixel",
+      "Match window",
+    ]);
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      );
+    });
+    expect(pick(["1:1 pixel", "Match window", "Fit to tab"])).toEqual(["pixel", "match", "fit"]);
   });
 
-  it("only toggles Fit ↔ 1:1 for a fixed-resolution session", () => {
+  it("offers only Fit and 1:1 for a fixed-resolution session", () => {
     render(true);
     expect(canvasMode()).toBe("fit");
-    expect(cycle(3)).toEqual(["pixel", "fit", "pixel"]);
+    expect(openScaleMenu().map((r) => r.textContent)).toEqual(["Fit to tab", "1:1 pixel"]);
+    act(() => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      );
+    });
+    expect(pick(["1:1 pixel", "Fit to tab"])).toEqual(["pixel", "fit"]);
     expect(hoisted.scaleModes).not.toContain("match");
   });
 
