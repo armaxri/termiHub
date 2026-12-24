@@ -11,7 +11,9 @@
  *   a background desktop tab's mark while it reconnects and once it ended;
  * - the clipboard panel: empty, with a pending remote change, and with remote
  *   files and an image;
- * - the Files popover and the drop overlay;
+ * - the Files popover, the drop overlay (its words on a solid card, graded
+ *   for 4.5:1 contrast, #8479) and the "Upload to folder" picker, listed and
+ *   with a listing that failed;
  * - the first-frame wait and its timeout;
  * - an open serial tab with its status chip, and its "…" menu's serial
  *   section with RTS locked by hardware flow control.
@@ -41,6 +43,7 @@ import {
 import { VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualScenario } from "./harness/mockBackend";
 import type { MockDesktop } from "./harness/remoteDesktopFrames";
+import { contrastRatio } from "../../app/src/themes/contrast";
 
 const STATES = {
   "toolbar-released":
@@ -54,6 +57,9 @@ const STATES = {
   "toolbar-files-disabled": "Files cannot work for this connection: is it clear why it is off?",
   "files-popover": "Send files to the remote desktop: where do they go, and how do I start?",
   "drop-overlay": "I drag two files over the remote desktop: what happens when I let go?",
+  "upload-folder": "Upload into another folder: can I find it, go up, and start?",
+  "upload-folder-error":
+    "The folder could not be listed: do I understand why, and can I try again?",
   "clipboard-empty": "Open the clipboard panel with nothing copied: what can I do here?",
   "clipboard-pending":
     "I am editing clipboard text and the remote copied something new: do I notice, and can I take it?",
@@ -92,6 +98,54 @@ const FILES_READY = {
   agentId: null,
   defaultDir: "/home/ana/Desktop",
 };
+
+/** The side-channel folder the picker opens, and its sub-folders (#8479). */
+const DESKTOP_DIR = "/home/ana/Desktop";
+const FOLDER_ANSWERS = {
+  remote_desktop_open_file_browser: { tabId: "rd-files", startDir: DESKTOP_DIR },
+  session_list_files: ["Invoices", "Photos", "Projects", "Scans"].map((name) => ({
+    name,
+    path: `${DESKTOP_DIR}/${name}`,
+    isDirectory: true,
+    size: 0,
+    modified: "2026-12-01T09:00:00Z",
+    permissions: "drwxr-xr-x",
+    writable: true,
+  })),
+};
+
+/** Resolve any CSS colour to `#rrggbb` through a canvas. */
+async function toHex(page: Page, color: string): Promise<string> {
+  return page.evaluate((c) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.fillStyle = c;
+    return ctx.fillStyle;
+  }, color);
+}
+
+/**
+ * The drop overlay's words sit on an opaque card and reach 4.5:1 on it, so
+ * they read whatever the remote picture behind them shows (#8479).
+ */
+async function expectReadableDropCard(page: Page, label: string): Promise<void> {
+  const card = page.locator(`${id("remote-desktop-drop-overlay")} .rd-drop__card`);
+  await expect(card).toBeVisible();
+  const { bg, texts } = await card.evaluate((el) => ({
+    bg: getComputedStyle(el).backgroundColor,
+    texts: [...el.querySelectorAll<HTMLElement>(".rd-drop__title, .rd-drop__sub")].map((t) => ({
+      text: t.textContent ?? "",
+      color: getComputedStyle(t).color,
+    })),
+  }));
+  const bgHex = await toHex(page, bg);
+  // Opaque: nothing of the desktop shows through.
+  expect(bgHex, `${label}: card background ${bg}`).toMatch(/^#[0-9a-f]{6}$/);
+  expect(texts.length).toBeGreaterThan(0);
+  for (const { text, color } of texts) {
+    const ratio = contrastRatio(await toHex(page, color), bgHex);
+    expect(ratio, `${label}: "${text}" ${color} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+  }
+}
 
 /** What the session's backend answers, per capture. */
 function scenario(answers: Record<string, unknown>, desktop?: MockDesktop): VisualScenario {
@@ -349,7 +403,44 @@ for (const win of CAPTURE_WINDOWS) {
           [paths, position] as const
         );
         await page.locator(id("remote-desktop-drop-overlay")).waitFor();
+        await expectReadableDropCard(page, `${win.width}x${win.height} ${theme}`);
         await shoot(page, "drop-overlay");
+      });
+
+      test("Upload to folder: listed, then a listing that failed (#8479)", async ({ page }) => {
+        await openDesktop(
+          page,
+          theme,
+          scenario({ remote_desktop_file_channel: FILES_READY, ...FOLDER_ANSWERS }, DESKTOP),
+          "vnc"
+        );
+        await live(page);
+        await hoverDesktop(page);
+        await page.locator(id("remote-desktop-files-btn")).click();
+        await page.locator(id("remote-desktop-files-upload-folder")).click();
+        const dialog = id("remote-desktop-upload-folder-dialog");
+        await expect(page.locator(id("remote-desktop-folder-picker-entry"))).toHaveCount(4);
+        await expect(
+          page.locator(`${id("remote-desktop-folder-picker-up")} svg.lucide-corner-left-up`)
+        ).toBeVisible();
+        await expect(page.locator(id("remote-desktop-upload-folder-submit"))).toBeEnabled();
+        await shoot(page, "upload-folder", dialog);
+
+        // The folder can no longer be read: the plain sentence, the failure
+        // octagon and Retry, and no files can be chosen for it.
+        await page.evaluate(() => {
+          const s = window.__VISUAL_SCENARIO__!;
+          delete s.answers!.remote_desktop_open_file_browser;
+          s.rejects = {
+            remote_desktop_open_file_browser: "Permission denied (os error 13)",
+          };
+        });
+        await page.locator(id("remote-desktop-folder-picker-entry")).first().click();
+        const error = page.locator(id("remote-desktop-folder-picker-error"));
+        await expect(error).toContainText("Couldn't open this folder");
+        await expect(page.locator(id("remote-desktop-folder-picker-error-retry"))).toBeVisible();
+        await expect(page.locator(id("remote-desktop-upload-folder-submit"))).toBeDisabled();
+        await shoot(page, "upload-folder-error", dialog);
       });
 
       test("clipboard panel: empty, then a pending remote change", async ({ page }) => {
