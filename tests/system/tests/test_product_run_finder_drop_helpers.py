@@ -25,14 +25,17 @@ from termihub_harness.product_run.finder_drop import (
     app_bundle_of,
     app_width_for,
     cleanup_action,
+    describe_miss,
     display_containing,
     environment_reason,
     frame_center,
+    item_containers,
     name_matches,
     pick_item,
     quote_path,
     responsible_app,
     retina_monitor,
+    shows_as_row,
     slot_beside,
 )
 from termihub_harness.window_layout import Monitor, Rect
@@ -209,3 +212,53 @@ def test_activation_point_is_empty_list_space_below_the_item():
     assert activation_point(field, (960.0, 73.0, 520.0, 320.0)) == (1263.0, 251.0)
     # A short window: stays inside it.
     assert activation_point(field, (960.0, 73.0, 520.0, 160.0)) == (1263.0, 203.0)
+
+
+# A Finder window placed beside the test window, as in the 2026-12-15 pass (#8121).
+PLACED = (960.0, 73.0, 520.0, 320.0)
+LIST_PATH = ("AXWindow", "AXSplitGroup", "AXScrollArea", "AXOutline", "AXRow", "AXCell")
+ICON_PATH = ("AXWindow", "AXSplitGroup", "AXScrollArea", "AXList", "AXGroup")
+CHROME = (
+    AxNode("AXStaticText", ("thub-finder-1",), (1150.0, 80.0, 120.0, 16.0), ("AXWindow",)),
+    AxNode("AXStaticText", ("Favorites",), (970.0, 120.0, 60.0, 14.0), ("AXWindow", "AXOutline")),
+)
+
+
+def test_list_view_shape_picks_the_row_name():
+    field = AxNode("AXTextField", ("retina finder drop",), (1207.0, 173.0, 112.0, 18.0), LIST_PATH)
+    nodes = [*CHROME, field]
+    assert pick_item(nodes, "retina finder drop", PLACED) == field
+    assert shows_as_row(nodes, "retina finder drop")
+
+
+def test_icon_view_shape_picks_the_icon_inside_the_window():
+    icon = AxNode("AXImage", ("retina finder drop",), (1180.0, 150.0, 64.0, 64.0), ICON_PATH)
+    label = AxNode(
+        "AXTextField", ("retina finder drop",), (1170.0, 218.0, 84.0, 16.0), ICON_PATH
+    )
+    assert pick_item([*CHROME, label, icon], "retina finder drop", PLACED) == icon
+    # the sidebar is an AXOutline too: icon view is not mistaken for list view
+    assert not shows_as_row([*CHROME, label, icon], "retina finder drop")
+
+
+def test_icon_kept_off_the_shrunk_window_is_named_in_the_miss():
+    icon = AxNode("AXImage", ("retina finder drop",), (1600.0, 500.0, 64.0, 64.0), ICON_PATH)
+    nodes = [*CHROME, icon]
+    assert pick_item(nodes, "retina finder drop", PLACED) is None
+    why = describe_miss(nodes, "retina finder drop", PLACED)
+    assert item_containers(nodes) == ["AXList", "AXOutline"]
+    assert "item containers: AXList, AXOutline" in why
+    assert "AXImage in AXScrollArea/AXList/AXGroup" in why
+    assert "outside the window" in why
+
+
+def test_miss_without_any_match_lists_names_seen():
+    why = describe_miss(list(CHROME), "retina finder drop", PLACED)
+    assert why.startswith("2 named elements")
+    assert "none names 'retina finder drop'" in why
+    assert "'Favorites'" in why
+
+
+def test_miss_reports_a_match_without_frame():
+    node = AxNode("AXTextField", ("retina finder drop",), None, LIST_PATH)
+    assert "(no frame)" in describe_miss([node], "retina finder drop", PLACED)
