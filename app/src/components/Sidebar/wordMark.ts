@@ -1,7 +1,7 @@
 import { createElement, type ReactElement } from "react";
 import { Ban } from "lucide-react";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { StatusDot } from "@/components/ui/StatusDot";
 import { t } from "@/i18n/catalog";
 import type { TreeRowMarkTone, TreeRowMarkWord } from "./TreeListRow";
@@ -115,9 +115,21 @@ export function failureGlyph(className?: string): ReactElement {
   return meaningGlyph("failure", className);
 }
 
-/** The warning glyph (`MEANING_ICONS.warning`, the triangle), as {@link failureGlyph}. */
-export function warningGlyph(): ReactElement {
-  return meaningGlyph("warning");
+/**
+ * The warning glyph (`MEANING_ICONS.warning`, the triangle), as {@link failureGlyph}:
+ * also beside the state of a service that runs but fails, wherever it is said (#8499).
+ */
+export function warningGlyph(className?: string): ReactElement {
+  return meaningGlyph("warning", className);
+}
+
+/**
+ * The glyph of a service that runs but does not work (#8499), beside its state
+ * outside its row (its Activity, its Open connections chip, a group's count):
+ * the triangle of its row's {@link warningMark}, amber wherever it sits.
+ */
+export function failingGlyph(className?: string): ReactElement {
+  return warningGlyph([MEANING_TONE_CLASS.warning, className].filter(Boolean).join(" "));
 }
 
 /**

@@ -181,6 +181,31 @@ describe("a running tunnel", () => {
   });
 });
 
+describe("one that runs but fails (#8499)", () => {
+  it("draws its row's warning triangle, not the green dot, and leads with the fix", async () => {
+    useAppStore.setState({
+      tunnels: [DB],
+      tunnelStates: {
+        db: { tunnelId: "db", status: "connected", stats: { ...STATS, refused: 3 } },
+      },
+    });
+    await render("tunnel", "db");
+    expect(q("service-activity-state")!.textContent).toBe("Failing");
+    const line = container.querySelector(".service-activity__state")!;
+    expect(line.querySelector(".status-dot")).toBeNull();
+    expect(q("service-activity-failing")!.querySelector("[data-icon=warning]")).not.toBeNull();
+    expect(q("service-activity-next-edit")!.className).toContain("ui-btn--secondary");
+    expect(q("service-activity-action-stop")!.className).not.toContain("ui-btn--secondary");
+  });
+
+  it("keeps the green dot while it simply runs", async () => {
+    tunnelIn("connected");
+    await render("tunnel", "db");
+    expect(q("service-activity-state")!.textContent).toBe("Running");
+    expect(q("service-activity-failing")).toBeNull();
+  });
+});
+
 describe("a failed one", () => {
   it("says why with the same fix as its row", async () => {
     tunnelIn("error", "Build Box refused the sign-in.");

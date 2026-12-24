@@ -42,8 +42,8 @@ export interface Attention {
 
 /**
  * The Services dot for the health of the services that need a look or
- * reconnect (#6901, #7091): red when one has an error, amber when one is not
- * reachable, waits or reconnects, none otherwise.
+ * reconnect (#6901, #7091): red when one has an error, amber when one runs
+ * but fails (#8499), is not reachable, waits or reconnects, none otherwise.
  */
 export function servicesAttentionTone(healths: readonly string[]): AttentionTone | null {
   if (healths.includes("error")) return "error";
@@ -51,7 +51,7 @@ export function servicesAttentionTone(healths: readonly string[]): AttentionTone
 }
 
 /** What needs a look, in the order the Services list counts it. */
-const SERVICE_LOOKS = ["error", "notKnown", "waiting"] as const;
+const SERVICE_LOOKS = ["error", "failing", "notKnown", "waiting"] as const;
 
 /**
  * Each kind of what needs a look by the word its rows and the list's counts

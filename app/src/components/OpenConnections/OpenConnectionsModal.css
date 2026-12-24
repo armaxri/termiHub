@@ -222,6 +222,16 @@
   color: var(--text-primary);
 }
 
+/* Runs but does not work (#8499): the warning tint and its rows' triangle. */
+.oc-row__badge--failing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
+  background: color-mix(in srgb, var(--color-warning) 18%, transparent);
+  /* #5740: the tint keeps the cue, the label uses --text-primary. */
+  color: var(--text-primary);
+}
+
 .oc-row__badge--stopped {
   background: color-mix(in srgb, var(--text-secondary) 18%, transparent);
   color: var(--text-secondary);

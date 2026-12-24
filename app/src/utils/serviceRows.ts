@@ -4,6 +4,7 @@
  */
 import {
   offlineAgentOf,
+  serviceFails,
   type ServiceHealth,
   type ServiceKind,
   type ServiceModel,
@@ -91,11 +92,23 @@ const fieldsOf = ({ model, texts }: ServiceEntry): (string | undefined)[] => [
   ...texts,
 ];
 
+/**
+ * How soon a service needs a look, the lowest first (#8420, #8499): 0 it
+ * failed, its state is not known or it waits for the user; 1 it runs but does
+ * not work; 2 it does not need one.
+ */
+export type LookRank = 0 | 1 | 2;
+
+/** The {@link LookRank} of `model`: what Services and Open connections sort by. */
+export function lookRank({ health, nextSteps }: ServiceModel): LookRank {
+  if (health === "error" || health === "notKnown" || (health === "waiting" && nextSteps.length > 0))
+    return 0;
+  return serviceFails({ health }) ? 1 : 2;
+}
+
 /** Whether the user is needed, or cannot tell whether: these come first. */
-export function needsLook({ health, nextSteps }: ServiceModel): boolean {
-  return (
-    health === "error" || health === "notKnown" || (health === "waiting" && nextSteps.length > 0)
-  );
+export function needsLook(model: ServiceModel): boolean {
+  return lookRank(model) < 2;
 }
 
 /** What needs a look first, each part by name; `held` keeps what is on screen. */
@@ -107,7 +120,7 @@ function ordered(units: readonly Unit[], held: readonly string[] | null | undefi
     };
     return [...units].sort((a, b) => at(a) - at(b));
   }
-  const rank = (unit: Unit) => (unit.some(({ model }) => needsLook(model)) ? 0 : 1);
+  const rank = (unit: Unit) => Math.min(...unit.map(({ model }) => lookRank(model)));
   return [...units].sort(
     (a, b) =>
       rank(a) - rank(b) ||

@@ -503,6 +503,13 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   by itself, and `warningMark()` for a running one that does not work (its target refuses, or its
   chained pair does not work on this computer). The green dot is only ever plain "Running"; the
   service's tab follows with the warning triangle (`degraded`).
+  That running-but-failing service is one model state, `health: "failing"` (#8499), and every
+  surface reads it: its Activity draws the warning triangle and "Failing" in the dot's place, Open
+  connections an amber "Failing" chip with the triangle, sorted after the errors and before the
+  healthy rows, and the group line, the counts above the list and the status bar say "1 failing"
+  instead of counting it as running. Its row keeps Copy address and Stop as its hover actions
+  (it runs) and lists its fix first in the menu; its Activity and Open connections make that fix
+  the button and Stop the quiet one (`serviceLeadStep()`).
   A failed service row's hover action and Space are the step that clears its reason ("Edit
   connection", "Review key", "Use 8081", `serviceRunControl()`, #8415); Retry is the hover action
   only when nothing else helps, and otherwise waits in the menu. Remedies in the menu carry an icon

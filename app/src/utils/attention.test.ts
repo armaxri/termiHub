@@ -89,6 +89,20 @@ describe("the Services badge (#7091)", () => {
   });
 });
 
+describe("a service that runs but fails (#8499)", () => {
+  const model = (health: string, state = "running") => ({ health, state }) as never;
+
+  it("is counted in amber after the errors, by its word", () => {
+    expect(servicesBadge([model("failing")])).toEqual({
+      count: 1,
+      tone: "notice",
+      label: "1 failing",
+    });
+    const mixed = [model("notKnown", "notReachable"), model("failing"), model("error", "error")];
+    expect(serviceLookLabels(mixed)).toEqual(["1 error", "1 failing", "1 offline"]);
+  });
+});
+
 describe("agents that failed (#7128)", () => {
   const counts = (connected: number, reconnecting = 0, failed = 0, updates = 0) => ({
     connected,

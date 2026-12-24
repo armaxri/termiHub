@@ -5,7 +5,7 @@ import { Button } from "@/components/ui";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
 import { t, tf } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
-import { serviceFix, type ServiceModel } from "@/utils/serviceModel";
+import { serviceLeadStep, type ServiceModel } from "@/utils/serviceModel";
 import { fireAndForget } from "@/utils/frontendLog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -55,8 +55,9 @@ export function ServiceRemedies({
 
   const ids = `oc-service-${model.id}`;
   // The step that clears the reason is the button and comes first; Retry, which
-  // fails again until it is done, follows as a quiet one (#7874).
-  const fix = serviceFix(model);
+  // fails again until it is done, follows as a quiet one (#7874). While it runs
+  // but fails, the step that makes it work is the button (#8499).
+  const fix = serviceLeadStep(model);
   const steps = fix ? [fix, ...model.nextSteps.filter((step) => step !== fix)] : model.nextSteps;
   const retry = onRetry && (
     <Button

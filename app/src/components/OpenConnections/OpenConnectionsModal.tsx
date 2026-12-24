@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { ServiceRemedies } from "@/components/ServiceActivity/ServiceRemedies";
-import type { ServiceModel } from "@/utils/serviceModel";
+import { serviceFails, serviceLeadStep, type ServiceModel } from "@/utils/serviceModel";
+import { failingGlyph } from "@/components/Sidebar/wordMark";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { serviceTrafficLine } from "@/utils/serviceTraffic";
@@ -59,7 +60,7 @@ import {
   tunnelServiceState,
 } from "@/utils/serviceState";
 import { findCompanion, isCompanion, orderTunnelRows } from "@/utils/tunnelChain";
-import { needsLook } from "@/utils/serviceRows";
+import { lookRank } from "@/utils/serviceRows";
 import { connectionStateLabel } from "@/utils/statusLabel";
 import { inKeyOrder, problemsFirstKeys } from "./serviceRowOrder";
 import type { TransferState } from "@/types/connection";
@@ -416,9 +417,11 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     return state && (state.status === "error" || isServiceActive(tunnelServiceState(state.status)));
   });
   // Services list what needs a look first, as the Services view does (#8420).
-  const needsLookOr = (id: string, failed: boolean) => {
+  // One that runs but fails comes after them, before the rest (#8499).
+  const lookOf = (id: string, failed: boolean) => {
     const model = serviceModels.get(id);
-    return model ? needsLook(model) : failed;
+    const rank = model ? lookRank(model) : failed ? 0 : 2;
+    return { problem: rank === 0, fails: rank === 1 };
   };
   const tunnelRows = orderTunnelRows(activeTunnels);
   const serviceOrder = problemsFirstKeys([
@@ -427,7 +430,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       return {
         key: tunnel.id,
         child: !!parent,
-        problem: needsLookOr(tunnel.id, status === "error" || status === "notReachable"),
+        ...lookOf(tunnel.id, status === "error" || status === "notReachable"),
       };
     }),
     ...runningEmbeddedServers.map((s) => {
@@ -435,7 +438,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
       return {
         key: s.id,
         child: false,
-        problem: needsLookOr(s.id, status === "error" || status === "notReachable"),
+        ...lookOf(s.id, status === "error" || status === "notReachable"),
       };
     }),
   ]);
@@ -1349,12 +1352,15 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                   // companion alone is gated behind a "breaks localhost" confirm.
                   const nested = !!parent;
                   const companion = parent ? undefined : findCompanion(tunnels, t.id);
+                  const model = serviceModels.get(t.id);
                   // Map the tunnel status onto a badge; connecting/reconnecting share
                   // the "connecting" badge, error surfaces its persisted message.
-                  const badge: BadgeVariant =
+                  const badge: BadgeVariant = failingOr(
+                    model,
                     status === "connected" || status === "error" || status === "notReachable"
                       ? status
-                      : "connecting";
+                      : "connecting"
+                  );
                   // Vantage badge: always state where the tunnel is hosted (S3, #2155),
                   // then append any error message.
                   const tunnelHost = resolveTunnelHost(t);
@@ -1363,7 +1369,6 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                       tunnelHost.agentId)
                     : undefined;
                   const hostBadge = tunnelHostBadge(tunnelHost, hostAgentName);
-                  const model = serviceModels.get(t.id);
                   // Address, reach, machine and traffic as its row in Services says
                   // them (#6775); only the machine until the model knows it.
                   const hostText = hostBadge.onAgent ? `agent ${hostBadge.label}` : hostBadge.label;
@@ -1404,7 +1409,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                       }
                       killLabel={companion ? "Stop pair" : stopLabel(model)}
                       killAriaLabel={`${companion ? "Stop pair" : stopLabel(model)} ${t.name}`}
-                      killVariant="secondary"
+                      killVariant={stopVariant(model)}
                       killIcon={<StopIcon size={ICON_SIZE.xs} />}
                       data-testid={`open-connections-tunnel-${t.id}`}
                       killTestId={`open-connections-tunnel-stop-${t.id}`}
@@ -1434,13 +1439,14 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                             )}`
                       }
                       lines={serviceLines(model)}
-                      badge={
+                      badge={failingOr(
+                        model,
                         status === "running"
                           ? "up"
                           : status === "notReachable"
                             ? "notReachable"
                             : "connecting"
-                      }
+                      )}
                       onKill={
                         stops(model)
                           ? () => stopService(model, () => handleStopEmbeddedServer(s.id))
@@ -1448,7 +1454,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                       }
                       killLabel={stopLabel(model)}
                       killAriaLabel={`${stopLabel(model)} ${s.name}`}
-                      killVariant="secondary"
+                      killVariant={stopVariant(model)}
                       killIcon={<StopIcon size={ICON_SIZE.xs} />}
                       actions={remedies(s.id, () => startEmbeddedServer(s.id))}
                       data-testid={`open-connections-embedded-server-${s.id}`}
@@ -1809,7 +1815,9 @@ type BadgeVariant =
   | "orphaned"
   | "spawned"
   | "notReachable"
-  | "error";
+  | "error"
+  /** A service that runs but does not work (#8499): amber, with the warning triangle. */
+  | "failing";
 
 interface TransferRowProps {
   transfer: TransferState;
@@ -1918,7 +1926,7 @@ interface ConnectionRowProps {
   /** Lines under the name, each on its own line and cut at its end (#6775). */
   lines?: React.ReactNode[];
   /** The kill button's look: red by default, neutral for a service's Stop (#6775). */
-  killVariant?: "danger" | "secondary";
+  killVariant?: "danger" | "secondary" | "ghost";
   /** The kill button's icon. */
   killIcon?: React.ReactNode;
 }
@@ -1990,6 +1998,7 @@ function ConnectionRow({
         </Tooltip>
       )}
       <span className={`oc-row__badge oc-row__badge--${badge}`}>
+        {badge === "failing" && failingGlyph("oc-row__badge-glyph")}
         {badgeLabel ?? (badge === "notReachable" ? serviceStateLabel(badge).toLowerCase() : badge)}
       </span>
       {actions}
@@ -2200,6 +2209,19 @@ function serviceLines(model: ServiceModel | undefined): React.ReactNode[] {
     );
   }
   return lines;
+}
+
+/**
+ * The chip of a service row: amber "Failing" with its row's warning triangle
+ * while it runs but does not work (#8499), never the green "Running".
+ */
+function failingOr(model: ServiceModel | undefined, badge: BadgeVariant): BadgeVariant {
+  return model && serviceFails(model) ? "failing" : badge;
+}
+
+/** Stop is quiet while the step that makes the service work is the button (#8499). */
+function stopVariant(model: ServiceModel | undefined): "secondary" | "ghost" {
+  return model && serviceLeadStep(model) ? "ghost" : "secondary";
 }
 
 /** Whether a service row offers Stop: only where it applies; unknown ones do. */

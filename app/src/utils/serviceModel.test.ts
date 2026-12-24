@@ -7,6 +7,9 @@ import {
   fileServerModel,
   SERVICE_ACTION_ORDER,
   serviceCounts,
+  serviceFails,
+  serviceLeadStep,
+  serviceOnlyLabel,
   tunnelModel,
   withoutAgent,
   type ServiceActionId,
@@ -388,16 +391,20 @@ describe("state, reason and next step", () => {
         status,
       });
     expect(parent("degraded")).toMatchObject({
-      stateLabel: "Running",
+      state: "running",
+      // One state every surface reads (#8499): it runs, but does not work.
+      health: "failing",
+      stateLabel: "Failing",
       reason: "Does not work on this computer, see below.",
     });
-    // Its row says it with the warning mark (#8414), never by an amber dot alone.
-    expect(parent("degraded").dot.tone).toBe("success");
+    // Its row says it with the warning mark (#8414); its dot is never the green one.
+    expect(parent("degraded").dot).toMatchObject({ tone: "warning", label: "Failing" });
     expect(ids(parent("degraded"))).not.toContain("copyAddress");
     expect(ids(parent("connected"))).toContain("copyAddress");
     for (const status of ["connected", "connecting", "none"] as const) {
       expect(parent(status).reason, status).toBeUndefined();
       expect(parent(status).dot.tone, status).toBe("success");
+      expect(parent(status).health, status).toBe("running");
     }
     // The other half says its own reason.
     const broken = tunnelModel(tunnel(), tunnelIn("error"), CONTEXT, {
@@ -488,6 +495,20 @@ describe("state, reason and next step", () => {
     const bare = at("missingConnection");
     expect(list(bare)).toEqual(["0 of 1 running", "1 unlinked"]);
     expect(list(bare, bare)).toEqual(["0 of 2 running", "2 unlinked"]);
+  });
+
+  it("counts one that runs but fails as failing, not as running (#8499)", () => {
+    const list = (...models: ServiceModel[]) => serviceCounts(models).map((c) => c.label);
+    const refusing = tunnelModel(
+      tunnel(),
+      tunnelIn("connected", { stats: { ...STATS, refused: 3, lastRefusedMs: 0 } }),
+      CONTEXT
+    );
+    const running = tunnelModel(tunnel(), tunnelIn("connected"), CONTEXT);
+    const failed = tunnelModel(tunnel(), tunnelIn("error"), CONTEXT);
+    expect(list(refusing, running, failed)).toEqual(["1 of 3 running", "1 error", "1 failing"]);
+    expect(serviceCounts([refusing]).map((c) => c.id)).toEqual(["running", "failing"]);
+    expect(serviceOnlyLabel("failing", [refusing])).toBe("Only what runs but fails.");
   });
 
   it("a taken port is said with the service that has it (#6076)", () => {
@@ -629,6 +650,13 @@ describe("which part of the path fails (#6028, slice 10)", () => {
     expect(steps(three)).toEqual(["Edit what to reach"]);
     expect(three.failing).toBe("target");
     expect(three.state).toBe("running");
+    // It runs but fails (#8499): one state, its word "Failing", the fix leads.
+    expect([three.health, three.stateLabel, serviceFails(three)]).toEqual([
+      "failing",
+      "Failing",
+      true,
+    ]);
+    expect(serviceLeadStep(three)?.label).toBe("Edit what to reach");
     expect(refused(1).reason).toBe("db:5432 refused the connection. Last: 14:20, once.");
     expect(refused(2, remote("shop")).reason).toBe(
       "localhost:3000 refused the connection. Last: 14:20, 2 times."
@@ -636,6 +664,11 @@ describe("which part of the path fails (#6028, slice 10)", () => {
     expect(refused(2, DYNAMIC).reason).toBe("A site refused the connection. Last: 14:20, 2 times.");
     const none = refused(0);
     expect([none.reason, none.failing, steps(none)]).toEqual([undefined, undefined, []]);
+    expect([none.health, none.stateLabel, serviceLeadStep(none)]).toEqual([
+      "running",
+      "Running",
+      undefined,
+    ]);
   });
 });
 
