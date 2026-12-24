@@ -21,6 +21,13 @@
  *   connection-state wording (#6159): "tunnel", not "port forwarding"; a
  *   "background session", not a "persistent session" (#6312); never
  *   "Connection lost" or "Disconnected" as a state.
+ * - [curly-quotes] User-facing text quotes a name with curly quotes
+ *   (`quoteName` from app/src/utils/joinWords.ts), never straight `"…"` or
+ *   `'…'` (#8457). It runs on every place the checks above read copy, and on
+ *   any other template literal that quotes an interpolation (`"${name}"`):
+ *   error strings, prompts and hints built in helpers are copy too. Logs
+ *   (`frontendLog`, `console.*`), CSS attribute selectors (`[id="${x}"]`) and
+ *   tagged templates are code, not copy. Apostrophes (can't, user's) are fine.
  *
  * Today's violations are grandfathered in a checked-in baseline
  * (scripts/internal/copy-style-baseline.json), keyed by file, check and text,
@@ -155,6 +162,7 @@ const ADVICE = {
   "one-primary": "use one primary button per footer; make the others secondary",
   "cancel-left": "put Cancel first (left) in the footer, the primary action last (right)",
   glossary: "use the glossary term or connection-state word (docs/copy-style.md)",
+  "curly-quotes": "quote names with curly quotes: quoteName(name) from @/utils/joinWords",
 };
 
 /** Placeholder for an interpolated expression inside a template literal. */
@@ -177,9 +185,7 @@ export function staticTexts(node) {
     case "JSXText":
       return normalize(node.value) ? [normalize(node.value)] : [];
     case "TemplateLiteral": {
-      const text = normalize(
-        node.quasis.map((q) => q.value.cooked ?? q.value.raw).join(` ${EXPR} `)
-      );
+      const text = normalize(node.quasis.map((q) => q.value.cooked ?? q.value.raw).join(EXPR));
       return text && text !== EXPR ? [text] : [];
     }
     case "JSXExpressionContainer":
@@ -249,6 +255,60 @@ export function glossaryTerm(text) {
     if (match) return { found: match[0], term };
   }
   return null;
+}
+
+/**
+ * A straight-quoted span in copy: `"…"`, or `'…'` whose quotes are not
+ * apostrophes (an opening `'` follows the start, a space or a bracket; a
+ * closing `'` precedes the end, a space or punctuation). Returns the span or null.
+ */
+export function straightQuoted(text) {
+  const double = /"[^"]*"/.exec(text);
+  if (double) return double[0];
+  const single =
+    /(?:^|[\s([{\u2014\u2013/])('[^'\s][^']*')(?=$|[\s.,:;!?)\]}\u2026\u2014\u2013/])/u.exec(text);
+  return single ? single[1] : null;
+}
+
+/** Whether `text` quotes an interpolation with straight quotes: `"{…}"`, `'{…}'`. */
+export function straightQuotedExpression(text) {
+  // Not after `=` (a CSS attribute selector) or a letter (an apostrophe).
+  return /(?<![=\w])"\{…\}"|(?<![=\w])'\{…\}'(?!\w)/.test(text);
+}
+
+/** Calls whose string arguments are logs or code, not copy (#8457). */
+function isCodeCall(call) {
+  const callee = call.callee;
+  if (callee.type === "Identifier") return /^(frontendLog|log)$/.test(callee.name);
+  if (callee.type !== "MemberExpression") return false;
+  const object = callee.object.type === "Identifier" ? callee.object.name : "";
+  const property = callee.property.type === "Identifier" ? callee.property.name : "";
+  return (
+    object === "console" ||
+    /^(querySelector|querySelectorAll|closest|matches|load|check)$/.test(property)
+  );
+}
+
+/**
+ * Whether a template literal sits where its text is code rather than copy:
+ * a tagged template, or an argument (directly or through a ternary) of a log
+ * or DOM-selector call.
+ */
+function isCodeTemplate(node) {
+  let child = node;
+  let parent = node.parent;
+  while (
+    parent &&
+    ["ConditionalExpression", "LogicalExpression", "TSAsExpression", "BinaryExpression"].includes(
+      parent.type
+    )
+  ) {
+    child = parent;
+    parent = parent.parent;
+  }
+  if (!parent) return false;
+  if (parent.type === "TaggedTemplateExpression") return true;
+  return parent.type === "CallExpression" && parent.arguments.includes(child) && isCodeCall(parent);
 }
 
 /** `Foo`, `Foo.Bar` or `foo` as a string, for matching element names. */
@@ -474,7 +534,39 @@ export const copyStyleRule = {
       context.report({ node, message: formatMessage(check, text) });
     };
 
+    // Template literals whose text a copy position already checked, so the
+    // catch-all template visitor below does not report them twice.
+    const checkedTemplates = new WeakSet();
+    const markTemplates = (node) => {
+      if (!node) return;
+      switch (node.type) {
+        case "TemplateLiteral":
+          checkedTemplates.add(node);
+          return;
+        case "JSXAttribute":
+          markTemplates(node.value);
+          return;
+        case "JSXExpressionContainer":
+        case "TSAsExpression":
+        case "TSNonNullExpression":
+          markTemplates(node.expression);
+          return;
+        case "ConditionalExpression":
+          markTemplates(node.consequent);
+          markTemplates(node.alternate);
+          return;
+        case "LogicalExpression":
+          markTemplates(node.left);
+          markTemplates(node.right);
+          return;
+        default:
+          return;
+      }
+    };
+
     const checkSpelling = (node, text) => {
+      markTemplates(node);
+      if (straightQuoted(text)) report(node, "curly-quotes", text);
       if (britishSpelling(text)) report(node, "us-spelling", text);
       if (glossaryTerm(text)) report(node, "glossary", text);
     };
@@ -546,6 +638,13 @@ export const copyStyleRule = {
         for (const text of staticTexts(node.value)) {
           if (isLabel) checkLabel(node.value, text);
           else checkSpelling(node.value, text);
+        }
+      },
+      TemplateLiteral(node) {
+        if (checkedTemplates.has(node) || node.expressions.length === 0) return;
+        if (isCodeTemplate(node)) return;
+        for (const text of staticTexts(node)) {
+          if (straightQuotedExpression(text)) report(node, "curly-quotes", text);
         }
       },
       CallExpression(node) {

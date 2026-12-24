@@ -7,6 +7,8 @@ import {
   copyStyleRule,
   formatMessage,
   parseMessage,
+  straightQuoted,
+  straightQuotedExpression,
   titleCaseWords,
 } from "./eslint-copy-style.mjs";
 import { pruneBaseline, toBaseline } from "./copy-style-baseline.mjs";
@@ -282,6 +284,89 @@ describe("copy/copy-style glossary check (#6159)", () => {
         code: 'const e = { title: "Connection lost" };',
         options,
         errors: [glossary("Connection lost")],
+      },
+    ],
+  });
+});
+
+describe("straightQuoted (#8457)", () => {
+  it("finds straight double quotes and single-quoted names", () => {
+    expect(straightQuoted('Delete "My Server"?')).toBe('"My Server"');
+    expect(straightQuoted("Plugin 'acme' is not installed")).toBe("'acme'");
+    expect(straightQuoted("Install plugin '{…}'…")).toBe("'{…}'");
+  });
+
+  it("allows apostrophes and curly quotes", () => {
+    expect(straightQuoted("Couldn't change permissions for “passwd”")).toBeNull();
+    expect(straightQuoted("The agent's users' files")).toBeNull();
+    expect(straightQuoted("Can't open it, don't retry")).toBeNull();
+  });
+});
+
+describe("straightQuotedExpression (#8457)", () => {
+  it("flags a straight-quoted interpolation", () => {
+    expect(straightQuotedExpression('"{…}" already exists in {…}.')).toBe(true);
+    expect(straightQuotedExpression("Plugin '{…}' is disabled")).toBe(true);
+  });
+
+  it("ignores attribute selectors, apostrophes and unquoted text", () => {
+    expect(straightQuotedExpression('[data-testid="{…}"]')).toBe(false);
+    expect(straightQuotedExpression("{…}'s background")).toBe(false);
+    expect(straightQuotedExpression('Run "make" in {…}')).toBe(false);
+  });
+});
+
+describe("copy/copy-style curly-quotes check (#8457)", () => {
+  RuleTester.describe = describe;
+  RuleTester.it = it;
+  const tester = new RuleTester({
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+  });
+  const options = [{ baselinePath: null }];
+  const curly = (text) => ({ message: formatMessage("curly-quotes", text) });
+
+  tester.run("copy-style", copyStyleRule, {
+    valid: [
+      { code: "const m = `${quoteName(name)} already exists in ${dir}.`;", options },
+      { code: "<p>Couldn't save “{name}”</p>", options },
+      { code: '<span title="Click “Refresh” to list ports" />', options },
+      // Logs, selectors and tagged templates are code, not copy.
+      { code: 'frontendLog("x", `Plugin "${id}" failed`);', options },
+      { code: 'console.warn(`rule "${id}" skipped`);', options },
+      { code: 'document.querySelector(`[data-testid="${id}"]`);', options },
+      { code: 'const q = css`font-family: "${face}"`;', options },
+      // A template without a quoted interpolation, and a plain string outside copy.
+      { code: "const m = `${name}'s files`;", options },
+      { code: "const shell = 'cd \"/tmp\"';", options },
+    ],
+    invalid: [
+      {
+        code: 'const m = `"${name}" already exists in ${dir}.`;',
+        options,
+        errors: [curly('"{…}" already exists in {…}.')],
+      },
+      {
+        code: "const m = `Plugin '${id}' is not installed`;",
+        options,
+        errors: [curly("Plugin '{…}' is not installed")],
+      },
+      {
+        code: 'toast.success(`Saved "${name}" from VS Code`);',
+        options,
+        errors: [curly('Saved "{…}" from VS Code')],
+      },
+      {
+        code: '<p>Plugins install as "Verified".</p>',
+        options,
+        errors: [curly('Plugins install as "Verified".')],
+      },
+      {
+        code: '<button aria-label={`Remove grammar "${name}"`} />',
+        options,
+        errors: [curly('Remove grammar "{…}"')],
       },
     ],
   });
