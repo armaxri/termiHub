@@ -579,7 +579,8 @@ describe("an offline agent", () => {
     ]);
     // Keep running is the row's menu's first entry, not in the run slot (#8114).
     expect(q("tunnel-reason-a")).toBeNull();
-    expect(rowMark("tunnel-item-a")).toMatch(/^Stopping/);
+    // Nothing happens until its agent is back: "Pending", not a spinner (#8414).
+    expect(rowMark("tunnel-item-a")).toMatch(/^Pending · Stops it when the agent connects/);
     expect((await openRowMore("tunnel-more-a"))[0]).toBe("Keep running");
     await chooseInRowMore("service-agent-more-edge", "service-agent-keep-edge");
     expect(keepTunnelRunning.mock.calls).toEqual([["a"], ["b"]]);
