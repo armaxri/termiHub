@@ -18,6 +18,27 @@ function hasPassword(config: EmbeddedServerConfig): boolean {
   return !!config.httpAuth || config.ftpAuth?.type === "credentials";
 }
 
+/**
+ * "Use 8081" beside "Port 8080 is already in use" (#6063): listen on `port`
+ * and start. Its row, its Activity and the palette (#8500) all take it.
+ */
+export function useFileServerUsePort(): (id: string, port: number) => Promise<void> {
+  const servers = useAppStore((s) => s.embeddedServers);
+  const saveEmbeddedServer = useAppStore((s) => s.saveEmbeddedServer);
+  const start = useAppStore((s) => s.startEmbeddedServer);
+  return useCallback(
+    async (id: string, port: number) => {
+      const server = servers.find((item) => item.id === id);
+      if (!server) return;
+      // Without the host: the backend keeps the stored one.
+      const { host: _stored, ...rest } = server;
+      await saveEmbeddedServer({ ...rest, port });
+      await start(id);
+    },
+    [servers, saveEmbeddedServer, start]
+  );
+}
+
 type ModelOf = (id: string) => Pick<ServiceModel, "name" | "counters">;
 
 /** What the rows of the file servers do, and their delete dialog. */
@@ -62,18 +83,7 @@ export function useFileServerActions(
     [servers, saveEmbeddedServer, openServerEditorTab]
   );
 
-  // "Use 8081" beside "Port 8080 is already in use" (#6063).
-  const usePort = useCallback(
-    async (id: string, port: number) => {
-      const server = servers.find((item) => item.id === id);
-      if (!server) return;
-      // Without the host: the backend keeps the stored one.
-      const { host: _stored, ...rest } = server;
-      await saveEmbeddedServer({ ...rest, port });
-      await start(id);
-    },
-    [servers, saveEmbeddedServer, start]
-  );
+  const usePort = useFileServerUsePort();
 
   const stop = useCallback(
     (id: string) => requestLifecycle("stop", modelOf(id), () => stopEmbeddedServer(id)),

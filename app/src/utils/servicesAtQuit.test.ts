@@ -9,10 +9,16 @@ const stats = (active: number) => ({
   activeConnections: active,
   totalConnections: active,
 });
-const tunnel = (id: string, host?: object) =>
-  ({ id, name: `T ${id}`, ...(host ? { host } : {}) }) as TunnelConfig;
+const tunnel = (id: string, host?: object, extra: object = {}) =>
+  ({
+    id,
+    name: `T ${id}`,
+    tunnelType: { type: "local" },
+    ...(host ? { host } : {}),
+    ...extra,
+  }) as TunnelConfig;
 const server = (id: string, host?: object) =>
-  ({ id, name: `S ${id}`, ...(host ? { host } : {}) }) as EmbeddedServerConfig;
+  ({ id, name: `S ${id}`, serverType: "http", ...(host ? { host } : {}) }) as EmbeddedServerConfig;
 const tState = (status: TunnelStatus, active = 0) =>
   ({ status, stats: stats(active) }) as TunnelState;
 const sState = (status: ServerStatus, active = 0) =>
@@ -52,13 +58,33 @@ describe("what quitting stops (#6028, question 2)", () => {
       agents: AGENTS,
     });
     expect(rows).toStrictEqual([
-      { key: "a", name: "T a", open: 2 },
-      { key: "s", name: "S s", open: 1 },
-      { key: "far", name: "T far", open: 0, agent: "Edge box" },
-      { key: "lost", name: "T lost", open: 0, agent: "x" },
+      { key: "a", name: "T a", type: "local", open: 2 },
+      { key: "s", name: "S s", type: "http", open: 1 },
+      { key: "far", name: "T far", type: "local", open: 0, agent: "Edge box" },
+      { key: "lost", name: "T lost", type: "local", open: 0, agent: "x" },
     ]);
-    expect(servicesAtQuitSentence(rows)).toBe("4 services stop, 3 connections are open.");
-    expect(servicesAtQuitSentence([rows[1]])).toBe("1 service stops, 1 connection is open.");
+  });
+
+  it("says once that they stop, and who is cut off, in plain counts (#8502)", () => {
+    const row = (open: number) => ({ key: "k", name: "n", open });
+    expect(servicesAtQuitSentence([row(2), row(0), row(1), row(0)])).toBe(
+      "4 services will be stopped, and 3 connections to them will be cut off."
+    );
+    expect(servicesAtQuitSentence([row(1)])).toBe(
+      "1 service will be stopped, and 1 connection to it will be cut off."
+    );
+    expect(servicesAtQuitSentence([row(0), row(0)])).toBe("2 services will be stopped.");
+  });
+
+  it("marks a chained hop, so its row draws the link (#8502)", () => {
+    const rows = servicesAtQuit({
+      tunnels: [tunnel("p"), tunnel("hop", undefined, { companionOf: "p" })],
+      tunnelStates: { p: tState("connected", 1), hop: tState("connected") },
+      servers: [],
+      serverStates: {},
+      agents: [],
+    });
+    expect(rows.map((row) => row.hop)).toEqual([undefined, true]);
   });
 
   it("lists the services in use first, the rest in their order (#8420)", () => {

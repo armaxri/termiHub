@@ -31,7 +31,7 @@ def row_state(aria_label: Optional[str], name: str) -> Optional[str]:
 EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
     "tunnel": {
         "Stopped": "Start",
-        "Starting": "Cancel start",
+        "Starting": "Don't start",
         "Running": "Stop",
         # Runs, but what it reaches refuses or its pair does not work here (#8499).
         "Failing": "Stop",
@@ -43,7 +43,7 @@ EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
     },
     "server": {
         "Stopped": "Start",
-        "Starting": "Cancel start",
+        "Starting": "Don't start",
         "Running": "Stop",
         "Stopping": None,
         "Waiting": "Don't start",

@@ -8,6 +8,8 @@
  * `docs/architecture/frontend.md#multiple-windows`.
  */
 
+import type { ServerType } from "@/types/embeddedServer";
+import type { TunnelConfig } from "@/types/tunnel";
 import type {
   AgentErrorMeta,
   ConnectionConfig,
@@ -258,6 +260,10 @@ export interface WindowCloseRun {
 export interface WindowCloseService {
   key: string;
   name: string;
+  /** Its kind, for the glyph its rows draw everywhere (#8502). */
+  type?: TunnelConfig["tunnelType"]["type"] | ServerType;
+  /** A chained hop (#2597): it draws the link, as in Open connections. */
+  hop?: boolean;
   /** Connections open now. */
   open: number;
   /** The agent it runs on, when it does. */

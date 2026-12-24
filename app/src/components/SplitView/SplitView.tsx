@@ -60,6 +60,7 @@ import { TerminalSearchBar } from "@/components/Terminal/TerminalSearchBar";
 import { LatestOutputPill } from "@/components/Terminal/LatestOutputPill";
 import { TerminalCornerStack } from "@/components/Terminal/TerminalCornerStack";
 import { TerminalTextSizeIndicator } from "@/components/Terminal/TerminalTextSizeIndicator";
+import { TerminalLeaveHint } from "@/components/Terminal/TerminalLeaveHint";
 import { TerminalConnectionOverlay } from "@/components/Terminal/TerminalConnectionOverlay";
 import {
   sessionEndNoticeForTab,
@@ -1392,6 +1393,8 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
       </TerminalCornerStack>
       {/* #5509: the shell never announced its prompt — offer Send now. */}
       {!isEvicted && <InitialCommandHeldNotice tabId={tabId} />}
+      {/* #8497: the first keyboard focus names the key that leaves the terminal. */}
+      <TerminalLeaveHint tabId={tabId} />
       {/* Enter in the dead terminal runs the banner's action directly (#7439). */}
       {isExited && isViewMode && (
         <TerminalViewModeBanner
