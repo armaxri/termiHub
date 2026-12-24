@@ -19,6 +19,7 @@ import type {
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
+import { useRunLocationReady } from "./useRunLocationReady";
 import { validateHost } from "@/utils/fieldValidation";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { errorMessage } from "@/utils/errorMessage";
@@ -81,9 +82,11 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
   const { shown: hostnameShown, markEdited: markHostnameEdited } =
     useEditedFieldError(hostnameError);
+  // Where it runs must be able to take the run (#8337).
+  const runPlace = useRunLocationReady("dns-lookup");
 
   const handleRun = useCallback(async () => {
-    if (!hostname.trim()) return;
+    if (!hostname.trim() || !runPlace.ready) return;
     reportRun(hostname, recordType);
     setRecords([]);
     setQueryMs(null);
@@ -151,7 +154,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
       frontendLog("dns_lookup", `DNS lookup failed: ${errorMessage(err)}`);
       throw err; // keep the async Button in its error path (no false success flash)
     }
-  }, [hostname, recordType, server, reportRun, runLocation]);
+  }, [hostname, recordType, server, reportRun, runLocation, runPlace.ready]);
 
   const requestRerun = useRerunAfterUpdate(handleRun);
   const handleRerun = useCallback(
@@ -279,6 +282,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
             successFlash={false}
             type="submit"
             disabled={!!hostnameError}
+            {...runPlace.startProps}
             onClick={handleRun}
             data-testid="dns-run"
           >

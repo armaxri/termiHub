@@ -36,6 +36,9 @@
 .th-notification-history__row--error .th-notification-history__icon {
   color: var(--color-error);
 }
+.th-notification-history__row--warning .th-notification-history__icon {
+  color: var(--color-warning);
+}
 .th-notification-history__row--success .th-notification-history__icon {
   color: var(--color-success);
 }

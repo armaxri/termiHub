@@ -156,6 +156,10 @@ async function expectRunAfterFields(page: Page, run: string): Promise<void> {
     );
   }, run);
   expect(ordered, `${run} follows every field`).toBe(true);
+  // On this computer the run location never holds Start back (#8337): no
+  // offline notice, no run-location block.
+  await expect(page.locator(run)).not.toHaveAttribute("data-blocked", "run-location");
+  await expect(page.locator(".network-panel__runon .ui-pane-notice")).toHaveCount(0);
 }
 
 /**
@@ -348,6 +352,8 @@ for (const viewport of WINDOWS) {
           },
         });
         await expect(page.locator(id("ping-start"))).toBeVisible();
+        // #8340: the lost reply's dashed marker is named in the legend.
+        await expect(page.locator(id("latency-chart-drop-key"))).toHaveText("Lost reply");
         await shot(page, "ping--results");
       });
 
@@ -463,6 +469,11 @@ for (const viewport of WINDOWS) {
           summary: { total: 254, up: 5, down: 249, elapsedMs: 3120 },
         });
         await expect(page.locator(id("ping-sweep-footer"))).toContainText("5 up, 249 down");
+        // #8339: Export beside Copy, and each responder's status as the shared state cell.
+        await expect(page.locator(id("ping-sweep-export"))).toBeEnabled();
+        await expect(
+          page.locator(`${id("ping-sweep-result-0")} .network-result-state[data-state="up"] svg`)
+        ).toBeVisible();
         await shot(page, "ping-sweep--results");
       });
 

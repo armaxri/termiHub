@@ -6,6 +6,7 @@ import { setNetworkToolRunLocation } from "@/services/networkApi";
 import { useRunLocationStore } from "@/store/runLocationStore";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
 import { NetworkToolRunLocation } from "./NetworkToolRunLocation";
+import { runLocationReasonId } from "./useRunLocationReady";
 
 // Replace the Radix-backed selector with a trivial harness so the wiring
 // (backend call + optimistic store update + desktop-only gating) can be tested
@@ -279,6 +280,61 @@ describe("NetworkToolRunLocation", () => {
       expect(byTestId("network-runloc-offline-ping")).toBeNull();
       render(<NetworkToolRunLocation tool="ping" />);
       expect(byTestId("network-runloc-offline-ping")).toBeNull();
+    });
+  });
+
+  describe("one tone, one glyph and the way forward (#8337)", () => {
+    it("draws an offline agent as a warning: the triangle on amber, no status dot", () => {
+      render(
+        <NetworkToolRunLocation
+          tool="ping"
+          tabId="tab-1"
+          tabLocation={{ kind: "agent", agentId: "a2" }}
+        />
+      );
+      const notice = byTestId("network-runloc-offline-ping") as HTMLElement;
+      expect(notice.classList.contains("ui-pane-notice--warning")).toBe(true);
+      expect(notice.querySelector('[data-icon="warning"]')).not.toBeNull();
+      expect(notice.querySelector(".status-dot")).toBeNull();
+      expect(notice.querySelector(".ui-pane-notice__icon--warning")).not.toBeNull();
+    });
+
+    it("makes Connect agent the primary action", () => {
+      render(
+        <NetworkToolRunLocation
+          tool="ping"
+          tabId="tab-1"
+          tabLocation={{ kind: "agent", agentId: "a2" }}
+        />
+      );
+      const connect = byTestId("network-runloc-connect-ping") as HTMLElement;
+      expect(connect.classList.contains("ui-btn--primary")).toBe(true);
+    });
+
+    it("says why Start is unavailable under the id Start is described by", () => {
+      render(
+        <NetworkToolRunLocation
+          tool="ping"
+          tabId="tab-1"
+          tabLocation={{ kind: "agent", agentId: "a2" }}
+        />
+      );
+      const reason = document.getElementById(runLocationReasonId("ping", null));
+      expect(reason?.textContent).toMatch(/Connect the agent to run here/);
+      expect(byTestId("network-runloc-offline-ping")?.contains(reason)).toBe(true);
+    });
+
+    it("draws a connecting agent in the neutral tone, never amber", () => {
+      render(
+        <NetworkToolRunLocation
+          tool="ping"
+          tabId="tab-1"
+          tabLocation={{ kind: "agent", agentId: "a3" }}
+        />
+      );
+      const notice = byTestId("network-runloc-offline-ping") as HTMLElement;
+      expect(notice.classList.contains("ui-pane-notice--neutral")).toBe(true);
+      expect(notice.querySelector('[data-icon="warning"]')).toBeNull();
     });
   });
 

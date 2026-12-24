@@ -3,7 +3,8 @@
  * minimum window and at 1280×800, with a two- and a three-way split, its whole
  * text and buttons stay inside the panel (nothing cut on either side), long
  * connection names are truncated instead of pushing the card wider, and the
- * panel offers "Close panel" plus the "drag a tab here" hint.
+ * panel offers "Close panel" plus the "drag a tab here" hint. A new, empty
+ * tab group says so and offers "Close group" instead (#8358).
  *
  * Before #7058 the harness crashed this state ("history is not iterable"), so
  * it was never captured. Screenshots land in screens/empty-split-panel/.
@@ -113,5 +114,39 @@ test.describe("empty split panel Close panel (#7058)", () => {
     await bootEmptySplit(page, 1);
     await page.locator("[data-testid=empty-panel-close]").click();
     await expect(page.locator("[data-testid=empty-panel-state]")).toHaveCount(0);
+  });
+});
+
+test.describe("empty tab group (#8358)", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("says the group is empty, offers Close group, no dead Close panel", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto("/tests/visual/harness/index.html");
+    await page.waitForFunction(() => window.__visual !== undefined);
+    await page.locator("[data-testid=sidebar]").waitFor();
+    await page.evaluate(() => window.__visual.applyTheme("dark"));
+    await page.evaluate(() => {
+      const store = window.__visual.store;
+      const local = { type: "local", config: {} };
+      store.getState().addTab("api", "local", local, { contentType: "terminal" });
+      store.getState().addTabGroup();
+    });
+    const panel = page.locator("[data-testid=empty-panel-state]");
+    await expect(panel).toHaveCount(1);
+    await expect(panel).toContainText("This tab group is empty");
+    await expect(panel.locator("[data-testid=empty-panel-close]")).toHaveCount(0);
+    await expect(panel.locator("[data-testid=empty-group-close]")).toBeVisible();
+    await expect(panel.locator("[data-testid=empty-window-new-terminal]")).toBeVisible();
+    await settle(page);
+    await page.screenshot({
+      path: join(SCREENS, "empty-split-panel", "empty-group--1280x800.png"),
+    });
+
+    // Close group closes it: the first group, with its tab, shows again.
+    await panel.locator("[data-testid=empty-group-close]").click();
+    await expect(page.locator("[data-testid=empty-panel-state]")).toHaveCount(0);
+    expect(errors).toEqual([]);
   });
 });

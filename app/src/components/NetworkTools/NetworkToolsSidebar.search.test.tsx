@@ -1,8 +1,9 @@
 /**
- * #8161: Network tools has the one sidebar search. It shows when there is at
- * least one monitor, finds monitors by name and web address, and shows the
- * shared no-results state with Clear search. The quick actions and "This
- * computer" are launchers, not list items: they stay shown while searching.
+ * #8161, #8342: Network tools has the one sidebar search, above everything it
+ * filters. It always shows (the launchers are always there), finds launchers
+ * by name and by the palette's other names, finds monitors by name and web
+ * address, hides each section it filtered to zero and shows the shared
+ * no-results state with Clear search only when nothing at all matches.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -52,8 +53,13 @@ const rowOrder = () =>
     r.getAttribute("data-testid")!.replace(/^monitor-row-/, "")
   );
 
+const launchers = () =>
+  Array.from(container.querySelectorAll<HTMLElement>('[data-testid^="network-quick-action-"]')).map(
+    (b) => b.dataset.testid!.replace(/^network-quick-action-/, "")
+  );
+
 function type(value: string) {
-  const input = el("network-monitor-search") as HTMLInputElement;
+  const input = el("network-tools-search") as HTMLInputElement;
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
   act(() => {
     setter.call(input, value);
@@ -85,8 +91,8 @@ describe("NetworkToolsSidebar — the one sidebar search (#8161)", () => {
 
   it("shows the search between the toolbar and the first section", async () => {
     await render(MONITORS);
-    const search = el("network-monitor-search")!;
-    expect(search.getAttribute("aria-label")).toBe("Search monitors");
+    const search = el("network-tools-search")!;
+    expect(search.getAttribute("aria-label")).toBe("Search network tools");
     const toolbar = el("network-tools-toolbar")!;
     const firstSection = container.querySelector(".sidebar-section-header")!;
     expect(toolbar.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -95,10 +101,23 @@ describe("NetworkToolsSidebar — the one sidebar search (#8161)", () => {
     ).toBeTruthy();
   });
 
-  it("shows no search while there are no monitors", async () => {
+  it("shows the search with no monitors too: it finds the tools", async () => {
     await render([]);
-    expect(el("network-monitor-search")).toBeNull();
+    expect(el("network-tools-search")).not.toBeNull();
     expect(el("network-monitors-empty")).not.toBeNull();
+    type("trace");
+    expect(launchers()).toEqual(["traceroute"]);
+    // Monitors hides its "No monitors yet" while a search runs.
+    expect(el("network-monitors-section")!.hidden).toBe(true);
+    expect(el("network-tools-no-results")).toBeNull();
+  });
+
+  it("finds launchers by name and by their other names", async () => {
+    await render(MONITORS);
+    type("ping");
+    expect(launchers()).toEqual(["ping", "ping-sweep"]);
+    type("netstat");
+    expect(launchers()).toEqual(["open-ports"]);
   });
 
   it("finds monitors by name and by web address, in the user's order", async () => {
@@ -110,11 +129,16 @@ describe("NetworkToolsSidebar — the one sidebar search (#8161)", () => {
     expect(rowOrder()).toEqual(["api", "docs"]);
   });
 
-  it("keeps the launchers shown while searching", async () => {
+  it("hides Quick actions when only monitors match, and Monitors when only tools do", async () => {
     await render(MONITORS);
-    type("nothing-like-this");
-    expect(el("network-quick-action-ping")).not.toBeNull();
-    expect(el("network-quick-action-open-ports")).not.toBeNull();
+    type("shop");
+    expect(el("network-quick-actions-section")!.hidden).toBe(true);
+    expect(el("network-monitors-section")!.hidden).toBe(false);
+    type("wake");
+    expect(launchers()).toEqual(["wol"]);
+    expect(el("network-quick-actions-section")!.hidden).toBe(false);
+    expect(el("network-monitors-section")!.hidden).toBe(true);
+    expect(el("network-tools-no-results")).toBeNull();
   });
 
   it("shows the shared no-results state, and Clear search brings the list back", async () => {
@@ -122,11 +146,13 @@ describe("NetworkToolsSidebar — the one sidebar search (#8161)", () => {
     type("nothing-like-this");
     expect(rowOrder()).toEqual([]);
     expect(el("network-monitors-empty")).toBeNull();
-    expect(el("network-monitors-no-results")!.textContent).toContain(
-      "No monitors match “nothing-like-this”."
+    expect(launchers()).toEqual([]);
+    expect(el("network-tools-no-results")!.textContent).toContain(
+      "No network tools match “nothing-like-this”."
     );
-    act(() => el("network-monitors-clear-search")!.click());
+    act(() => el("network-tools-clear-search")!.click());
+    expect(launchers()).toContain("open-ports");
     expect(rowOrder()).toEqual(["api", "shop", "docs"]);
-    expect((el("network-monitor-search") as HTMLInputElement).value).toBe("");
+    expect((el("network-tools-search") as HTMLInputElement).value).toBe("");
   });
 });

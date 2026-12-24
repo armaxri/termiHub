@@ -22,18 +22,19 @@ import "./notificationHistory.css";
 /** What a screen reader says before each notification, and its icon. */
 const KIND: Record<ToastHistoryKind, { label: string; Icon: typeof Info }> = {
   error: { label: "Error", Icon: MEANING_ICONS.failure },
+  warning: { label: "Warning", Icon: MEANING_ICONS.warning },
   success: { label: "Done", Icon: CheckCircle2 },
   info: { label: "Info", Icon: Info },
 };
 
 /**
- * Whether the button of `entry` can still be pressed. An error's recovery
- * (Retry, Show…) can always run again — the copy rule only offers it when that
+ * Whether the button of `entry` can still be pressed. An error's or a
+ * warning's recovery (Retry, Show…) can always run again — the copy rule only offers it when that
  * is safe. An undo offer stands only while its toast is still on offer.
  */
 function actionStands(entry: ToastHistoryEntry): boolean {
   if (!entry.action) return false;
-  return entry.kind === "error" || toast.isActive(entry.id);
+  return entry.kind === "error" || entry.kind === "warning" || toast.isActive(entry.id);
 }
 
 /** Press `entry`'s button from the history: run it, take its toast down, close. */

@@ -133,4 +133,62 @@ describe("ui/Menu: Escape over a tooltip (#6711)", () => {
     pressEscape(document.activeElement ?? document);
     expect(q("menu")).toBeNull();
   });
+
+  /** A row's name with its tooltip, and the row's "…" menu (#8114, run 50632833197). */
+  function RowShell() {
+    return (
+      <TooltipProvider delayDuration={0}>
+        <Tooltip content="Shop database" data-testid="name-tip">
+          <button type="button" data-testid="name">
+            Shop database
+          </button>
+        </Tooltip>
+        <DropdownMenuRoot>
+          <DropdownMenuTrigger asChild>
+            <button type="button" data-testid="more">
+              …
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent data-testid="menu">
+            <MenuItem>Edit connection</MenuItem>
+          </DropdownMenuContent>
+        </DropdownMenuRoot>
+      </TooltipProvider>
+    );
+  }
+
+  function openMore(): void {
+    act(() => {
+      q("more")!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      );
+    });
+  }
+
+  it("closes another trigger's tooltip as a menu opens, so Escape closes the menu", () => {
+    act(() => root.render(<RowShell />));
+    act(() => q("name")!.focus());
+    expect(q("name-tip")).not.toBeNull();
+
+    openMore();
+    expect(q("menu")).not.toBeNull();
+    expect(q("name-tip")).toBeNull();
+
+    pressEscape(document.activeElement ?? document);
+    expect(q("menu")).toBeNull();
+  });
+
+  it("opens no tooltip outside an open menu, so Escape closes the menu", () => {
+    // A row name's tooltip whose open landed after the row's menu opened (a
+    // slow frame) became the top layer and took the Escape: the menu stayed.
+    act(() => root.render(<RowShell />));
+    openMore();
+    expect(q("menu")).not.toBeNull();
+
+    act(() => q("name")!.focus());
+    expect(q("name-tip")).toBeNull();
+
+    pressEscape(document.activeElement ?? document);
+    expect(q("menu")).toBeNull();
+  });
 });

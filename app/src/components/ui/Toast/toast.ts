@@ -406,6 +406,34 @@ function raiseTransient(
 }
 
 /**
+ * An error or warning toast: recorded, and on screen until dismissed unless
+ * `given` sets a duration. A dialog opening does not take it down.
+ */
+function raisePersistent(
+  kind: "error" | "warning",
+  message: string,
+  given: ToastOptions | undefined
+): string | number {
+  cancelRedismiss(given?.id);
+  forgetTransientSpec(given?.id);
+  // One without an id gets one, so its history entry can dismiss it.
+  const opts = recorded(kind, message, withActionMinimum(withId(given), PERSIST_DURATION));
+  const show = kind === "error" ? sonnerToast.error : sonnerToast.warning;
+  show(message, {
+    id: sonnerIdOf(opts.id),
+    description: descriptionNode(opts.description, opts.details, opts.testId),
+    duration: opts.duration ?? PERSIST_DURATION,
+    action: sonnerAction(opts.action),
+    cancel: sonnerAction(opts.cancel),
+    testId: opts.testId,
+  });
+  const { id } = opts;
+  trackTransient(id, false);
+  trackModalStale(id, opts.dismissOnModal);
+  return id;
+}
+
+/**
  * The shortest lifetime an undo offer gets when it comes back after a dialog
  * (#5914): one that was about to expire as the dialog opened still stays up
  * long enough to read and press, rather than flashing.
@@ -679,7 +707,7 @@ export function dismissModalStaleToasts(): void {
  *   Those still showing are dismissed when a dialog opens (#5830), except
  *   undo offers: they are hidden while it is open and come back, with their
  *   remaining lifetime, once it closes (#5914).
- * - `error` persists until dismissed.
+ * - `error` and `warning` persist until dismissed.
  * - `loading` resolves in place into success/error via `loading().then(...)`
  *   or the {@link ToastApi.promise} helper — ideal for agent deploy, tunnel
  *   start, and import.
@@ -695,6 +723,12 @@ export interface ToastApi {
    * button when `retry` is given. Persists until dismissed. Returns the id.
    */
   failure(failure: ToastFailure): string | number;
+  /**
+   * Something that wants a look but is not a failed action, such as work a
+   * restart could not bring back (#8359). Draws the warning glyph and persists
+   * until dismissed. Returns the toast id.
+   */
+  warning(message: string, opts?: ToastOptions): string | number;
   /** Neutral informational message (auto-dismiss). Returns the toast id. */
   info(message: string, opts?: ToastOptions): string | number;
   /**
@@ -740,22 +774,11 @@ export const toast: ToastApi = {
   },
 
   error(message, given) {
-    cancelRedismiss(given?.id);
-    forgetTransientSpec(given?.id);
-    // An error without an id gets one, so its history entry can dismiss it.
-    const opts = recorded("error", message, withActionMinimum(withId(given), PERSIST_DURATION));
-    sonnerToast.error(message, {
-      id: sonnerIdOf(opts.id),
-      description: descriptionNode(opts.description, opts.details, opts.testId),
-      duration: opts.duration ?? PERSIST_DURATION,
-      action: sonnerAction(opts.action),
-      cancel: sonnerAction(opts.cancel),
-      testId: opts.testId,
-    });
-    const { id } = opts;
-    trackTransient(id, false);
-    trackModalStale(id, opts.dismissOnModal);
-    return id;
+    return raisePersistent("error", message, given);
+  },
+
+  warning(message, given) {
+    return raisePersistent("warning", message, given);
   },
 
   failure({ title, reason, next, details, retry, action, cancel, retryTestId, id, testId }) {

@@ -608,27 +608,29 @@ badge and Save disabled. Read-only remote files and saving with sudo are describ
 
 termiHub has built-in **Ping**, **Traceroute**, **Ping sweep**, **Port check**, **DNS lookup**, **HTTP monitor**, **Wake-on-LAN** and **Open ports**. Each tool opens in a tab of its own; once it runs, the tab is named after its target (`Ping: db1`, `Port check: 10.0.0.0/24`). Open a tool from:
 
-- **The Network tools view** in the Activity Bar — its quick actions open each tool empty, and it lists your HTTP monitors and this computer's open ports
+- **The Network tools view** in the Activity Bar — its quick actions open each tool empty (**View open ports** among them), and it lists your HTTP monitors; its search finds both tools and monitors
 - **The command palette** — type the tool's name, or another name for it (`nslookup`, `dig`, `tracert`, `mtr`, `scan ports`)
 - **A connection's right-click menu** — **Network tools** ▸ Ping, Traceroute, DNS lookup or Port check opens the tool filled in with the connection's host (Port check also with its port)
 - **A connection saved on a remote agent** — the same **Network tools** menu, and the tool then runs on that agent, where the connection connects from
 - **A failed connect** — when a host is unreachable or its name does not resolve, the error offers **Ping host** or **Look up host** as the next step
 - **A result row** — right-click a found host or an open port to ping it, check its ports, or start a new SSH or Telnet connection to it
 
-Below each tool's heading, **Run on** picks where it runs: this computer or a connected remote agent, so you can test the network from the agent's side. Each result list can be copied or exported (**Export**), and finished runs are kept in the tool's **History** (stored only on this computer), where you can view, re-run or export them. Turn it off with the **Record network tool history** setting.
+Below each tool's heading, **Run on** picks where it runs: this computer or a connected remote agent, so you can test the network from the agent's side. When the chosen agent is offline, the tool says so and offers **Connect agent**; Start stays unavailable until the agent is connected or you pick another place. Each result list can be copied or exported (**Export**), and finished runs are kept in the tool's **History** (stored only on this computer), where you can view, re-run or export them. Turn it off with the **Record network tool history** setting.
 
 What each tool adds:
 
-- **Ping** draws a live latency chart. Without the privileges ICMP needs, it pings over TCP
-  instead and says so (TTL is then not available).
+- **Ping** draws a live latency chart; a dashed line marks a reply that was lost, and the legend
+  names it. Without the privileges ICMP needs, it pings over TCP instead and says so (TTL is then
+  not available).
 - **Port check** sorts ports into open, closed and filtered (no answer, usually a firewall).
   **Ping sweep** and **Port check** ask first when a run would take a while.
 - **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records.
 - **HTTP monitor** keeps checking a URL in the background. A monitor that goes down shows a toast
   and a badge on the Network tools icon until it answers again or you open it. Monitors are listed
   in the Network tools view; open one to see its checks, with **Edit**, **Pause**, **Start**,
-  **Stop** and **Delete** above them. A monitor whose last check failed says why on its row, with
-  **Edit…** and **Start**.
+  **Stop** and **Delete** above them, its response-time chart (a dashed line marks a check that
+  got no response) and how many checks failed. A monitor whose last check failed says why on its
+  row, with **Edit…** and **Start**.
 - **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**.
 
 A result list exports as CSV; a tool's **History** exports as JSON.

@@ -55,7 +55,12 @@ export function HttpMonitorChecks({
       <div className="network-panel__chart-section" data-testid="http-monitor-chart">
         <span className="network-panel__chart-title">Response time</span>
         {withLatency.length > 0 ? (
-          <LatencyChart points={latencyPoints} intervalMs={intervalMs} valueLabel="Response time" />
+          <LatencyChart
+            points={latencyPoints}
+            intervalMs={intervalMs}
+            valueLabel="Response time"
+            dropLabel="No response"
+          />
         ) : (
           <EmptyState
             variant="panel"
@@ -70,6 +75,11 @@ export function HttpMonitorChecks({
   );
 }
 
+/** The failed share as a percentage with at most one decimal ("50%", "33.3%"). */
+function failedPercent(failed: number, total: number): string {
+  return `${Number(((failed / total) * 100).toFixed(1))}%`;
+}
+
 interface HttpMonitorCheckListProps {
   history: HttpCheckResult[];
   onExport: () => Promise<void>;
@@ -78,7 +88,7 @@ interface HttpMonitorCheckListProps {
 /** The summary counts and the newest checks, with Export. */
 function HttpMonitorCheckList({ history, onExport }: HttpMonitorCheckListProps) {
   const successCount = history.filter((r) => r.ok).length;
-  const lossPercent = ((history.length - successCount) / history.length) * 100;
+  const failedCount = history.length - successCount;
   const withLatency = history.filter((r) => r.latencyMs != null);
   const avgMs =
     withLatency.length > 0
@@ -88,7 +98,8 @@ function HttpMonitorCheckList({ history, onExport }: HttpMonitorCheckListProps) 
     <>
       <div className="network-panel__stats" data-testid="http-monitor-stats">
         <span>
-          Checks: {history.length} · Success: {successCount} · Loss: {lossPercent.toFixed(1)}%
+          {/* HTTP words, not ping's "Loss" (#8340). */}
+          {`Checks: ${history.length} · Success: ${successCount} · Failed: ${failedCount} (${failedPercent(failedCount, history.length)})`}
         </span>
         {avgMs != null && <span>Avg response: {avgMs.toFixed(0)}ms</span>}
         {/* Counts only: the last check is the first row of Recent checks, and

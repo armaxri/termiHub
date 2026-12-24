@@ -162,16 +162,17 @@ No mutating or async action resolves silently, but the changed screen is the fee
 | Blocking connect                                            | `ConnectProgress` over the session                       |
 | Failure, background event, off-screen result or undo offer  | A toast                                                  |
 
-`toast` (`app/src/components/ui/Toast/`) wraps `sonner` with `success`, `info`, `error`, `failure`,
-`loading`, `promise` and `dismiss`. Errors persist until dismissed; success and info dismiss on
-their own; a loading toast resolves in place. Every `toast.success`, `toast.info` and
+`toast` (`app/src/components/ui/Toast/`) wraps `sonner` with `success`, `info`, `warning`, `error`,
+`failure`, `loading`, `promise` and `dismiss`. Errors and warnings persist until dismissed; success
+and info dismiss on their own; a loading toast resolves in place. A warning is for something that
+wants a look but is not a failed action, such as unsaved text a restart could not bring back. Every `toast.success`, `toast.info` and
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or
 `explains-outcome` (`toastPolicy.test.ts`).
 
 Toasts that reach the stack are kept in the session's notification history
-(`openNotificationHistory`, `useToastHistory`): errors always, success and info when shown. It is
-in memory only and starts empty on every launch.
+(`openNotificationHistory`, `useToastHistory`): errors and warnings always, success and info when
+shown. It is in memory only and starts empty on every launch.
 
 ## Scrollbars
 
@@ -469,8 +470,8 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   next steps ("Connection refused: … · Edit… · Start"), drawn by `RowReasonLine`
   (`app/src/components/Sidebar/RowReasonLine.tsx`). A failed agent connect and a monitor that is
   down, stopped after a failed check or not started use it; nothing else under a list row.
-- **Launcher rows** that open a tool and hold no menu (Network tools' quick actions and "View open
-  ports") take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
+- **Launcher rows** that open a tool and hold no menu (Network tools' quick actions, "View open
+  ports" the last of them) take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
   they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;
   it is the toolbar's first action.
 - A tree row's tooltip is the shared styled `Tooltip` on its name, beside the row, never a native

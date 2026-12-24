@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { Play } from "lucide-react";
+import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, ConfirmDialog, Field, Input, NumberInput, StopIcon } from "@/components/ui";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import {
@@ -15,7 +16,8 @@ import { resolveUiLocale } from "@/utils/locale";
 import { NetworkToolError } from "./NetworkToolError";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { hostRowActions } from "@/utils/networkToolActions";
-import { pingSweepResultsTable } from "./exportResults";
+import { exportNetworkResults, pingSweepResultsTable, tableToCsv } from "./exportResults";
+import { ResultStateBadge } from "./ResultStateBadge";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { CopyResultsButton } from "./CopyResultsButton";
 import { resultsToText, rowCopies } from "./copyResults";
@@ -34,6 +36,7 @@ import { useReportNetworkRun } from "./networkToolTab";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
 import { useEditedFieldError } from "./useEditedFieldError";
+import { useRunLocationReady } from "./useRunLocationReady";
 /** Host count above which the sweep warns before starting. */
 const LARGE_SWEEP_THRESHOLD = 1024;
 
@@ -90,7 +93,10 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   const hostError = validateHost(host);
   // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
   const { shown: hostShown, markEdited: markHostEdited } = useEditedFieldError(hostError);
-  const canRun = !hostError && !timeoutError && !concurrencyError;
+  const fieldsValid = !hostError && !timeoutError && !concurrencyError;
+  // Where it runs must be able to take the run (#8337).
+  const runPlace = useRunLocationReady("ping-sweep");
+  const canRun = fieldsValid && runPlace.ready;
 
   // Number of hosts the range expands to; drives the large-sweep warning.
   // Recomputed only when the host input changes.
@@ -174,7 +180,8 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   const displayed = order === "address" ? resultsByAddress : results;
   const formattedRows = displayed.map((r) => ({
     host: r.host,
-    status: "up",
+    // Only responders are listed; each draws the shared "answered" state (#8339).
+    status: <ResultStateBadge state="up" />,
     latencyMs: formatLatencyMs(r.latencyMs),
     hostname: r.hostname ?? "—",
   }));
@@ -190,6 +197,13 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
   // The responders as text, in the order shown (#7087).
   const displayedTable = pingSweepResultsTable(displayed);
   const copyText = () => resultsToText([`Ping sweep ${host}`, footer], displayedTable);
+  // Export writes what Copy holds, in the order shown, like every other tool (#8339).
+  const handleExport = useCallback(async () => {
+    await exportNetworkResults(
+      `ping-sweep-${host || "results"}`,
+      tableToCsv(pingSweepResultsTable(displayed))
+    );
+  }, [host, displayed]);
 
   // Record every finished sweep to the local history.
   // The tab shows whether the run is going, done or failed (#7088).
@@ -277,6 +291,16 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
           data-testid="ping-sweep-order"
         />
         <div className="network-panel__actions network-panel__actions--run">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ExportIcon size={ICON_SIZE.sm} />}
+            disabled={displayed.length === 0}
+            onClick={handleExport}
+            data-testid="ping-sweep-export"
+          >
+            Export
+          </Button>
           <CopyResultsButton
             getText={copyText}
             disabled={displayed.length === 0}
@@ -303,7 +327,8 @@ export function PingSweepPanel({ prefillHost }: PingSweepPanelProps) {
               errorToast={false}
               successFlash={false}
               type="submit"
-              disabled={!canRun}
+              disabled={!fieldsValid}
+              {...runPlace.startProps}
               onClick={handleRun}
               data-testid="ping-sweep-run"
             >

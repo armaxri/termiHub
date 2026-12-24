@@ -77,6 +77,7 @@ vi.mock("@/components/ui", () => ({
       return failureTo(this.error, f);
     },
     info: vi.fn(),
+    warning: vi.fn(),
     loading: vi.fn(),
     promise: vi.fn(),
     dismiss: vi.fn(),
@@ -434,9 +435,13 @@ describe("last session persistence", () => {
       expect(useAppStore.getState().tabColors[right.tabs[1].id]).toBe("#ff6b6b");
       // The remote desktop waits to be shown before it connects.
       expect(right.tabs[0].connectOnShow).toBe(true);
-      expect(mockToast.info).toHaveBeenCalledWith(
-        "Couldn't reopen 1 tab: Untitled (it was never saved)",
-        { id: "restore-skipped-tabs" }
+      // The unsaved buffer's text is gone: a warning that stays (#8359).
+      expect(mockToast.warning).toHaveBeenCalledWith(
+        "Couldn't reopen “Untitled”",
+        expect.objectContaining({
+          description: "It was never saved, so its text is lost.",
+          duration: Infinity,
+        })
       );
     });
 

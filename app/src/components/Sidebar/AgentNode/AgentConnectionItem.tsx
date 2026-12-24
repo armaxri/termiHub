@@ -2,7 +2,7 @@ import { memo, useCallback, useMemo, useRef } from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { Link, Star } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { CONNECTION_NETWORK_TOOLS, connectionNetworkTarget } from "@/utils/networkToolActions";
+import { connectionNetworkTarget } from "@/utils/networkToolActions";
 import type { NetworkTool } from "@/types/terminal";
 import { type FolderMoveTarget } from "@/utils/connectionKeyboardMove";
 import { ConnectionIcon } from "@/utils/connectionIcons";
@@ -13,9 +13,6 @@ import {
   EditMenuItem,
   MenuItem,
   MenuSeparator,
-  MenuSub,
-  MenuSubContent,
-  MenuSubTrigger,
   RenameMenuItem,
   Tooltip,
   StopIcon,
@@ -30,6 +27,7 @@ import { TreeRowActions } from "../TreeRowActions";
 import { useAppStore } from "@/store/appStore";
 import { AgentDefinitionInfo } from "@/services/api";
 import { AgentDefFileMenuItems } from "../AgentDefFileMenuItems";
+import { NetworkToolsSubmenu } from "../NetworkToolsSubmenu";
 import { ConnectMenuItems, useConnectInNewPanel } from "../ConnectMenuItems";
 import { AgentReconnectingMenuNote, useAgentChangesBlocked } from "../AgentReconnectingMenuNote";
 import { refuseAgentChangeWhileReconnecting } from "@/utils/agentReconnectingGate";
@@ -270,22 +268,10 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
       )}
       {/* The tools run on this agent, where the connection connects from (#6878). */}
       {hasNetworkTarget && (
-        <MenuSub>
-          <MenuSubTrigger data-testid="context-agent-def-network-tools">
-            <MEANING_ICONS.networkTools size={ICON_SIZE.sm} /> Network tools
-          </MenuSubTrigger>
-          <MenuSubContent data-testid="context-agent-def-network-tools-submenu">
-            {CONNECTION_NETWORK_TOOLS.map(({ tool, label, testId }) => (
-              <MenuItem
-                key={tool}
-                onSelect={() => onNetworkTool(definition, tool)}
-                data-testid={`context-agent-def-${testId}`}
-              >
-                {label}
-              </MenuItem>
-            ))}
-          </MenuSubContent>
-        </MenuSub>
+        <NetworkToolsSubmenu
+          testIdPrefix="context-agent-def"
+          onTool={(tool) => onNetworkTool(definition, tool)}
+        />
       )}
       <AgentDefFileMenuItems agentId={agentId} definition={definition} onOpen={onOpen} />
       <EditMenuItem

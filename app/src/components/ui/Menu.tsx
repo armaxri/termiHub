@@ -12,6 +12,7 @@ import {
   setRef,
 } from "./menuPlacement";
 import { useModalBody } from "./Modal";
+import { closeOpenTooltips } from "./Tooltip";
 import "./ui.css";
 
 /**
@@ -78,6 +79,18 @@ function useGuardedPointerUp(
       event.preventDefault();
     }
   };
+}
+
+/**
+ * Closes every tooltip as a menu opens: the menu is then the top layer, so
+ * the first Escape closes it, whatever tooltip showed (or was about to) when
+ * it opened (run 50632833197). Tooltips outside it stay shut while it is open
+ * (`Tooltip`).
+ */
+function CloseTooltipsOnOpen(): null {
+  // Mounted inside the menu's content, which Radix renders only while open.
+  React.useLayoutEffect(() => closeOpenTooltips(), []);
+  return null;
 }
 
 /** Joins class names, skipping falsy entries. */
@@ -174,6 +187,7 @@ export const ContextMenuContent = React.forwardRef<
       >
         <OpeningReleaseGuardContext.Provider value={guard}>
           <MenuKindContext.Provider value="context">
+            <CloseTooltipsOnOpen />
             <MenuScrollCues>{children}</MenuScrollCues>
           </MenuKindContext.Provider>
         </OpeningReleaseGuardContext.Provider>
@@ -213,6 +227,7 @@ export const DropdownMenuContent = React.forwardRef<
         {...rest}
       >
         <MenuKindContext.Provider value="dropdown">
+          <CloseTooltipsOnOpen />
           <MenuScrollCues>{children}</MenuScrollCues>
         </MenuKindContext.Provider>
       </RadixDropdownMenu.Content>
