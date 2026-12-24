@@ -495,6 +495,64 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
       expect(useAppStore.getState().overlayView).toBe("about");
     });
 
+    it("opens 'update' on Updates, with only the plugin update row (#8451)", async () => {
+      await render();
+      await searchSettled("update");
+      const pages = resultPages();
+      expect(pages[0]).toBe("updates");
+      expect(pages).not.toContain("shell-integration");
+      expect(has("settings-plugin-catalog")).toBe(false);
+      expect(has("settings-trusted-publishers")).toBe(false);
+      expect(has("backup-export-btn")).toBe(false);
+      expect(has("stored-data-skipped-update")).toBe(true);
+      expect(has("stored-data-session-history")).toBe(false);
+    });
+
+    it("shows only password rows for 'password' (#8451)", async () => {
+      await render();
+      await searchSettled("password");
+      expect(resultPages()[0]).toBe("security");
+      expect(has("stored-data-passwords")).toBe(true);
+      expect(has("stored-data-location")).toBe(false);
+      expect(has("stored-data-session-history")).toBe(false);
+      expect(has("stored-data-network-history")).toBe(false);
+      expect(has("stored-data-skipped-update")).toBe(false);
+      expect(has("stored-data-reset-settings")).toBe(false);
+      expect(has("backup-export-btn")).toBe(false);
+    });
+
+    it("leaves the Reset block out of 'clear' (#8451)", async () => {
+      await render();
+      await searchSettled("clear");
+      expect(resultPages()[0]).toBe("backup");
+      expect(has("stored-data-session-history")).toBe(true);
+      expect(has("stored-data-reset-settings")).toBe(false);
+      expect(has("stored-data-location")).toBe(false);
+    });
+
+    it("links to the shortcut table for 'reset' instead of showing it (#8451)", async () => {
+      await render();
+      await searchSettled("reset");
+      expect(has("settings-keyboard-shortcuts-link")).toBe(true);
+      expect(has("keyboard-settings-search")).toBe(false);
+      expect(container.querySelector("[data-testid^='keybinding-row-']")).toBeNull();
+      act(() =>
+        container
+          .querySelector<HTMLButtonElement>("[data-testid='settings-open-keyboard-shortcuts']")!
+          .click()
+      );
+      expect(navItem("keyboard")?.getAttribute("aria-selected")).toBe("true");
+      expect(has("keyboard-settings-search")).toBe(true);
+    });
+
+    it("shows the whole shortcut table for 'shortcut' (#8451)", async () => {
+      await render();
+      await searchSettled("shortcut");
+      expect(resultPages()[0]).toBe("keyboard");
+      expect(has("keyboard-settings-search")).toBe(true);
+      expect(has("settings-keyboard-shortcuts-link")).toBe(false);
+    });
+
     it("still shows the whole Backup page in the category view", async () => {
       await render();
       await act(async () => navItem("backup")!.click());
