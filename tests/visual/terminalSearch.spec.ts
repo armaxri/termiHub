@@ -215,6 +215,9 @@ for (const viewport of [
         await input.fill("no such text");
         await expect(count).toHaveText("No results");
         await expect(input).not.toHaveAttribute("aria-invalid", "true");
+        // Nothing to go to: Previous and Next are off (#8493).
+        await expect(page.locator(`${BAR} [aria-label^="Previous match"]`)).toBeDisabled();
+        await expect(page.locator(`${BAR} [aria-label^="Next match"]`)).toBeDisabled();
         expect
           .soft(await page.evaluate(auditLayout, { root: BAR, styledClasses: STYLED_CLASSES }))
           .toEqual([]);
