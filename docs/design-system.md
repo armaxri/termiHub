@@ -259,6 +259,7 @@ import of a type's glyph.
 | Unsaved changes in an editor tab, after its title (never a dot: new output is the dot) (#8442)                                                                                                    | `asterisk`                                       | `MEANING_ICONS.unsavedChanges`     |
 | Copy name, the name as text: a file row's menu in the File browser and each transfer pane (never the plain copy glyph, which copies the file)                                                     | `clipboard-type`                                 | `MEANING_ICONS.copyName`           |
 | Copy path, a path as text: a file row's menu, a listing's "…" menu, the path bar's button, the folded breadcrumb, Settings' data folder                                                           | `copy-slash`                                     | `MEANING_ICONS.copyPath`           |
+| Duplicate, a copy of an item as a new item: every row menu's Duplicate, a service row's Duplicate, a file's Copy to… (never the plain copy glyph)                                                 | `copy-plus`                                      | `MEANING_ICONS.duplicate`          |
 | A dropped link: a terminal's and a remote desktop's "Session ended" for a lost link, "Session lost", the tab mark of either, a remote editor's lost link                                          | `wifi-off`                                       | `SESSION_END_ICONS.link`           |
 | Power on or off: Shut down agent…, Wake, switching a plugin or a schedule on or off                                                                                                               | `power`                                          | direct import                      |
 | Restart, Reset to default, Reload and Run again (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; a past run, "Set up again")    | `rotate-ccw`                                     | direct import, listed in the guard |
@@ -285,7 +286,9 @@ Automations: only the meaning map imports either. Wake-on-LAN's Wake draws the p
 Send does; the serial DTR line draws `monitor-check`.
 The plain copy glyph copies a file or item itself (Copy, Ctrl+C, to paste it as a file). Copy name
 and Copy path copy text, so they draw their own glyphs, `MEANING_ICONS.copyName` and
-`.copyPath`, which only the meaning map imports (#8394).
+`.copyPath`, which only the meaning map imports (#8394). Duplicate makes a new item, so it draws
+`MEANING_ICONS.duplicate` through the shared `DuplicateMenuItem`, apart from a service's Copy
+address beside it (#8419).
 Disconnect has one glyph, `MEANING_ICONS.disconnect`: the unplug, on a terminal tab's menu, an
 agent's menu, Open connections and a remote desktop's toolbar. A session you ended draws it too, in a
 terminal and a remote desktop alike: both take their "Session ended" icon from the terminal's

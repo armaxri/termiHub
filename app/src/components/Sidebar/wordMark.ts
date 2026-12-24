@@ -102,14 +102,17 @@ export const FAILURE_TONE: TreeRowMarkTone = "error";
 export const WARNING_TONE: TreeRowMarkTone = "warning";
 
 /** A row mark's glyph for a meaning, tagged with it (`data-icon`) for the tests. */
-function meaningGlyph(meaning: "failure" | "warning"): ReactElement {
-  const props = { size: ICON_SIZE.xs, "aria-hidden": true, "data-icon": meaning };
+function meaningGlyph(meaning: "failure" | "warning", className?: string): ReactElement {
+  const props = { size: ICON_SIZE.xs, "aria-hidden": true, "data-icon": meaning, className };
   return createElement(MEANING_ICONS[meaning], props);
 }
 
-/** The failure glyph (`MEANING_ICONS.failure`, the crossed octagon), for a mark's child. */
-export function failureGlyph(): ReactElement {
-  return meaningGlyph("failure");
+/**
+ * The failure glyph (`MEANING_ICONS.failure`, the crossed octagon), for a mark's
+ * child, or beside a count of failures in a group's line (#8419).
+ */
+export function failureGlyph(className?: string): ReactElement {
+  return meaningGlyph("failure", className);
 }
 
 /** The warning glyph (`MEANING_ICONS.warning`, the triangle), as {@link failureGlyph}. */

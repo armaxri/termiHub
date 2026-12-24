@@ -735,6 +735,10 @@ open goes to its tab instead of opening a second session, and its row says where
 `Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
+**Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry
+or stop it, copy its address while it runs, show its Activity or edit it. The ways to make a new
+service follow, then **Stop all services**.
+
 Some commands ask a second question in the palette:
 
 - **Browse files on…** picks a saved connection and opens the File browser on it, connecting

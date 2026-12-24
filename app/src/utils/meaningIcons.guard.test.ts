@@ -187,6 +187,9 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // file row's menu (#8394). The two text copies now take their own glyphs.
   "copyName",
   "copyPath",
+  // Duplicate drew the plain copy glyph beside a service's Copy address
+  // (#8419): it now takes its own, the copy glyph with a plus.
+  "duplicate",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -236,6 +239,25 @@ describe("unsaved changes and new output look apart (#8442)", () => {
     expect(tab).toContain("MEANING_ICONS.unsavedChanges");
     const css = read(path.join("components", "Terminal", "TabBar.css"));
     expect(css).not.toContain("tab__dirty-dot");
+  });
+});
+
+/**
+ * Duplicate and Copy (#8419): a service's menu drew Copy address and Duplicate
+ * with one glyph. Every list's Duplicate draws the duplicate glyph through the
+ * shared menu item, and a service row's Duplicate button the same one.
+ */
+describe("Duplicate has its own glyph (#8419)", () => {
+  const read = (file: string) => readFileSync(path.join(SRC, file), "utf8");
+  it("is not the plain copy glyph", () => {
+    expect(MEANING_ICONS.duplicate).not.toBe(LUCIDE.Copy);
+  });
+
+  it.each([
+    path.join("components", "ui", "RowMenuItems.tsx"),
+    path.join("components", "ServiceListItem", "ServiceListItem.tsx"),
+  ])("%s draws Duplicate from the meaning map", (file) => {
+    expect(read(file)).toContain("MEANING_ICONS.duplicate");
   });
 });
 

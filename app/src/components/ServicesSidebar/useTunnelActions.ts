@@ -1,4 +1,4 @@
-import { useEditorViews } from "@/components/ServiceEditor/editorView";
+import { openServiceEditor } from "@/components/ServiceEditor/openServiceEditor";
 import { useCallback } from "react";
 import { toast } from "@/components/ui";
 import type { ServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
@@ -39,27 +39,13 @@ export function useTunnelActions(
   const stopTunnel = useAppStore((s) => s.stopTunnel);
   const reconnectTunnel = useAppStore((s) => s.reconnectTunnel);
   const saveTunnel = useAppStore((s) => s.saveTunnel);
-  const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
   // Confirm + Undo, shared with the connection editor's SSH tunnels
   // (#5158, #5216).
   const { requestDelete, dialog: deleteDialog } = useTunnelDeleteConfirm();
 
-  // Its editor, on Settings or on Activity (#6028, slice 9).
-  const showIn = useEditorViews((s) => s.show);
-  const edit = useCallback(
-    (id: string) => {
-      showIn(id, "settings");
-      openTunnelEditorTab(id);
-    },
-    [showIn, openTunnelEditorTab]
-  );
-  const activity = useCallback(
-    (id: string) => {
-      showIn(id, "activity");
-      openTunnelEditorTab(id);
-    },
-    [showIn, openTunnelEditorTab]
-  );
+  // Its editor, on Settings or on Activity (#6028, slice 9), as the palette opens it.
+  const edit = useCallback((id: string) => openServiceEditor("tunnel", id, "settings"), []);
+  const activity = useCallback((id: string) => openServiceEditor("tunnel", id, "activity"), []);
 
   const stop = useCallback(
     (id: string) => requestLifecycle("stop", modelOf(id), () => stopTunnel(id)),

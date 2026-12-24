@@ -20,7 +20,6 @@ import {
   X,
   ExternalLink,
   FolderInput,
-  CopyPlus,
 } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useAppStore, getActiveTab } from "@/store/appStore";
@@ -363,7 +362,7 @@ export function FileMenuItems({
         onSelect={() => onContextAction(entry, "copyTo")}
         data-testid={`${testIdPrefix}-copy-to`}
       >
-        <CopyPlus size={ICON_SIZE.sm} /> Copy to…
+        <MEANING_ICONS.duplicate size={ICON_SIZE.sm} /> Copy to…
       </MenuItem>
       <CopyNameMenuItem
         onSelect={() => onContextAction(entry, "copyName")}
@@ -550,7 +549,7 @@ export function MultiSelectMenuItems({
         onSelect={() => onAction("copyTo")}
         data-testid="multi-select-copy-to"
       >
-        <CopyPlus size={ICON_SIZE.sm} /> Copy to… ({count} items)
+        <MEANING_ICONS.duplicate size={ICON_SIZE.sm} /> Copy to… ({count} items)
       </MenuItem>
       <MenuSeparator />
       <MenuItem onSelect={() => onAction("download")} data-testid="multi-select-download">
