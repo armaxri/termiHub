@@ -5,7 +5,7 @@
  * ~150px while the rest of the strip was empty. Tabs now size to their title
  * up to `--tab-max-width` and shrink toward `--tab-min-width` only when the
  * strip is full. jsdom does not lay out, so the width contract is pinned on the
- * stylesheet; the tooltip and the dirty-dot explanation are checked on the DOM.
+ * stylesheet; the tooltip and the unsaved mark are checked on the DOM.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -130,14 +130,17 @@ describe("tab tooltip (#5557)", () => {
     expect(container.querySelector(".tab__title")!.textContent).toBe(TITLE);
   });
 
-  it("explains the dirty dot in the tab tooltip and its accessible label", () => {
+  it("explains the unsaved mark in the tab tooltip and its accessible label", () => {
     renderTab({
       tab: makeTab({ title: "Edit: Chooser test (SSH)", contentType: "connection-editor" }),
       isDirty: true,
     });
     expect(tabEl().getAttribute("title")).toBe("Edit: Chooser test (SSH) (unsaved changes)");
-    const dot = container.querySelector('[data-testid="tab-dirty-dot-t1"]')!;
+    const dot = container.querySelector('[data-testid="tab-unsaved-t1"]')!;
     expect(dot.getAttribute("role")).toBe("img");
     expect(dot.getAttribute("aria-label")).toBe("Unsaved changes");
+    // An asterisk from the meaning map, after the title (#8442): not a dot.
+    expect(dot.querySelector("svg.lucide-asterisk")).not.toBeNull();
+    expect(container.querySelector(".tab__title")!.contains(dot)).toBe(false);
   });
 });

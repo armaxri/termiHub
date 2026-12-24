@@ -1,5 +1,6 @@
 import {
   Activity,
+  Asterisk,
   BellRing,
   ChartColumn,
   ChevronsRight,
@@ -120,10 +121,14 @@ import { StopIcon } from "@/components/ui/StopIcon";
  * - `newOutput`: a tab that is not shown printed output since it was last
  *   shown (#8360): the small dot beside its title, in a neutral tone, on the
  *   strip, the tab list and the palette's open-tab rows. Never "connected"
- *   (the large filled disc) or an editor's unsaved-changes dot.
+ *   (the large filled disc) or an editor's unsaved changes.
  * - `terminalBell`: a terminal rang its bell (BEL) while its tab was not shown
  *   (#8360): the ringing bell, so it is not the status bar's plain bell
  *   ("Recent notifications").
+ * - `unsavedChanges`: an editor tab holds changes not yet saved (#8442): the
+ *   asterisk after its title, where a terminal tab draws its activity mark, so
+ *   a tab has one mark position. Never a dot: the new-output mark is the dot,
+ *   and the two read alike side by side on the strip.
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -153,6 +158,7 @@ export const MEANING_ICONS = {
   upFolder: CornerLeftUp,
   newOutput: CircleSmall,
   terminalBell: BellRing,
+  unsavedChanges: Asterisk,
   copyName: ClipboardType,
   copyPath: CopySlash,
 } as const satisfies Record<string, LucideIcon>;
