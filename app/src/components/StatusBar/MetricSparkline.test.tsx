@@ -10,7 +10,9 @@ import { MetricSparkline } from "./MetricSparkline";
 
 const ctorData: unknown[] = [];
 type ShowFn = (self: { data: unknown[] }, seriesIdx: number) => boolean;
-const ctorOpts: { series: { points?: { show?: ShowFn } }[] }[] = [];
+const ctorOpts: {
+  series: { stroke?: unknown; points?: { show?: ShowFn; fill?: unknown } }[];
+}[] = [];
 const setDataCalls: unknown[] = [];
 const setData = vi.fn((d: unknown) => setDataCalls.push(d));
 const destroy = vi.fn();
@@ -87,5 +89,30 @@ describe("MetricSparkline", () => {
     const el = container.querySelector(".metric-sparkline");
     expect(el?.getAttribute("aria-label")).toBe("CPU usage history");
     expect(el?.getAttribute("role")).toBe("img");
+  });
+  it("takes the neutral frozen tone instead of the live accent when frozen (#8441)", async () => {
+    const tokens: Record<string, string> = {
+      "--accent-color": "rgb(0, 0, 255)",
+      "--text-secondary": "rgb(128, 128, 128)",
+    };
+    const styles = vi
+      .spyOn(window, "getComputedStyle")
+      .mockReturnValue({ getPropertyValue: (name: string) => tokens[name] ?? "" } as never);
+    await act(async () => {
+      root.render(<MetricSparkline values={[1, 2, 3]} ariaLabel="Net history" />);
+    });
+    const chart = container.querySelector(".metric-sparkline")!;
+    expect(chart.getAttribute("data-frozen")).toBeNull();
+    expect(ctorOpts[0].series[1].stroke).toBe("rgb(0, 0, 255)");
+    await act(async () => {
+      root.render(<MetricSparkline values={[1, 2, 3]} ariaLabel="Net history" frozen />);
+    });
+    // The tone is structural: the chart is rebuilt with the neutral stroke.
+    const frozen = ctorOpts[ctorOpts.length - 1].series[1];
+    expect(frozen.stroke).toBe("rgb(128, 128, 128)");
+    expect(frozen.points?.fill).toBe("rgb(128, 128, 128)");
+    expect(chart.classList.contains("metric-sparkline--frozen")).toBe(true);
+    expect(chart.getAttribute("data-frozen")).toBe("true");
+    styles.mockRestore();
   });
 });

@@ -17,6 +17,12 @@ interface MetricSparklineProps {
   width?: number;
   /** Accessible label for the chart (it carries no axis text of its own). */
   ariaLabel: string;
+  /**
+   * The numbers are frozen (stale, reconnecting, paused, offline; #8441): the
+   * line takes the neutral tone the frozen usage bars use (`--text-secondary`,
+   * like `.ui-progress--neutral`), so a frozen rate never reads as live.
+   */
+  frozen?: boolean;
 }
 
 /** Diameter (px) of the dot that marks a lone sample (#8343). */
@@ -45,12 +51,14 @@ export function MetricSparkline({
   height = SPARK_HEIGHT,
   width = SPARK_WIDTH,
   ariaLabel,
+  frozen = false,
 }: MetricSparklineProps) {
   const chart = useMemo(() => buildSparklineData(values), [values]);
 
   const makeOptions = (container: HTMLDivElement): uPlot.Options => {
     const styles = getComputedStyle(container);
-    const accent = cssVar(styles, "--accent-color");
+    // Frozen numbers drop the live accent, the same neutral the bars take (#8441).
+    const stroke = cssVar(styles, frozen ? "--text-secondary" : "--accent-color");
     return {
       width: container.clientWidth || width,
       height,
@@ -62,7 +70,7 @@ export function MetricSparkline({
       series: [
         {},
         {
-          stroke: accent,
+          stroke,
           width: 1.5,
           spanGaps: false,
           // One reading has no line to draw (#8343): mark it as a dot instead of
@@ -71,8 +79,8 @@ export function MetricSparkline({
           points: {
             show: (self, seriesIdx) => isLoneSample(self.data[seriesIdx]),
             size: LONE_POINT_SIZE,
-            stroke: accent,
-            fill: accent,
+            stroke,
+            fill: stroke,
           },
         },
       ],
@@ -82,14 +90,15 @@ export function MetricSparkline({
   const containerRef = useUplot({
     data: chart.data,
     makeOptions,
-    // Recreate on structural options (range / height); useUplot adds the theme.
-    recreateDeps: [min, max, height, width],
+    // Recreate on structural options (range / height / tone); useUplot adds the theme.
+    recreateDeps: [min, max, height, width, frozen],
   });
 
   return (
     <div
       ref={containerRef}
-      className="metric-sparkline"
+      className={`metric-sparkline${frozen ? " metric-sparkline--frozen" : ""}`}
+      data-frozen={frozen ? "true" : undefined}
       role="img"
       aria-label={ariaLabel}
       style={{ height }}

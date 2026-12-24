@@ -14,7 +14,7 @@ import { createRoot, Root } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { seedLayoutState } from "@/test/layoutState";
-import { StatusBar } from "./StatusBar";
+import { PAUSE_DESCRIPTION, PAUSE_NO_DATA_DESCRIPTION, StatusBar } from "./StatusBar";
 import type { MonitoringEntry } from "@/types/monitoring";
 import type { ConnectionTypeInfo } from "@/types/connection";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
@@ -34,8 +34,12 @@ vi.mock("./PortableBadge", () => ({ PortableBadge: () => null }));
 vi.mock("./UpdateIndicator", () => ({ UpdateIndicator: () => null }));
 // uPlot needs a real canvas; the sparkline itself is covered by its own suite.
 vi.mock("./MetricSparkline", () => ({
-  MetricSparkline: ({ ariaLabel }: { ariaLabel: string }) =>
-    React.createElement("div", { "data-testid": "spark", "aria-label": ariaLabel }),
+  MetricSparkline: ({ ariaLabel, frozen }: { ariaLabel: string; frozen?: boolean }) =>
+    React.createElement("div", {
+      "data-testid": "spark",
+      "aria-label": ariaLabel,
+      "data-frozen": frozen ? "true" : undefined,
+    }),
 }));
 
 setupSettingsRegion();
@@ -230,6 +234,32 @@ describe("StatusBar — the monitor's state (#8334, #8335, #8336)", () => {
     expect(retry.textContent).toContain("Retry");
     act(() => (retry as HTMLElement).click());
     expect(clearMonitoringError).toHaveBeenCalledWith(KEY);
+  });
+
+  it("words Pause for a monitor with no numbers yet, not 'keep the numbers' (#8441)", async () => {
+    setMonitor({
+      monitorSessionId: KEY,
+      stats: null,
+      sampleCount: 0,
+      status: "stale",
+      statusReason: "silent",
+    });
+    await renderStatusBar();
+    openMenu();
+    const pause = q("monitoring-pause-btn")!;
+    expect(pause.querySelector(".ui-menu__description")!.textContent).toBe(
+      PAUSE_NO_DATA_DESCRIPTION
+    );
+    expect(q("monitoring-menu")!.textContent).not.toContain(PAUSE_DESCRIPTION);
+  });
+
+  it("dims the network lines with the bars in a frozen menu (#8441)", async () => {
+    setWithHistory({ status: "stale", statusReason: "transport" });
+    await renderStatusBar();
+    openMenu();
+    const lines = q("monitoring-sparklines")!.querySelectorAll('[data-testid="spark"]');
+    expect(lines.length).toBeGreaterThan(0);
+    lines.forEach((line) => expect(line.getAttribute("data-frozen")).toBe("true"));
   });
 
   it("dims every offline metric in the status bar, with no threshold tone (#8335)", async () => {
