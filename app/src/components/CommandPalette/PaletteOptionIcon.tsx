@@ -1,7 +1,7 @@
 import { LayoutGrid, Radio, Settings, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { ConnectionIcon } from "@/utils/connectionIcons";
+import { ConnectionIcon, ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { favoriteDetailsIconConfig } from "@/utils/connectionFavorites";
 import { OpenTabGlyph } from "./OpenTabGlyph";
 import type { PaletteEntry } from "./paletteEntry";
@@ -32,7 +32,11 @@ export function PaletteOptionIcon({ entry }: PaletteOptionIconProps): React.Reac
       return <Settings size={ICON_SIZE.md} />;
     case "tab":
       return <OpenTabGlyph tab={entry.place.tab} />;
+    case "agent":
+      // The server glyph of the agent's row (#8516).
+      return <ConnectionTypeIcon type="remote" size={ICON_SIZE.md} aria-hidden />;
     case "agent-favorite":
+    case "agent-connection":
       return (
         <ConnectionIcon
           config={favoriteDetailsIconConfig(entry.details)}

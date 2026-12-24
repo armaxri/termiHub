@@ -65,6 +65,25 @@ const SAMPLES: { [K in PaletteEntry["kind"]]: Extract<PaletteEntry, { kind: K }>
     details: {} as never,
     starred: false,
   },
+  agent: {
+    kind: "agent",
+    key: "agent:a",
+    label: "pi",
+    aliases: [],
+    agentId: "a",
+    state: "Offline",
+    action: "connect",
+  },
+  "agent-connection": {
+    kind: "agent-connection",
+    key: "agent-connection:a:d",
+    label: "Prod",
+    agentName: "pi",
+    agentId: "a",
+    definitionId: "d",
+    details: { name: "Prod", sessionType: "ssh" } as never,
+    aliases: [],
+  },
   automation: {
     kind: "automation",
     key: "automation:a1",
@@ -142,6 +161,14 @@ describe("PaletteTrail (#8083)", () => {
     expect(trail.textContent).toBe(
       `Go to open tab · Lab${PALETTE_TRAIL_SEPARATOR}SSH${trail.querySelector(".command-palette__another")?.textContent}`
     );
+  });
+
+  it("says an agent's state and its row action, then its kind (#8516)", () => {
+    expect(trailOf(SAMPLES.agent).textContent).toBe("Offline · Connect · Remote agent");
+  });
+
+  it("names the agent a saved agent connection opens on, then its type (#8516)", () => {
+    expect(trailOf(SAMPLES["agent-connection"]).textContent).toBe("On pi · SSH");
   });
 
   it("puts an open tab's status mark with its kind, after the joint", () => {

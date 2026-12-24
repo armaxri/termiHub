@@ -4,6 +4,8 @@ import type { TerminalTab } from "@/types/terminal";
 import type { TabMark } from "@/utils/tabStatus";
 import type { TabActivity } from "@/components/Terminal/tabActivity";
 import { favoriteToggleLabel } from "@/utils/connectionFavorites";
+import { AGENT_ROW_ACTIONS } from "@/components/Sidebar/AgentNode/agentRowAction";
+import { t, tf } from "@/i18n/catalog";
 import { OpenTabTrail } from "./OpenTabTrail";
 import { PALETTE_TRAIL_SEPARATOR, PaletteTrail } from "./PaletteTrail";
 import type { PaletteEntry, PaletteMode } from "./paletteEntry";
@@ -115,6 +117,27 @@ export function PaletteOptionTrail({
       return (
         <PaletteTrail
           target={`${favoriteToggleLabel(entry.starred)}${PALETTE_TRAIL_SEPARATOR}On ${entry.agentName}`}
+        />
+      );
+    case "agent":
+      // Its state, then what Enter does: the row's hover action (#8516).
+      return (
+        <PaletteTrail
+          target={[entry.state, entry.action ? AGENT_ROW_ACTIONS[entry.action].label : null]
+            .filter(Boolean)
+            .join(PALETTE_TRAIL_SEPARATOR)}
+          kind={t("agent.palette.kind")}
+        />
+      );
+    case "agent-connection":
+      // As a saved connection: the agent it opens on, then its type (#8516).
+      return (
+        <PaletteTrail
+          target={tf("agent.palette.on", { agent: entry.agentName })}
+          kind={
+            context.connectionTypes.find((ct) => ct.typeId === entry.details.sessionType)
+              ?.displayName ?? entry.details.sessionType
+          }
         />
       );
     case "connection":

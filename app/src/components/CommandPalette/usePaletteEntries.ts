@@ -20,6 +20,11 @@ import type { LocalProcessSwitches } from "@/utils/localProcessGate";
 import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
 import type { PaletteEntry, PaletteMode } from "./paletteEntry";
 import { serviceEntries } from "./paletteServiceEntries";
+import { agentConnectionEntries, remoteAgentEntries } from "./paletteAgentEntries";
+import { useAgentSetupStatus } from "@/store/agentSetupStatus";
+import { useDesktopVersion } from "@/hooks/useDesktopVersion";
+import type { RemoteAgentDefinition } from "@/types/connection";
+import type { AgentSetupPhase } from "@/store/agentSetupStatus";
 import { commandEntries, recordLabelOf } from "./paletteCommandEntries";
 import {
   automationEntries,
@@ -48,6 +53,10 @@ interface PaletteSources {
   connections: readonly SavedConnection[];
   automations: readonly Automation[];
   agentCandidates: readonly AgentFavoriteCandidate[];
+  /** The remote agents, while experimental features are on (#8516). */
+  remoteAgents: readonly RemoteAgentDefinition[];
+  setupPhases: Readonly<Record<string, AgentSetupPhase>>;
+  desktopVersion: string | null | undefined;
   browsableConnections: readonly SavedConnection[];
   tabPlaces: readonly OpenTabPlace[];
   activeTabGroupId: string;
@@ -92,6 +101,9 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
     ...workspaceEntries(src.workspaces),
     ...tabs,
     ...connectionEntries(src.connections, src.tabPlaces, src.activeTabGroupId),
+    // The remote agents' connections, then the agents and their actions (#8516).
+    ...agentConnectionEntries(src.agentCandidates),
+    ...(src.experimental ? remoteAgentEntries(src) : []),
     ...settingEntries(src.experimental),
   ];
 }
@@ -104,13 +116,20 @@ function useRunTarget(): string | null {
   });
 }
 
-/** Connections saved on remote agents, for "Toggle favorite…" (#7237). */
-function useAgentCandidates(experimental: boolean): AgentFavoriteCandidate[] {
+/**
+ * The remote agents and the connections saved on them, for "Toggle favorite…"
+ * (#7237) and the root list (#8516).
+ */
+function useAgentSources(experimental: boolean): {
+  remoteAgents: RemoteAgentDefinition[];
+  agentCandidates: AgentFavoriteCandidate[];
+} {
   const { remoteAgents, agentDefinitions } = useProjectedAgents();
-  return useMemo(
+  const agentCandidates = useMemo(
     () => (experimental ? agentFavoriteCandidates(remoteAgents, agentDefinitions) : []),
     [experimental, remoteAgents, agentDefinitions]
   );
+  return { remoteAgents, agentCandidates };
 }
 
 /** The saved connections "Browse files on…" offers (#7099). */
@@ -147,7 +166,9 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
   const { connections } = useProjectedConnections();
   const automations = useAppStore((s) => s.automations);
   const experimental = useExperimentalFeatures();
-  const agentCandidates = useAgentCandidates(experimental);
+  const { remoteAgents, agentCandidates } = useAgentSources(experimental);
+  const setupPhases = useAgentSetupStatus((s) => s.phases);
+  const desktopVersion = useDesktopVersion();
   const localSwitches = useLocalProcessSwitches();
   const recording = useAppStore((s) => s.recording !== null);
   const runTarget = useRunTarget();
@@ -174,6 +195,9 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
         connections,
         automations,
         agentCandidates,
+        remoteAgents,
+        setupPhases,
+        desktopVersion,
         browsableConnections,
         tabPlaces,
         activeTabGroupId,
@@ -199,6 +223,9 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
       getBroadcastTargetTabIds,
       connections,
       agentCandidates,
+      remoteAgents,
+      setupPhases,
+      desktopVersion,
       automations,
       experimental,
       workspaces,
