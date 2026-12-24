@@ -81,6 +81,7 @@ export class MockXTerm {
   onCursorMove: Mock = vi.fn(() => ({ dispose: vi.fn() }));
   onWriteParsed: Mock = vi.fn(() => ({ dispose: vi.fn() }));
   onBell: Mock = vi.fn(() => ({ dispose: vi.fn() }));
+  onRender: Mock = vi.fn(() => ({ dispose: vi.fn() }));
   write: Mock = vi.fn((_data: unknown, cb?: () => void) => cb?.());
   writeln: Mock = vi.fn();
   reset: Mock = vi.fn();

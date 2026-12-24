@@ -110,6 +110,7 @@ import { applyAgentSpawnFailure } from "./agentStateHandlers";
 import { closeAgentTabSession } from "./agentTabClose";
 import { parseOsc7Cwd, parseOsc9Cwd, routeTerminalKeyEvent } from "./terminalInputRouting";
 import { watchDevicePixelRatio } from "./devicePixelRatioWatch";
+import { keepScrollAreaAligned } from "./scrollAreaAlign";
 import { fitIfSafe, isFitReady, isGridSettled, isProposedFitSafe, MIN_FIT_PX } from "./safeFit";
 import { createWebglRenderer, type WebglRendererController } from "./webglRenderer";
 import { createOrderedResize } from "./orderedResize";
@@ -2062,6 +2063,10 @@ export function Terminal({
     // data-testid={`terminal-input-${tabId}`} so split panes stay addressable.
     xtermTextarea?.setAttribute("data-testid", `terminal-input-${tabId}`);
     labelTerminalInput(xterm, titleRef.current);
+    // A row height change (text size, font, pixel ratio) re-aligns xterm's
+    // scroll area, so the next wheel tick or scroll call moves from the right
+    // row (#8515).
+    const scrollAreaAlign = keepScrollAreaAligned(xterm);
     // Name the way out (Cmd/Ctrl+F6) on every focus, and show it once (#8497).
     const stopLeaveHint = wireTerminalLeaveHint(xterm, tabId);
     // Mark the tab while it is not shown and prints output or rings (#8360);
@@ -2530,6 +2535,7 @@ export function Terminal({
 
     return () => {
       stopDprWatch();
+      scrollAreaAlign.dispose();
       activityWatch.dispose();
       bellFlash.dispose();
       stopLeaveHint();
