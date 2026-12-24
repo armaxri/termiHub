@@ -10,12 +10,15 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { VISUAL_SESSION_ID } from "./harness/interactionIds";
+import type { VisualScenario } from "./harness/mockBackend";
 import type { VisualHandle } from "./harness/visualHandle";
 import { SCREENS } from "./surfaces";
 
 declare global {
   interface Window {
     __visual: VisualHandle;
+    __VISUAL_SCENARIO__?: VisualScenario;
   }
 }
 
@@ -126,7 +129,18 @@ for (const [width, height] of [
  * Boot with many tabs, pin `pinned` of them (by title) and activate the last
  * unpinned one, so the strip overflows and scrolls to its end (#7073).
  */
-async function bootOverflow(page: Page, pinned: string[]): Promise<Record<string, string>> {
+async function bootOverflow(
+  page: Page,
+  pinned: string[],
+  { terminal = false }: { terminal?: boolean } = {}
+): Promise<Record<string, string>> {
+  // With `terminal`, the first tab ("api") gets the visual session, which a
+  // spec feeds output to (#8360).
+  if (terminal) {
+    await page.addInitScript(() => {
+      window.__VISUAL_SCENARIO__ = { terminal: true };
+    });
+  }
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator("[data-testid=sidebar]").waitFor();
@@ -379,3 +393,126 @@ for (const [width, height] of [
     });
   });
 }
+
+/** Emit `data` as output of the visual session: the first terminal tab's. */
+async function emitOutput(page: Page, data: string): Promise<void> {
+  await page.evaluate(
+    ([session, bytes]) =>
+      window.__visual.emit("terminal-output", { session_id: session, data: btoa(bytes) }),
+    [VISUAL_SESSION_ID, data] as const
+  );
+}
+
+/**
+ * Emit `data` to the first terminal tab until its activity mark reads `kind`:
+ * its output listener attaches just after `create_connection` resolves, and
+ * the first output after the session starts is not news (#8360).
+ */
+async function emitUntilMarked(
+  page: Page,
+  tabId: string,
+  data: string,
+  kind: "output" | "bell"
+): Promise<void> {
+  const mark = page.locator(`[data-testid="tab-activity-${tabId}"]`);
+  await expect
+    .poll(
+      async () => {
+        if ((await mark.getAttribute("data-activity").catch(() => null)) === kind) return true;
+        await emitOutput(page, data);
+        await page.waitForTimeout(300);
+        return (await mark.getAttribute("data-activity").catch(() => null)) === kind;
+      },
+      { message: `the tab to carry the ${kind} mark`, timeout: 15_000 }
+    )
+    .toBe(true);
+}
+
+test.describe("background activity marks (#8360)", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("a background tab shows new output and a bell until it is shown", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__VISUAL_SCENARIO__ = { terminal: true };
+    });
+    await page.goto("/tests/visual/harness/index.html");
+    await page.waitForFunction(() => window.__visual !== undefined);
+    await page.locator("[data-testid=sidebar]").waitFor();
+    await page.evaluate(() => window.__visual.applyTheme("dark"));
+    const ids = await page.evaluate(() => {
+      const store = window.__visual.store;
+      const local = { type: "local", config: {} };
+      const byTitle: Record<string, string> = {};
+      // "build" is first, so it holds the visual session; "logs" is shown.
+      for (const title of ["build", "api", "logs"]) {
+        byTitle[title] = store
+          .getState()
+          .addTab(title, "local", local, { contentType: "terminal" }) as string;
+      }
+      return byTitle;
+    });
+    await page.waitForFunction(() => window.__VISUAL_INVOKED__?.includes("create_connection"));
+    await page.locator(`[data-testid="tab-${ids.logs}"]`).click();
+    await settle(page);
+
+    const build = page.locator(`[data-testid="tab-${ids.build}"]`);
+    const mark = page.locator(`[data-testid="tab-activity-${ids.build}"]`);
+    await emitUntilMarked(page, ids.build, "make: done\r\n", "output");
+    await expect(mark).toBeVisible();
+    await expect(build).toHaveAccessibleName(/build.*New output/);
+    // The shown tab and a quiet tab carry no mark.
+    await expect(page.locator(`[data-testid="tab-activity-${ids.logs}"]`)).toHaveCount(0);
+    await expect(page.locator(`[data-testid="tab-activity-${ids.api}"]`)).toHaveCount(0);
+    await page.locator("[data-testid=tab-bar]").screenshot({
+      path: join(SCREENS, "pinned-tabs", "activity-output--1280x800.png"),
+    });
+
+    // A bell is the stronger mark, and output after it keeps it.
+    await emitUntilMarked(page, ids.build, "\x07", "bell");
+    await emitOutput(page, "more output\r\n");
+    await expect(mark).toHaveAttribute("data-activity", "bell");
+    await expect(build).toHaveAccessibleName(/build.*Bell rang/);
+    await page.locator("[data-testid=tab-bar]").screenshot({
+      path: join(SCREENS, "pinned-tabs", "activity-bell--1280x800.png"),
+    });
+
+    // Showing the tab clears its mark.
+    await build.click();
+    await expect(mark).toHaveCount(0);
+  });
+
+  test("a compact pinned tab keeps its bell mark in view", async ({ page }) => {
+    const pinned = [
+      "api",
+      "build",
+      "logs",
+      "jump",
+      "db-primary",
+      "db-replica",
+      "metrics",
+      "deploy",
+      "staging",
+      "scratch",
+    ];
+    const ids = await bootOverflow(page, pinned, { terminal: true });
+    await expect(page.locator("[data-testid=tab-bar-pinned]")).toHaveClass(
+      /tab-bar__pinned--compact/
+    );
+    await emitUntilMarked(page, ids.api, "\x07", "bell");
+    const mark = page.locator(`[data-testid="tab-activity-${ids.api}"]`);
+    const box = (await mark.boundingBox())!;
+    expect(box.width).toBeGreaterThan(0);
+    // The mark sits inside its compact tab, not clipped away with the title.
+    const tab = (await page.locator(`[data-testid="tab-${ids.api}"]`).boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(tab.x - 1);
+    expect(box.x + box.width).toBeLessThanOrEqual(tab.x + tab.width + 1);
+    // Its tooltip names the bell beside its state (#8364).
+    await expect(page.locator(`[data-testid="tab-${ids.api}"]`)).toHaveAttribute(
+      "title",
+      /^api\n.*Bell rang\nPinned\./
+    );
+    await page.locator("[data-testid=tab-bar]").screenshot({
+      path: join(SCREENS, "pinned-tabs", "activity-compact--1280x800.png"),
+    });
+  });
+});

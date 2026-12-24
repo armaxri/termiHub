@@ -370,6 +370,27 @@ describe("TerminalSettings", () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ combineEmoji: true }));
   });
 
+  it("renders the background output mark toggle, on by default, and flips onChange (#8360)", () => {
+    const onChange = renderWith(defaultSettings);
+    const toggle = container.querySelector(
+      '[data-testid="settings-terminal-background-output-mark"]'
+    ) as HTMLElement | null;
+    expect(toggle).not.toBeNull();
+    expect(toggle!.getAttribute("aria-checked")).toBe("true");
+    act(() => toggle!.click());
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ backgroundTabOutputMark: false })
+    );
+  });
+
+  it("shows the background output mark toggle off once switched off (#8360)", () => {
+    renderWith({ ...defaultSettings, backgroundTabOutputMark: false });
+    const toggle = container.querySelector(
+      '[data-testid="settings-terminal-background-output-mark"]'
+    ) as HTMLElement;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+  });
+
   it("labels combine emoji as experimental and warns about cursor drift", () => {
     renderWith({ ...defaultSettings, combineEmoji: true });
     const toggle = container.querySelector(

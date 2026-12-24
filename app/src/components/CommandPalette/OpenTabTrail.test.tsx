@@ -53,3 +53,30 @@ describe("OpenTabTrail — the open tab's mark name (#8288)", () => {
     expect(render({ status: "failed" })?.getAttribute("aria-label")).toBe(STATUS_LABELS.failed);
   });
 });
+
+describe("OpenTabTrail — the open tab's unseen activity (#8360)", () => {
+  function renderActivity(activity: "output" | "bell" | undefined, mark?: TabMark) {
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <OpenTabTrail place={PLACE} mark={mark} activity={activity} text="" />
+        </TooltipProvider>
+      );
+    });
+    return container.querySelector<HTMLElement>('[data-testid="command-palette-tab-activity-p1"]');
+  }
+
+  it("draws the strip's mark beside the status mark", () => {
+    const mark = renderActivity("bell", { status: "connected" });
+    expect(mark?.getAttribute("aria-label")).toBe("Bell rang");
+    expect(container.querySelector('[data-testid="command-palette-tab-status-p1"]')).not.toBeNull();
+  });
+
+  it("draws it for a tab without a status mark too", () => {
+    expect(renderActivity("output")?.getAttribute("aria-label")).toBe("New output");
+  });
+
+  it("draws nothing without activity", () => {
+    expect(renderActivity(undefined, { status: "connected" })).toBeNull();
+  });
+});

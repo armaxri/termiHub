@@ -176,6 +176,10 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Up drew the corner arrow in the sidebar and the straight up arrow (the
   // transfer queue's upload) in a transfer pane (#8315). Both now take it here.
   "upFolder",
+  // A tab's unseen output and its bell (#8360): only the meaning map imports
+  // the small dot and the ringing bell, so neither means anything else.
+  "newOutput",
+  "terminalBell",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
