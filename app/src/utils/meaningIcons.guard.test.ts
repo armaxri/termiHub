@@ -176,6 +176,10 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Up drew the corner arrow in the sidebar and the straight up arrow (the
   // transfer queue's upload) in a transfer pane (#8315). Both now take it here.
   "upFolder",
+  // Copy (the file), Copy name and Copy path drew one glyph side by side in a
+  // file row's menu (#8394). The two text copies now take their own glyphs.
+  "copyName",
+  "copyPath",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -203,6 +207,38 @@ describe("one action glyph, one meaning (#8177)", () => {
       ({ file, imports }) => file !== MEANING_MAP && imports.some((n) => LUCIDE[n] === glyph)
     ).map(({ file }) => file);
     // Draw it as MEANING_ICONS.<meaning>, and only for that meaning.
+    expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * Copy, Copy name and Copy path (#8394): the plain copy glyph copies the file
+ * or item itself, so the two text copies draw their own meaning glyphs on
+ * every surface that offers them.
+ */
+describe("Copy name and Copy path have their own glyphs (#8394)", () => {
+  const read = (file: string) => readFileSync(path.join(SRC, file), "utf8");
+  it("gives Copy name and Copy path glyphs apart from the plain copy glyph", () => {
+    expect(MEANING_ICONS.copyName).not.toBe(LUCIDE.Copy);
+    expect(MEANING_ICONS.copyPath).not.toBe(LUCIDE.Copy);
+    expect(MEANING_ICONS.copyName).not.toBe(MEANING_ICONS.copyPath);
+  });
+
+  it.each([
+    [path.join("components", "Sidebar", "FileBrowser.tsx"), "copyName"],
+    [path.join("components", "Sidebar", "FileBrowser.tsx"), "copyPath"],
+    [path.join("components", "Sidebar", "fileBrowserHeaderActions.tsx"), "copyPath"],
+    [path.join("components", "Sidebar", "FileBrowserPathBar.tsx"), "copyPath"],
+    [path.join("components", "Sidebar", "FileBrowserBreadcrumbs.tsx"), "copyPath"],
+    [path.join("components", "Settings", "DataLocationRow.tsx"), "copyPath"],
+  ])("%s draws its %s item from the meaning map", (file, meaning) => {
+    expect(read(file)).toContain(`<MEANING_ICONS.${meaning} `);
+  });
+
+  it("never draws the plain copy glyph beside a Copy name or Copy path label", () => {
+    const offenders = SOURCES.filter(({ file }) =>
+      /<Copy\b[^>]*\/>\s*Copy (name|path)\b/.test(read(file))
+    ).map(({ file }) => file);
     expect(offenders).toEqual([]);
   });
 });

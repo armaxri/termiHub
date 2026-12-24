@@ -449,7 +449,7 @@ export function CopyNameMenuItem({
 }) {
   return (
     <MenuItem onSelect={onSelect} data-testid={`${testIdPrefix}-copy-name`}>
-      <Copy size={ICON_SIZE.sm} /> Copy name
+      <MEANING_ICONS.copyName size={ICON_SIZE.sm} /> Copy name
     </MenuItem>
   );
 }
@@ -473,7 +473,7 @@ export function CopyPathMenuItem({
       onSelect={onSelect}
       data-testid={`${testIdPrefix}-copy-path`}
     >
-      <Copy size={ICON_SIZE.sm} /> Copy path
+      <MEANING_ICONS.copyPath size={ICON_SIZE.sm} /> Copy path
     </MenuItem>
   );
 }
