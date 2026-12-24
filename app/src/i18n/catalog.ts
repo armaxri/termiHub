@@ -1304,6 +1304,14 @@ const en = {
   // A running service whose saved changes wait for a restart (#8228): the amber
   // warning mark; its tooltip starts with this word ("Restart to apply your changes.").
   "treeRow.mark.restart": "Restart",
+  // A stop that waits for its agent to come back (#8414): nothing happens until it does.
+  "service.mark.pending": "Pending",
+  // A stopped service that starts by itself (#8414); its tooltip says when.
+  "service.mark.auto": "Auto",
+  // A service tab's state while it runs but does not work (#8414): the tab draws
+  // the warning mark and says it in its name.
+  "service.tab.targetRefused": "Running, but what it reaches refuses connections",
+  "service.tab.notHere": "Running, but it does not work on this computer",
   "service.reason.waitingUntil": "until {time}",
   // What a file server is for (#6028, #6036), in the same words everywhere.
   "share.type.label": "What it is for",
@@ -1394,7 +1402,11 @@ const en = {
   "service.moreActions": "More actions for {name}",
   "service.next.chooseConnection": "Choose connection",
   "service.next.usePort": "Use {port}",
-  "service.next.edit": "Edit",
+  // Each remedy that opens the editor names what it changes (#8415): never a bare
+  // "Edit" beside the menu's "Edit…".
+  "service.next.changePort": "Change the port",
+  "service.next.editTarget": "Edit what to reach",
+  "service.next.editSettings": "Edit settings",
   "service.next.connectAgent": "Connect agent",
   "monitor.next.setUpAgain": "Set it up again",
   "monitor.next.edit": "Edit…",
@@ -1477,6 +1489,8 @@ const en = {
   // Its accessible name in Open connections, where rows of many services meet (#7874).
   "service.action.retry.named": "Retry {name}",
   "service.action.copyAddress": "Copy address",
+  // A running service's second hover action (#8416): what it copies, and who reaches it.
+  "service.action.copyAddress.tip": "Copy {address}",
   "service.action.copyAddress.onlyOn": "Copy address (works only on {machine})",
   "service.action.openInBrowser": "Open in browser",
   "service.action.activity": "Activity",

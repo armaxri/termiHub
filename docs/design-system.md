@@ -464,7 +464,9 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   Workspaces, Recent sessions, Plugins) and the Remote agents headers in Connections use `TreeListRow`
   (`app/src/components/Sidebar/TreeListRow.tsx`, #8114, #8147): the Connections tree row with an
   icon, a one-line name, at most one mark (`TreeRowMark`) after the name, one hover action and
-  the "…". A status is that mark, never a dot before the icon; a row that connects reveals the
+  the "…". A row may show a second hover action only where Connections shows its star, in that
+  slot (`secondAction`, `TREE_ROW_SECOND_ACTION_CLASS`): a running service's Copy address
+  (#8416), left of its Stop. A status is that mark, never a dot before the icon; a row that connects reveals the
   Connections ▷ as its hover action. `tests/visual/sharedRowAudit.ts` (`busyRestRows`) checks
   every one of them at rest. There is no second row implementation. A mark that shows a word
   ("Off", "Offline") takes its word and its tooltip from one `wordMark()` call
@@ -479,6 +481,15 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   A word mark may draw one glyph before its word (#8333): a stopped monitor shows the grey stop
   square (`MEANING_ICONS.stop`) with "Stopped", one stopped after a failed check the red failure
   octagon with "Stopped", and one that is down and still checks the octagon alone.
+  A service row says each state at rest (#8414): the spinner with "Starting", "Reconnecting" or
+  "Stopping", "Pending" for a stop that waits for its agent, "Auto" for a stopped one that starts
+  by itself, and `warningMark()` for a running one that does not work (its target refuses, or its
+  chained pair does not work on this computer). The green dot is only ever plain "Running"; the
+  service's tab follows with the warning triangle (`degraded`).
+  A failed service row's hover action and Space are the step that clears its reason ("Edit
+  connection", "Review key", "Use 8081", `serviceRunControl()`, #8415); Retry is the hover action
+  only when nothing else helps, and otherwise waits in the menu. Remedies in the menu carry an icon
+  and name what they change ("Change the port", "Edit what to reach"), never a bare "Edit".
 - **A failed row says why under it, at rest** (#6160, #8333): one line with the reason and its
   next steps ("Connection refused: … · Edit… · Start"), drawn by `RowReasonLine`
   (`app/src/components/Sidebar/RowReasonLine.tsx`). A failed agent connect and a monitor that is

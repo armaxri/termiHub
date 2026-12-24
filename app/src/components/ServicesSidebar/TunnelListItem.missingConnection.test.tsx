@@ -97,7 +97,8 @@ describe("TunnelListItem — SSH connection deleted (#2850)", () => {
     const onEdit = vi.fn();
     renderItem("missingConnection", { onEdit });
     const items = await openRowMore("tunnel-more-tun-1");
-    expect(items[0]).toBe(t("service.next.chooseConnection"));
+    // The fix carries the row's run key (#8415).
+    expect(items[0]).toBe(`${t("service.next.chooseConnection")}Space`);
     await chooseInRowMore("tunnel-more-tun-1", "tunnel-choose-connection-tun-1");
     expect(onEdit).toHaveBeenCalledWith("tun-1");
   });

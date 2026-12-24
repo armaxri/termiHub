@@ -9,6 +9,7 @@ import type { TunnelConfig, TunnelState, TunnelStatus } from "@/types/tunnel";
 import {
   fileServerModel,
   serviceFix,
+  serviceRunControl,
   tunnelModel,
   withoutAgent,
   type ServiceContext,
@@ -65,7 +66,7 @@ describe("the fix of each cause (#7874)", () => {
     ["error", "connection", "Edit connection"],
     ["error", "hostKeyRevoked", "Edit connection"],
     ["error", "hostKeyUntrusted", "Review key"],
-    ["error", "remotePortRefused", "Edit"],
+    ["error", "remotePortRefused", "Change the port"],
     ["error", "storeLocked", "Unlock"],
     // Nothing the user changes helps: Retry stays the button.
     ["error", "serverSilent", undefined],
@@ -114,5 +115,54 @@ describe("the fix of each cause (#7874)", () => {
     expect(serviceFix(serverWith("portInUse"))?.label).toBe("Use 8081");
     expect(serviceFix(serverWith("folderMissing"))?.id).toBe("chooseFolder");
     expect(serviceFix(serverWith("other"))).toBeUndefined();
+  });
+});
+
+describe("the run control: the fix, else Retry (#8415)", () => {
+  /** What the row's hover action and Space do: a step's or an action's id. */
+  const control = (model: Parameters<typeof serviceRunControl>[0]) => {
+    const run = serviceRunControl(model);
+    return run?.step ? `step:${run.step.id}` : run?.action ? `action:${run.action.id}` : null;
+  };
+
+  it.each<[ServiceCause | undefined, string]>([
+    ["signInRefused", "step:editConnection"],
+    ["connection", "step:editConnection"],
+    ["hostKeyUntrusted", "step:reviewKey"],
+    ["hostKeyRevoked", "step:editConnection"],
+    ["portInUse", "step:usePort"],
+    ["remotePortRefused", "step:edit"],
+    ["storeLocked", "step:unlock"],
+    // Retry may well help: it stays the run control.
+    ["serverSilent", "action:retry"],
+    ["other", "action:retry"],
+    [undefined, "action:retry"],
+  ])("a failed tunnel because of %s runs %s", (cause, expected) => {
+    expect(control(tunnelWith("error", cause))).toBe(expected);
+  });
+
+  it("a failed file server whose folder is gone runs Choose folder", () => {
+    expect(control(serverWith("folderMissing"))).toBe("step:chooseFolder");
+  });
+
+  it("an error whose words say Retry cannot help runs Edit settings", () => {
+    const state: ServerState = {
+      serverId: "s",
+      status: "error",
+      error: "Permission denied (os error 13)",
+      stats: STATS,
+    };
+    const model = fileServerModel(SERVER, state, CONTEXT);
+    expect(model.nextSteps).toEqual([{ id: "edit", label: "Edit settings", fix: true }]);
+    expect(control(model)).toBe("step:edit");
+    // A timeout may pass: Retry.
+    const timeout = fileServerModel(SERVER, { ...state, error: "timed out" }, CONTEXT);
+    expect(control(timeout)).toBe("action:retry");
+  });
+
+  it("a deleted SSH connection runs Choose connection; a running one Stop", () => {
+    expect(control(tunnelWith("missingConnection"))).toBe("step:chooseConnection");
+    expect(control(tunnelWith("connected"))).toBe("action:stop");
+    expect(control(tunnelWith("disconnected"))).toBe("action:start");
   });
 });

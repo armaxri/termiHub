@@ -109,9 +109,10 @@ describe("TunnelListItem — run control and its one mark (#5852, #8114)", () =>
     expect(q('[data-testid="tunnel-reason-tun-1"]')!.getAttribute("aria-label")).toContain("boom");
   });
 
-  it("a tunnel whose SSH connection was deleted has no run control", () => {
+  it("a tunnel whose SSH connection was deleted runs Choose connection, not Start", () => {
     render("missingConnection");
-    expect(runLabels()).toEqual([]);
+    // Its fix is the run control (#8415): Start would fail again.
+    expect(runLabels()).toEqual(["Choose connection"]);
     expect(q('[data-testid="tunnel-start-tun-1"]')).toBeNull();
     expect(q('[data-testid="tunnel-status-tun-1"]')!.getAttribute("aria-label")).toMatch(
       /^Unlinked · Needs a connection/

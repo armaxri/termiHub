@@ -18,6 +18,12 @@ export type TabStatus =
   | "connecting"
   | "starting"
   | "connected"
+  /**
+   * A service tab whose service runs but does not work (#8414): what it
+   * reaches refuses, or its chained pair does not work on this computer.
+   * Drawn with the warning mark, so it never reads as plain running.
+   */
+  | "degraded"
   | "failed"
   | "disconnected"
   | "exited"

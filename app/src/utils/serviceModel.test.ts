@@ -287,7 +287,7 @@ describe("state, reason and next step", () => {
   });
 
   it.each<[TunnelStatus, ServiceCause | undefined, string[]]>([
-    ["error", "portInUse", ["Use 5433", "Edit"]],
+    ["error", "portInUse", ["Use 5433", "Change the port"]],
     ["error", "agentOffline", ["Connect agent"]],
     ["waiting", "agentOffline", ["Connect agent"]],
     ["notReachable", "agentOffline", ["Connect agent"]],
@@ -302,7 +302,7 @@ describe("state, reason and next step", () => {
     ["error", "hostKeyUntrusted", ["Review key"]],
     // Revoked in known_hosts: nothing to review (#7818).
     ["error", "hostKeyRevoked", ["Edit connection"]],
-    ["error", "remotePortRefused", ["Edit"]],
+    ["error", "remotePortRefused", ["Change the port"]],
     ["reconnecting", undefined, ["Retry now"]],
     ["error", "other", []],
     ["error", undefined, []],
@@ -319,7 +319,7 @@ describe("state, reason and next step", () => {
   it("the same for a file server", () => {
     const offered = (cause: ServiceCause, over: Partial<EmbeddedServerConfig> = {}) =>
       steps(fileServerModel(server(over), { ...serverIn("error"), cause }, CONTEXT));
-    expect(offered("portInUse")).toEqual(["Use 8081", "Edit"]);
+    expect(offered("portInUse")).toEqual(["Use 8081", "Change the port"]);
     expect(offered("agentOffline", { host: EDGE })).toEqual(["Connect agent"]);
     expect(offered("storeLocked")).toEqual(["Unlock"]);
   });
@@ -339,11 +339,13 @@ describe("state, reason and next step", () => {
 
   it("a port on another machine is not this computer's to change", () => {
     const state = tunnelIn("error", { cause: "portInUse" });
-    expect(steps(tunnelModel(tunnel({ host: EDGE }), state, CONTEXT))).toEqual(["Edit"]);
+    expect(steps(tunnelModel(tunnel({ host: EDGE }), state, CONTEXT))).toEqual(["Change the port"]);
     const away = { ...serverIn("error"), cause: "portInUse" } as const;
-    expect(steps(fileServerModel(server({ host: EDGE }), away, CONTEXT))).toEqual(["Edit"]);
+    expect(steps(fileServerModel(server({ host: EDGE }), away, CONTEXT))).toEqual([
+      "Change the port",
+    ]);
     const onServer = tunnel({ tunnelType: remote("") });
-    expect(steps(tunnelModel(onServer, state, CONTEXT))).toEqual(["Edit"]);
+    expect(steps(tunnelModel(onServer, state, CONTEXT))).toEqual(["Change the port"]);
   });
 
   it("only an agent that can be connected is offered", () => {
@@ -371,9 +373,12 @@ describe("state, reason and next step", () => {
     // One word for the state on the row and in Activity (#6259).
     expect(owed.stateLabel).toBe("Stopping");
     expect(owed.dot).toMatchObject({ label: "Stopping", title: "Stopping", pulse: false });
+    // It waits for its agent: its row says "Pending" (#8414).
+    expect(owed.stopPending).toBe(true);
     const closing = tunnelModel(tunnel(), tunnelIn("stopping"), CONTEXT);
     expect(closing.stateLabel).toBe("Stopping");
     expect(closing.dot).toMatchObject({ label: "Stopping", pulse: true });
+    expect(closing.stopPending).toBeUndefined();
   });
 
   it("one half of a chained pair says whether it can be used here", () => {
@@ -385,8 +390,9 @@ describe("state, reason and next step", () => {
     expect(parent("degraded")).toMatchObject({
       stateLabel: "Running",
       reason: "Does not work on this computer, see below.",
-      dot: { tone: "warning" },
     });
+    // Its row says it with the warning mark (#8414), never by an amber dot alone.
+    expect(parent("degraded").dot.tone).toBe("success");
     expect(ids(parent("degraded"))).not.toContain("copyAddress");
     expect(ids(parent("connected"))).toContain("copyAddress");
     for (const status of ["connected", "connecting", "none"] as const) {
@@ -620,7 +626,7 @@ describe("which part of the path fails (#6028, slice 10)", () => {
       );
     const three = refused(3);
     expect(three.reason).toBe("db:5432 refused the connection. Last: 14:20, 3 times.");
-    expect(steps(three)).toEqual(["Edit"]);
+    expect(steps(three)).toEqual(["Edit what to reach"]);
     expect(three.failing).toBe("target");
     expect(three.state).toBe("running");
     expect(refused(1).reason).toBe("db:5432 refused the connection. Last: 14:20, once.");

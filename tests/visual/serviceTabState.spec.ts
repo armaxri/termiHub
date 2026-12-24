@@ -29,7 +29,13 @@ const LOCAL = {
 };
 const STATS = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
 
-function tunnel(id: string, name: string, status: string, error?: string) {
+function tunnel(
+  id: string,
+  name: string,
+  status: string,
+  error?: string,
+  stats: Record<string, number> = STATS
+) {
   return {
     config: {
       id,
@@ -39,7 +45,7 @@ function tunnel(id: string, name: string, status: string, error?: string) {
       autoStart: false,
       reconnectOnDisconnect: true,
     },
-    state: { tunnelId: id, status, error, stats: STATS },
+    state: { tunnelId: id, status, error, stats },
   };
 }
 
@@ -48,6 +54,12 @@ const TUNNELS = [
   tunnel("t-again", "Metrics", "reconnecting", "The connection dropped"),
   tunnel("t-fail", "Shop database", "error", "Authentication failed"),
   tunnel("t-off", "Staging", "disconnected"),
+  // Runs, but what it reaches refuses (#8414): the warning mark, not the green dot.
+  tunnel("t-refused", "Orders database", "connected", undefined, {
+    ...STATS,
+    refused: 3,
+    lastRefusedMs: 0,
+  }),
 ];
 
 const SCENARIO: VisualScenario = {
@@ -97,7 +109,8 @@ async function boot(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.evaluate(() => {
     const s = window.__visual.store.getState();
-    for (const id of ["t-run", "t-again", "t-off", "t-fail"]) s.openTunnelEditorTab(id);
+    for (const id of ["t-run", "t-again", "t-off", "t-fail", "t-refused"])
+      s.openTunnelEditorTab(id);
     s.openServerEditorTab("s-fail");
   });
   await settle(page);
@@ -114,6 +127,11 @@ test("a service tab shows its service's state (#6777)", async ({ page }) => {
     ["Metrics", "Metrics, tunnel, reconnecting", "connecting"],
     ["Shop database", "Shop database, tunnel, error", "failed"],
     ["Staging", "Staging, tunnel, stopped", null],
+    [
+      "Orders database",
+      "Orders database, tunnel, running, but what it reaches refuses connections",
+      "degraded",
+    ],
     ["Firmware share", "Firmware share, file server, error", "failed"],
   ];
   for (const [name, label, mark] of expected) {
@@ -124,6 +142,10 @@ test("a service tab shows its service's state (#6777)", async ({ page }) => {
     const dot = el.locator('[data-testid^="tab-state-dot-"]');
     if (mark) await expect(dot, name).toHaveClass(new RegExp(`tab__state-dot--${mark}`));
     else await expect(dot, name).toHaveCount(0);
+    // #8414: a running tunnel that does not work draws the warning triangle.
+    if (mark === "degraded") {
+      await expect(dot.locator("svg.lucide-triangle-alert"), name).toHaveCount(1);
+    }
   }
 
   mkdirSync(DIR, { recursive: true });

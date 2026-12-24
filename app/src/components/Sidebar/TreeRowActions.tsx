@@ -2,13 +2,25 @@ import type React from "react";
 
 /** Props of {@link TreeRowActions}. */
 export interface TreeRowActionsProps {
-  /** The row's star (`FavoriteToggleButton`), on rows that can be starred. */
+  /**
+   * The slot before the row's action: the star (`FavoriteToggleButton`) on rows
+   * that can be starred, or a shared list row's second hover action (a running
+   * service's Copy address, #8416) carrying {@link TREE_ROW_SECOND_ACTION_CLASS}.
+   */
   star?: React.ReactNode;
   /** The row's action: Connect, a background session's Start or Attach (#8148), Run. */
   action?: React.ReactNode;
   /** The row's "…", from {@link TreeRowMenu}: always there, always last. */
   more: React.ReactElement;
 }
+
+/**
+ * The class of the slot before a row's action, the star's (#8416): the tree's
+ * stylesheet places it left of the action, reveals it with the row's other
+ * actions and keeps the name's room free for it. A shared list row's second
+ * hover action carries it, so it sits where a connection's star sits.
+ */
+export const TREE_ROW_SECOND_ACTION_CLASS = "connection-tree__favorite-toggle";
 
 /**
  * A tree row's inline actions, beside its row button (a button holds no

@@ -316,16 +316,67 @@ describe("what the row offers", () => {
   it("the steps that help come first in its menu, the fix first (#7874)", async () => {
     const onNextStep = vi.fn();
     const nextSteps = [
-      { id: "edit" as const, label: "Edit" },
+      { id: "edit" as const, label: "Change the port" },
       { id: "usePort" as const, label: "Use 8081", port: 8081, fix: true },
     ];
     const model = { ...serverIn("error"), nextSteps };
     render(model, { onNextStep });
     const items = await openMore(model);
-    expect(items.slice(0, 2)).toEqual(["Use 8081", "Edit"]);
+    // The fix carries the run key (#8415); Retry's hint moves to it.
+    expect(items.slice(0, 2)).toEqual(["Use 8081Space", "Change the port"]);
+    expect(items).toContain("Retry");
+    // Each remedy has the action's icon column (#8415).
+    for (const step of ["server-use-port-s", "server-edit-port-s"]) {
+      expect(q(step)!.querySelector("svg"), step).not.toBeNull();
+    }
     act(() => q("server-use-port-s")!.click());
     await flush();
     expect(onNextStep).toHaveBeenCalledWith(nextSteps[1]);
+  });
+
+  it("a failed row's hover action and Space are the fix, when one clears it (#8415)", async () => {
+    const onNextStep = vi.fn();
+    const fix = { id: "editConnection" as const, label: "Edit connection", fix: true };
+    const model = { ...tunnelIn("error"), nextSteps: [fix] };
+    render(model, { onNextStep });
+    expect(q("tunnel-retry-t")).toBeNull();
+    const button = q("tunnel-fix-t")!;
+    expect(button.getAttribute("aria-label")).toBe("Edit connection");
+    expect(button.className).toContain("connection-tree__connect");
+    await act(async () => button.click());
+    expect(onNextStep).toHaveBeenCalledWith(fix);
+    onNextStep.mockClear();
+    press(rowOf(model), " ");
+    expect(onNextStep).toHaveBeenCalledWith(fix);
+    expect(onAction).not.toHaveBeenCalled();
+    // Retry waits in its menu, without the run key.
+    expect(await openMore(model)).toContain("Retry");
+  });
+
+  it("Retry stays the hover action when nothing else helps (#8415)", () => {
+    const model = tunnelIn("error");
+    render(model, { onNextStep: vi.fn() });
+    expect(q("tunnel-fix-t")).toBeNull();
+    expect(q("tunnel-retry-t")!.getAttribute("aria-label")).toBe("Retry");
+  });
+
+  it("no service menu says both Edit and Edit… (#8415)", async () => {
+    const steps = [
+      tunnelModel(
+        TUNNEL,
+        { tunnelId: "t", status: "connected", stats: { ...STATS, refused: 2, lastRefusedMs: 0 } },
+        CONTEXT
+      ),
+      serverIn("error"),
+      tunnelIn("error"),
+    ];
+    for (const model of steps) {
+      render(model, { onNextStep: vi.fn() });
+      const items = (await openMore(model)).map((i) => i.replace(/(Space|Enter|Delete)$/, ""));
+      expect(items, model.name).not.toContain("Edit");
+      press(document.querySelector<HTMLElement>("[role=menu]")!, "Escape");
+      await flush();
+    }
   });
 
   it("a stop that waits for its agent offers Keep running in its menu (#6320)", async () => {
@@ -375,6 +426,22 @@ describe("what the row offers", () => {
     await flush();
     expect(toastError).toHaveBeenCalledWith("Couldn't copy the address — no clipboard");
     expect(toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it("a running row's second hover action copies its address (#8416)", async () => {
+    const model = tunnelIn("connected");
+    render(model);
+    const copy = q("tunnel-copy-address-t")!;
+    expect(copy.getAttribute("aria-label")).toBe("Copy address");
+    expect(copy.className).toContain("ui-row-actions");
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledWith(model.address!.copy);
+    expect(toastSuccess).toHaveBeenCalled();
+    // Not on a row that does not run, nor where the menu offers no Copy.
+    render(tunnelIn("disconnected"));
+    expect(q("tunnel-copy-address-t")).toBeNull();
+    render({ ...model, actions: model.actions.filter((a) => a.id !== "copyAddress") });
+    expect(q("tunnel-copy-address-t")).toBeNull();
   });
 
   it("no Copy while nobody knows its address", async () => {
@@ -482,5 +549,81 @@ describe("one-word marks (#8146)", () => {
     const mark = container.querySelector<HTMLElement>(".tree-row-mark")!;
     expect(mark.textContent).toBe(word);
     expect(mark.getAttribute("aria-label")).toMatch(said);
+  });
+});
+
+describe("each state has its own mark, never a colour alone (#8414)", () => {
+  const AGENT = { host: { kind: "agent" as const, agentId: "edge" } };
+  const owedStop = () =>
+    tunnelModel(
+      { ...TUNNEL, ...AGENT },
+      { tunnelId: "t", status: "stopping", cause: "agentOffline", error: "away", stats: STATS },
+      { ...CONTEXT, agents: [{ ...CONTEXT.agents[0], connectionState: "disconnected" }] }
+    );
+
+  it.each([
+    ["starting", tunnelIn("connecting"), "Starting", true],
+    ["reconnecting", tunnelIn("reconnecting"), "Reconnecting", true],
+    ["stopping", tunnelIn("stopping"), "Stopping", true],
+    ["a stop that waits for its agent", owedStop(), "Pending", false],
+  ])("%s says its word at rest", (_name, model, word, spins) => {
+    render(model);
+    const mark = q("tunnel-status-t")!;
+    expect(mark.textContent).toBe(word);
+    expect(mark.getAttribute("aria-label")).toMatch(new RegExp(`^${word}`));
+    expect(mark.querySelector(".ui-spinner, [class*=spinner]") !== null).toBe(spins);
+  });
+
+  it("a reconnecting row keeps the try in its tooltip", () => {
+    const model = tunnelModel(
+      TUNNEL,
+      { tunnelId: "t", status: "reconnecting", error: "Try 3 of 10 at 14:32:08.", stats: STATS },
+      CONTEXT
+    );
+    render(model);
+    expect(q("tunnel-status-t")!.getAttribute("aria-label")).toBe(
+      "Reconnecting · Try 3 of 10 at 14:32:08."
+    );
+  });
+
+  it("a running tunnel whose target refuses draws the warning mark, not the dot", () => {
+    const model = tunnelModel(
+      TUNNEL,
+      {
+        tunnelId: "t",
+        status: "connected",
+        stats: { ...STATS, refused: 3, lastRefusedMs: 0 },
+      },
+      CONTEXT
+    );
+    render(model);
+    const mark = q("tunnel-reason-t")!;
+    expect(mark.classList.contains("tree-row-mark--warning")).toBe(true);
+    expect(mark.querySelector("[data-icon=warning]")).not.toBeNull();
+    expect(mark.getAttribute("aria-label")).toMatch(/^db:5432 refused the connection/);
+    expect(rowOf(model).querySelector(".status-dot")).toBeNull();
+  });
+
+  it("a chained pair that does not work here draws the warning mark", () => {
+    const model = tunnelModel(
+      { ...TUNNEL, ...AGENT },
+      { tunnelId: "t", status: "connected", stats: STATS },
+      CONTEXT,
+      { role: "parent", status: "degraded" }
+    );
+    render(model);
+    const mark = q("tunnel-reason-t")!;
+    expect(mark.querySelector("[data-icon=warning]")).not.toBeNull();
+    expect(rowOf(model).querySelector(".status-dot")).toBeNull();
+  });
+
+  it("a stopped one that starts by itself says Auto; one that does not, nothing", () => {
+    const auto = tunnelIn("disconnected", { autoStart: true });
+    render(auto);
+    const mark = q("tunnel-starts-by-t")!;
+    expect(mark.textContent).toBe("Auto");
+    expect(mark.getAttribute("aria-label")).toBe("Auto · Stopped · starts with termiHub");
+    render(tunnelIn("disconnected"));
+    expect(marksOf(tunnelIn("disconnected"))).toEqual([]);
   });
 });

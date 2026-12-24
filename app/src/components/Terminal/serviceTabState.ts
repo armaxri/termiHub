@@ -13,7 +13,9 @@ import { useAppStore } from "@/store/appStore";
 import type { ServiceKindType } from "@/utils/serviceKindIcons";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
-import type { TunnelStatus } from "@/types/tunnel";
+import type { TunnelConfig, TunnelStats, TunnelStatus } from "@/types/tunnel";
+import { t } from "@/i18n/catalog";
+import { combinedPairStatus, findCompanion } from "@/utils/tunnelChain";
 import type { ServerStatus } from "@/types/embeddedServer";
 import {
   serverServiceState,
@@ -72,7 +74,10 @@ export const NETWORK_TOOL_TAB_STATUS: Record<
 
 /** The raw state maps the tab reads, as kept in the app store. */
 export interface ServiceStateMaps {
-  tunnelStates: Record<string, { status: TunnelStatus }>;
+  /** Each tunnel's status and, while it runs, how often its target refused. */
+  tunnelStates: Record<string, { status: TunnelStatus; stats?: Pick<TunnelStats, "refused"> }>;
+  /** The saved tunnels, for a chained pair's hop (#8414). */
+  tunnels?: readonly Pick<TunnelConfig, "id" | "companionOf">[];
   serverStates: Record<string, { status: ServerStatus }>;
   /** Each network tool tab's run state, by tab id (#7088). */
   networkToolRunStates?: Record<string, NetworkToolRunState>;
@@ -98,8 +103,11 @@ export function serviceTabState(
   let state: ServiceState;
   let kind: ServiceTabState["kind"];
   if (tab.contentType === "tunnel-editor" && tab.tunnelEditorMeta?.tunnelId) {
-    state = tunnelServiceState(maps.tunnelStates[tab.tunnelEditorMeta.tunnelId]?.status);
+    const id = tab.tunnelEditorMeta.tunnelId;
+    state = tunnelServiceState(maps.tunnelStates[id]?.status);
     kind = "tunnel";
+    const warns = state === "running" ? runningTunnelWarning(id, maps) : undefined;
+    if (warns) return { status: "degraded", word: warns, kind };
   } else if (tab.contentType === "server-editor" && tab.serverEditorMeta?.serverId) {
     state = serverServiceState(maps.serverStates[tab.serverEditorMeta.serverId]?.status);
     kind = "file server";
@@ -107,6 +115,23 @@ export function serviceTabState(
     return null;
   }
   return { status: SERVICE_TAB_STATUS[state], word: serviceStateLabel(state), kind };
+}
+
+/**
+ * What a running tunnel's tab warns of (#8414), as its row's warning mark does:
+ * its target refuses connections, or its chained pair does not work on this
+ * computer. `undefined` when it simply runs.
+ */
+function runningTunnelWarning(id: string, maps: ServiceStateMaps): string | undefined {
+  if ((maps.tunnelStates[id]?.stats?.refused ?? 0) > 0) return t("service.tab.targetRefused");
+  const hop = maps.tunnels?.find((tunnel) => tunnel.companionOf === id);
+  if (!hop) return undefined;
+  const pair = combinedPairStatus(
+    "connected",
+    maps.tunnelStates[hop.id]?.status ?? "disconnected",
+    true
+  );
+  return pair === "degraded" ? t("service.tab.notHere") : undefined;
 }
 
 /** The tab's accessible name: its title, what it edits and the state. */
@@ -121,9 +146,10 @@ export function serviceTabLabel(title: string, state: ServiceTabState): string {
  */
 export function useServiceStateMaps(): ServiceStateMaps {
   const tunnelStates = useAppStore((s) => s.tunnelStates);
+  const tunnels = useAppStore((s) => s.tunnels);
   const serverStates = useAppStore((s) => s.embeddedServerStates);
   const networkToolRunStates = useNetworkToolRunStates((s) => s.states);
-  return { tunnelStates, serverStates, networkToolRunStates };
+  return { tunnelStates, tunnels, serverStates, networkToolRunStates };
 }
 
 /** {@link serviceTabState} of `tab`, live from the app store. */
@@ -134,6 +160,12 @@ export function useServiceTabState(tab: ServiceTabFields): ServiceTabState | nul
   const tunnelStatus = useAppStore((s) =>
     tunnelId ? s.tunnelStates[tunnelId]?.status : undefined
   );
+  // What its row warns of while it runs (#8414): refusals and its hop's status.
+  const tunnelRefused = useAppStore((s) =>
+    tunnelId ? s.tunnelStates[tunnelId]?.stats?.refused : undefined
+  );
+  const hopId = useAppStore((s) => (tunnelId ? findCompanion(s.tunnels, tunnelId)?.id : undefined));
+  const hopStatus = useAppStore((s) => (hopId ? s.tunnelStates[hopId]?.status : undefined));
   const serverStatus = useAppStore((s) =>
     serverId ? s.embeddedServerStates[serverId]?.status : undefined
   );
@@ -141,7 +173,13 @@ export function useServiceTabState(tab: ServiceTabFields): ServiceTabState | nul
   const toolRun = useNetworkToolRunStates((s) => (toolTabId ? s.states[toolTabId] : undefined));
   return serviceTabState(tab, {
     networkToolRunStates: toolTabId && toolRun ? { [toolTabId]: toolRun } : {},
-    tunnelStates: tunnelId && tunnelStatus ? { [tunnelId]: { status: tunnelStatus } } : {},
+    tunnelStates: {
+      ...(tunnelId && tunnelStatus
+        ? { [tunnelId]: { status: tunnelStatus, stats: { refused: tunnelRefused } } }
+        : {}),
+      ...(hopId && hopStatus ? { [hopId]: { status: hopStatus } } : {}),
+    },
+    tunnels: tunnelId && hopId ? [{ id: hopId, companionOf: tunnelId }] : [],
     serverStates: serverId && serverStatus ? { [serverId]: { status: serverStatus } } : {},
   });
 }

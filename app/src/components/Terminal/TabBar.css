@@ -589,6 +589,12 @@
 /* Taken over by another desktop/window: the session is alive but not
    ours — a calm, non-pulsing neutral tone distinct from connected and from the
    alert states. */
+/* A service that runs but does not work (#8414): the warning triangle in the
+   warning colour, as its sidebar row draws it. */
+.tab__state-dot--degraded {
+  color: var(--color-warning);
+}
+
 .tab__state-dot--evicted {
   color: var(--text-secondary);
 }

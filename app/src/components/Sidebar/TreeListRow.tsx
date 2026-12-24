@@ -40,6 +40,15 @@ export const TREE_ROW_MARK_WORDS = [
   "workspace.activeMarker",
   // A service that waits: for its time, or for its agent.
   "service.state.waiting",
+  // A service on its way (#8414), each with the shared spinner before its word,
+  // so starting, reconnecting and stopping never read as one spinner.
+  "service.state.starting",
+  "service.state.reconnecting",
+  "service.state.stopping",
+  // A stop that waits for its agent (#8414): nothing happens until it is back.
+  "service.mark.pending",
+  // A stopped service that starts by itself (#8414): with termiHub or its sessions.
+  "service.mark.auto",
   // A tunnel whose SSH connection was deleted.
   "treeRow.mark.unlinked",
   // It runs on an agent that is not connected: services, monitors and the agent's own line.
@@ -187,6 +196,13 @@ export interface TreeListRowProps {
    */
   action?: React.ReactNode;
   /**
+   * A second hover action, left of `action`, in the slot a connection row's
+   * star takes (#8416): a running service's Copy address. It carries
+   * `TREE_ROW_SECOND_ACTION_CLASS` and `rowActionsClassName()`, and stays out
+   * of the Tab order. Only where Connections has two: never a third.
+   */
+  secondAction?: React.ReactNode;
+  /**
    * Everything else the row knows, one line each: its tooltip under the name and
    * its accessible description, the same text. Built with the shared
    * `rowTooltip()` recipe (`utils/rowTooltip.ts`, #8199): the state once, at most
@@ -262,6 +278,7 @@ export function TreeListRow({
   nameHighlight,
   mark,
   action,
+  secondAction,
   details,
   ariaLabel,
   rowProps = LONE_ROW,
@@ -368,7 +385,7 @@ export function TreeListRow({
             {mark}
           </TreeItemRow>
           {/* Beside the row button, not in it: a button holds no other. */}
-          <TreeRowActions action={action} more={more} />
+          <TreeRowActions star={secondAction} action={action} more={more} />
         </div>
       )}
     </TreeRowMenu>

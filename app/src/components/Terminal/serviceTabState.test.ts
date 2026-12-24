@@ -72,6 +72,42 @@ describe("serviceTabState (#6777)", () => {
   });
 });
 
+describe("serviceTabState, a running tunnel that does not work (#8414)", () => {
+  it("warns while what it reaches refuses, as its row does", () => {
+    const maps: ServiceStateMaps = {
+      tunnelStates: { t: { status: "connected", stats: { refused: 3 } } },
+      serverStates: {},
+    };
+    expect(serviceTabState(tunnelTab, maps)).toEqual({
+      status: "degraded",
+      word: "Running, but what it reaches refuses connections",
+      kind: "tunnel",
+    });
+  });
+
+  it("warns while its chained hop is down, and not while it runs", () => {
+    const pair = (hop: TunnelStatus): ServiceStateMaps => ({
+      tunnelStates: { t: { status: "connected" }, h: { status: hop } },
+      tunnels: [{ id: "t" }, { id: "h", companionOf: "t" }],
+      serverStates: {},
+    });
+    expect(serviceTabState(tunnelTab, pair("error"))).toMatchObject({
+      status: "degraded",
+      word: "Running, but it does not work on this computer",
+    });
+    expect(serviceTabState(tunnelTab, pair("connected"))?.status).toBe("connected");
+    expect(serviceTabState(tunnelTab, pair("connecting"))?.status).toBe("connected");
+  });
+
+  it("does not warn of refusals once it no longer runs", () => {
+    const maps: ServiceStateMaps = {
+      tunnelStates: { t: { status: "error", stats: { refused: 3 } } },
+      serverStates: {},
+    };
+    expect(serviceTabState(tunnelTab, maps)?.status).toBe("failed");
+  });
+});
+
 describe("serviceTabState, network tool tabs (#7088)", () => {
   const toolTab = { id: "n1", contentType: "network-diagnostic" as const };
   const maps: ServiceStateMaps = { tunnelStates: {}, serverStates: {} };

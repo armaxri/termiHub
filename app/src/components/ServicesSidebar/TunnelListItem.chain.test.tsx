@@ -139,7 +139,9 @@ describe("TunnelListItem — chained pair (#2597)", () => {
       />
     );
     expect(rowMark("tunnel-item-p1")).toContain("Does not work on this computer, see below.");
-    expect(q('[data-testid="tunnel-status-p1"] [class*="warning"]')).not.toBeNull();
+    // The warning mark with its triangle, never an amber dot alone (#8414).
+    expect(q('[data-testid="tunnel-reason-p1"] [data-icon="warning"]')).not.toBeNull();
+    expect(q('[data-testid="tunnel-item-p1"] .status-dot')).toBeNull();
     // Its address is another program's on this computer.
     expect(q('[data-testid="tunnel-copy-address-p1"]')).toBeNull();
     expect(container.textContent).not.toMatch(/linked|degraded|hop down/i);

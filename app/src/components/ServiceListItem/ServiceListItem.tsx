@@ -1,13 +1,20 @@
 import type React from "react";
 import {
+  ArrowRightLeft,
   Copy,
   CopyPlus,
   ExternalLink,
+  FolderOpen,
+  KeyRound,
+  Link,
+  LockOpen,
   type LucideIcon,
   Pencil,
   Play,
   RotateCcw,
   Trash2,
+  Undo2,
+  Users,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
@@ -41,6 +48,7 @@ import {
   type TreeRowMarkWord,
 } from "@/components/Sidebar/TreeListRow";
 import { failureMark, warningMark, wordMark } from "@/components/Sidebar/wordMark";
+import { TREE_ROW_SECOND_ACTION_CLASS } from "@/components/Sidebar/TreeRowActions";
 import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { localKeyShortcut } from "@/services/localKeys";
 import { fireAndForget } from "@/utils/frontendLog";
@@ -48,10 +56,12 @@ import { t, tf } from "@/i18n/catalog";
 import {
   SERVICE_RUN_KEY,
   serviceFix,
+  serviceRunControl,
   type ServiceAction,
   type ServiceActionId,
   type ServiceModel,
   type ServiceNextStep,
+  type ServiceNextStepId,
 } from "@/utils/serviceModel";
 import { serviceRowTestIds } from "./serviceRowTestIds";
 import { serviceRowTooltip, type ServiceKindTooltip } from "./serviceRowTooltip";
@@ -109,6 +119,34 @@ const ICONS: Record<ServiceActionId, LucideIcon> = {
   delete: Trash2,
 };
 
+/**
+ * The icon of each next step (#8415): a remedy in the menu lines up with the
+ * actions below it, and the fix on the row's hover button says what it does.
+ */
+const STEP_ICONS: Record<ServiceNextStepId, LucideIcon> = {
+  chooseConnection: Link,
+  usePort: ArrowRightLeft,
+  edit: Pencil,
+  connectAgent: MEANING_ICONS.connect,
+  checkAgain: MEANING_ICONS.retry,
+  keepRunning: Undo2,
+  letReach: Users,
+  chooseMachine: MEANING_ICONS.host,
+  unlock: LockOpen,
+  editConnection: Pencil,
+  retryNow: MEANING_ICONS.retry,
+  openTerminal: MEANING_ICONS.terminal,
+  reviewKey: KeyRound,
+  chooseFolder: FolderOpen,
+  restart: RotateCcw,
+};
+
+/** The icon of a next step, as {@link ActionIcon} for an action. */
+function StepIcon({ id, size }: { id: ServiceNextStepId; size: number }) {
+  const Icon = STEP_ICONS[id];
+  return <Icon size={size} />;
+}
+
 /** The icon of `action`; Stop is the shared solid {@link StopIcon} (#6342, #8163). */
 export function ActionIcon({ id, size }: { id: ServiceActionId; size: number }) {
   const Icon = ICONS[id];
@@ -129,15 +167,6 @@ function waitsForRestart(model: ServiceModel): boolean {
   return model.state === "running" && !!model.restartPending;
 }
 
-/**
- * The run control (#8114): the row's one hover action and its Space, as Connect
- * is on a connection. Start, Stop, Retry after an error, or Restart while saved
- * changes wait for it (#8228): the action that carries the run key.
- */
-function runControl(model: ServiceModel): ServiceAction | undefined {
-  return model.actions.find((action) => action.shortcut === SERVICE_RUN_KEY);
-}
-
 /** The row's one mark for its state; none for a stopped one, as a closed connection. */
 function stateMark(
   model: ServiceModel,
@@ -151,14 +180,21 @@ function stateMark(
   switch (model.state) {
     case "error":
       return <TreeRowMark {...failureMark(said)} testId={reasonId} />;
-    case "starting":
     case "stopping":
+      // A stop that waits for its agent (#8414): nothing happens until it is back.
+      if (model.stopPending) {
+        return (
+          <TreeRowMark
+            {...wordMark(PENDING_WORD, t("service.action.stop.whenAgentBack"), model.reason)}
+            testId={ids.statusTestId}
+          />
+        );
+      }
+      return <OnItsWayMark model={model} said={says} testId={ids.statusTestId} />;
+    // Each on its way with its own word (#8414): one spinner said all three.
+    case "starting":
     case "reconnecting":
-      return (
-        <TreeRowMark text={said} tone="strong" testId={ids.statusTestId}>
-          <Spinner size={ICON_SIZE.xs} label={null} />
-        </TreeRowMark>
-      );
+      return <OnItsWayMark model={model} said={says} testId={ids.statusTestId} />;
     // One word each at rest (#8146); the sentence ("Waiting for agent · until
     // 14:32", "Needs a connection · …") is the mark's tooltip.
     // Under its offline agent's line the line says "Offline" once (#8163).
@@ -186,6 +222,12 @@ function stateMark(
         );
         return <TreeRowMark {...warningMark(said.text)} testId={ids.reasonTestId} />;
       }
+      // It runs, but using it fails (#8414): what it reaches refuses, or a chained
+      // pair does not work on this computer. The warning mark, never a dot.
+      if (model.reason) {
+        const warns = [model.reason, model.risk ?? extra?.text].filter(Boolean).join(" · ");
+        return <TreeRowMark {...warningMark(warns)} testId={ids.reasonTestId} />;
+      }
       if (model.risk || extra) {
         return (
           <TreeRowMark
@@ -200,15 +242,57 @@ function stateMark(
         </TreeRowMark>
       );
     case "stopped":
-      return extra ? <TreeRowMark {...warningMark(extra.text)} testId={extra.testId} /> : null;
+      if (extra) return <TreeRowMark {...warningMark(extra.text)} testId={extra.testId} />;
+      // It comes back by itself (#8414): "Auto", the sentence its tooltip.
+      return model.startsBy ? (
+        <TreeRowMark
+          {...wordMark(AUTO_WORD, model.stateLabel, model.startsBy)}
+          testId={ids.startsByTestId}
+        />
+      ) : null;
   }
+}
+
+/** The word of a stop that waits for its agent (#8414). */
+const PENDING_WORD = "service.mark.pending" satisfies TreeRowMarkWord;
+
+/** The word of a stopped service that starts by itself (#8414). */
+const AUTO_WORD = "service.mark.auto" satisfies TreeRowMarkWord;
+
+/** The word each state on its way shows beside the spinner (#8414). */
+const ON_ITS_WAY_WORDS = {
+  starting: "service.state.starting",
+  reconnecting: "service.state.reconnecting",
+  stopping: "service.state.stopping",
+} as const satisfies Record<string, TreeRowMarkWord>;
+
+interface OnItsWayMarkProps {
+  model: ServiceModel;
+  /** What the mark says after its word: the state, how it starts, why. */
+  said: readonly (string | undefined)[];
+  testId: string;
+}
+
+/**
+ * The mark of a service on its way (#8414): the shared spinner and its own word,
+ * "Starting", "Reconnecting" or "Stopping"; its tooltip keeps the detail ("Try 3
+ * of 10 at 14:32:08").
+ */
+function OnItsWayMark({ model, said, testId }: OnItsWayMarkProps) {
+  const state = model.state as keyof typeof ON_ITS_WAY_WORDS;
+  return (
+    <TreeRowMark {...wordMark(ON_ITS_WAY_WORDS[state], ...said)} tone="strong" testId={testId}>
+      <Spinner size={ICON_SIZE.xs} label={null} />
+    </TreeRowMark>
+  );
 }
 
 /**
  * The row of a service, an SSH tunnel or a file server (#6028), on the shared
  * tree row (#8114): its icon, its name on one line and at most one mark for
  * its state (running, starting, failed, its agent gone). Its run control
- * (Start, Stop, Retry) and "…" show on hover, focus and selection. What it is
+ * (Start, Stop, Retry, or the fix for why it failed, #8415) and "…" show on
+ * hover, focus and selection. What it is
  * for, where it runs, its address and why it does not run are its tooltip;
  * the fix for that reason, Copy address, Activity and the rest are its menu.
  * Everything it says and offers is in the {@link ServiceModel}.
@@ -232,7 +316,14 @@ export function ServiceListItem({
 }: ServiceListItemProps) {
   const ids = serviceRowTestIds(model.kind, model.id);
   const { address } = model;
-  const run = runControl(model);
+  // The run control (#8114, #8415): the row's hover action and its Space, as
+  // Connect is on a connection. The step that clears its reason when one does
+  // (Retry then waits in the menu), else Start, Stop, Retry or Restart.
+  const control = serviceRunControl(model);
+  const runStep = onNextStep ? control?.step : undefined;
+  const run = runStep
+    ? undefined
+    : model.actions.find((action) => action.shortcut === SERVICE_RUN_KEY);
 
   const copyAddress = async () => {
     if (!address?.copy) return;
@@ -274,6 +365,12 @@ export function ServiceListItem({
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === "Enter") return;
     const wanted = e.key === " " ? "Space" : e.key;
+    if (runStep && wanted === SERVICE_RUN_KEY) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) take(runStep);
+      return;
+    }
     const action = model.actions.find((a) => a.shortcut === wanted);
     if (!action) return;
     e.preventDefault();
@@ -282,25 +379,86 @@ export function ServiceListItem({
   };
 
   // The row's one hover action: its run control (Start, Stop, Retry, Cancel), or
-  // Restart while saved changes wait for it (#8228).
-  const runAction = run && (
-    <Tooltip content={run.help ?? run.label} side="top">
+  // Restart while saved changes wait for it (#8228), or the fix (#8415).
+  const runAction = runStep ? (
+    <Tooltip content={runStep.label} side="top">
       <Button
         variant="ghost"
         size={ROW_ACTION_BUTTON_SIZE}
         iconOnly
         className={`connection-tree__connect ${rowActionsClassName()}`}
-        aria-label={run.label}
+        aria-label={runStep.label}
         // Pointer-only, as the tree's "…": Space and the menu reach it.
         aria-hidden="true"
         tabIndex={-1}
-        {...ids.actionTestIds[run.id]}
-        icon={<ActionIcon id={run.id} size={ROW_ACTION_ICON_SIZE} />}
-        // Whoever acts shows its own failure.
+        data-testid={ids.fixTestId}
+        data-step={runStep.id}
+        icon={<StepIcon id={runStep.id} size={ROW_ACTION_ICON_SIZE} />}
         errorToast={false}
         onClick={(e) => {
           e.stopPropagation();
-          return perform(run.id);
+          take(runStep);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      />
+    </Tooltip>
+  ) : (
+    run && (
+      <Tooltip content={run.help ?? run.label} side="top">
+        <Button
+          variant="ghost"
+          size={ROW_ACTION_BUTTON_SIZE}
+          iconOnly
+          className={`connection-tree__connect ${rowActionsClassName()}`}
+          aria-label={run.label}
+          // Pointer-only, as the tree's "…": Space and the menu reach it.
+          aria-hidden="true"
+          tabIndex={-1}
+          {...ids.actionTestIds[run.id]}
+          icon={<ActionIcon id={run.id} size={ROW_ACTION_ICON_SIZE} />}
+          // Whoever acts shows its own failure.
+          errorToast={false}
+          onClick={(e) => {
+            e.stopPropagation();
+            return perform(run.id);
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        />
+      </Tooltip>
+    )
+  );
+
+  // A running row's second hover action (#8416, maintainer decision 2026-11-25):
+  // Copy its address in one click, left of its run control, where a connection
+  // shows its star. Only where the menu offers Copy: never where the address
+  // would mislead (an agent-only localhost, a chained pair that fails here).
+  const copyOffered =
+    model.state === "running" && model.actions.some((a) => a.id === "copyAddress");
+  const copyAction = copyOffered && address?.copy && (
+    <Tooltip
+      content={[
+        tf("service.action.copyAddress.tip", { address: address.copy }),
+        address.on ? tf("service.reach.onlyOn", { machine: address.on }) : address.reach,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      side="top"
+    >
+      <Button
+        variant="ghost"
+        size={ROW_ACTION_BUTTON_SIZE}
+        iconOnly
+        className={`${TREE_ROW_SECOND_ACTION_CLASS} ${rowActionsClassName()}`}
+        aria-label={t("service.action.copyAddress")}
+        // Pointer-only, as the run control: the menu reaches it.
+        aria-hidden="true"
+        tabIndex={-1}
+        {...ids.actionTestIds.copyAddress}
+        icon={<ActionIcon id="copyAddress" size={ROW_ACTION_ICON_SIZE} />}
+        errorToast={false}
+        onClick={(e) => {
+          e.stopPropagation();
+          return perform("copyAddress");
         }}
         onDoubleClick={(e) => e.stopPropagation()}
       />
@@ -354,7 +512,7 @@ export function ServiceListItem({
               <MenuItem
                 icon={<ActionIcon id={action.id} size={ICON_SIZE.sm} />}
                 shortcut={
-                  action.shortcut === SERVICE_RUN_KEY
+                  action.shortcut === SERVICE_RUN_KEY && !runStep
                     ? localKeyShortcut("serviceRow", "run")
                     : undefined
                 }
@@ -370,7 +528,13 @@ export function ServiceListItem({
     return (
       <>
         {steps.map((step) => (
-          <MenuItem key={step.id} onSelect={() => take(step)} {...ids.nextStepTestIds[step.id]}>
+          <MenuItem
+            key={step.id}
+            icon={<StepIcon id={step.id} size={ICON_SIZE.sm} />}
+            shortcut={step === runStep ? localKeyShortcut("serviceRow", "run") : undefined}
+            onSelect={() => take(step)}
+            {...ids.nextStepTestIds[step.id]}
+          >
             {step.label}
           </MenuItem>
         ))}
@@ -397,6 +561,7 @@ export function ServiceListItem({
       icon={icon}
       mark={stateMark(model, ids, extra)}
       action={runAction}
+      secondAction={copyAction || undefined}
       details={serviceRowTooltip(model, tooltip, extra)}
       ariaLabel={[model.name, model.stateLabel].join(", ")}
       rowProps={{ ...rowProps, "aria-keyshortcuts": shortcuts || rowProps["aria-keyshortcuts"] }}

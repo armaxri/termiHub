@@ -17,6 +17,7 @@ export const STATUS_LABELS: Record<TabStatus, string> = {
   connecting: connectionStateWord("connecting"),
   starting: "Waiting for the shell's first prompt",
   connected: connectionStateWord("connected"),
+  degraded: t("service.tab.targetRefused"),
   failed: connectionStateWord("failed"),
   disconnected: connectionStateWord("ended"),
   exited: processExitedWord(),
@@ -42,6 +43,8 @@ export const STATUS_ICON: Record<TabStatus, LucideIcon> = {
   connecting: LoaderCircle,
   starting: CircleDashed,
   connected: Circle,
+  // Runs but does not work (#8414): the warning triangle, as its row's mark.
+  degraded: MEANING_ICONS.warning,
   failed: MEANING_ICONS.failure,
   disconnected: SESSION_END_ICONS.link,
   // A process that exited is no lost connection (#5955): a neutral stop sign.
