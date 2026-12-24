@@ -101,7 +101,7 @@ const DRAG_PREVIEW_OVER_TARGET: ByDesign = {
   kind: "text-overlap",
   // "Move …", or over a refused target the refusal "Can't move …" (#8317).
   match:
-    /^span "(?:Move|Can't move) ".*" — text "(?:Move|Can't move).*" overlaps \[data-testid=file-row-/,
+    /^span "(?:Move|Can't move) “.*" — text "(?:Move|Can't move).*" overlaps \[data-testid=file-row-/,
   why: "the drag preview under the pointer covers the folder row it would land in",
 };
 
