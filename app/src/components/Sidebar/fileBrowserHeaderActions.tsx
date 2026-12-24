@@ -4,7 +4,6 @@ import {
   ClipboardPaste,
   CodeXml,
   Columns2,
-  Copy,
   ExternalLink,
   FilePlus,
   FolderPlus,
@@ -217,7 +216,7 @@ export function copyPathAction(
   return {
     id: "copy-path",
     label: "Copy path",
-    icon: <Copy size={ICON_SIZE.sm} />,
+    icon: <MEANING_ICONS.copyPath size={ICON_SIZE.sm} />,
     onClick: onCopyPath,
     disabled: !!textPathUnavailable,
     testId: `${testIdPrefix}-copy-path`,

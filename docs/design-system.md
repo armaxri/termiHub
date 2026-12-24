@@ -249,6 +249,8 @@ import of a type's glyph.
 | Disconnect and the state it leaves: a terminal tab's, an agent's, Open connections' and a remote desktop's Disconnect, the mark of a tab or session you disconnected, the "On disconnect" trigger | `unplug`                                         | `MEANING_ICONS.disconnect`         |
 | A deleted connection still named by a trigger or a schedule, a schedule blocked until you pick another                                                                                            | `link-2-off`                                     | `MEANING_ICONS.connectionGone`     |
 | Up, the parent folder of a file listing: the File browser's and each transfer pane's Up (never the upload arrow)                                                                                  | `corner-left-up`                                 | `MEANING_ICONS.upFolder`           |
+| Copy name, the name as text: a file row's menu in the File browser and each transfer pane (never the plain copy glyph, which copies the file)                                                     | `clipboard-type`                                 | `MEANING_ICONS.copyName`           |
+| Copy path, a path as text: a file row's menu, a listing's "…" menu, the path bar's button, the folded breadcrumb, Settings' data folder                                                           | `copy-slash`                                     | `MEANING_ICONS.copyPath`           |
 | A dropped link: a terminal's and a remote desktop's "Session ended" for a lost link, "Session lost", the tab mark of either, a remote editor's lost link                                          | `wifi-off`                                       | `SESSION_END_ICONS.link`           |
 | Power on or off: Shut down agent…, Wake, switching a plugin or a schedule on or off                                                                                                               | `power`                                          | direct import                      |
 | Restart, Reset to default, Reload and Run again (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; a past run, "Set up again")    | `rotate-ccw`                                     | direct import, listed in the guard |
@@ -273,6 +275,9 @@ triangle also means Run and Start elsewhere (an automation, a tool, a service), 
 deed. The plug means only a session that keeps running in the background, and the bolt only
 Automations: only the meaning map imports either. Wake-on-LAN's Wake draws the power glyph, as its
 Send does; the serial DTR line draws `monitor-check`.
+The plain copy glyph copies a file or item itself (Copy, Ctrl+C, to paste it as a file). Copy name
+and Copy path copy text, so they draw their own glyphs, `MEANING_ICONS.copyName` and
+`.copyPath`, which only the meaning map imports (#8394).
 Disconnect has one glyph, `MEANING_ICONS.disconnect`: the unplug, on a terminal tab's menu, an
 agent's menu, Open connections and a remote desktop's toolbar. A session you ended draws it too, in a
 terminal and a remote desktop alike: both take their "Session ended" icon from the terminal's

@@ -2,7 +2,9 @@ import {
   Activity,
   ChartColumn,
   ChevronsRight,
+  ClipboardType,
   Code,
+  CopySlash,
   CornerLeftUp,
   FileClock,
   Link2Off,
@@ -104,6 +106,14 @@ import { StopIcon } from "@/components/ui/StopIcon";
  * - `upFolder`: Up, going to the parent folder of a file listing: the sidebar
  *   file browser's and each transfer-view pane's Up (#5624, #8315). Never the
  *   straight up arrow, which the transfer queue draws for an upload.
+ * - `copyName`: Copy name, putting an entry's name on the clipboard as text: a
+ *   file row's menu in the sidebar file browser and each transfer pane (#8394).
+ *   Never the plain copy glyph, which means copying the file or item itself
+ *   (Copy, Ctrl+C, to paste as a file).
+ * - `copyPath`: Copy path, putting a path on the clipboard as text: a file
+ *   row's menu, a listing's "…" menu, the path bar's button, the folded
+ *   breadcrumb's menu and Settings' data folder (#8394). The copy glyph with a
+ *   slash, so it differs from Copy (the file) and from Copy name.
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -131,6 +141,8 @@ export const MEANING_ICONS = {
   disconnect: Unplug,
   connectionGone: Link2Off,
   upFolder: CornerLeftUp,
+  copyName: ClipboardType,
+  copyPath: CopySlash,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

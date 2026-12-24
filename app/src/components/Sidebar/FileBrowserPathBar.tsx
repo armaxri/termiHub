@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Copy } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button, Input, Tooltip } from "@/components/ui";
 import { CollapsingBreadcrumbs } from "./FileBrowserBreadcrumbs";
 import { FileBrowserDrivePicker } from "./FileBrowserDrivePicker";
@@ -285,7 +285,7 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
               variant="ghost"
               size="xs"
               iconOnly
-              icon={<Copy size={ICON_SIZE.xs} />}
+              icon={<MEANING_ICONS.copyPath size={ICON_SIZE.xs} />}
               className="file-browser__path-copy"
               aria-label="Copy path"
               // Unavailable but still focusable and hoverable, so its tooltip
