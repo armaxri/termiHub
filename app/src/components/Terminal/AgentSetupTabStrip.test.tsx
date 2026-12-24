@@ -258,7 +258,7 @@ describe("AgentSetupTabStrip (#5865)", () => {
     expect(strip.classList).toContain("ui-pane-notice--neutral");
     expect(q("agent-setup-tab-strip")?.textContent).toContain("Agent installed");
     // The strip's own Connect is the next step, not a trip to the sidebar (#7249).
-    expect(strip.textContent).toContain('"build-box" is ready to connect.');
+    expect(strip.textContent).toContain("“build-box” is ready to connect.");
     expect(strip.textContent).not.toContain("from the sidebar");
     // Nothing dropped: scrollback is a reconnect-strip concern (#7454).
     expect(strip.textContent).not.toContain("Scrollback is kept");
@@ -299,14 +299,14 @@ describe("AgentSetupTabStrip (#5865)", () => {
       const strip = render(exit(0));
       expect(q("agent-setup-tab-connect-btn")).toBeNull();
       expect(q("agent-setup-tab-close-btn")?.classList).toContain("ui-btn--primary");
-      if (state === "connected") expect(strip.textContent).toContain('"build-box" is connected.');
+      if (state === "connected") expect(strip.textContent).toContain("“build-box” is connected.");
       expect(strip.textContent).not.toContain("Scrollback is kept");
     }
   );
 
   it.each([
-    ["connecting", '"build-box": Connecting.'],
-    ["reconnecting", '"build-box": Reconnecting.'],
+    ["connecting", "“build-box”: Connecting."],
+    ["reconnecting", "“build-box”: Reconnecting."],
   ])("an agent already %s says so, not 'ready to connect' (#7326)", (state, line) => {
     agents.remoteAgents = [{ id: "agent-1", name: "build-box", connectionState: state }];
     const strip = render(exit(0));
