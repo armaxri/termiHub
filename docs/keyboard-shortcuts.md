@@ -256,6 +256,13 @@ this order:
   <kbd>Ctrl</kbd>+<kbd>F6</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F6</kbd>
   there instead; those work everywhere. The shortcuts overlay lists both on
   one row and marks the modifier variant "in terminals".
+- **The terminal says how to leave it.** A screen reader hears the leave keys
+  each time a terminal takes focus ("Press Ctrl+F6 to move to the next area,
+  Ctrl+Shift+F6 to go back."). The first time in a session that a terminal
+  takes focus from the keyboard, a small chip in its top-right corner shows
+  "Ctrl+F6 leaves the terminal". It goes away when the terminal loses focus
+  or after a few seconds, and does not come back in that session. Both name
+  the current key after a rebinding.
 - macOS uses <kbd>Cmd</kbd> rather than <kbd>Ctrl</kbd> for the variants that
   work in a terminal, because <kbd>Ctrl</kbd>+<kbd>F6</kbd> is the system's
   "move focus to the floating window" key.
