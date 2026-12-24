@@ -404,4 +404,74 @@ describe("Field", () => {
     expect(row.parentElement).toBe(field);
     expect(row.querySelector('[data-testid="details"]')).toBeTruthy();
   });
+  /** Index of the field's direct child matching `pick`, for order checks. */
+  function childIndex(field: HTMLElement, pick: (el: Element) => boolean): number {
+    return Array.from(field.children).findIndex(pick);
+  }
+  const isError = (el: Element) => el.classList.contains("ui-field__msg");
+  const isDetails = (el: Element) => el.querySelector('[data-testid="details"]') !== null;
+
+  it.each(["default", "settings"] as const)(
+    "%s stack: the error sits directly under the control, before hint and details (#8453)",
+    (variant) => {
+      render(
+        <Field
+          data-testid="field"
+          variant={variant}
+          label="Font size"
+          hint="8–32"
+          error="Enter a whole number from 8 to 32"
+          details={<p data-testid="details">1 connection uses its own font size</p>}
+        >
+          <Input id="size" data-testid="ctl" />
+        </Field>
+      );
+      const field = document.querySelector('[data-testid="field"]') as HTMLElement;
+      const ctl = childIndex(field, (k) => k.getAttribute("data-testid") === "ctl");
+      const error = childIndex(field, isError);
+      const hint = childIndex(field, (k) => k.className.includes("__hint"));
+      expect(ctl).toBeGreaterThanOrEqual(0);
+      expect(error).toBe(ctl + 1);
+      expect(hint).toBeGreaterThan(error);
+      expect(childIndex(field, isDetails)).toBeGreaterThan(hint);
+    }
+  );
+
+  it("inline layout puts the error before the details row (#8453)", () => {
+    render(
+      <Field
+        data-testid="field"
+        variant="settings"
+        layout="inline"
+        label="Cursor blink"
+        error="Not saved"
+        details={<p data-testid="details">note</p>}
+      >
+        <input type="checkbox" data-testid="ctl" />
+      </Field>
+    );
+    const field = document.querySelector('[data-testid="field"]') as HTMLElement;
+    const control = childIndex(field, (k) => k.classList.contains("settings-form__field-control"));
+    const error = childIndex(field, isError);
+    expect(error).toBe(control + 1);
+    expect(childIndex(field, isDetails)).toBeGreaterThan(error);
+  });
+
+  it("checkbox layout puts the error before the details (#8453)", () => {
+    render(
+      <Field
+        data-testid="field"
+        label="Remember"
+        htmlFor="remember"
+        error="Required"
+        details={<p data-testid="details">note</p>}
+      >
+        <input type="checkbox" id="remember" data-testid="ctl" />
+      </Field>
+    );
+    const field = document.querySelector('[data-testid="field"]') as HTMLElement;
+    const error = childIndex(field, isError);
+    expect(error).toBeGreaterThanOrEqual(0);
+    expect(childIndex(field, isDetails)).toBeGreaterThan(error);
+  });
 });
