@@ -748,6 +748,13 @@ for (const viewport of WINDOWS) {
         await open(page, "editor");
         await shot(page, "editor--page");
         await open(page, "keyboard");
+        // An unbound row is as tall as a bound one with its Clear button, and
+        // upright like every other row (#8454).
+        const unbound = page.locator("[data-unbound='true']").first();
+        const clear = page.locator("[data-testid^='keybinding-unbind-']").first();
+        const [unboundBox, clearBox] = [await unbound.boundingBox(), await clear.boundingBox()];
+        expect(unboundBox && clearBox && Math.abs(unboundBox.height - clearBox.height)).toBe(0);
+        await expect(unbound).toHaveCSS("font-style", "normal");
         await shot(page, "keyboard--page");
       });
 
