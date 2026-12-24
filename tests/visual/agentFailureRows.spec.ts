@@ -6,7 +6,8 @@
  * to copy and Edit connection. An expanded agent whose host has no agent yet
  * says so once, with one Set up agent (#7262). A failed agent's row action and
  * its menu item are one action: "Reconnect" with the refresh glyph in both
- * (#8257). 800x600 and 1280x800, dark and light.
+ * (#8257). F2 renames the agent in place and its menu's Rename carries F2,
+ * Edit… no key (#8468). 800x600 and 1280x800, dark and light.
  * Screenshots and `index.json` land in screens/agent-failures/ for review.
  */
 
@@ -163,7 +164,20 @@ for (const viewport of WINDOWS) {
         expect(await first.evaluate(glyph)).toBe(actionGlyph);
         // Connect is the triangle a connection row draws (#8266): never the plug.
         await expect(page.locator('[role="menu"] svg.lucide-plug')).toHaveCount(0);
+        // One key, one meaning (#8468): Rename carries F2, as on every row; Edit… none.
+        await expect(page.locator(`${id("context-agent-edit")} .ui-menu__shortcut`)).toHaveCount(0);
+        await expect(page.locator(`${id("context-agent-rename")} .ui-menu__shortcut`)).toHaveText(
+          "F2"
+        );
         await shot(page, "failed-menu", '[role="menu"]');
+        // F2 on the row renames it in place, as on a connection row (#8468).
+        await page.keyboard.press("Escape");
+        await page.locator(id("agent-row-agent-edge")).focus();
+        await page.keyboard.press("F2");
+        await expect(page.locator(id("inline-rename-input"))).toHaveValue(/.+/);
+        await expect(page.locator(id("connection-editor-name-input"))).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(page.locator(id("agent-row-agent-edge"))).toBeFocused();
       });
 
       test("agent-not-ready", async ({ page }) => {
