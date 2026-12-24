@@ -45,7 +45,8 @@ export function OverlayViewPanel() {
         label={`overlay ${overlayView}`}
         testId="overlay-view-crash"
       >
-        {overlayView === "updates" && <UpdateSettings />}
+        {/* The dialog title names the view, so the view drops its own heading (#8409). */}
+        {overlayView === "updates" && <UpdateSettings showHeading={false} />}
         {overlayView === "about" && <AboutSettings />}
       </RegionErrorBoundary>
     </Modal>

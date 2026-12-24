@@ -31,3 +31,8 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* A status or license value in a shared row reads as text, not a build id (#8409). */
+.build-info__value--text {
+  font-family: inherit;
+}
