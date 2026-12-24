@@ -110,6 +110,7 @@ color alone.
 | `ContentOverlay`, `ConnectProgress`                     | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                  |
 | `PaneNotice`                                            | The one notice pinned to the top of a pane: session ended, reconnecting, advisories                                                                                                                                                    |
 | `InlineStatus`                                          | An action's result shown beside the button                                                                                                                                                                                             |
+| `PickList`, `PickRow`                                   | A list of entries to tick ("which of these should come back?"): check box, name with its kind at the end of the line, details and a warning or failure line below (#8439)                                                              |
 | `LiveRegion`, `Announcer`                               | Screen-reader announcements                                                                                                                                                                                                            |
 | `ErrorBoundary`, `CrashFallback`                        | Containing a render crash to one region, with Retry                                                                                                                                                                                    |
 | `toast`, `ToastProvider`                                | Toasts and the notification history, see below                                                                                                                                                                                         |
@@ -388,6 +389,10 @@ Fixed behavior:
 - A secondary action that is off says why: give it `disabledReason` and the dialog shows that line
   under its body, tied to the button with `aria-describedby`. A choice that can never apply is left
   out instead of shown greyed.
+- A confirm button that is off says why the same way: give it `confirmDisabledReason` and the
+  dialog shows that line at the left of the footer, tied to the button with `aria-describedby`;
+  Enter does nothing while it is off. A counted confirm ("Reopen 4 selected") drops the count at
+  zero ("Reopen selected"), never "0 selected" (`pickActionLabel`).
 - A name in the title or message goes in `ConfirmName` ("Paste 11 lines into router-1?"): it stays
   on one line, never split at a hyphen, and a long one is cut in its middle with the full name on
   hover.
