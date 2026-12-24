@@ -10,7 +10,11 @@ this file runs in the normal (per-PR) lane.
 
 from __future__ import annotations
 
-from termihub_harness.product_run.editor_layout import HINTED_FIELDS, REMOTE_DESKTOP_FIELDS
+from termihub_harness.product_run.editor_layout import (
+    HINTED_FIELDS,
+    REMOTE_DESKTOP_FIELDS,
+    is_footer_action,
+)
 from termihub_harness.product_run.grades import (
     connection_editor_layout_problems,
     hint_restates_label,
@@ -136,6 +140,13 @@ def test_still_needed_links_are_not_footer_buttons():
         {"testId": "connection-editor-still-needed-username", "rect": _box(906, x=420, width=60, height=18)},
     ]
     assert connection_editor_layout_problems(m) == []
+
+
+def test_service_editor_still_needed_links_are_not_footer_actions():
+    # #8418: the tunnel and file server editors' footers link their fields too.
+    assert not is_footer_action("tunnel-editor-still-needed-remoteHost")
+    assert not is_footer_action("server-editor-still-needed-rootDirectory")
+    assert is_footer_action("tunnel-editor-save")
 
 
 def test_save_password_without_a_password_fails():

@@ -214,7 +214,7 @@ describe("who can open it", () => {
     expect(text("warning")).toContain("if the SSH server allows it (OpenSSH: GatewayPorts)");
     expect(text("sentence")).toContain("if its SSH server allows it");
     await press("bind-address");
-    expect(text("note")).toBe("Still needed: who can open it");
+    expect(text("note")).toBe("Still needed: the address");
     type("address", "10.0.0.5");
     await press("bind-here");
     await press("save");
@@ -241,6 +241,20 @@ describe("who can open it", () => {
   });
 });
 
+describe("the footer's still-needed line (#8418)", () => {
+  it("names the field the user sees, links it, and says Not saved after a refused Save", async () => {
+    await render({ tunnelType: "local" });
+    type("remote-host", "");
+    expect(text("note")).toMatch(/^Still needed: what to reach/);
+    expect(text("note")).not.toContain("a host");
+    await press("save-start");
+    expect(actions.saveTunnel).not.toHaveBeenCalled();
+    expect(text("note")).toMatch(/^Not saved\. Still needed: what to reach/);
+    await act(async () => byTestId("tunnel-editor-still-needed-remoteHost")!.click());
+    expect(document.activeElement).toBe(field("remote-host"));
+  });
+});
+
 describe("its port", () => {
   it("is one that no service of this computer is set to", async () => {
     seed(DB);
@@ -251,6 +265,17 @@ describe("its port", () => {
     expect(text("port-taken")).toBe('Port 15432 is used by "Shop database". Use 15433');
     await press("use-port");
     expect(field("local-port").value).toBe("15433");
+  });
+
+  it("taken is a warning, and the footer says it (#8418)", async () => {
+    seed(DB);
+    await render({ tunnelType: "local" });
+    type("local-port", "15432");
+    type("remote-host", "");
+    expect(field("port-taken").className).toContain("service-editor__warning");
+    expect(field("port-taken").querySelector(".ui-meaning-tone--warning")).not.toBeNull();
+    expect(text("note")).toContain("Still needed: what to reach");
+    expect(text("note")).toMatch(/ · Port 15432 is taken$/);
   });
 
   it("of the tunnel itself is not taken, nor the server's of a remote one", async () => {

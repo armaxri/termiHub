@@ -1,6 +1,7 @@
 import { t, tf } from "@/i18n/catalog";
 import { getPlatform, type Platform } from "@/utils/platform";
 import type { ServiceContext } from "@/utils/serviceModel";
+import { ServiceEditorWarning } from "./ServiceEditorShell";
 
 /** The first port from `port` on that no service of this computer is set to. */
 export function freePort(port: number, context: Pick<ServiceContext, "usedPorts">): number {
@@ -47,19 +48,28 @@ interface PortTakenNoteProps {
   onUse: (port: number) => void;
 }
 
-/** "Port 8080 is used by "Release builds". Use 8081" */
+/**
+ * "Port 8080 is used by "Release builds". Use 8081", as a warning (#8418): two
+ * services set to one port cannot both run, so it looks like a problem to
+ * solve, with the warning glyph every warning draws.
+ */
 export function PortTakenNote({ testId, taken, onUse }: PortTakenNoteProps) {
   return (
-    <p className="service-editor__hint" role="status" data-testid={`${testId}-port-taken`}>
+    <ServiceEditorWarning testId={`${testId}-port-taken`}>
       {tf("service.editor.portTaken", { port: String(taken.port), name: taken.name })}{" "}
       <button
         type="button"
-        className="service-editor__link"
+        className="service-editor__warning-link"
         onClick={() => onUse(taken.free)}
         data-testid={`${testId}-use-port`}
       >
         {tf("service.next.usePort", { port: String(taken.free) })}
       </button>
-    </p>
+    </ServiceEditorWarning>
   );
+}
+
+/** "Port 8080 is taken": the footer's part for {@link PortTakenNote} (#8418). */
+export function portTakenShort(taken: { port: number } | undefined): string | undefined {
+  return taken ? tf("service.editor.portTakenShort", { port: String(taken.port) }) : undefined;
 }

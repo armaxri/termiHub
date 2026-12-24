@@ -461,13 +461,14 @@ its words are in `serviceModel.ts`. Rules for them
   step, and "tunnel", never "port forward". A reason names what failed and the step fixes that:
   "Edit connection" after a refused sign-in, "Review key", "Open a terminal on …", "Choose folder".
 - An **editor is a tab** (`ServiceEditorShell`): titled by what the user wants to do, the fields one came
-  for first, Save always on screen with the reason beside it while it cannot save, and when it can, when it
+  for first, Save always on screen with the reason beside it while it cannot save (the shared "Still needed:" line,
+  naming each field as its label does, as a link), and when it can, when it
   starts ("Starts when termiHub starts.", "Starts only when you start it.", #6221). Who can open it is
   said in words, with the address that comes out of it. A **new file server is for this computer only and
   to download**, and whenever others can reach one, an amber warning says who and what they can do.
 - **A port is preset free**: an editor never presets a port that another service of this computer is set
-  to, and says it of a typed one with the free one beside it ("Port 8080 is used by "Release builds". Use
-  8081"). Where devices expect a port of their own (TFTP, 69), the editor says so and what opening it
+  to, and says it of a typed one as a warning with the free one beside it ("Port 8080 is used by "Release
+  builds". Use 8081"), and in the footer ("Port 8080 is taken"). Where devices expect a port of their own (TFTP, 69), the editor says so and what opening it
   needs.
 - **Delete is undone, not warned about**: the same dialog and the same Undo for both kinds. It says what
   breaks ("1 open connection") and, of a file server, that the folder and its files stay.

@@ -4,13 +4,18 @@ import type { HostChoice } from "@/utils/hostChoice";
 import {
   bindField,
   bindOf,
-  missingText,
+  missingFields,
   newTunnelType,
   openWarning,
   reachSentence,
   targetName,
   whoLabels,
 } from "./tunnelForm";
+import { stillNeededLine } from "@/components/ui/stillNeeded";
+
+/** The footer's words for what is missing. */
+const missingText = (...args: Parameters<typeof missingFields>) =>
+  stillNeededLine(missingFields(...args));
 
 const EDGE: HostChoice = { kind: "agent", agentId: "edge" };
 const HERE = { host: THIS_COMPUTER, server: "Build Box" };
@@ -165,6 +170,8 @@ it("presets ports nobody is set to", () => {
 });
 
 describe("what Save still needs", () => {
+  // Each named like the field the user sees (#8418), never "a host".
+  const TARGET = { local: "what to reach", remote: "what runs here" } as const;
   it.each(["local", "remote"] as const)("in the order of the form (%s)", (kind) => {
     const bind = bindField(type(kind));
     const target = kind === "local" ? "remoteHost" : "localHost";
@@ -176,10 +183,38 @@ describe("what Save still needs", () => {
       "tunnelType.config.remotePort": "x",
     };
     expect(missingText(type(kind), errors)).toBe(
-      "Still needed: a host, the port, an SSH connection, who can open it, a name"
+      `Still needed: ${TARGET[kind]}, the port, an SSH connection, who can open it, a name`
     );
     expect(missingText(type(kind), { [`tunnelType.config.${bind}`]: "x" })).toBe(
       "Still needed: who can open it"
     );
+  });
+
+  it("names a remote tunnel's target on another machine as there", () => {
+    expect(
+      missingText(type("remote"), { "tunnelType.config.localHost": "x" }, { here: false })
+    ).toBe("Still needed: what runs there");
+  });
+
+  it("asks for the address once one address was chosen (#8418)", () => {
+    const bind = bindField(type("local"));
+    expect(
+      missingText(type("local"), { [`tunnelType.config.${bind}`]: "x" }, { wantsAddress: true })
+    ).toBe("Still needed: the address");
+  });
+
+  it("keys each field so its link goes there", () => {
+    const fields = missingFields(type("local"), {
+      "tunnelType.config.remoteHost": "x",
+      "tunnelType.config.localPort": "x",
+      sshConnectionId: "x",
+      name: "x",
+    });
+    expect(fields.map((f) => f.key)).toEqual([
+      "remoteHost",
+      "localPort",
+      "sshConnectionId",
+      "name",
+    ]);
   });
 });

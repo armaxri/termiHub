@@ -366,7 +366,7 @@ describe("who can open it", () => {
     );
     await press("bind-address");
     expect(field("address")?.tagName).toBe("INPUT");
-    expect(note()).toBe("Still needed: who can open it");
+    expect(note()).toBe("Still needed: the address");
     await press("save");
     // Once, at the field that is empty.
     const said = byTestId("server-editor")!.textContent!.split("Choose who can open it.");
@@ -433,6 +433,25 @@ describe("the addresses of an agent machine (#6086)", () => {
     await press("bind-address");
     expect(field("address")?.tagName).toBe("INPUT");
     expect(field("address-note")?.textContent).toContain("Update agent Build server");
+  });
+});
+
+describe("the footer's still-needed line (#8418)", () => {
+  it("links each field, and says Not saved after a refused Save", async () => {
+    await render({ serverType: "http" });
+    type("root", "");
+    type("port", "");
+    expect(note()).toBe("Still needed: the folder, the port");
+    await press("save-start");
+    expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
+    expect(note()).toBe("Not saved. Still needed: the folder, the port");
+    await act(async () => byTestId("server-editor-still-needed-port")!.click());
+    expect(document.activeElement).toBe(field("port"));
+    // Once it can save, the refused click is history.
+    type("root", "/srv/docs");
+    type("port", "8090");
+    expect(note()).not.toContain("Not saved");
+    expect(note()).not.toContain("Still needed");
   });
 });
 
@@ -512,6 +531,20 @@ describe("its port", () => {
     await press("use-port");
     expect((field("port") as HTMLInputElement).value).toBe("8081");
     expect(byTestId("server-dialog-port-taken")).toBeNull();
+  });
+
+  it("that is taken is a warning, and the footer says it too (#8418)", async () => {
+    seed([DOCS]);
+    await render({ serverType: "http" });
+    type("port", "8080");
+    const warning = byTestId("server-dialog-port-taken");
+    expect(warning?.className).toContain("service-editor__warning");
+    expect(warning?.querySelector(".ui-meaning-tone--warning")).not.toBeNull();
+    // Beside "Still needed: the folder", not instead of it.
+    expect(note()).toBe("Still needed: the folder · Port 8080 is taken");
+    type("root", "/srv/docs");
+    expect(note()).toContain(" · Port 8080 is taken");
+    expect(note()).not.toContain("Still needed");
   });
 
   it("on another machine is not this computer's", async () => {

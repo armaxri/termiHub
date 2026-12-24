@@ -4,7 +4,7 @@
  * table test.
  */
 import { z } from "zod";
-import { stillNeededText } from "@/components/ui/stillNeeded";
+import type { StillNeededField } from "@/components/ui/stillNeeded";
 import { t, tf } from "@/i18n/catalog";
 import { DEFAULT_PORTS, type EmbeddedServerConfig, type ServerType } from "@/types/embeddedServer";
 import { hostChoice, type HostChoice } from "@/utils/hostChoice";
@@ -171,17 +171,24 @@ export function fileServerSchema(saved: ServerType | undefined) {
     });
 }
 
-/** What Save still needs, in the order of the form. */
-export function missingText(errors: Readonly<Record<string, string | undefined>>): string {
-  const fields = [
-    errors["rootDirectory"] && t("server.editor.missing.folder"),
-    errors["port"] && t("server.editor.missing.port"),
-    errors["bindHost"] && t("server.editor.missing.who"),
-    errors["username"] && t("server.editor.missing.username"),
-    errors["password"] && t("server.editor.missing.password"),
-    errors["name"] && t("server.editor.missing.name"),
-  ].filter((f): f is string => Boolean(f));
-  return stillNeededText(fields);
+/**
+ * What Save still needs, in the order of the form, each named like the field
+ * the user sees (#8418): once one address was chosen and none typed, that is
+ * "the address", not who can open it. The key is the error's key.
+ */
+export function missingFields(
+  errors: Readonly<Record<string, string | undefined>>,
+  wantsAddress = false
+): StillNeededField[] {
+  const labels: ReadonlyArray<[key: string, label: string]> = [
+    ["rootDirectory", t("server.editor.missing.folder")],
+    ["port", t("server.editor.missing.port")],
+    ["bindHost", t(wantsAddress ? "server.editor.missing.address" : "server.editor.missing.who")],
+    ["username", t("server.editor.missing.username")],
+    ["password", t("server.editor.missing.password")],
+    ["name", t("server.editor.missing.name")],
+  ];
+  return labels.filter(([key]) => errors[key]).map(([key, label]) => ({ key, label }));
 }
 
 /**

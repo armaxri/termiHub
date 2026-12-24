@@ -1,10 +1,17 @@
-import type { KeyboardEventHandler, ReactNode, RefObject, FocusEvent } from "react";
+import {
+  Fragment,
+  type KeyboardEventHandler,
+  type ReactNode,
+  type RefObject,
+  type FocusEvent,
+} from "react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { BreakableToken, TOAST_AVOID_FORM_PROPS, TOAST_AVOID_PROPS } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { focusRovingTab, rovingTabIndexFromKey } from "@/utils/rovingTablist";
 import type { EditorView } from "./editorView";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { STILL_NEEDED_PART_SEPARATOR } from "@/components/ui/stillNeeded";
 import "./ServiceEditor.css";
 
 interface ServiceEditorShellProps {
@@ -19,8 +26,8 @@ interface ServiceEditorShellProps {
   /** Marks the fields, see `useRevealOnSave`. */
   rootProps: { ref: RefObject<HTMLDivElement>; onBlurCapture: (event: FocusEvent) => void };
   onKeyDown: KeyboardEventHandler;
-  /** Why it cannot be saved yet, or what Save will do. */
-  note?: string;
+  /** Why it cannot be saved yet, or what Save will do; see {@link footerNote}. */
+  note?: ReactNode;
   /** Cancel, Save and Save and start, in this order. */
   actions: ReactNode;
   children: ReactNode;
@@ -235,4 +242,41 @@ export function ServiceEditorWarning({
       <span>{children}</span>
     </div>
   );
+}
+
+/**
+ * The footer's note from its parts, in order, between them the separator of
+ * the "Still needed: … · Fix: …" line: "Still needed: the folder · Port 8080
+ * is taken" (#8418). A part that is `null`, `false` or `undefined` is left out.
+ */
+export function footerNote(parts: ReadonlyArray<ReactNode>): ReactNode {
+  const shown = parts.filter((part) => part !== null && part !== false && part !== undefined);
+  return shown.map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && STILL_NEEDED_PART_SEPARATOR}
+      {part}
+    </Fragment>
+  ));
+}
+
+/**
+ * A "Still needed" link (#8418, as the connection editor's #7912): show the
+ * errors, then go to the field. `selector` finds the field in `root`; a group
+ * (who can open it) is entered at its chosen option, else its first control.
+ */
+export function goToServiceField(
+  root: HTMLElement | null,
+  selector: string | undefined,
+  revealAndFocus: () => void
+): void {
+  revealAndFocus();
+  const found = selector ? root?.querySelector<HTMLElement>(selector) : null;
+  if (!found) return;
+  const field = found.matches("input, select, textarea, button")
+    ? found
+    : (found.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ??
+      found.querySelector<HTMLElement>("input, select, textarea, button, [tabindex]") ??
+      found);
+  field.scrollIntoView?.({ block: "center" });
+  field.focus();
 }

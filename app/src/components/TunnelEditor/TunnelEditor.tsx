@@ -28,11 +28,15 @@ import {
   UnsavedChangesDialog,
   type RadioGroupOption,
 } from "@/components/ui";
+import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
+import { saveUnlessRefused, useRefusedSave } from "@/components/ui/useRefusedSave";
 import { useEditorKeyboard } from "@/hooks/useEditorKeyboard";
 import { useServiceContext } from "@/hooks/useServiceContext";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import {
   editorSubtitle,
+  footerNote,
+  goToServiceField,
   runningFooter,
   ServiceEditorShell,
   ServiceEditorWarning,
@@ -40,7 +44,12 @@ import {
 } from "@/components/ServiceEditor/ServiceEditorShell";
 import { useEditorTab } from "@/components/ServiceEditor/useEditorTab";
 import { WhoCanOpen } from "@/components/ServiceEditor/WhoCanOpen";
-import { freePort, portTaken, PortTakenNote } from "@/components/ServiceEditor/PortNote";
+import {
+  freePort,
+  portTaken,
+  PortTakenNote,
+  portTakenShort,
+} from "@/components/ServiceEditor/PortNote";
 import { isWideBind } from "@/utils/serviceAddress";
 import { tunnelModel } from "@/utils/serviceModel";
 import { frontendLog } from "@/utils/frontendLog";
@@ -61,7 +70,7 @@ import { TunnelChainPreviewDialog } from "./TunnelChainPreviewDialog";
 import {
   bindField,
   bindOf,
-  missingText,
+  missingFields,
   newTunnelType,
   openWarning,
   reachSentence,
@@ -97,6 +106,16 @@ const FIELD_TEST_IDS = {
   localPort: { "data-testid": "tunnel-editor-local-port" },
   remoteHost: { "data-testid": "tunnel-editor-remote-host" },
   remotePort: { "data-testid": "tunnel-editor-remote-port" },
+};
+
+/** Where a "Still needed" link goes, by its key (#8418); who can open it is found apart. */
+const FIELD_SELECTORS: Readonly<Record<string, string>> = {
+  localHost: '[data-testid="tunnel-editor-local-host"]',
+  localPort: '[data-testid="tunnel-editor-local-port"]',
+  remoteHost: '[data-testid="tunnel-editor-remote-host"]',
+  remotePort: '[data-testid="tunnel-editor-remote-port"]',
+  sshConnectionId: '[data-testid="tunnel-editor-ssh-connection"]',
+  name: '[data-testid="tunnel-editor-name"]',
 };
 
 /** The traffic of a tunnel that a preview is about. */
@@ -393,15 +412,25 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
 
   // A restart cuts off who is connected: asked as the row's Restart asks (#7873).
   const lifecycle = useServiceLifecycleConfirm();
-  const handleSave = async (andStart: boolean) => {
-    // Save stays keyboard-reachable while invalid (aria-disabled, not
-    // disabled): activating it then points at the problem instead of saving.
-    if (!canSave) {
-      revealAndFocus();
-      return;
-    }
-    // While it runs, an unchanged draft never restarts it (#7873).
-    if (whileRunning && !(andStart ? whileRunning.canRun : whileRunning.canSave)) return;
+  // A refused Save says "Not saved." before the line, as in every editor (#8327).
+  const refusedSave = useRefusedSave(canSave);
+  // Save stays keyboard-reachable while invalid (aria-disabled, not disabled):
+  // activating it then points at the problem instead of saving. A refused click
+  // returns no promise, so the Button shows no success (#8325); nor does a click
+  // while it runs unchanged, which never restarts it (#7873, #8418).
+  const handleSave = (andStart: boolean): Promise<void> | undefined => {
+    if (canSave && whileRunning && !(andStart ? whileRunning.canRun : whileRunning.canSave))
+      return undefined;
+    return saveUnlessRefused(
+      canSave,
+      () => {
+        refusedSave.markRefused();
+        revealAndFocus();
+      },
+      () => saveNow(andStart)
+    );
+  };
+  const saveNow = async (andStart: boolean) => {
     if (andStart && existingTunnel && active) {
       const model = tunnelModel(existingTunnel, tunnelStates[existingTunnel.id], context);
       return lifecycle.request("restart", model, () =>
@@ -623,6 +652,24 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
     tunnelType.type !== "remote" && host.kind === "thisComputer"
       ? portTaken(tunnelType.config.localPort, existingTunnel?.id, context)
       : undefined;
+  // One address was chosen before it is known which, for this kind: the footer
+  // asks for it (#8418). Another kind starts its own WhoCanOpen.
+  const [addressWanted, setAddressWanted] = useState<TunnelType["type"] | null>(null);
+  const wantsAddress = addressWanted === tunnelType.type;
+  const stillNeeded = canSave
+    ? []
+    : missingFields(tunnelType, allFormErrors, { here, wantsAddress });
+  /** A "Still needed" link: show the errors, then go to that field. */
+  const goToField = (key: string) =>
+    goToServiceField(
+      fieldsRef.current,
+      key === bind && wantsAddress
+        ? '[data-testid="tunnel-editor-address"]'
+        : key === bind
+          ? '[data-testid="tunnel-editor-bind-host"]'
+          : FIELD_SELECTORS[key],
+      revealAndFocus
+    );
   const preview = tunnelModel(
     { ...buildConfig(form), id: "" },
     { tunnelId: "", status: "connected", stats: NO_TRAFFIC },
@@ -765,15 +812,24 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}
       onKeyDown={handleKeyDown}
-      note={
-        !canSave
-          ? missingText(tunnelType, allFormErrors)
-          : (whileRunning?.note ??
-            startModeNote(
-              form.autoStart,
-              form.startWithConnection ? (sshLabel ?? t("service.what.unknownServer")) : undefined
-            ))
-      }
+      note={footerNote([
+        stillNeeded.length > 0 ? (
+          <StillNeededMessage
+            lead={refusedSave.lead}
+            fields={stillNeeded}
+            onGoToField={goToField}
+            testIdPrefix="tunnel-editor-still-needed-"
+          />
+        ) : (
+          (whileRunning?.note ??
+          startModeNote(
+            form.autoStart,
+            form.startWithConnection ? (sshLabel ?? t("service.what.unknownServer")) : undefined
+          ))
+        ),
+        // Not a blocker, but not to be missed beside Save either (#8418).
+        portTakenShort(taken),
+      ])}
       actions={
         <>
           <Button variant="secondary" onClick={tab.cancel} data-testid="tunnel-editor-cancel">
@@ -884,6 +940,7 @@ export function TunnelEditor({ tabId, meta, isVisible }: TunnelEditorProps) {
         here={tunnelType.type === "remote" ? "localhost" : "127.0.0.1"}
         onThisComputer={here && tunnelType.type !== "remote"}
         error={errors[bind]}
+        onWantsAddress={(wants) => setAddressWanted(wants ? tunnelType.type : null)}
       />
       {warning && (
         <ServiceEditorWarning testId="tunnel-editor-warning">{warning}</ServiceEditorWarning>

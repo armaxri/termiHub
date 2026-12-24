@@ -6,7 +6,7 @@ import {
   fileServerSchema,
   folderName,
   formOf,
-  missingText,
+  missingFields,
   newForm,
   shareForm,
   openWarning,
@@ -17,6 +17,11 @@ import {
   type FileServerForm,
 } from "./fileServerForm";
 import { validateWithZod } from "@/hooks/useZodEditorForm";
+import { stillNeededLine } from "@/components/ui/stillNeeded";
+
+/** The footer's words for what is missing. */
+const missingText = (...args: Parameters<typeof missingFields>) =>
+  stillNeededLine(missingFields(...args));
 
 const EDGE: HostChoice = { kind: "agent", agentId: "edge" };
 const form = (over: Partial<FileServerForm> = {}): FileServerForm => ({
@@ -153,6 +158,8 @@ describe("what can be saved", () => {
       "Still needed: the folder, the port, who can open it, a user name, a password, a name"
     );
     expect(missingText({ name: "x" })).toBe("Still needed: a name");
+    // One address was chosen and none typed: the field is the Address (#8418).
+    expect(missingText({ bindHost: "x" }, true)).toBe("Still needed: the address");
   });
 
   it.each([

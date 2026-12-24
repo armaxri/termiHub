@@ -25,6 +25,11 @@ interface WhoCanOpenProps {
    */
   there?: { addresses?: NetworkInterface[]; note?: string };
   error?: string;
+  /**
+   * Told whether one address was chosen before it is known which: the
+   * editor's footer then asks for "the address" (#8418).
+   */
+  onWantsAddress?: (wantsAddress: boolean) => void;
 }
 
 /**
@@ -41,6 +46,7 @@ export function WhoCanOpen({
   onThisComputer,
   there,
   error,
+  onWantsAddress,
 }: WhoCanOpenProps) {
   const [interfaces, setInterfaces] = useState<NetworkInterface[]>([]);
   useEffect(() => {
@@ -58,7 +64,11 @@ export function WhoCanOpen({
   }, [onThisComputer]);
 
   // One address is chosen before it is known which.
-  const [wantsAddress, setWantsAddress] = useState(false);
+  const [wantsAddress, keepWantsAddress] = useState(false);
+  const setWantsAddress = (wants: boolean) => {
+    keepWantsAddress(wants);
+    onWantsAddress?.(wants);
+  };
   const who = wantsAddress ? "address" : whoOf(bind);
   // This computer's, or the other machine's when it said them (#6086).
   const listed = onThisComputer ? interfaces : there?.addresses;

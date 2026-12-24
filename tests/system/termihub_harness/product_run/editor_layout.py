@@ -49,14 +49,19 @@ ACTIONS = "connection-editor-actions"
 TUNNEL_ACTIONS = "tunnel-editor-actions"
 
 
-#: The inline "Still needed: host, username" field links in the footer (#7912).
+#: The inline "Still needed: host, username" field links in the footer (#7912),
+#: of the connection editor and of the tunnel and file server editors (#8418).
 #: They are text links, not footer actions, so the footer grades skip them.
-STILL_NEEDED_LINK_PREFIX = "connection-editor-still-needed-"
+STILL_NEEDED_LINK_PREFIXES = (
+    "connection-editor-still-needed-",
+    "tunnel-editor-still-needed-",
+    "server-editor-still-needed-",
+)
 
 
 def is_footer_action(test_id: str) -> bool:
     """Whether a footer button's testid is an action button, not a field link (#7949)."""
-    return not test_id.startswith(STILL_NEEDED_LINK_PREFIX)
+    return not test_id.startswith(STILL_NEEDED_LINK_PREFIXES)
 
 
 def measure_editor_footer(driver: Any, actions: str = ACTIONS) -> list[dict]:

@@ -3,7 +3,7 @@
  * open it, what others then reach, and what comes out of it. Pure.
  */
 import { whoOf, type Who } from "@/components/ServiceEditor/bindWho";
-import { stillNeededText } from "@/components/ui/stillNeeded";
+import type { StillNeededField } from "@/components/ui/stillNeeded";
 import { t, tf } from "@/i18n/catalog";
 import type { PortValue, TunnelType } from "@/types/tunnel";
 import type { HostChoice } from "@/utils/hostChoice";
@@ -171,20 +171,47 @@ export function reachSentence(tunnelType: TunnelType, machines: TunnelMachines):
   }
 }
 
-/** What Save still needs, in the order of the form. */
-export function missingText(
+/** How the footer says what is missing, beyond the errors. */
+interface MissingOptions {
+  /** A remote tunnel's target runs on this computer ("what runs here"). */
+  here?: boolean;
+  /** One address was chosen and none typed: "the address" (#8418). */
+  wantsAddress?: boolean;
+}
+
+/**
+ * What Save still needs, in the order of the form, each named like the field
+ * the user sees (#8418): the target is "what to reach" under "What to reach",
+ * not "a host". The key is the config field (or the form's key), so a link
+ * goes to it.
+ */
+export function missingFields(
   tunnelType: TunnelType,
-  errors: Readonly<Record<string, string | undefined>>
-): string {
+  errors: Readonly<Record<string, string | undefined>>,
+  { here = true, wantsAddress = false }: MissingOptions = {}
+): StillNeededField[] {
   const bind = bindField(tunnelType);
   const target = bind === "localHost" ? "remoteHost" : "localHost";
   const config = (field: string) => errors[`tunnelType.config.${field}`];
-  const fields = [
-    config(target) && t("tunnel.editor.missing.host"),
-    (config("localPort") ?? config("remotePort")) && t("server.editor.missing.port"),
-    errors["sshConnectionId"] && t("tunnel.editor.missing.server"),
-    config(bind) && t("server.editor.missing.who"),
-    errors["name"] && t("server.editor.missing.name"),
-  ].filter((f): f is string => Boolean(f));
-  return stillNeededText(fields);
+  const targetLabel =
+    tunnelType.type === "remote"
+      ? t(
+          here ? "tunnel.editor.missing.target.remote" : "tunnel.editor.missing.target.remote.there"
+        )
+      : t("tunnel.editor.missing.target.local");
+  const port = config("localPort") ? "localPort" : "remotePort";
+  const fields: Array<StillNeededField | false | undefined> = [
+    !!config(target) && { key: target, label: targetLabel },
+    !!config(port) && { key: port, label: t("server.editor.missing.port") },
+    !!errors["sshConnectionId"] && {
+      key: "sshConnectionId",
+      label: t("tunnel.editor.missing.server"),
+    },
+    !!config(bind) && {
+      key: bind,
+      label: t(wantsAddress ? "server.editor.missing.address" : "server.editor.missing.who"),
+    },
+    !!errors["name"] && { key: "name", label: t("server.editor.missing.name") },
+  ];
+  return fields.filter((f): f is StillNeededField => Boolean(f));
 }
