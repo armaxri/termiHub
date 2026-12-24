@@ -3459,3 +3459,79 @@ label[data-disabled] {
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
 }
+
+/*
+ * --- PickList / PickRow (#8439): "which of these should come back?" ---
+ * One row look for every startup pick list (reopen tabs, restored-off): the
+ * check box in its own column, the name with its kind at the end of the line,
+ * detail lines and a warning/failure line below the name.
+ */
+.ui-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-pick-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+
+/* The check box sits level with the name line, whatever lies below it. */
+.ui-pick-row__check {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: calc(var(--font-size-sm) * 1.6);
+}
+
+.ui-pick-row__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  min-width: 0;
+}
+
+.ui-pick-row__head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-width: 0;
+  min-height: calc(var(--font-size-sm) * 1.6);
+}
+
+.ui-pick-row__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.ui-pick-row__kind {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.ui-pick-row__details {
+  overflow-wrap: break-word;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.ui-pick-row__status {
+  overflow-wrap: break-word;
+  font-size: var(--font-size-sm);
+}
