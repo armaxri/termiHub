@@ -1568,6 +1568,16 @@ const en = {
   // middle when it does not fit (#8175): "No {things} match" + "“{query}”.".
   "sidebar.noResults": "No {things} match",
   "sidebar.noResults.query": "“{query}”.",
+  // A Connections search that reads as a host it has not saved (#8467): the
+  // no-results block offers the quick connect and a prefilled new connection.
+  "sidebar.noResults.connectTo": "Connect to {target}",
+  "sidebar.noResults.saveAsNew": "Save as new connection…",
+  // The connect entries of a row menu (#8201); on a multi-selection they name
+  // the count, as every other bulk entry does (#8464).
+  "connect.menu.connect": "Connect",
+  "connect.menu.newPanel": "Connect in new panel",
+  "connect.menu.connectMany": "Connect {count}",
+  "connect.menu.newPanelMany": "Connect {count} in new panel",
   // A toolbar's New that opens a menu of kinds reads "New ▾" (#8144).
   "sidebar.toolbar.new": "New",
   "service.palette.new": "New service: {what} · {technical}",
