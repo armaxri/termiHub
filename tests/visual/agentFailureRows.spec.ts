@@ -7,7 +7,8 @@
  * says so once, with one Set up agent (#7262). A failed agent's row action and
  * its menu item are one action: "Reconnect" with the refresh glyph in both
  * (#8257). F2 renames the agent in place and its menu's Rename carries F2,
- * Edit… no key (#8468). 800x600 and 1280x800, dark and light.
+ * Edit… no key (#8468). A row's tooltip never shows over the row's menu,
+ * opened by a right-click or Shift+F10 (#8523). 800x600 and 1280x800, dark and light.
  * Screenshots and `index.json` land in screens/agent-failures/ for review.
  */
 
@@ -211,3 +212,48 @@ for (const viewport of WINDOWS) {
     });
   }
 }
+
+test.describe("a row's tooltip and its menu (#8523)", () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+
+  test("right-clicking a row's name closes its tooltip, and it stays closed under the menu", async ({
+    page,
+  }) => {
+    await boot(page, "light");
+    const header = page.locator(id("agent-header-agent-edge"));
+    const name = header.locator(".connection-tree__label-tip");
+    const tooltip = page.locator(".ui-tooltip__content");
+    // The pointer rests on the name: its tooltip (name · state · address) opens.
+    await name.hover();
+    await expect(tooltip).toBeVisible();
+    // Right-click where the pointer is: the menu opens and the tooltip goes.
+    await name.click({ button: "right" });
+    await expect(page.locator('[role="menu"]')).toBeVisible();
+    await expect(tooltip).toHaveCount(0);
+    // The pointer resting and moving on the name does not bring it back.
+    const box = (await name.boundingBox())!;
+    await page.mouse.move(box.x + 4, box.y + box.height / 2);
+    await page.waitForTimeout(800);
+    await expect(tooltip).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[role="menu"]')).toHaveCount(0);
+  });
+
+  test("Shift+F10 on a row whose tooltip shows closes the tooltip under the menu", async ({
+    page,
+  }) => {
+    await boot(page, "light");
+    const header = page.locator(id("agent-header-agent-edge"));
+    const tooltip = page.locator(".ui-tooltip__content");
+    // The pointer rests on the name while the keyboard opens the row's menu:
+    // no pointer press closes the tooltip here, the menu opening does.
+    await header.locator(".connection-tree__label-tip").hover();
+    await expect(tooltip).toBeVisible();
+    await page.locator(id("agent-row-agent-edge")).focus();
+    await page.keyboard.press("Shift+F10");
+    await expect(page.locator('[role="menu"]')).toBeVisible();
+    await expect(tooltip).toHaveCount(0);
+    await page.waitForTimeout(800);
+    await expect(tooltip).toHaveCount(0);
+  });
+});
