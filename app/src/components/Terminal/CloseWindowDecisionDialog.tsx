@@ -37,6 +37,7 @@ import {
   windowCloseRowOutcome,
 } from "@/utils/windowClose";
 import { servicesAtQuitSentence } from "@/utils/servicesAtQuit";
+import { QuitServiceRows } from "./QuitServiceRows";
 import { CutName } from "@/components/ui/TruncatedText";
 
 /**
@@ -261,7 +262,7 @@ export function CloseWindowDecisionDialog() {
                 isQuit ? "quitting" : "closing it"
               } would discard.`
       }
-      moreBelowRows=".close-window-decision__row"
+      moreBelowRows=".close-window-decision__row, .oc-row"
       data-testid="close-window-decision-dialog"
       initialFocusRef={showMove && !moveBlocked ? moveRef : undefined}
       footer={
@@ -477,29 +478,7 @@ export function CloseWindowDecisionDialog() {
             </span>
           </div>
         ))}
-        {services.map((service) => (
-          <div
-            key={service.key}
-            className="close-window-decision__row"
-            data-testid={`close-window-decision-service-${service.key}`}
-          >
-            <MEANING_ICONS.service
-              className="li close-window-decision__row-icon"
-              aria-hidden="true"
-            />
-            <span className="close-window-decision__row-name close-window-decision__row-name--wrap">
-              <BreakableToken
-                text={`“${service.name}”${service.agent ? ` on agent ${service.agent}` : ""}`}
-              />
-              {service.open > 0
-                ? ` · ${service.open} open connection${service.open === 1 ? "" : "s"}`
-                : ""}
-            </span>
-            <span className="close-window-decision__pill close-window-decision__pill--terminate">
-              <MEANING_ICONS.stop className="li" aria-hidden="true" /> Will be stopped
-            </span>
-          </div>
-        ))}
+        {services.length > 0 && <QuitServiceRows services={services} />}
         {dirtyEditors.map((editor) => (
           <div
             key={editor.tabId}
