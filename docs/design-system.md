@@ -183,6 +183,11 @@ draws its own gutter scrollbar with the same tokens, because in horizontal-scrol
 widened `.xterm` element would drift. A strip that scrolls sideways under its own controls (the tab
 bar) uses `.scrollbar-hidden` and is scrolled with the wheel, the keyboard and its "N more" list.
 
+A list cut by its box says so in words: `MoreBelow` (`ui/MoreBelow.tsx`) shows "3 more below",
+counted by `hooks/useRowsBelow.ts`, while rows end below the visible edge. A dialog that lists
+things passes `moreBelowRows` (a selector for its rows) to `Modal`, which leads its footer with
+the cue (Open connections, the Quit dialog); the transfer panel shows it in its footer.
+
 ## Bars
 
 `Progress` (`ui/Progress.tsx`) draws every bar in the app: transfer and setup progress
