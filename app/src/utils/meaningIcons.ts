@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArchiveRestore,
   Asterisk,
   BellRing,
   ChartColumn,
@@ -148,6 +149,11 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   dots, so it is not the keyboard, which the toolbar's keyboard chip draws
  *   for where the keystrokes go.
  *
+ * - `restoreBackup`: restoring a termiHub backup file (#8537): the start
+ *   screen's and the palette's "Restore from backup…" and Settings ▸ Backup &
+ *   restore's "Restore…". The archive with an arrow, so it is not the import
+ *   glyph, which "Import from another tool…" draws beside it.
+ *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
  * glyph, or when a file other than this map imports one of the action glyphs
@@ -182,6 +188,7 @@ export const MEANING_ICONS = {
   clearData: Trash2,
   duplicate: CopyPlus,
   ctrlAltDel: ShieldEllipsis,
+  restoreBackup: ArchiveRestore,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

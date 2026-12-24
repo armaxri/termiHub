@@ -193,6 +193,9 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Send Ctrl+Alt+Del drew the keyboard beside the remote desktop toolbar's
   // keyboard chip, which says where the keystrokes go (#8477).
   "ctrlAltDel",
+  // Restore from backup drew the import glyph beside "Import from another
+  // tool…" on the start screen (#8537): it now takes its own.
+  "restoreBackup",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {

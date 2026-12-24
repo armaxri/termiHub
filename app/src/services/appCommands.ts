@@ -23,17 +23,12 @@ import {
   Info,
   LayoutDashboard,
   type LucideIcon,
-  Plus,
   Puzzle,
   RefreshCw,
   ScrollText,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { ImportIcon } from "@/components/ui/transferIcons";
-import {
-  IMPORT_FROM_TOOL_LABEL,
-  RESTORE_FROM_BACKUP_LABEL,
-} from "@/components/Sidebar/ConnectionsEmptyState";
+import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { openDiagnosticsExport } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { openNotificationHistory } from "@/components/ui/Toast/toastHistory";
@@ -200,7 +195,7 @@ function transferCommands(): AppCommand[] {
 }
 
 /**
- * The start screen's ways to bring data in (#8535), with its labels and glyph:
+ * The start screen's ways to bring data in (#8535), with its labels and glyphs (#8537):
  * Settings ▸ Import & migration ▸ From another tool, and Settings ▸ Backup &
  * restore, where one-time actions live.
  */
@@ -209,15 +204,15 @@ function importCommands(): AppCommand[] {
   return [
     {
       id: "import-from-tool",
-      label: IMPORT_FROM_TOOL_LABEL,
-      icon: ImportIcon,
+      label: FIRST_STEP_ACTIONS.importFromTool.commandLabel,
+      icon: FIRST_STEP_ACTIONS.importFromTool.icon,
       aliases: ["Import", "Migrate", "MobaXterm", "PuTTY", "ssh config", "CSV"],
       run: () => store().openSettingsTab({ category: "import", section: IMPORT_FROM_TOOL_ANCHOR }),
     },
     {
       id: "restore-backup",
-      label: RESTORE_FROM_BACKUP_LABEL,
-      icon: ImportIcon,
+      label: FIRST_STEP_ACTIONS.restoreFromBackup.commandLabel,
+      icon: FIRST_STEP_ACTIONS.restoreFromBackup.icon,
       aliases: ["Restore", "Backup", "Move to a new computer"],
       run: () => store().openSettingsTab({ category: "backup" }),
     },
@@ -229,8 +224,8 @@ export function buildAppCommands(): AppCommand[] {
   return [
     {
       id: "new-connection",
-      label: "New connection…",
-      icon: Plus,
+      label: FIRST_STEP_ACTIONS.newConnection.commandLabel,
+      icon: FIRST_STEP_ACTIONS.newConnection.icon,
       // What a connection can be, so "ssh" or "serial" finds it (#8536).
       aliases: ["SSH", "Telnet", "Serial", "RDP", "VNC", "Host", "Server", "Add connection"],
       run: () => useAppStore.getState().openConnectionEditorTab("new"),
