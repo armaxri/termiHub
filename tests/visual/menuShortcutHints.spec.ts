@@ -2,7 +2,7 @@
  * Menu shortcut hints (#7173), in the rendered app: the tab menu shows the keys
  * for Pin, Move left / right and Close tab, and the connection and folder
  * menus show Enter, F2 and Delete — in the same shortcut slot as the terminal
- * menu. Screenshots of both menus land in screens/ for human review.
+ * menu. The tab-group chip menu shows the tab menu's icons and keys (#8362). Screenshots of both menus land in screens/ for human review.
  */
 
 import { join } from "node:path";
@@ -84,6 +84,30 @@ test("the tab menu shows the keys for its actions", async ({ page }) => {
   // Items without a key invent none.
   await expect(shortcut(page, "tab-context-close-others")).toHaveCount(0);
   await shoot(page, "tab-menu");
+});
+
+test("the tab-group chip menu shows the tab menu's icons and keys (#8362)", async ({ page }) => {
+  await boot(page);
+  const middle = await page.evaluate(() => {
+    const store = window.__visual.store;
+    const staging = store.getState().addTabGroup("Staging") as string;
+    store.getState().addTabGroup("Prod");
+    return staging;
+  });
+  await page.locator(`[data-testid="tab-group-chip-${middle}"]`).click({ button: "right" });
+  await page.locator("[data-testid=tab-group-ctx-close]").waitFor();
+
+  await expect(shortcut(page, "tab-group-ctx-rename")).toHaveText("F2");
+  await expect(shortcut(page, "tab-group-ctx-new")).toHaveText(/T$/);
+  await expect(shortcut(page, "tab-group-ctx-move-left")).toHaveText(/Shift\+←$/);
+  await expect(shortcut(page, "tab-group-ctx-move-right")).toHaveText(/Shift\+→$/);
+  await expect(shortcut(page, "tab-group-ctx-close")).toHaveText(/(W|F4)$/);
+  await expect(shortcut(page, "tab-group-ctx-color")).toHaveCount(0);
+  // Every item carries its icon, Close group's X included.
+  for (const id of ["rename", "new", "move-left", "move-right", "color", "close"]) {
+    await expect(page.locator(`[data-testid="tab-group-ctx-${id}"] svg`)).toHaveCount(1);
+  }
+  await shoot(page, "tab-group-menu");
 });
 
 test("the connection and folder menus show Enter, F2 and Delete", async ({ page }) => {
