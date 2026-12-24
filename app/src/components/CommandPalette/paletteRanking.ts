@@ -1,16 +1,12 @@
-import { matchSorter, defaultBaseSortFn, type RankedItem } from "match-sorter";
-import { rankPaletteSettings } from "./paletteSettings";
+import { matchSorterWithRankInfo } from "match-sorter";
+import { compareNames } from "@/utils/locale";
+import { rankedPaletteSettings, type RankedSetting } from "./paletteSettings";
 import { isDisabled, type PaletteEntry, type PaletteSection } from "./paletteEntry";
 
 /*
  * How the palette orders its list: the empty query's labelled parts and a
  * search's ranked results. Pure; the component only picks which to show.
  */
-
-/** The entries that can run first, then the ones that cannot; otherwise in order. */
-function availableFirst(entries: PaletteEntry[]): PaletteEntry[] {
-  return [...entries.filter((e) => !isDisabled(e)), ...entries.filter((e) => isDisabled(e))];
-}
 
 /** The part of the empty list an entry belongs to, outside "Recent". */
 function sectionOf(entry: PaletteEntry): string {
@@ -44,40 +40,80 @@ const EMPTY_QUERY_SECTIONS = [
 ] as const;
 
 /**
+ * The first steps a new user takes (#8535), in the start screen's order, then
+ * the other things one can make. "New remote agent" is there only while
+ * experimental features are on, as its command is.
+ */
+const GET_STARTED_KEYS = [
+  "command:new-connection",
+  "command:new-terminal",
+  "command:new-service",
+  "command:import-from-tool",
+  "command:restore-backup",
+  "command:new-remote-agent",
+] as const;
+
+/** Whether anything is saved: a connection here or on a remote agent. */
+function hasSavedConnections(entries: PaletteEntry[]): boolean {
+  return entries.some((e) => e.kind === "connection" || e.kind === "agent-connection");
+}
+
+/**
  * The empty-query list in labelled parts (#6478): what was picked lately, then
- * the open tabs (#7930), connections, workspaces, automations, commands and services (#6676). In
- * each part the entries that can run come first. A recent entry is listed
- * once, under "Recent".
+ * the open tabs (#7930), connections, workspaces, automations, commands and
+ * services (#6676). While no connection is saved, "Get started" leads with the
+ * first steps (#8535). An entry is listed once, in the first part it fits.
+ *
+ * Only what can run is listed (#8535): a command that has nothing to act on
+ * here ("Close tab" with no tab open) waits for a search, which still finds it
+ * with its reason.
  */
 export function emptyQuerySections(
   entries: PaletteEntry[],
   recentKeys: readonly string[]
 ): PaletteSection[] {
-  const byKey = new Map(entries.map((entry) => [entry.key, entry]));
-  const recent = recentKeys.flatMap((key) => byKey.get(key) ?? []);
-  const rest = entries.filter((entry) => !recentKeys.includes(entry.key));
+  const runnable = entries.filter((entry) => !isDisabled(entry));
+  const byKey = new Map(runnable.map((entry) => [entry.key, entry]));
+  const getStarted = hasSavedConnections(entries)
+    ? []
+    : GET_STARTED_KEYS.flatMap((key) => byKey.get(key) ?? []);
+  const recent = recentKeys
+    .flatMap((key) => byKey.get(key) ?? [])
+    .filter((entry) => !getStarted.includes(entry));
+  const listed = new Set([...getStarted, ...recent]);
+  const rest = runnable.filter((entry) => !listed.has(entry));
   const sections: PaletteSection[] = [
+    { id: "get-started", label: "Get started", entries: getStarted },
     { id: "recent", label: "Recent", entries: recent },
     ...EMPTY_QUERY_SECTIONS.map(({ id, label }) => ({
       id,
       label,
-      entries: availableFirst(rest.filter((e) => sectionOf(e) === id)),
+      entries: rest.filter((e) => sectionOf(e) === id),
     })),
   ];
   return sections.filter((section) => section.entries.length > 0);
 }
 
+/** A search hit, with how well it matched (match-sorter's rank and key index). */
+type RankedEntry = RankedSetting<PaletteEntry>;
+
 /**
- * Among equally good matches, an entry that can run beats one that cannot
- * (#6676), so Enter on the top hit does something; an open tab beats the rest,
- * so Enter goes back to a session rather than opening another (#7930); then
- * match-sorter's own alphabetical tie-break.
+ * The better match first (#8536): the higher rank, so a contiguous or
+ * word-start match of any kind beats a scattered-letter one; then a match on
+ * the row's own text before one on a word it is only found by. Among equally
+ * good matches an entry that can run beats one that cannot (#6676), so Enter
+ * on the top hit does something; an open tab beats the rest, so Enter goes
+ * back to a session rather than opening another (#7930); what the user runs
+ * beats a setting (#6675); then alphabetical.
  */
-function availableFirstBaseSort(a: RankedItem<PaletteEntry>, b: RankedItem<PaletteEntry>) {
+function compareRanked(a: RankedEntry, b: RankedEntry): number {
   return (
+    b.rank - a.rank ||
+    a.keyIndex - b.keyIndex ||
     Number(isDisabled(a.item)) - Number(isDisabled(b.item)) ||
     Number(b.item.kind === "tab") - Number(a.item.kind === "tab") ||
-    defaultBaseSortFn(a, b)
+    Number(a.item.kind === "setting") - Number(b.item.kind === "setting") ||
+    compareNames(a.item.label, b.item.label)
   );
 }
 
@@ -116,23 +152,22 @@ function secondaryMatchKeys(entry: PaletteEntry): string | string[] {
 }
 
 /**
- * A search's results (#6675): commands, connections, workspaces, automations
- * and services ranked together, then the settings that match, in a part of
- * their own, so a setting never pushes what the user runs off the top.
+ * A search's results (#6675, #8536): commands, connections, open tabs,
+ * services, agents, workspaces, automations and settings in one list ranked by
+ * how well each matched, so typing "theme" puts the Theme setting above a
+ * command that only has the letters t-h-e-m-e somewhere in order. A setting
+ * must contain the query; the rest may match scattered letters, ranked last.
  */
 export function searchSections(entries: PaletteEntry[], query: string): PaletteSection[] {
-  const ranked = matchSorter(
+  const ranked: RankedEntry[] = matchSorterWithRankInfo(
     entries.filter((e) => e.kind !== "setting"),
     query,
-    { keys: ["label", secondaryMatchKeys], baseSort: availableFirstBaseSort }
-  );
-  const settings = rankPaletteSettings(
+    { keys: ["label", secondaryMatchKeys] }
+  ).map(({ item, rank, keyIndex }) => ({ item, rank, keyIndex }));
+  const settings = rankedPaletteSettings(
     entries.filter((e): e is Extract<PaletteEntry, { kind: "setting" }> => e.kind === "setting"),
     query
   );
-  const sections: PaletteSection[] = [
-    { id: "results", label: null, entries: ranked },
-    { id: "settings", label: "Settings", entries: settings },
-  ];
-  return sections.filter((section) => section.entries.length > 0);
+  const results = [...ranked, ...settings].sort(compareRanked).map(({ item }) => item);
+  return results.length > 0 ? [{ id: "results", label: null, entries: results }] : [];
 }
