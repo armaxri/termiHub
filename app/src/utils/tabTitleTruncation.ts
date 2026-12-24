@@ -73,6 +73,13 @@ export interface TabTitleParts {
    * as a bare "…" before the tail (`…central 8`), not ellipsized from its end.
    */
   elided?: boolean;
+  /**
+   * Whole leading words every other tab shares exactly (#8470), such as the
+   * `Edit: ` of connection editor tabs. Shown as a bare "…" before the head,
+   * which then starts with what tells the tabs apart: `…Throwaway Ub…Ubuntu`,
+   * never `…Ubuntu`. Not part of `head`: `dropped + head + tail` is the title.
+   */
+  dropped?: string;
 }
 
 /**
@@ -296,6 +303,8 @@ export function fitTabTitle(
   others: readonly string[] = [],
   floorCap?: number
 ): TabTitleFit {
+  const shared = fitAfterSharedWords(title, available, width, others, floorCap);
+  if (shared) return shared;
   const options = tabTitleTailOptions(title);
   const whole = width(title);
   if (tabTitleLeadShared(title, others)) {
@@ -330,6 +339,74 @@ export function fitTabTitle(
     bare ??
     options.slice(at + 1).find((o) => fits(o, wordCut)) ??
     options[options.length - 1];
+  return { parts, floor };
+}
+
+/**
+ * The whole leading words `title` shares exactly with every title of `others`
+ * (#8470): `Edit: ` for `Edit: Throwaway Ubuntu` beside `Edit: Bench console`.
+ * Empty when there are no others, when they start differently, or when the
+ * shared words are the whole title.
+ */
+export function tabTitleSharedWords(title: string, others: readonly string[]): string {
+  if (others.length === 0) return "";
+  const chars = Array.from(title);
+  const n = Math.min(...others.map((other) => sharedPrefixLength(chars, Array.from(other))));
+  // Back to the end of the last whole word: the space after it is shared too.
+  let at = n;
+  while (at > 0 && !SPACE.test(chars[at - 1])) at--;
+  if (at === 0 || at >= chars.length) return "";
+  return chars.slice(0, at).join("");
+}
+
+/**
+ * {@link fitTabTitle} for titles that share whole leading words and then
+ * start differently (#8470): `Edit: Throwaway Ubuntu` beside `Edit: Running
+ * web container`. The rest is fitted head first (#6403), so a tab shows the
+ * start of its connection name, never the name's last word alone. Where every
+ * other tab shares the words they tell nothing apart and are dropped as one
+ * exact string, shown as "…" (`…Throwaway…Ubuntu`); beside tabs that start
+ * differently (a terminal) they stay, as the start of the head. `undefined`
+ * when the rule does not apply: no shared words, or another rest starts the
+ * same way too, where the end tells the tabs apart (#6410).
+ */
+function fitAfterSharedWords(
+  title: string,
+  available: number,
+  width: (text: string) => number,
+  others: readonly string[],
+  floorCap?: number
+): TabTitleFit | undefined {
+  // The tabs that share at least a whole first word with this one.
+  const group = others.filter((other) => tabTitleSharedWords(title, [other]));
+  const words = tabTitleSharedWords(title, group);
+  if (!words) return undefined;
+  const rest = title.slice(words.length);
+  const rests = group.map((other) => other.slice(words.length)).filter((r) => r.trim());
+  // Only where the start tells this tab from every other one: a tab whose
+  // rest starts like another's is told apart by its end (#6410).
+  if (rests.length === 0 || rests.some((r) => tabTitleLeadShared(rest, [r]))) return undefined;
+  // A bare number after the shared words says nothing on its own (#6443):
+  // `…central 4` keeps its word, so the end-first rule (#6410) applies.
+  const firstWord = rest.split(SPACE, 1)[0];
+  if (!LETTER.test(firstWord)) return undefined;
+  const dropped = group.length === others.length;
+  const lead = dropped ? width(ELLIPSIS) : width(words);
+  const whole = width(title);
+  const inner = fitTabTitle(
+    rest,
+    available - lead,
+    width,
+    rests,
+    floorCap === undefined ? undefined : floorCap - lead
+  );
+  const floor = Math.min(whole, lead + inner.floor);
+  // Kept words that leave a full strip too few tabs: the plain rules decide.
+  if (!dropped && floorCap !== undefined && floor > floorCap) return undefined;
+  if (whole <= available) return { parts: tabTitleTailOptions(title)[0], floor };
+  const parts = dropped
+    ? { ...inner.parts, dropped: words }
+    : { head: words + inner.parts.head, tail: inner.parts.tail };
   return { parts, floor };
 }
 

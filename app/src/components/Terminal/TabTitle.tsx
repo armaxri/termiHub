@@ -44,7 +44,12 @@ const ELLIPSIS = "\u2026";
 
 /** Whether two splits are the same. */
 function sameParts(a: TabTitleParts, b: TabTitleParts): boolean {
-  return a.head === b.head && a.tail === b.tail && !a.elided === !b.elided;
+  return (
+    a.head === b.head &&
+    a.tail === b.tail &&
+    !a.elided === !b.elided &&
+    (a.dropped ?? "") === (b.dropped ?? "")
+  );
 }
 
 /**
@@ -62,7 +67,8 @@ export function TabTitle({ title: shown, tabId, otherTitles = "", onFloorChange 
   const headRef = useRef<HTMLSpanElement | null>(null);
   const [fitted, setParts] = useState(() => splitTabTitle(title));
   // Until the new title is fitted (before paint), a renamed tab splits it plainly.
-  const parts = fitted.head + fitted.tail === title ? fitted : splitTabTitle(title);
+  const parts =
+    (fitted.dropped ?? "") + fitted.head + fitted.tail === title ? fitted : splitTabTitle(title);
   const closeGap = useCloseEllipsisGap(`${parts.head}|${parts.tail}`);
   const floorRef = useRef(onFloorChange);
   floorRef.current = onFloorChange;
@@ -123,6 +129,15 @@ export function TabTitle({ title: shown, tabId, otherTitles = "", onFloorChange 
       ref={titleRef}
     >
       <span className="tab__title-head" ref={headRef} data-testid={`tab-title-head-${tabId}`}>
+        {/* Words every other tab shares (#8470): "…", then what tells it apart. */}
+        {parts.dropped && (
+          <>
+            <span aria-hidden="true" data-testid={`tab-title-dropped-${tabId}`}>
+              {ELLIPSIS}
+            </span>
+            <span className="sr-only">{parts.dropped}</span>
+          </>
+        )}
         {parts.elided ? (
           <>
             {/* The dropped start stays in the tab's accessible name. */}
