@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { Download, FolderOpen, ShieldCheck, Upload, X } from "lucide-react";
+import { useState, type RefObject } from "react";
+import { Download, FolderOpen, ShieldCheck, Upload } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, Spinner } from "@/components/ui";
 import { TransferEntryRow } from "@/components/TransferQueue";
@@ -10,6 +10,7 @@ import type { RemoteDesktopFilesStatus } from "@/hooks/useRemoteDesktopFiles";
 import { routeCarrier, unavailableCopy } from "./fileTransfer";
 import { RemoteDesktopUploadFolderDialog } from "./RemoteDesktopUploadFolderDialog";
 import { listRemoteFolders } from "./browseRemoteFiles";
+import { RemoteDesktopPopover } from "./RemoteDesktopPopover";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface RemoteDesktopFilesProps {
@@ -28,34 +29,6 @@ interface RemoteDesktopFilesProps {
   onClose: () => void;
   /** Where focus returns when the popover closes: the toolbar's Files button (#6593). */
   returnFocusRef?: RefObject<HTMLElement | null>;
-}
-
-/**
- * Move focus into the popover when it opens and back to its opener when it
- * closes (#6593), so Escape or the X never drops focus on the page body.
- * Focus only returns when it was lost or still inside the popover: Browse
- * remote files hands focus to the File Browser, which keeps it.
- */
-function usePopoverFocus(
-  containerRef: RefObject<HTMLDivElement | null>,
-  returnFocusRef: RefObject<HTMLElement | null> | undefined
-): void {
-  useEffect(() => {
-    const container = containerRef.current;
-    const opener = document.activeElement;
-    // The Files button, else whatever opened the popover (a mouse click in
-    // WKWebView leaves the button unfocused, so the ref comes first).
-    const returnTo =
-      returnFocusRef?.current ??
-      (opener instanceof HTMLElement && opener !== document.body ? opener : null);
-    container?.focus();
-    return () => {
-      const active = document.activeElement;
-      const lost = !active || active === document.body || !!container?.contains(active);
-      if (!lost) return;
-      if (returnTo?.isConnected) returnTo.focus();
-    };
-  }, [containerRef, returnFocusRef]);
 }
 
 /** The route line or the reason there is none, per channel state. */
@@ -133,8 +106,6 @@ export function RemoteDesktopFiles({
   onClose,
   returnFocusRef,
 }: RemoteDesktopFilesProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  usePopoverFocus(containerRef, returnFocusRef);
   const [folderOpen, setFolderOpen] = useState(false);
   const { queue } = useProjectedTransfers();
   const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
@@ -143,30 +114,14 @@ export function RemoteDesktopFiles({
   const ready = files.status === "ready";
 
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape closes the dialog from anywhere inside it; the lint allows this on <dialog> but cannot see role="dialog"
-    <div
-      ref={containerRef}
+    <RemoteDesktopPopover
+      title="Files"
       className="rd-files"
-      role="dialog"
-      tabIndex={-1}
-      aria-label="Files"
-      data-testid="remote-desktop-files"
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+      testId="remote-desktop-files"
+      closeTestId="remote-desktop-files-close"
+      onClose={onClose}
+      returnFocusRef={returnFocusRef}
     >
-      <div className="rd-files__header">
-        <span>Files</span>
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          icon={<X size={ICON_SIZE.sm} />}
-          title="Close"
-          onClick={onClose}
-          data-testid="remote-desktop-files-close"
-        />
-      </div>
       <RouteStatus files={files} destDir={destDir} onRetry={onRetry} />
       <div className="rd-files__actions">
         <Button
@@ -235,6 +190,6 @@ export function RemoteDesktopFiles({
           }}
         />
       )}
-    </div>
+    </RemoteDesktopPopover>
   );
 }
