@@ -86,6 +86,8 @@ function listing(path: string, entries: FileEntry[]): PaneListing {
     error: null,
     navigate: noopAsync,
     refresh: noopAsync,
+    retry: noopAsync,
+    dismissError: noop,
     up: noopAsync,
     backTarget: null,
     forwardTarget: null,

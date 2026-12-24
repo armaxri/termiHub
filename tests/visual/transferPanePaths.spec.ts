@@ -12,6 +12,10 @@
  * button must read as unavailable, not pressed: flat (transparent background
  * and border), dimmed through the `--text-disabled` colour rather than element
  * opacity, and inert to the pointer.
+ *
+ * #8390: every pane's path bar ends in the sidebar's Copy path button.
+ * #8389: the error cell draws the sidebar's error block (failure glyph,
+ * reason, "Retry won't help…" hint, Retry, Close) and no stale rows.
  */
 
 import { join } from "node:path";
@@ -119,7 +123,7 @@ test("transfer panes keep long paths legible with the current folder visible", a
       })
     );
 
-    expect(cells.length, `${theme}: every gallery cell rendered`).toBe(9);
+    expect(cells.length, `${theme}: every gallery cell rendered`).toBe(10);
     for (const c of cells.filter((cell) => !ROOTS.includes(cell.id))) {
       const where = `${theme} / ${c.id}`;
       expect.soft(c.issues, where).toEqual([]);
@@ -133,6 +137,25 @@ test("transfer panes keep long paths legible with the current folder visible", a
         expect.soft(c.firstLabel, `${where}: a Windows path keeps its drive`).toBe("C:");
       }
     }
+
+    // #8390: each pane's path bar ends in the sidebar's Copy path button.
+    for (const c of cells) {
+      const copy = page.locator(`[data-testid=tpg-cell-${c.id}] [data-testid$=-path-copy]`);
+      await expect.soft(copy, `${theme} / ${c.id}: Copy path at the bar's end`).toBeVisible();
+    }
+
+    // #8389: the failed pane shows the shared error block, not stale rows.
+    const failed = page.locator("[data-testid=tpg-cell-error-remote]");
+    const block = failed.locator("[data-testid=transfer-pane-remote-error]");
+    await expect(block, `${theme}: the error block renders`).toBeVisible();
+    await expect(block).toHaveClass(/file-browser__error/);
+    await expect(block.locator("svg[data-icon=failure]")).toBeVisible();
+    await expect(failed.locator("[data-testid=transfer-pane-remote-error-hint]")).toHaveText(
+      "Retry won't help until the permissions allow it."
+    );
+    await expect(failed.locator("[data-testid=transfer-pane-remote-error-retry]")).toBeVisible();
+    await expect(failed.locator("[data-testid=transfer-pane-remote-error-dismiss]")).toBeVisible();
+    await expect(failed.locator("[data-testid^=transfer-pane-remote-row-]")).toHaveCount(0);
 
     // #6404: a disabled ghost button is flat and dimmed, never a raised box.
     for (const id of ROOTS) {

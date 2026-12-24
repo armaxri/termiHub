@@ -2,8 +2,10 @@
  * The transfer view's panes and the sidebar file browser draw a file listing
  * the same way (#8315): the same row cells (folder colour, symlink glyph and
  * "→ target"), the same Up glyph and the same action row, in the same order.
+ * They also offer the same Copy path / Copy name / New folder (#8390).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -48,6 +50,8 @@ function makeListing(): PaneListing {
     error: null,
     navigate: vi.fn(done),
     refresh: vi.fn(done),
+    retry: vi.fn(done),
+    dismissError: vi.fn(),
     up: vi.fn(done),
     backTarget: "/home",
     forwardTarget: null,
@@ -195,5 +199,50 @@ describe("transfer pane header draws like the sidebar's (#8315)", () => {
     expect(source).toMatch(/<FileBrowserActions\b/);
     // No glyphs of its own: they all come with the shared pieces.
     expect(source).not.toMatch(/from "lucide-react"/);
+  });
+});
+
+describe("transfer pane offers the sidebar's path and name actions (#8390)", () => {
+  it("ends the path bar with the sidebar's Copy path button", async () => {
+    const button = q("transfer-pane-remote-path-copy");
+    expect(button).not.toBeNull();
+    expect(button?.getAttribute("aria-label")).toBe("Copy path");
+    vi.mocked(writeText).mockClear();
+    await act(async () => button!.click());
+    expect(writeText).toHaveBeenCalledWith("/srv");
+  });
+
+  it("puts New folder and Copy path in the '…' menu, with the sidebar's labels", async () => {
+    const copy = await findFileBrowserAction(
+      "transfer-pane-remote-copy-path",
+      "transfer-pane-remote"
+    );
+    const newFolder = q("transfer-pane-remote-new-folder");
+    expect(copy?.textContent).toContain("Copy path");
+    expect(newFolder?.textContent).toContain("New folder");
+    const sidebarCopy = sidebarActions().find((a) => a.id === "copy-path")!;
+    expect(sidebarCopy.label).toBe("Copy path");
+    vi.mocked(writeText).mockClear();
+    await act(async () => copy!.click());
+    expect(writeText).toHaveBeenCalledWith("/srv");
+  });
+
+  it("offers Copy name and Copy path in a row's menu, from the sidebar's items", async () => {
+    const target = row("a.txt");
+    await act(async () => {
+      target.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })
+      );
+    });
+    const copyName = q("transfer-pane-remote-menu-copy-name");
+    const copyPath = q("transfer-pane-remote-menu-copy-path");
+    expect(copyName?.textContent).toContain("Copy name");
+    expect(copyPath?.textContent).toContain("Copy path");
+    vi.mocked(writeText).mockClear();
+    await act(async () => copyPath!.click());
+    expect(writeText).toHaveBeenCalledWith("/srv/a.txt");
+    const menu = readFileSync("app/src/components/TransferView/PaneRowMenu.tsx", "utf8");
+    expect(menu).toMatch(/<CopyNameMenuItem\b/);
+    expect(menu).toMatch(/<CopyPathMenuItem\b/);
   });
 });

@@ -45,6 +45,8 @@ function listing(path: string, entries: FileEntry[] = [entry("a"), entry("b")]):
     error: null,
     navigate: vi.fn(() => Promise.resolve()),
     refresh: vi.fn(() => Promise.resolve()),
+    retry: vi.fn(() => Promise.resolve()),
+    dismissError: vi.fn(),
     up: vi.fn(() => Promise.resolve()),
     backTarget: null,
     forwardTarget: null,
