@@ -1,0 +1,33 @@
+/* The one-time "Ctrl+F6 leaves the terminal" chip (#8497): the text size
+   chip's surface (TerminalTextSizeIndicator.css), in the top-right corner
+   below any top notice, where the search bar opens. The two never meet: the
+   search bar takes focus from the terminal, and that takes the chip down. It
+   never takes pointer events, so it cannot get in the way of a selection. */
+.terminal-leave-hint {
+  position: absolute;
+  top: calc(var(--spacing-xs) + var(--terminal-top-notice-inset));
+  right: calc(var(--vscroll-gutter) + var(--spacing-sm));
+  z-index: var(--z-float);
+  max-width: calc(100% - 32px);
+  pointer-events: none;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  animation: terminal-leave-hint-in var(--transition-fast);
+}
+
+@keyframes terminal-leave-hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-leave-hint {
+    animation: none;
+  }
+}
