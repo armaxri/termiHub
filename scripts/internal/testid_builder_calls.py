@@ -75,6 +75,12 @@ def function_templates(
     for func in ast.walk(tree):
         if not isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
+        # A function named like a selector method is a driver (or a stub
+        # override of one), not a helper. Its call sites are already read
+        # directly by the guard, which knows a negated ``exists`` names an id
+        # that must be absent; mapping them here would undo that.
+        if func.name in methods_arg0 or func.name in methods_two:
+            continue
         names = [a.arg for a in func.args.posonlyargs + func.args.args]
         params = set(names) - {"self", "cls"}
         if not params:
