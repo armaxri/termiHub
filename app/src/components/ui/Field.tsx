@@ -45,7 +45,11 @@ export interface FieldProps {
    * from {@link FieldProps.label} unless the control already declares one.
    */
   htmlFor?: string;
-  /** Resolved validation message. When set, the error state renders. */
+  /**
+   * Resolved validation message. When set, the error state renders directly
+   * under the control (#8453): before the hint and any `details`, in every
+   * layout, so it is never separated from the input it is about.
+   */
   error?: React.ReactNode;
   /** Optional explanatory hint rendered below the control. */
   hint?: React.ReactNode;
@@ -61,8 +65,8 @@ export interface FieldProps {
   /** Test hook forwarded to the hint node (e.g. for a placement grade). */
   hintTestId?: string;
   /**
-   * Further field-owned content below the hint: status notes, a follow-up
-   * action. It stays inside the field, so it never reads as the next field's
+   * Further field-owned content below the hint and the error: status notes,
+   * a follow-up action. It stays inside the field, so it never reads as the next field's
    * text. The inline layout renders it as a full-width row under the field.
    */
   details?: React.ReactNode;
@@ -302,8 +306,8 @@ export function Field({
         </span>
         {labelAccessory}
         {hintNode}
-        {detailsNode}
         {errorNode}
+        {detailsNode}
       </label>
     );
   }
@@ -339,8 +343,8 @@ export function Field({
           {hintNode}
         </div>
         <div className={classes.control}>{control}</div>
-        {detailsNode}
         {errorNode}
+        {detailsNode}
       </div>
     );
   }
@@ -350,9 +354,9 @@ export function Field({
       {labelBlock}
       {hintPosition === "afterLabel" ? hintNode : null}
       {control}
+      {errorNode}
       {hintPosition === "afterControl" ? hintNode : null}
       {detailsNode}
-      {errorNode}
     </div>
   );
 }
