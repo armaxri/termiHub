@@ -32,6 +32,7 @@ import type { SessionId } from "@/types/terminal";
 import { callWaiter } from "@/utils/callWaiter";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { terminalDrainWatch } from "@/utils/terminalDrainWatch";
 
 /** Unparsed bytes above which the backend is paused. */
 export const FLOW_HIGH_WATERMARK = 2 * 1024 * 1024;
@@ -48,6 +49,10 @@ export interface TerminalOutputFlowOptions {
   onPausedChange: (paused: boolean) => void;
   /** Called with the byte count dropped when the staged hard cap is hit. */
   onOverflow?: (droppedBytes: number) => void;
+  /** Called after every staged chunk (the drain watch's wake-up, #6353). */
+  onPush?: () => void;
+  /** Called once from {@link TerminalOutputFlow.dispose}. */
+  onDispose?: () => void;
 }
 
 /** Staged output plus xterm write-backlog accounting for one terminal. */
@@ -57,11 +62,15 @@ export class TerminalOutputFlow {
   private readonly maxStaged: number;
   private readonly onPausedChange: (paused: boolean) => void;
   private readonly onOverflow?: (droppedBytes: number) => void;
+  private readonly onPush?: () => void;
+  private readonly onDispose?: () => void;
 
   private staged: Uint8Array[] = [];
   private stagedLen = 0;
   private inflight = 0;
   private isPaused = false;
+  /** Bytes whose xterm write callback has fired, ever. */
+  private drained = 0;
   /** Bytes ever pushed: where the next chunk starts. */
   private received = 0;
   /** Bytes of a repaint xterm has not taken in yet. */
@@ -75,6 +84,8 @@ export class TerminalOutputFlow {
     this.maxStaged = options.maxStagedBytes ?? FLOW_MAX_STAGED_BYTES;
     this.onPausedChange = options.onPausedChange;
     this.onOverflow = options.onOverflow;
+    this.onPush = options.onPush;
+    this.onDispose = options.onDispose;
   }
 
   /** Bytes received but not yet handed to xterm. */
@@ -85,6 +96,11 @@ export class TerminalOutputFlow {
   /** Bytes handed to xterm whose write callback has not fired yet. */
   get inflightBytes(): number {
     return this.inflight;
+  }
+
+  /** Bytes xterm has parsed (write callback fired) over the flow's life. */
+  get drainedBytes(): number {
+    return this.drained;
   }
 
   /** Whether the backend has been asked to pause. */
@@ -107,6 +123,7 @@ export class TerminalOutputFlow {
     if (!this.isPaused && this.stagedLen + this.inflight > this.high) {
       this.setPaused(true);
     }
+    this.onPush?.();
   }
 
   /**
@@ -167,6 +184,7 @@ export class TerminalOutputFlow {
 
   /** xterm's write callback fired for `bytes` previously taken. */
   written(bytes: number): void {
+    this.drained += Math.min(bytes, this.inflight);
     this.inflight = Math.max(0, this.inflight - bytes);
     this.resumeIfDrained();
     this.notifyShown();
@@ -190,6 +208,7 @@ export class TerminalOutputFlow {
   /** The terminal is going away: never leave the backend paused. */
   dispose(): void {
     if (this.isPaused) this.setPaused(false);
+    this.onDispose?.();
   }
 
   private notifyShown(): void {
@@ -273,9 +292,16 @@ export function createSessionOutputFlow(
       )
   );
   signal(false);
-  return new TerminalOutputFlow({
+  // A drain that stalls explains itself in the app log (#6353).
+  const watch = terminalDrainWatch();
+  let unwatch = () => {};
+  const flow = new TerminalOutputFlow({
     onPausedChange: signal,
     onOverflow: (dropped) =>
       log(`output flow: dropped ${dropped} bytes past the staged cap session=${sessionId}`),
+    onPush: () => watch.kick(),
+    onDispose: () => unwatch(),
   });
+  unwatch = watch.register(sessionId, flow);
+  return flow;
 }
