@@ -1,7 +1,7 @@
 import { useId, useRef } from "react";
 import { RefreshCw, ShieldCheck, X } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { Button, ContentOverlay } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
@@ -100,15 +100,15 @@ interface RemoteDesktopOverlayProps {
  * server's or backend's reason when given, else the server that ended the
  * session, the user's own Disconnect, or a lost connection.
  */
-function restingCause(state: GraphicalSessionState, message: string | null): string {
+function restingCause(state: GraphicalSessionState, message: string | null, host: string): string {
   switch (state) {
     case "serverClosed":
-      return sessionEndedCause("server", message);
+      return sessionEndedCause("server", message, host);
     case "closed":
       // A non-aborted close is the toolbar's Disconnect.
-      return sessionEndedCause("user", message);
+      return sessionEndedCause("user", message, host);
     default:
-      return sessionEndedCause("lost", message);
+      return sessionEndedCause("lost", message, host);
   }
 }
 
@@ -345,29 +345,33 @@ export function RemoteDesktopOverlay({
   }
 
   // Resting states of a session that was up: dropped (no retry running),
-  // server closed, closed.
+  // server closed, closed. The same circled hero and type / host chips as
+  // every other state (#8478), with the session-end glyph in its cause's tone.
   const closed = state === "serverClosed" || state === "closed";
   const endKind = endedSessionEndKind(state);
   const EndIcon = SESSION_END_ICONS[endKind];
   const heading = connectionStateHeading("ended");
-  const cause = restingCause(state, message);
+  const cause = restingCause(state, message, host);
   return (
     <div className="rd-overlay" data-testid="remote-desktop-overlay-error">
-      <ContentOverlay
-        icon={
+      <ConnectProgress
+        {...common}
+        phase="ended"
+        heading={heading}
+        badgeIcon={
           <EndIcon
-            size={ICON_SIZE.hero}
+            size={ICON_SIZE.xl}
             className={`rd-overlay__icon rd-overlay__icon--${SESSION_END_TONES[endKind]}`}
             data-testid={`remote-desktop-end-icon-${endKind}`}
           />
         }
-        heading={heading}
         // Failures the user must act on interrupt; an intentional close
         // (server logoff, closed) is a polite state change (#4514).
         announce={closed ? "polite" : "assertive"}
         announcement={`${heading}. ${cause}`}
         describedBy={messageId}
         autoFocusPrimaryAction={isActive}
+        timeText=""
         actions={
           <>
             {/* Reconnect is what an ended session most likely wants: the
@@ -397,7 +401,7 @@ export function RemoteDesktopOverlay({
         <div id={messageId} className="rd-overlay__sub" data-testid="remote-desktop-ended-cause">
           {cause}
         </div>
-      </ContentOverlay>
+      </ConnectProgress>
     </div>
   );
 }

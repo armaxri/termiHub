@@ -24,9 +24,16 @@ export interface ConnectStage {
 
 /**
  * Overall phase of the connect: two busy phases (`connecting`, `retrying`) and
- * three resting outcomes (`failed`, `timeout`, `aborted`).
+ * four resting outcomes (`failed`, `timeout`, `aborted`, and `ended` for a
+ * session that was up and has ended, #8478).
  */
-export type ConnectProgressPhase = "connecting" | "retrying" | "failed" | "timeout" | "aborted";
+export type ConnectProgressPhase =
+  | "connecting"
+  | "retrying"
+  | "failed"
+  | "timeout"
+  | "aborted"
+  | "ended";
 
 /** Auto-retry bookkeeping shown in the `retrying` phase. */
 export interface ConnectAttempt {
@@ -88,6 +95,22 @@ export interface ConnectProgressProps {
   announcement?: string;
   /** Focus the first action when shown (pass the tab's "is active" flag). */
   autoFocusPrimaryAction?: boolean;
+  /**
+   * Glyph inside a resting phase's circled badge, in place of the tone's
+   * glyph: an ended session draws its session-end icon (#8279, #8478).
+   */
+  badgeIcon?: React.ReactNode;
+  /**
+   * Live-region politeness override for a resting phase. By default an abort
+   * is polite and every other resting phase assertive; an ended session is
+   * polite when it was ended on purpose (#4514).
+   */
+  announce?: "polite" | "assertive";
+  /**
+   * Id of body content (in `children`) that describes the overlay, when it
+   * shows no error box: an ended session's cause line (#7113).
+   */
+  describedBy?: string;
   /** Test hook on the root element. */
   "data-testid"?: string;
 }
@@ -96,7 +119,7 @@ export interface ConnectProgressProps {
 const RING_R = 28;
 const RING_C = 2 * Math.PI * RING_R;
 
-type RestingPhase = "failed" | "timeout" | "aborted";
+type RestingPhase = "failed" | "timeout" | "aborted" | "ended";
 
 /**
  * The tone of a resting outcome: `failure` (red, the crossed octagon) when the
@@ -106,7 +129,8 @@ type RestingPhase = "failed" | "timeout" | "aborted";
  * heading ("Timed out") and time line ("Gave up after …") name the reason
  * (#8260). The root carries the tone as `data-tone`, and `ui.css` keys the
  * badge, the stopped stage and the error box off it alone, so the three
- * always agree.
+ * always agree. An ended session (#8478) is calm, like an abort: its badge
+ * carries the session-end glyph, toned by its cause.
  */
 type RestingTone = "failure" | "neutral";
 
@@ -115,6 +139,7 @@ const RESTING_LOOK: Record<RestingPhase, { tone: RestingTone; heading: string }>
   failed: { tone: "failure", heading: connectionStateHeading("failed") },
   timeout: { tone: "failure", heading: "Timed out" },
   aborted: { tone: "neutral", heading: "Connection aborted" },
+  ended: { tone: "neutral", heading: connectionStateHeading("ended") },
 };
 
 /** Tone → the badge glyph (the stage stepper draws the same meaning at dot size). */
@@ -280,6 +305,9 @@ export function ConnectProgress({
   children,
   announcement,
   autoFocusPrimaryAction = false,
+  badgeIcon,
+  announce: announceOverride,
+  describedBy,
   "data-testid": testId,
 }: ConnectProgressProps): React.ReactElement {
   const errorId = useId();
@@ -287,8 +315,9 @@ export function ConnectProgress({
   // A failed stage during a busy phase (a retry after a failed attempt) is a failure too.
   const look = busy ? undefined : RESTING_LOOK[phase];
   const tone: RestingTone = look?.tone ?? "failure";
-  // An abort is the user's own choice: never shown as an error (#8041).
-  const error = phase === "aborted" ? undefined : errorProp;
+  // An abort is the user's own choice, and an ended session no failure:
+  // neither is shown as an error (#8041, #8478).
+  const error = phase === "aborted" || phase === "ended" ? undefined : errorProp;
   const reducedMotion = usePrefersReducedMotion();
   const now = useNow(busy, fixedNow);
   const elapsedMs = Math.max(0, now - startedAt);
@@ -307,7 +336,7 @@ export function ConnectProgress({
     />
   ) : (
     <span className="ui-connect-progress__badge" aria-hidden>
-      {TONE_BADGE[tone]}
+      {badgeIcon ?? TONE_BADGE[tone]}
     </span>
   );
   const heading =
@@ -326,9 +355,11 @@ export function ConnectProgress({
         icon={icon}
         busy={busy}
         heading={heading}
-        announce={busy ? undefined : phase === "aborted" ? "polite" : "assertive"}
+        announce={
+          busy ? undefined : (announceOverride ?? (phase === "aborted" ? "polite" : "assertive"))
+        }
         announcement={announcement}
-        describedBy={error ? errorId : undefined}
+        describedBy={error ? errorId : describedBy}
         autoFocusPrimaryAction={autoFocusPrimaryAction}
         subheading={
           <span className="ui-connect-progress__meta">
