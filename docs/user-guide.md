@@ -174,6 +174,9 @@ the agent runs as that user.
    it. The agent's row then shows an **Unverified** badge. To fix it, choose **Replace with
    verified agent…** in the row's menu, connected or not: setup opens on **Download from
    GitHub**, which installs a signed agent.
+6. If the setup fails, the dialog says what went wrong, with the fix as a button: **Edit agent…**
+   for a rejected sign-in, **Change install path** when the host refuses the write. **Retry**
+   tries again. While **Start setup** cannot run yet, the dialog says why beside it.
 
 termiHub uploads the agent over SFTP and runs a setup script in a terminal tab, so you can follow
 each step. When it finishes, termiHub says "Agent installed on …" and the agent's row offers

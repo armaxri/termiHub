@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Checkbox } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -11,14 +12,24 @@ export interface AgentSetupUnverifiedNoticeProps {
 
 /**
  * The local-file source's warning (#7672): no termiHub key verified the file,
- * so it is installed only after an explicit confirmation.
+ * so it is installed only after an explicit confirmation. It scrolls itself
+ * into view when it appears, so its checkbox, which the setup waits on, is
+ * never left below the fold of a small window (#8519).
  */
 export function AgentSetupUnverifiedNotice({
   allowUnverified,
   onAllowUnverifiedChange,
 }: AgentSetupUnverifiedNoticeProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    rootRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   return (
-    <div className="agent-setup-dialog__warning" data-testid="agent-setup-local-unverified">
+    <div
+      ref={rootRef}
+      className="agent-setup-dialog__warning"
+      data-testid="agent-setup-local-unverified"
+    >
       <MEANING_ICONS.warning
         className={`agent-setup-dialog__warning-icon ${MEANING_TONE_CLASS.warning}`}
         size={ICON_SIZE.md}

@@ -973,6 +973,11 @@ const en = {
   // ── The agent setup tab's end strip (#7326) ──────────────────────────────
   // The retry of a setup that failed, was cancelled or has an unknown outcome.
   "agentSetup.strip.setUpAgain": "Set up again",
+  // ── The agent setup dialog's failure steps (#8519) ───────────────────────
+  // A rejected sign-in is fixed in the agent's settings.
+  "agentSetup.failure.editAgent": "Edit agent…",
+  // No write access on the host: pick a path in the home folder.
+  "agentSetup.failure.changePath": "Change install path",
   // An installed agent on its way up: {state} is a connection.state.* word.
   "agentSetup.strip.agentState": "“{agent}”: {state}.",
   // The heading of an installed agent that is not up (#7622): {state} is the

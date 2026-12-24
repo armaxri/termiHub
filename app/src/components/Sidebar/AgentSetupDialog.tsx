@@ -34,7 +34,6 @@ import {
   type SelectOption,
   Progress,
   toast,
-  Disclosure,
 } from "@/components/ui";
 import {
   agentBinarySourceSummary,
@@ -43,6 +42,10 @@ import {
   type ChoiceValue,
 } from "@/utils/choiceHelp";
 import { AgentSetupArchNotice } from "./AgentSetupArchNotice";
+import { AgentSetupFailure } from "./AgentSetupFailure";
+import { agentSetupSubmitBlocker } from "./agentSetupSubmitBlocker";
+import { editConnectionForFailure } from "@/utils/connectFailureActions";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { AgentSetupLocalFileNotice } from "./AgentSetupLocalFileNotice";
 import { useLocalAgentBinaryCheck } from "./useLocalAgentBinaryCheck";
 import { AgentSetupPath } from "./AgentSetupPath";
@@ -66,6 +69,8 @@ import {
 
 import { previousAgentSetupChoices, rememberAgentSetupChoices } from "./agentSetupChoices";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { t } from "@/i18n/catalog";
+
 interface AgentSetupDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -130,6 +135,12 @@ const ARCH_SELECT_OPTIONS: SelectOption[] = ARCH_OPTIONS.map((o) => ({
   label: o.label,
 }));
 
+/** The remote install path field's id (its label, and the no-write-access fix). */
+const REMOTE_PATH_ID = "agent-setup-remote-path";
+
+/** The id of the footer line that says why the primary button is off (#8519). */
+const SUBMIT_REASON_ID = "agent-setup-submit-reason";
+
 /** Default POSIX install path. */
 const POSIX_INSTALL_PATH = "~/.local/bin/termihub-agent";
 
@@ -193,13 +204,6 @@ export function AgentSetupDialog({
   const versions = updating ? agentUpdateVersions(installedVersion, availableVersion) : null;
   const [loading, setLoading] = useState(false);
   const busyLabel = updating ? "Updating…" : replacing ? "Replacing…" : "Setting up…";
-  const submitLabel = loading
-    ? busyLabel
-    : updating
-      ? "Update"
-      : replacing
-        ? "Replace"
-        : "Start setup";
   const [phase, setPhase] = useState<DialogPhase>({ kind: "detecting" });
   // `null` until a build is chosen: a host no agent is built for gets no
   // guessed preselection (#6659).
@@ -219,6 +223,20 @@ export function AgentSetupDialog({
   const localFileReady =
     localCheck?.status !== "rejected" && (localCheck?.status === "verified" || allowUnverified);
   const [submitError, setSubmitError] = useState<SetupFailureView | null>(null);
+  // After a failure the primary button tries again: it says Retry, with the
+  // retry glyph, instead of "Start setup" (#8519).
+  const retrying = submitError !== null && !loading;
+  const submitLabel = loading
+    ? busyLabel
+    : retrying
+      ? t("connection.verb.retry")
+      : updating
+        ? "Update"
+        : replacing
+          ? "Replace"
+          : "Start setup";
+  // The failure below the form is scrolled into view when it appears (#8519).
+  const submitErrorRef = useRef<HTMLDivElement>(null);
 
   const configRef = useRef<RemoteAgentConfig | null>(null);
   // The local-file path field, focused when an unsupported host opens the
@@ -406,11 +424,20 @@ export function AgentSetupDialog({
     }
   }, []);
 
-  /** The unsupported-host warning's way forward: the local file source, then its picker (#6793). */
-  const handleChooseLocalFile = useCallback(() => {
-    setBinarySource("local");
-    void handleBrowse();
-  }, [handleBrowse]);
+  /** A rejected sign-in's fix (#8519): the agent's editor, on its sign-in fields. */
+  const handleEditAgent = useCallback(() => {
+    onOpenChange(false);
+    editConnectionForFailure(agent.id, "auth", "ssh");
+  }, [agent.id, onOpenChange]);
+
+  /** A host that refused the write (#8519): the cursor in the install path. */
+  const handleChangeInstallPath = useCallback(() => {
+    document.getElementById(REMOTE_PATH_ID)?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (submitError) submitErrorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [submitError]);
 
   const handleSetup = useCallback(async () => {
     if (!configRef.current || phase.kind !== "ready") return;
@@ -665,13 +692,22 @@ export function AgentSetupDialog({
     </SourceOption>
   );
 
-  const isSubmitDisabled =
-    loading ||
-    phase.kind !== "ready" ||
-    (binarySource === "local" && (!localBinaryPath || !localFileReady)) ||
-    (binarySource === "branch" && (!branchBuildsAllowed || !branchName.trim())) ||
-    (binarySource !== "local" && selectedArch === null) ||
-    (mismatchedBuild !== null && !allowMismatch);
+  // Why Start setup is off, said beside it (#8519); only while the form shows.
+  const submitBlocker =
+    phase.kind === "ready" && !loading
+      ? agentSetupSubmitBlocker({
+          binarySource,
+          archSelected: selectedArch !== null,
+          branchName,
+          branchBuildsAllowed,
+          localBinaryPath,
+          localCheck,
+          allowUnverified,
+          mismatchedBuild: mismatchedBuild !== null,
+          allowMismatch,
+        })
+      : null;
+  const isSubmitDisabled = loading || phase.kind !== "ready" || submitBlocker !== null;
 
   return (
     <Modal
@@ -696,6 +732,15 @@ export function AgentSetupDialog({
           </Button>
         ) : (
           <>
+            {submitBlocker && (
+              <span
+                className="ui-modal__foot-note"
+                id={SUBMIT_REASON_ID}
+                data-testid="agent-setup-submit-reason"
+              >
+                {submitBlocker}
+              </span>
+            )}
             <Button
               variant="secondary"
               onClick={() => onOpenChange(false)}
@@ -703,14 +748,19 @@ export function AgentSetupDialog({
             >
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              onClick={handleSetup}
-              disabled={isSubmitDisabled}
-              data-testid="agent-setup-submit"
-            >
-              {submitLabel}
-            </Button>
+            {/* A failed detection offers its own Retry: nothing to start yet. */}
+            {phase.kind !== "error" && (
+              <Button
+                variant="primary"
+                icon={retrying ? <MEANING_ICONS.retry size={ICON_SIZE.sm} /> : undefined}
+                onClick={handleSetup}
+                disabled={isSubmitDisabled}
+                aria-describedby={submitBlocker ? SUBMIT_REASON_ID : undefined}
+                data-testid="agent-setup-submit"
+              >
+                {submitLabel}
+              </Button>
+            )}
           </>
         )
       }
@@ -784,12 +834,12 @@ export function AgentSetupDialog({
         )}
 
         {phase.kind === "error" && (
-          <div className="agent-setup-dialog__detection-error">
-            <SetupFailure failure={phase.failure} testId="agent-setup-detect-error" />
-            <Button variant="secondary" onClick={runDetection}>
-              Retry
-            </Button>
-          </div>
+          <AgentSetupFailure
+            failure={phase.failure}
+            testId="agent-setup-detect-error"
+            onRetry={runDetection}
+            onEditAgent={handleEditAgent}
+          />
         )}
 
         {phase.kind === "ready" && (
@@ -821,7 +871,6 @@ export function AgentSetupDialog({
                 mismatchedBuild={mismatchedBuild}
                 allowMismatch={allowMismatch}
                 onAllowMismatchChange={setAllowMismatch}
-                onChooseLocalFile={handleChooseLocalFile}
               />
             </div>
 
@@ -882,11 +931,11 @@ export function AgentSetupDialog({
             </div>
 
             <div className="agent-setup-dialog__field">
-              <label className="agent-setup-dialog__label" htmlFor="agent-setup-remote-path">
+              <label className="agent-setup-dialog__label" htmlFor={REMOTE_PATH_ID}>
                 Remote install path
               </label>
               <AgentSetupPath
-                id="agent-setup-remote-path"
+                id={REMOTE_PATH_ID}
                 value={remotePath}
                 onChange={setRemotePath}
                 readOnly={isWindows}
@@ -901,37 +950,17 @@ export function AgentSetupDialog({
           </>
         )}
 
-        {submitError && <SetupFailure failure={submitError} testId="agent-setup-error" />}
+        {submitError && (
+          <AgentSetupFailure
+            ref={submitErrorRef}
+            failure={submitError}
+            testId="agent-setup-error"
+            onEditAgent={handleEditAgent}
+            onChangeInstallPath={isWindows ? undefined : handleChangeInstallPath}
+          />
+        )}
       </div>
     </Modal>
-  );
-}
-
-/** Props for {@link SetupFailure}. */
-interface SetupFailureProps {
-  failure: SetupFailureView;
-  testId: string;
-}
-
-/**
- * A setup failure in plain words with one next step; the raw backend text
- * stays behind Details (#6647).
- */
-function SetupFailure({ failure, testId }: SetupFailureProps) {
-  return (
-    <div className="agent-setup-dialog__failure" role="alert" data-testid={testId}>
-      <p className="agent-setup-dialog__error" data-testid={`${testId}-title`}>
-        {failure.title}
-      </p>
-      <p className="agent-setup-dialog__failure-hint" data-testid={`${testId}-hint`}>
-        {failure.nextStep}
-      </p>
-      {failure.details && (
-        <Disclosure className="agent-setup-dialog__failure-details" summary="Details">
-          <pre data-testid={`${testId}-details`}>{failure.details}</pre>
-        </Disclosure>
-      )}
-    </div>
   );
 }
 

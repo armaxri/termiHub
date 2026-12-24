@@ -5,8 +5,8 @@
  * and after a failure (a plain kind, one next step, the raw text behind
  * Details). Also a host no agent is built for (#6659): no build preselected,
  * Start setup disabled, and a warning naming the processor. It opens on "Use
- * local file" with the network sources disabled and a "Choose local file…"
- * action in the warning, all above the fold at 800x600 (#6793).
+ * local file" with the network sources disabled, all above the fold at 800x600
+ * (#6793); the local source's Browse is the one file picker (#8519).
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentSetupProgress`.
  * The shots land in `test-results/screens/agent-setup-progress/`, named
@@ -209,6 +209,12 @@ for (const viewport of WINDOWS) {
               await expect(page.locator(id("agent-setup-error-details"))).toContainText(
                 "Permission denied"
               );
+              // #8519: the octagon, the fix as a button, and the primary is a retry.
+              await expect(error.locator('[data-icon="failure"]')).toBeVisible();
+              await expect(page.locator(id("agent-setup-error-change-path"))).toHaveText(
+                "Change install path"
+              );
+              await expect(page.locator(id("agent-setup-submit"))).toHaveText("Retry");
               await error.scrollIntoViewIfNeeded();
               break;
             }
@@ -231,10 +237,11 @@ for (const viewport of WINDOWS) {
               ).toHaveText("No riscv64 build is released.");
               // A release build offers no branch builds at all (#7672).
               await expect(page.locator(id("agent-setup-source-branch"))).toHaveCount(0);
-              const choose = warning.locator(id("agent-setup-arch-choose-local"));
-              await expect(choose).toHaveText("Choose local file…");
+              await expect(warning.getByRole("button")).toHaveCount(0);
+              await expect(page.locator(id("agent-setup-submit-reason"))).toHaveText(
+                "Choose the agent binary to install."
+              );
               await expect(warning).toBeInViewport({ ratio: 1 });
-              await expect(choose).toBeInViewport({ ratio: 1 });
               await expect(local).toBeInViewport({ ratio: 1 });
               await expect(page.locator(id("agent-setup-binary-path"))).toBeInViewport({
                 ratio: 1,
