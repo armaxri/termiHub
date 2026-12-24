@@ -116,10 +116,7 @@ export function AgentNodeTree({
     <>
       {/* Reconnecting banner */}
       {isReconnecting && (
-        <div
-          className="agent-node__hint agent-node__hint--reconnecting"
-          style={{ paddingLeft: 24 }}
-        >
+        <div className="agent-node__hint agent-node__hint--reconnecting">
           <RefreshCw size={ICON_SIZE.xs} />
           <span data-testid={`agent-reconnecting-line-${agent.id}`}>
             {agentReconnectingLine(reconnectCause)}
@@ -235,7 +232,7 @@ export function AgentNodeTree({
 
       {/* No-match state while filtering */}
       {filter && !hasFilterMatches && agentSessions.length === 0 && (
-        <p className="agent-node__hint" role="status" style={{ paddingLeft: 32 }}>
+        <p className="agent-node__hint" role="status">
           No connections match “{filter.query}”.
         </p>
       )}

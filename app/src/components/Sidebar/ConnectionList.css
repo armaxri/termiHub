@@ -414,18 +414,16 @@
   flex-shrink: 0;
 }
 
+/* A line under an agent's header: its hints (loading, empty, not connected,
+   reconnecting) and its failed-row reason line (#6160) share one indent, the
+   agent's child rows' (`--spacing-xl`, as `.agent-node__section-label`), not
+   inline pixel values (#8524). */
 .agent-node__hint {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
   margin: 0;
-  padding: var(--spacing-xxs) 0;
+  padding: var(--spacing-xxs) var(--spacing-md) var(--spacing-xxs) var(--spacing-xl);
   user-select: none;
-}
-
-/* Why an agent's last connect failed, under its header (#6160). */
-.agent-node__reason {
-  padding-left: var(--spacing-xl);
-  padding-right: var(--spacing-md);
 }
 
 /* The reason's next steps, on their own line under it (#6526). */
@@ -480,7 +478,8 @@
   align-items: center;
   gap: var(--spacing-xs);
   color: var(--state-connecting);
-  padding: var(--spacing-xs) 0;
+  padding-top: var(--spacing-xs);
+  padding-bottom: var(--spacing-xs);
 }
 
 /* An expanded agent's sub-header (AgentSectionLabel, #8057): indented to the

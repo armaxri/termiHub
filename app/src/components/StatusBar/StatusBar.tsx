@@ -595,8 +595,8 @@ function PluginsIndicator() {
  * connected agent's version is older than the desktop's or must be updated
  * before it works (#8268, red), `· M updates`. It also
  * counts the agents that reconnect and those whose connection failed, and stays
- * while there is one (#7128): "2 agents · 1 failed" with the red dot, "1 agent
- * reconnecting" with the amber one. Clicking opens Connections and reveals the
+ * while there is one (#7128): "2 connected · 1 failed" with the red dot, "1 agent
+ * reconnecting" with the amber one; failed as the agent's row says it (#8524). Clicking opens Connections and reveals the
  * first agent that failed, needs an update or reconnects. Renders nothing with
  * no such agent.
  */

@@ -24,11 +24,7 @@ export function AgentNodeIdleHint({
   openSetupDialog,
 }: AgentNodeIdleHintProps) {
   return action === "installing" ? (
-    <p
-      className="agent-node__hint"
-      style={{ paddingLeft: 32 }}
-      data-testid={`agent-empty-${agent.id}`}
-    >
+    <p className="agent-node__hint" data-testid={`agent-empty-${agent.id}`}>
       Installing the agent on {agent.config.host}…
     </p>
   ) : action === "setup" ? (
@@ -37,11 +33,7 @@ export function AgentNodeIdleHint({
     // (#6721), so say it once: this line only stands in without one
     // (#7262).
     reasonOffersSetup ? null : (
-      <p
-        className="agent-node__hint"
-        style={{ paddingLeft: 32 }}
-        data-testid={`agent-empty-${agent.id}`}
-      >
+      <p className="agent-node__hint" data-testid={`agent-empty-${agent.id}`}>
         The agent is not installed on {agent.config.host} yet.{" "}
         <button
           type="button"
@@ -57,11 +49,7 @@ export function AgentNodeIdleHint({
     // One connect affordance (#5980): the row's own Connect action.
     // A second "Connect" link here made the expanded row differ from
     // the collapsed one for the same state.
-    <p
-      className="agent-node__hint"
-      style={{ paddingLeft: 32 }}
-      data-testid={`agent-empty-${agent.id}`}
-    >
+    <p className="agent-node__hint" data-testid={`agent-empty-${agent.id}`}>
       {`${connectionStateWord("notConnected")}.`}
     </p>
   );

@@ -193,7 +193,10 @@ describe("AgentNode — connections still loading (#7453)", () => {
 
     expect(q(`agent-empty-${AGENT_ID}`)).toBeNull();
     const failed = q(`agent-load-failed-${AGENT_ID}`);
-    expect(failed?.textContent).toBe("Couldn't load connections. Retry");
+    expect(failed?.textContent).toBe("Couldn't load connections.Retry");
+    // The one failed-row line, red, with Retry as its step (#8524).
+    expect(failed?.className).toContain("agent-node__reason");
+    expect(failed?.getAttribute("data-state")).toBe("error");
     act(() => q(`agent-load-retry-${AGENT_ID}`)!.click());
     expect(refresh).toHaveBeenCalledWith(AGENT_ID);
   });

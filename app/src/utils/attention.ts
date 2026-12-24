@@ -27,6 +27,7 @@
 import type { UpdateChip } from "@/components/StatusBar/updateChipState";
 import type { CredentialStoreStatusInfo } from "@/types/credential";
 import { tf } from "@/i18n/catalog";
+import { countOf } from "@/utils/joinWords";
 import { credentialStoreName } from "@/utils/platform";
 import { serviceCountLabel, type ServiceModel } from "@/utils/serviceModel";
 
@@ -85,7 +86,7 @@ export function servicesBadge(
 
 /** "1 agent" / "3 agents". */
 function agentCount(count: number): string {
-  return `${count} ${count === 1 ? "agent" : "agents"}`;
+  return countOf(count, "agent");
 }
 
 /** "1 agent failed" / "2 agents failed": what the Connections badge says (#7128). */
@@ -124,12 +125,13 @@ export interface AgentChipCopy {
 }
 
 /**
- * The status-bar agents chip (#1347, #7128): connected agents, and also the
- * ones that reconnect or whose connection failed, so a dropped agent never
- * makes the chip go quiet. "2 agents · 1 failed", "1 agent failed",
- * "1 agent reconnecting". Red when one failed or needs an update before it
- * works (#8268), amber while one reconnects or an update waits. `null` when
- * there is no agent to speak of.
+ * The status-bar agents chip (#1347, #7128, #8524): connected agents, and also
+ * the ones that reconnect or whose connection failed, so a dropped agent never
+ * makes the chip go quiet. One state names the agents ("2 agents", "1 agent
+ * failed", "1 agent reconnecting"); a mix names each count by its state, as the
+ * Services chip does ("1 connected · 2 failed"), so no count reads as the total.
+ * Red when one failed or needs an update before it works (#8268), amber while
+ * one reconnects or an update waits. `null` when there is no agent to speak of.
  */
 export function agentsChipCopy({
   connected,
@@ -158,19 +160,19 @@ export function agentsChipCopy({
         }
       : { text: agents, label: `${agents} connected${click}`, tone };
   }
-  // The first part names the agents; the ones after it count among them.
   const states: [number, string][] = [
     [connected, "connected"],
     [reconnecting, "reconnecting"],
     [failed, "failed"],
   ];
   const parts = states.filter(([count]) => count > 0);
+  // Each count with the state it counts: "1 connected", "2 failed".
+  const counted = parts.map(([count, word]) => `${count} ${word}`);
+  // The name says what is counted once, up front: "1 agent connected, 2 failed".
   const said = parts.map(([count, word], i) =>
-    i === 0 ? `${agentCount(count)} ${word}` : `${count} ${word}`
+    i === 0 ? `${agentCount(count)} ${word}` : counted[i]
   );
-  const shown = parts.map(([count, word], i) =>
-    i === 0 && word === "connected" ? agentCount(count) : said[i]
-  );
+  const shown = parts.length === 1 ? said : counted;
   return {
     text: [...shown, ...(updates > 0 ? [updateCount(updates)] : [])].join(" · "),
     label: `${[...said, ...updatesSaid].join(", ")}${click}`,
@@ -180,7 +182,7 @@ export function agentsChipCopy({
 
 /** "1 update" / "3 updates". */
 export function updateCount(count: number): string {
-  return `${count} ${count === 1 ? "update" : "updates"}`;
+  return countOf(count, "update");
 }
 
 /** "1 update available" / "3 updates available": what a count badge says. */

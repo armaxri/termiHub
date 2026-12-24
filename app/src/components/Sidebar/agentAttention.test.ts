@@ -62,6 +62,27 @@ describe("which agents failed (#7128)", () => {
       )
     ).toEqual(["a"]);
   });
+
+  it("is never a not-installed agent, whose row reads the neutral Offline (#8524)", () => {
+    const missing = "[thub-code:agent_missing] not found";
+    expect(isAgentFailed(agent("e", "disconnected", missing), [])).toBe(false);
+    expect(isAgentFailed(agent("e", "disconnected", missing), ["e"])).toBe(false);
+    expect(
+      failedAgents(
+        [agent("a", "disconnected", "timed out"), agent("e", "disconnected", missing)],
+        []
+      ).map((a: { id: string }) => a.id)
+    ).toEqual(["a"]);
+  });
+
+  it("is never an agent a setup installs or just set up, as its row says (#8524)", () => {
+    const down = agent("f", "disconnected", "timed out");
+    expect(isAgentFailed(down, [], "installing")).toBe(false);
+    expect(isAgentFailed(down, [], "installed")).toBe(false);
+    expect(isAgentFailed(down, [], "unknown")).toBe(false);
+    expect(failedAgents([down], [], { f: "installing" })).toEqual([]);
+    expect(failedAgents([down], [], {})).toEqual([down]);
+  });
 });
 
 describe("the lost-agent toast (#7128)", () => {

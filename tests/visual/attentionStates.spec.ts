@@ -258,7 +258,7 @@ test("a failed agent keeps the agents chip, badges Connections and toasts off-sc
     });
   });
   const chip = page.locator("[data-testid=agent-updates-indicator]").first();
-  await expect(chip).toContainText("1 agent reconnecting · 1 failed");
+  await expect(chip).toContainText("1 reconnecting · 1 failed");
   await page.evaluate(async () => {
     await window.__visual.emit("agent-state-change", {
       session_id: "agent-lab",
