@@ -3,7 +3,7 @@
  * "3 more below" leads its footer while rows end below the body's edge.
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
