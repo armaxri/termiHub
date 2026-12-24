@@ -3,6 +3,7 @@
  * rendered app:
  *
  * - an out-of-range font size shows a plain inline error and is not applied;
+ * - that error sits directly under the input, before the hint and notes (#8453);
  * - leaving the field puts the last valid value back;
  * - the line height hint and minimum match what xterm accepts (1.0–2.0);
  * - an out-of-range interface size shows the error instead of being ignored;
@@ -81,6 +82,34 @@ test("an out-of-range font size shows an inline error and is not applied (#7136)
     "aria-valuemin",
     "1"
   );
+});
+
+test("the font size error sits directly under its input (#8453)", async ({ page }) => {
+  await openSettings(page, "appearance");
+  const input = page.locator("[data-testid=settings-font-size-input]");
+  await input.fill("200");
+  await input.press("Enter");
+  const field = input.locator("xpath=ancestor::*[contains(@class,'settings-form__field')][1]");
+  const error = field.locator(ERROR);
+  await expect(error).toBeVisible();
+  // The error is the field's next row after the input: no hint or note between.
+  const order = await field.evaluate((el) =>
+    Array.from(el.children).map((child) =>
+      child.matches('[data-testid="settings-field-error"]')
+        ? "error"
+        : child.querySelector("[data-testid=settings-font-size-input]")
+          ? "input"
+          : "other"
+    )
+  );
+  expect(order.indexOf("error")).toBe(order.indexOf("input") + 1);
+  const inputBox = await input.boundingBox();
+  const errorBox = await error.boundingBox();
+  expect(inputBox).not.toBeNull();
+  expect(errorBox).not.toBeNull();
+  const gap = errorBox!.y - (inputBox!.y + inputBox!.height);
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(16);
 });
 
 test("a valid font size shows no error (#7136)", async ({ page }) => {

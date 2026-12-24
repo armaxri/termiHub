@@ -27,7 +27,8 @@ function overrideName(o: ConnectionOverride): string {
 /**
  * "N connections use their own font size and keep it" (#7894). Shown under a
  * global terminal setting while at least one saved connection, local or on a
- * remote agent, sets its own value; "Show" lists them, each opening its editor.
+ * remote agent, sets its own value; "Show" lists them one per row, each a link
+ * that opens its editor (#8453).
  * The sibling of {@link import("./WorkspaceOverrideNotice").WorkspaceOverrideNotice}.
  */
 export function ConnectionOverrideNotice({ optionKey }: ConnectionOverrideNoticeProps) {
@@ -83,7 +84,7 @@ export function ConnectionOverrideNotice({ optionKey }: ConnectionOverrideNotice
             return (
               <li key={o.kind === "agent" ? `${o.agentId}/${o.id}` : o.id}>
                 <Button
-                  variant="ghost"
+                  variant="link"
                   size="xs"
                   aria-label={tf("settings.connectionOverride.openLabel", { name })}
                   onClick={() => openEditor(o)}

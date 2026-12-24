@@ -131,4 +131,22 @@ describe("ConnectionOverrideNotice", () => {
     );
     expect(openAgentDefinitionEditorTab).toHaveBeenCalledWith("agent-lab", "def-1");
   });
+  it("lists the opened names one per row as link buttons (#8453)", () => {
+    setConnectionsViewForTest({
+      folders: [],
+      connections: [saved("a", "Prod DB", { fontSize: 18 })],
+    });
+    setAgentsViewForTest(LAB_AGENTS);
+    render();
+    act(() => toggle()!.click());
+
+    const list = container.querySelector('[data-testid="connection-override-list-fontSize"]')!;
+    expect(list.tagName).toBe("UL");
+    const rows = Array.from(list.children);
+    expect(rows.map((r) => r.tagName)).toEqual(["LI", "LI"]);
+    for (const row of rows) {
+      const button = row.querySelector("button")!;
+      expect(button.classList.contains("ui-btn--link")).toBe(true);
+    }
+  });
 });

@@ -709,6 +709,20 @@ for (const viewport of WINDOWS) {
         await shot(page, "terminal--connection-overrides");
       });
 
+      test("opened override names are one link per row (#8453)", async ({ page }) => {
+        await boot(page, theme, "appearance", CONNECTION_OVERRIDES);
+        await page.locator(id("connection-override-toggle-fontSize")).click();
+        const links = page.locator(`${id("connection-override-list-fontSize")} li > button`);
+        await expect(links).toHaveCount(3);
+        const tops: number[] = [];
+        for (const link of await links.all()) {
+          await expect(link).toHaveClass(/ui-btn--link/);
+          tops.push((await link.boundingBox())!.y);
+        }
+        // One name per row: every link starts below the one before it.
+        for (let i = 1; i < tops.length; i++) expect(tops[i]).toBeGreaterThan(tops[i - 1]);
+      });
+
       test("links to another settings page share one look (#8077)", async ({ page }) => {
         /** The computed look of one cross-page link: colour, underline, chevron. */
         async function look(testId: string): Promise<string> {
