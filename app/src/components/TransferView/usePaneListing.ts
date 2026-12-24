@@ -29,6 +29,13 @@ export interface PaneListing {
   navigate: (path: string) => Promise<void>;
   /** Re-list the current directory. */
   refresh: () => Promise<void>;
+  /**
+   * List again the folder whose listing failed (#8389): the error block's
+   * Retry. Without a failure it re-lists the current directory.
+   */
+  retry: () => Promise<void>;
+  /** Clear the listing error; the last folder that listed shows again (#8389). */
+  dismissError: () => void;
   /** Go to the parent directory (no-op at a root); Back returns. */
   up: () => Promise<void>;
   /** The folder Back opens, or `null` (#7101). */
@@ -136,6 +143,13 @@ export function usePaneListing(
     return list(pathRef.current || requestedRef.current);
   }, [list]);
 
+  const retry = useCallback((): Promise<void> => {
+    if (!error) return refresh();
+    return list(requestedRef.current || pathRef.current);
+  }, [error, list, refresh]);
+
+  const dismissError = useCallback(() => setError(null), []);
+
   const up = useCallback(async () => {
     const current = pathRef.current;
     if (!current || isRootPath(current)) return;
@@ -185,6 +199,8 @@ export function usePaneListing(
     error,
     navigate,
     refresh,
+    retry,
+    dismissError,
     up,
     backTarget: navHistoryTarget(history, path, "back"),
     forwardTarget: navHistoryTarget(history, path, "forward"),
