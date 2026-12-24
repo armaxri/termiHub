@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Download, FolderOpen, ShieldCheck, Upload, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Button, Spinner } from "@/components/ui";
-import { TransferEntryRow } from "@/components/TransferQueue";
+import { TransferEntryRow, useTransferSiblingNames } from "@/components/TransferQueue";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import { useTransferControls } from "@/hooks/useTransferControls";
@@ -140,6 +140,7 @@ export function RemoteDesktopFiles({
   const { handlePause, handleResume, handleCancel, handleRetry } = useTransferControls();
   const removeTransfer = useAppStore((s) => s.removeTransfer);
   const transfers = Object.values(queue).filter((t) => t.sessionId === sessionId);
+  const transferNames = useTransferSiblingNames(transfers);
   const ready = files.status === "ready";
 
   return (
@@ -207,12 +208,16 @@ export function RemoteDesktopFiles({
         </Button>
       </div>
       {transfers.length > 0 && (
-        <div className="rd-files__transfers" data-testid="remote-desktop-files-transfers">
+        <div
+          className="rd-files__transfers transfer-grid transfer-grid--compact"
+          data-testid="remote-desktop-files-transfers"
+        >
           {transfers.map((t) => (
             <TransferEntryRow
               key={t.id}
               entry={t}
               compact
+              siblingNames={transferNames}
               onPause={handlePause}
               onResume={handleResume}
               onCancel={handleCancel}

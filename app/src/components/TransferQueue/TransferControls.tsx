@@ -33,6 +33,13 @@ export interface TransferControlsProps {
    */
   retryDescribedBy?: string;
   /**
+   * The row says "Retry won't help" (#8474, the rule of #6522): Retry is not
+   * the row's first action then. It follows Remove and reads "Retry anyway",
+   * the way "Retry failed" leaves such a row out (#8393). It stays, since the
+   * user may have fixed the cause.
+   */
+  retryWontHelp?: boolean;
+  /**
    * The transfer writes its remote file in place (#7299): the server cannot
    * replace it in one step, so Cancel warns that the file may be left partial.
    */
@@ -82,8 +89,25 @@ export const TransferControls = memo(function TransferControls({
   onReveal,
   revealLabel = "Show in folder",
   retryDescribedBy,
+  retryWontHelp = false,
   inPlace = false,
 }: TransferControlsProps) {
+  const canRetry = state === "failed" || state === "cancelled";
+  const demoteRetry = retryWontHelp && state === "failed";
+  const retry = canRetry && (
+    <Tooltip content={demoteRetry ? "Retry anyway" : "Retry"} side="top">
+      <Button
+        iconOnly
+        variant="ghost"
+        size="sm"
+        aria-label={demoteRetry ? "Retry transfer anyway" : "Retry transfer"}
+        aria-describedby={retryDescribedBy}
+        data-testid="transfer-retry"
+        icon={<MEANING_ICONS.retry size={ICON} />}
+        onClick={onRetry}
+      />
+    </Tooltip>
+  );
   return (
     <span className="transfer-row__actions">
       {state === "active" && (
@@ -114,20 +138,7 @@ export const TransferControls = memo(function TransferControls({
         </Tooltip>
       )}
 
-      {(state === "failed" || state === "cancelled") && (
-        <Tooltip content="Retry" side="top">
-          <Button
-            iconOnly
-            variant="ghost"
-            size="sm"
-            aria-label="Retry transfer"
-            aria-describedby={retryDescribedBy}
-            data-testid="transfer-retry"
-            icon={<MEANING_ICONS.retry size={ICON} />}
-            onClick={onRetry}
-          />
-        </Tooltip>
-      )}
+      {!demoteRetry && retry}
 
       {(state === "active" || state === "paused" || state === "queued") && (
         <Tooltip content={inPlace ? t("transfer.cancel.inPlace.tooltip") : "Cancel"} side="top">
@@ -170,6 +181,8 @@ export const TransferControls = memo(function TransferControls({
           />
         </Tooltip>
       )}
+
+      {demoteRetry && retry}
     </span>
   );
 });

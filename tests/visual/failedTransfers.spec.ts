@@ -14,11 +14,17 @@
  * - In the rendered app at the minimum window and the usual one, in dark and
  *   light: the docked Transfers panel with the same rows, the hint visible
  *   under the long reason, and the long reason's tooltip on hover. The running
- *   transfer is listed first, so its Pause and Cancel stay inside the capped
- *   list (#6599); rows below the fold are counted in the footer. The long
+ *   failed rows are listed first (#8474), and the running transfer's Pause and
+ *   Cancel still lie inside the capped list (#6599); rows below the fold are
+ *   counted in the footer. The long
  *   failed row's hint lies inside the list's box without scrolling (#8311),
  *   checked by geometry since `toBeVisible()` ignores clipping by the list. The
  *   header names the failed count with the failure glyph (#8310).
+ * - A long queue (14 rows) at both sizes: every row lays its cells on one
+ *   column grid (#8473), so the bar, the percent and the status line up; no
+ *   name is cut while its path has room; the header names the paused row apart
+ *   (#8474), the failed row is the first row, a paused bar is neutral, and the
+ *   "Retry won't help" row offers Retry only after Remove.
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -27,7 +33,7 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { FAILED_TRANSFERS, LONG_REASON_ID } from "./harness/failedTransfers";
+import { FAILED_TRANSFERS, LONG_REASON_ID, MANY_TRANSFERS } from "./harness/failedTransfers";
 import type { VisualHandle } from "./harness/visualHandle";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
@@ -47,7 +53,7 @@ const LONG_REASON_START = "Permission denied (os error 13)";
 const LONG_HINT = "Retry won't help until the permissions allow it.";
 const TOOLTIP = ".ui-tooltip__content";
 const LONG_NAME = (FAILED_TRANSFERS[LONG_REASON_ID] as { name: string }).name;
-const ACTIVE_NAME = (FAILED_TRANSFERS["visual-transfer-active"] as { name: string }).name;
+const SHORT_NAME = (FAILED_TRANSFERS["visual-transfer-short"] as { name: string }).name;
 
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
@@ -376,10 +382,10 @@ for (const viewport of [
         await expect(settled).toHaveCount(2);
         await expect(settled.locator(".transfer-row__speed, .transfer-row__eta")).toHaveCount(0);
 
-        // #6599: the running transfer sorts first, so the failed rows never push
-        // it, or its Pause and Cancel, out of the capped list.
+        // #8474: the failed rows sort first, so the header's failed count is in
+        // view; the running transfer's Pause and Cancel still are (#6599).
         const names = await panel.locator("[data-testid=transfer-row-name]").allTextContents();
-        expect(names[0], "the running transfer is listed first").toBe(ACTIVE_NAME);
+        expect(names[0], "a failed transfer is listed first").toBe(SHORT_NAME);
         const view = await panel.locator("[data-testid=transfer-queue-list]").evaluate((list) => {
           const listBox = list.getBoundingClientRect();
           const inside = (sel: string) => {
@@ -446,4 +452,103 @@ for (const viewport of [
       });
     });
   }
+}
+
+/** Per row of the long queue: where its columns sit and what got cut. */
+interface GridRow {
+  name: string;
+  barLeft: number | null;
+  pctRight: number;
+  statusRight: number;
+  nameCut: boolean;
+  pathRoom: boolean;
+}
+
+for (const viewport of [
+  { width: 800, height: 600 },
+  { width: 1280, height: 800 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  test.describe(`a long transfer queue at ${size}`, () => {
+    test.use({ viewport });
+
+    test("every row shares one column grid and problems come first", async ({ page }) => {
+      await page.addInitScript((transfers) => {
+        window.__VISUAL_SCENARIO__ = { transfers };
+      }, MANY_TRANSFERS);
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), "dark");
+      const panel = page.locator("[data-testid=transfer-queue]");
+      await expect(panel.locator("[data-testid=transfer-row]")).toHaveCount(14);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await settle(page);
+
+      // #8474: a paused row is not counted as active.
+      const summary = page.locator("[data-testid=transfer-queue-summary]");
+      await expect(summary).toContainText("2 active · 1 paused · 5 queued");
+
+      const rows: GridRow[] = await panel.locator("[data-testid=transfer-row]").evaluateAll((els) =>
+        els.map((row) => {
+          const box = (sel: string) => row.querySelector<HTMLElement>(sel)?.getBoundingClientRect();
+          const name = row.querySelector<HTMLElement>("[data-testid=transfer-row-name]")!;
+          const head = name.querySelector<HTMLElement>(".ui-truncate__head");
+          const path = row.querySelector<HTMLElement>("[data-testid=transfer-row-path]");
+          const pathUsed = path
+            ? Array.from(path.children).reduce((sum, c) => sum + c.getBoundingClientRect().width, 0)
+            : 0;
+          return {
+            name: name.textContent ?? "",
+            barLeft: box("[role=progressbar]")?.left ?? null,
+            pctRight: box(".transfer-row__pct")!.right,
+            statusRight: box(".transfer-row__status")!.right,
+            nameCut:
+              (head !== null && head.scrollWidth > head.clientWidth + 1) ||
+              name.scrollWidth > name.clientWidth + 1,
+            pathRoom: path !== null && path.getBoundingClientRect().width - pathUsed > 8,
+          };
+        })
+      );
+      const first = rows[0];
+      for (const r of rows) {
+        expect
+          .soft(r.barLeft, `${r.name}: the bar starts with the others`)
+          .toBeCloseTo(first.barLeft!, 0);
+        expect
+          .soft(r.pctRight, `${r.name}: the percent ends with the others`)
+          .toBeCloseTo(first.pctRight, 0);
+        expect
+          .soft(r.statusRight, `${r.name}: the status ends with the others`)
+          .toBeCloseTo(first.statusRight, 0);
+        expect.soft(r.nameCut && r.pathRoom, `${r.name}: cut while its path has room`).toBe(false);
+      }
+
+      // #8474: the failed row is first, so it is never below "N more below".
+      expect(rows[0].name).toBe("file-14-failed.bin");
+      const failed = panel.locator("[data-testid=transfer-row]").first();
+      await expect(failed).toBeInViewport();
+      // Its Retry won't help: Remove comes first, Retry follows as "Retry anyway".
+      const actions = await failed
+        .locator(".transfer-row__actions button")
+        .evaluateAll((els) => els.map((b) => b.getAttribute("data-testid")));
+      expect(actions).toEqual(["transfer-remove", "transfer-retry"]);
+
+      // #8474: the user's pause is neutral, not amber.
+      const paused = panel
+        .locator("[data-testid=transfer-row]")
+        .filter({ hasText: "file-3-paused.bin" });
+      await expect(paused.locator("[role=progressbar]")).toHaveClass(/ui-progress--neutral/);
+
+      const issues = await page.evaluate(auditLayout, {
+        root: "[data-testid=transfer-queue]",
+        styledClasses: STYLED_CLASSES,
+      });
+      expect.soft(issues, "transfers panel layout").toEqual([]);
+      const path = join(SCREENS, "failed-transfers", `many--${size}.png`);
+      await page.screenshot({ path });
+      await test.info().attach(`long queue (${size})`, { path, contentType: "image/png" });
+    });
+  });
 }
