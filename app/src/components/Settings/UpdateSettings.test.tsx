@@ -55,15 +55,32 @@ describe("UpdateSettings", () => {
     vi.clearAllMocks();
   });
 
-  it("renders 'Check Now' as a real button using the shared primitive", async () => {
+  it("renders 'Check for updates' as the same button as About (#8409)", async () => {
     await render();
     const btn = query("update-check-now") as HTMLButtonElement | null;
     expect(btn).not.toBeNull();
     expect(btn?.tagName).toBe("BUTTON");
-    expect(btn?.className).toContain("ui-btn");
+    expect(btn?.className).toContain("ui-btn--secondary");
+    expect(btn?.textContent).toBe("Check for updates");
   });
 
-  it("triggers an update check when 'Check Now' is clicked", async () => {
+  it("shows its heading on the settings page and drops it in the dialog (#8409)", async () => {
+    await render();
+    expect(container.querySelector(".settings-section__heading")?.textContent).toBe("Updates");
+    await act(async () => {
+      root.render(<UpdateSettings showHeading={false} />);
+    });
+    expect(container.querySelector(".settings-section__heading")).toBeNull();
+  });
+
+  it("puts Latest version and Last checked in the build-info label column (#8409)", async () => {
+    await render();
+    const rows = query("update-build-info")!.querySelector(".build-info__rows")!;
+    expect(rows.contains(query("update-latest-version"))).toBe(true);
+    expect(rows.contains(query("update-last-checked"))).toBe(true);
+  });
+
+  it("triggers an update check when 'Check for updates' is clicked", async () => {
     const checkForUpdates = vi.fn().mockResolvedValue(undefined);
     useAppStore.setState({ checkForUpdates });
     await render();
@@ -287,7 +304,7 @@ describe("UpdateSettings", () => {
 
   it("names the manual-check button as it is labelled (#5615)", async () => {
     await render();
-    expect(container.textContent).toContain("\u201cCheck now\u201d always works.");
+    expect(container.textContent).toContain("\u201cCheck for updates\u201d always works.");
   });
 
   it("does not hand a disallowed-scheme release URL to the OS opener", async () => {
@@ -533,10 +550,10 @@ describe("UpdateSettings", () => {
       expect(query("update-auto-check")?.getAttribute("aria-checked")).toBe("true");
     });
 
-    it("says when it checks and that Check now always works", async () => {
+    it("says when it checks and that Check for updates always works", async () => {
       await render();
       expect(query("update-auto-check-hint")?.textContent).toBe(
-        "On startup and every 24 hours. “Check now” always works."
+        "On startup and every 24 hours. “Check for updates” always works."
       );
     });
 
