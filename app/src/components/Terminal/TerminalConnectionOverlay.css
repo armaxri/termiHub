@@ -126,3 +126,21 @@
 .terminal-connection-overlay__details > summary {
   margin-bottom: var(--spacing-xs);
 }
+
+/* The cause of a failure, one way on every failure screen (#8496): the
+   one-line hint, with the backend's words behind "Details". */
+.terminal-failure-cause {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xxs);
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
+/* In a session-end or reconnect strip the cause reads in the strip's own
+   text colour, which keeps AA on the strip's tint (#5740). */
+.ui-pane-notice .terminal-failure-cause .terminal-connection-overlay__hint-text,
+.ui-pane-notice .terminal-failure-cause .terminal-connection-overlay__details {
+  color: inherit;
+}

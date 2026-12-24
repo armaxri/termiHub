@@ -14,10 +14,15 @@ import { toast, Disclosure } from "@/components/ui";
 import type { ConnectProgressPhase } from "@/components/ui/ConnectProgress";
 import {
   connectionErrorHeading,
+  connectionErrorHint,
+  connectionErrorKindFromCode,
   type BackendFamily,
   type ConnectionErrorHint,
+  type ConnectionErrorHintContext,
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
+import { parseBackendError } from "@/utils/backendErrorCode";
+import { getPlatform } from "@/utils/platform";
 import { t } from "@/i18n/catalog";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalConnectionOverlay.css";
@@ -115,6 +120,67 @@ export function ConnectFailureHint({
   return <p className="terminal-connection-overlay__hint-text">{hint.text}</p>;
 }
 
+/** Why a connect or reconnect failed, as a failure screen shows it (#8496). */
+export interface ConnectFailureCauseInfo {
+  /** The failure kind, from the backend's machine code. */
+  kind: ConnectionErrorKind;
+  /** The backend's own words, without the machine code marker. */
+  message: string;
+  /** The plain-language hint for the kind, or `null` when none applies. */
+  hint: ConnectionErrorHint | null;
+}
+
+/**
+ * Classify a failure's backend `error` for a `family` connection (#8496): its
+ * kind from the locale-independent code marker (or `kind` when the caller
+ * already knows it, such as a rejected sign-in), the message without the
+ * marker, and the hint the connect screen shows for that kind.
+ */
+export function connectFailureCauseOf(
+  error: string,
+  family: BackendFamily,
+  options: { kind?: ConnectionErrorKind; context?: ConnectionErrorHintContext } = {}
+): ConnectFailureCauseInfo {
+  const parsed = parseBackendError(error);
+  const kind = options.kind ?? connectionErrorKindFromCode(parsed.code);
+  return {
+    kind,
+    message: parsed.message,
+    hint: connectionErrorHint(family, kind, getPlatform(), options.context),
+  };
+}
+
+/** Props for {@link ConnectFailureCause}. */
+export interface ConnectFailureCauseProps {
+  cause: ConnectFailureCauseInfo;
+  /** Words before the cause, such as "Last attempt:" while reconnecting. */
+  lead?: string;
+  /** The root's test id. */
+  testId?: string;
+  /** The id of the one-line cause, for an `aria-describedby`. */
+  textId?: string;
+}
+
+/**
+ * The cause of a failure, said one way on every failure screen (#8496): the
+ * one-line hint with the backend's words behind "Details", or, for a failure
+ * no hint covers, the backend's words as that one line. The session-end and
+ * reconnect strips show it like the connect screen does.
+ */
+export function ConnectFailureCause({ cause, lead, testId, textId }: ConnectFailureCauseProps) {
+  const { hint, message } = cause;
+  const shown: ConnectionErrorHint = hint ?? { text: message };
+  const line = lead ? { ...shown, text: `${lead} ${shown.text}` } : shown;
+  return (
+    <div className="terminal-failure-cause" data-testid={testId}>
+      <div id={textId} className="terminal-failure-cause__line">
+        <ConnectFailureHint hint={line} />
+      </div>
+      {hint && message && <ConnectErrorDetails error={message} />}
+    </div>
+  );
+}
+
 /** The resting phase of a connect that ended: aborted, timed out, or failed. */
 export function restingConnectPhase(
   aborted: boolean,
@@ -154,10 +220,13 @@ export interface ConnectFailureActionsProps {
   onRetry?: () => void;
   /** Open the saved connection's editor; omitted hides the action. */
   onEdit?: () => void;
-  /** Close the tab. */
-  onClose: () => void;
-  /** Test ids of the three buttons. */
-  testIds: { retry: string; edit: string; close: string };
+  /**
+   * Close the tab; omitted hides the action, for a strip in a live tab that
+   * has its own dismiss control (#8496).
+   */
+  onClose?: () => void;
+  /** Test ids of the buttons it shows. */
+  testIds: { retry?: string; edit?: string; close?: string };
   /**
    * Show Retry as a secondary action because another control on the screen is
    * the fix (credential re-entry after a rejected sign-in, #6481).
@@ -182,7 +251,7 @@ export interface ConnectFailureActionsProps {
  * The resting-screen actions, worded and styled exactly like a terminal tab's
  * (#5377): an optional lead action such as **Update credentials** (#8465),
  * **Retry** (primary unless `retrySecondary`), **Edit connection** for a saved
- * connection, and **Close tab**.
+ * connection, and **Close tab** (when `onClose` is given).
  */
 export function ConnectFailureActions({
   onRetry,
@@ -219,15 +288,17 @@ export function ConnectFailureActions({
           {t("connection.action.edit")}
         </Button>
       )}
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={<X size={ICON_SIZE.sm} />}
-        onClick={onClose}
-        data-testid={testIds.close}
-      >
-        Close tab
-      </Button>
+      {onClose && (
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<X size={ICON_SIZE.sm} />}
+          onClick={onClose}
+          data-testid={testIds.close}
+        >
+          Close tab
+        </Button>
+      )}
     </>
   );
 }
