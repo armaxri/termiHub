@@ -807,6 +807,46 @@
   overflow-wrap: anywhere;
 }
 
+/*
+  The state the host menu leads with when the monitor is not live (#8334): the
+  matching chip's glyph, a heading, and a muted detail (how old the numbers are).
+*/
+.monitoring-menu__state {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-md);
+  font-size: var(--font-size-sm);
+}
+
+.monitoring-menu__state-icon {
+  display: inline-flex;
+  align-items: center;
+  padding-top: var(--spacing-xxs);
+  color: var(--text-secondary);
+}
+
+.monitoring-menu__state-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.monitoring-menu__state-heading {
+  color: var(--text-primary);
+}
+
+.monitoring-menu__state-detail {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+/* Frozen numbers look frozen (#8334): the values dim and the bars are neutral. */
+.monitoring-menu__metrics--frozen .monitoring-menu__value,
+.monitoring-menu__cores--frozen .monitoring-menu__value {
+  color: var(--text-secondary);
+}
+
 /* The resolved hostname: secondary to the configured name above (#5840). */
 .monitoring-menu__value--muted {
   color: var(--text-secondary);

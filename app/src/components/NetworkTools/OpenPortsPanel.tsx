@@ -15,6 +15,7 @@ import { useRunLocationStore } from "@/store/runLocationStore";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
+import { useRunLocationReady } from "./useRunLocationReady";
 /** Protocol-filter dropdown options. */
 const PROTOCOL_OPTIONS = [
   { value: "All", label: "All" },
@@ -33,6 +34,10 @@ export function OpenPortsPanel() {
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const inFlight = useRef<Promise<void> | null>(null);
+  // Where it lists must be able to take the run (#8337): no listing, not even
+  // the automatic one, while the agent it runs on is not connected.
+  const runPlace = useRunLocationReady("open-ports");
+  const placeReady = runPlace.ready;
 
   const runListing = useCallback(async () => {
     setError(null);
@@ -51,6 +56,10 @@ export function OpenPortsPanel() {
       });
     } catch (err) {
       const failure = parseBackendError(err);
+      // A failed listing shows no list (#8338): an earlier run's ports under
+      // "none can be listed" would contradict the failure.
+      setPorts([]);
+      setLoaded(false);
       setError(failure.message);
       setErrorCode(failure.code ?? null);
       void recordToolRun({
@@ -70,6 +79,7 @@ export function OpenPortsPanel() {
   // mount-load (or an earlier Refresh) is still in flight joins that run
   // instead of stacking a second backend listing.
   const handleRefresh = useCallback((): Promise<void> => {
+    if (!placeReady) return Promise.resolve();
     if (inFlight.current) return inFlight.current;
     setLoading(true);
     const run = runListing().finally(() => {
@@ -78,9 +88,10 @@ export function OpenPortsPanel() {
     });
     inFlight.current = run;
     return run;
-  }, [runListing]);
+  }, [runListing, placeReady]);
 
-  // Auto-load listening ports on mount so the panel opens populated; Refresh
+  // Auto-load listening ports on mount (and once the agent it runs on
+  // connects) so the panel opens populated; Refresh
   // remains for an explicit re-fetch. The handler throws to keep the Refresh
   // Button's error path; the error is already surfaced inline via setError, so
   // only log it here.
@@ -152,6 +163,7 @@ export function OpenPortsPanel() {
             successFlash={false}
             onClick={handleRefresh}
             disabled={loading}
+            {...runPlace.startProps}
             aria-busy={loading || undefined}
             data-testid="open-ports-refresh"
           >
@@ -189,7 +201,7 @@ export function OpenPortsPanel() {
 
       {/* While a listing failed, the error says what to do; "Click Refresh"
           would only fail again (#6836). */}
-      {!loaded && !error && (
+      {!loaded && !error && placeReady && (
         <EmptyState
           variant="panel"
           loading={loading}

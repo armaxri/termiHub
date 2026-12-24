@@ -19,6 +19,7 @@ import {
 } from "@/services/networkApi";
 import type { NetworkRunStatus, NetworkToolRun, WolDevice } from "@/types/network";
 import { NetworkToolHistory } from "./NetworkToolHistory";
+import { NetworkToolError } from "./NetworkToolError";
 import { paramNumber, paramString, recordToolRun, useRerunAfterUpdate } from "./runHistory";
 import { validatePort, validateHost, validateMac } from "@/utils/fieldValidation";
 import { errorMessage } from "@/utils/errorMessage";
@@ -30,6 +31,7 @@ import { newId } from "@/services/transport/ids";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
 import { useEditedFieldError } from "./useEditedFieldError";
+import { useRunLocationReady } from "./useRunLocationReady";
 /** Wake-on-LAN diagnostic tab content. */
 export function WolPanel() {
   const [mac, setMac] = useState("");
@@ -43,7 +45,10 @@ export function WolPanel() {
   const { shown: macShown, markEdited: markMacEdited } = useEditedFieldError(macError);
   const portError = validatePort(port);
   const broadcastError = validateHost(broadcast, "Broadcast address");
-  const canSend = !macError && !portError && !broadcastError;
+  const fieldsValid = !macError && !portError && !broadcastError;
+  // Where it runs must be able to send the packet (#8337).
+  const runPlace = useRunLocationReady("wol");
+  const canSend = fieldsValid && runPlace.ready;
   const [savedDevices, setSavedDevices] = useState<WolDevice[]>([]);
   const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,24 +87,29 @@ export function WolPanel() {
     }
   }, [mac, broadcast, port, canSend]);
 
-  const handleWakeDevice = useCallback(async (device: WolDevice) => {
-    const startedAt = new Date().toISOString();
-    try {
-      await networkWolSend(device.mac, device.broadcast, device.port);
-      recordWol(startedAt, device.mac, device.broadcast, device.port, "completed");
-      // toast-policy: no-in-place-surface — the packet went to another machine
-      toast.success(`Magic packet sent to ${device.name}`);
-    } catch (err) {
-      setError(errorMessage(err));
-      recordWol(startedAt, device.mac, device.broadcast, device.port, "error", errorMessage(err));
-      frontendLog("wol_panel", `WoL wake failed: ${errorMessage(err)}`);
-      toast.failure({
-        title: `Couldn't wake ${device.name}`,
-        reason: err,
-        retry: () => void handleWakeDevice(device),
-      });
-    }
-  }, []);
+  const placeReady = runPlace.ready;
+  const handleWakeDevice = useCallback(
+    async (device: WolDevice) => {
+      if (!placeReady) return;
+      const startedAt = new Date().toISOString();
+      try {
+        await networkWolSend(device.mac, device.broadcast, device.port);
+        recordWol(startedAt, device.mac, device.broadcast, device.port, "completed");
+        // toast-policy: no-in-place-surface — the packet went to another machine
+        toast.success(`Magic packet sent to ${device.name}`);
+      } catch (err) {
+        setError(errorMessage(err));
+        recordWol(startedAt, device.mac, device.broadcast, device.port, "error", errorMessage(err));
+        frontendLog("wol_panel", `WoL wake failed: ${errorMessage(err)}`);
+        toast.failure({
+          title: `Couldn't wake ${device.name}`,
+          reason: err,
+          retry: () => void handleWakeDevice(device),
+        });
+      }
+    },
+    [placeReady]
+  );
 
   const requestRerun = useRerunAfterUpdate(handleSend);
   const handleRerun = useCallback(
@@ -112,11 +122,12 @@ export function WolPanel() {
     [requestRerun]
   );
 
+  // Saving a device does not send anything: it needs only valid fields.
   const openSaveModal = useCallback(() => {
-    if (!canSend) return;
+    if (!fieldsValid) return;
     setSaveName("");
     setSaveModalOpen(true);
-  }, [canSend]);
+  }, [fieldsValid]);
 
   const handleConfirmSave = useCallback(async () => {
     const name = saveName.trim();
@@ -161,6 +172,9 @@ export function WolPanel() {
     },
     [loadDevices]
   );
+
+  // A saved device's Wake says why it is unavailable (#8337).
+  const wakeTip = runPlace.block ? `${runPlace.block.heading} ${runPlace.block.reason}` : "Wake";
 
   return (
     <form className="network-panel" data-testid="wol-panel">
@@ -223,7 +237,8 @@ export function WolPanel() {
             errorToast={false}
             successFlash={false}
             type="submit"
-            disabled={!canSend}
+            disabled={!fieldsValid}
+            {...runPlace.startProps}
             onClick={handleSend}
             data-testid="wol-send"
           >
@@ -233,7 +248,7 @@ export function WolPanel() {
       </div>
 
       {sentMessage && <div className="network-panel__info">{sentMessage}</div>}
-      {error && <div className="network-panel__error">{error}</div>}
+      {error && <NetworkToolError error={error} tool="wol" />}
 
       {/* Saved Devices */}
       <div className="ui-section-label network-panel__section-title">Saved devices</div>
@@ -244,12 +259,13 @@ export function WolPanel() {
         <div key={device.id} className="wol-device-row">
           <span className="wol-device-row__name">{device.name}</span>
           <span className="wol-device-row__mac">{device.mac}</span>
-          <Tooltip content="Wake" side="top">
+          <Tooltip content={wakeTip} side="top">
             <Button
               variant="ghost"
               size="sm"
               icon={<Power size={ICON_SIZE.xs} />}
               onClick={() => handleWakeDevice(device)}
+              {...runPlace.startProps}
               aria-label={`Wake ${device.name}`}
             />
           </Tooltip>
@@ -270,7 +286,7 @@ export function WolPanel() {
         size="sm"
         icon={<Save size={ICON_SIZE.xs} />}
         onClick={openSaveModal}
-        disabled={!canSend}
+        disabled={!fieldsValid}
         data-testid="wol-save-device"
         style={{ alignSelf: "flex-start" }}
       >

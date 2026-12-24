@@ -11,7 +11,7 @@ import type { ToastAction } from "./toast";
  * starts empty on every launch. Nothing of it is written to disk, so message
  * text that names hosts or paths is never persisted.
  *
- * The toast helpers feed it: errors always, success/info toasts when they go to
+ * The toast helpers feed it: errors and warnings always, success/info toasts when they go to
  * the toast stack (background events and undo offers, #5859). Feedback a dialog
  * shows in its own status line and loading toasts are not recorded; a loading
  * toast is recorded once it resolves into a result.
@@ -21,7 +21,7 @@ import type { ToastAction } from "./toast";
 export const MAX_HISTORY = 50;
 
 /** The intent of a recorded notification. */
-export type ToastHistoryKind = "success" | "info" | "error";
+export type ToastHistoryKind = "success" | "info" | "warning" | "error";
 
 /** One notification in the history. */
 export interface ToastHistoryEntry {

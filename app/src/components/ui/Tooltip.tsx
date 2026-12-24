@@ -62,6 +62,19 @@ function ownMenuOpen(trigger: HTMLElement | null): boolean {
 }
 
 /**
+ * Whether a menu is open that `trigger` is not inside. A tooltip outside an
+ * open menu never opens over it: one whose open lands after the menu opened
+ * (a hover's open on a slow frame) was the top layer and took the Escape
+ * meant for the menu, which stayed open (run 50632833197). A tooltip inside
+ * the menu, on a cut item name (#6462), still opens.
+ */
+function menuOpenElsewhere(trigger: HTMLElement | null): boolean {
+  if (typeof document === "undefined") return false;
+  const menus = document.querySelectorAll<HTMLElement>('[role="menu"][data-state="open"]');
+  return Array.from(menus).some((menu) => !trigger || !menu.contains(trigger));
+}
+
+/**
  * Closes a showing tooltip at once when its own trigger opens a menu.
  *
  * A tooltip never shows over the menu its own trigger has open. Tooltips share
@@ -195,7 +208,8 @@ export function Tooltip({
   const askedOpen = React.useRef(false);
   const handleOpenChange = React.useCallback(
     (next: boolean) => {
-      if (next && ownMenuOpen(triggerRef.current)) return;
+      if (next && (ownMenuOpen(triggerRef.current) || menuOpenElsewhere(triggerRef.current)))
+        return;
       askedOpen.current = next;
       trackOpen(next);
       setUncontrolledOpen(next);

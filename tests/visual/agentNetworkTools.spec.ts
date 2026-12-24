@@ -118,11 +118,13 @@ for (const viewport of WINDOWS) {
         await page.locator(id("context-agent-def-network-tools")).click();
         const submenu = page.locator(id("context-agent-def-network-tools-submenu"));
         await expect(submenu.locator('[role="menuitem"]')).toHaveText([
-          "Ping",
-          "Traceroute",
-          "DNS lookup",
-          "Port check",
+          "Ping…",
+          "Traceroute…",
+          "DNS lookup…",
+          "Port check…",
         ]);
+        // The same submenu as a local connection's: each tool with its icon (#8342).
+        await expect(submenu.locator('[role="menuitem"] svg')).toHaveCount(4);
         await shot(page, "agent-connection-menu");
 
         await page.locator(id("context-agent-def-ping")).click();
@@ -158,9 +160,19 @@ for (const viewport of WINDOWS) {
           "aria-label",
           "Run Ping on"
         );
-        await expect(page.locator(shown("network-runloc-connect-ping"))).toHaveText(
-          "Connect agent"
-        );
+        const connect = page.locator(shown("network-runloc-connect-ping"));
+        await expect(connect).toHaveText("Connect agent");
+        // The way forward is the primary action; Start waits for it (#8337).
+        await expect(connect).toHaveClass(/ui-btn--primary/);
+        const start = page.locator(shown("ping-start"));
+        await expect(start).toHaveAttribute("aria-disabled", "true");
+        const reasonId = await start.getAttribute("aria-describedby");
+        expect(reasonId).toBeTruthy();
+        await expect(offline.locator(`[id="${reasonId}"]`)).toContainText("Connect the agent");
+        // One tone and one glyph: the warning triangle on amber, no red status dot.
+        await expect(offline).toHaveClass(/ui-pane-notice--warning/);
+        await expect(offline.locator('[data-icon="warning"]')).toHaveCount(1);
+        await expect(offline.locator(".status-dot")).toHaveCount(0);
         await shot(page, "agent-offline");
       });
     });

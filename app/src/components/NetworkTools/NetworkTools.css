@@ -75,26 +75,11 @@
   white-space: nowrap;
 }
 
-/* The agent the tool runs on is not connected (#6878): its state, and Connect
-   agent, set apart as something that needs attention (#7090). */
-.network-panel__runon-offline {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--spacing-sm);
-  min-width: 0;
-  padding: var(--spacing-xs) var(--spacing-sm);
-  background: var(--bg-warning);
-  border: 1px solid var(--border-warning);
-  border-radius: var(--radius-sm);
-}
-
-.network-panel__runon-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
+/* The agent the tool runs on is not connected (#6878): the shared inline pane
+   notice (#8337) says so, one tone and one glyph, with Connect agent as its
+   primary action. It spans the bar so its action sits at the bar's end. */
+.network-panel__runon .ui-pane-notice--inline {
+  align-self: stretch;
 }
 
 /* Panel container */
@@ -232,25 +217,11 @@
   color: var(--text-primary);
 }
 
-/* A failure in plain words (#6836): heading, one sentence, one next step and
-   the raw text behind Details. */
-.network-error {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-
+/* A tool's failure in plain words (#6836) on the shared inline notice
+   (PaneNotice, #8338): heading, one sentence, one next step and the raw text
+   behind Details. These rules only space its body. */
 .network-error p {
   margin: 0;
-}
-
-.network-error__heading {
-  font-weight: var(--font-weight-semibold);
-}
-
-.network-error__actions {
-  display: flex;
-  gap: var(--spacing-xs);
 }
 
 .network-error__details summary {
@@ -400,6 +371,26 @@
 .latency-chart .u-legend .u-marker {
   width: 8px;
   height: 8px;
+}
+
+/* The legend entry for the dashed drop marker (#8340): drawn like the marker
+   itself (a dashed vertical line in the error colour at half strength). */
+.latency-chart__drop-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  padding-bottom: var(--spacing-xxs);
+  font-size: var(--font-size-sm);
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+
+.latency-chart__drop-swatch {
+  width: 0;
+  height: var(--font-size-sm);
+  border-left: 1px dashed var(--color-error);
+  opacity: 0.5;
 }
 
 /* Stats row */
@@ -623,29 +614,30 @@
   display: contents;
 }
 
-/* Port scan results (#6834): each state has a tone and its own icon shape, and
-   keeps its word, so open, closed and filtered read apart without colour. */
-.port-scan__state {
+/* A result's state in a network tool's results table (#6834, #8339): each state
+   has a tone and its own icon shape, and keeps its word, so open/up, closed/down
+   and filtered read apart without colour. */
+.network-result-state {
   display: inline-flex;
   align-items: center;
   gap: var(--spacing-xs);
   white-space: nowrap;
 }
 
-.port-scan__state-icon {
+.network-result-state__icon {
   flex-shrink: 0;
 }
 
-.port-scan__state--success {
+.network-result-state--success {
   color: var(--color-success);
   font-weight: var(--font-weight-semibold);
 }
 
-.port-scan__state--neutral {
+.network-result-state--neutral {
   color: var(--text-secondary);
 }
 
-.port-scan__state--warning {
+.network-result-state--warning {
   color: var(--color-warning);
 }
 

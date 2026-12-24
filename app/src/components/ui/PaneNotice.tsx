@@ -87,6 +87,12 @@ export interface PaneNoticeProps {
   lineTestId?: string;
   /** The notice variant, as `data-variant`. */
   variant?: string;
+  /**
+   * `pinned` (default): the strip pinned to the top edge of a pane.
+   * `inline`: the same notice in a panel's flow, framed on every side (a
+   * network tool's failure, #8338).
+   */
+  placement?: "pinned" | "inline";
   /** Why the notice shows, as `data-cause`. */
   cause?: string;
 }
@@ -131,6 +137,7 @@ export function PaneNotice({
   lineTestId,
   variant,
   cause,
+  placement = "pinned",
 }: PaneNoticeProps): React.ReactElement {
   const contentRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -157,7 +164,7 @@ export function PaneNotice({
   return (
     <div
       ref={rootRef}
-      className={`ui-pane-notice ui-pane-notice--${tone}`}
+      className={`ui-pane-notice ui-pane-notice--${tone}${placement === "inline" ? " ui-pane-notice--inline" : ""}`}
       data-testid={dataTestId}
       data-variant={variant}
       data-cause={cause}

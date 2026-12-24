@@ -47,11 +47,12 @@ describe("connectionNetworkTarget (#6833)", () => {
 
 describe("connection network tools (#6833)", () => {
   it("offers Ping, Traceroute, DNS lookup and Port check, in that order (#7089)", () => {
+    // Each ends in "…" like the launchers (#8342): the tab waits for Run.
     expect(CONNECTION_NETWORK_TOOLS.map((t) => [t.tool, t.label])).toEqual([
-      ["ping", "Ping"],
-      ["traceroute", "Traceroute"],
-      ["dns-lookup", "DNS lookup"],
-      ["port-scanner", "Port check"],
+      ["ping", "Ping…"],
+      ["traceroute", "Traceroute…"],
+      ["dns-lookup", "DNS lookup…"],
+      ["port-scanner", "Port check…"],
     ]);
   });
 
@@ -79,6 +80,8 @@ describe("network tool quick actions (#7089)", () => {
       ["port-scanner", "Port check…"],
       ["dns-lookup", "DNS lookup…"],
       ["wol", "Wake-on-LAN…"],
+      // Lists at once, on this computer or an agent: no "…" (#8342).
+      ["open-ports", "View open ports"],
     ]);
   });
 
@@ -87,6 +90,7 @@ describe("network tool quick actions (#7089)", () => {
     expect(words("port-scanner")).toEqual(expect.arrayContaining(["Scan ports", "Check port"]));
     expect(words("dns-lookup")).toEqual(expect.arrayContaining(["nslookup", "dig"]));
     expect(words("traceroute")).toEqual(expect.arrayContaining(["tracert", "mtr"]));
+    expect(words("open-ports")).toEqual(expect.arrayContaining(["netstat", "Listening ports"]));
   });
 });
 

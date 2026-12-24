@@ -48,13 +48,15 @@ export interface ConnectionNetworkTool {
 /**
  * The "Network tools" submenu of a saved connection, in order. Ping keeps the
  * `ping` test id the old "Ping host" item had. DNS lookup answers "does the
- * name resolve?", the first check when a host is unreachable (#7089).
+ * name resolve?", the first check when a host is unreachable (#7089). Each
+ * label ends in "…" like the sidebar launchers' (#8342): the tool's tab opens
+ * with the host filled in and waits for Run.
  */
 export const CONNECTION_NETWORK_TOOLS: readonly ConnectionNetworkTool[] = [
-  { tool: "ping", label: "Ping", testId: "ping" },
-  { tool: "traceroute", label: "Traceroute", testId: "traceroute" },
-  { tool: "dns-lookup", label: "DNS lookup", testId: "dns-lookup" },
-  { tool: "port-scanner", label: PORT_CHECK_LABEL, testId: "port-check" },
+  { tool: "ping", label: "Ping…", testId: "ping" },
+  { tool: "traceroute", label: "Traceroute…", testId: "traceroute" },
+  { tool: "dns-lookup", label: "DNS lookup…", testId: "dns-lookup" },
+  { tool: "port-scanner", label: `${PORT_CHECK_LABEL}…`, testId: "port-check" },
 ];
 
 /**
@@ -69,7 +71,10 @@ export function connectionOffersNewTunnel(type: string): boolean {
 /** A network tool the Network tools view and the command palette open. */
 export interface NetworkToolQuickAction {
   tool: NetworkTool;
-  /** The button's and the palette entry's label: the tool's name and "…". */
+  /**
+   * The button's and the palette entry's label: the tool's name, and "…" when
+   * its tab waits for input before it runs.
+   */
   label: string;
   /** What else the palette finds it by: other names and the commands it replaces. */
   words: readonly string[];
@@ -99,6 +104,13 @@ export const NETWORK_TOOL_QUICK_ACTIONS: readonly NetworkToolQuickAction[] = [
     words: ["DNS", "nslookup", "dig", "host", "Resolve a name", "Name lookup"],
   },
   { tool: "wol", label: "Wake-on-LAN…", words: ["Wake on LAN", "WoL", "Magic packet", "Wake"] },
+  // Listed at once on this computer or on an agent ("Run on"), so no "…" and
+  // no "This computer" section of its own (#8342).
+  {
+    tool: "open-ports",
+    label: "View open ports",
+    words: ["Open ports", "Listening ports", "netstat", "lsof", "Who is listening"],
+  },
 ];
 
 /**

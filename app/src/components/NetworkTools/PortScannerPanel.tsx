@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from "react";
-import { CircleCheck, CircleMinus, Play, ShieldAlert } from "lucide-react";
+import { Play, ShieldAlert } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
 import {
   Button,
@@ -8,10 +8,10 @@ import {
   Input,
   NumberInput,
   Select,
-  Tooltip,
   StopIcon,
 } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
+import { ResultStateBadge } from "./ResultStateBadge";
 import { exportNetworkResults, portScanResultsTable, portScanResultsToCsv } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { CopyResultsButton } from "./CopyResultsButton";
@@ -41,6 +41,7 @@ import { useHostOrder } from "./useHostOrder";
 import { serviceForPort } from "./wellKnownPorts";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { useReportNetworkRun, useTabRunLocation } from "./networkToolTab";
+import { useRunLocationReady } from "./useRunLocationReady";
 import {
   defaultPortScanShow,
   filterPortScanRows,
@@ -76,37 +77,6 @@ const SHOW_OPTIONS = [
   { value: "open", label: "Open only" },
   { value: "all", label: "All" },
 ];
-
-/** What "filtered" means, on its tooltip and in the note above the results. */
-const FILTERED_HELP = "No answer: a firewall probably drops it";
-
-/**
- * Each port state's tone and icon (#6834). The icon shapes differ, and the
- * state word stays, so the states read apart without colour.
- */
-const STATE_LOOK: Record<string, { tone: string; Icon: typeof CircleCheck }> = {
-  open: { tone: "success", Icon: CircleCheck },
-  closed: { tone: "neutral", Icon: CircleMinus },
-  filtered: { tone: "warning", Icon: ShieldAlert },
-};
-
-/** A port state with its tone and icon; "filtered" explains itself on hover. */
-function PortStateBadge({ state }: { state: string }) {
-  const look = STATE_LOOK[state] ?? STATE_LOOK.closed;
-  const badge = (
-    <span className={`port-scan__state port-scan__state--${look.tone}`} data-state={state}>
-      <look.Icon size={ICON_SIZE.sm} aria-hidden="true" className="port-scan__state-icon" />
-      {state}
-    </span>
-  );
-  return state === "filtered" ? (
-    <Tooltip content={FILTERED_HELP} side="top">
-      {badge}
-    </Tooltip>
-  ) : (
-    badge
-  );
-}
 
 /** The host cell of a grouped listing: the first row of a host carries its open count. */
 function HostCell({ host, first, open }: { host: string; first: boolean; open: number }) {
@@ -163,7 +133,10 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
   // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
   const { shown: hostShown, markEdited: markHostEdited } = useEditedFieldError(hostError);
   const portsError = ports.trim() ? null : "Enter at least one port";
-  const canRun = !hostError && !portsError && !timeoutError && !concurrencyError;
+  const fieldsValid = !hostError && !portsError && !timeoutError && !concurrencyError;
+  // Where it runs must be able to take the run (#8337).
+  const runPlace = useRunLocationReady("port-scanner");
+  const canRun = fieldsValid && runPlace.ready;
 
   // Warn before a very large scan. The estimate factors in the CIDR host-count
   // as well as the port count, so a small port list over a wide block still
@@ -277,7 +250,7 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
         host: <HostCell host={r.host} first={firstOfHost} open={hostOpen} />,
         port: r.port,
         service: serviceForPort(r.port),
-        state: <PortStateBadge state={r.state} />,
+        state: <ResultStateBadge state={r.state} />,
         latencyMs: formatLatencyMs(r.latencyMs),
       })),
     [grouped]
@@ -456,7 +429,8 @@ export function PortScannerPanel({ prefillHost, prefillPorts }: PortScannerPanel
               errorToast={false}
               successFlash={false}
               type="submit"
-              disabled={!canRun}
+              disabled={!fieldsValid}
+              {...runPlace.startProps}
               onClick={handleRun}
               data-testid="port-scanner-run"
             >

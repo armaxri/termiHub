@@ -32,6 +32,7 @@ import { formatLatencyMs } from "@/utils/formatters";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
 import { useEditedFieldError } from "./useEditedFieldError";
+import { useRunLocationReady } from "./useRunLocationReady";
 interface PingPanelProps {
   prefillHost?: string;
 }
@@ -103,7 +104,10 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
   const hostError = validateHost(host);
   // Shown only once the user edits the field, never on a fresh or restored tab (#8113).
   const { shown: hostShown, markEdited: markHostEdited } = useEditedFieldError(hostError);
-  const canStart = !hostError && !intervalError && !countError;
+  const fieldsValid = !hostError && !intervalError && !countError;
+  // Where it runs must be able to take the run (#8337).
+  const runPlace = useRunLocationReady("ping");
+  const canStart = fieldsValid && runPlace.ready;
 
   const handleStart = useCallback(async () => {
     if (!canStart) return;
@@ -358,7 +362,8 @@ export function PingPanel({ prefillHost }: PingPanelProps) {
               errorToast={false}
               successFlash={false}
               type="submit"
-              disabled={!canStart}
+              disabled={!fieldsValid}
+              {...runPlace.startProps}
               onClick={handleStart}
               data-testid="ping-start"
             >

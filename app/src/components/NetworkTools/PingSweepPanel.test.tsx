@@ -14,6 +14,7 @@ import {
   networkPingSweepCancel,
   onSweepResult,
   onSweepComplete,
+  onSweepError,
 } from "@/services/networkApi";
 import { PingSweepPanel } from "./PingSweepPanel";
 
@@ -137,5 +138,28 @@ describe("PingSweepPanel", () => {
     await flush();
 
     expect(networkPingSweepCancel).toHaveBeenCalledWith("task-1");
+  });
+
+  it("names a rejected range and focuses the range field (#8338)", async () => {
+    await renderPanel("192.168.1.0/30");
+    await clickRun();
+
+    const cb = vi.mocked(onSweepError).mock.calls[0][0];
+    await act(async () => {
+      cb({
+        taskId: "task-1",
+        error: "Invalid parameter: invalid CIDR '192.168.1.0/33': invalid prefix",
+        code: "invalid_params",
+      });
+    });
+    await flush();
+
+    expect(container.querySelector(".network-error__heading")?.textContent).toBe("Check the input");
+    expect(container.querySelector(".network-error__text")?.textContent).toBe(
+      "Invalid CIDR '192.168.1.0/33': invalid prefix"
+    );
+    const range = container.querySelector<HTMLInputElement>("#ping-sweep-host");
+    expect(range?.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(range);
   });
 });

@@ -147,12 +147,12 @@ describe("PortScannerPanel — results view (#6834)", () => {
     await emit("10.0.0.1", 5432, "closed");
     await emit("10.0.0.1", 8443, "filtered");
 
-    const states = rows().map((r) => r.querySelector(".port-scan__state")!);
+    const states = rows().map((r) => r.querySelector(".network-result-state")!);
     expect(states.map((s) => s.getAttribute("data-state"))).toEqual(["open", "closed", "filtered"]);
     expect(states.map((s) => s.className)).toEqual([
-      "port-scan__state port-scan__state--success",
-      "port-scan__state port-scan__state--neutral",
-      "port-scan__state port-scan__state--warning",
+      "network-result-state network-result-state--success",
+      "network-result-state network-result-state--neutral",
+      "network-result-state network-result-state--warning",
     ]);
     // Distinct icon shapes, so the states read apart without colour.
     const icons = states.map((s) => s.querySelector("svg")!.getAttribute("class"));

@@ -167,6 +167,16 @@ describe("buildKindTab", () => {
       expect("skipped" in built && built.skipped.reason).toBe(reason);
     }
   });
+
+  it("marks only a never-saved buffer as losing its text (#8359)", () => {
+    const lost = (def: Parameters<typeof buildKindTab>[0]) => {
+      const built = buildKindTab(def, saved);
+      return "skipped" in built && built.skipped.lostText === true;
+    };
+    expect(lost({ kind: "editor", title: "Untitled", editor: { unsaved: true } })).toBe(true);
+    expect(lost({ kind: "editor", title: "hosts", editor: { remote: true } })).toBe(false);
+    expect(lost({ kind: "remote-desktop", title: "Gone", connectionRef: "nope" })).toBe(false);
+  });
 });
 
 describe("capture → build round trip (#7057)", () => {
@@ -238,7 +248,9 @@ describe("capture → build round trip (#7057)", () => {
     const leaf = group.rootPanel as LeafPanel;
     expect(leaf.tabs).toHaveLength(2);
     expect(leaf.activeTabId).toBe(leaf.tabs[1].id);
-    expect(outcome.skipped).toEqual([{ title: "Untitled", reason: "it was never saved" }]);
+    expect(outcome.skipped).toEqual([
+      { title: "Untitled", reason: "it was never saved", lostText: true },
+    ]);
   });
 
   it("restores an old layout exactly as before", () => {

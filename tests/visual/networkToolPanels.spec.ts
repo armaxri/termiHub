@@ -55,7 +55,7 @@ const STATES = {
   "ping-sweep--running": "A ping sweep in progress: the hosts up so far, and Stop.",
   "ping-sweep--results": "A finished ping sweep: the hosts that answered, and the up/down summary.",
   "ping-sweep--error":
-    "A ping sweep that failed: the range is not valid, the raw text behind Details.",
+    "A ping sweep that failed: the range is not valid, the backend's reason naming the value, the range field marked.",
   "traceroute--idle": "A traceroute before a run: the host and max hops, then Start.",
   "traceroute--running": "A traceroute in progress: the hops so far, and Stop.",
   "traceroute--results":
@@ -72,7 +72,7 @@ const STATES = {
   "open-ports--results": "The listening TCP and UDP ports with their processes, and Refresh.",
   "open-ports--empty": "Open ports when nothing is listening.",
   "open-ports--error":
-    "Open ports when listing needs more rights: what is hidden and how to see all.",
+    "Open ports when listing needs more rights: an amber notice that none can be listed on this computer, and a safe way on.",
   "wol--idle": "Wake-on-LAN before a send: MAC, broadcast and port, no saved devices.",
   "wol--results": "Wake-on-LAN after a send: the sent confirmation and two saved devices.",
   "wol--error": "Wake-on-LAN when the send failed.",
@@ -156,6 +156,10 @@ async function expectRunAfterFields(page: Page, run: string): Promise<void> {
     );
   }, run);
   expect(ordered, `${run} follows every field`).toBe(true);
+  // On this computer the run location never holds Start back (#8337): no
+  // offline notice, no run-location block.
+  await expect(page.locator(run)).not.toHaveAttribute("data-blocked", "run-location");
+  await expect(page.locator(".network-panel__runon .ui-pane-notice")).toHaveCount(0);
 }
 
 /**
@@ -169,8 +173,19 @@ async function expectErrorStep(
   step: string
 ): Promise<void> {
   await expect(page.locator(".network-error__heading")).toHaveText(heading);
+  await expectFailureGlyph(page);
   await expect(page.locator(id(`${tool}-error-step`))).toHaveText(step);
   await expect(page.locator(id(`${tool}-error-details`))).not.toHaveAttribute("open", "");
+}
+
+/**
+ * A failed tool's notice is the shared notice with the failure octagon in the
+ * failure tone (#8338), not a one-off banner.
+ */
+async function expectFailureGlyph(page: Page): Promise<void> {
+  const notice = page.locator(".network-error .ui-pane-notice--error");
+  await expect(notice).toBeVisible();
+  await expect(notice.locator("svg.lucide-octagon-x.ui-meaning-tone--failure")).toHaveCount(1);
 }
 
 /** The tool's tab shows a lucide icon of its own, not a connection icon. */
@@ -337,6 +352,8 @@ for (const viewport of WINDOWS) {
           },
         });
         await expect(page.locator(id("ping-start"))).toBeVisible();
+        // #8340: the lost reply's dashed marker is named in the legend.
+        await expect(page.locator(id("latency-chart-drop-key"))).toHaveText("Lost reply");
         await shot(page, "ping--results");
       });
 
@@ -346,7 +363,7 @@ for (const viewport of WINDOWS) {
           taskId: TASK,
           error: "Could not resolve host nowhere.invalid",
         });
-        await expect(page.locator(".network-panel__error")).toContainText("Could not resolve");
+        await expect(page.locator(id("ping-error-details"))).toContainText("Could not resolve");
         await expectErrorStep(page, "ping", "Host name not found", "Look up the name");
         await shot(page, "ping--error");
       });
@@ -387,7 +404,9 @@ for (const viewport of WINDOWS) {
           taskId: TASK,
           error: "Could not resolve host nowhere.invalid",
         });
-        await expect(page.locator(".network-panel__error")).toContainText("Could not resolve");
+        await expect(page.locator(id("port-scanner-error-details"))).toContainText(
+          "Could not resolve"
+        );
         await expectErrorStep(page, "port-scanner", "Host name not found", "Look up the name");
         // Start began the run; it never claims the failed run worked (#6886).
         await expect(page.locator(id("port-scanner-run"))).not.toHaveClass(/ui-btn--success/);
@@ -414,7 +433,7 @@ for (const viewport of WINDOWS) {
         });
         await page.locator(id("dns-hostname")).fill("nowhere.invalid");
         await page.locator(id("dns-run")).click();
-        await expect(page.locator(".network-panel__error")).toContainText("NXDOMAIN");
+        await expect(page.locator(".network-error")).toContainText("NXDOMAIN");
         await expect(page.locator(".network-error__heading")).toHaveText("Name not found");
         await expect(page.locator(id("dns-lookup-error-step"))).toHaveCount(0);
         await expect(page.locator(id("dns-run"))).not.toHaveClass(/ui-btn--success/);
@@ -450,6 +469,11 @@ for (const viewport of WINDOWS) {
           summary: { total: 254, up: 5, down: 249, elapsedMs: 3120 },
         });
         await expect(page.locator(id("ping-sweep-footer"))).toContainText("5 up, 249 down");
+        // #8339: Export beside Copy, and each responder's status as the shared state cell.
+        await expect(page.locator(id("ping-sweep-export"))).toBeEnabled();
+        await expect(
+          page.locator(`${id("ping-sweep-result-0")} .network-result-state[data-state="up"] svg`)
+        ).toBeVisible();
         await shot(page, "ping-sweep--results");
       });
 
@@ -459,7 +483,13 @@ for (const viewport of WINDOWS) {
           taskId: TASK,
           error: "Invalid range 192.168.1.0/24: no usable addresses on this interface",
         });
-        await expect(page.locator(".network-panel__error")).toContainText("Invalid range");
+        // The reason names the value (#8338); the range field is marked.
+        await expect(page.locator(".network-error__heading")).toHaveText("Check the input");
+        await expect(page.locator(".network-error__text")).toHaveText(
+          "Invalid range 192.168.1.0/24: no usable addresses on this interface"
+        );
+        await expectFailureGlyph(page);
+        await expect(page.locator(id("ping-sweep-host"))).toHaveAttribute("aria-invalid", "true");
         await shot(page, "ping-sweep--error");
       });
 
@@ -520,7 +550,9 @@ for (const viewport of WINDOWS) {
           taskId: TASK,
           error: "Could not resolve host nowhere.invalid",
         });
-        await expect(page.locator(".network-panel__error")).toContainText("Could not resolve");
+        await expect(page.locator(id("traceroute-error-details"))).toContainText(
+          "Could not resolve"
+        );
         await expectErrorStep(page, "traceroute", "Host name not found", "Look up the name");
         await shot(page, "traceroute--error");
       });
@@ -551,9 +583,16 @@ for (const viewport of WINDOWS) {
         await boot(page, theme, "open-ports", {
           rejects: { network_open_ports: "Permission denied reading the socket table" },
         });
-        await expect(page.locator(".network-panel__error")).toContainText("Permission denied");
-        await expect(page.locator(".network-panel__error")).toContainText(
-          "termiHub can only see its own user's ports"
+        // The copy matches the screen (#8338): no list, none can be listed, a
+        // permission limit is a warning, and no "run as administrator" advice.
+        const notice = page.locator(".network-error .ui-pane-notice--warning");
+        await expect(notice).toContainText("none can be listed");
+        await expect(notice).not.toContainText("administrator");
+        await expect(
+          notice.locator("svg.lucide-triangle-alert.ui-meaning-tone--warning")
+        ).toHaveCount(1);
+        await expect(page.locator(id("open-ports-error-details"))).toContainText(
+          "Permission denied"
         );
         // No "Click Refresh" placeholder under the error (#6836).
         await expect(page.locator(id("open-ports-placeholder"))).toHaveCount(0);
@@ -600,7 +639,8 @@ for (const viewport of WINDOWS) {
         });
         await fillWol(page);
         await page.locator(id("wol-send")).click();
-        await expect(page.locator(".network-panel__error")).toContainText("unreachable");
+        await expect(page.locator(".network-error")).toContainText("unreachable");
+        await expectFailureGlyph(page);
         await shot(page, "wol--error");
       });
     });

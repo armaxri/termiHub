@@ -67,11 +67,11 @@ describe("reconnectStatus — monitoring badge precedence", () => {
     }
   });
 
-  it("dims the numbers for every frozen badge, never for live or offline", () => {
+  it("dims the numbers for every frozen badge, offline included (#8335), never for live", () => {
     expect(isFrozenMonitorBadge("stale")).toBe(true);
     expect(isFrozenMonitorBadge("reconnecting")).toBe(true);
     expect(isFrozenMonitorBadge("paused")).toBe(true);
-    expect(isFrozenMonitorBadge("offline")).toBe(false);
+    expect(isFrozenMonitorBadge("offline")).toBe(true);
     expect(isFrozenMonitorBadge(null)).toBe(false);
   });
 });

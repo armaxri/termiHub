@@ -15,7 +15,15 @@ import { pickRecentConnections } from "@/utils/recentConnections";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { PRODUCT_SENTENCE } from "@/utils/productCopy";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
-import { closePanelGuarded } from "@/utils/tabGroupCloseGuard";
+import { closePanelGuarded, closeTabGroupGuarded } from "@/utils/tabGroupCloseGuard";
+import {
+  groupRenderTree,
+  useActiveTabGroupId,
+  useLayoutRenderTree,
+  useLayoutTabGroups,
+} from "@/store/layoutSelectors";
+import { getAllLeaves } from "@/utils/panelTree";
+import type { PanelNode, TabGroup } from "@/types/terminal";
 import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
 import { t } from "@/i18n/catalog";
 import { FirstRunImportActions } from "./FirstRunImportActions";
@@ -42,6 +50,39 @@ export const PALETTE_HINT = "Find any command with";
  * before it happens.
  */
 export const PRIVACY_LINE = "termiHub checks GitHub for updates automatically.";
+
+/** The compact state's title when its panel is the only one of a tab group (#8358). */
+export const EMPTY_GROUP_TITLE = "This tab group is empty";
+
+/**
+ * What the compact state's close button closes (#8358).
+ *
+ * - `panel`: the panel shares its group with others, so closing it undoes a split.
+ * - `group`: the panel is its group's only one, and the window has other groups,
+ *   so the button closes the group (closing the sole panel would do nothing).
+ * - `null`: the only panel of the only group; nothing can close, so no button.
+ */
+export type EmptyPanelClose = { kind: "panel" } | { kind: "group"; groupId: string } | null;
+
+/**
+ * Decide {@link EmptyPanelClose} for `panelId`, from the window's groups and the
+ * active group's live tree (inactive groups keep their own saved tree).
+ */
+export function emptyPanelClose(
+  panelId: string,
+  tabGroups: readonly TabGroup[],
+  activeTree: PanelNode,
+  activeGroupId: string
+): EmptyPanelClose {
+  for (const group of tabGroups) {
+    const leaves = getAllLeaves(groupRenderTree(group, activeTree, activeGroupId));
+    if (!leaves.some((leaf) => leaf.id === panelId)) continue;
+    if (leaves.length > 1) return { kind: "panel" };
+    return tabGroups.length > 1 ? { kind: "group", groupId: group.id } : null;
+  }
+  // Not found in any group (e.g. mid-transition): the active tree decides.
+  return getAllLeaves(activeTree).length > 1 ? { kind: "panel" } : null;
+}
 
 /** Props of {@link EmptyWindowState}. */
 export interface EmptyWindowStateProps {
@@ -88,6 +129,10 @@ export interface EmptyWindowStateProps {
  * panel; the window-level hints (restore, new connection, move a tab in) stay
  * with the empty window. It also says a tab can be dragged in and offers
  * "Close panel" (the toolbar's action and shortcut) to undo the split (#7058).
+ * When the panel is its tab group's only one, it says the group is empty and
+ * offers "Close group" instead, through the chip X's guarded close; in the only
+ * panel of the only group it offers no close at all (#8358, see
+ * {@link emptyPanelClose}).
  */
 export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
@@ -101,6 +146,9 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const { count: windowCount } = useWindowInfo();
   const [restoreOpen, setRestoreOpen] = useState(false);
   const recentLabelId = useId();
+  const tabGroups = useLayoutTabGroups();
+  const activeTree = useLayoutRenderTree();
+  const activeGroupId = useActiveTabGroupId();
 
   const compact = panelId !== undefined;
   const hasConnections = connections.length > 0;
@@ -113,6 +161,10 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   // The palette's live binding (platform names, user rebinding) for the hint (#7199).
   const paletteKey = compact ? null : getActionAccelerator("command-palette");
   const closePanelTitle = withActionAccelerator(t("terminalToolbar.closePanel"), "close-panel");
+  const close =
+    panelId === undefined ? null : emptyPanelClose(panelId, tabGroups, activeTree, activeGroupId);
+  const emptyTitle =
+    close?.kind === "group" ? EMPTY_GROUP_TITLE : compact ? "This panel is empty" : null;
   // Whatever starts here opens in this panel.
   const here = () => {
     if (panelId !== undefined) setActivePanel(panelId);
@@ -133,7 +185,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
             <AppWindow size={ICON_SIZE.xl} strokeWidth={1.5} />
           )
         }
-        title={compact ? "This panel is empty" : welcome ? WELCOME_TITLE : "This window is empty"}
+        title={emptyTitle ?? (welcome ? WELCOME_TITLE : "This window is empty")}
         description={
           <>
             {compact
@@ -203,7 +255,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                 >
                   New terminal
                 </Button>
-                {panelId !== undefined && (
+                {panelId !== undefined && close?.kind === "panel" && (
                   <Tooltip content={closePanelTitle} side="bottom">
                     <Button
                       variant="secondary"
@@ -215,6 +267,17 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                       {t("terminalToolbar.closePanel")}
                     </Button>
                   </Tooltip>
+                )}
+                {close?.kind === "group" && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<X size={ICON_SIZE.sm} />}
+                    onClick={() => closeTabGroupGuarded(close.groupId)}
+                    data-testid="empty-group-close"
+                  >
+                    Close group
+                  </Button>
                 )}
               </div>
             )}

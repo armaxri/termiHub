@@ -110,8 +110,13 @@ function useNameSplit(
   // Split once per name and sibling list, not on every render (#6585).
   const { ladder, parting } = useMemo(() => {
     const first = splitName(text, keepEnd, tailStart, siblings);
-    // A tail the caller measured (a file name) is never given up.
-    if (tailStart !== undefined || keepEnd <= 0) return { ladder: [first], parting: false };
+    // A tail the caller measured (a file name) is kept whenever it fits. A
+    // file name wider than its label gives way to the shorter whole-word
+    // tails of the whole path, so it is still cut in its middle (#8309),
+    // never cut off at its end.
+    if (tailStart !== undefined)
+      return { ladder: nameSplitLadder(text, first, keepEnd || undefined), parting: false };
+    if (keepEnd <= 0) return { ladder: [first], parting: false };
     // A tail longer than the name's own keeps a sibling's parting word (#6461).
     const alone = splitNameForMiddleTruncation(text, keepEnd).tail;
     return { ladder: nameSplitLadder(text, first, keepEnd), parting: first.tail !== alone };

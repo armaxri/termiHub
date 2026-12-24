@@ -3,7 +3,9 @@
  * the shared toolbar (`SidebarToolbar`) holding "New monitor" first, the
  * Monitors list has no inline "New monitor" row, and every row of the view
  * (quick actions, monitors, "View open ports") starts its icon at one left
- * edge, the shared tree row indent.
+ * edge, the shared tree row indent. #8342: the one search sits above all it
+ * filters ("Search network tools"), and "View open ports" is the last quick
+ * action, with no "This computer" section.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts networkToolsSidebarLayout --workers=1`.
  * The shots land in `test-results/screens/network-tools-layout/`.
@@ -77,6 +79,25 @@ for (const [width, height] of [
       await expect(
         page.locator("[data-testid=network-monitors-section] [data-testid=network-new-monitor]")
       ).toHaveCount(0);
+
+      // The search filters everything under it; open ports is a quick action.
+      await expect(sidebar.locator("[data-testid=network-tools-search]")).toHaveAttribute(
+        "aria-label",
+        "Search network tools"
+      );
+      await expect(sidebar.locator(".sidebar-section-header__text")).toHaveText([
+        "Quick actions",
+        "Monitors",
+      ]);
+      await expect(
+        sidebar.locator(
+          "[data-testid=network-quick-actions-section] [data-testid^=network-quick-action-]"
+        )
+      ).toHaveCount(7);
+      await expect(sidebar.locator("[data-testid^=network-quick-action-]").last()).toHaveAttribute(
+        "data-testid",
+        "network-quick-action-open-ports"
+      );
 
       // One left edge for every row's icon.
       const edges = await page.evaluate(() => {

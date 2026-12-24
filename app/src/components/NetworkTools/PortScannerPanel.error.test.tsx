@@ -107,6 +107,31 @@ describe("PortScannerPanel — error handling", () => {
     expect(error?.getAttribute("data-kind")).toBe("invalid");
   });
 
+  it("names the rejected value and marks its field (#8338)", async () => {
+    await act(async () => {
+      root.render(<PortScannerPanel prefillHost="host" />);
+    });
+    await start();
+
+    const errorCb = vi.mocked(onScanError).mock.calls[0][0];
+    await act(async () => {
+      errorCb({
+        taskId: "task-1",
+        error: "Invalid parameter: invalid port: 'http'",
+        code: "invalid_params",
+      });
+    });
+    await flush();
+
+    expect(container.querySelector(".network-error__text")?.textContent).toBe(
+      "Invalid port: 'http'"
+    );
+    expect(container.querySelector('[data-testid="port-scanner-error-details"]')).toBeNull();
+    const ports = container.querySelector("#port-scanner-ports");
+    expect(ports?.getAttribute("aria-invalid")).toBe("true");
+    expect(container.querySelector("#port-scanner-host")?.hasAttribute("aria-invalid")).toBe(false);
+  });
+
   it("ignores errors for a different task id", async () => {
     await act(async () => {
       root.render(<PortScannerPanel prefillHost="host" />);

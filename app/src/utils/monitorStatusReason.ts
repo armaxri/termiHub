@@ -7,6 +7,7 @@
  */
 
 import type { MonitorStatus, MonitorStatusReason } from "@/types/monitoring";
+import { AUTH_FAILED_CODE, parseBackendError } from "@/utils/backendErrorCode";
 
 /**
  * Short, lowercase phrase describing why a monitor is offline, e.g.
@@ -68,4 +69,22 @@ export function monitorUnsupportedTooltip(): string {
     "that channel's PATH, or the host is neither Linux (/proc) nor macOS. The " +
     "terminal session is not affected. Reconnect after fixing the host to try again."
   );
+}
+
+/**
+ * Why monitoring failed to start, in a few plain words for the status bar
+ * (#8336): "sign-in refused", "no command channel", "timed out", "connection
+ * refused", or "could not start" for anything else. The status bar shows it at
+ * rest, next to the failure glyph and Retry; the backend's full text stays in
+ * the tooltip. Prefers the typed backend code and falls back to the message.
+ */
+export function monitorStartFailureText(error: unknown): string {
+  const { code, message } = parseBackendError(error);
+  if (code === AUTH_FAILED_CODE) return "sign-in refused";
+  const text = message.toLowerCase();
+  if (/permission denied|publickey|authentication|auth fail/.test(text)) return "sign-in refused";
+  if (/exec channel|open (a )?channel|channel open|channel/.test(text)) return "no command channel";
+  if (/timed out|timeout/.test(text)) return "timed out";
+  if (/refused/.test(text)) return "connection refused";
+  return "could not start";
 }
