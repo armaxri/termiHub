@@ -1820,6 +1820,23 @@ label[data-disabled] {
   color: var(--text-secondary);
 }
 
+/* Why a ConfirmDialog choice is off, said under the body (#8365). */
+.ui-confirm__disabled-reason {
+  margin: var(--spacing-md) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+/* A name in a ConfirmDialog title or message (ConfirmName, #8365): one line,
+   never split at a hyphen; a long one is cut in its middle by CutName. */
+.ui-confirm__name {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
 /* Variant-driven title accent icon (see ConfirmDialogVariant). */
 .ui-confirm__title {
   display: inline-flex;

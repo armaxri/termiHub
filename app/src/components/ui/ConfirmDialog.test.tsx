@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog, ConfirmName } from "./ConfirmDialog";
 import { Select } from "./Select";
 
 let container: HTMLDivElement;
@@ -94,6 +94,56 @@ describe("ConfirmDialog", () => {
     expect(onConfirm).not.toHaveBeenCalled();
     act(() => skip.click());
     expect(onSkip).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why a secondary action is off and ties it to the button (#8365)", () => {
+    const onSkip = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        title="T"
+        message="M"
+        secondaryActions={[
+          {
+            label: "Skip",
+            onClick: onSkip,
+            testIdSuffix: "skip",
+            disabledReason: "Nothing to skip.",
+          },
+        ]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    const skip = document.querySelector('[data-testid="confirm-dialog-skip"]') as HTMLButtonElement;
+    const reason = document.querySelector(
+      '[data-testid="confirm-dialog-skip-reason"]'
+    ) as HTMLElement;
+    expect(skip.disabled).toBe(true);
+    expect(reason.textContent).toBe("Nothing to skip.");
+    expect(reason.classList.contains("ui-confirm__disabled-reason")).toBe(true);
+    expect(skip.getAttribute("aria-describedby")).toBe(reason.id);
+  });
+
+  it("keeps a name in the title on one line (#8365)", () => {
+    render(
+      <ConfirmDialog
+        open
+        title={
+          <>
+            Paste 3 lines into <ConfirmName text="router-1" />?
+          </>
+        }
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+        data-testid="named-confirm"
+      />
+    );
+    const name = document.querySelector('[data-testid="named-confirm"] .ui-confirm__name');
+    expect(name?.textContent).toBe("router-1");
+    expect(document.querySelector('[data-testid="named-confirm"]')?.textContent).toContain(
+      "Paste 3 lines into router-1?"
+    );
   });
 
   it("fires onCancel when the cancel button is clicked", () => {

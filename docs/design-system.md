@@ -378,6 +378,12 @@ Fixed behavior:
   action button, or a checkbox, radio, switch, select or multi-line field in the body.
 - A `danger` dialog (by `variant` or `confirmVariant`) has the `alertdialog` role.
 - Footer order: Cancel, secondary actions, alternate action, confirm.
+- A secondary action that is off says why: give it `disabledReason` and the dialog shows that line
+  under its body, tied to the button with `aria-describedby`. A choice that can never apply is left
+  out instead of shown greyed.
+- A name in the title or message goes in `ConfirmName` ("Paste 11 lines into router-1?"): it stays
+  on one line, never split at a hyphen, and a long one is cut in its middle with the full name on
+  hover.
 
 **Don't ask again.** The checkbox applies on confirm, not when ticked: write the preference in
 `onConfirm`. Before opening the dialog, the caller checks the stored preference and runs the action
