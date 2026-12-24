@@ -26,3 +26,11 @@ export function joinWordsCapped(words: readonly string[], max = LISTED_WORDS): s
   const shown = words.slice(0, Math.max(1, max - 1));
   return `${shown.join(", ")} and ${words.length - shown.length} more`;
 }
+
+/**
+ * A count with its noun: `1 host`, `3 hosts`. The one wording every count in
+ * the UI copy uses, so no line says "1 prompts" or "2 prompt".
+ */
+export function countOf(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
