@@ -188,7 +188,7 @@ describe("AgentUpdateBanner", () => {
       "Update to v0.2.0 available"
     );
     // The strip is a region named after its agent, not prose about it.
-    expect(byTestId(bannerId)?.getAttribute("aria-label")).toBe(`Update for "${AGENT_NAME}"`);
+    expect(byTestId(bannerId)?.getAttribute("aria-label")).toBe(`Update for “${AGENT_NAME}”`);
   });
 
   it("labels the apply button with what it does", async () => {

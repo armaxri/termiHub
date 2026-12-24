@@ -704,7 +704,7 @@ describe("useConnectSavedConnection", () => {
     });
     // #5838: it names the connection and offers to try again.
     expect(infoToastSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/^Connect to ".+" canceled\.$/),
+      expect.stringMatching(/^Connect to “.+” canceled\.$/),
       expect.objectContaining({ action: expect.objectContaining({ label: "Retry" }) })
     );
     expect(addTabSpy).not.toHaveBeenCalled();
@@ -833,7 +833,7 @@ describe("useConnectSavedConnection", () => {
       });
       expect(errorSpy).toHaveBeenCalledWith(
         "Couldn't connect to Kube",
-        expect.objectContaining({ description: "Plugin 'Acme' is disabled" })
+        expect.objectContaining({ description: "Plugin “Acme” is disabled" })
       );
       expect(addTabSpy).not.toHaveBeenCalled();
     });

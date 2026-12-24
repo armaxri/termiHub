@@ -174,7 +174,7 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       await renameReportTo("notes.txt");
       expect(callsTo("local_rename")).toHaveLength(0);
       expect(dialog().textContent).toContain("Rename and replace?");
-      expect(dialog().textContent).toContain('"notes.txt" already exists in /home');
+      expect(dialog().textContent).toContain("“notes.txt” already exists in /home");
       // Rename offers no Keep both.
       expect(byTestId("file-move-conflict-alternate")).toBeNull();
       await click(byTestId("file-move-conflict-confirm"));
@@ -307,7 +307,7 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       expect(copiedTo()).toEqual([]);
       expect(dialog().textContent).toContain("Some items already exist");
       expect(dialog().textContent).toContain(
-        '2 of 3 items already exist in /home: "report.pdf", "notes.txt".'
+        "2 of 3 items already exist in /home: “report.pdf”, “notes.txt”."
       );
       expect(byTestId("file-move-conflict-cancel").textContent).toBe("Cancel upload");
       // The listing is read once for the whole batch.
@@ -358,9 +358,9 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
       await osDrop(threeFiles);
       await click(byTestId("file-batch-conflict-per-item"));
       await click(byTestId("file-move-conflict-confirm"));
-      expect(dialog().textContent).toContain('Conflict 1 of 2. "report.pdf" already exists');
+      expect(dialog().textContent).toContain("Conflict 1 of 2. “report.pdf” already exists");
       await click(byTestId("file-move-conflict-skip"));
-      expect(dialog().textContent).toContain('Conflict 2 of 2. "notes.txt" already exists');
+      expect(dialog().textContent).toContain("Conflict 2 of 2. “notes.txt” already exists");
       // The last conflict has no "rest" to apply the choice to.
       expect(byTestId("file-move-conflict-apply-to-rest")).toBeNull();
       await click(byTestId("file-move-conflict-cancel"));
@@ -405,7 +405,7 @@ describe("FileBrowser — confirm before replacing an existing entry (#5157)", (
         box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       });
       await flushAsync();
-      expect(dialog().textContent).toContain('Conflict 1 of 2. "report.pdf" already exists');
+      expect(dialog().textContent).toContain("Conflict 1 of 2. “report.pdf” already exists");
       expect(copiedTo()).toEqual([]);
       // Enter from the dialog body does not bulk-replace either while ticked.
       await act(async () => {

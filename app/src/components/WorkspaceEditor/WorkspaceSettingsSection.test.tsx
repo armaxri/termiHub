@@ -195,7 +195,7 @@ describe("WorkspaceSettingsSection", () => {
       };
       render({ fontFamily: "Nope Mono" });
       expect(q("workspace-settings-font-family-hint")?.textContent).toMatch(
-        /'Nope Mono' isn't installed/
+        /“Nope Mono” isn't installed/
       );
     });
 

@@ -460,7 +460,7 @@ describe("a bad file imports nothing", () => {
     ["not an object", "[]", /holds no automations/],
     ["a newer version", '{"version":9,"automations":[]}', /newer version of termiHub/],
     ["no version", '{"automations":[]}', /Unsupported automation file version/],
-    ["a list that is none", '{"version":1,"automations":{}}', /missing "automations" array/],
+    ["a list that is none", '{"version":1,"automations":{}}', /missing “automations” array/],
     ["an unnamed entry", '{"version":1,"automations":[{"steps":[]}]}', /missing a name/],
     [
       "an unnamed entry of a newer build",

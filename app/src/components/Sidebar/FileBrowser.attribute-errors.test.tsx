@@ -236,7 +236,7 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
 
     expectShownFailure(
       "session_set_permissions",
-      "Couldn't change permissions for \"passwd\": you don't have permission.",
+      "Couldn't change permissions for “passwd”: you don't have permission.",
       message,
       "permissions-dialog"
     );
@@ -255,7 +255,7 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
 
     expectShownFailure(
       "session_set_owner",
-      "Couldn't change the owner of \"passwd\": you don't have permission.",
+      "Couldn't change the owner of “passwd”: you don't have permission.",
       message,
       "owner-dialog"
     );
@@ -274,7 +274,7 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
 
     expectShownFailure(
       "session_create_symlink",
-      "Couldn't create symlink \"passwd-link\": you don't have permission.",
+      "Couldn't create symlink “passwd-link”: you don't have permission.",
       message,
       "symlink-dialog"
     );
@@ -293,7 +293,7 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
 
     expectShownFailure(
       "session_set_permissions",
-      'Couldn\'t change permissions for "passwd": it no longer exists.',
+      "Couldn't change permissions for “passwd”: it no longer exists.",
       message,
       "permissions-dialog"
     );
@@ -317,7 +317,7 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
 
     expect(toastError).toHaveBeenCalledTimes(1);
     const [title, opts] = toastError.mock.calls[0] as [string, { action?: unknown }];
-    expect(title).toBe(`Couldn't change permissions for "passwd": ${message}`);
+    expect(title).toBe(`Couldn't change permissions for “passwd”: ${message}`);
     expect(opts.action).toBeUndefined();
     expect(inBody("permissions-dialog")).not.toBeNull();
   });
@@ -332,7 +332,7 @@ describe("FileBrowser — refused attribute operations on an SSH session (#5320)
 
     expect(toastError).not.toHaveBeenCalled();
     expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(String(toastSuccess.mock.calls[0][0])).toContain('"passwd"');
+    expect(String(toastSuccess.mock.calls[0][0])).toContain("“passwd”");
     expect(inBody("permissions-dialog")).toBeNull();
   });
 });

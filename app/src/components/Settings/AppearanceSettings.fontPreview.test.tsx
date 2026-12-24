@@ -106,7 +106,7 @@ describe("AppearanceSettings — font preview and warnings (#6525)", () => {
     render({ ...base, fontFamily: "JetBrains Mono" });
     const warning = q("settings-font-family-warning");
     expect(warning?.textContent).toBe(
-      "'JetBrains Mono' isn't installed — using 'DejaVuSansM Nerd Font Mono'."
+      "“JetBrains Mono” isn't installed — using “DejaVuSansM Nerd Font Mono”."
     );
     expect(warning?.className).toContain("warning");
     // The CSS font list hint stays visible beside the warning.

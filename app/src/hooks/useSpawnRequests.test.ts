@@ -700,7 +700,7 @@ describe("useSpawnRequests — WSL/SSH backend wiring (#1511)", () => {
       expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
       const [message, options] = canceledToast();
       // No saved connection matched `conn-1`: the request's own reference names it.
-      expect(message).toBe('Connect to "conn-1" canceled.');
+      expect(message).toBe("Connect to “conn-1” canceled.");
       expect(options.testId).toBe("connect-canceled-toast");
       expect(options.action.label).toBe("Retry");
 
@@ -719,7 +719,7 @@ describe("useSpawnRequests — WSL/SSH backend wiring (#1511)", () => {
       await spawnSsh();
 
       const [message, options] = canceledToast();
-      expect(message).toBe('Connect to "conn-1" canceled. Its saved password stays locked.');
+      expect(message).toBe("Connect to “conn-1” canceled. Its saved password stays locked.");
       expect(options.action.label).toBe("Type password instead");
 
       await act(async () => {
@@ -793,7 +793,7 @@ describe("useSpawnRequests — WSL/SSH backend wiring (#1511)", () => {
   });
 
   it("surfaces an error toast when SSH resolution fails (unknown connection)", async () => {
-    resolveShellSpawn.mockRejectedValue("SSH connection 'nope' not found");
+    resolveShellSpawn.mockRejectedValue("SSH connection “nope” not found");
     await mountHook();
 
     await act(async () => {

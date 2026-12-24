@@ -96,7 +96,7 @@ describe("TerminalPluginExitOverlay (#4188)", () => {
     const overlay = q("terminal-plugin-exit")!;
     expect(overlay.textContent).toContain("The plugin stopped unexpectedly");
     expect(overlay.textContent).toContain(
-      '"Acme Modbus Terminal" ran in its own sandboxed process, so termiHub and your other sessions are not affected. termiHub restarted the plugin (1 of 3).'
+      "“Acme Modbus Terminal” ran in its own sandboxed process, so termiHub and your other sessions are not affected. termiHub restarted the plugin (1 of 3)."
     );
     expect(q("terminal-plugin-exit-reason")!.textContent).toBe(
       "Plugin process exited: signal SIGSEGV (segmentation fault)"

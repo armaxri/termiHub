@@ -84,11 +84,11 @@ describe("ConnectionList — missing-plugin marker", () => {
     useAppStore.setState({ plugins: [], pluginsLoaded: true });
     await render([conn("kube", "plugin:acme:k8s"), conn("shell", "local")]);
 
-    expect(badge("kube")?.getAttribute("aria-label")).toBe("Plugin 'acme' is not installed");
+    expect(badge("kube")?.getAttribute("aria-label")).toBe("Plugin “acme” is not installed");
     expect(badge("kube")?.getAttribute("data-reason")).toBe("not-installed");
     expect(row("kube")?.className).toContain("connection-tree__item--unavailable");
     expect(row("kube")?.getAttribute("aria-description")).toBe(
-      "Unavailable · Plugin 'acme' is not installed"
+      "Unavailable · Plugin “acme” is not installed"
     );
     // Built-in connections are never marked.
     expect(badge("shell")).toBeNull();
@@ -101,7 +101,7 @@ describe("ConnectionList — missing-plugin marker", () => {
       pluginsLoaded: true,
     });
     await render([conn("kube", "plugin:acme:k8s")]);
-    expect(badge("kube")?.getAttribute("aria-label")).toBe("Plugin 'Acme K8s' is disabled");
+    expect(badge("kube")?.getAttribute("aria-label")).toBe("Plugin “Acme K8s” is disabled");
   });
 
   it("shows no marker before the plugin list has loaded", async () => {
@@ -142,7 +142,7 @@ describe("ConnectionList — missing-plugin marker", () => {
     });
     expect(errorSpy).toHaveBeenCalledWith(
       "Couldn't connect to kube",
-      expect.objectContaining({ description: "Plugin 'acme' is not installed" })
+      expect.objectContaining({ description: "Plugin “acme” is not installed" })
     );
     expect(addTab).not.toHaveBeenCalled();
     expect(vi.mocked(createTerminal)).not.toHaveBeenCalled();
@@ -162,7 +162,7 @@ describe("ConnectionList — missing-plugin marker", () => {
     useAppStore.setState({ plugins: [], pluginsLoaded: true, setSidebarView });
     await render([conn("kube", "plugin:acme:k8s")]);
     const item = openMenu("kube");
-    expect(item?.textContent).toContain("Install plugin 'acme'");
+    expect(item?.textContent).toContain("Install plugin “acme”");
     act(() => item!.click());
     expect(setSidebarView).toHaveBeenCalledWith("plugins");
   });
@@ -176,7 +176,7 @@ describe("ConnectionList — missing-plugin marker", () => {
     });
     await render([conn("kube", "plugin:acme:k8s")]);
     const item = openMenu("kube");
-    expect(item?.textContent).toContain("Manage plugin 'Acme K8s'");
+    expect(item?.textContent).toContain("Manage plugin “Acme K8s”");
     act(() => item!.click());
     expect(selectPlugin).toHaveBeenCalledWith("acme");
   });

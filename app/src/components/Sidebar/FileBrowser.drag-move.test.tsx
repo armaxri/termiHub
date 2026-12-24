@@ -216,7 +216,7 @@ describe("FileBrowser — drag-to-move", () => {
     ]);
     expect(calls("local_copy_start")).toEqual([]);
     expect(toastSuccess).toHaveBeenCalledWith(
-      'Moved "a.txt" to /home/docs',
+      "Moved “a.txt” to /home/docs",
       expect.objectContaining({ id: "toast-id" })
     );
   });
@@ -248,14 +248,14 @@ describe("FileBrowser — drag-to-move", () => {
   it("refuses dropping a folder into itself", async () => {
     await renderLocal();
     await drop("/home/docs", "dir:/home/docs");
-    expect(toastError).toHaveBeenCalledWith(`Couldn't move "docs" into itself`);
+    expect(toastError).toHaveBeenCalledWith(`Couldn't move “docs” into itself`);
     expect(calls("local_rename")).toEqual([]);
   });
 
   it("refuses dropping into a read-only folder", async () => {
     await renderLocal();
     await drop("/home/a.txt", "dir:/home/locked");
-    expect(toastError).toHaveBeenCalledWith(`Couldn't move into "locked": it is read-only`);
+    expect(toastError).toHaveBeenCalledWith(`Couldn't move into “locked”: it is read-only`);
     expect(calls("local_rename")).toEqual([]);
   });
 
@@ -266,7 +266,7 @@ describe("FileBrowser — drag-to-move", () => {
     await renderLocal();
     await drop("/home/a.txt", "dir:/home/docs");
     expect(q("file-move-conflict-dialog")).toBeTruthy();
-    expect(q("file-move-conflict-dialog").textContent).toContain('"a.txt" already exists');
+    expect(q("file-move-conflict-dialog").textContent).toContain("“a.txt” already exists");
     expect(calls("local_rename")).toEqual([]);
     await act(async () => {
       q("file-move-conflict-confirm").click();

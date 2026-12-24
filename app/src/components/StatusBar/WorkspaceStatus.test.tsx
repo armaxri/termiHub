@@ -59,7 +59,7 @@ describe("WorkspaceStatus (#6523)", () => {
     render();
     expect(item()!.textContent).toBe("sshtest");
     expect(item()!.getAttribute("aria-label")).toBe(
-      'Workspace "sshtest" is active. Click to show workspaces.'
+      "Workspace “sshtest” is active. Click to show workspaces."
     );
   });
 
@@ -71,7 +71,7 @@ describe("WorkspaceStatus (#6523)", () => {
     );
     expect(item()!.textContent).toBe("sshtest· overrides theme");
     expect(item()!.getAttribute("aria-label")).toBe(
-      'Workspace "sshtest" is active. It overrides theme. Click to show workspaces.'
+      "Workspace “sshtest” is active. It overrides theme. Click to show workspaces."
     );
   });
 

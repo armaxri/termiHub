@@ -69,7 +69,7 @@ describe("PluginDenialToasts (#4188)", () => {
     render();
     expect(info).toHaveBeenCalledTimes(1);
     expect(info.mock.calls[0][0]).toBe("Blocked a plugin request");
-    expect(info.mock.calls[0][1].description).toContain('"Serial Sniffer" tried to connect');
+    expect(info.mock.calls[0][1].description).toContain("“Serial Sniffer” tried to connect");
     expect(info.mock.calls[0][1].testId).toBe("plugin-denial-toast-sniffer");
 
     mockView = withDenials([1, 2, 3]);
