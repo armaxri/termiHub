@@ -221,6 +221,11 @@ export interface ConnectFailureActionsProps {
   /** Open the saved connection's editor; omitted hides the action. */
   onEdit?: () => void;
   /**
+   * The edit action's words where the thing edited is not a connection, such
+   * as an agent's setup ("Edit agent…", #8519). Defaults to "Edit connection".
+   */
+  editLabel?: string;
+  /**
    * Close the tab; omitted hides the action, for a strip in a live tab that
    * has its own dismiss control (#8496).
    */
@@ -256,6 +261,7 @@ export interface ConnectFailureActionsProps {
 export function ConnectFailureActions({
   onRetry,
   onEdit,
+  editLabel,
   onClose,
   testIds,
   retrySecondary = false,
@@ -285,7 +291,7 @@ export function ConnectFailureActions({
           onClick={onEdit}
           data-testid={testIds.edit}
         >
-          {t("connection.action.edit")}
+          {editLabel ?? t("connection.action.edit")}
         </Button>
       )}
       {onClose && (

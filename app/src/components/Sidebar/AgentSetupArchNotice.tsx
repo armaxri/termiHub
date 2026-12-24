@@ -1,5 +1,5 @@
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Button, Checkbox } from "@/components/ui";
+import { Checkbox } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
 /** Props for {@link AgentSetupArchNotice}. */
@@ -18,18 +18,14 @@ export interface AgentSetupArchNoticeProps {
   /** The user confirmed installing {@link mismatchedBuild} anyway. */
   allowMismatch: boolean;
   onAllowMismatchChange: (allow: boolean) => void;
-  /**
-   * Switch to the local-file source and open its picker: the unsupported-host
-   * warning offers it where the problem is explained (#6793).
-   */
-  onChooseLocalFile: () => void;
 }
 
 /**
  * The agent setup's architecture warning (#6659): says when no agent is built
  * for the host's processor and what to do, and asks for an explicit
  * confirmation before a build for another processor is installed. Renders
- * nothing when the selection matches the host.
+ * nothing when the selection matches the host. The way forward on an
+ * unsupported host is the local file source, chosen and listed right below it.
  */
 export function AgentSetupArchNotice({
   hostOs,
@@ -38,7 +34,6 @@ export function AgentSetupArchNotice({
   mismatchedBuild,
   allowMismatch,
   onAllowMismatchChange,
-  onChooseLocalFile,
 }: AgentSetupArchNoticeProps) {
   if (!hostUnsupported && mismatchedBuild === null) return null;
   const host = `${hostOs} / ${hostArch}`;
@@ -55,20 +50,12 @@ export function AgentSetupArchNotice({
             <p className="agent-setup-dialog__warning-title">
               Unsupported processor: no agent is built for {host}
             </p>
+            {/* The local file source is chosen and leads the list right under
+                this warning, with its own Browse: no second picker here (#8519). */}
             <p className="agent-setup-dialog__warning-text">
-              Use a local binary built for {hostArch}. A build for another processor will not run on
-              this host.
+              Use a local binary built for {hostArch} (below). A build for another processor will
+              not run on this host.
             </p>
-            <div className="agent-setup-dialog__warning-action">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={onChooseLocalFile}
-                data-testid="agent-setup-arch-choose-local"
-              >
-                Choose local file…
-              </Button>
-            </div>
           </>
         ) : (
           <p className="agent-setup-dialog__warning-title">

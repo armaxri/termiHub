@@ -44,29 +44,8 @@
   cursor: pointer;
 }
 
-.agent-setup-dialog__error {
-  font-size: var(--font-size-sm);
-  color: var(--color-error);
-  margin: 0;
-}
-
-/* Setup failure: plain kind, one next step, raw text behind Details (#6647) */
-.agent-setup-dialog__failure {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-
-.agent-setup-dialog__error {
-  font-weight: var(--font-weight-medium);
-}
-
-.agent-setup-dialog__failure-hint {
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  margin: 0;
-}
-
+/* A setup failure's raw backend text, behind Details (#6647); the failure
+   itself is the shared inline PaneNotice (#8519). */
 .agent-setup-dialog__failure-details {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
@@ -139,13 +118,6 @@
 
 .agent-setup-dialog__running-elapsed--stalled {
   color: var(--color-warning);
-}
-
-/* Detection error */
-.agent-setup-dialog__detection-error {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
 }
 
 .agent-setup-dialog__arch-hint {
@@ -268,10 +240,6 @@
 .agent-setup-dialog__warning-text {
   margin: 0;
   color: var(--text-primary);
-}
-
-.agent-setup-dialog__warning-action {
-  display: flex;
 }
 
 /* A local file whose .sig sidecar verifies (#7776). */
