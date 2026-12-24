@@ -62,8 +62,12 @@ describe("HttpMonitorPanel — structured IPC error (#4104)", () => {
     });
 
     const error = container.querySelector('[data-testid="http-monitor-error"]');
-    expect(error?.querySelector(".network-error__text")?.textContent).toBe(
+    // The raw text is behind Details; the sentence is the plain one (#8434).
+    expect(error?.querySelector(".network-error__raw")?.textContent).toBe(
       "connection refused by host"
+    );
+    expect(error?.querySelector(".network-error__text")?.textContent).toBe(
+      "The host could not be reached. Check the network connection, then try again."
     );
     expect(container.textContent).not.toContain("[object Object]");
   });
@@ -90,8 +94,11 @@ describe("HttpMonitorPanel — structured IPC error (#4104)", () => {
     expect(error.querySelector(".ui-pane-notice--inline.ui-pane-notice--error")).not.toBeNull();
     expect(error.querySelector('[data-icon="failure"]')).not.toBeNull();
     expect(error.querySelector(".network-error__heading")?.textContent).toBe(
-      "The monitor could not be changed"
+      "The new monitor could not be saved"
     );
+    // The form's failure sits right above its actions, inside the editor.
+    expect(error.closest('[data-testid="http-monitor-editor"]')).not.toBeNull();
+    expect(error.nextElementSibling?.className).toBe("network-panel__editor-actions");
     expect(container.querySelector(".network-panel__error")).toBeNull();
   });
 });

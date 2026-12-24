@@ -566,7 +566,7 @@ describe("a failure / warning glyph carries its meaning's tone everywhere (#8238
     // unknown-tool fallback. No bespoke error banner is left.
     for (const file of [
       "NetworkTools/NetworkToolError.tsx",
-      "NetworkTools/HttpMonitorPanel.tsx",
+      "NetworkTools/HttpMonitorFailure.tsx",
       "NetworkTools/NetworkRunDetailDialog.tsx",
       "NetworkTools/NetworkDiagnosticPanel.tsx",
     ]) {
