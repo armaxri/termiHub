@@ -6,7 +6,7 @@ import { permanentFailureHint } from "@/utils/permanentFailureHint";
 import "./FileBrowser.css";
 
 /** Props for {@link FileBrowserErrorActions}. */
-export interface FileBrowserErrorActionsProps {
+interface FileBrowserErrorActionsProps {
   /** Re-invoke the directory listing. Returns a promise so Retry shows a pending state. */
   onRetry: () => void | Promise<void>;
   /**
