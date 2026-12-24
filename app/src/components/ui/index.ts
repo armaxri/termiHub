@@ -96,7 +96,7 @@ export type { InlineRenameInputProps, InlineRenameCancelReason } from "./InlineR
 export { Modal, ModalClose, UnsavedChangesDialog, useModalPortalContainer } from "./Modal";
 export type { ModalProps, UnsavedChangesDialogProps, UnsavedChangesSubject } from "./Modal";
 
-export { ConfirmDialog } from "./ConfirmDialog";
+export { ConfirmDialog, ConfirmName } from "./ConfirmDialog";
 export type {
   ConfirmDialogProps,
   ConfirmDialogVariant,
