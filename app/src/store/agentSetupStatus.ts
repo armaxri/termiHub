@@ -109,15 +109,38 @@ interface AgentSetupStatusState {
   dismissSetupTab: (tabId: string) => void;
 }
 
+/**
+ * The progress steps that end a setup run with an outcome (#8520): it
+ * installed (`done` on POSIX, `installed` from a checked host), failed
+ * (`error`, `failed`), was cancelled, could not be checked (`unknown`), or its
+ * POSIX shell ended without installing (`ended`, #5518). Every other step is
+ * in flight; `sent` only hands the run to its setup tab.
+ */
+const SETUP_OUTCOME_STEPS: ReadonlySet<string> = new Set([
+  "done",
+  "installed",
+  "error",
+  "failed",
+  "cancelled",
+  "unknown",
+  "ended",
+]);
+
+/**
+ * Whether a progress `step` is a setup's outcome (#8520): the one place the
+ * dialog, the background toast and the agent row decide that a run is over.
+ */
+export function isSetupOutcome(step: string): boolean {
+  return SETUP_OUTCOME_STEPS.has(step);
+}
+
 /** The phase a setup progress `step` leaves the agent in (`null`: none). */
 export function setupPhaseAfterStep(step: string): AgentSetupPhase | null {
+  if (!isSetupOutcome(step)) return "installing";
   if (step === "done" || step === "installed") return "installed";
   if (step === "unknown") return "unknown";
-  // "ended": a POSIX setup that did not install; its tab says why (#5518).
-  if (step === "error" || step === "failed" || step === "cancelled" || step === "ended") {
-    return null;
-  }
-  return "installing";
+  // A failure, a cancel, or a POSIX setup that did not install; its tab says why.
+  return null;
 }
 
 function withPhase(

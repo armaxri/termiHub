@@ -6,6 +6,7 @@
  * app-wide progress listener sees the setup end.
  */
 import { toast } from "@/components/ui";
+import { isSetupOutcome } from "@/store/agentSetupStatus";
 import type { AgentSetupFailureKind } from "@/types/generated/AgentSetupFailureKind";
 import { setupFailureToast } from "./agentSetupProgress";
 
@@ -29,8 +30,9 @@ export function showBackgroundSetupToast(agentId: string, agentName: string): vo
 /**
  * Resolve an agent's background setup toast from a progress step. Returns
  * true when the step was reported here, so the caller adds no second toast.
- * In-flight steps keep the loading toast; `sent` hands the setup to its tab.
- * A failure with a known `failureKind` is said in the dialog's plain words,
+ * In-flight steps keep the loading toast; `sent` hands the setup to its tab;
+ * every outcome (`isSetupOutcome`) resolves it, so none leaves it spinning
+ * (#8520). A failure with a known `failureKind` is said in the dialog's plain words,
  * with the raw `message` behind Details (#7881).
  */
 export function settleBackgroundSetupToast(
@@ -41,38 +43,38 @@ export function settleBackgroundSetupToast(
 ): boolean {
   const agentName = pending.get(agentId);
   if (agentName === undefined) return false;
+  if (step !== "sent" && !isSetupOutcome(step)) return false;
   const id = agentSetupToastId(agentId);
+  pending.delete(agentId);
   switch (step) {
     case "done":
     case "installed":
-      pending.delete(agentId);
       // toast-policy: background — the setup ran on after its dialog closed
       toast.success(`Agent installed on ${agentName}`, { id });
       return true;
     case "error":
     case "failed":
-      pending.delete(agentId);
       toast.failure({ ...setupFailureToast(agentName, failureKind, message), id });
       return true;
     case "cancelled":
-      pending.delete(agentId);
       // An outcome title (docs/copy-style.md): the setup stopped, it did not fail.
       toast.failure({ title: `Agent setup on ${agentName} was canceled`, reason: message, id });
       return true;
     case "unknown":
-      pending.delete(agentId);
       // toast-policy: background — checked on the host after the setup dialog closed
       toast.info(`Agent setup on ${agentName}: outcome unknown. ${message}`, { id });
       return true;
     case "sent":
       // The commands run in the setup tab now; its outcome is reported as
       // usual, so the loading toast must not wait for it.
-      pending.delete(agentId);
       // toast-policy: background — the setup ran on after its dialog closed
       toast.info(`Agent setup on ${agentName} continues in its setup tab`, { id });
       return true;
     default:
-      return false;
+      // "ended": the shell ended without installing; its setup tab says why,
+      // so the loading toast just goes.
+      toast.dismiss(id);
+      return true;
   }
 }
 

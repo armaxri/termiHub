@@ -12,6 +12,7 @@ const toastMock = vi.hoisted(() => ({
   error: vi.fn(),
   failure: vi.fn(),
   info: vi.fn(),
+  dismiss: vi.fn(),
 }));
 vi.mock("@/components/ui", () => ({ toast: toastMock }));
 
@@ -78,4 +79,21 @@ describe("agentSetupToast — plain failure copy (#7881)", () => {
     expect(shown.details).toEqual(["HTTP 404 for https://x"]);
     expect(shown.id).toBe(ID);
   });
+
+  it("dismisses the loading toast when the shell ended without installing (#8520)", () => {
+    showBackgroundSetupToast("a", "box");
+    expect(settleBackgroundSetupToast("a", "ended", "exit 1")).toBe(true);
+    expect(toastMock.dismiss).toHaveBeenCalledWith(ID);
+    expect(settleBackgroundSetupToast("a", "ended", "exit 1")).toBe(false);
+  });
+
+  it.each(["done", "installed", "error", "failed", "cancelled", "unknown", "ended", "sent"])(
+    "never leaves the loading toast pending after '%s' (#8520)",
+    (step) => {
+      showBackgroundSetupToast("a", "box");
+      expect(settleBackgroundSetupToast("a", step, "why")).toBe(true);
+      // Settled: nothing is left for a later step to resolve.
+      expect(settleBackgroundSetupToast("a", step, "why")).toBe(false);
+    }
+  );
 });
