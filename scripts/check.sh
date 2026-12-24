@@ -243,6 +243,15 @@ else
 fi
 
 echo ""
+echo "=== User-facing Rust strings quote names with curly quotes ==="
+# Names in backend messages use quote_name(): “name”, not 'name' (#8484).
+if node scripts/internal/check-rust-curly-quotes.mjs; then
+    echo "PASS"
+else
+    FAILED=1
+fi
+
+echo ""
 echo "=== Every real-shell test runs in a scratch HOME ==="
 # Tests must never read dotfiles or write shell history (#6759).
 if node scripts/internal/check-shell-test-isolation.mjs; then
