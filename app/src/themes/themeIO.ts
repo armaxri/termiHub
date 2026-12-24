@@ -11,6 +11,7 @@
 import type { ThemeColors, ThemeDefinition } from "./types";
 import { COLOR_TOKEN_KEYS } from "./colorTokens";
 import { generateThemeId, resolveBaseTheme } from "./customThemes";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * `$schema` marker written to (and required-if-present on) exported theme
@@ -106,7 +107,7 @@ export function parseThemeFile(json: string): ThemeImportResult {
 
   const schema = raw.$schema;
   if (typeof schema === "string" && schema !== THEME_FILE_SCHEMA) {
-    throw new Error(`Unsupported theme file version "${schema}".`);
+    throw new Error(`Unsupported theme file version ${quoteName(schema)}.`);
   }
   if (typeof raw.name !== "string" || raw.name.trim() === "") {
     throw new Error("Theme file is missing a name.");

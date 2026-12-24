@@ -26,7 +26,8 @@ it follows the same rule as the visible text.
   macOS, Docker, Git), protocols and acronyms (SSH, SFTP, WSL, RDP, VNC), and key names (Ctrl,
   Shift, Enter).
 - A user's own names (a connection called "My Server") keep the capitals the user typed. Quote
-  them in prose: `Delete "My Server"?`.
+  them in prose with curly quotes: `Delete “My Server”?`. Code builds the quoted name with
+  `quoteName(name)` from `app/src/utils/joinWords.ts`, never with straight `"…"` or `'…'`.
 - Text that names another control quotes it, like a user's name: "Click “Refresh” to list
   ports".
 - A new sentence after `.`, `:`, `!` or `?` starts with a capital: "Saved. Reconnect to apply".
@@ -620,6 +621,7 @@ through the local rule in
 | `us-spelling`     | British spelling in any user-facing string                                         |
 | `one-primary`     | Two primary `<Button>`s that can render together in one parent                     |
 | `cancel-left`     | A "Cancel" `<Button>` that is not the first button in its parent                   |
+| `curly-quotes`    | Straight `"…"` or `'…'` quotes in copy, or around an interpolated name (`"${x}"`)  |
 | (ellipsis, #5379) | Three dots `...` in user-facing text                                               |
 
 The sentence-case check knows a list of proper nouns (`PROPER_NOUNS` in the rule). Acronyms and
@@ -636,6 +638,11 @@ Menu items are the text of `MenuItem`, `MenuCheckboxItem`, `MenuRadioItem`, `Men
 menu and command descriptors. Text inside a nested component (an icon, a shortcut hint) is not
 checked as the label. The native macOS app menu (Rust) follows Apple's Title Case convention and
 is not linted.
+
+The curly-quotes check reads every place the other checks read copy, plus any template literal
+that quotes an interpolation, wherever it is built (an error helper, a prompt, a toast). Logs
+(`frontendLog`, `console.*`), CSS attribute selectors and tagged templates are code and are not
+checked. Shell or CSS quoting that needs straight quotes is disabled on its line with a reason.
 
 When a flagged string is a deliberate exception (an OK that confirms a choice, a product name
 the list does not know), disable the rule on that line with a reason:

@@ -123,7 +123,7 @@ def canceled_toast_problems(
         return ["no 'canceled' toast"]
     if kind is not None and kind != "info":
         problems.append(f"the cancel is a {kind!r} toast, want 'info'")
-    if f'"{name}"' not in text:
+    if f"“{name}”" not in text:
         problems.append(f"the toast does not name the connection {name!r}: {text!r}")
     want = TYPE_PASSWORD_INSTEAD if after == "unlock" else RETRY
     if action is None:

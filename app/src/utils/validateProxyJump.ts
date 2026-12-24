@@ -1,6 +1,7 @@
 import type { JumpHostConfig, SavedConnection } from "@/types/connection";
 import { getJumpHosts } from "@/utils/jumpHost";
 import { validatePort } from "@/utils/fieldValidation";
+import { quoteName } from "@/utils/joinWords";
 
 export interface ProxyJumpValidation {
   /** Blocking problems — save is prevented while any exist. */
@@ -49,7 +50,9 @@ export function validateProxyJump(
               `Pick an existing SSH connection or switch to inline configuration.`
           );
         } else if (ref.config.type !== "ssh") {
-          errors.push(`${label}: referenced connection "${ref.name}" is not an SSH connection.`);
+          errors.push(
+            `${label}: referenced connection ${quoteName(ref.name)} is not an SSH connection.`
+          );
         }
       }
     } else {

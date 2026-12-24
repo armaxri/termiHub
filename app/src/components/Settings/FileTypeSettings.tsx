@@ -15,6 +15,7 @@ import { FileTypeLanguagePicker } from "./FileTypeLanguagePicker";
 import { FileTypeBuiltInTable, type BuiltInRow } from "./FileTypeBuiltInTable";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./FileTypeSettings.css";
+import { quoteName } from "@/utils/joinWords";
 
 const ALL_BUILT_IN_ROWS: BuiltInRow[] = [
   ...Object.entries(BUILT_IN_FILENAME_MAPPINGS).map(([pattern, language]) => ({
@@ -110,7 +111,7 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
       return;
     }
     if (!languageIds.has(language)) {
-      setAddError(`"${language}" is not a known language. Choose one from the list.`);
+      setAddError(`${quoteName(language)} is not a known language. Choose one from the list.`);
       return;
     }
     if (!/^[a-zA-Z0-9._\-+]+$/.test(pattern)) {

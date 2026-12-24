@@ -50,6 +50,7 @@ import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { restoreTheme } from "./restoreTheme";
 import "./AppearanceSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { quoteName } from "@/utils/joinWords";
 
 /** Built-in ids usable as a base for a brand-new custom theme. */
 const BUILTIN_BASE_IDS = new Set([
@@ -173,7 +174,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
       // Atomic and verified (#7687): a failed save keeps the file that was there.
       await saveExportFile(filePath, serializeTheme(selectedCustom), { private: false });
       // toast-policy: no-in-place-surface — the export is a file on disk
-      toast.success(`Theme "${selectedCustom.name}" exported`);
+      toast.success(`Theme ${quoteName(selectedCustom.name)} exported`);
     } catch (err) {
       toast.failure({ title: `Couldn't export theme`, reason: err });
     }
@@ -220,7 +221,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
     // The imported theme is applied at once; that is the confirmation (#5859).
     if (result.hadInvalidColors) {
       // toast-policy: explains-outcome — some colors fell back, which the theme alone does not say
-      toast.info(`Theme "${name}" imported with fallback colors`, {
+      toast.info(`Theme ${quoteName(name)} imported with fallback colors`, {
         description: "Some colors were invalid and fell back to the base theme's defaults.",
       });
     }

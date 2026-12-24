@@ -10,6 +10,7 @@
  */
 
 import { terminalFontFamily } from "@/components/Terminal/terminalDefaults";
+import { quoteName } from "@/utils/joinWords";
 
 /** Answers questions about one font family in the running webview. */
 export interface FontProbe {
@@ -73,6 +74,7 @@ export function parseFontFamilyList(list: string | undefined): string[] {
 /** Quote a family name for use in a CSS `font` value (generics stay bare). */
 export function cssFamily(family: string): string {
   if (isGenericFamily(family)) return family;
+  // eslint-disable-next-line copy/copy-style -- CSS font-family quoting, not copy
   return `"${family.replace(/["\\]/g, "\\$&")}"`;
 }
 
@@ -117,7 +119,7 @@ function familyLabel(family: string): string {
   const lower = family.toLowerCase();
   if (MONOSPACE_GENERICS.has(lower)) return "the system monospace font";
   if (isGenericFamily(family)) return `the system ${lower} font`;
-  return `'${family}'`;
+  return quoteName(family);
 }
 
 /** The inline warnings for a resolution, most important first. */
@@ -125,7 +127,7 @@ export function fontWarnings(resolution: FontResolution): string[] {
   const warnings: string[] = [];
   if (resolution.requestedMissing && resolution.requested) {
     warnings.push(
-      `'${resolution.requested}' isn't installed — using ${familyLabel(resolution.effective)}.`
+      `${quoteName(resolution.requested)} isn't installed — using ${familyLabel(resolution.effective)}.`
     );
   }
   if (!resolution.monospace) {

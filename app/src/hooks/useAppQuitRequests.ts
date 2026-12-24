@@ -144,6 +144,7 @@ export function useAppQuitRequests(): void {
         return unlisten;
       },
       "app_quit",
+      // eslint-disable-next-line copy/copy-style -- event name in a log label, not copy
       `"${APP_QUIT_REQUESTED_EVENT}"`
     );
     return () => {

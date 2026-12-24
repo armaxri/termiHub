@@ -14,6 +14,7 @@ import { t } from "@/i18n/catalog";
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
 
 import { parseBackendError } from "./backendErrorCode";
+import { quoteName } from "@/utils/joinWords";
 
 /** Why a file operation failed, as the file browser words and recovers it. */
 export type FileOpFailureKind =
@@ -96,7 +97,7 @@ export function describeFileOpFailure(
     kind === "agent_reconnecting"
       ? t("agent.reconnecting.retryHint")
       : parseBackendError(err).message;
-  const what = target === null ? action : `${action} "${target}"`;
+  const what = target === null ? action : `${action} ${quoteName(target)}`;
   if (kind !== "other") return { kind, title: `Couldn't ${what}: ${REASONS[kind]}.`, detail };
   // No typed cause: the server's words are the reason.
   return { kind, title: detail ? `Couldn't ${what}: ${detail}` : `Couldn't ${what}.`, detail };

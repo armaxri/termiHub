@@ -5,6 +5,7 @@ import {
   suggestedModifiersText,
 } from "@/services/keybindings";
 import { MODIFIER_KEYS } from "./modifierOnlyRecorder";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Turning a keydown into a recorded shortcut in Settings ▸ Keyboard shortcuts
@@ -112,7 +113,7 @@ export function terminalKeyRejectionText(label: string, binding: KeyCombo | KeyC
   const first = Array.isArray(binding) ? binding[0] : binding;
   return (
     `${formatBindingForDisplay(first)} on its own stays with terminal programs such as ` +
-    `Midnight Commander or htop. Add ${suggestedModifiersText()} so "${label}" also works ` +
+    `Midnight Commander or htop. Add ${suggestedModifiersText()} so ${quoteName(label)} also works ` +
     "in a terminal. " +
     `${label} shortcut unchanged.`
   );

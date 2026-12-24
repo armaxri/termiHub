@@ -108,7 +108,7 @@ describe("ConnectionSettingsForm — WSL (#6991)", () => {
       Record<string, string>,
     ];
     expect(valid).toBe(false);
-    expect(errors.distribution).toContain('"Ubuntu-22.04" is not available');
+    expect(errors.distribution).toContain("“Ubuntu-22.04” is not available");
   });
 
   it("shows no ${VAR} note when no field expands variables", () => {

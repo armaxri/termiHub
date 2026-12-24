@@ -72,7 +72,7 @@ describe("serializeWorkflows / parseWorkflowEnvelope", () => {
 
   it("rejects a missing workflows array", () => {
     const json = JSON.stringify({ version: WORKFLOW_EXPORT_VERSION });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/missing "workflows" array/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/missing “workflows” array/);
   });
 
   it("rejects a workflow with no name", () => {
@@ -88,7 +88,7 @@ describe("serializeWorkflows / parseWorkflowEnvelope", () => {
       version: WORKFLOW_EXPORT_VERSION,
       workflows: [{ name: "X", steps: [{ kind: "teleport" }] }],
     });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/unknown kind "teleport"/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/unknown kind “teleport”/);
   });
 
   it("rejects a send-command missing its command", () => {
@@ -96,7 +96,7 @@ describe("serializeWorkflows / parseWorkflowEnvelope", () => {
       version: WORKFLOW_EXPORT_VERSION,
       workflows: [{ name: "X", steps: [{ kind: "send-command" }] }],
     });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/missing "command"/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/missing “command”/);
   });
 
   it("rejects a wait with a negative delay", () => {
@@ -104,7 +104,7 @@ describe("serializeWorkflows / parseWorkflowEnvelope", () => {
       version: WORKFLOW_EXPORT_VERSION,
       workflows: [{ name: "X", steps: [{ kind: "wait", delayMs: -5 }] }],
     });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid "delayMs"/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid “delayMs”/);
   });
 
   it("rejects an on-connect trigger with malformed connectionIds", () => {
@@ -114,7 +114,7 @@ describe("serializeWorkflows / parseWorkflowEnvelope", () => {
         { name: "X", steps: [], triggers: [{ kind: "on-connect", connectionIds: [42] }] },
       ],
     });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid "connectionIds"/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid “connectionIds”/);
   });
 
   it("rejects an on-disconnect trigger with an unknown cause", () => {
@@ -128,7 +128,7 @@ describe("serializeWorkflows / parseWorkflowEnvelope", () => {
         },
       ],
     });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid "when"/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid “when”/);
   });
 
   it("rejects an on-output-match trigger with an invalid or unsafe regex", () => {
@@ -162,7 +162,7 @@ describe("serializeWorkflows / parseWorkflowEnvelope", () => {
         },
       ],
     });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid "cooldownMs"/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid “cooldownMs”/);
   });
 
   it("tolerates absent optional collections (triggers/tags/timestamps)", () => {
@@ -235,7 +235,7 @@ describe("parseWorkflowEnvelope conditional steps", () => {
         },
       ],
     });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/missing "then"/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/missing “then”/);
   });
 });
 
@@ -277,7 +277,7 @@ describe("parseWorkflowEnvelope loop and wait-for-output steps", () => {
       version: WORKFLOW_EXPORT_VERSION,
       workflows: [{ name: "bad", steps: [{ kind: "loop", loop: { kind: "forever" } }] }],
     });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid "loop" mode/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid “loop” mode/);
   });
 
   it("rejects a count loop with a negative count", () => {
@@ -285,7 +285,7 @@ describe("parseWorkflowEnvelope loop and wait-for-output steps", () => {
       version: WORKFLOW_EXPORT_VERSION,
       workflows: [{ name: "bad", steps: [{ kind: "loop", loop: { kind: "count", count: -1 } }] }],
     });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid "count"/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/invalid “count”/);
   });
 
   it("rejects a wait-for-output step missing its pattern", () => {
@@ -293,7 +293,7 @@ describe("parseWorkflowEnvelope loop and wait-for-output steps", () => {
       version: WORKFLOW_EXPORT_VERSION,
       workflows: [{ name: "bad", steps: [{ kind: "wait-for-output" }] }],
     });
-    expect(() => parseWorkflowEnvelope(json)).toThrow(/missing "pattern"/);
+    expect(() => parseWorkflowEnvelope(json)).toThrow(/missing “pattern”/);
   });
 });
 
@@ -331,7 +331,7 @@ describe("parseWorkflowEnvelope step error handling", () => {
       parseWorkflowEnvelope(
         envelopeWith({ kind: "send-command", command: "ls", continueOnError: "yes" })
       )
-    ).toThrow(/invalid "continueOnError"/);
+    ).toThrow(/invalid “continueOnError”/);
   });
 
   it.each([
@@ -343,7 +343,7 @@ describe("parseWorkflowEnvelope step error handling", () => {
   ])("rejects a malformed retry policy %j", (retry) => {
     expect(() =>
       parseWorkflowEnvelope(envelopeWith({ kind: "send-command", command: "ls", retry }))
-    ).toThrow(/invalid "retry" policy/);
+    ).toThrow(/invalid “retry” policy/);
   });
 });
 
@@ -360,7 +360,7 @@ function rawStepsEnvelope(...steps: unknown[]): string {
 describe("parseWorkflowEnvelope run-script / wait / run-local-process rejections", () => {
   it("rejects a run-script missing its script", () => {
     expect(() => parseWorkflowEnvelope(rawStepsEnvelope({ kind: "run-script" }))).toThrow(
-      'Invalid workflow file: step 0 of workflow at index 0 ("X") (run-script) is missing "script".'
+      "Invalid workflow file: step 0 of workflow at index 0 (“X”) (run-script) is missing “script”."
     );
   });
 
@@ -370,7 +370,7 @@ describe("parseWorkflowEnvelope run-script / wait / run-local-process rejections
         rawStepsEnvelope({ kind: "run-script", script: "a", perLineDelayMs: delay })
       )
     ).toThrow(
-      'Invalid workflow file: step 0 of workflow at index 0 ("X") (run-script) has an invalid delay.'
+      "Invalid workflow file: step 0 of workflow at index 0 (“X”) (run-script) has an invalid delay."
     );
   });
 
@@ -378,7 +378,7 @@ describe("parseWorkflowEnvelope run-script / wait / run-local-process rejections
     expect(() =>
       parseWorkflowEnvelope(rawStepsEnvelope({ kind: "run-script", script: "a", sourcePath: 7 }))
     ).toThrow(
-      'Invalid workflow file: step 0 of workflow at index 0 ("X") (run-script) has an invalid sourcePath.'
+      "Invalid workflow file: step 0 of workflow at index 0 (“X”) (run-script) has an invalid sourcePath."
     );
   });
 
@@ -387,7 +387,7 @@ describe("parseWorkflowEnvelope run-script / wait / run-local-process rejections
     (delayMs) => {
       // JSON.stringify turns Infinity into null, which is also not a number.
       expect(() => parseWorkflowEnvelope(rawStepsEnvelope({ kind: "wait", delayMs }))).toThrow(
-        'Invalid workflow file: step 0 of workflow at index 0 ("X") (wait) has an invalid "delayMs".'
+        "Invalid workflow file: step 0 of workflow at index 0 (“X”) (wait) has an invalid “delayMs”."
       );
     }
   );
@@ -396,7 +396,7 @@ describe("parseWorkflowEnvelope run-script / wait / run-local-process rejections
     expect(() =>
       parseWorkflowEnvelope(rawStepsEnvelope({ kind: "run-local-process", args: [] }))
     ).toThrow(
-      'Invalid workflow file: step 0 of workflow at index 0 ("X") (run-local-process) is missing "program".'
+      "Invalid workflow file: step 0 of workflow at index 0 (“X”) (run-local-process) is missing “program”."
     );
   });
 
@@ -408,7 +408,7 @@ describe("parseWorkflowEnvelope run-script / wait / run-local-process rejections
     expect(() =>
       parseWorkflowEnvelope(rawStepsEnvelope({ kind: "run-local-process", program: "echo", args }))
     ).toThrow(
-      'Invalid workflow file: step 0 of workflow at index 0 ("X") (run-local-process) has invalid "args".'
+      "Invalid workflow file: step 0 of workflow at index 0 (“X”) (run-local-process) has invalid “args”."
     );
   });
 });
@@ -446,40 +446,40 @@ describe("parseWorkflowEnvelope parameters", () => {
   it("rejects non-array parameters", () => {
     expect(() =>
       parseWorkflowEnvelope(rawEnvelope({ name: "X", steps: [], parameters: { name: "p" } }))
-    ).toThrow('Invalid workflow file: workflow at index 0 ("X") has malformed parameters.');
+    ).toThrow("Invalid workflow file: workflow at index 0 (“X”) has malformed parameters.");
   });
 
-  const at = 'Invalid workflow file: parameter 0 of workflow at index 0 ("X")';
+  const at = "Invalid workflow file: parameter 0 of workflow at index 0 (“X”)";
   it.each([
     ["a non-object parameter", "p", `${at} is malformed.`],
     ["a missing name", { type: "string" }, `${at} is missing a name.`],
     ["a blank name", { name: "  ", type: "string" }, `${at} is missing a name.`],
-    ["an unknown type", { name: "p", type: "date" }, `${at} has unknown type "date".`],
-    ["a missing type", { name: "p" }, `${at} has unknown type "undefined".`],
+    ["an unknown type", { name: "p", type: "date" }, `${at} has unknown type “date”.`],
+    ["a missing type", { name: "p" }, `${at} has unknown type “undefined”.`],
     [
       "a non-string label",
       { name: "p", type: "string", label: 1 },
-      `${at} has a non-string "label".`,
+      `${at} has a non-string “label”.`,
     ],
     [
       "an object default",
       { name: "p", type: "string", default: { x: 1 } },
-      `${at} has an invalid "default".`,
+      `${at} has an invalid “default”.`,
     ],
     [
       "a non-boolean required",
       { name: "p", type: "string", required: "yes" },
-      `${at} has a non-boolean "required".`,
+      `${at} has a non-boolean “required”.`,
     ],
     [
       "non-array options",
       { name: "p", type: "enum", options: "a,b" },
-      `${at} has invalid "options".`,
+      `${at} has invalid “options”.`,
     ],
     [
       "non-string options",
       { name: "p", type: "enum", options: ["a", 2] },
-      `${at} has invalid "options".`,
+      `${at} has invalid “options”.`,
     ],
   ])("rejects %s", (_label, param, message) => {
     expect(() =>

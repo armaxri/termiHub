@@ -198,7 +198,7 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
       { srcPath: "/src/x.txt", destPath: "/home/x.txt", overwrite: false },
     ]);
     expect(toastSuccess).toHaveBeenCalledWith(
-      'Pasted "x.txt" to /home',
+      "Pasted “x.txt” to /home",
       expect.objectContaining({ id: "toast-id" })
     );
     expect(toastError).not.toHaveBeenCalled();
@@ -244,7 +244,7 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     await clickPaste();
     expect(q("file-move-conflict-dialog")).toBeTruthy();
     expect(q("file-move-conflict-dialog").textContent).toContain("Paste and replace?");
-    expect(q("file-move-conflict-dialog").textContent).toContain('"a.txt" already exists');
+    expect(q("file-move-conflict-dialog").textContent).toContain("“a.txt” already exists");
     expect(calls("local_copy_start")).toEqual([]);
     await act(async () => {
       q("file-move-conflict-confirm").click();
@@ -263,7 +263,7 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     // A cut of /home's parent folder, pasted into /home (its own descendant).
     setClipboard("home", "", "cut", true);
     await clickPaste();
-    expect(toastError).toHaveBeenCalledWith(`Couldn't move "home" into itself`);
+    expect(toastError).toHaveBeenCalledWith(`Couldn't move “home” into itself`);
     expect(calls("local_rename")).toEqual([]);
   });
 
@@ -271,7 +271,7 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     await renderLocal();
     setClipboard("a.txt", "/home", "cut");
     await clickPaste();
-    expect(toastInfo).toHaveBeenCalledWith('"a.txt" is already in /home');
+    expect(toastInfo).toHaveBeenCalledWith("“a.txt” is already in /home");
     expect(calls("local_rename")).toEqual([]);
   });
 
@@ -311,7 +311,7 @@ describe("FileBrowser — plain Paste feedback (#3458)", () => {
     ]);
     expect(toastError).not.toHaveBeenCalled();
     expect(toastSuccess).toHaveBeenCalledWith(
-      'Pasted "r.txt" to /home',
+      "Pasted “r.txt” to /home",
       expect.objectContaining({ id: "toast-id" })
     );
   });

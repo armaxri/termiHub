@@ -112,22 +112,22 @@ describe("SchedulesSettings (#5860)", () => {
 
   it.each([
     [[], "", ""],
-    [[gone("Nightly")], "", '"Nightly" is blocked: its connections were deleted'],
+    [[gone("Nightly")], "", "“Nightly” is blocked: its connections were deleted"],
     [
       [gone("Nightly")],
       "1 failed",
-      '"Nightly" is blocked: its connections were deleted · 1 failed',
+      "“Nightly” is blocked: its connections were deleted · 1 failed",
     ],
     [
       [gone("A"), { name: "B", reason: "its automation was deleted" }],
       "",
-      '2 blocked: "A" (its connections were deleted), "B" (its automation was deleted)',
+      "2 blocked: “A” (its connections were deleted), “B” (its automation was deleted)",
     ],
     [
       [gone("A"), gone("B"), gone("C"), gone("D"), gone("E")],
       "",
-      '5 blocked: "A" (its connections were deleted), "B" (its connections were deleted), ' +
-        '"C" (its connections were deleted) and 2 more',
+      "5 blocked: “A” (its connections were deleted), “B” (its connections were deleted), " +
+        "“C” (its connections were deleted) and 2 more",
     ],
     [[], "2 not run", "2 not run"],
   ])("names which are blocked and why: %j %j", (blocked, concern, text) => {

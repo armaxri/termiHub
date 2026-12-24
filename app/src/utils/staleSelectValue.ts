@@ -6,6 +6,8 @@
  * user sees what was saved and picks the replacement.
  */
 
+import { quoteName } from "@/utils/joinWords";
+
 /** Whether `value` is a saved choice missing from `options`. An empty value is never stale. */
 export function isStaleSelectValue(
   value: unknown,
@@ -21,5 +23,5 @@ export function staleSelectLabel(value: string): string {
 
 /** The line under a select whose saved value is stale, and its validation message. */
 export function staleSelectMessage(value: string): string {
-  return `"${value}" is not available on this computer any more. Choose another.`;
+  return `${quoteName(value)} is not available on this computer any more. Choose another.`;
 }

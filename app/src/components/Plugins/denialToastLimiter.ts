@@ -8,6 +8,7 @@
  */
 
 import type { PluginDenial, PluginSandboxView } from "@/store/pluginSandboxBridge";
+import { quoteName } from "@/utils/joinWords";
 
 /** The per-plugin toast window. */
 export const DENIAL_TOAST_WINDOW_MS = 30_000;
@@ -48,7 +49,7 @@ export function denialDetail(denial: PluginDenial): string {
 
 /** The plain-language sentence for one denial. */
 export function describeDenial(pluginName: string, denial: PluginDenial): string {
-  const who = `"${pluginName}"`;
+  const who = quoteName(pluginName);
   const target = denial.target;
   if (denial.reason === "syscall") {
     const times = weight(denial) > 1 ? ` (×${weight(denial)})` : "";
@@ -126,7 +127,7 @@ export class DenialToastLimiter {
       toasts.push({
         pluginId,
         title: "Blocked plugin requests",
-        description: `termiHub blocked ${n} more ${n === 1 ? "request" : "requests"} from "${nameOf(pluginId)}". Details are in the Log Viewer.`,
+        description: `termiHub blocked ${n} more ${n === 1 ? "request" : "requests"} from ${quoteName(nameOf(pluginId))}. Details are in the Log Viewer.`,
       });
     }
     return toasts;

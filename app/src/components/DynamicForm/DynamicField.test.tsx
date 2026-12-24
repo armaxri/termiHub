@@ -534,7 +534,7 @@ describe("DynamicField", () => {
         vi.fn()
       );
       expect(query("field-envVars-error-0")).toBeNull();
-      expect(query("field-envVars-error-1")?.textContent).toMatch(/Duplicate variable "A"/);
+      expect(query("field-envVars-error-1")?.textContent).toMatch(/Duplicate variable “A”/);
       expect(query("field-envVars-error-2")?.textContent).toMatch(/Enter a name/);
     });
 

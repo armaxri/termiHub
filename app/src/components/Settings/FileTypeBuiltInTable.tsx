@@ -2,6 +2,7 @@ import { Copy } from "lucide-react";
 import { Button, Tooltip } from "@/components/ui";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { quoteName } from "@/utils/joinWords";
 /** Combined view of a built-in mapping row (shown in the reference table). */
 export interface BuiltInRow {
   pattern: string;
@@ -56,14 +57,14 @@ export function FileTypeBuiltInTable({ rows, userMappings, onCopy }: FileTypeBui
                 {language}
               </td>
               <td className="file-type-settings__action">
-                <Tooltip content={`Copy "${pattern}" into the add form`}>
+                <Tooltip content={`Copy ${quoteName(pattern)} into the add form`}>
                   <Button
                     variant="ghost"
                     size="sm"
                     iconOnly
                     icon={<Copy size={ICON_SIZE.sm} />}
                     onClick={() => onCopy(pattern, language)}
-                    aria-label={`Copy "${pattern}" into the add form`}
+                    aria-label={`Copy ${quoteName(pattern)} into the add form`}
                     data-testid={`file-type-copy-${pattern}`}
                   />
                 </Tooltip>

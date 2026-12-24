@@ -19,7 +19,7 @@
  */
 
 import type { CommandActivity } from "@/services/commandMarks";
-import { joinWords } from "@/utils/joinWords";
+import { joinWords, quoteName } from "@/utils/joinWords";
 import type { TerminalTab } from "@/types/terminal";
 import type { WindowCloseSessionActivity, WindowCloseSessionRow } from "@/types/window";
 
@@ -112,7 +112,7 @@ export function windowCloseActivitySentence(sessions: WindowCloseSessionRow[]): 
   if (programs.length === 0 && idle === 0) return null;
   const parts: string[] = [];
   if (programs.length > 0) {
-    const names = [...new Set(programs.flatMap((p) => (p.program ? [`"${p.program}"`] : [])))];
+    const names = [...new Set(programs.flatMap((p) => (p.program ? [quoteName(p.program)] : [])))];
     parts.push(
       `${programs.length} ${programs.length === 1 ? "program is" : "programs are"} still running` +
         (names.length > 0 ? ` (${joinWords(names)})` : "")
@@ -127,7 +127,7 @@ export function windowCloseActivitySentence(sessions: WindowCloseSessionRow[]): 
 export function windowCloseActivityLabel(session: WindowCloseSessionRow): string | null {
   const activity = session.activity;
   if (activity?.state === "running") {
-    return activity.program ? `running "${activity.program}"` : "running a program";
+    return activity.program ? `running ${quoteName(activity.program)}` : "running a program";
   }
   return activity?.state === "idle" ? "idle" : null;
 }

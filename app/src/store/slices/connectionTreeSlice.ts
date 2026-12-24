@@ -52,6 +52,7 @@ import {
   showImportFailedToast,
   showImportResultToast,
 } from "./connectionImportResult";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Connection-tree domain slice — a cut of the appStore god-module split,
@@ -731,11 +732,11 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
         frontendLog("app_store", `Failed to persist folder deletion: ${errorMessage(err)}`);
         toast.failure({ title: `Couldn't delete folder`, reason: err });
       });
-      showUndoToast(`Deleted folder "${folder.name}"`, {
+      showUndoToast(`Deleted folder ${quoteName(folder.name)}`, {
         testId: "folder-delete-undo-toast",
         onUndo: () => {
           if (!deferred.cancel()) {
-            toast.error(`Folder "${folder.name}" was already deleted`);
+            toast.error(`Folder ${quoteName(folder.name)} was already deleted`);
           }
         },
       });

@@ -108,7 +108,7 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
       <div className="settings-panel__section" data-testid="settings-ssh-trust">
         <SettingsSectionHeading>Remembered SSH host keys</SettingsSectionHeading>
         <p className="settings-panel__description">
-          Hosts whose SSH host key you chose to trust ("Accept for host") are remembered here.
+          Hosts whose SSH host key you chose to trust (“Accept for host”) are remembered here.
           Revoke a single fingerprint or forget a host to be prompted again on the next connect.
         </p>
         <p className="settings-panel__description" data-testid="ssh-trust-known-hosts-note">

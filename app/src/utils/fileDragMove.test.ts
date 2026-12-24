@@ -51,8 +51,8 @@ describe("planFileDrop", () => {
       ].map((plan) => (plan.kind === "refuse" ? plan.message : `not refused: ${plan.kind}`));
       expect(messages).toEqual([
         `Couldn't ${op}: nothing is selected`,
-        `Couldn't ${op} "docs" into itself`,
-        `Couldn't ${op} into "locked": it is read-only`,
+        `Couldn't ${op} “docs” into itself`,
+        `Couldn't ${op} into “locked”: it is read-only`,
       ]);
     }
   });
@@ -63,7 +63,7 @@ describe("planFileDrop", () => {
     expect(plan).toMatchObject({
       kind: "refuse",
       reason: "into-self",
-      hint: `Can't move "docs" into itself`,
+      hint: `Can't move “docs” into itself`,
     });
   });
 
@@ -85,10 +85,10 @@ describe("planFileDrop", () => {
     expect(planFileDrop([f], dest.path, "move", dest)).toMatchObject({
       kind: "refuse",
       reason: "read-only",
-      hint: `Can't move into "locked": it is a read-only folder`,
+      hint: `Can't move into “locked”: it is a read-only folder`,
     });
     expect(planFileDrop([f], dest.path, "copy", dest)).toMatchObject({
-      hint: `Can't copy into "locked": it is a read-only folder`,
+      hint: `Can't copy into “locked”: it is a read-only folder`,
     });
   });
 
@@ -142,7 +142,7 @@ describe("findNameConflicts / describeEntries", () => {
   });
 
   it("describes one entry by name and several by count", () => {
-    expect(describeEntries([entry("/x/a.txt")])).toBe('"a.txt"');
+    expect(describeEntries([entry("/x/a.txt")])).toBe("“a.txt”");
     expect(describeEntries([entry("/x/a"), entry("/x/b")])).toBe("2 items");
   });
 });

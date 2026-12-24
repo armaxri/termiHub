@@ -189,7 +189,7 @@ describe("jumpHostGatewayConnection", () => {
     it("refuses an unknown reference instead of opening an empty host", () => {
       const target = savedConn({ host: "db", proxyJump: [refHop] });
       const result = jumpHostGatewayConnection(target, [target]);
-      expect(result).toEqual({ error: expect.stringContaining("'Infra/bastion' not found") });
+      expect(result).toEqual({ error: expect.stringContaining("“Infra/bastion” not found") });
     });
 
     it("refuses an id held by several connection files, naming them", () => {

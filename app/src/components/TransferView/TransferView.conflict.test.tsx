@@ -208,7 +208,7 @@ describe("TransferView name clashes (#8039)", () => {
     await click("transfer-view-copy-to-remote");
     expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
     expect(dialog()?.textContent).toContain("Copy and replace?");
-    expect(dialog()?.textContent).toContain('"a.txt" already exists in /srv/app');
+    expect(dialog()?.textContent).toContain("“a.txt” already exists in /srv/app");
     expect(q("file-move-conflict-confirm")?.textContent).toBe("Copy and replace");
     expect(q("file-move-conflict-alternate")?.textContent).toBe("Keep both");
     expect(q("file-move-conflict-cancel")?.textContent).toBe("Skip");
@@ -273,7 +273,7 @@ describe("TransferView name clashes (#8039)", () => {
     await click("file-batch-conflict-per-item");
     await click("file-move-conflict-confirm");
     expect(dialog()?.textContent).toContain("Conflict 1 of 2");
-    expect(dialog()?.textContent).toContain('"a.txt" already exists in /srv/app');
+    expect(dialog()?.textContent).toContain("“a.txt” already exists in /srv/app");
     await click("file-move-conflict-apply-to-rest");
     await click("file-move-conflict-skip");
     // Only the name that was free is copied; both clashes are skipped.
@@ -289,7 +289,7 @@ describe("TransferView name clashes (#8039)", () => {
       await render({ remoteTabId: "tab-ssh" });
       await drop("remote", [entry("/srv/app/Readme.md")], "/home/me");
       expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
-      expect(dialog()?.textContent).toContain('"README.md" already exists in /home/me');
+      expect(dialog()?.textContent).toContain("“README.md” already exists in /home/me");
       await click("file-move-conflict-confirm");
       // The confirmed download lands on the file that is there, by its name.
       expect(engine.copyBetweenPanes).toHaveBeenCalledWith(
@@ -308,7 +308,7 @@ describe("TransferView name clashes (#8039)", () => {
     await render({ remoteTabId: "tab-ssh" });
     await drop("remote", [entry("/srv/app/inner.md")], "/home/me/docs");
     expect(engine.copyBetweenPanes).not.toHaveBeenCalled();
-    expect(dialog()?.textContent).toContain('"inner.md" already exists in /home/me/docs');
+    expect(dialog()?.textContent).toContain("“inner.md” already exists in /home/me/docs");
   });
 
   it("breaks a long destination path at its joints instead of scrolling sideways", async () => {

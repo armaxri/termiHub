@@ -134,7 +134,7 @@ def test_grade_idle_copy_arrows_are_off_and_say_why():
 
 
 def test_grade_the_conflict_prompt_names_the_file_and_can_be_cancelled():
-    message = '"report.txt" already exists in /home/u/pr-transfer. Replace it or keep both?'
+    message = '“report.txt” already exists in /home/u/pr-transfer. Replace it or keep both?'
     assert conflict_prompt_problems(message, "report.txt", has_replace=True, has_cancel=True) == []
     # The shared question also keeps both copies (#8039).
     assert conflict_prompt_problems(

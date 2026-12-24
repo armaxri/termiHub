@@ -172,9 +172,9 @@ describe("workspaceImportTrust (#4434)", () => {
       },
     ]);
     expect(notice).toContain("2 imported tabs carry untrusted commands or connections");
-    expect(notice).toContain('"Build" in WS: runs "curl x | sh"');
+    expect(notice).toContain("“Build” in WS: runs “curl x | sh”");
     expect(notice).toContain(
-      'WS: opens local shell /tmp/payload, starts a local program; its connection runs "id"'
+      "WS: opens local shell /tmp/payload, starts a local program; its connection runs “id”"
     );
   });
 });

@@ -14,7 +14,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
  * Settings → Plugins → Trusted publishers (#2036). Lists every publisher key the
  * trust store holds — bundled first-party keys (immutable) and user-pinned keys
  * (revocable) — with its label, fingerprint and source. Revoking a pinned key
- * drops packages from it back to "signed (unknown)" on the next install/update;
+ * drops packages from it back to “signed (unknown)” on the next install/update;
  * it does not uninstall already-installed plugins. The plugin analogue of
  * {@link SshTrustSettings}.
  */
@@ -59,8 +59,8 @@ export function TrustedPublishersSettings() {
         <SettingsSectionHeading>Trusted publishers</SettingsSectionHeading>
         <p className="settings-panel__description">
           Publisher keys termiHub trusts to sign plugins. Plugins signed by a trusted key install as
-          "Verified" with no untrusted-source warning. Bundled first-party keys cannot be revoked;
-          revoking a pinned key returns its plugins to "signed (unknown)" on the next install.
+          “Verified” with no untrusted-source warning. Bundled first-party keys cannot be revoked;
+          revoking a pinned key returns its plugins to “signed (unknown)” on the next install.
         </p>
 
         {loading ? (

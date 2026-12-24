@@ -24,6 +24,7 @@ import type {
   WorkspaceTabDef,
   WorkspaceTabGroupDef,
 } from "@/types/workspace";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * A tab def as {@link resolveImportTrust} returns it: also whether the saved
@@ -121,7 +122,9 @@ export function collectImportedItems(groups: readonly WorkspaceTabGroupDef[]): I
           const inline = tab.inlineConfig;
           const summary = describeImportedConnection(inline);
           const parts = [summary.type, summary.target].filter(Boolean).join(" ");
-          const runs = summary.embeddedCommand ? ` (runs "${summary.embeddedCommand}")` : "";
+          const runs = summary.embeddedCommand
+            ? ` (runs ${quoteName(summary.embeddedCommand)})`
+            : "";
           items.push({
             id: `${base}-conn`,
             kind: "connection",
@@ -292,9 +295,11 @@ function describeUntrustedTab(tab: UntrustedImportedTab): string {
     const local = tab.spawnsLocalProcess ? ", starts a local program" : "";
     parts.push(`opens ${tab.connectionType}${target}${local}`);
   }
-  if (tab.embeddedCommand) parts.push(`its connection runs "${tab.embeddedCommand}"`);
-  if (tab.command) parts.push(`runs "${tab.command}"`);
-  const name = tab.tabTitle ? `"${tab.tabTitle}" in ${tab.workspaceName}` : tab.workspaceName;
+  if (tab.embeddedCommand) parts.push(`its connection runs ${quoteName(tab.embeddedCommand)}`);
+  if (tab.command) parts.push(`runs ${quoteName(tab.command)}`);
+  const name = tab.tabTitle
+    ? `${quoteName(tab.tabTitle)} in ${tab.workspaceName}`
+    : tab.workspaceName;
   return `${name}: ${parts.join("; ")}`;
 }
 

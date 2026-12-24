@@ -7,6 +7,7 @@
  */
 
 import type { SettingsSchema } from "@/types/schema";
+import { quoteName } from "@/utils/joinWords";
 
 /** One name/value pair as the editors store it. */
 export interface EnvVarRow {
@@ -57,7 +58,7 @@ export function envVarRowError(rows: readonly EnvVarRow[], index: number): strin
     return "Use letters, digits and underscores; must not start with a digit";
   }
   if (rows.findIndex((v) => v.key === row.key) !== index) {
-    return `Duplicate variable "${row.key}"`;
+    return `Duplicate variable ${quoteName(row.key)}`;
   }
   return null;
 }

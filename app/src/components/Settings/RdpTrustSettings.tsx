@@ -78,7 +78,7 @@ export function RdpTrustSettings({ visibleFields }: RdpTrustSettingsProps) {
       <div className="settings-panel__section" data-testid="settings-rdp-trust">
         <SettingsSectionHeading>Remembered RDP certificates</SettingsSectionHeading>
         <p className="settings-panel__description">
-          Hosts whose RDP server certificate you chose to trust ("Accept for host") are remembered
+          Hosts whose RDP server certificate you chose to trust (“Accept for host”) are remembered
           here. Revoke a single fingerprint or forget a host to be prompted again on the next
           connect.
         </p>

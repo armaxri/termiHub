@@ -11,6 +11,7 @@ import { deleteFailedTitle } from "@/utils/deleteWording";
 import { serviceDeleteEffect } from "@/utils/serviceDelete";
 import type { ServiceModel } from "@/utils/serviceModel";
 import { isServiceActive, serverServiceState } from "@/utils/serviceState";
+import { quoteName } from "@/utils/joinWords";
 
 /** Whether `config` signs clients in with a password (kept in the credential store). */
 function hasPassword(config: EmbeddedServerConfig): boolean {
@@ -55,7 +56,7 @@ export function useFileServerActions(
       try {
         await saveEmbeddedServer(copy);
       } catch (err) {
-        toast.failure({ title: `Couldn't duplicate "${original.name}"`, reason: err });
+        toast.failure({ title: `Couldn't duplicate ${quoteName(original.name)}`, reason: err });
       }
     },
     [servers, saveEmbeddedServer, openServerEditorTab]

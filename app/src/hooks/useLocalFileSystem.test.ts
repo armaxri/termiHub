@@ -867,7 +867,7 @@ describe("useLocalFileSystem — action wiring", () => {
         "/src/a.txt",
         rawPathOf("/tmp/caf", 0xff, "/bad", 0xfe, "/a.txt")
       );
-      expect(toastMock.success).toHaveBeenCalledWith(`Pasted "a.txt" to ${RAW_DIR_SHOWN}`, {
+      expect(toastMock.success).toHaveBeenCalledWith(`Pasted “a.txt” to ${RAW_DIR_SHOWN}`, {
         id: "toast-id",
       });
     });
@@ -972,7 +972,7 @@ describe("useLocalFileSystem — action wiring", () => {
       expect(toastMock.info).toHaveBeenCalledWith(
         "Skipped 4 special files (sockets, pipes or devices): run/a.sock, run/b.sock, fifo and 1 more"
       );
-      expect(toastMock.success).toHaveBeenCalledWith('Pasted "tree"', { id: "toast-id" });
+      expect(toastMock.success).toHaveBeenCalledWith("Pasted “tree”", { id: "toast-id" });
     });
 
     it("uploadFileFromPath (OS drop) reports a failed copy instead of rejecting", async () => {
@@ -1072,7 +1072,7 @@ describe("useLocalFileSystem — action wiring", () => {
         localPath: "/home/user/a.log",
       });
       // The queued leg's event path owns the success toast; the pending one is dismissed.
-      expect(toastMock.loading).toHaveBeenCalledWith('Pasting "a.log"…');
+      expect(toastMock.loading).toHaveBeenCalledWith("Pasting “a.log”…");
       expect(toastMock.dismiss).toHaveBeenCalledWith("toast-id");
       expect(toastMock.failure).not.toHaveBeenCalled();
       // A copy keeps the clipboard.
@@ -1093,7 +1093,7 @@ describe("useLocalFileSystem — action wiring", () => {
         "/home/user/b.txt",
         false
       );
-      expect(toastMock.success).toHaveBeenCalledWith('Pasted "b.txt"', { id: "toast-id" });
+      expect(toastMock.success).toHaveBeenCalledWith("Pasted “b.txt”", { id: "toast-id" });
     });
 
     it("recreates a remote folder locally and copies its tree", async () => {

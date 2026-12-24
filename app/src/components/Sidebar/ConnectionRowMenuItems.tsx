@@ -33,6 +33,7 @@ import type { FolderMoveActions } from "./FolderMoveMenuItems";
 import { MoveToFolderSubmenu } from "./MoveToFolderSubmenu";
 import { NetworkToolsSubmenu } from "./NetworkToolsSubmenu";
 import type { ConnectionClipboardActions } from "./useConnectionClipboard";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Keyboard / menu alternatives to dragging a connection in the tree (#4528):
@@ -165,8 +166,8 @@ export function ConnectionRowMenuItems({
         <MenuItem onSelect={onManagePlugin} data-testid="context-connection-manage-plugin">
           <Puzzle size={ICON_SIZE.sm} />{" "}
           {pluginIssue.installed
-            ? `Manage plugin '${pluginIssue.pluginName}'`
-            : `Install plugin '${pluginIssue.pluginId}'…`}
+            ? `Manage plugin ${quoteName(pluginIssue.pluginName)}`
+            : `Install plugin ${quoteName(pluginIssue.pluginId)}…`}
         </MenuItem>
       )}
       <ConnectionFileMenuItems

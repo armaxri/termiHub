@@ -32,6 +32,7 @@ import {
   withoutSecrets,
   type RestoreBuildOutcome,
 } from "@/utils/workspaceTabKinds";
+import { quoteName } from "@/utils/joinWords";
 
 /** Minimal agent state passed in during workspace launch to resolve agentRef tabs. */
 export interface AgentContext {
@@ -654,7 +655,7 @@ function resolveTabConfig(
           agentName,
           definitionId,
           definitionName: tabDef.title ?? definitionId,
-          error: `Connection definition "${definitionId}" was not found on agent "${agentName}".`,
+          error: `Connection definition ${quoteName(definitionId)} was not found on agent ${quoteName(agentName)}.`,
           initialCommand: tabDef.initialCommand,
         },
       };
@@ -671,8 +672,8 @@ function resolveTabConfig(
         definitionId,
         definitionName: tabDef.title ?? definitionId,
         error: agent
-          ? `Agent "${agentName}" is not connected.`
-          : `Agent "${agentName}" was not found.`,
+          ? `Agent ${quoteName(agentName)} is not connected.`
+          : `Agent ${quoteName(agentName)} was not found.`,
         initialCommand: tabDef.initialCommand,
       },
     };

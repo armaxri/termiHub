@@ -5,6 +5,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { getBasename } from "@/utils/paths";
 import { fileManagerActionLabel } from "@/utils/platform";
+import { quoteName } from "@/utils/joinWords";
 
 /** What the feedback needs from its caller. */
 export interface VscodeEditFeedbackDeps {
@@ -32,7 +33,7 @@ export function showVscodeEditOutcome(
   deps: VscodeEditFeedbackDeps
 ): void {
   const name = getBasename(event.remotePath);
-  const title = `Couldn't save "${name}" from VS Code`;
+  const title = `Couldn't save ${quoteName(name)} from VS Code`;
   const reveal = event.localPath ? revealAction(event.localPath) : undefined;
   const keptAt = event.localPath ? `Your edits are kept in ${event.localPath}.` : undefined;
   const again = (overwrite: boolean) => () => uploadAgain(event, overwrite, deps);
@@ -40,12 +41,12 @@ export function showVscodeEditOutcome(
   switch (event.outcome) {
     case "saved":
       // toast-policy: background — the file was saved in VS Code, outside termiHub
-      toast.success(`Saved "${name}" from VS Code`);
+      toast.success(`Saved ${quoteName(name)} from VS Code`);
       deps.refresh();
       return;
     case "unchanged":
       // toast-policy: background — VS Code closed outside termiHub; nothing to upload
-      toast.info(`No changes to "${name}" from VS Code`);
+      toast.info(`No changes to ${quoteName(name)} from VS Code`);
       return;
     case "conflict":
       frontendLog("file_browser", `VS Code edit of ${event.remotePath} conflicts with the server`);
@@ -101,7 +102,7 @@ function uploadAgain(
     .catch((err: unknown) => {
       frontendLog("file_browser", `VS Code edit upload failed: ${errorMessage(err)}`);
       toast.failure({
-        title: `Couldn't save "${getBasename(event.remotePath)}" from VS Code`,
+        title: `Couldn't save ${quoteName(getBasename(event.remotePath))} from VS Code`,
         reason: err,
         next: event.localPath ? `Your edits are kept in ${event.localPath}.` : undefined,
       });

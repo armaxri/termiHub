@@ -77,20 +77,20 @@ describe("resolveFontSetting", () => {
     const r = resolveFontSetting("JetBrains Mono", fakeProbe(bundled));
     expect(r.requestedMissing).toBe(true);
     expect(fontWarnings(r)).toEqual([
-      `'JetBrains Mono' isn't installed — using '${DEFAULT_TERMINAL_FACE}'.`,
+      `“JetBrains Mono” isn't installed — using “${DEFAULT_TERMINAL_FACE}”.`,
     ]);
   });
 
   it("names the next family in the user's own list when it is installed", () => {
     const r = resolveFontSetting("'JetBrains Mono', Menlo", fakeProbe(["Menlo", ...bundled]));
-    expect(fontWarnings(r)).toEqual(["'JetBrains Mono' isn't installed — using 'Menlo'."]);
+    expect(fontWarnings(r)).toEqual(["“JetBrains Mono” isn't installed — using “Menlo”."]);
   });
 
   it("names the system monospace font when the user's list ends in it", () => {
     const r = resolveFontSetting("Nope, monospace", fakeProbe(bundled));
     expect(r.effective).toBe("monospace");
     expect(r.monospace).toBe(true);
-    expect(fontWarnings(r)).toEqual(["'Nope' isn't installed — using the system monospace font."]);
+    expect(fontWarnings(r)).toEqual(["“Nope” isn't installed — using the system monospace font."]);
   });
 
   it("warns when the effective font is proportional", () => {
@@ -102,7 +102,7 @@ describe("resolveFontSetting", () => {
   it("gives both warnings when a missing font falls back to a proportional one", () => {
     const r = resolveFontSetting("Nope, Arial", fakeProbe(["Arial", ...bundled], ["Arial"]));
     expect(fontWarnings(r)).toEqual([
-      "'Nope' isn't installed — using 'Arial'.",
+      "“Nope” isn't installed — using “Arial”.",
       "Not a monospace font — columns may not line up.",
     ]);
   });
