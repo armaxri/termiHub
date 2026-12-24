@@ -286,7 +286,12 @@ export function AgentUpdateBanner({
       const kind = reportAgentUpdateError(
         err,
         { agentName, currentVersion: fromVersion, targetVersion },
-        { testId: `agent-update-error-${agentId}`, onRetry: () => void handleApply() }
+        {
+          testId: `agent-update-error-${agentId}`,
+          onRetry: () => void handleApply(),
+          // The toast offers the strip's own "Set up agent…" (#8521).
+          onSetupAgent,
+        }
       );
       // Applying this version again cannot work: stop offering it (#7882).
       if (isRefusedKind(kind)) setRefused(agentId, { version: targetVersion, kind });
@@ -298,6 +303,7 @@ export function AgentUpdateBanner({
     fromVersion,
     isCoordinated,
     markApplying,
+    onSetupAgent,
     setRefused,
     setWaiting,
     targetVersion,
