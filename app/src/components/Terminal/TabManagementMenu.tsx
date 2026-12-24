@@ -119,6 +119,45 @@ export function TabManagementTop({
 }
 
 /**
+ * "Move left" and "Move right", with the focused item's reorder keys in the
+ * shortcut slot. The tab menu and the tab-group chip menu (#8362) both use it,
+ * so the two read and look the same; each passes the widget whose keys move it
+ * and the test-id prefix of its menu.
+ */
+export function MoveLeftRightItems({
+  onMoveLeft,
+  onMoveRight,
+  keys = "tab",
+  testIdPrefix = "tab-context",
+}: Pick<TabManagementActions, "onMoveLeft" | "onMoveRight"> & {
+  /** The widget whose `reorder` keys move the item (`services/localKeys.ts`). */
+  keys?: "tab" | "tabGroupChip";
+  /** The menu's test-id prefix: `<prefix>-move-left` / `<prefix>-move-right`. */
+  testIdPrefix?: string;
+}) {
+  return (
+    <>
+      <MenuItem
+        disabled={!onMoveLeft}
+        onSelect={() => onMoveLeft?.()}
+        shortcut={localKeyShortcut(keys, "reorder", 0)}
+        data-testid={`${testIdPrefix}-move-left`}
+      >
+        <ArrowLeft size={ICON_SIZE.sm} /> Move left
+      </MenuItem>
+      <MenuItem
+        disabled={!onMoveRight}
+        onSelect={() => onMoveRight?.()}
+        shortcut={localKeyShortcut(keys, "reorder", 1)}
+        data-testid={`${testIdPrefix}-move-right`}
+      >
+        <ArrowRight size={ICON_SIZE.sm} /> Move right
+      </MenuItem>
+    </>
+  );
+}
+
+/**
  * Moving the tab without dragging it (#4329, #6750, #1901): left/right, to a
  * new or existing panel, to a new or existing window.
  */
@@ -148,22 +187,7 @@ export function TabManagementMove({
   const showMoveToExisting = !!onMoveToNewWindow && hasOtherWindows(windows, currentWindowLabel);
   return (
     <>
-      <MenuItem
-        disabled={!onMoveLeft}
-        onSelect={() => onMoveLeft?.()}
-        shortcut={localKeyShortcut("tab", "reorder", 0)}
-        data-testid="tab-context-move-left"
-      >
-        <ArrowLeft size={ICON_SIZE.sm} /> Move left
-      </MenuItem>
-      <MenuItem
-        disabled={!onMoveRight}
-        onSelect={() => onMoveRight?.()}
-        shortcut={localKeyShortcut("tab", "reorder", 1)}
-        data-testid="tab-context-move-right"
-      >
-        <ArrowRight size={ICON_SIZE.sm} /> Move right
-      </MenuItem>
+      <MoveLeftRightItems onMoveLeft={onMoveLeft} onMoveRight={onMoveRight} />
       {onMoveToNewPanel && (
         <MenuItem onSelect={() => onMoveToNewPanel()} data-testid="tab-context-move-new-panel">
           <SquareSplitHorizontal size={ICON_SIZE.sm} /> Move to new panel
@@ -243,10 +267,16 @@ export function TabManagementMove({
 }
 
 /** "Set color…", shown just above the close items in every tab menu. */
-export function TabManagementColor({ onSetColor }: Pick<TabManagementActions, "onSetColor">) {
+export function TabManagementColor({
+  onSetColor,
+  testId = "tab-context-set-color",
+}: Pick<TabManagementActions, "onSetColor"> & {
+  /** The item's test id; the tab-group chip menu passes its own (#8362). */
+  testId?: string;
+}) {
   if (!onSetColor) return null;
   return (
-    <MenuItem onSelect={() => onSetColor()} data-testid="tab-context-set-color">
+    <MenuItem onSelect={() => onSetColor()} data-testid={testId}>
       <Palette size={ICON_SIZE.sm} /> Set color…
     </MenuItem>
   );
