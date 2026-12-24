@@ -1,12 +1,10 @@
 /* Terminal text size level (#6754): a small read-only chip in the terminal's
-   bottom-right corner, on the same surface as the search bar. It never takes
+   corner stack (TerminalCornerStack, #8498), above the "Latest output" pill
+   when both show, on the same surface as the search bar. It never takes
    pointer events, so it cannot get in the way of a selection or a click. */
 .terminal-text-size-indicator {
-  position: absolute;
-  right: 16px;
-  bottom: var(--spacing-sm);
-  z-index: var(--z-float);
   pointer-events: none;
+  white-space: nowrap;
   padding: var(--spacing-xs) var(--spacing-sm);
   font-size: var(--font-size-sm);
   color: var(--text-primary);
@@ -15,6 +13,10 @@
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-sm);
   animation: terminal-text-size-indicator-in var(--transition-fast);
+}
+
+.terminal-text-size-indicator__hint {
+  color: var(--text-secondary);
 }
 
 @keyframes terminal-text-size-indicator-in {

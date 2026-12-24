@@ -533,7 +533,8 @@ describe("rejected sign-in — re-entry is the primary action (#6485)", () => {
     expect(reentry?.className).toContain("ui-btn--primary");
     expect(document.activeElement).toBe(reentry);
     expect(q("terminal-disconnect-reconnect-btn")?.className).toContain("ui-btn--secondary");
-    expect(q("terminal-disconnect-error-box")).toBeNull();
+    // The reason once, as the connect screen says it (#8496): no error box.
+    expect(document.querySelector(".terminal-disconnect-overlay__error-box")).toBeNull();
     expect(document.body.textContent).toContain(
       "The server rejected the sign-in. Check the user name, password or key."
     );
@@ -637,14 +638,16 @@ describe("auth-failed strip — one action row like every session-end strip (#79
 
   it("puts Update credentials beside Retry in the action row, primary first", async () => {
     await renderStrip(sshTab(PASSWORD, { connectionId: "conn-1" }));
+    // Edit connection follows, as on the connect screen (#8496).
     expect(actionIds()).toEqual([
       "terminal-credential-reentry-open-btn",
       "terminal-disconnect-reconnect-btn",
+      "terminal-disconnect-edit-btn",
     ]);
     // The hint and Details stay in the body, out of the action row.
     const body = q("terminal-disconnect-overlay")?.querySelector(".ui-pane-notice__body");
     const details = q("terminal-connection-error-details");
-    expect(details?.parentElement).toBe(body);
+    expect(details && body?.contains(details)).toBe(true);
     expect(actionRow()?.contains(details)).toBe(false);
     expect(actionRow()?.textContent).not.toContain("rejected the sign-in");
   });
@@ -656,8 +659,8 @@ describe("auth-failed strip — one action row like every session-end strip (#79
     expect(form?.parentElement).toBe(
       q("terminal-disconnect-overlay")?.querySelector(".ui-pane-notice__body")
     );
-    // The form's Reconnect is the one retry (#8465).
-    expect(actionIds()).toEqual([]);
+    // The form's Reconnect is the one retry (#8465); Edit connection stays.
+    expect(actionIds()).toEqual(["terminal-disconnect-edit-btn"]);
     click("terminal-credential-reentry-cancel");
     expect(actionIds()[0]).toBe("terminal-credential-reentry-open-btn");
   });

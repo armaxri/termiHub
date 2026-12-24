@@ -54,6 +54,8 @@ const ALLOWED_PERMISSIONS: Record<string, string> = {
   "core:window:allow-hide": "hiding a window before it is destroyed (#6368)",
   "core:window:allow-show": "showing it again if that destroy fails (#6368)",
   "core:window:allow-close": "closing windows",
+  "core:window:allow-request-user-attention":
+    "a terminal bell asks the OS to mark an unfocused window (#8495)",
 };
 
 function readCapabilities(): { file: string; capability: Capability }[] {

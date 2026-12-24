@@ -40,7 +40,6 @@ import { CopyPublicKeyAction } from "./CopyPublicKeyAction";
 import { SerialPortQuickPicks } from "./SerialPortQuickPicks";
 import { useSerialPortHolder, useSwitchToHolderTab } from "./useSerialPortHolder";
 import { NetworkStepButton } from "./NetworkStepButton";
-import { failureStepRunLocation } from "@/utils/networkToolActions";
 import { markTerminalRefocusPending } from "./terminalRefocus";
 import { DEFAULT_SHELL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { MAX_AGENT_SPAWN_ATTEMPTS } from "./terminalConnectionPlan";
@@ -49,7 +48,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalConnectionOverlay.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
-import { focusRequestForFailure } from "@/utils/connectFailureActions";
+import { focusRequestForFailure, terminalFailureSteps } from "@/utils/connectFailureActions";
 
 interface TerminalConnectionOverlayProps {
   tabId: string;
@@ -91,9 +90,6 @@ interface TerminalConnectionOverlayProps {
   /** The agent hosting a serial session: its host's ports are the picks (#6956). */
   serialAgentId?: string;
 }
-
-/** The connection types whose target is a network host (#6833). */
-const NETWORK_HOST_TYPES: ReadonlySet<string> = new Set(["ssh", "telnet"]);
 
 /** Seconds after which a still-pending connect is flagged as unusually slow. */
 const SLOW_CONNECT_THRESHOLD_SECONDS = 20;
@@ -163,8 +159,14 @@ export function TerminalConnectionOverlay({
   // — the only input, with the backend family, to hint selection.
   const errorKind = useAppStore((s) => s.terminalSpawnErrorKinds[tabId] ?? "other");
   const refusedHostKey = useAppStore((s) => s.terminalRefusedHostKeys[tabId]);
-  // Where a Ping host / Look up host step runs (#6878); `null`: none can.
-  const stepRunLocation = failureStepRunLocation(viaAgent, agentId);
+  // Edit connection and where a Ping host / Look up host step runs (#6878),
+  // the same as on the session-end strips (#8496); `null`: no step can run.
+  const { canEdit, networkStepRunLocation: stepRunLocation } = terminalFailureSteps({
+    sessionType,
+    viaAgent,
+    agentId,
+    connectionId,
+  });
   // The latest backend stage report for this tab's attempt (#5068).
   const progress = useTabConnectProgress(tabId);
 
@@ -500,7 +502,6 @@ export function TerminalConnectionOverlay({
   // A missing key file is fixed in the connection, never by retrying the same
   // path: Edit connection (which focuses Key path, #6589) is the primary,
   // focused action and Retry is secondary (#7900).
-  const canEdit = connectionId !== undefined && connectionId !== "" && !viaAgent;
   const editPrimary = phase === "failed" && errorKind === "key-missing" && canEdit;
   const hostKeyRejected = phase === "failed" && errorKind === "host-key-rejected";
   // A host key revoked in known_hosts is refused on every attempt and has no
@@ -654,17 +655,15 @@ export function TerminalConnectionOverlay({
             {/* A host that is not there is pinged or looked up (#6833): from
                 this computer, or for an agent session from its agent (#6878),
                 the network path the session took. */}
-            {stepRunLocation !== null &&
-              NETWORK_HOST_TYPES.has(sessionType) &&
-              phase !== "aborted" && (
-                <NetworkStepButton
-                  errorKind={errorKind}
-                  host={target}
-                  connectionId={connectionId}
-                  runLocation={stepRunLocation}
-                  testId="terminal-connection-network-step-btn"
-                />
-              )}
+            {stepRunLocation !== null && phase !== "aborted" && (
+              <NetworkStepButton
+                errorKind={errorKind}
+                host={target}
+                connectionId={connectionId}
+                runLocation={stepRunLocation}
+                testId="terminal-connection-network-step-btn"
+              />
+            )}
             {showOpenSettings && phase !== "aborted" && (
               <Button
                 size="sm"

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useAppStore } from "@/store/appStore";
 import { effectiveTerminalTextSize } from "@/services/terminalTextSize";
+import { getActionAccelerator } from "@/services/keybindings";
+import { tf } from "@/i18n/catalog";
 import { clock } from "@/utils/clock";
 import "./TerminalTextSizeIndicator.css";
 
@@ -11,32 +13,53 @@ interface TerminalTextSizeIndicatorProps {
   tabId: string;
 }
 
+interface ShownLevel {
+  size: number;
+  /** The reset shortcut, while the size differs from the setting's (#8498). */
+  resetAccelerator: string | null;
+}
+
 /**
  * The terminal text size level ("Text 15 px"), shown briefly in the terminal's
- * bottom-right corner on every Cmd/Ctrl + = / - / 0 press (#6754). It does not
- * take focus or block the terminal, and a screen reader hears it as a status.
+ * corner stack on every Cmd/Ctrl + = / - / 0 press (#6754). While the size
+ * differs from the setting's it names the reset shortcut ("Ctrl+0 resets",
+ * #8498). It does not take focus or block the terminal, and a screen reader
+ * hears it as a status.
  */
 export function TerminalTextSizeIndicator({ tabId }: TerminalTextSizeIndicatorProps) {
   const notice = useAppStore((s) => s.tabTextSizeNotice[tabId] ?? 0);
-  const [size, setSize] = useState<number | null>(null);
+  const [level, setLevel] = useState<ShownLevel | null>(null);
   const shownNotice = useRef(notice);
 
   useEffect(() => {
     if (notice === shownNotice.current) return;
     shownNotice.current = notice;
-    setSize(effectiveTerminalTextSize(tabId));
-    const timer = clock.setTimeout(() => setSize(null), TERMINAL_TEXT_SIZE_INDICATOR_MS);
+    const overridden = useAppStore.getState().tabTextSize[tabId] != null;
+    setLevel({
+      size: effectiveTerminalTextSize(tabId),
+      resetAccelerator: overridden ? getActionAccelerator("reset-terminal-text") : null,
+    });
+    const timer = clock.setTimeout(() => setLevel(null), TERMINAL_TEXT_SIZE_INDICATOR_MS);
     return () => clock.clearTimeout(timer);
   }, [notice, tabId]);
 
-  if (size === null) return null;
+  if (level === null) return null;
   return (
     <div
       className="terminal-text-size-indicator"
       role="status"
       data-testid="terminal-text-size-indicator"
     >
-      Text {size} px
+      {tf("terminal.textSize.level", { size: level.size })}
+      {level.resetAccelerator && (
+        <span
+          className="terminal-text-size-indicator__hint"
+          data-testid="terminal-text-size-reset-hint"
+        >
+          {" · "}
+          {tf("terminal.textSize.resetHint", { accelerator: level.resetAccelerator })}
+        </span>
+      )}
     </div>
   );
 }
