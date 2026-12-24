@@ -59,10 +59,18 @@ describe("AboutSettings", () => {
     vi.clearAllMocks();
   });
 
-  it("renders the About category heading", async () => {
+  it("has no heading of its own: the About dialog's title names it (#8409)", async () => {
     await render();
-    const heading = container.querySelector(".settings-section__heading");
-    expect(heading?.textContent).toBe("About");
+    expect(container.querySelector(".settings-section__heading")).toBeNull();
+  });
+
+  it("shows License in the build-info block's one label column (#8409)", async () => {
+    await render();
+    const license = container.querySelector("[data-testid='about-license']");
+    expect(license?.textContent).toBe("MIT");
+    expect(license?.closest(".build-info__rows")).toBe(
+      container.querySelector("[data-testid='about-build-info'] .build-info__rows")
+    );
   });
 
   it("shows the app name", async () => {
@@ -208,11 +216,22 @@ describe("AboutSettings", () => {
       expect(copied).toContain("OS: ");
     });
 
-    it("links to Check for updates", async () => {
+    it("shows the same Check for updates button as Updates (#8409)", async () => {
+      await render();
+      const button = byId("about-check-updates")!;
+      expect(button.tagName).toBe("BUTTON");
+      expect(button.textContent).toBe("Check for updates");
+      expect(button.className).toContain("ui-btn--secondary");
+    });
+
+    it("runs the check and shows its result in Updates (#8409)", async () => {
+      const checkForUpdates = vi.fn().mockResolvedValue(undefined);
+      useAppStore.setState({ checkForUpdates });
       await render();
       await act(async () => {
         byId("about-check-updates")!.click();
       });
+      expect(checkForUpdates).toHaveBeenCalledWith(true);
       expect(useAppStore.getState().overlayView).toBe("updates");
     });
 

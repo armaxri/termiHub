@@ -8,7 +8,7 @@ test-bridge-only seam: ``https://api.github.com/<path>`` is fetched from
 
 * no automatic update request reaches the feed after launch, even past the
   frontend's 5-second startup check (the backend honours ``autoCheck=false``);
-* "Check Now" does reach it, and the newer release it serves is shown. No
+* "Check for updates" does reach it, and the newer release it serves is shown. No
   request leaves the machine, so the egress probe has nothing to report.
 
 The feed answers both channels: ``releases/latest`` (stable) and the rolling
@@ -120,7 +120,7 @@ class TestUpdateCheckAgainstALoopbackFeed(SettingsUi, SystemTest):
         )
 
         self.open_settings_category("updates")
-        self.wait(lambda: self.driver.exists("update-check-now"), what="the Check Now button")
+        self.wait(lambda: self.driver.exists("update-check-now"), what="the Check for updates button")
         self.driver.click("update-check-now")
         self.wait(
             lambda: self._latest_version_text() not in self._NO_RESULT_YET,
@@ -132,7 +132,7 @@ class TestUpdateCheckAgainstALoopbackFeed(SettingsUi, SystemTest):
             assert self.feed.paths == [], "a build without a channel must not check"
             return
         assert self.feed.paths and set(self.feed.paths) <= {STABLE_PATH, DEVELOP_PATH}, (
-            f"Check Now fetched {self.feed.paths} from the loopback feed"
+            f"Check for updates fetched {self.feed.paths} from the loopback feed"
         )
         if self.feed.paths[-1] == STABLE_PATH:
             assert shown == f"v{FEED_VERSION}", f"stable feed offered v{FEED_VERSION}, UI: {shown!r}"
@@ -164,7 +164,7 @@ class TestUpdateCheckWhenNoStableReleaseExists(SettingsUi, SystemTest):
     def test_check_now_reads_no_stable_release_yet(self):
         self.feed.paths.clear()
         self.open_settings_category("updates")
-        self.wait(lambda: self.driver.exists("update-check-now"), what="the Check Now button")
+        self.wait(lambda: self.driver.exists("update-check-now"), what="the Check for updates button")
         self.driver.click("update-check-now")
         self.wait(
             lambda: self._latest_version_text() not in _NO_RESULT_YET,
@@ -175,7 +175,7 @@ class TestUpdateCheckWhenNoStableReleaseExists(SettingsUi, SystemTest):
         if shown == "Not checked for this build":
             assert self.feed.paths == [], "a build without a channel must not check"
             return
-        assert self.feed.paths, "Check Now did not reach the loopback feed"
+        assert self.feed.paths, "Check for updates did not reach the loopback feed"
         if self.feed.paths[-1] != STABLE_PATH:
             # A develop build reads its own feed, which this suite still serves;
             # it never asks for a stable release, so it has no such state.

@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { RefreshCw, ScrollText } from "lucide-react";
+import { ScrollText } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { setUpdateAutoCheck } from "@/services/api";
 import { BuildInfoBlock } from "@/components/Help/BuildInfoBlock";
+import { BuildInfoRow } from "@/components/Help/BuildInfoRow";
 import { frontendLog } from "@/utils/frontendLog";
 import { safeOpenExternal } from "@/utils/safeOpenExternal";
 import { formatDateTime } from "@/utils/formatters";
-import { Button, Spinner, StatusDot, Toggle, toast } from "@/components/ui";
+import { Button, StatusDot, Toggle, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import {
   describeDevelopBuild,
@@ -26,10 +27,13 @@ import "./UpdateSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { SettingsField } from "./SettingsField";
 import { registeredDefaultState } from "./settingDefaultRules";
+import { CheckForUpdatesButton } from "./CheckForUpdatesButton";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface UpdateSettingsProps {
   visibleFields?: Set<string>;
+  /** Off in the Updates dialog, whose title already says "Updates" (#8409). */
+  showHeading?: boolean;
 }
 
 /** "Last checked" in the same format as the build date above it (#7040). */
@@ -39,11 +43,10 @@ function formatCheckTime(iso?: string): string {
 }
 
 /** Settings page section for update configuration and status. */
-export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
+export function UpdateSettings({ visibleFields, showHeading = true }: UpdateSettingsProps) {
   const updateCheckState = useAppStore((s) => s.updateCheckState);
   const updateInfo = useAppStore((s) => s.updateInfo);
   const failureReason = useAppStore((s) => s.updateCheckFailureReason);
-  const checkForUpdates = useAppStore((s) => s.checkForUpdates);
   const clearSkippedUpdateVersion = useAppStore((s) => s.clearSkippedUpdateVersion);
   const installFailure = useAppStore((s) => s.appUpdateFailure);
   const settings = useProjectedSettings();
@@ -126,7 +129,7 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
 
   return (
     <div className="settings-panel__category" data-testid="update-settings">
-      <SettingsSectionHeading>Updates</SettingsSectionHeading>
+      {showHeading && <SettingsSectionHeading>Updates</SettingsSectionHeading>}
 
       {show("updateStatus") && (
         <div className="settings-panel__section">
@@ -136,70 +139,63 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
             buildTestId="update-build-hash"
             buildDateTestId="update-build-date"
             copyTestId="update-copy-build-info"
-          />
-          <div className="update-settings__info-table update-settings__latest">
-            <div className="update-settings__row">
-              <span className="update-settings__label">
-                {isDevelop ? "Latest develop build" : "Latest version"}
-              </span>
-              <span>
-                {/* The dot never stands alone: a word says what it marks (#7040). The
-                    test id keeps only the value, which the system tests compare. */}
-                {updateCheckState === "available" && updateInfo?.available && isDevelop ? (
-                  <span className="update-settings__available">
-                    <StatusDot tone="notice" size="sm" className="update-indicator__dot" />
-                    <span className="update-settings__available-label">New build available:</span>
-                    <span data-testid="update-latest-version">
-                      {describeDevelopBuild(updateInfo) || updateInfo.latestVersion}
-                    </span>
-                  </span>
-                ) : updateCheckState === "available" && updateInfo?.available ? (
-                  <span className="update-settings__available">
-                    <StatusDot
-                      tone={updateInfo.isSecurity ? "error" : "notice"}
-                      size="sm"
-                      className="update-indicator__dot"
-                    />
-                    <span data-testid="update-latest-version">v{updateInfo.latestVersion}</span>
-                    <span
-                      className="update-settings__available-label"
-                      data-testid="update-latest-version-label"
-                    >
-                      available
-                    </span>
-                    {updateInfo.isSecurity && (
-                      <span className="update-settings__security-badge">Security</span>
-                    )}
-                  </span>
-                ) : updateCheckState === "up-to-date" && notChecked ? (
-                  <span data-testid="update-latest-version">Not checked for this build</span>
-                ) : updateCheckState === "up-to-date" && noStableRelease ? (
-                  <span data-testid="update-latest-version">No stable release yet</span>
-                ) : updateCheckState === "up-to-date" && lastCheckTime ? (
-                  <span className="update-settings__up-to-date" data-testid="update-latest-version">
-                    Up to date
-                  </span>
-                ) : updateCheckState === "error" ? (
-                  <span className="update-settings__error" data-testid="update-latest-version">
-                    Check failed
-                  </span>
-                ) : isChecking ? (
-                  <span data-testid="update-latest-version">Checking…</span>
-                ) : (
-                  // "Up to date" is only claimed after a completed, timestamped
-                  // check (#5615); before that the page says so honestly.
+          >
+            {/* One label column with the build facts (#8409). */}
+            <BuildInfoRow label={isDevelop ? "Latest develop build" : "Latest version"}>
+              {/* The dot never stands alone: a word says what it marks (#7040). The
+                  test id keeps only the value, which the system tests compare. */}
+              {updateCheckState === "available" && updateInfo?.available && isDevelop ? (
+                <span className="update-settings__available">
+                  <StatusDot tone="notice" size="sm" className="update-indicator__dot" />
+                  <span className="update-settings__available-label">New build available:</span>
                   <span data-testid="update-latest-version">
-                    {lastCheckTime ? "Not checked since launch" : "Not checked yet"}
+                    {describeDevelopBuild(updateInfo) || updateInfo.latestVersion}
                   </span>
-                )}
-              </span>
-            </div>
-
-            <div className="update-settings__row">
-              <span className="update-settings__label">Last checked</span>
+                </span>
+              ) : updateCheckState === "available" && updateInfo?.available ? (
+                <span className="update-settings__available">
+                  <StatusDot
+                    tone={updateInfo.isSecurity ? "error" : "notice"}
+                    size="sm"
+                    className="update-indicator__dot"
+                  />
+                  <span data-testid="update-latest-version">v{updateInfo.latestVersion}</span>
+                  <span
+                    className="update-settings__available-label"
+                    data-testid="update-latest-version-label"
+                  >
+                    available
+                  </span>
+                  {updateInfo.isSecurity && (
+                    <span className="update-settings__security-badge">Security</span>
+                  )}
+                </span>
+              ) : updateCheckState === "up-to-date" && notChecked ? (
+                <span data-testid="update-latest-version">Not checked for this build</span>
+              ) : updateCheckState === "up-to-date" && noStableRelease ? (
+                <span data-testid="update-latest-version">No stable release yet</span>
+              ) : updateCheckState === "up-to-date" && lastCheckTime ? (
+                <span className="update-settings__up-to-date" data-testid="update-latest-version">
+                  Up to date
+                </span>
+              ) : updateCheckState === "error" ? (
+                <span className="update-settings__error" data-testid="update-latest-version">
+                  Check failed
+                </span>
+              ) : isChecking ? (
+                <span data-testid="update-latest-version">Checking…</span>
+              ) : (
+                // "Up to date" is only claimed after a completed, timestamped
+                // check (#5615); before that the page says so honestly.
+                <span data-testid="update-latest-version">
+                  {lastCheckTime ? "Not checked since launch" : "Not checked yet"}
+                </span>
+              )}
+            </BuildInfoRow>
+            <BuildInfoRow label="Last checked">
               <span data-testid="update-last-checked">{formatCheckTime(lastCheckTime)}</span>
-            </div>
-          </div>
+            </BuildInfoRow>
+          </BuildInfoBlock>
 
           {updateCheckState === "error" && (
             // The reason in place, never only in a tooltip (#6898).
@@ -214,18 +210,7 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
           )}
 
           <div className="update-settings__actions">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={
-                isChecking ? <Spinner size="xs" label={null} /> : <RefreshCw size={ICON_SIZE.xs} />
-              }
-              onClick={() => checkForUpdates(true)}
-              disabled={isChecking}
-              data-testid="update-check-now"
-            >
-              {isChecking ? "Checking…" : "Check now"}
-            </Button>
+            <CheckForUpdatesButton data-testid="update-check-now" />
             {inApp && <AppUpdateInstallActions testIdPrefix="update-install" />}
             {showUpdateActions && (
               <Button
@@ -270,7 +255,7 @@ export function UpdateSettings({ visibleFields }: UpdateSettingsProps) {
           {/* One toggle, not two radio cards (#5846); develop defaults it on. */}
           <SettingsField
             label="Check for updates automatically"
-            hint="On startup and every 24 hours. “Check now” always works."
+            hint="On startup and every 24 hours. “Check for updates” always works."
             hintTestId="update-auto-check-hint"
             defaultState={registeredDefaultState("updateAutoCheck", settings, () => {
               // Through the same save as the switch: the backend keeps its own copy.

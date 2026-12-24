@@ -36,7 +36,7 @@ SURFACES = {
     "test_session_restore_ui.py": "restore: tabs, splits and groups after a restart",
     "test_backup_restore.py": "backup and restore with a restart",
     "test_os_credential_store.py": "credentials: a saved password reaches the OS store",
-    "test_update_check_hermetic.py": "updates: Check Now against a loopback feed",
+    "test_update_check_hermetic.py": "updates: Check for updates against a loopback feed",
     "test_file_browser_local.py": "file browser: create, context menu, delete",
     "test_transfer_queue.py": "transfer queue: a failed row's copy and actions",
     "test_tab_management.py": "tabs: a new terminal tab",

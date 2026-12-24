@@ -17,7 +17,7 @@ everything before pytest starts:
 
 This suite serves that feed on the fixed port and the GitHub release that
 announces ``N+1`` through ``TERMIHUB_TEST_HTTP_BASE``, then drives the real UI:
-Settings > Updates > Check Now > Download and install > Restart to update.
+Settings > Updates > Check for updates > Download and install > Restart to update.
 
 1. The tampered manifest is refused: the in-place failure notice says the
    signature was refused (its ``data-kind``, never its wording), no restart and
@@ -198,7 +198,7 @@ class TestInAppUpdateRehearsal(SettingsUi, SystemTest):
     def _check_now_offers_the_update(self) -> None:
         to = f"v{self.cfg['TERMIHUB_UPDATE_REHEARSAL_TO']}"
         self.open_settings_category("updates")
-        self.wait(lambda: self.driver.exists("update-check-now"), what="the Check Now button")
+        self.wait(lambda: self.driver.exists("update-check-now"), what="the Check for updates button")
         self.driver.click("update-check-now")
         self.wait(
             lambda: self.driver.exists("update-latest-version")

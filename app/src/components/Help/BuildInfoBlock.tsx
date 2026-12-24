@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Copy } from "lucide-react";
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -23,6 +24,11 @@ export interface BuildInfoBlockProps {
   buildDateTestId?: string;
   /** Test id of the Copy button; `<id>-copy` by default. */
   copyTestId?: string;
+  /**
+   * More rows in the same label column, as `BuildInfoRow`s (#8409). They show
+   * after the build facts and are not copied.
+   */
+  children?: ReactNode;
 }
 
 /**
@@ -38,6 +44,7 @@ export function BuildInfoBlock({
   buildTestId,
   buildDateTestId,
   copyTestId,
+  children,
 }: BuildInfoBlockProps) {
   const rowTestIds: Partial<Record<BuildInfoKey, string>> = {
     version: versionTestId,
@@ -70,6 +77,7 @@ export function BuildInfoBlock({
             </dd>
           </div>
         ))}
+        {children}
       </dl>
       <Button
         variant="secondary"

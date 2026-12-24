@@ -1,19 +1,11 @@
 import { useState } from "react";
-import {
-  BookOpen,
-  Bug,
-  Github,
-  ExternalLink,
-  FileText,
-  RefreshCw,
-  ScrollText,
-  Shield,
-} from "lucide-react";
+import { BookOpen, Bug, Github, ExternalLink, FileText, ScrollText, Shield } from "lucide-react";
 import { openExternalUrl } from "@/services/openExternalUrl";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { frontendLog } from "@/utils/frontendLog";
 import { Button } from "@/components/ui";
 import { BuildInfoBlock } from "@/components/Help/BuildInfoBlock";
+import { BuildInfoRow } from "@/components/Help/BuildInfoRow";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { openDocumentation, openReleaseNotes } from "@/services/helpActions";
 import { REPO_URL, releaseNotesLabel } from "@/services/helpLinks";
@@ -22,7 +14,7 @@ import { PRODUCT_SENTENCE } from "@/utils/productCopy";
 import { ThirdPartyNoticesDialog } from "./ThirdPartyNoticesDialog";
 import { errorMessage } from "@/utils/errorMessage";
 import "./AboutSettings.css";
-import { SettingsSectionHeading } from "./SettingsSectionHeading";
+import { CheckForUpdatesButton } from "./CheckForUpdatesButton";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 const GITHUB_URL = REPO_URL;
@@ -34,7 +26,11 @@ const LICENSE_URL = "https://github.com/armaxri/termiHub/blob/main/LICENSE";
  */
 export const PRIVACY_URL = "https://github.com/armaxri/termiHub/blob/main/docs/privacy.md";
 
-/** Settings page section showing app version, project links, and license info. */
+/**
+ * The About view: app version, project links and license info. It only shows
+ * in the About dialog, whose title already names it, so it has no heading of
+ * its own (#8409).
+ */
 export function AboutSettings() {
   const appInfo = useAppInfo();
   const openOverlayView = useAppStore((s) => s.openOverlayView);
@@ -73,8 +69,6 @@ export function AboutSettings() {
 
   return (
     <div className="settings-panel__category" data-testid="about-settings">
-      <SettingsSectionHeading>About</SettingsSectionHeading>
-
       <div className="about-settings__hero">
         <div className="about-settings__app-name">termiHub</div>
         <p className="about-settings__tagline" data-testid="about-description">
@@ -88,23 +82,17 @@ export function AboutSettings() {
           versionTestId="about-version"
           buildTestId="about-git-hash"
           copyTestId="about-copy-build-info"
-        />
-        <div className="about-settings__info-table about-settings__license">
-          <div className="about-settings__row">
-            <span className="about-settings__label">License</span>
-            <span>MIT</span>
-          </div>
-        </div>
+        >
+          <BuildInfoRow label="License">
+            <span data-testid="about-license">MIT</span>
+          </BuildInfoRow>
+        </BuildInfoBlock>
+        {/* The same check as Updates; the Updates view then shows its result (#8409). */}
         <div className="about-settings__updates">
-          <Button
-            variant="link"
-            size="sm"
-            icon={<RefreshCw size={ICON_SIZE.xs} />}
-            onClick={() => openOverlayView("updates")}
+          <CheckForUpdatesButton
             data-testid="about-check-updates"
-          >
-            Check for updates
-          </Button>
+            onStarted={() => openOverlayView("updates")}
+          />
         </div>
       </div>
 

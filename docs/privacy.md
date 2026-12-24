@@ -54,7 +54,7 @@ installs anything on its own.
   you run (`termiHub/<version>`). The request carries no token, cookie or anything about your
   connections.
 - **Turning it off:** turn off **Settings → Updates → Check for updates automatically**.
-  termiHub then checks only when you click **Check now** there.
+  termiHub then checks only when you click **Check for updates** there.
 
 ### Downloading an update
 
@@ -101,7 +101,7 @@ copies it to your server over the SSH connection you opened.
   Homebrew on macOS, VcXsrv or Git for Windows through `winget` on Windows), it runs or opens
   the package manager's command only after you confirm. The package manager then downloads
   from its own sources.
-- **Links:** the GitHub, license and privacy links under **Settings → About**, release pages,
+- **Links:** the GitHub, license and privacy links under **Settings → About termiHub**, release pages,
   download pages for helpers, and links you click in a terminal open in your web browser. Your
   browser then connects to that site, as with any link.
 

@@ -7,7 +7,7 @@
  *   page as the primary action, and an error toast without "Retry".
  * - The popup after a dropped download: the line and a "Retry" on the toast.
  * - Settings ▸ Updates after a failed check: the reason in place (not in a
- *   tooltip), with "Check now" right under it and the raw reason under Details.
+ *   tooltip), with "Check for updates" right under it and the raw reason under Details.
  *
  * Each state is screenshotted in Dark and Light to
  * `screens/update-failures/`.
@@ -167,7 +167,9 @@ test("a dropped download stays inline and its toast offers Retry", async ({ page
   await shoot(page, toast, "toast-network", testInfo);
 });
 
-test("a failed check shows its reason in place with Check now", async ({ page }, testInfo) => {
+test("a failed check shows its reason in place with Check for updates", async ({
+  page,
+}, testInfo) => {
   await boot(page, {
     answers: {
       check_for_updates: {

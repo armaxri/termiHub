@@ -1789,7 +1789,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   {
     id: "updateStatus",
     label: "Update status",
-    description: "Current and latest version, last check time, and Check now",
+    description: "Current and latest version, last check time, and Check for updates",
     category: "updates",
     keywords: ["update", "updates", "version", "check now", "build", "download", "latest"],
   },
