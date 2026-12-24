@@ -567,8 +567,9 @@ export interface ComposeCommand {
 
 /**
  * Read a terminal's non-text state that the canvas hides (#4013): its OSC 133
- * command marks (#3415), its inline-image store and its xterm
- * selection (#6267). Returns a {@link TerminalInspection}. `commandMarks` /
+ * command marks (#3415), its inline-image store, its xterm selection
+ * (#6267) and its input's description and focus (#8513). Returns a
+ * {@link TerminalInspection}. `commandMarks` /
  * `inlineImages` are `null` when the tab has no tracker / image controller
  * mounted, `selection` when nothing is selected. When `tabId` is omitted
  * the active tab is used.
@@ -1031,6 +1032,16 @@ export interface TerminalInspection {
    * nothing is selected.
    */
   selection: string | null;
+  /**
+   * The terminal's hidden input (#8513): its `aria-describedby`, the text of
+   * the element(s) that names (`null` when none), and whether it has focus.
+   * `null` when no xterm input is mounted.
+   */
+  input: {
+    describedBy: string | null;
+    description: string | null;
+    focused: boolean;
+  } | null;
 }
 
 /** One xterm buffer cell, as {@link ReadTerminalCellsCommand} reports it. */
