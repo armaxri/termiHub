@@ -858,6 +858,11 @@
   line-height: 1;
 }
 
+/* A word mark with its glyph (#8333): "■ Stopped", the glyph before the word. */
+.tree-row-mark--word {
+  gap: var(--spacing-xxs);
+}
+
 .tree-row-mark--strong {
   color: var(--text-primary);
 }

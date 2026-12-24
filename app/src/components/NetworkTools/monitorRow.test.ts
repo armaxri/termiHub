@@ -5,7 +5,9 @@ import { monitorServiceState } from "@/utils/serviceState";
 import {
   monitorFailure,
   monitorFailureSteps,
+  monitorMarkWord,
   monitorNextSteps,
+  monitorReasonLine,
   monitorRowMarker,
   monitorRowTooltip,
   monitorRunActions,
@@ -191,5 +193,67 @@ describe("why the last check failed (#7955)", () => {
       lastResult: { monitorId: "m", ok: false, statusCode: 503, timestampMs: NOW },
     });
     expect(monitorRowMarker(down, NOW).label).toBe("Down");
+  });
+});
+
+describe("a failed monitor says why under its row (#8333)", () => {
+  const HERE = { kind: "thisComputer" } as const;
+  const failed = { monitorId: "m", ok: false, error: "Connection refused", timestampMs: NOW };
+
+  it("a down one: its reason and Edit…, no Start while it still checks", () => {
+    const line = monitorReasonLine(monitor({ lastResult: failed }), NOW, HERE, true);
+    expect(line).toEqual({
+      text: "Connection refused",
+      steps: [{ id: "edit", label: "Edit…" }],
+      tone: "error",
+    });
+  });
+
+  it("a stopped one after a failed check: its reason, Edit… and Start", () => {
+    const m = monitor({ running: false, status: "stopped", lastResult: failed });
+    const line = monitorReasonLine(m, NOW, HERE, true);
+    expect(line?.text).toBe("Connection refused");
+    expect(line?.steps.map((s) => s.id)).toEqual(["edit", "start"]);
+  });
+
+  it("an unexpected status says what came back and what was expected", () => {
+    const bad = { monitorId: "m", ok: false, statusCode: 503, timestampMs: NOW };
+    expect(monitorReasonLine(monitor({ lastResult: bad }), NOW, HERE, true)?.text).toBe(
+      "HTTP 503, expected 200"
+    );
+  });
+
+  it("one not started where termiHub cannot read: its reason and Set it up again", () => {
+    const m = monitor({
+      running: false,
+      status: "error",
+      reason: "Not started: termiHub cannot read where it runs.",
+      lastResult: undefined,
+    });
+    const line = monitorReasonLine(m, NOW, { kind: "unreadable" }, false);
+    expect(line?.text).toBe("Not started: termiHub cannot read where it runs.");
+    expect(line?.steps.map((s) => s.id)).toEqual(["setUpAgain"]);
+  });
+
+  it("says nothing for an up, stopped, paused or offline one", () => {
+    const ok = monitorReasonLine(monitor(), NOW, HERE, true);
+    const stopped = monitorReasonLine(monitor({ running: false }), NOW, HERE, true);
+    const paused = monitorReasonLine(monitor({ paused: true }), NOW, HERE, true);
+    const offline = monitorReasonLine(
+      monitor({ running: false, status: "notReachable", reason: "Its agent is not connected." }),
+      NOW,
+      HERE,
+      false
+    );
+    expect([ok, stopped, paused, offline]).toEqual([null, null, null, null]);
+  });
+
+  it("a down one and a stopped-after-failure one never show the same mark word", () => {
+    const down = monitorRowMarker(monitor({ lastResult: failed }), NOW).kind;
+    const stopped = monitorRowMarker(monitor({ running: false, lastResult: failed }), NOW).kind;
+    expect(down).toBe("down");
+    expect(stopped).toBe("lastCheckFailed");
+    expect(monitorMarkWord(down)).toBeUndefined();
+    expect(monitorMarkWord(stopped)).toBe("monitor.marker.stopped");
   });
 });

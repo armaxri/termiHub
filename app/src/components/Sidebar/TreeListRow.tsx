@@ -75,10 +75,12 @@ export interface TreeRowMarkProps {
   tone?: TreeRowMarkTone;
   /**
    * The one word it shows at rest ("Off", "Offline"), from
-   * {@link TREE_ROW_MARK_WORDS}. A mark with a word has no `children`.
+   * {@link TREE_ROW_MARK_WORDS}. A word mark's `children`, if any, is one
+   * small glyph drawn before the word (#8333): a stopped monitor's stop square,
+   * a monitor stopped after a failed check's failure octagon.
    */
   word?: TreeRowMarkWord;
-  /** The mark when it is not a word: a small icon or a spinner. */
+  /** The mark when it is not a word: a small icon or a spinner; with a word, its glyph. */
   children?: React.ReactNode;
   /** Extra classes (a list's own hooks). */
   className?: string;
@@ -119,7 +121,8 @@ export function TreeRowMark({
         data-testid={testId}
         {...dataAttributes}
       >
-        {word ? <span aria-hidden="true">{t(word)}</span> : children}
+        {children}
+        {word && <span aria-hidden="true">{t(word)}</span>}
       </span>
     </Tooltip>
   );

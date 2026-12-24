@@ -648,6 +648,8 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         /cancelled:\s*MEANING_ICONS\.stop\b/,
       ],
       [path.join("components", "Terminal", "CloseWindowDecisionDialog.tsx"), stop],
+      // A stopped monitor's row mark (#8333).
+      [path.join("components", "NetworkTools", "MonitorListRow.tsx"), /<MEANING_ICONS\.stop\b/],
       // Cancelling a transfer stops it (#8316).
       [
         path.join("components", "TransferQueue", "TransferControls.tsx"),

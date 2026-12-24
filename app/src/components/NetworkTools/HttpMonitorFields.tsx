@@ -4,7 +4,14 @@ import { RunLocationSelect } from "@/components/RunLocationSelect";
 import type { RemoteAgentDefinition } from "@/types/connection";
 import { t } from "@/i18n/catalog";
 import { ITEM_DESCRIPTION_MAX_LENGTH } from "@/utils/itemDescription";
-import type { DraftErrors, HttpMonitorDraft } from "./httpMonitorDraft";
+import {
+  MIN_INTERVAL_MS,
+  MIN_TIMEOUT_MS,
+  MONITOR_DESCRIPTION_HINT,
+  msInWords,
+  type DraftErrors,
+  type HttpMonitorDraft,
+} from "./httpMonitorDraft";
 
 /** HTTP methods offered by the monitor's Method dropdown. */
 const HTTP_METHOD_OPTIONS = [
@@ -66,15 +73,16 @@ export function HttpMonitorFields({
       </Field>
       <Field
         className="network-panel__field network-panel__field--small"
-        label="Interval (s)"
+        label="Interval (ms)"
         htmlFor="http-monitor-interval"
         error={errors.interval ?? undefined}
+        hint={msInWords(draft.intervalMs)}
       >
         <NumberInput
           id="http-monitor-interval"
-          min={1}
-          value={draft.intervalSecs}
-          onValueChange={(intervalSecs) => onChange({ intervalSecs })}
+          min={MIN_INTERVAL_MS}
+          value={draft.intervalMs}
+          onValueChange={(intervalMs) => onChange({ intervalMs })}
           error={!!errors.interval}
           data-testid="http-monitor-interval"
         />
@@ -96,15 +104,16 @@ export function HttpMonitorFields({
       </Field>
       <Field
         className="network-panel__field network-panel__field--small"
-        label="Timeout (s)"
+        label="Timeout (ms)"
         htmlFor="http-monitor-timeout"
         error={errors.timeout ?? undefined}
+        hint={msInWords(draft.timeoutMs)}
       >
         <NumberInput
           id="http-monitor-timeout"
-          min={1}
-          value={draft.timeoutSecs}
-          onValueChange={(timeoutSecs) => onChange({ timeoutSecs })}
+          min={MIN_TIMEOUT_MS}
+          value={draft.timeoutMs}
+          onValueChange={(timeoutMs) => onChange({ timeoutMs })}
           error={!!errors.timeout}
           data-testid="http-monitor-timeout"
         />
@@ -156,7 +165,7 @@ export function HttpMonitorFields({
         className="network-panel__field network-panel__field--text"
         label="Description (optional)"
         htmlFor="http-monitor-description"
-        hint="One short line shown under the name in the sidebar."
+        hint={MONITOR_DESCRIPTION_HINT}
       >
         <Input
           id="http-monitor-description"
