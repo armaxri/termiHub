@@ -15,6 +15,19 @@ import { StoredDataConfirm } from "./StoredDataConfirm";
 import { StoredDataRow } from "./StoredDataRow";
 import { TrustStoreRow } from "./TrustStoreRow";
 
+/** The block's own entry and each row's registry id, as a search gates them (#8451). */
+const STORED_DATA_ROWS = [
+  "storedData",
+  "storedDataLocation",
+  "storedDataSessionHistory",
+  "storedDataNetworkHistory",
+  "storedDataSshHostKeys",
+  "storedDataRdpCertificates",
+  "storedDataImportedConfirmations",
+  "storedDataSavedPasswords",
+  "storedDataSkippedUpdate",
+];
+
 interface StoredDataSettingsProps {
   settings: AppSettings;
   onChange: (update: SettingsUpdate) => void;
@@ -40,10 +53,14 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
   }, [onChange]);
 
   const show = (field: string) => !visibleFields || visibleFields.has(field);
+  // A search names single rows (#8451): the block shows only those, unless it
+  // names the block itself ("stored data"), which shows every row.
+  const whole = show("storedData");
+  const anyRow = STORED_DATA_ROWS.some(show);
 
   return (
     <>
-      {show("storedData") && (
+      {anyRow && (
         <div className="settings-panel__category" data-testid="stored-data-settings">
           <SettingsSectionHeading>Stored data</SettingsSectionHeading>
           <p className="settings-panel__description">
@@ -51,23 +68,29 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
             first and cannot be undone.
           </p>
 
-          <DataLocationRow />
+          {(whole || show("storedDataLocation")) && <DataLocationRow />}
 
-          <SessionHistoryClearRow testId="stored-data-session-history" />
+          {(whole || show("storedDataSessionHistory")) && (
+            <SessionHistoryClearRow testId="stored-data-session-history" />
+          )}
 
-          <NetworkToolHistoryClearRow testId="stored-data-network-history" />
+          {(whole || show("storedDataNetworkHistory")) && (
+            <NetworkToolHistoryClearRow testId="stored-data-network-history" />
+          )}
 
-          <TrustStoreRow
-            label="Remembered SSH host keys"
-            itemNoun="host key"
-            actionLabel={CLEAR_ACTION_LABELS.sshHostKeys}
-            list={sshTrustList}
-            forget={sshTrustForget}
-            testId="stored-data-ssh-host-keys"
-          />
+          {(whole || show("storedDataSshHostKeys")) && (
+            <TrustStoreRow
+              label="Remembered SSH host keys"
+              itemNoun="host key"
+              actionLabel={CLEAR_ACTION_LABELS.sshHostKeys}
+              list={sshTrustList}
+              forget={sshTrustForget}
+              testId="stored-data-ssh-host-keys"
+            />
+          )}
 
           {/* RDP is gated off with the other graphical types (#5365). */}
-          {experimental && (
+          {experimental && (whole || show("storedDataRdpCertificates")) && (
             <TrustStoreRow
               label="Remembered RDP certificates"
               itemNoun="certificate"
@@ -78,52 +101,56 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
             />
           )}
 
-          <StoredDataRow
-            label="Imported workspace confirmations"
-            hint={
-              allowlist.length === 0
-                ? "No imported commands or connections are confirmed."
-                : `${countOf(allowlist.length, "imported item")} confirmed on this machine.`
-            }
-            actionLabel={CLEAR_ACTION_LABELS.importedConfirmations}
-            disabled={allowlist.length === 0}
-            successMessage="Confirmations revoked"
-            testId="stored-data-imported-confirmations"
-            renderDialog={(control) => (
-              <StoredDataConfirm
-                {...control}
-                title="Revoke all imported workspace confirmations?"
-                message={
-                  `All ${countOf(allowlist.length, "confirmed imported item")} will wait for ` +
-                  "confirmation again the next time a workspace launches."
-                }
-                confirmLabel={CLEAR_ACTION_LABELS.importedConfirmations}
-                run={revokeImports}
-                testIdBase="stored-data-imported-confirmations-confirm"
-              />
-            )}
-          />
+          {(whole || show("storedDataImportedConfirmations")) && (
+            <StoredDataRow
+              label="Imported workspace confirmations"
+              hint={
+                allowlist.length === 0
+                  ? "No imported commands or connections are confirmed."
+                  : `${countOf(allowlist.length, "imported item")} confirmed on this machine.`
+              }
+              actionLabel={CLEAR_ACTION_LABELS.importedConfirmations}
+              disabled={allowlist.length === 0}
+              successMessage="Confirmations revoked"
+              testId="stored-data-imported-confirmations"
+              renderDialog={(control) => (
+                <StoredDataConfirm
+                  {...control}
+                  title="Revoke all imported workspace confirmations?"
+                  message={
+                    `All ${countOf(allowlist.length, "confirmed imported item")} will wait for ` +
+                    "confirmation again the next time a workspace launches."
+                  }
+                  confirmLabel={CLEAR_ACTION_LABELS.importedConfirmations}
+                  run={revokeImports}
+                  testIdBase="stored-data-imported-confirmations-confirm"
+                />
+              )}
+            />
+          )}
 
-          <SavedPasswordsRow />
+          {(whole || show("storedDataSavedPasswords")) && <SavedPasswordsRow />}
 
-          <StoredDataRow
-            label="Skipped update"
-            hint={skippedVersion ? `Version ${skippedVersion} is skipped.` : "No skipped update."}
-            actionLabel={CLEAR_ACTION_LABELS.skippedUpdate}
-            disabled={!skippedVersion}
-            successMessage="Skipped update cleared"
-            testId="stored-data-skipped-update"
-            renderDialog={(control) => (
-              <StoredDataConfirm
-                {...control}
-                title="Clear the skipped update?"
-                message={`termiHub offers version ${skippedVersion ?? ""} again on its next update check.`}
-                confirmLabel={CLEAR_ACTION_LABELS.skippedUpdate}
-                run={clearSkippedUpdateVersion}
-                testIdBase="stored-data-skipped-update-confirm"
-              />
-            )}
-          />
+          {(whole || show("storedDataSkippedUpdate")) && (
+            <StoredDataRow
+              label="Skipped update"
+              hint={skippedVersion ? `Version ${skippedVersion} is skipped.` : "No skipped update."}
+              actionLabel={CLEAR_ACTION_LABELS.skippedUpdate}
+              disabled={!skippedVersion}
+              successMessage="Skipped update cleared"
+              testId="stored-data-skipped-update"
+              renderDialog={(control) => (
+                <StoredDataConfirm
+                  {...control}
+                  title="Clear the skipped update?"
+                  message={`termiHub offers version ${skippedVersion ?? ""} again on its next update check.`}
+                  confirmLabel={CLEAR_ACTION_LABELS.skippedUpdate}
+                  run={clearSkippedUpdateVersion}
+                  testIdBase="stored-data-skipped-update-confirm"
+                />
+              )}
+            />
+          )}
         </div>
       )}
 

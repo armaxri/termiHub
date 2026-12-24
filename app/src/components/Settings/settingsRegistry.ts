@@ -634,7 +634,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "uninstall",
       "add",
       "remove",
-      "update",
+      // Not "update": "update" is about app and plugin updates (#8451).
       "open in termihub",
     ],
   },
@@ -1439,47 +1439,48 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "migrate",
       "new machine",
       "transfer",
-      "credentials",
       "vault",
-      "passwords",
-      "credential vault backup",
-      "export vault",
-      "import vault",
-      "older export",
       "plugins",
       // Not "host keys" / "known hosts": a backup carries them, but a search for
       // them is about managing them, on Trusted hosts and Stored data (#8404).
+      // Not "passwords": that search is about the passwords themselves; the
+      // older export and Stored data rows carry it (#8451).
     ],
   },
   {
-    id: "storedData",
-    label: "Stored data",
-    description:
-      "See where termiHub keeps its data and what it keeps on this computer, and clear it: session and network tool history, remembered host keys and certificates, imported confirmations, saved passwords and skipped updates",
+    // The older-export row on Backup & restore, on its own so a search for the
+    // old vault export shows that row, not the whole backup block (#8451).
+    id: "backupOlderPasswordExport",
+    label: "Older password export",
+    description: "Restore the passwords in a file from Export vault in an older termiHub",
     category: "backup",
     keywords: [
-      "stored data",
-      "clear",
-      "delete",
-      "remove",
-      "erase",
-      "wipe",
-      "privacy",
-      "traces",
-      "data",
-      "history",
-      "session history",
-      "network tool history",
-      "host keys",
-      "known hosts",
-      "certificates",
-      "saved passwords",
-      "delete all saved passwords",
+      "older export",
+      "credential vault backup",
+      "export vault",
+      "import vault",
+      "vault",
       "passwords",
-      "credentials",
-      "confirmations",
-      "skipped update",
-      "hand over",
+    ],
+  },
+  {
+    // The Stored data block as a whole; each row has an entry of its own below,
+    // so a search shows only the rows it names, not the whole list (#8451).
+    id: "storedData",
+    label: "Stored data",
+    description: "What termiHub keeps on this computer, and one way to remove each kind",
+    category: "backup",
+    keywords: ["stored data", "erase", "wipe", "privacy", "traces", "hand over", "what is kept"],
+  },
+  {
+    // Each Stored data row is labelled by its action (#8451), so "clear",
+    // "forget" or "delete" ranks the rows that do it above a passing keyword.
+    id: "storedDataLocation",
+    label: "Where termiHub keeps your data",
+    description: "The folder with your settings, connections and the other data files",
+    category: "backup",
+    keywords: [
+      "data location",
       "data folder",
       "config folder",
       "settings file",
@@ -1489,7 +1490,59 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "file location",
       "show in finder",
       "show in explorer",
+      "copy path",
     ],
+  },
+  {
+    id: "storedDataSessionHistory",
+    label: "Clear session history",
+    description: "Remove the recorded sessions Recent Sessions lists",
+    category: "backup",
+    keywords: ["session history", "history", "recent sessions", "privacy", "traces"],
+  },
+  {
+    id: "storedDataNetworkHistory",
+    label: "Clear network tool history",
+    description: "Remove the recorded network tool runs and HTTP monitor checks",
+    category: "backup",
+    keywords: ["network tool history", "history", "ping", "traceroute", "privacy", "traces"],
+  },
+  {
+    id: "storedDataSshHostKeys",
+    label: "Forget all host keys",
+    description: "Remove every remembered SSH host key; each host asks to be trusted again",
+    category: "backup",
+    keywords: ["remembered ssh host keys", "host keys", "known hosts", "ssh", "clear"],
+  },
+  {
+    id: "storedDataRdpCertificates",
+    label: "Forget all certificates",
+    description: "Remove every remembered RDP certificate",
+    category: "backup",
+    keywords: ["remembered rdp certificates", "certificates", "rdp", "clear"],
+    // The row shows only with the graphical connection types (#5365).
+    experimental: true,
+  },
+  {
+    id: "storedDataImportedConfirmations",
+    label: "Revoke all confirmations",
+    description: "Imported workspace commands and connections wait for confirmation again",
+    category: "backup",
+    keywords: ["imported workspace confirmations", "confirmations", "imported", "clear"],
+  },
+  {
+    id: "storedDataSavedPasswords",
+    label: "Delete all saved passwords",
+    description: "Remove every saved connection password and key passphrase",
+    category: "backup",
+    keywords: ["saved passwords", "passwords", "credentials", "passphrases", "clear"],
+  },
+  {
+    id: "storedDataSkippedUpdate",
+    label: "Clear skipped update",
+    description: "Offer the skipped version again on the next update check",
+    category: "backup",
+    keywords: ["skipped update", "skip", "version"],
   },
   {
     id: "resetAllSettings",
@@ -1506,8 +1559,6 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "restore defaults",
       "start over",
       "broken configuration",
-      "clear",
-      "delete",
       "privacy",
     ],
   },
@@ -1909,24 +1960,45 @@ function startsAWord(text: string, word: string): boolean {
 }
 
 /**
- * How well `setting` matches the query words (#8404); higher is better, 0 is
- * no match. The whole query equal to the setting's label, its page's name or
- * its nav group's name ranks first ("advanced" → the Advanced group, not the
- * plugin gates that keep "advanced" as an old-home keyword), then the whole
- * query equal to a keyword. Each word then adds what it matched: the start of
- * a label word beats a keyword, page or group name, which beats the
- * description. A word found nowhere means no match.
+ * What a whole-query match is worth, by where it matched (#8451): a page's
+ * name beats a row's label beats a keyword, so a broad word opens on the page
+ * it names ("update" on Updates, not on the plugin row that mentions updates).
+ */
+const MATCH_TIER = {
+  /** The query is the page's or its nav group's name: "advanced", "updates". */
+  pageName: 100,
+  /** Every word starts a word of the page's name: "update" → Updates. */
+  pageWords: 80,
+  /** The query is the row's label. */
+  label: 60,
+  /** Every word starts a word of the row's label: "reset" → Reset all settings. */
+  labelWords: 40,
+  /** The query is one of the row's keywords. */
+  keyword: 20,
+} as const;
+
+/** Whether every one of `words` starts a word of `text` (lower-case). */
+function wordsStartWords(text: string, words: readonly string[]): boolean {
+  return words.every((word) => startsAWord(text, word));
+}
+
+/**
+ * How well `setting` matches the query words (#8404, #8451); higher is better,
+ * 0 is no match. The best of {@link MATCH_TIER} the whole query reaches ranks
+ * first: the page's or nav group's name ("advanced" → the Advanced group, not
+ * the plugin gates that keep "advanced" as an old-home keyword), then a word of
+ * the page's name, the row's label, a word of the label, and a keyword. Within
+ * a tier each word adds what it matched: the start of a label word beats a
+ * keyword, page or group name, which beats the description. A word found
+ * nowhere means no match.
  */
 export function settingMatchScore(setting: SettingDefinition, words: readonly string[]): number {
   if (words.length === 0) return 1;
   const label = setting.label.toLowerCase();
-  const names = [
-    label,
-    (CATEGORY_LABELS.get(setting.category) ?? "").toLowerCase(),
-    (GROUP_LABELS.get(setting.category) ?? "").toLowerCase(),
-  ];
+  const pageName = (CATEGORY_LABELS.get(setting.category) ?? "").toLowerCase();
+  const groupName = (GROUP_LABELS.get(setting.category) ?? "").toLowerCase();
   const keywords = setting.keywords.map((k) => k.toLowerCase());
-  const secondary = [...keywords, setting.category, ...names].join(" ");
+  const secondary = [...keywords, setting.category, label, pageName, groupName].join(" ");
   const description = setting.description.toLowerCase();
 
   let score = 0;
@@ -1937,9 +2009,44 @@ export function settingMatchScore(setting: SettingDefinition, words: readonly st
     else return 0;
   }
   const phrase = words.join(" ");
-  if (names.includes(phrase)) score += 10;
-  else if (keywords.includes(phrase)) score += 5;
+  if (phrase === pageName || phrase === groupName) return score + MATCH_TIER.pageName;
+  if (wordsStartWords(pageName, words)) return score + MATCH_TIER.pageWords;
+  if (phrase === label) return score + MATCH_TIER.label;
+  if (wordsStartWords(label, words)) return score + MATCH_TIER.labelWords;
+  if (keywords.includes(phrase)) return score + MATCH_TIER.keyword;
   return score;
+}
+
+/**
+ * Whether the query names `setting` itself, not only mentions it (#8451): a
+ * match on its page's name, its label or a whole keyword. A block that stands
+ * for many rows (the shortcut table) shows in full only then; a passing match
+ * ("reset" in "reset shortcuts") shows a way to the page instead.
+ */
+export function namesSetting(setting: SettingDefinition, query: string): boolean {
+  const words = searchWords(query).filter((word) => !CHANGED_FILTER_WORDS.includes(word));
+  return words.length === 0 || settingMatchScore(setting, words) >= MATCH_TIER.keyword;
+}
+
+/**
+ * The settings a search shows (#8451): {@link filterSettings}, less those it
+ * found only in their description while others match by label or keyword. So
+ * "password" shows the password rows, not "Reset all settings", whose
+ * description only says saved passwords stay. A query found only in
+ * descriptions still shows those.
+ */
+export function searchSettings(
+  query: string,
+  options: SettingsFilterOptions = {}
+): SettingDefinition[] {
+  const matched = filterSettings(query, options);
+  const words = searchWords(query).filter((word) => !CHANGED_FILTER_WORDS.includes(word));
+  if (words.length === 0) return matched;
+  // Each word found only in the description scores 1, so a description-only
+  // match scores exactly the number of words.
+  const descriptionOnly = (s: SettingDefinition) => settingMatchScore(s, words) <= words.length;
+  if (matched.every(descriptionOnly)) return matched;
+  return matched.filter((s) => !descriptionOnly(s));
 }
 
 /**
@@ -1954,7 +2061,7 @@ export function rankMatchingCategories(
 ): SettingsCategory[] {
   const words = searchWords(query).filter((word) => !CHANGED_FILTER_WORDS.includes(word));
   const best = new Map<SettingsCategory, number>();
-  for (const setting of filterSettings(query, options)) {
+  for (const setting of searchSettings(query, options)) {
     const score = settingMatchScore(setting, words);
     best.set(setting.category, Math.max(best.get(setting.category) ?? 0, score));
   }
