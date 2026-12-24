@@ -92,6 +92,8 @@ impl ProbeFake {
                 subject: None,
                 issuer: None,
                 host: None,
+                redirected_from: None,
+                redirect_hop: None,
             })
             .expect("queue the prompt");
             *self.prompts.lock().unwrap() = Some(rx);
@@ -437,6 +439,8 @@ async fn accepting_once_continues_to_the_credential_verdict_without_remembering(
             issuer: None,
             changed: false,
             previous_fingerprints: None,
+            redirected_from: None,
+            redirect_hop: None,
         }]
     );
 }

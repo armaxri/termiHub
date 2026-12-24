@@ -190,6 +190,16 @@ pub enum SidecarMessage {
         /// connection's own host.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         host: Option<String>,
+        /// The server that sent the session on to `host`, when `host` is a
+        /// redirect target (#8475): the prompt says which server redirected
+        /// the user. Absent for the connection's own host. Context only; trust
+        /// still keys on `host` and the fingerprint.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        redirected_from: Option<String>,
+        /// Which redirection of the session reached `host`, counted from 1
+        /// (#8475). Absent for the connection's own host.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        redirect_hop: Option<u32>,
     },
     /// A fatal error; the sidecar exits after sending it.
     Error(String),
@@ -623,6 +633,8 @@ mod tests {
             subject: Some("CN=host.example".to_string()),
             issuer: None,
             host: None,
+            redirected_from: None,
+            redirect_hop: None,
         };
         assert_eq!(round_trip_sidecar(prompt.clone()).await, prompt);
         // A followed redirection names the server the certificate is for (#5137).
@@ -631,6 +643,8 @@ mod tests {
             subject: None,
             issuer: None,
             host: Some("rdsh2.example.com".to_string()),
+            redirected_from: Some("broker.example.com".to_string()),
+            redirect_hop: Some(2),
         };
         assert_eq!(round_trip_sidecar(redirected.clone()).await, redirected);
 

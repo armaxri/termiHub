@@ -269,6 +269,15 @@ pub struct CertPrompt {
     /// connection's own host.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
+    /// The server that redirected the session to `host` (#8475), so the
+    /// trust dialog can say where the user was sent from. `None` unless `host`
+    /// is a redirect target. Context only: it never changes the trust decision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redirected_from: Option<String>,
+    /// Which redirection of the session reached `host`, counted from 1
+    /// (#8475). `None` unless `host` is a redirect target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redirect_hop: Option<u32>,
 }
 
 /// A single decoded, dirty rectangle of the remote framebuffer.

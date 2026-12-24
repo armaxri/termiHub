@@ -12,7 +12,7 @@ use tokio::net::TcpListener;
 
 use super::Hop;
 use super::{hop_cluster_data, hop_connector_config, preflight_connector_config, probe_identity};
-use crate::redirect::{Admitted, Endpoint, Redirect};
+use crate::redirect::{Admitted, Endpoint, Redirect, Via};
 
 fn config() -> RdpConfig {
     RdpConfig {
@@ -62,6 +62,36 @@ fn a_redirect_hop_is_trusted_under_the_target_name() {
     // Back to the issuer: still the issuer's trust key.
     let back = origin.redirected(redirect(true), admitted());
     assert_eq!(back.trust_host, None);
+}
+
+/// A redirect target's prompt says who sent the session on and which hop it
+/// was (#8475); the origin, and a hop back to it, carry no such context.
+#[test]
+fn a_redirect_hop_knows_who_sent_it_and_which_hop_it_is() {
+    let origin = Hop::origin(&config());
+    assert_eq!(origin.via, None);
+
+    let hop = origin.redirected(redirect(false), admitted());
+    assert_eq!(
+        hop.via,
+        Some(Via {
+            from: "broker.example.com".to_string(),
+            hop: 1,
+        })
+    );
+    assert_eq!(
+        hop.next_via(),
+        Via {
+            from: "rdsh2.example.com".to_string(),
+            hop: 2,
+        }
+    );
+
+    // Back to the issuer: the issuer's own context (none for the origin),
+    // but the hop still counts.
+    let back = origin.redirected(redirect(true), admitted());
+    assert_eq!(back.via, None);
+    assert_eq!(back.next_via().hop, 2);
 }
 
 #[test]
