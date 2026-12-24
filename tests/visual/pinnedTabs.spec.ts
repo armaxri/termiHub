@@ -414,14 +414,19 @@ async function emitUntilMarked(
   data: string,
   kind: "output" | "bell"
 ): Promise<void> {
-  const mark = page.locator(`[data-testid="tab-activity-${tabId}"]`);
+  // Read without waiting: a locator's getAttribute waits for the mark to appear.
+  const current = () =>
+    page.evaluate(
+      (sel) => document.querySelector(sel)?.getAttribute("data-activity") ?? null,
+      `[data-testid="tab-activity-${tabId}"]`
+    );
   await expect
     .poll(
       async () => {
-        if ((await mark.getAttribute("data-activity").catch(() => null)) === kind) return true;
+        if ((await current()) === kind) return true;
         await emitOutput(page, data);
         await page.waitForTimeout(300);
-        return (await mark.getAttribute("data-activity").catch(() => null)) === kind;
+        return (await current()) === kind;
       },
       { message: `the tab to carry the ${kind} mark`, timeout: 15_000 }
     )
