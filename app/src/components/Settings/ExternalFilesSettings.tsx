@@ -112,6 +112,10 @@ export function ExternalFilesSettings() {
     [updateSettingsWith, reloadExternalConnections]
   );
 
+  // Why Reload is unavailable, or null when there is a file to reload (#5860, #8407).
+  const reloadUnavailable =
+    (settings.externalConnectionFiles ?? []).length === 0 ? "No files to reload yet." : null;
+
   const handleReload = useCallback(async () => {
     setReloading(true);
     await reloadExternalConnections();
@@ -124,23 +128,26 @@ export function ExternalFilesSettings() {
         <div className="settings-panel__section-header">
           <SettingsSectionHeading>External connection files</SettingsSectionHeading>
           <div className="settings-panel__section-actions">
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={
-                <RefreshCw
-                  size={ICON_SIZE.sm}
-                  className={reloading ? "settings-panel__spin motion-essential-spinner" : ""}
-                />
-              }
-              onClick={handleReload}
-              // Nothing to reload without a file (#5860).
-              disabled={reloading || (settings.externalConnectionFiles ?? []).length === 0}
-              title="Reload all external files"
-              data-testid="external-files-reload"
-            >
-              {reloading && reducedMotion ? "Reloading…" : "Reload"}
-            </Button>
+            <Tooltip content={reloadUnavailable ?? "Reload all external files"} side="bottom">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={
+                  <RefreshCw
+                    size={ICON_SIZE.sm}
+                    className={reloading ? "settings-panel__spin motion-essential-spinner" : ""}
+                  />
+                }
+                // Nothing to reload without a file (#5860). Unavailable but still
+                // focusable and hoverable, so its tooltip can say why (#8407, as #7852).
+                aria-disabled={reloadUnavailable ? true : undefined}
+                onClick={reloadUnavailable ? undefined : handleReload}
+                disabled={reloading}
+                data-testid="external-files-reload"
+              >
+                {reloading && reducedMotion ? "Reloading…" : "Reload"}
+              </Button>
+            </Tooltip>
             <Button
               variant="secondary"
               size="sm"
@@ -153,8 +160,10 @@ export function ExternalFilesSettings() {
             >
               Create file
             </Button>
+            {/* The list's add action: secondary with a plus, like every settings
+                section's add action (#8407). */}
             <Button
-              variant="primary"
+              variant="secondary"
               size="sm"
               icon={<Plus size={ICON_SIZE.sm} />}
               onClick={handleAddFile}
