@@ -613,6 +613,9 @@ show the same items (#7908).
 - **Connect entries**: every row you connect to (a saved connection, a favorite, an agent's
   connection, a recent session) opens its menu with "Connect", then "Connect in new panel", from
   one component, `ConnectMenuItems` (`app/src/components/Sidebar/ConnectMenuItems.tsx`, #8201).
+  On a multi-selection they name the count, "Connect 3" and "Connect 3 in new panel", and act on
+  the whole selection like every other bulk entry; "in new panel" splits once and opens every tab
+  in that one panel (#8464).
 - **Order**: the item's own actions first (Open, Run, Connect, Launch), a separator, then "Edit…",
   "Rename", "Duplicate", the list's own management items, and "Delete…" last after its separator.
   In Recent and in the automation history the last item is "Remove from history"; in Plugins it is
@@ -751,7 +754,9 @@ confirmation of its own.
 - **No results** (the search hides every item): the view passes `nothingMatches` to its
   `SidebarSearch`, which renders the one `SidebarNoResults` (`app/src/components/ui/`) right under
   the field, the same place in every view. It reads `No <things> match “<query>”.` with a
-  **Clear search** button and no other line; the quoted query stays on one line, whole or cut in
+  **Clear search** button and no other line (a view may put its own actions before Clear search
+  through `SidebarSearch`'s `noResultsActions`: Connections offers "Connect to <host>" and
+  "Save as new connection…" when the query reads as a host, #8467); the quoted query stays on one line, whole or cut in
   its middle by the shared middle cut. The match count beside the field is empty at zero (the
   block says it). A section the search filters to zero hides (Connections' Saved and Remote
   agents, All automations, Monitors, Services' groups); a section it does not search (Quick
