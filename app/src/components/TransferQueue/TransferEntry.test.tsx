@@ -161,7 +161,45 @@ describe("TransferEntryRow", () => {
 
   it("shows no ETA for a completed transfer", () => {
     render(entry({ state: "completed", percent: 100, transferred: 100, etaSeconds: null }));
-    expect(query("transfer-row-eta")?.textContent?.trim()).toBe("");
+    expect(query("transfer-row-eta")).toBeNull();
+  });
+
+  // #8392: a finished row drops its empty speed and ETA cells, so the name and a
+  // one-line status take the room at the minimum window.
+  it.each(["completed", "failed", "cancelled"] as const)(
+    "a %s row drops the speed and ETA cells",
+    (state) => {
+      render(entry({ state, speedBytesPerSec: null, etaSeconds: null }));
+      const row = query("transfer-row")!;
+      expect(row.classList.contains("transfer-row--settled")).toBe(true);
+      expect(container.querySelector(".transfer-row__speed")).toBeNull();
+      expect(query("transfer-row-eta")).toBeNull();
+    }
+  );
+
+  it.each(["active", "paused", "queued"] as const)("a %s row keeps speed and ETA", (state) => {
+    render(entry({ state }));
+    expect(query("transfer-row")?.classList.contains("transfer-row--settled")).toBe(false);
+    expect(container.querySelector(".transfer-row__speed")).not.toBeNull();
+    expect(query("transfer-row-eta")).not.toBeNull();
+  });
+
+  it("a failed row with a reason is settled too", () => {
+    render(entry({ state: "failed", error: "Connection reset by peer", speedBytesPerSec: null }));
+    const row = query("transfer-row")!;
+    expect(row.classList.contains("transfer-row--with-reason")).toBe(true);
+    expect(row.classList.contains("transfer-row--settled")).toBe(true);
+    expect(query("transfer-row-eta")).toBeNull();
+  });
+
+  it("keeps a finished row's status and glyph on one line (#8392)", () => {
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "TransferQueue.css"),
+      "utf8"
+    );
+    const rule = css.match(/\.transfer-row--settled \.transfer-row__status\s*\{([^}]*)\}/);
+    expect(rule?.[1]).toContain("white-space: nowrap");
+    expect(rule?.[1]).toContain("flex: 0 0 auto");
   });
 
   it("active state shows Pause + Cancel", () => {
@@ -429,6 +467,11 @@ describe("TransferEntryRow", () => {
   it("cancelled state shows a cancelled status and Retry + Remove", () => {
     render(entry({ state: "cancelled", speedBytesPerSec: null }));
     expect(query("transfer-row-status")?.textContent?.toLowerCase()).toContain("cancelled");
+    // #8393: the stop square, in the status's neutral tone, never the failure octagon.
+    const glyph = query("transfer-row-cancelled-glyph");
+    expect(glyph?.classList.contains("lucide-square")).toBe(true);
+    expect(glyph?.getAttribute("class")).not.toContain("ui-meaning-tone--failure");
+    expect(query("transfer-row-failed-glyph")).toBeNull();
     expect(query("transfer-retry")).not.toBeNull();
     expect(query("transfer-remove")).not.toBeNull();
   });
