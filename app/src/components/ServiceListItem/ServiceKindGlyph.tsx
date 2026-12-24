@@ -1,5 +1,4 @@
-import { Link2 } from "lucide-react";
-import { serviceKindIcon, serviceKindIconId, type ServiceKindType } from "@/utils/serviceKindIcons";
+import { serviceGlyph, serviceGlyphId, type ServiceKindType } from "@/utils/serviceKindIcons";
 
 export interface ServiceKindGlyphProps {
   /** The service's technical kind; unset while it is not known yet. */
@@ -12,10 +11,10 @@ export interface ServiceKindGlyphProps {
 /**
  * The glyph of one service (#8198): its kind's, the one its New ▾ entry draws,
  * or the link for a chained hop. A service's row in Services and in Open
- * connections both draw it, tagged with its `data-icon` id.
+ * connections both draw it, tagged with its `data-icon` id; its palette
+ * entries draw the same {@link serviceGlyph} (#8500).
  */
 export function ServiceKindGlyph({ type, hop = false, size }: ServiceKindGlyphProps) {
-  if (hop) return <Link2 size={size} aria-hidden="true" data-icon="hop" />;
-  const Icon = serviceKindIcon(type);
-  return <Icon size={size} aria-hidden="true" data-icon={serviceKindIconId(type)} />;
+  const Icon = serviceGlyph({ type, hop });
+  return <Icon size={size} aria-hidden="true" data-icon={serviceGlyphId({ type, hop })} />;
 }

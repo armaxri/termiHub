@@ -159,6 +159,48 @@ describe("CommandPalette", () => {
       expect(stopTunnel).toHaveBeenCalledWith("db");
     });
 
+    it("offers the row's fix for a taken port, and takes it as the row does (#8500)", async () => {
+      const stats = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
+      const startEmbeddedServer = vi.fn(() => Promise.resolve());
+      const saveEmbeddedServer = vi.fn(() => Promise.resolve());
+      setStore({
+        startEmbeddedServer,
+        saveEmbeddedServer,
+        tunnels: [],
+        tunnelStates: {},
+        embeddedServers: [
+          {
+            id: "web",
+            name: "Docs",
+            serverType: "http",
+            rootDirectory: "/srv",
+            bindHost: "127.0.0.1",
+            port: 8080,
+            autoStart: false,
+            readOnly: true,
+          },
+        ],
+        embeddedServerStates: {
+          web: {
+            serverId: "web",
+            status: "error",
+            error: "Port 8080 is already in use",
+            cause: "portInUse",
+            stats,
+          },
+        },
+      });
+      typeInto("docs");
+      expect(keys()).not.toContain("command:retry-service-web");
+      typeInto("use 8081: docs");
+      expect(activeLabel()).toBe("Use 8081: Docs");
+      keydown("Enter");
+      await act(async () => Promise.resolve());
+      expect(saveEmbeddedServer).toHaveBeenCalledWith(expect.objectContaining({ port: 8081 }));
+      await act(async () => Promise.resolve());
+      expect(startEmbeddedServer).toHaveBeenCalledWith("web");
+    });
+
     it("stops all of them through the sidebar, which asks first (slice 6)", () => {
       const setSidebarView = vi.fn();
       setStore({ setSidebarView, sidebarView: "files", sidebarCollapsed: false });

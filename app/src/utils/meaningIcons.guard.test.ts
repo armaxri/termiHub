@@ -328,11 +328,13 @@ describe("service-kind glyphs mean their kind only (#8198)", () => {
   });
 
   it("draws a service's row, its New ▾ entry and its tab from the one map", () => {
-    // The row draws ServiceKindGlyph, which draws serviceKindIcon; the New ▾
-    // entries and the tab take the glyph from the same map, so they cannot drift.
+    // The row draws ServiceKindGlyph and the palette its entries from serviceGlyph
+    // (#8500); the New ▾ entries and the tab take the glyph from the same map, so
+    // they cannot drift.
     const uses: [string, RegExp][] = [
       [path.join("components", "ServicesSidebar", "newServiceEntries.ts"), /SERVICE_KIND_ICONS\[/],
-      [path.join("components", "ServiceListItem", "ServiceKindGlyph.tsx"), /serviceKindIcon\(/],
+      [path.join("components", "ServiceListItem", "ServiceKindGlyph.tsx"), /serviceGlyph\(/],
+      [path.join("components", "CommandPalette", "paletteServiceEntries.ts"), /serviceGlyph\(/],
       [path.join("components", "ServiceListItem", "ServiceListItem.tsx"), /<ServiceKindGlyph\b/],
       [path.join("components", "Terminal", "Tab.tsx"), /serviceKindIcon\(/],
     ];

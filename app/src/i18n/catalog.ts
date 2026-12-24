@@ -1578,6 +1578,12 @@ const en = {
   "service.palette.copyAddress": "Copy service address: {name}",
   "service.palette.activity": "Show service activity: {name}",
   "service.palette.edit": "Edit service: {name}",
+  // Its row's run control (#8500): the step that clears its reason, named as
+  // the row's button ("Use 8081: Docs"), and Restart while saved changes wait.
+  "service.palette.step": "{step}: {name}",
+  "service.palette.restart": "Restart service: {name}",
+  // A hop, which its row shows under its parent, named after that parent (#8500).
+  "service.palette.hopName": "{parent} (hop on this computer)",
   // ── The one sidebar search and no-results state (#7904) ──────────────
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",

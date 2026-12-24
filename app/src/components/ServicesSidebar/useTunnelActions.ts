@@ -27,6 +27,30 @@ function withLocalPort(tunnel: TunnelConfig, localPort: number): TunnelConfig {
   }
 }
 
+/**
+ * "Use 8081" beside "Port 8080 is already in use" (#6063): listen on `port`
+ * and start. Its row, its Activity and the palette (#8500) all take it.
+ */
+export function useTunnelUsePort(): (id: string, port: number) => Promise<void> {
+  const tunnels = useAppStore((s) => s.tunnels);
+  const start = useAppStore((s) => s.startTunnel);
+  const saveTunnel = useAppStore((s) => s.saveTunnel);
+  return useCallback(
+    async (id: string, port: number) => {
+      const tunnel = tunnels.find((item) => item.id === id);
+      if (!tunnel) return;
+      try {
+        await saveTunnel(withLocalPort(tunnel, port));
+      } catch (err) {
+        toast.failure({ title: `Couldn't change the port of "${tunnel.name}"`, reason: err });
+        return;
+      }
+      await start(id);
+    },
+    [tunnels, saveTunnel, start]
+  );
+}
+
 type ModelOf = (id: string) => Pick<ServiceModel, "name" | "counters">;
 
 /** What the rows of the tunnels do. */
@@ -78,21 +102,7 @@ export function useTunnelActions(
     [tunnels, saveTunnel]
   );
 
-  // "Use 8081" beside "Port 8080 is already in use" (#6063).
-  const usePort = useCallback(
-    async (id: string, port: number) => {
-      const tunnel = tunnels.find((item) => item.id === id);
-      if (!tunnel) return;
-      try {
-        await saveTunnel(withLocalPort(tunnel, port));
-      } catch (err) {
-        toast.failure({ title: `Couldn't change the port of "${tunnel.name}"`, reason: err });
-        return;
-      }
-      await start(id);
-    },
-    [tunnels, saveTunnel, start]
-  );
+  const usePort = useTunnelUsePort();
 
   return {
     start,
