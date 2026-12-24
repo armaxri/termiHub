@@ -862,6 +862,14 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub background_tab_output_mark: Option<bool>,
+    /// What a terminal bell (BEL) does beyond its background tab's mark
+    /// (#8495): `"visual"` (the shown terminal flashes its edge and an
+    /// unfocused window asks the OS for attention) or `"off"`. `None` → the
+    /// frontend default (`"visual"`). Owned by the frontend
+    /// `AppSettings.terminalBell`; the backend only persists it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(type = "\"visual\" | \"off\"", optional))]
+    pub terminal_bell: Option<String>,
     /// Row order of Network Tools host lists (Ping Sweep, Port Scanner, #5067):
     /// `"address"` (numeric address order) or `"response"` (the order hosts
     /// answered). `None` → the frontend default (`"address"`). Owned by the
@@ -1042,6 +1050,7 @@ impl Default for AppSettings {
             terminal_inline_images: None,
             combine_emoji: None,
             background_tab_output_mark: None,
+            terminal_bell: None,
             network_host_order: None,
             remote_desktop_command_key: None,
             monitor_local_shells: None,
@@ -3538,6 +3547,27 @@ mod tests {
 
         let reloaded = storage.load_with_recovery().unwrap().data;
         assert_eq!(reloaded.network_host_order.as_deref(), Some("response"));
+    }
+
+    #[test]
+    fn terminal_bell_defaults_unset_and_survives_save_load() {
+        // #8495: the terminal bell setting is remembered across restarts.
+        // Absent means the frontend default (a visual bell).
+        assert!(AppSettings::default().terminal_bell.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "terminalBell": "off"
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        assert!(settings.extra.is_empty(), "{:?}", settings.extra);
+        storage.save(&settings).unwrap();
+
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(reloaded.terminal_bell.as_deref(), Some("off"));
     }
 
     #[test]

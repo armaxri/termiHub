@@ -221,6 +221,11 @@ blocks to also answer to `data-reduce-motion` on `<html>`, and `usePrefersReduce
 same attribute. Essential spinners (`.motion-essential-spinner`, used by `Spinner`) stand still
 under reduced motion, beside a text label that carries the progress.
 
+A cue that must still be seen under reduced motion has a static resting form and only adds the
+fade under `prefers-reduced-motion: no-preference`. The terminal's visual bell (`terminalBell.ts`)
+is one: its edge in the bell mark's `--text-accent` fades out over `--transition-slow` with motion,
+and is a still outline for one second without it.
+
 ## Icons
 
 One glyph means one thing. A connection type's glyph is how a user tells an SSH row from a local

@@ -1,10 +1,11 @@
 /**
  * A terminal whose tab is not shown marks the tab when it rings the bell or
  * prints output (#8360), and showing the tab clears the mark. The shown
- * terminal never marks its tab.
+ * terminal never marks its tab; it flashes instead, unless Settings ▸ Terminal
+ * ▸ Bell is off (#8495).
  */
 
-import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
+import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -14,6 +15,7 @@ import { useAppStore } from "@/store/appStore";
 import { mockXtermInstances as xtermInstances } from "@/test/mockXterm";
 import { installClock } from "@/utils/clock";
 import { OUTPUT_SETTLE_MS, resetTabActivityForTest, useTabActivityStore } from "./tabActivity";
+import { BELL_FLASH_CLASS, BELL_FLASH_MS, resetTerminalBellForTest } from "./terminalBell";
 
 // --- Mocks ---
 
@@ -109,6 +111,7 @@ beforeEach(() => {
   restoreClock = installClock({ monotonic: () => monotonic });
   useAppStore.setState(useAppStore.getInitialState());
   resetTabActivityForTest();
+  resetTerminalBellForTest();
   xtermInstances.length = 0;
   mockCreateTerminal.mockClear();
   mockCreateTerminal.mockResolvedValue("session-1");
@@ -189,5 +192,33 @@ describe("Terminal — background tab activity (#8360)", () => {
     act(() => root.unmount());
     expect(activity()).toBeUndefined();
     root = createRoot(container);
+  });
+});
+
+describe("Terminal — visual bell of the shown terminal (#8495)", () => {
+  const terminalEl = () =>
+    document.querySelector<HTMLElement>('[data-testid="terminal-renderer-tab-1"]');
+
+  it("flashes the shown terminal when it rings", async () => {
+    await renderTerminal(true);
+    ring();
+    expect(terminalEl()?.classList.contains(BELL_FLASH_CLASS)).toBe(true);
+    await act(async () => {
+      await wait(BELL_FLASH_MS);
+    });
+    expect(terminalEl()?.classList.contains(BELL_FLASH_CLASS)).toBe(false);
+  });
+
+  it("does not flash a terminal whose tab is not shown", async () => {
+    await renderTerminal(false);
+    ring();
+    expect(terminalEl()?.classList.contains(BELL_FLASH_CLASS)).toBe(false);
+  });
+
+  it("does not flash when the bell is off", async () => {
+    seedSettings({ terminalBell: "off" });
+    await renderTerminal(true);
+    ring();
+    expect(terminalEl()?.classList.contains(BELL_FLASH_CLASS)).toBe(false);
   });
 });

@@ -306,3 +306,36 @@
 .terminal-container .xterm-decoration.terminal-automation-badge:hover {
   opacity: 1;
 }
+
+/* Visual bell of the shown terminal (#8495, terminalBell.ts): its edge in the
+   bell mark's accent (`.tab__activity--bell`), drawn over the text without
+   taking layout space or pointer events. Under reduced motion it is a still
+   outline for as long as the class stays (1 s); with motion it fades out. */
+.terminal-bell-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-float);
+  pointer-events: none;
+  box-shadow: inset 0 0 0 var(--focus-ring-width) var(--text-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .terminal-bell-flash::after {
+    animation: terminal-bell-flash var(--transition-slow) forwards;
+  }
+}
+
+@keyframes terminal-bell-flash {
+  to {
+    box-shadow: inset 0 0 0 var(--focus-ring-width) transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  .terminal-bell-flash::after {
+    box-shadow: none;
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}

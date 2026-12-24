@@ -1,5 +1,9 @@
 """A background tab's new output and terminal bell in the real app (#8360).
 
+A bell in the shown tab flashes that terminal instead (#8495): its element
+counts each flash in ``data-bell-flashes``, so the check does not depend on
+catching the one-second flash itself.
+
 A tab that is not shown used to give no sign that its shell printed output or
 rang the bell (BEL). Its tab now carries a calm dot for output and a ringing
 bell for a bell, and showing the tab clears the mark; the shown tab never
@@ -95,4 +99,20 @@ class TestBackgroundTabActivity(TerminalUi, TabsUi, SystemTest):
             tab_id=shown,
         )
         self.wait_for_output(marker, tab_id=shown)
+        assert self._activity(shown) is None
+
+    def _bell_flashes(self, tab_id: str) -> int:
+        value = self.driver.get_attribute(
+            f"terminal-renderer-{tab_id}", "data-bell-flashes"
+        )
+        return int(value) if value else 0
+
+    def test_a_bell_flashes_the_shown_terminal(self):
+        _background, shown = self._two_terminals()
+        assert self._bell_flashes(shown) == 0
+        self.driver.terminal_input(delayed(ring_bell()), tab_id=shown)
+        self.wait(
+            lambda: self._bell_flashes(shown) >= 1,
+            what="the shown terminal's visual bell",
+        )
         assert self._activity(shown) is None

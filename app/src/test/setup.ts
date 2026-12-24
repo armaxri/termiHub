@@ -202,7 +202,9 @@ vi.mock("@tauri-apps/api/window", () => ({
     onDragDropEvent: vi.fn(() => Promise.resolve(() => {})),
     setSize: vi.fn(() => Promise.resolve()),
     destroy: vi.fn(() => Promise.resolve()),
+    requestUserAttention: vi.fn(() => Promise.resolve()),
   })),
+  UserAttentionType: { Critical: 1, Informational: 2 },
   LogicalSize: class {
     constructor(
       public width: number,

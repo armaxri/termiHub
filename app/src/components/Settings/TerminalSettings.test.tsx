@@ -383,6 +383,27 @@ describe("TerminalSettings", () => {
     );
   });
 
+  it("renders the bell as a shared Select, Visual by default (#8495)", () => {
+    renderWith(defaultSettings);
+    const trigger = container.querySelector(
+      '[data-testid="settings-terminal-bell"]'
+    ) as HTMLButtonElement | null;
+    expect(trigger).not.toBeNull();
+    expect(trigger!.classList.contains("ui-select__trigger")).toBe(true);
+    expect(trigger!.textContent).toContain("Visual");
+    expect(
+      container.querySelector('[data-testid="settings-terminal-bell-hint"]')?.textContent
+    ).toContain("terminal bell");
+  });
+
+  it("shows the bell Off once switched off (#8495)", () => {
+    renderWith({ ...defaultSettings, terminalBell: "off" });
+    const trigger = container.querySelector(
+      '[data-testid="settings-terminal-bell"]'
+    ) as HTMLButtonElement;
+    expect(trigger.textContent).toContain("Off");
+  });
+
   it("shows the background output mark toggle off once switched off (#8360)", () => {
     renderWith({ ...defaultSettings, backgroundTabOutputMark: false });
     const toggle = container.querySelector(
