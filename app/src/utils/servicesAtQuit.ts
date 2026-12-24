@@ -40,7 +40,7 @@ export function servicesAtQuit(input: ServicesAtQuitInput): WindowCloseService[]
         {
           key: tunnel.id,
           name: tunnel.name,
-          type: tunnel.tunnelType.type,
+          ...(tunnel.tunnelType?.type ? { type: tunnel.tunnelType.type } : {}),
           ...(isCompanion(tunnel) ? { hop: true } : {}),
           open,
           ...agentOf(tunnel.host),
