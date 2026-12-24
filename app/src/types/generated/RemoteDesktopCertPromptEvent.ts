@@ -14,5 +14,11 @@
  * dialog can show the previously-trusted one beside the new one (#6792). It
  * comes from the local trust store only, never from the server, and is absent
  * on first contact.
+ *
+ * `redirected_from` and `redirect_hop` are set when `host` is a server the
+ * session was redirected to (#5137) rather than the connection's own host:
+ * the server that sent the session on, and which redirection of the session
+ * it was, counted from 1 (#8475). They only explain the prompt; the trust
+ * decision still keys on `host` and the fingerprint.
  */
-export type RemoteDesktopCertPromptEvent = { session_id: string, host: string, fingerprint: string, subject?: string, issuer?: string, changed: boolean, previous_fingerprints?: Array<string>, };
+export type RemoteDesktopCertPromptEvent = { session_id: string, host: string, fingerprint: string, subject?: string, issuer?: string, changed: boolean, previous_fingerprints?: Array<string>, redirected_from?: string, redirect_hop?: number, };

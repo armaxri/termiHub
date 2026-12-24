@@ -184,6 +184,25 @@ fn prompts(messages: &[SidecarMessage]) -> Vec<(Option<String>, String)> {
         .collect()
 }
 
+/// Each prompt's host with the redirect context it carries (#8475): the
+/// server that sent the session on, and which redirection that was.
+fn prompt_context(
+    messages: &[SidecarMessage],
+) -> Vec<(Option<String>, Option<String>, Option<u32>)> {
+    messages
+        .iter()
+        .filter_map(|m| match m {
+            SidecarMessage::CertPrompt {
+                host,
+                redirected_from,
+                redirect_hop,
+                ..
+            } => Some((host.clone(), redirected_from.clone(), *redirect_hop)),
+            _ => None,
+        })
+        .collect()
+}
+
 fn refusal(result: &anyhow::Result<()>) -> RedirectRefused {
     let error = result.as_ref().expect_err("the redirection is refused");
     assert_eq!(
@@ -408,6 +427,42 @@ async fn a_fourth_redirection_is_refused() {
     let target = run.target.conns();
     assert_eq!(target.len(), 4);
     assert_reconnect(&target[3], 3);
+}
+
+/// Every redirect target's prompt names the server that sent the session on
+/// and which redirection it was; the origin's prompt carries neither (#8475).
+#[tokio::test]
+async fn each_redirect_prompt_names_the_server_that_sent_it_on() {
+    // A → B → A → B: three hops, each to a new session.
+    let run = run(
+        vec![
+            Act::Redirect(to_target(1)),
+            Act::HangUp,
+            Act::Redirect(to_target(3)),
+        ],
+        vec![
+            Act::HangUp,
+            Act::Redirect(to_broker(2)),
+            Act::HangUp,
+            Act::HangUp,
+        ],
+        trust_all,
+    )
+    .await;
+
+    let target = Some(TARGET_NAME.to_string());
+    let broker = Some(BROKER_NAME.to_string());
+    assert_eq!(
+        prompt_context(&run.messages),
+        vec![
+            (None, None, None),
+            (target.clone(), Some("127.0.0.1".to_string()), Some(1)),
+            (broker.clone(), target.clone(), Some(2)),
+            (target, broker, Some(3)),
+        ],
+        "{:?}",
+        run.events
+    );
 }
 
 #[tokio::test]
