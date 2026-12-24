@@ -2,6 +2,7 @@ import type { ReorderRow } from "@/hooks/useListReorder";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { treeRowKeyShortcuts } from "@/utils/treeRowKeys";
 import type { MatchRange } from "@/utils/textHighlight";
+import type { InlineRenameInputProps } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { tf } from "@/i18n/catalog";
@@ -26,6 +27,10 @@ export interface AgentHeaderProps {
   mark: AgentHeaderMarkState;
   /** What the filter matched in the agent's name (#6848). */
   agentNameHighlight: MatchRange | null;
+  /** The inline rename field while the agent is renamed in place (#8468). */
+  rename?: InlineRenameInputProps;
+  /** The header row button, for focus after a rename (#8468). */
+  rowRef?: (el: HTMLElement | null) => void;
   view: AgentHeaderView;
   actions: AgentHeaderActions;
 }
@@ -34,7 +39,8 @@ export interface AgentHeaderProps {
  * An agent's header row on the shared one-line row (#8251), as every other
  * list's: the chevron, the server icon, the name on one line (cut, the
  * tooltip names it) and its one state mark; its one action and "…" show on
- * hover, focus and selection. Right-click, "…" and Shift+F10 show one menu.
+ * hover, focus and selection. Right-click, "…" and Shift+F10 show one menu;
+ * F2 and its Rename rename it in place, as every row (#8468).
  */
 export function AgentHeader({
   agent,
@@ -43,6 +49,8 @@ export function AgentHeader({
   details,
   mark,
   agentNameHighlight,
+  rename,
+  rowRef,
   view,
   actions,
 }: AgentHeaderProps) {
@@ -63,11 +71,14 @@ export function AgentHeader({
       details={details}
       ariaLabel={`${agent.name}, ${mark.text}`}
       rowProps={{
+        ref: rowRef,
         tabIndex: 0,
         "aria-keyshortcuts": treeRowKeyShortcuts({ rename: true, delete: true }),
       }}
       indentPx={treeRowPaddingLeft(0)}
       reorder={reorder}
+      rename={rename}
+      renameTestId={`agent-header-rename-${agent.id}`}
       onClick={() => toggleRemoteAgent(agent.id)}
       onKeyDown={onKeyDown}
       contextLabel={tf("rowMenu.more", { name: agent.name })}

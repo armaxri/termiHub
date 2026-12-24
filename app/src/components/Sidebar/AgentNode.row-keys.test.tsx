@@ -2,7 +2,7 @@
  * Keyboard access to the Remote Agents tree's context actions (#5181): on a
  * focused agent header, agent folder or agent saved connection, Shift+F10 /
  * the ContextMenu key open its context menu, F2 renames a saved connection
- * (#7966) or a folder (#5233) in place and opens an agent's editor, and
+ * (#7966), a folder (#5233) or the agent itself (#8468) in place, and
  * Delete / Backspace start the same confirmed delete as the menu. Focus returns to the row on cancel and moves to the neighbouring row
  * after a delete. A focused terminal never sees these keys acted on.
  */
@@ -227,7 +227,9 @@ describe("AgentNode — row action keys (#5181)", () => {
         q(testId)!.querySelector(".ui-menu__shortcut")?.textContent ?? undefined;
       await render();
       await openWith(headerToggle(), "F10", { shiftKey: true });
-      expect(shortcut("context-agent-edit")).toBe("F2");
+      // One key, one meaning (#8468): Rename carries F2, Edit… none.
+      expect(shortcut("context-agent-edit")).toBeUndefined();
+      expect(shortcut("context-agent-rename")).toBe("F2");
       expect(shortcut("context-agent-delete")).toBe("Delete");
     });
 
@@ -252,10 +254,51 @@ describe("AgentNode — row action keys (#5181)", () => {
       expect(q("inline-rename-input")).not.toBeNull();
     });
 
-    it("opens the agent's editor from its header", async () => {
+    it("renames the agent in place from its header, as every row (#8468)", async () => {
+      const updateRemoteAgent = vi.fn();
+      useAppStore.setState({ updateRemoteAgent });
       await render();
       press(focused(headerToggle()), "F2");
-      expect(openConnectionEditorTab).toHaveBeenCalledWith(AGENT_ID);
+      expect(openConnectionEditorTab).not.toHaveBeenCalled();
+      const input = q("inline-rename-input") as HTMLInputElement;
+      expect(input).not.toBeNull();
+      expect(input.value).toBe("Keys Agent");
+      expect(q(`agent-header-rename-${AGENT_ID}`)).not.toBeNull();
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          input,
+          "Renamed Agent"
+        );
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      press(input, "Enter");
+      await flushAsync();
+      expect(updateRemoteAgent).toHaveBeenCalledWith(
+        expect.objectContaining({ id: AGENT_ID, name: "Renamed Agent" })
+      );
+      expect(q("inline-rename-input")).toBeNull();
+      expect(document.activeElement).toBe(headerToggle());
+    });
+
+    it("Escape ends the agent's rename unchanged, focus back on its row (#8468)", async () => {
+      const updateRemoteAgent = vi.fn();
+      useAppStore.setState({ updateRemoteAgent });
+      await render();
+      press(focused(headerToggle()), "F2");
+      press(q("inline-rename-input") as HTMLElement, "Escape");
+      await flushAsync();
+      expect(q("inline-rename-input")).toBeNull();
+      expect(updateRemoteAgent).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(headerToggle());
+    });
+
+    it("the agent menu's Rename starts the same rename (#8468)", async () => {
+      await render();
+      await openWith(headerToggle(), "F10", { shiftKey: true });
+      act(() => q("context-agent-rename")!.click());
+      await settleFocus();
+      expect(openConnectionEditorTab).not.toHaveBeenCalled();
+      expect((q("inline-rename-input") as HTMLInputElement | null)?.value).toBe("Keys Agent");
     });
 
     it("renames a folder in place instead of opening an editor (#5233)", async () => {

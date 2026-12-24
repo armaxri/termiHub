@@ -7,9 +7,8 @@ the same keys into the built app on macOS, Windows and Linux:
 
 * **Shift+F10 / the ContextMenu key** open the focused row's context menu, and
   Escape closes it and gives focus back to the row.
-* **F2** starts the inline rename on a connection (#7966) and on a folder,
-  which Enter commits and Escape cancels; on an agent's header it opens the
-  agent's editor.
+* **F2** starts the inline rename on a connection (#7966), on a folder and on
+  an agent's header (#8468), which Enter commits and Escape cancels.
 * **Delete** opens the delete confirm. Cancel keeps the row and gives focus
   back to it; confirming deletes it, and for a folder the Undo toast restores it.
 
@@ -24,7 +23,7 @@ element and reads which ``data-testid`` the input probe recorded it on. That is
 the same element a real next keystroke would reach.
 
 Agent rows need no running agent: a saved, disconnected agent's header row
-carries the same keys (its menu shows Connect, F2 opens its editor).
+carries the same keys (its menu shows Connect, F2 renames it in place).
 """
 
 from __future__ import annotations
@@ -330,15 +329,33 @@ class TestTreeRowKeys(
 
         self.grade_menu_keys(row, CTX_AGENT_CONNECT)
 
+        # F2 renames in place, as on a connection row (#8468): Escape cancels.
         self.driver.press_key("F2", row)
         self.wait(
-            lambda: (
-                self.driver.exists(self.EDITOR_NAME)
-                and self.driver.get_value(self.EDITOR_NAME) == name
-            ),
-            what="F2 to open the agent's editor",
+            lambda: self.driver.exists(CONNECTION_RENAME_INPUT),
+            what="F2 to start the agent's rename",
         )
-        self.close_all_tabs()
+        assert self.driver.get_value(CONNECTION_RENAME_INPUT) == name
+        assert self.tab_count() == 0, "F2 on an agent opened a tab"
+        self.driver.press_key("Escape", CONNECTION_RENAME_INPUT)
+        self.wait(
+            lambda: not self.driver.exists(CONNECTION_RENAME_INPUT),
+            what="Escape to end the agent's rename",
+        )
+        self.wait_focus_on(row, what="focus back on the agent after Escape")
+
+        # Enter commits: the agent keeps its id and row, under the new name.
+        name = name + "-renamed"
+        self.driver.press_key("F2", row)
+        self.wait(
+            lambda: self.driver.exists(CONNECTION_RENAME_INPUT),
+            what="F2 to start the agent's rename again",
+        )
+        self.driver.type(CONNECTION_RENAME_INPUT, name)
+        self.driver.press_key("Enter", CONNECTION_RENAME_INPUT)
+        self.wait(lambda: self.find_agent(name) is not None, what="the agent's new name")
+        self.wait_focus_on(row, what="focus back on the renamed agent")
+        assert self.tab_count() == 0, "renaming an agent opened a tab"
 
         self.grade_delete_cancel(row)
         assert self.find_agent(name) is not None, "Cancel deleted the agent"

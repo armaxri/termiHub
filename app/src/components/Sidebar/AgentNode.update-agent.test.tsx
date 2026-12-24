@@ -169,8 +169,8 @@ describe("AgentNode — Update Agent… (#4038)", () => {
     vi.clearAllMocks();
   });
 
-  function render(agentVersion: string): void {
-    const agent = makeAgent(agentVersion);
+  function render(agentVersion: string, overrides: Partial<RemoteAgentDefinition> = {}): void {
+    const agent = { ...makeAgent(agentVersion), ...overrides };
     seedAgentsRegion({ remoteAgents: [agent] });
     act(() => {
       root.render(React.createElement(AgentNode, { agent }));
@@ -193,6 +193,22 @@ describe("AgentNode — Update Agent… (#4038)", () => {
     act(() => item.click());
     await flush();
   }
+
+  // Each fix for the row's mark leads the menu, then a separator (#8268, #8468).
+  it("an unverified agent that needs an update leads with Update, then Replace", async () => {
+    render("1.0.0", { unverifiedInstall: true });
+    await openMenu();
+    const menu = document.querySelector('[role="menu"]')!;
+    const entries = [...menu.children]
+      .filter((el) => ["menuitem", "separator"].includes(el.getAttribute("role") ?? ""))
+      .slice(0, 3)
+      .map((el) => el.getAttribute("data-testid") ?? el.getAttribute("role"));
+    expect(entries).toEqual([
+      "context-agent-update",
+      "context-agent-replace-unverified",
+      "separator",
+    ]);
+  });
 
   it("does not offer Update Agent… for an up-to-date agent", async () => {
     render("0.5.0");
