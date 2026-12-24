@@ -3,7 +3,8 @@
  * light: a terminal scrolled up while output keeps arriving shows the pill at
  * its bottom-right with the count of new lines, without moving the viewport.
  * The pill sits inside the terminal and clear of its scroll gutter, and a click
- * scrolls to the bottom, hides it and leaves the focus in the terminal.
+ * scrolls to the bottom, hides it and leaves the focus in the terminal, also
+ * right after a text size change (#8507).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -35,6 +36,7 @@ interface XtermLike {
       getLine(y: number): { translateToString(trimRight?: boolean): string } | undefined;
     };
   };
+  options: { fontSize: number };
   scrollLines(n: number): void;
 }
 
@@ -67,6 +69,14 @@ function viewport(page: Page, tabId: string): Promise<{ viewportY: number; baseY
     const el = document.querySelector(sel) as (Element & { _xtermInstance?: XtermLike }) | null;
     const buf = el!._xtermInstance!.buffer.active;
     return { viewportY: buf.viewportY, baseY: buf.baseY };
+  }, `[data-testid="terminal-renderer-${tabId}"]`);
+}
+
+/** The terminal's text size, read from its xterm. */
+function textSize(page: Page, tabId: string): Promise<number> {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel) as (Element & { _xtermInstance?: XtermLike }) | null;
+    return el!._xtermInstance!.options.fontSize;
   }, `[data-testid="terminal-renderer-${tabId}"]`);
 }
 
@@ -201,6 +211,17 @@ test.describe("latest output pill", () => {
       const path = join(SCREENS, "latest-output-pill", `shown--800x600--${theme}.png`);
       await page.screenshot({ path });
       await test.info().attach(`shown (800x600, ${theme})`, { path, contentType: "image/png" });
+
+      // Step the text size off the setting first: the jump must still land at
+      // the bottom right after the refit (#8507).
+      const sizeBefore = await textSize(page, tabId);
+      await page.evaluate(
+        ([id, size]) => window.__visual.store.getState().setTabTextSize(id, size),
+        [tabId, sizeBefore + 2] as const
+      );
+      await expect.poll(() => textSize(page, tabId)).toBe(sizeBefore + 2);
+      await settle(page);
+      expect(await pill.isVisible(), "the pill is still shown after the refit").toBe(true);
 
       // A click jumps to the bottom, hides the pill and keeps the focus.
       await pill.click();
