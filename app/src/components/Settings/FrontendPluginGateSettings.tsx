@@ -6,6 +6,7 @@ import { FRONTEND_PLUGIN_ACCESS } from "@/components/Plugins/pluginPresentation"
 import { SettingsField } from "./SettingsField";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { FRONTEND_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
+import { registeredDefaultState } from "./settingDefaultRules";
 
 /**
  * Settings → Plugins → the experimental frontend-plugin gate (#2048).
@@ -51,6 +52,9 @@ export function FrontendPluginGateSettings() {
           helpTestId="settings-frontend-plugins-enabled-help"
           hintVariant="warning"
           anchor={FRONTEND_PLUGIN_GATE_ANCHOR}
+          defaultState={registeredDefaultState("frontendPluginsEnabled", settings, () =>
+            handleToggle(false)
+          )}
         >
           <Toggle
             checked={enabled}

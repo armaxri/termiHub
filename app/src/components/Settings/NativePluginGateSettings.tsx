@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTauriListener } from "@/hooks/useTauriListener";
 import { useAppStore } from "@/store/appStore";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { usePluginSandbox } from "@/store/usePluginSandbox";
 import {
   acknowledgeNativePlugin,
@@ -18,6 +19,8 @@ import { SettingsField } from "./SettingsField";
 import { NativePluginRow, openSessionsLabel } from "./NativePluginRow";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { NATIVE_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
+import { registeredDefaultState } from "./settingDefaultRules";
+import { publishNativePluginsEnabled, useKnownNativePluginsEnabled } from "./nativePluginGateState";
 
 /**
  * Settings → Plugins → the native plugin trust gate
@@ -39,6 +42,9 @@ import { NATIVE_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
  */
 export function NativePluginGateSettings() {
   const plugins = useAppStore((s) => s.plugins);
+  const settings = useProjectedSettings();
+  // Re-render the marker when the switch's known state changes (#8402).
+  useKnownNativePluginsEnabled();
   const loadPlugins = useAppStore((s) => s.loadPlugins);
   const sandbox = usePluginSandbox();
   const [trust, setTrust] = useState<NativePluginTrust | null>(null);
@@ -48,7 +54,10 @@ export function NativePluginGateSettings() {
 
   const load = useCallback(async () => {
     try {
-      setTrust(await getNativePluginTrust());
+      const next = await getNativePluginTrust();
+      setTrust(next);
+      // The marker and the "changed" filter read the switch from here (#8402).
+      publishNativePluginsEnabled(next.enabled);
     } catch (err) {
       const message = errorMessage(err);
       frontendLog("native_plugin_gate", `failed to load native-plugin trust: ${message}`);
@@ -218,6 +227,13 @@ export function NativePluginGateSettings() {
           helpTestId="settings-native-plugins-enabled-help"
           hintVariant="warning"
           anchor={NATIVE_PLUGIN_GATE_ANCHOR}
+          // Reset turns the switch off the way the switch does, through the
+          // confirmation while native plugin sessions are open.
+          defaultState={registeredDefaultState(
+            "nativePluginsEnabled",
+            settings,
+            () => void handleToggleGlobal(false)
+          )}
         >
           <Toggle
             checked={enabled}

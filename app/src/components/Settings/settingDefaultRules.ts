@@ -29,15 +29,21 @@ import {
 } from "@/services/syntaxHighlightingConfig";
 import type { SettingDefaultState } from "./settingDefault";
 import { defaultShellIntegrationSettings } from "./shellIntegrationEntries";
+import { knownNativePluginsEnabled } from "./nativePluginGateState";
 
 /** What a default can depend on besides the settings themselves. */
 export interface SettingDefaultContext {
   platform: Platform;
+  /**
+   * Whether native plugins are on (#8402). The backend keeps this switch with
+   * the native-plugin trust, not in {@link AppSettings}. Unset reads as off.
+   */
+  nativePluginsEnabled?: boolean;
 }
 
-/** The context of this app: the platform it runs on. */
+/** The context of this app: its platform and the native-plugin switch. */
 export function currentSettingDefaultContext(): SettingDefaultContext {
-  return { platform: getPlatform() };
+  return { platform: getPlatform(), nativePluginsEnabled: knownNativePluginsEnabled() };
 }
 
 /** One setting's default, as the marker and the "changed" filter need it. */
@@ -99,6 +105,9 @@ export const DEFAULT_SESSION_HISTORY_LIMIT = 50;
 
 /** Default verbosity of the log file. */
 export const DEFAULT_FILE_LOG_LEVEL: NonNullable<AppSettings["fileLogLevel"]> = "info";
+
+/** Default auto-lock timeout of the master password store, in minutes. */
+export const DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES = 15;
 
 /** Default restore-last-session choice. */
 export const DEFAULT_RESTORE_LAST_SESSION_MODE = "ask";
@@ -207,8 +216,24 @@ export const SETTING_DEFAULT_RULES = {
   confirmUndoableDelete: valueRule("confirmUndoableDelete", true),
   warnLargePortScan: valueRule("warnLargePortScan", true),
   warnLargePingSweep: valueRule("warnLargePingSweep", true),
+  // Security
+  credentialAutoLockMinutes: {
+    // The timeout only shows while the master password stores the passwords,
+    // so in any other mode it never counts as changed.
+    isDefault: (settings) =>
+      settings.credentialStorageMode !== "master_password" ||
+      followsDefault(settings.credentialAutoLockMinutes, DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES),
+    defaultValue: () => DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES,
+  },
+  // Automation
+  workflowLocalProcess: valueRule("workflowLocalProcessEnabled", false),
   // Plugins
   pluginUpdateCheckEnabled: valueRule("pluginUpdateCheckEnabled", false),
+  frontendPluginsEnabled: valueRule("frontendPluginsEnabled", false),
+  nativePluginsEnabled: {
+    isDefault: (_settings, ctx) => ctx.nativePluginsEnabled !== true,
+    defaultValue: () => false,
+  },
   // X server
   provideXServerAutomatically: valueRule(
     "provideXServerAutomatically",
@@ -251,24 +276,20 @@ export const SETTINGS_WITHOUT_DEFAULT: readonly string[] = [
   "shellIntegrationLinux",
   "keybindings",
   "credentialStorageMode",
-  "credentialAutoLockMinutes",
   "savedConnectionSecrets",
   "sharedCredentials",
   "credentialVaultBackup",
   "rdpTrustedCertificates",
   "sshTrustedHostKeys",
-  "workflowLocalProcess",
   "workspaceImportConfirmations",
   "fileLanguageMappings",
   "installedLanguagePackages",
   "customLanguageGrammars",
   "serialPortScanPrefixes",
-  "frontendPluginsEnabled",
   "pluginBrowse",
   "pluginInstallFromFile",
   "pluginInstallFromUrl",
   "pluginIndexUrl",
-  "nativePluginsEnabled",
   "pluginSettings",
   "backupRestore",
   "storedData",

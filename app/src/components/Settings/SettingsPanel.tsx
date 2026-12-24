@@ -66,7 +66,8 @@ import { applyEffectiveTheme } from "@/services/workspaceSettings";
 import { AppSettings } from "@/types/connection";
 import { SettingsCategory, CATEGORIES, CATEGORY_GROUPS } from "./settingsRegistry";
 import { filterSettings, getMatchingCategories, isChangedFilterQuery } from "./settingsRegistry";
-import { changedSettingIds } from "./settingDefaultRules";
+import { changedSettingIds, currentSettingDefaultContext } from "./settingDefaultRules";
+import { loadNativePluginsEnabled, useKnownNativePluginsEnabled } from "./nativePluginGateState";
 import { searchShortcutActions } from "./shortcutSearch";
 import { ShortcutSearchResults } from "./ShortcutSearchResults";
 import { SettingsNoResults } from "./SettingsNoResults";
@@ -692,9 +693,20 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const isSearchActive = searchQuery.trim().length > 0;
   // "changed" lists only the settings that show "Reset to default" (#7920).
   const changedOnly = isChangedFilterQuery(searchQuery);
+  // The native-plugin switch lives outside the settings document (#8402): load
+  // it for the filter, and recompute the filter when it changes.
+  const nativePluginsEnabled = useKnownNativePluginsEnabled();
+  useEffect(() => {
+    if (changedOnly) void loadNativePluginsEnabled();
+  }, [changedOnly]);
   const searchOptions = useMemo(
-    () => ({ experimental, changedIds: changedOnly ? changedSettingIds(settings) : undefined }),
-    [experimental, changedOnly, settings]
+    () => ({
+      experimental,
+      changedIds: changedOnly
+        ? changedSettingIds(settings, { ...currentSettingDefaultContext(), nativePluginsEnabled })
+        : undefined,
+    }),
+    [experimental, changedOnly, settings, nativePluginsEnabled]
   );
   const settingCategories = useMemo(
     () => (isSearchActive ? getMatchingCategories(searchQuery, searchOptions) : undefined),
@@ -833,8 +845,9 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
           revealIndexUrl={fields?.has("pluginIndexUrl") ?? false}
           revealUrlInstall={fields?.has("pluginInstallFromUrl") ?? false}
         />
-        <FrontendPluginGateSettings />
-        <NativePluginGateSettings />
+        {/* A search shows a gate only when it matches, as the "changed" filter needs (#8402). */}
+        {(!fields || fields.has("frontendPluginsEnabled")) && <FrontendPluginGateSettings />}
+        {(!fields || fields.has("nativePluginsEnabled")) && <NativePluginGateSettings />}
         <PluginUpdateCheckSettings />
         <TrustedPublishersSettings />
       </>
