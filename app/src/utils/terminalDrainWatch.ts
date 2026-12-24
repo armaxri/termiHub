@@ -26,7 +26,7 @@ import { frontendDurableInfo } from "@/utils/frontendLog";
 /** Heartbeat period while a backlog exists. */
 export const DRAIN_HEARTBEAT_MS = 1000;
 /** Lateness, pause or no-progress span that counts as a stall. */
-export const DRAIN_STALL_MS = 5000;
+const DRAIN_STALL_MS = 5000;
 /** Least time between two stall lines of one stall. */
 export const DRAIN_STALL_REPEAT_MS = 30_000;
 
