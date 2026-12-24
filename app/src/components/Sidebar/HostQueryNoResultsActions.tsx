@@ -1,9 +1,10 @@
 import { Plus } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, TruncatedText } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useHostQueryActions } from "@/hooks/useQuickConnect";
-import { t, tf } from "@/i18n/catalog";
+import { t } from "@/i18n/catalog";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import "./HostQueryNoResultsActions.css";
 
 /** Props of {@link HostQueryNoResultsActions}. */
 export interface HostQueryNoResultsActionsProps {
@@ -20,6 +21,7 @@ export interface HostQueryNoResultsActionsProps {
 export function HostQueryNoResultsActions({ query }: HostQueryNoResultsActionsProps) {
   const { hostQuery, connect, saveAsNew } = useHostQueryActions(query);
   if (!hostQuery) return null;
+  const [before, after = ""] = t("sidebar.noResults.connectTo").split("{target}");
   return (
     <>
       <Button
@@ -27,9 +29,16 @@ export function HostQueryNoResultsActions({ query }: HostQueryNoResultsActionsPr
         size="sm"
         icon={<MEANING_ICONS.connect size={ICON_SIZE.sm} aria-hidden="true" />}
         onClick={connect}
+        className="host-query-actions__connect"
         data-testid="connections-filter-empty-connect"
       >
-        {tf("sidebar.noResults.connectTo", { target: query.trim() })}
+        {/* The words stay; a long host ellipsizes (the message above shows
+            its end). */}
+        <span className="host-query-actions__label">
+          {before}
+          <TruncatedText>{query.trim()}</TruncatedText>
+          {after}
+        </span>
       </Button>
       <Button
         variant="secondary"
