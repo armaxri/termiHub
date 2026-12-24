@@ -1,11 +1,14 @@
-import { Fragment, useEffect, useState } from "react";
-import { ConfirmDialog } from "@/components/ui";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { ConfirmDialog, ConfirmName } from "@/components/ui";
 import { resolveUiLocale } from "@/utils/locale";
 import {
   canPasteAsOneLine,
   controlCharSegments,
   countPasteLines,
   hasControlChars,
+  hasLineBreak,
+  LARGE_PASTE_THRESHOLD,
+  ONE_LINE_PASTE_MAX,
   pastePreview,
   pastePreviewRawLines,
   type PasteConfirmDetails,
@@ -46,20 +49,27 @@ function linesLabel(count: number, locale: string): string {
   return `${count.toLocaleString(locale)} ${count === 1 ? "line" : "lines"}`;
 }
 
-/** Title, message and confirm label for one confirmation. */
+/**
+ * Title, message and confirm label for one confirmation. Every kind asks one
+ * question naming what is pasted and where ("Paste 11 lines into router-1?"),
+ * then says in the message what makes it worth asking (#8365).
+ */
 function dialogText(
   kind: PasteConfirmKind | undefined,
   chars: string,
   lines: string | undefined,
-  target: string,
-  broadcastTargetCount: number | undefined
-): { title: string; message: string; confirmLabel: string } {
+  target: ReactNode,
+  broadcastTargetCount: number | undefined,
+  locale: string
+): { title: ReactNode; message: string; confirmLabel: string } {
   if (kind === "control-chars") {
     const many = broadcastTargetCount !== undefined && broadcastTargetCount > 1;
     return {
-      title: many
-        ? `Paste control characters to ${broadcastTargetCount} terminals?`
-        : `Paste control characters into ${target}?`,
+      title: many ? (
+        `Paste control characters to ${broadcastTargetCount} terminals?`
+      ) : (
+        <>Paste control characters into {target}?</>
+      ),
       message:
         "This paste holds control characters, shown below as ␛, ^C and so on. The program may act on them instead of treating them as text: an ESC sequence can end a bracketed paste early and run the rest as commands.",
       confirmLabel: many ? `Paste to ${broadcastTargetCount} terminals` : "Paste",
@@ -75,16 +85,23 @@ function dialogText(
   }
   if (kind === "multi-line") {
     return {
-      title: `Paste ${lines} into ${target}?`,
+      title: (
+        <>
+          Paste {lines} into {target}?
+        </>
+      ),
       message: `Bracketed paste is off in this terminal, so each line runs as a command as it arrives.`,
       confirmLabel: "Paste",
     };
   }
+  const threshold = LARGE_PASTE_THRESHOLD.toLocaleString(locale);
   return {
-    title: "Large paste",
-    message: lines
-      ? `You are about to paste ${chars} characters (${lines}) into ${target}. Are you sure?`
-      : `You are about to paste ${chars} characters into the terminal. Are you sure?`,
+    title: (
+      <>
+        Paste {lines ?? `${chars} characters`} into {target}?
+      </>
+    ),
+    message: `This paste is ${chars} characters long. Pastes over ${threshold} characters ask first, so text copied by mistake does not land in the terminal.`,
     confirmLabel: "Paste",
   };
 }
@@ -120,7 +137,7 @@ export function LargePasteDialog({
   const chars = charCount.toLocaleString(locale);
   const lineCount = details ? countPasteLines(details.text) : undefined;
   const lines = lineCount !== undefined ? linesLabel(lineCount, locale) : undefined;
-  const target = details?.targetName || "this terminal";
+  const target = details?.targetName ? <ConfirmName text={details.targetName} /> : "this terminal";
   const kind = details?.kind;
   const isBroadcast =
     kind === "broadcast" || (broadcastTargetCount !== undefined && broadcastTargetCount > 1);
@@ -129,7 +146,8 @@ export function LargePasteDialog({
     chars,
     lines,
     target,
-    broadcastTargetCount
+    broadcastTargetCount,
+    locale
   );
   const preview =
     details && lineCount !== undefined && (lineCount > 1 || kind === "control-chars")
@@ -144,12 +162,16 @@ export function LargePasteDialog({
   const optOutIfTicked = () => {
     if (offerOptOut && dontAskAgain) onDisableMultiLineWarning?.();
   };
+  // Offered for text with line breaks only: joining a single line changes
+  // nothing. Too long to join, it stays in view and says why (#8365).
   const oneLineAction =
-    details && onConfirmOneLine
+    details && onConfirmOneLine && hasLineBreak(details.text)
       ? {
           label: "Paste as one line",
           testIdSuffix: "one-line",
-          disabled: !canPasteAsOneLine(details.text),
+          disabledReason: canPasteAsOneLine(details.text)
+            ? undefined
+            : `Paste as one line is off: only a paste of up to ${ONE_LINE_PASTE_MAX.toLocaleString(locale)} characters can be joined into one line.`,
           onClick: () => {
             optOutIfTicked();
             onConfirmOneLine();
@@ -172,9 +194,8 @@ export function LargePasteDialog({
     <ConfirmDialog
       open={open}
       title={title}
-      variant={
-        isBroadcast || kind === "multi-line" || kind === "control-chars" ? "warn" : "default"
-      }
+      // Every paste confirmation carries the warning glyph (#8365).
+      variant="warn"
       message={<p className="large-paste__message">{message}</p>}
       confirmLabel={confirmLabel}
       confirmVariant={isBroadcast ? "danger" : "primary"}

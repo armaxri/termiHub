@@ -1,6 +1,7 @@
 /**
  * #6748: the paste confirmation names the line count and the terminal, shows a
- * short preview and offers Paste, Paste as one line and Cancel. Renders the real
+ * short preview and offers Paste, Paste as one line and Cancel. #8365: every kind
+ * asks one question, keeps the name whole and says why a choice is off. Renders the real
  * dialog (harness/large-paste.html) at 800x600 in dark and light, audits its
  * layout and saves a screenshot of each to `test-results/screens/large-paste/`.
  */
@@ -38,7 +39,29 @@ for (const theme of THEMES) {
       // Cancel is the safe default.
       await expect(page.locator(id("large-paste-cancel"))).toBeFocused();
       await expect(page.locator(id("large-paste-one-line"))).toBeVisible();
-      if (kind === "large") await expect(page.locator(id("large-paste-one-line"))).toBeDisabled();
+      if (kind === "large") {
+        // #8365: one question pattern for every kind, the name kept whole, and
+        // the disabled choice says why.
+        await expect(dialog).toContainText("Paste 1,320 lines into router-1?");
+        await expect(dialog).not.toContainText("Are you sure");
+        await expect(page.locator(id("large-paste-title-icon"))).toBeVisible();
+        await expect(page.locator(id("large-paste-one-line"))).toBeDisabled();
+        await expect(page.locator(id("large-paste-one-line-reason"))).toBeVisible();
+        await expect(page.locator(id("large-paste-one-line-reason"))).toContainText(
+          "Paste as one line is off"
+        );
+      }
+      if (kind !== "broadcast") {
+        // The target name sits on one line: no "router-" / "1" split.
+        const name = dialog.locator(".ui-confirm__name");
+        await expect(name).toHaveText("router-1");
+        const lineTops = await name.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        });
+        expect(lineTops).toBe(1);
+      }
 
       const issues = await page.evaluate(auditLayout, {
         root: id("large-paste-dialog"),
