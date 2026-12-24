@@ -173,3 +173,35 @@ for (const prompt of PROMPTS) {
     await shoot(page, prompt.name, testInfo);
   });
 }
+
+test("key passphrase prompt keeps its user@host whole and names what waits (#8469)", async ({
+  page,
+}) => {
+  await boot(page);
+  await page.setViewportSize({ width: 800, height: 600 });
+  await storeAction(page, "requestPassword", [
+    "prod-db.example.com",
+    "deploy",
+    "",
+    "key_passphrase",
+    { keyPath: "/home/deploy/.ssh/id_ed25519" },
+  ]);
+  await storeAction(page, "requestPassword", [
+    "prod-db.example.com",
+    "deploy",
+    "",
+    "key_passphrase",
+  ]);
+  await page.locator(id("password-prompt-input")).waitFor();
+  await settle(page);
+
+  // The host is one line: never "deploy@prod-" / "db.example.com".
+  const target = page.locator(id("password-prompt-target"));
+  await expect(target).toHaveText("deploy@prod-db.example.com");
+  const lines = await target.evaluate((el) => el.getClientRects().length);
+  expect(lines).toBe(1);
+  // The queue line uses the waiting prompt's own word.
+  await expect(page.locator(id("password-prompt-queue"))).toHaveText(
+    "1 more passphrase prompt waiting"
+  );
+});

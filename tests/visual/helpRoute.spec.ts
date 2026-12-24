@@ -145,7 +145,8 @@ for (const viewport of [
         const about = page.locator(id("about-settings"));
         await about.waitFor();
         await expect(page.locator(id("about-description"))).toHaveText(
-          "termiHub keeps your SSH, serial, Telnet and local shell sessions in one place."
+          // No types in this mock registry (#8469): the line names none.
+          "termiHub keeps your connections to hosts, devices and desktops in one place."
         );
         await expect(page.locator(id("about-copy-build-info"))).toBeVisible();
         await expect(page.locator(id("about-check-updates"))).toBeVisible();

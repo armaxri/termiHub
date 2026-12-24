@@ -5,8 +5,9 @@ import { AboutSettings } from "./AboutSettings";
 import { withTooltip } from "@/test/tooltip";
 import { useAppStore } from "@/store/appStore";
 import { useReportProblemStore } from "@/components/Help/reportProblemStore";
-import { WELCOME_PURPOSE } from "@/components/SplitView/EmptyWindowState";
-import { PRODUCT_SENTENCE } from "@/utils/productCopy";
+import { welcomePurpose } from "@/components/SplitView/EmptyWindowState";
+import { productSentence } from "@/utils/productCopy";
+import type { ConnectionTypeInfo } from "@/types/generated/ConnectionTypeInfo";
 
 vi.mock("@/utils/frontendLog", () => ({
   frontendLog: vi.fn(),
@@ -212,12 +213,22 @@ describe("AboutSettings", () => {
       });
 
     it("says what termiHub is in the first-run words, with Telnet capitalized", async () => {
-      await render();
-      const tagline = byId("about-description")?.textContent ?? "";
-      expect(tagline).toBe(PRODUCT_SENTENCE);
-      expect(WELCOME_PURPOSE.startsWith(PRODUCT_SENTENCE)).toBe(true);
-      expect(tagline).toContain("Telnet");
-      expect(tagline).not.toContain("telnet");
+      const connectionTypes = [
+        { typeId: "ssh", displayName: "SSH" },
+        { typeId: "telnet", displayName: "Telnet" },
+        { typeId: "rdp", displayName: "RDP" },
+      ] as ConnectionTypeInfo[];
+      useAppStore.setState({ connectionTypes });
+      try {
+        await render();
+        const tagline = byId("about-description")?.textContent ?? "";
+        expect(tagline).toBe("termiHub keeps your SSH, Telnet and RDP connections in one place.");
+        const types = "SSH, Telnet and RDP";
+        expect(welcomePurpose(types).startsWith(productSentence(types))).toBe(true);
+        expect(tagline).not.toContain("telnet");
+      } finally {
+        useAppStore.setState({ connectionTypes: [] });
+      }
     });
 
     it("copies the same build-info block as Settings > Updates (#7020)", async () => {

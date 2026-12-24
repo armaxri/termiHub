@@ -2,13 +2,19 @@ import { Network, Plus } from "lucide-react";
 import { EmptyState, SidebarEmptyState, type SidebarEmptyAction } from "@/components/ui";
 import { ImportIcon } from "@/components/ui/transferIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { useConnectionTypesList } from "@/utils/connectionTypeWords";
 
 /**
  * What the Connections area is for (#6579), naming what a connection can be
- * (#6578).
+ * (#6578). `types` is the registry's list as prose ({@link connectionTypesList},
+ * #8469), so every type this build can save is named; empty (the registry not
+ * loaded yet), the line names none rather than a few.
  */
-export const CONNECTIONS_PURPOSE =
-  "Save your SSH, serial, Telnet and local shell sessions, and open each one again in one click.";
+export function connectionsPurpose(types: string): string {
+  return types
+    ? `Save your ${types} connections, and open each one again in one click.`
+    : "Save the hosts, devices and desktops you connect to, and open each one again in one click.";
+}
 
 /** The import route's label on the first-run surfaces (#6578). */
 export const IMPORT_FROM_TOOL_LABEL = "Import from another tool…";
@@ -63,6 +69,7 @@ export function ConnectionsEmptyState({
   onImport,
   primaryInWindow = false,
 }: ConnectionsEmptyStateProps) {
+  const types = useConnectionTypesList();
   if (compact) {
     return (
       <EmptyState
@@ -88,7 +95,7 @@ export function ConnectionsEmptyState({
     <SidebarEmptyState
       icon={Network}
       title="No connections yet"
-      purpose={CONNECTIONS_PURPOSE}
+      purpose={connectionsPurpose(types)}
       data-testid="connections-empty-state"
       primaryAction={primaryInWindow ? undefined : newConnection}
       secondaryAction={primaryInWindow ? newConnection : undefined}

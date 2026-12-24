@@ -26,8 +26,8 @@ from termihub_harness.product_run.sidebar_empty_hint import (
 
 TOGGLE = "settings-experimental-features"
 CARD_TEXT = (
-    "No connections yet Save your SSH, serial, Telnet and local shell sessions, and open each one "
-    "again in one click. New connection Import from another tool…"
+    "No connections yet Save your local shell, serial port, SSH, Telnet, Docker, FTP, VNC and RDP "
+    "connections, and open each one again in one click. New connection Import from another tool…"
 )
 
 

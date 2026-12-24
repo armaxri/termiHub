@@ -11,7 +11,7 @@ import { createRoot, Root } from "react-dom/client";
 import { IMPORT_FROM_TOOL_ANCHOR } from "@/components/Settings/settingsAnchors";
 import { useAppStore } from "@/store/appStore";
 import { ConnectionList } from "./ConnectionList";
-import { CONNECTIONS_PURPOSE } from "./ConnectionsEmptyState";
+import { connectionsPurpose } from "./ConnectionsEmptyState";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { setupAgentsRegion, seedAgentsRegion } from "@/test/agentsRegionTestHarness";
@@ -191,7 +191,7 @@ describe("ConnectionList — first-run empty state", () => {
     await render(root);
 
     const card = container.querySelector('[data-testid="connections-empty-state"]')!;
-    expect(card.querySelector(".ui-empty__description")?.textContent).toBe(CONNECTIONS_PURPOSE);
+    expect(card.querySelector(".ui-empty__description")?.textContent).toBe(connectionsPurpose(""));
     expect(card.querySelector('[data-testid="connections-empty-experimental-hint"]')).toBeNull();
     expect(card.textContent).not.toMatch(/experimental/i);
   });

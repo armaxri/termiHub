@@ -1,7 +1,7 @@
 import { useState, useCallback, useId } from "react";
 import { LockOpen } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Modal, Button, Checkbox, SecretField, Disclosure } from "@/components/ui";
+import { Modal, Button, Checkbox, SecretField, Disclosure, TruncatedText } from "@/components/ui";
 import "./PasswordPrompt.css";
 import { isImeComposing } from "@/utils/imeComposition";
 import { t, tf } from "@/i18n/catalog";
@@ -13,8 +13,47 @@ import {
 } from "@/utils/credentialStorageCopy";
 import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
 import { isUnencryptedTransport } from "@/utils/unencryptedSession";
+import { countOf } from "@/utils/joinWords";
+import type { PasswordPromptKind } from "@/store/slices/passwordPromptSlice";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+/**
+ * "1 more password prompt waiting", "2 more passphrase prompts waiting", or
+ * "3 more prompts waiting" when they ask for different secrets (#8469): the
+ * line names what the waiting prompts ask for, never a password for a
+ * passphrase.
+ */
+export function waitingPromptsText(count: number, kinds: readonly PasswordPromptKind[]): string {
+  const kind = kinds.length > 0 && kinds.every((k) => k === kinds[0]) ? kinds[0] : undefined;
+  const word =
+    kind === "key_passphrase"
+      ? "passphrase prompt"
+      : kind === "password"
+        ? "password prompt"
+        : "prompt";
+  return `${countOf(count, `more ${word}`, `more ${word}s`)} waiting`;
+}
+
+/**
+ * The prompt's description with its `user@host` kept on one line (#8469): a
+ * host never breaks at its hyphen (`deploy@prod-` / `db.example.com`). Too
+ * long for the line, it ends in "…" and the whole is in a tooltip, as a reason
+ * line's host does (#6392).
+ */
+function DescriptionText({ description, target }: { description: string; target: string }) {
+  const at = description.indexOf(target);
+  if (at < 0) return <>{description}</>;
+  return (
+    <>
+      {description.slice(0, at)}
+      <TruncatedText className="ui-token-host" data-testid="password-prompt-target">
+        {target}
+      </TruncatedText>
+      {description.slice(at + target.length)}
+    </>
+  );
+}
+
 /**
  * Global dialog that prompts the user for an SSH password at connect time.
  *
@@ -85,6 +124,14 @@ export function PasswordPrompt() {
   const savedRejected = useAppStore((s) => s.passwordPromptSavedRejected);
   const requestId = useAppStore((s) => s.passwordPromptQueue[0]?.id ?? null);
   const waiting = useAppStore((s) => Math.max(0, s.passwordPromptQueue.length - 1));
+  // What the prompts behind this one ask for (#8469): their own word, or a
+  // neutral "prompt" when the queue mixes passwords and passphrases.
+  const waitingKinds = useAppStore((s) =>
+    s.passwordPromptQueue
+      .slice(1)
+      .map((p) => p.kind)
+      .join(",")
+  );
 
   const storeActive = credentialStoreStatus != null && credentialStoreStatus.mode !== "none";
   const showSave = storeActive && allowSave;
@@ -108,7 +155,10 @@ export function PasswordPrompt() {
   // secret (a proxy password) is not the telnet login, so it is not flagged.
   const unencrypted = !isPassphrase && !secretLabel && isUnencryptedTransport(transport);
   const title = isPassphrase ? t("passwordPrompt.title.keyPassphrase") : secretName;
-  const waitingText = `${waiting} more password ${waiting === 1 ? "prompt" : "prompts"} waiting`;
+  const waitingText = waitingPromptsText(
+    waiting,
+    waitingKinds ? (waitingKinds.split(",") as PasswordPromptKind[]) : []
+  );
   const target = `${username}@${host}`;
   const keyName = keyFileName(keyPath);
   const description = isPassphrase
@@ -222,7 +272,7 @@ export function PasswordPrompt() {
           title={isPassphrase && keyName ? keyPath : undefined}
           data-testid="password-prompt-description"
         >
-          {description}
+          <DescriptionText description={description} target={target} />
         </p>
         {unencrypted && (
           <p className="password-prompt__unencrypted" data-testid="password-prompt-unencrypted">

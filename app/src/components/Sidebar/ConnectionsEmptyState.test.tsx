@@ -1,7 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { CONNECTIONS_PURPOSE, ConnectionsEmptyState } from "./ConnectionsEmptyState";
+import { connectionsPurpose, ConnectionsEmptyState } from "./ConnectionsEmptyState";
+import { useAppStore } from "@/store/appStore";
+import type { ConnectionTypeInfo } from "@/types/generated/ConnectionTypeInfo";
+
+/** The registry as a full desktop build sends it, in registry order. */
+const REGISTRY = [
+  ["local", "Local shell"],
+  ["serial", "Serial port"],
+  ["ssh", "SSH"],
+  ["telnet", "Telnet"],
+  ["docker", "Docker"],
+  ["wsl", "WSL"],
+  ["ftp", "FTP"],
+  ["vnc", "VNC"],
+  ["rdp", "RDP"],
+].map(([typeId, displayName]) => ({ typeId, displayName }) as ConnectionTypeInfo);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -79,9 +94,43 @@ describe("ConnectionsEmptyState", () => {
 
   // #6578: the first-run card says what a connection can be and leads to the importers.
   it("names what a connection can be", () => {
+    useAppStore.setState({ connectionTypes: REGISTRY });
+    try {
+      render();
+      // #8469: every registered type, remote desktops and containers too.
+      expect(query("connections-empty-state")!.textContent).toContain(
+        "Save your local shell, serial port, SSH, Telnet, Docker, WSL, FTP, VNC and RDP " +
+          "connections, and open each one again in one click."
+      );
+    } finally {
+      useAppStore.setState({ connectionTypes: [] });
+    }
+  });
+
+  it("follows the registry: a type it lacks is not named, a mock type never (#8469)", () => {
+    useAppStore.setState({
+      connectionTypes: [
+        { typeId: "ssh", displayName: "SSH" },
+        { typeId: "rdp", displayName: "RDP" },
+        { typeId: "mock-remote-desktop", displayName: "Mock Remote Desktop" },
+      ] as ConnectionTypeInfo[],
+    });
+    try {
+      render();
+      const text = query("connections-empty-state")!.textContent ?? "";
+      expect(text).toContain("Save your SSH and RDP connections");
+      expect(text).not.toMatch(/mock|WSL/i);
+    } finally {
+      useAppStore.setState({ connectionTypes: [] });
+    }
+  });
+
+  it("names no types while the registry has not loaded, rather than a few (#8469)", () => {
     render();
-    expect(query("connections-empty-state")!.textContent).toContain(CONNECTIONS_PURPOSE);
-    expect(CONNECTIONS_PURPOSE).toMatch(/SSH, serial, Telnet and local shell/);
+    expect(query("connections-empty-state")!.textContent).toContain(connectionsPurpose(""));
+    expect(connectionsPurpose("")).toBe(
+      "Save the hosts, devices and desktops you connect to, and open each one again in one click."
+    );
   });
 
   it("offers Import from another tool… under the button", () => {

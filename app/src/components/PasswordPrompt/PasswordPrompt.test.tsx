@@ -823,6 +823,42 @@ describe("PasswordPrompt", () => {
       expect(query("password-prompt-queue")?.textContent).toBe("2 more password prompts waiting");
     });
 
+    it("names waiting passphrase prompts by their own word (#8469)", async () => {
+      await act(async () => {
+        void useAppStore.getState().requestPassword("a.example", "alice");
+        void useAppStore.getState().requestPassword("b.example", "bob", "", "key_passphrase");
+      });
+      render();
+      expect(query("password-prompt-queue")?.textContent).toBe("1 more passphrase prompt waiting");
+    });
+
+    it("says just prompts when passwords and passphrases wait together (#8469)", async () => {
+      await act(async () => {
+        void useAppStore.getState().requestPassword("a.example", "alice");
+        void useAppStore.getState().requestPassword("b.example", "bob", "", "key_passphrase");
+        void useAppStore.getState().requestPassword("c.example", "carol");
+      });
+      render();
+      expect(query("password-prompt-queue")?.textContent).toBe("2 more prompts waiting");
+    });
+
+    it("keeps the user@host on one line, never broken at its hyphen (#8469)", async () => {
+      await act(async () => {
+        void useAppStore
+          .getState()
+          .requestPassword("prod-db.example.com", "deploy", "", "key_passphrase", {
+            keyPath: "/home/deploy/.ssh/id_ed25519",
+          });
+      });
+      render();
+      const target = query("password-prompt-target");
+      expect(target?.textContent).toBe("deploy@prod-db.example.com");
+      expect(target?.classList.contains("ui-token-host")).toBe(true);
+      expect(query("password-prompt-description")?.textContent).toBe(
+        "Enter the passphrase for key id_ed25519, used by deploy@prod-db.example.com"
+      );
+    });
+
     it("answers the first prompt, then shows the next with a fresh input", async () => {
       let first: Promise<PasswordPromptAnswer | null> = Promise.resolve(null);
       let second: Promise<PasswordPromptAnswer | null> = Promise.resolve(null);
