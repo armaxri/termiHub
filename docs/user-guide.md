@@ -539,8 +539,9 @@ Open the **Workspaces** view in the Activity Bar.
   setting still wins, and Settings marks an overridden setting with a **Reset to global**
   option.
 - **Double-click** a workspace (or right-click → **Launch**) to open it. Launching replaces the
-  open tabs; if that would end live sessions, termiHub asks first. Right-click also offers
-  Edit, Duplicate and Delete.
+  open tabs; if that would end live sessions or discard unsaved changes, termiHub asks first,
+  names what would be lost, and offers **Save layout first…** to keep the current layout as a
+  workspace before launching. Right-click also offers Edit, Duplicate and Delete.
 - **Import and export** workspaces as JSON files under **Settings → Import & migration →
   Import / export workspaces**; **Import or export…** in the toolbar's **⋯** menu opens it.
   **Export workspaces…** lists every workspace, all ticked; untick the ones to leave out.
