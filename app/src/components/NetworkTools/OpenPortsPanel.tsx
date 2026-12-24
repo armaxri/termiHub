@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button, Field, Input, Select, EmptyState } from "@/components/ui";
 import { networkOpenPorts } from "@/services/networkApi";
-import type { OpenPort, PortProtocol } from "@/types/network";
+import type { DiagnosticStatus, OpenPort, PortProtocol } from "@/types/network";
 import { NetworkToolError } from "./NetworkToolError";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
 import { openPortsTable } from "./exportResults";
@@ -16,6 +16,7 @@ import { useRunLocationStore } from "@/store/runLocationStore";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
 import { useRunLocationReady } from "./useRunLocationReady";
+import { useReportNetworkRunState } from "./networkToolRunState";
 /** Protocol-filter dropdown options. */
 const PROTOCOL_OPTIONS = [
   { value: "All", label: "All" },
@@ -38,6 +39,15 @@ export function OpenPortsPanel() {
   // the automatic one, while the agent it runs on is not connected.
   const runPlace = useRunLocationReady("open-ports");
   const placeReady = runPlace.ready;
+  // A listing's run state, shown on the tab like every network tool's (#8438).
+  const status: DiagnosticStatus = loading
+    ? "running"
+    : error
+      ? "error"
+      : loaded
+        ? "completed"
+        : "idle";
+  useReportNetworkRunState(status);
 
   const runListing = useCallback(async () => {
     setError(null);
