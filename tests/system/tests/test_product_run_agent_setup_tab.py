@@ -24,7 +24,7 @@ from termihub_harness.product_run.agent_setup_tab import HEADINGS, setup_tab_pro
 from termihub_harness.product_run.session_end_strip import strip_layout_problems
 
 INSTALLED_TEXT = (
-    'Agent installed "pr-agent-1" is ready to connect. Scrollback is kept. Connect Close tab'
+    'Agent installed “pr-agent-1” is ready to connect. Scrollback is kept. Connect Close tab'
 )
 INSTALLED_BUTTONS = ["Connect", "Close tab"]
 
@@ -47,7 +47,7 @@ def test_grade_an_installed_strip_with_connect_and_close_tab_passes():
 
 def test_grade_an_installed_strip_without_connect_fails():
     # Before #7249: the strip only said to connect from the sidebar.
-    old = 'Agent installed Connect "pr-agent-1" from the sidebar. Scrollback is kept. Close tab'
+    old = 'Agent installed Connect “pr-agent-1” from the sidebar. Scrollback is kept. Close tab'
     problems = setup_tab_problems(
         variant="agent-setup-installed", text=old, buttons=["Close tab"], keep_clear=1
     )
@@ -56,7 +56,7 @@ def test_grade_an_installed_strip_without_connect_fails():
 
 
 def test_grade_an_installed_agent_already_connected_needs_no_connect():
-    text = 'Agent installed "pr-agent-1" is connected. Scrollback is kept. Close tab'
+    text = 'Agent installed “pr-agent-1” is connected. Scrollback is kept. Close tab'
     assert (
         setup_tab_problems(variant="agent-setup-installed", text=text, buttons=["Close tab"])
         == []
