@@ -250,7 +250,8 @@ function describeTarget(type: string, bag: Record<string, unknown>): string | un
     }
     case "local": {
       const shell = readString(bag, "shell") ?? readString(bag, "shellType");
-      return shell ? `shell ${shell}` : "default shell";
+      // The type label already says "Local shell": the target is the shell itself.
+      return shell ?? undefined;
     }
     case "wsl": {
       const distribution = readString(bag, "distribution");
@@ -293,12 +294,18 @@ export function describeImportedConnection(inlineConfig: unknown): ImportedConne
   };
 }
 
+/** A type's display name inside a sentence: "local shell", but "SSH" stays "SSH". */
+function typeInSentence(type: string): string {
+  const label = connectTypeLabel(type);
+  return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
+}
+
 function describeUntrustedTab(tab: UntrustedImportedTab): string {
   const parts: string[] = [];
   if (tab.connectionType) {
     const target = tab.connectionTarget ? ` ${tab.connectionTarget}` : "";
     const local = tab.spawnsLocalProcess ? ", starts a local program" : "";
-    parts.push(`opens ${tab.connectionType}${target}${local}`);
+    parts.push(`opens ${typeInSentence(tab.connectionType)}${target}${local}`);
   }
   if (tab.embeddedCommand) parts.push(`its connection runs "${tab.embeddedCommand}"`);
   if (tab.command) parts.push(`runs "${tab.command}"`);

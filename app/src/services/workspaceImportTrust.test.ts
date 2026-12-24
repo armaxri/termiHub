@@ -151,7 +151,7 @@ describe("workspaceImportTrust (#4434)", () => {
     ).toEqual({
       type: "local",
       typeLabel: "Local shell",
-      target: "shell /tmp/x",
+      target: "/tmp/x",
       embeddedCommand: "id",
       spawnsLocalProcess: true,
     });
@@ -168,7 +168,7 @@ describe("workspaceImportTrust (#4434)", () => {
       {
         workspaceName: "WS",
         connectionType: "local",
-        connectionTarget: "shell /tmp/payload",
+        connectionTarget: "/tmp/payload",
         embeddedCommand: "id",
         spawnsLocalProcess: true,
       },

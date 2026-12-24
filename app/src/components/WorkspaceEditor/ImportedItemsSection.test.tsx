@@ -188,7 +188,7 @@ describe("ImportedItemsSection (#4434)", () => {
       )
     );
     expect(byTestId("workspace-imported-item-0-0-0-conn")?.textContent).toContain(
-      "local shell /tmp/payload"
+      "Local shell /tmp/payload"
     );
     await until(() =>
       expect(

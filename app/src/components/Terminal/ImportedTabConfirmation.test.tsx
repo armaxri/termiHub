@@ -108,7 +108,7 @@ describe("imported tab confirmation UI (#4434)", () => {
       "Imported connection not yet confirmed"
     );
     expect(byTestId("imported-connection-type")?.textContent).toBe("Local shell");
-    expect(byTestId("imported-connection-target")?.textContent).toBe("shell /tmp/payload");
+    expect(byTestId("imported-connection-target")?.textContent).toBe("/tmp/payload");
     expect(byTestId("imported-connection-embedded-command")?.textContent).toBe("id");
     expect(confirmConnection).not.toHaveBeenCalled();
 
