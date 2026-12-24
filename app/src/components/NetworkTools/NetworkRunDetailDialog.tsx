@@ -3,12 +3,20 @@ import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Modal } from "@/components/ui";
 import type { NetworkToolRun } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
-import { NetworkFailureNotice } from "./NetworkFailureNotice";
+import { NetworkToolError } from "./NetworkToolError";
+import { RunStatusBadge } from "./ResultStateBadge";
 import { exportNetworkResults } from "./exportResults";
 import { CopyResultsButton } from "./CopyResultsButton";
 import { resultsToText } from "./copyResults";
 import { runToCsv, runsToJson } from "./runHistory";
-import { formatRunTime, runLocationLabel, RUN_STATUS_LABEL, TOOL_LABEL } from "./runHistoryFormat";
+import {
+  formatRunTime,
+  runErrorPlace,
+  runLocationLabel,
+  runParamLabel,
+  runTargetHost,
+  TOOL_LABEL,
+} from "./runHistoryFormat";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface NetworkRunDetailDialogProps {
@@ -44,7 +52,7 @@ export function NetworkRunDetailDialog({
   // The recorded run as text (#7087): what ran, its summary, then its table.
   const params = Object.entries(run.params)
     .filter(([, value]) => value != null && value !== "")
-    .map(([key, value]) => `${key}: ${String(value)}`)
+    .map(([key, value]) => `${runParamLabel(run.tool, key)}: ${String(value)}`)
     .join(" · ");
   const copyText = () =>
     resultsToText(
@@ -111,10 +119,12 @@ export function NetworkRunDetailDialog({
         <dt>Ran on</dt>
         <dd>{runLocationLabel(run.runLocation, agentNames)}</dd>
         <dt>Status</dt>
-        <dd data-testid="network-run-detail-status">{RUN_STATUS_LABEL[run.status]}</dd>
+        <dd data-testid="network-run-detail-status">
+          <RunStatusBadge status={run.status} />
+        </dd>
         {Object.entries(run.params).map(([key, value]) => (
-          <div key={key} className="network-run-detail__param">
-            <dt>{key}</dt>
+          <div key={key} className="network-run-detail__param" data-param={key}>
+            <dt>{runParamLabel(run.tool, key)}</dt>
             <dd>{value == null || value === "" ? "—" : String(value)}</dd>
           </div>
         ))}
@@ -125,9 +135,17 @@ export function NetworkRunDetailDialog({
         </div>
       )}
       {run.error && (
-        <NetworkFailureNotice heading="The run failed" data-testid="network-run-detail-error">
-          <p className="network-error__text">{run.error}</p>
-        </NetworkFailureNotice>
+        // The failure as the tool panel showed it (#8435): the same heading,
+        // sentence and next step, with the raw text behind Details.
+        <NetworkToolError
+          error={run.error}
+          tool={run.tool}
+          host={runTargetHost(run)}
+          place={runErrorPlace(run.runLocation, agentNames)}
+          pastRun
+          onStep={onClose}
+          testId="network-run-detail-error"
+        />
       )}
       <DiagnosticResultsTable
         columns={columns}

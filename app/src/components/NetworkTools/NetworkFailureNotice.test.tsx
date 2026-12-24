@@ -88,8 +88,12 @@ describe("NetworkFailureNotice (#8348)", () => {
     });
     const notice = document.body.querySelector('[data-testid="network-run-detail-error"]');
     expectFailureNotice(notice);
-    expect(notice!.querySelector(".network-error__heading")?.textContent).toBe("The run failed");
+    // The tool panel's copy for the same failure (#8435), the raw text behind Details.
+    expect(notice!.querySelector(".network-error__heading")?.textContent).toBe("Host unreachable");
     expect(notice!.querySelector(".network-error__text")?.textContent).toBe(
+      "Run a traceroute to see where the path stops."
+    );
+    expect(notice!.querySelector(".network-error__raw")?.textContent).toBe(
       "Host unreachable: no route"
     );
     expect(document.body.querySelector(".network-panel__error")).toBeNull();

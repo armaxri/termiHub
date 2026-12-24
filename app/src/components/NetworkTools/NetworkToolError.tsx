@@ -27,6 +27,21 @@ export interface NetworkToolErrorProps {
   tool: NetworkTool;
   /** The host the tool ran against, handed to the next-step tool. */
   host?: string;
+  /**
+   * Where the failed run ran, when it is not the open tab's place: a past
+   * run's own machine in the run detail dialog (#8435).
+   */
+  place?: NetworkErrorPlace;
+  /**
+   * A past run's failure (#8435): its form is not on screen, so no field is
+   * marked or offered for editing, and `onStep` follows the next step (the
+   * dialog closes on it).
+   */
+  pastRun?: boolean;
+  /** Called after the next step opened its tool. */
+  onStep?: () => void;
+  /** The notice's test id; `<tool>-error` by default. */
+  testId?: string;
 }
 
 const STEP_LABEL: Record<NetworkErrorStep, string> = {
@@ -86,9 +101,20 @@ function useMarkInvalidField(
  * behind "Details". An invalid input's sentence is the backend's own reason,
  * which names the value; an unrecognised failure shows its raw text in place.
  */
-export function NetworkToolError({ error, code, tool, host }: NetworkToolErrorProps) {
+export function NetworkToolError({
+  error,
+  code,
+  tool,
+  host,
+  place: placeOverride,
+  pastRun = false,
+  onStep,
+  testId,
+}: NetworkToolErrorProps) {
   const openTool = useAppStore((s) => s.openNetworkDiagnosticTab);
-  const place = useRunPlace(tool);
+  const tabPlace = useRunPlace(tool);
+  const place = placeOverride ?? tabPlace;
+  const base = testId ?? `${tool}-error`;
   const kind = classifyNetworkError(error, code);
   const copy = networkErrorCopy(kind, tool, { message: error, place });
   const anchor = useRef<HTMLDivElement>(null);
@@ -97,7 +123,7 @@ export function NetworkToolError({ error, code, tool, host }: NetworkToolErrorPr
   // words in place: there is nothing more behind Details.
   const other = kind === "other";
   const inPlace = other || kind === "invalid";
-  const field = kind === "invalid" ? invalidInputField(tool, error) : null;
+  const field = kind === "invalid" && !pastRun ? invalidInputField(tool, error) : null;
   const target = host?.trim();
   const step = copy.step && target ? copy.step : undefined;
   const StepIcon = step ? NETWORK_TOOL_ICON[step] : null;
@@ -110,8 +136,11 @@ export function NetworkToolError({ error, code, tool, host }: NetworkToolErrorPr
         variant="secondary"
         size="sm"
         icon={<StepIcon size={ICON_SIZE.sm} aria-hidden="true" />}
-        onClick={() => openTool(step, target)}
-        data-testid={`${tool}-error-step`}
+        onClick={() => {
+          openTool(step, target);
+          onStep?.();
+        }}
+        data-testid={`${base}-step`}
       >
         {STEP_LABEL[step]}
       </Button>
@@ -120,7 +149,7 @@ export function NetworkToolError({ error, code, tool, host }: NetworkToolErrorPr
         variant="secondary"
         size="sm"
         onClick={() => document.getElementById(field.id)?.focus()}
-        data-testid={`${tool}-error-field`}
+        data-testid={`${base}-field`}
       >
         {`Edit ${field.label}`}
       </Button>
@@ -132,7 +161,7 @@ export function NetworkToolError({ error, code, tool, host }: NetworkToolErrorPr
       warning={warning}
       heading={copy.heading}
       actions={actions}
-      data-testid={`${tool}-error`}
+      data-testid={base}
       data-kind={kind}
       data-field={field?.id}
     >
@@ -142,7 +171,7 @@ export function NetworkToolError({ error, code, tool, host }: NetworkToolErrorPr
       {!inPlace && (
         <Disclosure
           className="network-error__details"
-          data-testid={`${tool}-error-details`}
+          data-testid={`${base}-details`}
           summary="Details"
         >
           <code className="network-error__raw">{error}</code>

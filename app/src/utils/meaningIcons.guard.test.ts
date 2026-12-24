@@ -587,11 +587,13 @@ describe("a failure / warning glyph carries its meaning's tone everywhere (#8238
     expect(text("NetworkTools/NetworkFailureNotice.tsx")).toMatch(/<PaneNotice\b/);
     // Every network failure renders through that one notice (#8348): a tool's
     // run failure, the HTTP monitor's error, a past run's error and the
-    // unknown-tool fallback. No bespoke error banner is left.
+    // unknown-tool fallback. No bespoke error banner is left. A past run's
+    // error is the tool panel's own notice (#8435), which renders through it.
+    expect(text("NetworkTools/NetworkRunDetailDialog.tsx")).toMatch(/<NetworkToolError\b/);
+    expect(text("NetworkTools/NetworkRunDetailDialog.tsx")).not.toMatch(/network-panel__error/);
     for (const file of [
       "NetworkTools/NetworkToolError.tsx",
       "NetworkTools/HttpMonitorFailure.tsx",
-      "NetworkTools/NetworkRunDetailDialog.tsx",
       "NetworkTools/NetworkDiagnosticPanel.tsx",
     ]) {
       expect(text(file)).toMatch(/<NetworkFailureNotice\b/);
