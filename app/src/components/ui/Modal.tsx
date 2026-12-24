@@ -2,7 +2,9 @@ import React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { CheckCircle2, Info, X } from "lucide-react";
 import { isImeComposing } from "@/utils/imeComposition";
+import { useRowsBelow } from "@/hooks/useRowsBelow";
 import { Button } from "./Button";
+import { MoreBelow } from "./MoreBelow";
 import { closeOpenTooltips } from "./Tooltip";
 import { registerInlineStatusSink, toast, type InlineStatus } from "./Toast/toast";
 import { TOAST_AVOID_PROPS } from "./Toast/toastAvoid";
@@ -229,6 +231,13 @@ export interface ModalProps {
    * is no {@link ModalProps.description | description} (#6155).
    */
   describedById?: string;
+  /**
+   * A selector for the body's rows (#8420): while rows end below the body's
+   * visible edge, the footer leads with the shared "3 more below"
+   * ({@link MoreBelow}). For a dialog that lists things, where a cut row
+   * otherwise looks like the end of the list.
+   */
+  moreBelowRows?: string;
   /** Test hook forwarded to the content node. */
   "data-testid"?: string;
 }
@@ -295,6 +304,7 @@ export function Modal({
   inlineStatus,
   role = "dialog",
   describedById,
+  moreBelowRows,
   ...rest
 }: ModalProps): React.ReactElement {
   const statusLine = inlineStatus ?? size !== "full";
@@ -319,6 +329,8 @@ export function Modal({
     watchMoreBelow(node);
     setBodyEl(node);
   }, []);
+  // How many of the body's rows end below its edge (#8420), when it lists rows.
+  const rowsBelow = useRowsBelow(moreBelowRows ? bodyEl : null, moreBelowRows);
   // The discard prompt raised by a dismiss while `dirty`.
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
   if (!open && confirmDiscard) setConfirmDiscard(false);
@@ -475,6 +487,14 @@ export function Modal({
                 actions. */}
             {footer ? (
               <div className="ui-modal__foot" {...TOAST_AVOID_PROPS}>
+                {moreBelowRows ? (
+                  <MoreBelow
+                    count={rowsBelow}
+                    data-testid={
+                      rest["data-testid"] ? `${rest["data-testid"]}-more-below` : undefined
+                    }
+                  />
+                ) : null}
                 {statusLine ? <ModalStatus status={status} /> : null}
                 {footer}
               </div>
