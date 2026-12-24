@@ -457,10 +457,11 @@ first, exactly as its **X** does (see [Closing tabs](#closing-tabs)).
 
 A **tab-group chip** above the strip answers to:
 
-| Key                                      | Action                        |
-| ---------------------------------------- | ----------------------------- |
-| <kbd>F2</kbd>                            | Rename the tab group in place |
-| <kbd>Delete</kbd> / <kbd>Backspace</kbd> | Close the tab group           |
+| Key                                                                         | Action                          |
+| --------------------------------------------------------------------------- | ------------------------------- |
+| <kbd>F2</kbd>                                                               | Rename the tab group in place   |
+| <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Close the tab group             |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Move the tab group left / right |
 
 ## Moving tabs between panels
 

@@ -94,6 +94,11 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
     keys: [
       { id: "rename", keys: ["F2"], action: "Rename the tab group in place" },
       { id: "close", keys: ["Delete", "Backspace"], action: "Close the tab group" },
+      {
+        id: "reorder",
+        keys: ["Mod+Shift+ArrowLeft", "Mod+Shift+ArrowRight"],
+        action: "Move the tab group left / right",
+      },
     ],
   },
   {
