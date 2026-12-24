@@ -6,9 +6,10 @@
  * dropping unsaved editors with no confirmation. These tests pin that the chip
  * close is routed through the live-session confirm (ConfirmSessionCloseDialog,
  * `kind: "group"`): it prompts when the group holds live sessions or unsaved
- * editors, closes directly when nothing would be lost, honours the
- * "Don't ask again" opt-out for live sessions, and that cancel keeps the group
- * while confirm closes it.
+ * editors, closes directly when nothing would be lost or under "Never ask", and
+ * that cancel keeps the group while the destructive close ends it. Since #8363
+ * the dialog leads with moving the tabs into the neighbouring group, as the
+ * panel close leads with a merge (see tabGroupCloseMerge.test.tsx).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -103,12 +104,12 @@ describe("TabGroupChips — closing a group with live sessions", () => {
     expect(getLayoutTabGroups().map((g) => g.id)).toContain(groupId);
   });
 
-  it("confirm closes the group", async () => {
+  it("the destructive close ends the group", async () => {
     const { groupId } = seedTwoGroups();
     await render();
 
     clickChipClose(groupId);
-    act(() => q("confirm-dialog-confirm")!.click());
+    act(() => q("confirm-dialog-alternate")!.click());
 
     expect(useAppStore.getState().pendingSessionCloseConfirm).toBeNull();
     expect(getLayoutTabGroups().map((g) => g.id)).not.toContain(groupId);
@@ -124,8 +125,18 @@ describe("TabGroupChips — closing a group with live sessions", () => {
     expect(getLayoutTabGroups().map((g) => g.id)).not.toContain(groupId);
   });
 
-  it("closes directly when the user opted out of the live-session prompt", async () => {
+  it("asks even when the close-confirm choice would not, since moving keeps the sessions", async () => {
     seedSettings({ closeLiveSessionConfirm: "shortcut" });
+    const { groupId } = seedTwoGroups();
+    await render();
+
+    clickChipClose(groupId);
+
+    expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({ kind: "group" });
+  });
+
+  it("closes directly under 'Never ask'", async () => {
+    seedSettings({ closeLiveSessionConfirm: "never" });
     const { groupId } = seedTwoGroups();
     await render();
 

@@ -3,7 +3,8 @@
  * `TransferPane`, fed long local, long remote and deep Windows paths, at a
  * comfortable and a narrow pane width, in the theme named by `?theme=`
  * (`dark` default, `light`, `solarized-dark`, `solarized-light`), plus two root
- * paths whose Up is disabled (#6404). Audited and screenshotted by
+ * paths whose Up is disabled (#6404), and a pane whose listing failed (#8389).
+ * Audited and screenshotted by
  * tests/visual/transferPanePaths.spec.ts.
  */
 
@@ -34,6 +35,8 @@ interface PaneCell {
   width: number;
   /** Entry paths shown selected (#5591: the selected-row check reads these). */
   selected?: string[];
+  /** A listing error to show (#8389: the shared error block). */
+  error?: string;
 }
 
 const LONG_LOCAL = "/Users/arne/work/git/termiHubDev/dev2/termiHub/src/components/Sidebar";
@@ -71,6 +74,15 @@ const CELLS: PaneCell[] = [
   // #6404: at a root, Up is disabled and must read as unavailable, not pressed.
   { id: "root-remote", title: "Remote root, Up disabled", side: "remote", path: "/", width: 420 },
   { id: "root-windows", title: "Drive root, Up disabled", side: "local", path: "C:/", width: 280 },
+  // #8389: a failed listing draws the sidebar's error block, without stale rows.
+  {
+    id: "error-remote",
+    title: "Listing failed, permission denied",
+    side: "remote",
+    path: LONG_REMOTE,
+    width: 420,
+    error: "Couldn't list /var/www/private: Permission denied (os error 13)",
+  },
 ];
 
 const noopAsync = () => Promise.resolve();
@@ -104,14 +116,16 @@ const ENTRIES: FileEntry[] = [
   },
 ] as FileEntry[];
 
-function listing(path: string): PaneListing {
+function listing(path: string, error: string | null = null): PaneListing {
   return {
     path,
     entries: ENTRIES,
     loading: false,
-    error: null,
+    error,
     navigate: noopAsync,
     refresh: noopAsync,
+    retry: noopAsync,
+    dismissError: noop,
     up: noopAsync,
     // Back has somewhere to go, Forward does not (#7101); at a root nothing does.
     backTarget: path === "/" || path === "C:/" ? null : "/srv/app/releases/2026.12.1/config",
@@ -142,7 +156,7 @@ function Pane({ cell }: { cell: PaneCell }) {
         <TransferPane
           side={cell.side}
           title={cell.side === "local" ? "Local" : "web-01"}
-          listing={listing(cell.path)}
+          listing={listing(cell.path, cell.error ?? null)}
           initialSelected={cell.selected}
           onSelectionChange={noop}
           onCopy={noop}

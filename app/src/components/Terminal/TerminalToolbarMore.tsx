@@ -6,7 +6,6 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
   MenuCheckboxItem,
-  MenuCheckSlot,
   MenuItem,
   MenuSeparator,
   Tooltip,
@@ -217,7 +216,7 @@ function MoreMenuItems({
       {onMergePanel && (
         <>
           <MenuItem
-            icon={<RowIcon icon={<Merge size={ICON_SIZE.sm} />} />}
+            icon={<Merge size={ICON_SIZE.sm} />}
             shortcut={getActionAccelerator("merge-panel")}
             onSelect={onMergePanel}
             data-testid="terminal-view-merge-panel"
@@ -226,7 +225,7 @@ function MoreMenuItems({
           </MenuItem>
           {onEvenOutPanels && (
             <MenuItem
-              icon={<RowIcon icon={<Columns3 size={ICON_SIZE.sm} />} />}
+              icon={<Columns3 size={ICON_SIZE.sm} />}
               shortcut={getActionAccelerator("even-out-panels")}
               onSelect={onEvenOutPanels}
               data-testid="terminal-view-even-out-panels"
@@ -238,7 +237,7 @@ function MoreMenuItems({
         </>
       )}
       <MenuItem
-        icon={<RowIcon icon={<Radio size={ICON_SIZE.sm} />} />}
+        icon={<Radio size={ICON_SIZE.sm} />}
         shortcut={getActionAccelerator("toggle-broadcast")}
         onSelect={onToggleBroadcast}
         data-active={broadcastActive}
@@ -249,7 +248,6 @@ function MoreMenuItems({
           : t("terminalToolbar.broadcast.start")}
       </MenuItem>
       <MenuCheckboxItem
-        icon={<ScrollText size={ICON_SIZE.sm} />}
         shortcut={getActionAccelerator("toggle-session-logging")}
         checked={loggingActive}
         onSelect={onToggleLogging}
@@ -261,11 +259,7 @@ function MoreMenuItems({
       </MenuCheckboxItem>
       <MenuSeparator />
       <MenuItem
-        icon={
-          <RowIcon
-            icon={recording ? <StopIcon size={ICON_SIZE.xs} /> : <CircleDot size={ICON_SIZE.sm} />}
-          />
-        }
+        icon={recording ? <StopIcon size={ICON_SIZE.xs} /> : <CircleDot size={ICON_SIZE.sm} />}
         shortcut={getActionAccelerator("toggle-macro-recording")}
         onSelect={onToggleRecording}
         data-active={recording}
@@ -274,11 +268,7 @@ function MoreMenuItems({
         {recording ? t("terminalToolbar.record.stop") : t("terminalToolbar.record.start")}
       </MenuItem>
       <MenuItem
-        icon={
-          <RowIcon
-            icon={playback ? <StopIcon size={ICON_SIZE.xs} /> : <Play size={ICON_SIZE.sm} />}
-          />
-        }
+        icon={playback ? <StopIcon size={ICON_SIZE.xs} /> : <Play size={ICON_SIZE.sm} />}
         shortcut={getActionAccelerator("play-macro")}
         onSelect={playback ? onStopPlayback : onRunAutomation}
         data-active={playback !== null}
@@ -290,26 +280,7 @@ function MoreMenuItems({
             })
           : t("terminalToolbar.play.start")}
       </MenuItem>
-      {serialTab && (
-        <SerialLineMenuItems
-          tab={serialTab}
-          rowIcon={(icon) => <RowIcon icon={icon} />}
-          testIdPrefix="terminal-view"
-        />
-      )}
-    </>
-  );
-}
-
-/**
- * A command row's leading column: the empty check-box column, then the
- * action's icon, so its label lines up with the check-box rows' (#8044).
- */
-function RowIcon({ icon }: { icon: ReactNode }) {
-  return (
-    <>
-      <MenuCheckSlot />
-      {icon}
+      {serialTab && <SerialLineMenuItems tab={serialTab} testIdPrefix="terminal-view" />}
     </>
   );
 }

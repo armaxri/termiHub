@@ -3,6 +3,9 @@ import { MenuItem, MenuSeparator } from "@/components/ui";
 import { useRunAfterMenuClose } from "@/components/ui/RowMenu";
 import { fileListShortcut } from "@/components/Sidebar/fileListShortcut";
 import { localKeyShortcut } from "@/services/localKeys";
+import { CopyNameMenuItem, CopyPathMenuItem, copyFileText } from "@/components/Sidebar/FileBrowser";
+import { getPlatform } from "@/utils/platform";
+import { toDisplayPath } from "@/utils/paths";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
@@ -21,9 +24,10 @@ export interface PaneRowMenuItemsProps {
 }
 
 /**
- * A transfer-view row's menu (#6643): its right-click menu and "…" button: the sidebar file menu's tidy-up
- * actions that make sense beside a transfer — open a folder, rename, delete,
- * new folder — with the same labels, icons and keys.
+ * A transfer-view row's menu (#6643): its right-click menu and "…" button: the
+ * sidebar file menu's actions that make sense beside a transfer — open a
+ * folder, Copy name and Copy path (the sidebar's own items, #8390), rename,
+ * delete, new folder — with the same labels, icons and keys.
  */
 export function PaneRowMenuItems({
   side,
@@ -46,6 +50,17 @@ export function PaneRowMenuItems({
           <FolderOpen size={ICON_SIZE.sm} /> Open
         </MenuItem>
       )}
+      {entry.isDirectory && <MenuSeparator />}
+      <CopyNameMenuItem
+        onSelect={() => void copyFileText("name", entry.name)}
+        testIdPrefix={prefix}
+      />
+      <CopyPathMenuItem
+        entry={entry}
+        onSelect={() => void copyFileText("path", paneClipboardPath(side, entry.path))}
+        testIdPrefix={prefix}
+      />
+      <MenuSeparator />
       <MenuItem
         disabled={many}
         onSelect={() => afterClose(() => onRename(entry))}
@@ -81,4 +96,12 @@ export function PaneNewFolderItem({
       <FolderPlus size={ICON_SIZE.sm} /> New folder
     </MenuItem>
   );
+}
+
+/**
+ * A path as Copy path hands it on (#7186, #8390): a local Windows path in its
+ * native form (`C:\Users`), a remote path verbatim — as the sidebar does.
+ */
+export function paneClipboardPath(side: PaneSide, path: string): string {
+  return toDisplayPath(path, getPlatform(), side === "local" ? "local" : "remote");
 }

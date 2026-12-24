@@ -7,7 +7,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useAppStore } from "@/store/appStore";
 import { useActiveTabGroupId, useLayoutTabGroups } from "@/store/layoutSelectors";
 import { TabGroup } from "@/types/terminal";
-import { closeTabGroupGuarded } from "@/utils/tabGroupCloseGuard";
+import { closeOtherTabGroupsGuarded, closeTabGroupGuarded } from "@/utils/tabGroupCloseGuard";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { ColorPickerDialog } from "./ColorPickerDialog";
 import {
@@ -131,6 +131,7 @@ export function TabGroupChips() {
                   isDropTarget={!!draggingTabId && group.id !== activeTabGroupId}
                   onClick={() => setActiveTabGroup(group.id)}
                   onClose={(e) => handleClose(group.id, e)}
+                  onCloseOthers={() => closeOtherTabGroupsGuarded(group.id)}
                   onNewGroup={() => addTabGroup()}
                   onRename={() => renaming.start(group.id)}
                   // Clearing the name restores the automatic "Group N".
@@ -294,13 +295,19 @@ export interface TabGroupChipMenuInput {
   onSetColor: () => void;
   /** Close the group through the guard; omitted while it is the only group. */
   onClose?: () => void;
+  /**
+   * Close every other group through the guard, with one confirmation for all
+   * of them (#8382); omitted while it is the only group.
+   */
+  onCloseOthers?: () => void;
 }
 
 /**
  * The ordered item list of a tab-group chip's menu (#8362). It is built from
  * the tab menu's own pieces and rendered by the same {@link TabMenuEntries}, so
  * the two menus share their icons, key hints and order: the identity items
- * first, then moving, then the colour, and closing last. Every item with a key
+ * first, then moving, then the colour, and closing last (Close group, then
+ * Close other groups, as the tab menu's Close, then Close others). Every item with a key
  * shows it: F2, the New tab group and Close tab group bindings, and the
  * chip's own Ctrl/Cmd+Shift+Arrow reorder keys.
  */
@@ -352,6 +359,16 @@ export function tabGroupChipMenuItems(input: TabGroupChipMenuInput): TabMenuEntr
       }
     );
   }
+  if (input.onCloseOthers) {
+    if (!input.onClose) entries.push({ kind: "separator" });
+    entries.push({
+      kind: "item",
+      testId: "tab-group-ctx-close-others",
+      label: "Close other groups",
+      icon: X,
+      onSelect: input.onCloseOthers,
+    });
+  }
   return entries;
 }
 
@@ -365,6 +382,8 @@ interface TabGroupChipProps {
   onClick: () => void;
   /** Close the group; the chip's X passes its click so it does not also select. */
   onClose: (e?: React.SyntheticEvent) => void;
+  /** Close every other group (the menu's "Close other groups", #8382). */
+  onCloseOthers: () => void;
   /** Open a new tab group (the menu's "New tab group"). */
   onNewGroup: () => void;
   onRename: () => void;
@@ -389,6 +408,7 @@ function TabGroupChip({
   isDropTarget,
   onClick,
   onClose,
+  onCloseOthers,
   onNewGroup,
   onRename,
   rename,
@@ -539,6 +559,7 @@ function TabGroupChip({
               onMoveRight,
               onSetColor,
               onClose: canClose ? () => onClose() : undefined,
+              onCloseOthers: canClose ? onCloseOthers : undefined,
             })}
           />
         </ContextMenuContent>

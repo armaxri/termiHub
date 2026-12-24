@@ -1,6 +1,6 @@
 /**
- * The guards for bulk-closing tabs: a whole tab group (#4306) and a
- * split panel (#4314).
+ * The guards for bulk-closing tabs: a whole tab group (#4306), every group
+ * but one (#8382) and a split panel (#4314).
  *
  * Closing a group or panel unmounts every tab in it, so each live terminal
  * session ends and each unsaved editor is discarded. Every user-facing group
@@ -72,21 +72,30 @@ export function assessBulkClose(
  * sessions or discard unsaved editors. Returns `true` when the confirmation was
  * raised (the caller must not close), `false` when nothing would be lost.
  *
- * Live sessions prompt when the `closeLiveSessionConfirm` choice asks for a
- * close started by `trigger` (the chip X is a pointer close, the close-group
- * shortcut a shortcut one); unsaved editors always prompt, matching the
- * single-tab dirty guard, which has no opt-out.
+ * As a panel close leads with "Merge into …" (#6750), a group close leads with
+ * "Move tabs to …" its neighbouring group (#8363), which keeps every session.
+ * So it is raised whenever the close would end a session or lose an edit, even
+ * an idle prompt the close-confirm choice would not ask about; only "Never
+ * ask" closes such a group without it. With no neighbour (a lone group, which
+ * cannot close), live sessions prompt when the `closeLiveSessionConfirm`
+ * choice asks for a close started by `trigger` (the chip X is a pointer close,
+ * the close-group shortcut a shortcut one); unsaved editors always prompt.
  */
 export function requestTabGroupCloseConfirm(
   groupId: string,
   trigger: TabCloseTrigger = "pointer",
   probed?: ProbedActivity
 ): boolean {
-  const group = getLayoutTabGroups().find((g) => g.id === groupId);
-  if (!group) return false;
-  const tabs = groupTabs(group);
-  const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(tabs, trigger, probed);
-  if (!prompt) return false;
+  const groups = getLayoutTabGroups();
+  const index = groups.findIndex((g) => g.id === groupId);
+  if (index === -1) return false;
+  const group = groups[index];
+  const assessed = assessBulkClose(groupTabs(group), trigger, probed);
+  // The neighbour that takes the closing group's place: the one before it, else after.
+  const neighbour = groups[index - 1] ?? groups[index + 1];
+  const mergeInto = neighbour ? { tabGroupId: neighbour.id, name: neighbour.name } : undefined;
+  if (!shouldAsk(assessed, !!mergeInto)) return false;
+  const { liveCount, runningCount, dirtyCount } = assessed;
   useAppStore.getState().setPendingSessionCloseConfirm({
     kind: "group",
     tabGroupId: groupId,
@@ -95,6 +104,7 @@ export function requestTabGroupCloseConfirm(
     runningCount,
     dirtyCount,
     trigger,
+    ...(mergeInto ? { mergeInto } : {}),
   });
   return true;
 }
@@ -107,6 +117,80 @@ export function closeTabGroupGuarded(groupId: string): void {
     if (requestTabGroupCloseConfirm(groupId, "pointer", probed)) return;
     useAppStore.getState().closeTabGroup(groupId);
   });
+}
+
+/**
+ * Raise one confirmation for closing every group but `keepGroupId` (#8382),
+ * counting the live sessions and unsaved editors of all of them together. It
+ * leads with "Move tabs to …" the kept group, so, like a single group close,
+ * it is raised whenever the close would end a session or lose an edit, unless
+ * the close-confirm choice is "Never ask". Returns `true` when raised.
+ */
+export function requestOtherTabGroupsCloseConfirm(
+  keepGroupId: string,
+  probed?: ProbedActivity
+): boolean {
+  const groups = getLayoutTabGroups();
+  const keep = groups.find((g) => g.id === keepGroupId);
+  const others = groups.filter((g) => g.id !== keepGroupId);
+  if (!keep || others.length === 0) return false;
+  const assessed = assessBulkClose(others.flatMap(groupTabs), "pointer", probed);
+  if (!shouldAsk(assessed, true)) return false;
+  const { liveCount, runningCount, dirtyCount } = assessed;
+  useAppStore.getState().setPendingSessionCloseConfirm({
+    kind: "groups",
+    tabGroupIds: others.map((g) => g.id),
+    keep: { tabGroupId: keep.id, name: keep.name },
+    liveCount,
+    runningCount,
+    dirtyCount,
+  });
+  return true;
+}
+
+/**
+ * Close every tab group but `keepGroupId` (the chip menu's "Close other
+ * groups", #8382), first confirming once for all of them when they would end
+ * live sessions or lose edits.
+ */
+export function closeOtherTabGroupsGuarded(keepGroupId: string): void {
+  const others = () => getLayoutTabGroups().filter((g) => g.id !== keepGroupId);
+  closeAfterProbe(others().flatMap(groupTabs), "pointer", (probed, waited) => {
+    if (waited && !getLayoutTabGroups().some((g) => g.id === keepGroupId)) return;
+    if (others().length === 0) return;
+    if (requestOtherTabGroupsCloseConfirm(keepGroupId, probed)) return;
+    closeTabGroupsNow(
+      others().map((g) => g.id),
+      keepGroupId
+    );
+  });
+}
+
+/**
+ * Close `groupIds` at once, showing `keepGroupId` first so no group about to
+ * close becomes the shown one on the way.
+ */
+export function closeTabGroupsNow(groupIds: readonly string[], keepGroupId: string): void {
+  const state = useAppStore.getState();
+  state.setActiveTabGroup(keepGroupId);
+  for (const id of groupIds) useAppStore.getState().closeTabGroup(id);
+}
+
+/**
+ * Whether a bulk close that can move its tabs elsewhere instead (`canMerge`)
+ * must ask: when it would lose an edit, or end a session while the
+ * close-confirm choice is not "Never ask", since the move keeps them (#6750,
+ * #8363). Without a move, the assessment's own `prompt` decides.
+ */
+function shouldAsk(
+  { liveCount, dirtyCount, prompt }: ReturnType<typeof assessBulkClose>,
+  canMerge: boolean
+): boolean {
+  if (prompt) return true;
+  if (!canMerge) return false;
+  return (
+    dirtyCount > 0 || (liveCount > 0 && resolveCloseConfirm(currentSettingsView()) !== "never")
+  );
 }
 
 /**
@@ -144,19 +228,13 @@ export function requestPanelCloseConfirm(panelId: string, probed?: ProbedActivit
     .find((r) => getAllLeaves(r).some((leaf) => leaf.id === panelId));
   const panel = root ? getAllLeaves(root).find((leaf) => leaf.id === panelId) : undefined;
   if (!root || !panel) return false;
-  const { liveCount, runningCount, dirtyCount, prompt } = assessBulkClose(
-    panel.tabs,
-    "pointer",
-    probed
-  );
+  const assessed = assessBulkClose(panel.tabs, "pointer", probed);
+  const { liveCount, runningCount, dirtyCount } = assessed;
   const target = mergeTargetLeaf(root, panelId);
   const mergeInto = target
     ? { panelId: target.id, place: panelPlace(root, target.id) ?? "the next panel" }
     : undefined;
-  const offerMerge =
-    !!mergeInto &&
-    (dirtyCount > 0 || (liveCount > 0 && resolveCloseConfirm(currentSettingsView()) !== "never"));
-  if (!prompt && !offerMerge) return false;
+  if (!shouldAsk(assessed, !!mergeInto)) return false;
   useAppStore.getState().setPendingSessionCloseConfirm({
     kind: "panel",
     panelId,

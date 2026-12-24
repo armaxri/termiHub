@@ -19,6 +19,7 @@ import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { hostChoice } from "@/utils/hostChoice";
 import { listHttpMonitorChecks } from "@/services/networkHistoryApi";
 import { HttpMonitorChecks } from "./HttpMonitorChecks";
+import { NetworkFailureNotice } from "./NetworkFailureNotice";
 import { HttpMonitorOpenActions } from "./HttpMonitorOpenActions";
 import { HttpMonitorOpenReason } from "./HttpMonitorOpenReason";
 import {
@@ -562,7 +563,11 @@ export function HttpMonitorPanel() {
           </div>
         )}
 
-        {error && <div className="network-panel__error">{error}</div>}
+        {error && (
+          <NetworkFailureNotice heading={t("monitor.form.failed")} data-testid="http-monitor-error">
+            <p className="network-error__text">{error}</p>
+          </NetworkFailureNotice>
+        )}
 
         {/* Displayed monitor's checks — persisted history plus live (#3462) */}
         {activeMonitorId && (

@@ -863,14 +863,14 @@ svg.ui-meaning-tone--warning {
 
 /* The check box of an on/off row (#6698, #8044), drawn only by MenuCheckboxItem:
    muted and empty while off, accent and ticked while on, so the off state still
-   shows that the row can be ticked. Other rows of a mixed menu take the same
-   empty column (MenuCheckSlot) so the labels line up. */
+   shows that the row can be ticked. It stands in the icon column, as wide as a
+   menu icon (--icon-sm), so the row's label lines up with the others (#8367). */
 .ui-menu__check {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 14px;
+  width: var(--icon-sm);
   color: var(--text-secondary);
 }
 

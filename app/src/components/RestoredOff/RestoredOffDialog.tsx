@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { BreakableToken, Button, Checkbox, Modal, Disclosure } from "@/components/ui";
+import { useEffect, useId, useState } from "react";
+import { BreakableToken, Button, Checkbox, Disclosure, InlineStatus, Modal } from "@/components/ui";
 import { runPreview } from "@/components/Automations/runPreview";
 import { useScheduleLabels } from "@/components/Schedules/useScheduleLabels";
 import { dismissRestoredOff } from "@/services/api";
@@ -22,6 +22,9 @@ export interface RestoredOffDialogProps {
   onDone: (left: RestoredStart[]) => void;
 }
 
+/** Why "Turn on" is greyed while nothing is ticked, beside the button (#8366). */
+const NOTHING_CHOSEN_TEXT = "Tick at least one entry to turn it on.";
+
 /** Every step of an automation, a line each. */
 function stepLines(automation: Automation | undefined, library: readonly Automation[]): string[] {
   return (automation?.steps ?? []).flatMap((step) => runPreview({ steps: [step] }, library));
@@ -33,14 +36,16 @@ function stepLines(automation: Automation | undefined, library: readonly Automat
  */
 export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOffDialogProps) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
-  const [errors, setErrors] = useState<string[]>([]);
+  /** Why an entry stays off, by its key: shown on its own row (#8366). */
+  const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map());
+  const nothingChosenId = useId();
   const library = useAppStore((s) => s.automations);
   const schedules = useAppStore((s) => s.schedules);
   const labels = useScheduleLabels();
 
   useEffect(() => {
     setChosen(new Set());
-    setErrors([]);
+    setErrors(new Map());
   }, [open]);
 
   const rows = entries.map((entry) => {
@@ -71,24 +76,28 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
 
   const turnOn = async () => {
     const failed: RestoredStart[] = [];
-    const messages: string[] = [];
+    const reasons = new Map<string, string>();
     for (const entry of entries.filter((e) => chosen.has(startKey(e)))) {
       try {
         await turnOnRestored(entry);
       } catch (err) {
         failed.push(entry);
-        messages.push(`“${showExactly(entry.name)}” stays off: ${errorMessage(err)}`);
+        reasons.set(startKey(entry), errorMessage(err));
       }
     }
+    setErrors(reasons);
     if (failed.length > 0) {
-      setErrors(messages);
       setChosen(new Set());
       // What was turned on is not listed any more; the rest stays to be decided.
       const on = new Set(
         entries.filter((e) => chosen.has(startKey(e)) && !failed.includes(e)).map(startKey)
       );
       onDone(entries.filter((e) => !on.has(startKey(e))));
-      throw new Error(messages.join(" "));
+      throw new Error(
+        failed
+          .map((e) => `“${showExactly(e.name)}” stays off: ${reasons.get(startKey(e))}`)
+          .join(" ")
+      );
     }
     await dismissRestoredOff();
     onDone([]);
@@ -109,6 +118,15 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
       data-testid="restored-off-dialog"
       footer={
         <>
+          {chosen.size === 0 && (
+            <span
+              className="ui-modal__foot-note"
+              id={nothingChosenId}
+              data-testid="restored-off-nothing-chosen"
+            >
+              {NOTHING_CHOSEN_TEXT}
+            </span>
+          )}
           <Button variant="secondary" onClick={keepOff} data-testid="restored-off-keep">
             Keep all off
           </Button>
@@ -117,10 +135,12 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
             onClick={turnOn}
             errorToast={false}
             disabled={chosen.size === 0}
+            aria-describedby={chosen.size === 0 ? nothingChosenId : undefined}
             pendingLabel="Turning on…"
             data-testid="restored-off-turn-on"
           >
-            {chosen.size > 1 ? `Turn on ${chosen.size}` : "Turn on selected"}
+            {/* Counts what it acts on, like the startup prompt's "Reopen 4 selected". */}
+            {`Turn on ${chosen.size} selected`}
           </Button>
         </>
       }
@@ -131,66 +151,75 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
           what you want to run here; the rest stays off.
         </p>
         <ul className="restored-off__list">
-          {rows.map(({ entry, key, hosts, gone, connects, steps }) => (
-            <li key={key} className="restored-off__row" data-testid={`restored-off-row-${key}`}>
-              <Checkbox
-                id={`restored-off-${key}`}
-                checked={chosen.has(key)}
-                onCheckedChange={(on) => toggle(key, on)}
-                data-testid={`restored-off-check-${key}`}
-              />
-              <div className="restored-off__body">
-                <label htmlFor={`restored-off-${key}`} className="restored-off__name">
-                  <BreakableToken text={showExactly(entry.name)} />
-                  <span className="restored-off__kind">{startKind(entry)}</span>
-                </label>
-                <ul className="restored-off__starts">
-                  {startLines(entry).map((line) => (
-                    <li key={line}>
-                      <BreakableToken text={line} />
-                    </li>
-                  ))}
-                  {gone && (
-                    <li data-testid={`restored-off-gone-${key}`}>
-                      <BreakableToken text={gone} />
-                    </li>
-                  )}
-                  {connects && <li>Connects to hosts that are not connected</li>}
-                </ul>
-                {(steps.length > 0 || hosts.length > 1) && (
-                  <Disclosure
-                    className="restored-off__steps"
-                    summary="What it does"
-                    summaryProps={{ "data-testid": `restored-off-steps-${key}` }}
-                  >
-                    {hosts.length > 1 && (
-                      <p>
-                        <BreakableToken text={`On ${hosts.map(showExactly).join(", ")}`} />
-                      </p>
+          {rows.map(({ entry, key, hosts, gone, connects, steps }) => {
+            const reason = errors.get(key);
+            return (
+              <li key={key} className="restored-off__row" data-testid={`restored-off-row-${key}`}>
+                <Checkbox
+                  id={`restored-off-${key}`}
+                  checked={chosen.has(key)}
+                  onCheckedChange={(on) => toggle(key, on)}
+                  data-testid={`restored-off-check-${key}`}
+                />
+                <div className="restored-off__body">
+                  <label htmlFor={`restored-off-${key}`} className="restored-off__name">
+                    <BreakableToken text={showExactly(entry.name)} />
+                    <span className="restored-off__kind">{startKind(entry)}</span>
+                  </label>
+                  <ul className="restored-off__starts">
+                    {startLines(entry).map((line) => (
+                      <li key={line}>
+                        <BreakableToken text={line} />
+                      </li>
+                    ))}
+                    {gone && (
+                      <li data-testid={`restored-off-gone-${key}`}>
+                        <BreakableToken text={gone} />
+                      </li>
                     )}
-                    <ol>
-                      {steps.map((line, i) => (
-                        <li key={i}>
-                          <BreakableToken text={showExactly(line)} />
-                        </li>
-                      ))}
-                    </ol>
-                  </Disclosure>
-                )}
-              </div>
-            </li>
-          ))}
+                    {connects && <li>Connects to hosts that are not connected</li>}
+                  </ul>
+                  {(steps.length > 0 || hosts.length > 1) && (
+                    <Disclosure
+                      className="restored-off__steps"
+                      summary="What it does"
+                      summaryProps={{ "data-testid": `restored-off-steps-${key}` }}
+                    >
+                      {hosts.length > 1 && (
+                        <p>
+                          <BreakableToken text={`On ${hosts.map(showExactly).join(", ")}`} />
+                        </p>
+                      )}
+                      <ol>
+                        {steps.map((line, i) => (
+                          <li key={i}>
+                            <BreakableToken text={showExactly(line)} />
+                          </li>
+                        ))}
+                      </ol>
+                    </Disclosure>
+                  )}
+                  {reason !== undefined && (
+                    // The failure on its own row, glyph and tone included (#8366).
+                    <div className="restored-off__failure">
+                      <InlineStatus
+                        kind="error"
+                        role="alert"
+                        testId={`restored-off-error-${key}`}
+                        message={
+                          <>
+                            <span className="sr-only">{`“${showExactly(entry.name)}”: `}</span>
+                            <BreakableToken text={`Stays off: ${reason}`} />
+                          </>
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
-        {errors.map((message) => (
-          <p
-            key={message}
-            className="restored-off__error"
-            role="alert"
-            data-testid="restored-off-error"
-          >
-            <BreakableToken text={message} />
-          </p>
-        ))}
       </div>
     </Modal>
   );

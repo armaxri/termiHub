@@ -516,11 +516,23 @@ describe("a failure / warning glyph carries its meaning's tone everywhere (#8238
     );
     expect(count).toBeGreaterThan(40);
     expect(text("FileEditor/SaveErrorBanner.tsx")).toMatch(MEANING_GLYPH_TAG);
-    // A network tool's failure draws the toned octagon on the shared notice (#8338).
-    expect(text("NetworkTools/NetworkToolError.tsx")).toMatch(
+    // A network failure draws the toned octagon on the shared notice (#8338).
+    expect(text("NetworkTools/NetworkFailureNotice.tsx")).toMatch(
       /<MEANING_ICONS\.failure\s+className=\{MEANING_TONE_CLASS\.failure\}/
     );
-    expect(text("NetworkTools/NetworkToolError.tsx")).toMatch(/<PaneNotice\b/);
+    expect(text("NetworkTools/NetworkFailureNotice.tsx")).toMatch(/<PaneNotice\b/);
+    // Every network failure renders through that one notice (#8348): a tool's
+    // run failure, the HTTP monitor's error, a past run's error and the
+    // unknown-tool fallback. No bespoke error banner is left.
+    for (const file of [
+      "NetworkTools/NetworkToolError.tsx",
+      "NetworkTools/HttpMonitorPanel.tsx",
+      "NetworkTools/NetworkRunDetailDialog.tsx",
+      "NetworkTools/NetworkDiagnosticPanel.tsx",
+    ]) {
+      expect(text(file)).toMatch(/<NetworkFailureNotice\b/);
+      expect(text(file)).not.toMatch(/network-panel__error/);
+    }
     expect(text("Sidebar/FileBrowser.tsx")).toMatch(/<EmptyState\s+tone="failure"/);
     expect(text("RemoteDesktop/RemoteDesktopUploadFolderDialog.tsx")).toMatch(
       /<MEANING_ICONS\.failure\s+className=\{MEANING_TONE_CLASS\.failure\}/
@@ -654,6 +666,15 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
       [
         path.join("components", "TransferQueue", "TransferControls.tsx"),
         /data-testid="transfer-cancel"\s*icon=\{<MEANING_ICONS\.stop\b/,
+      ],
+      // A cancelled row's status and the panel's Cancel all (#8393).
+      [
+        path.join("components", "TransferQueue", "TransferEntry.tsx"),
+        /state === "cancelled"\) \{\s*return \(\s*<MEANING_ICONS\.stop\b/,
+      ],
+      [
+        path.join("components", "TransferQueue", "TransferQueue.tsx"),
+        /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid="transfer-cancel-all"/,
       ],
       [
         path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx"),
@@ -791,7 +812,6 @@ describe("Connect has one glyph (#8266)", () => {
         path.join("components", "TunnelEditor", "TunnelChainPreviewDialog.tsx"),
         /<ConnectionTypeIcon type="ssh"/,
       ],
-      [path.join("components", "Terminal", "SerialLineMenuItems.tsx"), /<MonitorCheck\b/],
       [path.join("services", "commandIcons.ts"), /"serial-toggle-dtr":\s*MonitorCheck\b/],
     ];
     const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([, use]) => use);

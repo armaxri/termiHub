@@ -204,6 +204,47 @@ export function fileBookmarksAction(
   };
 }
 
+/**
+ * A file listing's "Copy path" entry of its "…" menu (#5624): copies the
+ * current folder's path. The sidebar and each transfer-view pane share it
+ * (#8390). Disabled while the path cannot be handed on as text (#7852).
+ */
+export function copyPathAction(
+  testIdPrefix: string,
+  onCopyPath: () => void,
+  textPathUnavailable?: string | null
+): FileBrowserAction {
+  return {
+    id: "copy-path",
+    label: "Copy path",
+    icon: <Copy size={ICON_SIZE.sm} />,
+    onClick: onCopyPath,
+    disabled: !!textPathUnavailable,
+    testId: `${testIdPrefix}-copy-path`,
+    group: "navigate",
+  };
+}
+
+/**
+ * A transfer-view pane's "New folder" entry of its "…" menu (#8390): the
+ * glyph of the sidebar's New ▸ Folder, labelled like the pane's row menu.
+ */
+export function newFolderAction(
+  testIdPrefix: string,
+  onNewFolder: () => void,
+  disabled = false
+): FileBrowserAction {
+  return {
+    id: "new-folder",
+    label: "New folder",
+    icon: <FolderPlus size={ICON_SIZE.sm} />,
+    onClick: onNewFolder,
+    disabled,
+    testId: `${testIdPrefix}-new-folder`,
+    group: "create",
+  };
+}
+
 /** A file listing's "Show hidden files" check box in its "…" menu (#5832, #8315). */
 export function hiddenFilesAction(
   testIdPrefix: string,
@@ -318,15 +359,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       testId: "file-browser-go-to-cwd",
       group: "terminal",
     },
-    {
-      id: "copy-path",
-      label: "Copy path",
-      icon: <Copy size={ICON_SIZE.sm} />,
-      onClick: input.onCopyPath,
-      disabled: noTextPath,
-      testId: "file-browser-copy-path",
-      group: "navigate",
-    },
+    copyPathAction("file-browser", input.onCopyPath, input.textPathUnavailable),
     fileBookmarksAction("file-browser", input.bookmarksMenu),
     {
       id: "cd-here",

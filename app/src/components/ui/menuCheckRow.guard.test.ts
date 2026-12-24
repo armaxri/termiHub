@@ -5,6 +5,11 @@
  * "…" menu drew a bare tick and the file browser menu a check box: same
  * concept, two looks, two implementations. This guard scans the app's
  * production components so no menu draws its own on/off mark again.
+ *
+ * The check box stands in the icon column (#8367): an on/off row with an
+ * icon as well drew two leading glyphs, so its label started a column to the
+ * right of every other row's. No on/off row passes an icon, as a prop or a
+ * child, and no row takes an empty check column to make up for one.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -91,6 +96,22 @@ describe("one on/off menu row (#8044)", () => {
       if (/ui-menu__(indicator|check)\b/.test(text)) offenders.push(`${file}: tick column`);
       if (/role=["']menuitemcheckbox["']/.test(text)) offenders.push(`${file}: own checkbox role`);
     }
+    expect(offenders).toEqual([]);
+  });
+
+  it("no on/off row draws an icon besides its check box (#8367)", () => {
+    const offenders = MENU_FILES.flatMap(({ file, text }) =>
+      blocks(text, "MenuCheckboxItem")
+        .filter((body) => /\sicon=|<[A-Z]\w*\s+size=/.test(body))
+        .map((body) => `${file}: ${body.slice(0, 80).replace(/\s+/g, " ")}…`)
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("no row takes an empty check column, so labels share the icon column (#8367)", () => {
+    const offenders = SOURCES.filter(({ text }) => /\bMenuCheckSlot\b/.test(text)).map(
+      (f) => f.file
+    );
     expect(offenders).toEqual([]);
   });
 });
