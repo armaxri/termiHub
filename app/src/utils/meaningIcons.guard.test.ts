@@ -479,7 +479,7 @@ const TONED_INDIRECTLY: Record<string, string> = {
     ".connection-path-dialog__status--failed",
   [path.join("components", "ui", "ConfirmDialog.tsx")]: ".ui-confirm__title-icon--danger / --warn",
   [path.join("components", "ui", "InlineStatus.tsx")]:
-    '.ui-inline-status[data-kind="error"] .ui-inline-status__icon',
+    '.ui-inline-status[data-kind="warning" | "error"] .ui-inline-status__icon',
   [path.join("components", "ui", "Toast", "NotificationHistory.tsx")]:
     ".th-notification-history__row--error .th-notification-history__icon",
   [path.join("components", "ui", "Toast", "ToastProvider.tsx")]: "the toast's kind",

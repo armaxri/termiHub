@@ -683,8 +683,6 @@
 /* Settings ▸ Schedules: what needs fixing, as the status bar says it (#5860). */
 .schedules-settings__trouble {
   margin: 0 0 var(--spacing-sm);
-  font-size: var(--font-size-sm);
-  color: var(--color-warning);
 }
 
 /* A line that points to another Settings page, with its link (#5860). */

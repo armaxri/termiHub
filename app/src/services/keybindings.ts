@@ -1020,16 +1020,24 @@ export function metaKeyDisplayName(mac: boolean = isMac()): string {
 }
 
 /**
+ * What joins the steps of a chord on screen (#8406): `Cmd+K, then Cmd+S`, so
+ * two steps never read as one run of keys. The stored form keeps its space.
+ */
+export const CHORD_STEP_SEPARATOR = ", then ";
+
+/**
  * Format a combo or chord sequence for display (see
- * {@link formatComboForDisplay}). Chords are space-separated, e.g.
- * `Cmd+K Cmd+S`. Display only — use {@link serializeBinding} to persist.
+ * {@link formatComboForDisplay}). A chord's steps are joined by
+ * {@link CHORD_STEP_SEPARATOR}, e.g. `Cmd+K, then Cmd+S`, everywhere a key is
+ * shown: menus, the shortcuts overlay, Settings and the cheat sheet. Display
+ * only — use {@link serializeBinding} to persist.
  */
 export function formatBindingForDisplay(
   combo: KeyCombo | KeyCombo[],
   mac: boolean = isMac()
 ): string {
   if (Array.isArray(combo)) {
-    return combo.map((c) => formatComboForDisplay(c, mac)).join(" ");
+    return combo.map((c) => formatComboForDisplay(c, mac)).join(CHORD_STEP_SEPARATOR);
   }
   return formatComboForDisplay(combo, mac);
 }

@@ -146,6 +146,60 @@ describe("KeyboardSettings editing (#5842)", () => {
     expect(currentSettingsView().keybindingOverrides ?? []).toEqual([]);
   });
 
+  it("leads a conflict with the warning glyph and goes to the action that has the keys (#8406)", async () => {
+    await render();
+    await clickChange("new-terminal");
+    press("Tab", { code: "Tab", ctrlKey: true });
+    await settle();
+    const line = notice()!.querySelector<HTMLElement>(".ui-inline-status")!;
+    expect(line.getAttribute("data-kind")).toBe("warning");
+    expect(line.getAttribute("role")).toBe("alert");
+    expect(line.querySelector("svg.ui-inline-status__icon")).not.toBeNull();
+    expect(line.textContent).toContain('already used by "Next tab"');
+
+    const show = byTestId("keybinding-conflict-show")!;
+    expect(show.textContent).toBe('Show "Next tab"');
+    await act(async () => show.click());
+    expect(document.activeElement).toBe(byTestId("keybinding-binding-next-tab"));
+    // The notice stays, so the user can come back and decide.
+    expect(notice()).not.toBeNull();
+  });
+
+  it("clears a search that hides the action it goes to (#8406)", async () => {
+    await render();
+    const search = byTestId("keyboard-settings-search") as HTMLInputElement;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setValue.call(search, "new terminal");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(byTestId("keybinding-row-next-tab")).toBeNull();
+    await clickChange("new-terminal");
+    press("Tab", { code: "Tab", ctrlKey: true });
+    await settle();
+    await act(async () => byTestId("keybinding-conflict-show")!.click());
+    expect(document.activeElement).toBe(byTestId("keybinding-binding-next-tab"));
+  });
+
+  it("keeps the recording to one line, with its keys in a line under the row (#8406)", async () => {
+    await render();
+    await clickChange("toggle-sidebar");
+    expect(keys("toggle-sidebar")).toBe("Press a key combination…");
+    const hint = byTestId("keybinding-recording-hint-toggle-sidebar")!;
+    expect(hint.textContent).toBe("Esc cancels · Backspace clears the shortcut");
+    expect(byTestId("keybinding-binding-toggle-sidebar")!.getAttribute("aria-describedby")).toBe(
+      hint.id
+    );
+    press("k", { code: "KeyK", ctrlKey: true });
+    expect(keys("toggle-sidebar")).toBe("Ctrl+K …");
+    expect(hint.textContent).toContain("two-step shortcut");
+    press("s", { code: "KeyS", ctrlKey: true });
+    await settle();
+    // The two steps of the chord read apart (#8406).
+    expect(keys("toggle-sidebar")).toBe("Ctrl+K, then Ctrl+S");
+    expect(byTestId("keybinding-recording-hint-toggle-sidebar")).toBeNull();
+  });
+
   it("reassigns a taken shortcut, and Undo puts both back", async () => {
     await render();
     const nextTabBefore = formatActionBindings("next-tab");

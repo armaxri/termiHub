@@ -163,7 +163,7 @@ describe("display formatting (#4598)", () => {
     expect(formatComboForDisplay({ key: ",", meta: true }, true)).toBe("Cmd+,");
   });
 
-  it("formats chords space-separated", () => {
+  it("joins a chord's steps with a visible separator (#8406)", () => {
     expect(
       formatBindingForDisplay(
         [
@@ -172,7 +172,7 @@ describe("display formatting (#4598)", () => {
         ],
         true
       )
-    ).toBe("Cmd+K Cmd+S");
+    ).toBe("Cmd+K, then Cmd+S");
   });
 
   it("does not change the stored override string (byte-identical round-trip)", () => {

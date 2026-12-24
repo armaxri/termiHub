@@ -50,6 +50,9 @@ describe("keyTextMatchesQuery (#6905)", () => {
     expect(keyTextMatchesQuery("Cmd+P / Cmd+Shift+P", "⌘⇧P")).toBe(true);
     expect(keyTextMatchesQuery("Cmd+P / Ctrl+Shift+X", "cmd x")).toBe(false);
     expect(keyTextMatchesQuery("Cmd+K Cmd+S", "cmd k s")).toBe(true);
+    // The shown chord joins its steps with ", then " (#8406); the words are no keys.
+    expect(keyTextMatchesQuery("Cmd+K, then Cmd+S", "cmd k s")).toBe(true);
+    expect(keyTextMatchesQuery("Cmd+K, then Cmd+S", "then")).toBe(false);
   });
 
   it("finds the text-size key by the German '+' key", () => {

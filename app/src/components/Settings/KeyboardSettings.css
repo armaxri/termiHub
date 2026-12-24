@@ -16,7 +16,7 @@
   font-size: var(--font-size-sm);
 }
 
-.keyboard-settings__conflict > span:first-child {
+.keyboard-settings__conflict > .ui-inline-status {
   flex: 1;
 }
 
@@ -28,6 +28,14 @@
 
 .keyboard-settings__notice-row td {
   padding-top: 0;
+}
+
+/* The keys that steer a recording, under its row (#8406), so the binding
+   button keeps to one line. */
+.keyboard-settings__recording-hint {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
 }
 
 .keyboard-settings__group {
@@ -92,7 +100,8 @@
 
 /* How to read the rows' state and actions (#6698). */
 .keyboard-settings__legend {
-  margin: var(--spacing-sm) 0 0;
+  /* The section gap before the first group heading (#8406). */
+  margin: var(--spacing-sm) 0 var(--spacing-lg);
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
 }
@@ -118,6 +127,15 @@
   color: var(--text-primary);
   white-space: normal;
   text-align: left;
+}
+
+/* What to press while recording keeps to one line (#8406); its steering keys
+   sit in the line under the row. */
+.keyboard-settings__binding-btn--recording .keyboard-settings__binding-keys {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The visible "Change" affordance of the binding button (#5842). */

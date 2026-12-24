@@ -548,7 +548,7 @@ describe("KeyboardSettings", () => {
         (o) => o.action === "new-terminal"
       );
       expect(entry?.key).toBe("Ctrl+k Ctrl+j");
-      expect(announcement()).toBe("New terminal shortcut set to Ctrl+K Ctrl+J.");
+      expect(announcement()).toBe("New terminal shortcut set to Ctrl+K, then Ctrl+J.");
       // Focus stays on (returns to) the binding button so the user can carry on.
       expect(document.activeElement).toBe(bindingButton("new-terminal"));
     });
@@ -612,7 +612,9 @@ describe("KeyboardSettings", () => {
           '[data-testid="keyboard-settings-conflict"]'
         ) as HTMLElement;
         expect(conflict).not.toBeNull();
-        expect(conflict.getAttribute("role")).toBe("alert");
+        // The warning line is the alert, with the warning glyph (#8406).
+        const alert = conflict.querySelector('[role="alert"]');
+        expect(alert?.getAttribute("data-kind")).toBe("warning");
         expect(conflict.textContent).toContain("Next tab");
         expect(currentSettingsView().keybindingOverrides ?? []).toEqual([]);
       } finally {
