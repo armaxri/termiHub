@@ -422,10 +422,24 @@ describe("close-tab-group", () => {
     });
   });
 
-  it("closes a live group at once when the choice asks only for mouse closes (#5844)", () => {
+  it("offers moving a live group's tabs even when the choice asks only for mouse closes (#8363)", () => {
     useAppStore.getState().addTabGroup();
     addActiveTab("terminal");
     seedSettings({ closeLiveSessionConfirm: "pointer" });
+    const spy = vi.spyOn(useAppStore.getState(), "closeTabGroup");
+    cmd.run();
+    expect(spy).not.toHaveBeenCalled();
+    expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
+      kind: "group",
+      trigger: "shortcut",
+      mergeInto: { tabGroupId: expect.any(String) },
+    });
+  });
+
+  it("closes a live group at once under 'Never ask' (#5844)", () => {
+    useAppStore.getState().addTabGroup();
+    addActiveTab("terminal");
+    seedSettings({ closeLiveSessionConfirm: "never" });
     const spy = vi.spyOn(useAppStore.getState(), "closeTabGroup");
     cmd.run();
     expect(spy).toHaveBeenCalledOnce();

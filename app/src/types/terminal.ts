@@ -609,6 +609,25 @@ export type SessionCloseConfirmRequest =
       /** Editor tabs in the group with unsaved changes that would be discarded. */
       dirtyCount: number;
       trigger?: "pointer" | "shortcut";
+      /**
+       * The neighbouring group the tabs can move into instead (#8363), as a
+       * panel close offers "Merge into …": the dialog's primary action moves
+       * them there and keeps their sessions. Absent when no other group exists.
+       */
+      mergeInto?: { tabGroupId: string; name: string };
+    }
+  | {
+      /** Every group but one: the chip menu's "Close other groups" (#8382). */
+      kind: "groups";
+      tabGroupIds: string[];
+      /** The group that stays; "Move tabs to …" moves the others' tabs into it. */
+      keep: { tabGroupId: string; name: string };
+      /** Tabs in those groups whose live session would end. */
+      liveCount: number;
+      /** Of `liveCount`, the sessions with a program running. */
+      runningCount?: number;
+      /** Editor tabs in those groups with unsaved changes that would be discarded. */
+      dirtyCount: number;
     };
 
 /*

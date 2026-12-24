@@ -1,12 +1,14 @@
 /**
  * Move tabs between existing panels without dragging (#6750): one tab into a
  * chosen panel, or every tab of a split into its neighbour ("merge"), which
- * drops the emptied split. Tabs keep their sessions: `moveTab` re-parents the
- * tab, it never closes it, so nothing is ended and no Reopen toast is needed.
+ * drops the emptied split. Closing tab groups merges the same way (#8363):
+ * their tabs move into the group that stays, and the emptied groups close.
+ * Tabs keep their sessions: `moveTab` re-parents the tab, it never closes it,
+ * so nothing is ended and no Reopen toast is needed.
  */
 import { useAppStore } from "@/store/appStore";
-import { getLayoutTabGroups } from "@/store/layoutSelectors";
-import { findLeaf } from "@/utils/panelTree";
+import { getActiveTabGroupId, getLayoutTabGroups } from "@/store/layoutSelectors";
+import { findLeaf, getAllLeaves } from "@/utils/panelTree";
 import { mergeTargetLeaf } from "@/utils/panelTargets";
 import type { LeafPanel, PanelNode } from "@/types/terminal";
 
@@ -65,4 +67,56 @@ export function mergePanel(panelId: string): boolean {
   state.setActiveTab(keep, target.id);
   focusTab(keep);
   return true;
+}
+
+/**
+ * Merge tab groups `sourceGroupIds` into `targetGroupId` (#8363, #8382): every
+ * tab of theirs, in order, moves into the target's first panel, keeping its
+ * session, and the emptied groups close. The target becomes the shown group,
+ * and the tab that was active in the shown group (else the last one moved)
+ * stays active, as a panel merge keeps its active tab. Returns whether it
+ * merged; `false` when the target is missing or among the sources.
+ */
+export function mergeTabGroups(sourceGroupIds: readonly string[], targetGroupId: string): boolean {
+  const groups = getLayoutTabGroups();
+  if (sourceGroupIds.includes(targetGroupId)) return false;
+  if (!groups.some((g) => g.id === targetGroupId)) return false;
+  const sources = sourceGroupIds.filter((id) => groups.some((g) => g.id === id));
+  const state = useAppStore.getState();
+  // The tab to keep active: the shown group's own, when it is a source.
+  const shown = groups.find((g) => g.id === getActiveTabGroupId());
+  const shownPanel = shown && sources.includes(shown.id) ? findActiveLeaf(shown) : null;
+  let keep = shownPanel?.activeTabId ?? null;
+  // Show the target first: a cross-group move takes tabs out of hidden groups only.
+  state.setActiveTabGroup(targetGroupId);
+  for (const sourceId of sources) {
+    const source = getLayoutTabGroups().find((g) => g.id === sourceId);
+    if (!source) continue;
+    for (const leaf of getAllLeaves(source.rootPanel)) {
+      for (const tab of leaf.tabs) {
+        useAppStore
+          .getState()
+          .moveTabToGroupPanel(tab.id, sourceId, leaf.id, targetGroupId, null, "center");
+        if (!shownPanel) keep = tab.id;
+      }
+    }
+    useAppStore.getState().closeTabGroup(sourceId);
+  }
+  if (keep) {
+    const target = getLayoutTabGroups().find((g) => g.id === targetGroupId);
+    const leaf = target
+      ? getAllLeaves(target.rootPanel).find((l) => l.tabs.some((t) => t.id === keep))
+      : undefined;
+    if (leaf) {
+      useAppStore.getState().setActiveTab(keep, leaf.id);
+      focusTab(keep);
+    }
+  }
+  return true;
+}
+
+/** The focused leaf of `group`, else its first. */
+function findActiveLeaf(group: { rootPanel: PanelNode; activePanelId?: string | null }) {
+  const leaves = getAllLeaves(group.rootPanel);
+  return leaves.find((l) => l.id === group.activePanelId) ?? leaves[0] ?? null;
 }
