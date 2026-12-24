@@ -1,0 +1,20 @@
+/* Terminal corner chips (#8498): one bottom-right placement for the text size
+   level and the "Latest output" pill, clear of the vertical scroll gutter and
+   of the horizontal scrollbar. The chips stack in a column, so they never
+   overlap. The stack itself takes no pointer events; a chip that is a control
+   (the pill) takes them back. */
+.terminal-corner-stack {
+  position: absolute;
+  right: calc(var(--vscroll-gutter) + var(--spacing-sm));
+  bottom: calc(var(--hscroll-bar) + var(--spacing-sm));
+  z-index: var(--z-float);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spacing-xs);
+  pointer-events: none;
+}
+
+.terminal-corner-stack > button {
+  pointer-events: auto;
+}

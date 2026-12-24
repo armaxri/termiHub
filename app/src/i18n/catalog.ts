@@ -1862,6 +1862,9 @@ const en = {
   "terminal.latestOutput.newLines": "{count} new lines",
   "terminal.latestOutput.ariaLabel": "Scroll to latest output, {lines} below",
   "terminal.latestOutput.announce": "New output below",
+  // Terminal text size level (#6754), with the reset hint while it differs (#8498).
+  "terminal.textSize.level": "Text {size} px",
+  "terminal.textSize.resetHint": "{accelerator} resets",
 
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"

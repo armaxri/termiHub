@@ -58,6 +58,7 @@ import { RenameDialog } from "@/components/Terminal/RenameDialog";
 import { useTabInlineRename } from "@/components/Terminal/useTabInlineRename";
 import { TerminalSearchBar } from "@/components/Terminal/TerminalSearchBar";
 import { LatestOutputPill } from "@/components/Terminal/LatestOutputPill";
+import { TerminalCornerStack } from "@/components/Terminal/TerminalCornerStack";
 import { TerminalTextSizeIndicator } from "@/components/Terminal/TerminalTextSizeIndicator";
 import { TerminalConnectionOverlay } from "@/components/Terminal/TerminalConnectionOverlay";
 import {
@@ -606,7 +607,6 @@ export function SplitView() {
                   onSetColor={() => setZoomColorPickerOpen(true)}
                 >
                   <TerminalSearchBar tabId={zoomedTabId} />
-                  <TerminalTextSizeIndicator tabId={zoomedTabId} />
                   {/* key forces a fresh mount on each zoomed-tab change so the
                       adoption lifecycle always matches the initial-zoom case. */}
                   <TerminalSlot
@@ -1143,7 +1143,6 @@ function LeafPanelView({ panel, setActivePanel, activeDragTab }: LeafPanelViewPr
                 panelId={panel.id}
               >
                 <TerminalSearchBar tabId={tab.id} />
-                <TerminalTextSizeIndicator tabId={tab.id} />
                 <TerminalSlot
                   key={`ts-${tab.id}-${zoomedTabId === tab.id ? "z" : "n"}`}
                   tabId={tab.id}
@@ -1385,8 +1384,12 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
       {!isEvicted && <TerminalFilesOnlyPanel tabId={tabId} isActive={isVisible} />}
       {isImportedConnectionHeld && <ImportedConnectionPrompt tabId={tabId} isVisible />}
       {!isEvicted && !isImportedConnectionHeld && <ImportedCommandBanner tabId={tabId} />}
-      {/* #6752: output arrived below a scrolled-up viewport. */}
-      {!overlayOwnsFocus && <LatestOutputPill tabId={tabId} />}
+      {/* #8498: the corner chips share one placement and never overlap — the
+          text size level (#6754) above the latest-output pill (#6752). */}
+      <TerminalCornerStack>
+        <TerminalTextSizeIndicator tabId={tabId} />
+        {!overlayOwnsFocus && <LatestOutputPill tabId={tabId} />}
+      </TerminalCornerStack>
       {/* #5509: the shell never announced its prompt — offer Send now. */}
       {!isEvicted && <InitialCommandHeldNotice tabId={tabId} />}
       {/* Enter in the dead terminal runs the banner's action directly (#7439). */}
