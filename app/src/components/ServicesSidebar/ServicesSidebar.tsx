@@ -22,7 +22,7 @@ import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { failureGlyph, wordMark } from "@/components/Sidebar/wordMark";
+import { failingGlyph, failureGlyph, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import {
   ROW_ACTION_BUTTON_SIZE,
@@ -580,6 +580,8 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
                     <span className={`services-sidebar__problem services-sidebar__problem--${id}`}>
                       {/* The failure glyph its rows draw, decorative beside its words (#8419). */}
                       {id === "error" && failureGlyph("services-sidebar__problem-dot")}
+                      {/* Its rows' warning triangle, for one that runs but fails (#8499). */}
+                      {id === "failing" && failingGlyph("services-sidebar__problem-dot")}
                       {label}
                     </span>
                   </Fragment>

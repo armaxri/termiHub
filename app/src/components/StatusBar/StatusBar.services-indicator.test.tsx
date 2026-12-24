@@ -164,6 +164,22 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     expect(indicator()!.getAttribute("aria-label")).toBe("1 error — click to open Services");
   });
 
+  it("counts one that runs but fails as failing, not as running (#8499)", async () => {
+    const at = (status: string, refused = 0) => ({ status, stats: { ...STATS, refused } });
+    const states = { a: at("connected", 3), b: at("error") } as never;
+    useAppStore.setState({
+      tunnels: ["a", "b"].map(tunnel),
+      tunnelStates: states,
+      embeddedServerStates: {},
+    });
+    act(() => renderStatusBar(root));
+    await flushAsync();
+    expect(indicator()!.textContent).toBe("1 error · 1 failing");
+    expect(indicator()!.getAttribute("aria-label")).toBe(
+      "1 error, 1 failing — click to open Services"
+    );
+  });
+
   it("says errors and what else needs a look together (#6028, slice 6)", async () => {
     const at = (status: string) => ({ status, stats: STATS });
     const states = { a: at("error"), b: at("notReachable") } as never;

@@ -1289,6 +1289,8 @@ const en = {
   "service.state.waiting": "Waiting",
   "service.state.starting": "Starting",
   "service.state.running": "Running",
+  // It runs, but using it does not work (#8499): its target refuses, or its pair does not work here.
+  "service.state.failing": "Failing",
   "service.state.reconnecting": "Reconnecting",
   "service.state.stopping": "Stopping",
   "service.state.error": "Error",
@@ -1385,6 +1387,8 @@ const en = {
   "service.counts.running": "{running} of {total} running",
   "service.counts.error": "{count} errors",
   "service.counts.error.one": "1 error",
+  // Running, but it does not work (#8499).
+  "service.counts.failing": "{count} failing",
   // The word its rows show (#8430).
   "service.counts.needsConnection": "{count} unlinked",
   "service.counts.notKnown": "{count} offline",
@@ -1394,6 +1398,7 @@ const en = {
   "service.counts.shown": "{shown} of {total} shown",
   "service.only.running": "Only running services.",
   "service.only.error": "Only errors.",
+  "service.only.failing": "Only what runs but fails.",
   // Every errored one is unlinked: the word its count and rows show (#8430).
   "service.only.needsConnection": "Only what is unlinked.",
   "service.only.notKnown": "Only what is offline.",

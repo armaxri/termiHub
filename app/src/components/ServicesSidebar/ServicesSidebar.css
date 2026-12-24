@@ -41,7 +41,8 @@
   color: var(--color-error);
 }
 
-/* The error count leads with the failure glyph its rows draw (#8419). */
+/* The error count leads with the failure glyph its rows draw (#8419), the
+   failing count with their warning triangle (#8499). */
 .services-sidebar__problem-dot {
   margin-right: var(--spacing-xs);
   vertical-align: middle;

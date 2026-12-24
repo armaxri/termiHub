@@ -1306,6 +1306,14 @@ for (const viewport of WINDOWS) {
             const mark = page.locator(id(`tunnel-reason-${warned}`));
             await expect(mark).toHaveClass(/tree-row-mark--warning/);
             await expect(mark.locator("[data-icon=warning]")).toBeVisible();
+            // #8499: the list counts it as failing, with the same triangle, not as running.
+            await expect(
+              sidebar
+                .locator(
+                  `${id("service-count-failing")}, .services-sidebar__problem--failing [data-icon=warning]`
+                )
+                .first()
+            ).toBeVisible();
           }
           if (state === "servers--open") {
             await expect(
@@ -1331,6 +1339,17 @@ for (const viewport of WINDOWS) {
           if (!tunnel) await page.locator(id(`server-activity-${first.id}`)).waitFor();
           await page.mouse.move(viewport.width - 20, viewport.height / 2);
           await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+          if (state === "activity--target-refused") {
+            // #8499: it runs but fails: its row's warning triangle, never the green dot.
+            const line = page.locator(".service-activity__state");
+            await expect(line.locator(".status-dot")).toHaveCount(0);
+            await expect(line.locator("[data-icon=warning]")).toBeVisible();
+            await expect(page.locator(id("service-activity-state"))).toHaveText("Failing");
+            // Its fix is the button, Stop the quiet one.
+            await expect(page.locator(id("service-activity-next-edit"))).toHaveClass(
+              /ui-btn--secondary/
+            );
+          }
           await shot(page, state, id(tunnel ? "tunnel-editor" : "server-editor"));
         });
       }
@@ -1585,6 +1604,16 @@ for (const viewport of WINDOWS) {
               });
               for (const row of await serviceRows.all()) {
                 expect.soft(await row.locator(".ui-btn--secondary").count(), state).toBe(1);
+              }
+              if (state === "services--open-connections-why") {
+                // #8499: one that runs but fails has the amber chip and the triangle,
+                // never a green "Running", and comes after the problems.
+                const refusing = page.locator(id("open-connections-tunnel-refusing"));
+                const chip = refusing.locator(".oc-row__badge");
+                await expect(chip).toHaveClass(/oc-row__badge--failing/);
+                await expect(chip).toHaveText("Failing");
+                await expect(chip.locator("[data-icon=warning]")).toBeVisible();
+                await expect(services.locator(".oc-row__badge--connected")).toHaveCount(0);
               }
               over = true;
               break;

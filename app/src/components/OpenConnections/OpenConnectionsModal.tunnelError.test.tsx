@@ -262,5 +262,16 @@ describe("OpenConnectionsModal — errored tunnels (#1240)", () => {
     expect(tunnelRows()[0].textContent).toContain(
       "example.com:80 refused the connection. Last: 14:20, 3 times."
     );
+    // #8499: an amber "Failing" chip with its row's triangle, never a green "Running";
+    // its fix is the button and Stop the quiet one.
+    const chip = tunnelRows()[0].querySelector<HTMLElement>(".oc-row__badge")!;
+    expect(chip.className).toContain("oc-row__badge--failing");
+    expect(chip.textContent).toBe("Failing");
+    expect(chip.querySelector("[data-icon=warning]")).not.toBeNull();
+    expect(tunnelRows()[0].querySelectorAll(".ui-btn--secondary")).toHaveLength(1);
+    expect(
+      tunnelRows()[0].querySelector<HTMLElement>("[data-testid='oc-service-t1-next-edit']")!
+        .className
+    ).toContain("ui-btn--secondary");
   });
 });

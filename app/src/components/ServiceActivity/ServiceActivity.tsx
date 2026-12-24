@@ -13,8 +13,10 @@ import { hostChoice } from "@/utils/hostChoice";
 import { isAgentHost } from "@/utils/runLocation";
 import { TunnelDiagram } from "@/components/TunnelEditor/TunnelDiagram";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
+import { failingGlyph } from "@/components/Sidebar/wordMark";
 import {
-  serviceFix,
+  serviceFails,
+  serviceLeadStep,
   type ServiceAction,
   type ServiceActionId,
   type ServiceKind,
@@ -63,8 +65,9 @@ function ServiceActivity({
   const since = sinceOf(model, events);
   const use = howToUse(model);
   const lines = eventLines(model.kind, events);
-  // The step that clears the reason is the button, in Retry's place (#7874).
-  const fix = serviceFix(model);
+  // The step that clears the reason is the button, in Retry's place (#7874);
+  // while it runs but fails, the step that makes it work (#8499).
+  const fix = serviceLeadStep(model);
   const steps = model.nextSteps.filter((step) => step !== fix);
   const take = (step: ServiceNextStep) =>
     fireAndForget(Promise.resolve(onNextStep(step)), `${step.id} ${model.id}`);
@@ -101,7 +104,14 @@ function ServiceActivity({
       data-testid="service-activity"
     >
       <div className="service-activity__state">
-        <StatusDot {...model.dot} />
+        {/* It runs but fails (#8499): its row's warning triangle, never the green dot. */}
+        {serviceFails(model) ? (
+          <span className="service-activity__failing" data-testid="service-activity-failing">
+            {failingGlyph()}
+          </span>
+        ) : (
+          <StatusDot {...model.dot} />
+        )}
         <span className="service-activity__state-word" data-testid="service-activity-state">
           {model.stateLabel}
         </span>
