@@ -379,6 +379,75 @@ def test_the_start_folder_is_the_new_shells_home_not_the_closed_tabs_folder(monk
     assert files.history_step("back") == start
 
 
+class _ReportingBrowser(_Browser):
+    """A browser on the app's home whose tab reports its folder only later.
+
+    Models nightly 51328200025 (#6353): the browser opens on the home fallback
+    (``C:\\Users\\runner``); after ``report_after`` driver calls the backend's
+    first folder report for the tab lands (``C:/Users/runner``, the same folder
+    spelled differently) and the browser navigates there, undoing a drive
+    picked before it.
+    """
+
+    def __init__(self, path, *, tab_id, reported, report_after, drives=()):
+        super().__init__(path, drives=drives)
+        self.tab_id, self.reported, self.calls_left = tab_id, reported, report_after
+        self.cwds: dict[str, str] = {}
+
+    def _tick(self):
+        if self.calls_left == 0:
+            return
+        self.calls_left -= 1
+        if self.calls_left == 0:
+            self.cwds[self.tab_id] = self.reported
+            self.go(self.reported)
+
+    def get_state(self, key):
+        self._tick()
+        return dict(self.cwds) if key == "tabCwds" else None
+
+    def exists(self, test_id):
+        self._tick()
+        return super().exists(test_id)
+
+    def get_attribute(self, test_id, attribute):
+        self._tick()
+        return super().get_attribute(test_id, attribute)
+
+    def click(self, test_id, force=False):
+        self._tick()
+        super().click(test_id, force)
+
+
+def test_a_drive_pick_waits_for_the_tabs_late_folder_report():
+    browser = _ReportingBrowser(
+        "C:\\Users\\runner",
+        tab_id="tab-1",
+        reported="C:/Users/runner",
+        report_after=6,
+        drives=("C:", "D:"),
+    )
+    files = _Files(browser)
+    # The home is shown before the report: a path check alone passes at once.
+    assert files.wait_for_file_browser_folder("C:\\Users\\runner") == "C:\\Users\\runner"
+    assert "tab-1" not in browser.cwds
+    start = files.wait_for_reported_folder("tab-1")
+    assert browser.cwds == {"tab-1": "C:/Users/runner"}
+    assert same_local_folder(start, "C:\\Users\\runner")
+    files.open_drive_menu()
+    # The report already landed, so nothing navigates the pick away again.
+    assert files.switch_drive("C") == "C:\\"
+    assert browser.path == "C:\\"
+
+
+def test_a_tab_that_never_reports_its_folder_times_out_naming_it():
+    browser = _ReportingBrowser(
+        "C:\\Users\\runner", tab_id="tab-1", reported="C:/x", report_after=0
+    )
+    with pytest.raises(AssertionError, match="tab-9 to report its folder"):
+        _Files(browser).wait_for_reported_folder("tab-9")
+
+
 def test_the_shell_home_is_home_outside_windows(monkeypatch):
     monkeypatch.setattr("termihub_harness.ui.files.sys.platform", "linux")
     files = _Files(_Browser("/home/runner"))
