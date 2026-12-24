@@ -14,7 +14,7 @@ import type { NativeAckInfo } from "@/types/generated/NativeAckInfo";
 import type { NativeTrustSnapshot } from "@/types/generated/NativeTrustSnapshot";
 import type { PluginSandboxStatus, PluginSandboxView } from "@/store/pluginSandboxBridge";
 
-const getNativePluginTrust = vi.fn<() => Promise<NativePluginTrust>>();
+const getNativePluginTrust = vi.fn<() => Promise<NativePluginTrust | null>>();
 const setNativePluginsEnabled = vi.fn<(enabled: boolean) => Promise<void>>(() => Promise.resolve());
 const acknowledgeNativePlugin = vi.fn<
   (
@@ -72,11 +72,18 @@ vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
 vi.mock("@/components/ui", async () => {
   const actual = await vi.importActual<typeof import("@/components/ui")>("@/components/ui");
-  return { ...actual, toast: { success: vi.fn(), error: vi.fn(), failure: vi.fn() } };
+  return {
+    ...actual,
+    toast: { success: vi.fn(), error: vi.fn(), failure: vi.fn(), dismiss: vi.fn() },
+  };
 });
 
 import { TooltipProvider, toast } from "@/components/ui";
-import { NativePluginGateSettings } from "./NativePluginGateSettings";
+import {
+  NATIVE_PLUGIN_TRUST_LOAD_TOAST_ID,
+  NativePluginGateSettings,
+} from "./NativePluginGateSettings";
+import { knownNativePluginsEnabled, publishNativePluginsEnabled } from "./nativePluginGateState";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -156,6 +163,43 @@ describe("NativePluginGateSettings", () => {
     expect(query("settings-native-plugin-gate")).not.toBeNull();
     expect(query("native-plugin-disclosure")!.textContent).toContain("sandboxed process");
     expect(query("settings-native-plugins-enabled")!.getAttribute("aria-checked")).toBe("false");
+  });
+
+  describe("loading the trust state (#8452)", () => {
+    it("treats an empty answer as the default state, without an error", async () => {
+      publishNativePluginsEnabled(true);
+      getNativePluginTrust.mockResolvedValue(null);
+      await renderFlushed();
+      expect(toast.failure).not.toHaveBeenCalled();
+      expect(query("settings-native-plugins-enabled")!.getAttribute("aria-checked")).toBe("false");
+      expect(query("native-plugin-disclosure")!.textContent).toContain("sandboxed process");
+      // The marker and the "changed" filter see the switch off too.
+      expect(knownNativePluginsEnabled()).toBe(false);
+    });
+
+    it("says a failed load in plain words, once, under one id", async () => {
+      getNativePluginTrust.mockRejectedValue(new TypeError("Cannot read properties of null"));
+      await renderFlushed();
+      expect(toast.failure).toHaveBeenCalledTimes(1);
+      const failure = vi.mocked(toast.failure).mock.calls[0][0];
+      expect(failure.id).toBe(NATIVE_PLUGIN_TRUST_LOAD_TOAST_ID);
+      expect(failure.title).toBe("Couldn't load native-plugin trust");
+      expect(String(failure.reason)).not.toContain("Cannot read properties");
+      expect(failure.retry).toBeTypeOf("function");
+    });
+
+    it("clears the failure once a retry loads", async () => {
+      getNativePluginTrust.mockRejectedValueOnce("store unreadable");
+      await renderFlushed();
+      const failure = vi.mocked(toast.failure).mock.calls[0][0];
+      await act(async () => {
+        failure.retry!();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(getNativePluginTrust).toHaveBeenCalledTimes(2);
+      expect(toast.dismiss).toHaveBeenCalledWith(NATIVE_PLUGIN_TRUST_LOAD_TOAST_ID);
+    });
   });
 
   it("keeps the per-plugin trust warning visible in one short line (#5900)", async () => {

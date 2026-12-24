@@ -6,7 +6,6 @@ import { usePluginSandbox } from "@/store/usePluginSandbox";
 import {
   acknowledgeNativePlugin,
   enablePlugin,
-  getNativePluginTrust,
   isTrustBindingRefusal,
   revokeNativePluginTrust,
   setNativePluginsEnabled,
@@ -20,7 +19,13 @@ import { NativePluginRow, openSessionsLabel } from "./NativePluginRow";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { NATIVE_PLUGIN_GATE_ANCHOR } from "./settingsAnchors";
 import { registeredDefaultState } from "./settingDefaultRules";
-import { publishNativePluginsEnabled, useKnownNativePluginsEnabled } from "./nativePluginGateState";
+import { fetchNativePluginTrust, useKnownNativePluginsEnabled } from "./nativePluginGateState";
+
+/**
+ * The one id of the "couldn't load" toast, so repeated loads (the effect, a
+ * plugin-changed event, Retry) replace it instead of stacking copies (#8452).
+ */
+export const NATIVE_PLUGIN_TRUST_LOAD_TOAST_ID = "native-plugin-trust-load";
 
 /**
  * Settings → Plugins → the native plugin trust gate
@@ -52,16 +57,22 @@ export function NativePluginGateSettings() {
   // open, it waits for this confirmation first (#4379).
   const [confirmDisable, setConfirmDisable] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async function loadTrust(): Promise<void> {
     try {
-      const next = await getNativePluginTrust();
-      setTrust(next);
-      // The marker and the "changed" filter read the switch from here (#8402).
-      publishNativePluginsEnabled(next.enabled);
+      // The marker and the "changed" filter read the switch from the same
+      // loader (#8402); an empty answer is the default state (#8452).
+      setTrust(await fetchNativePluginTrust());
+      toast.dismiss(NATIVE_PLUGIN_TRUST_LOAD_TOAST_ID);
     } catch (err) {
-      const message = errorMessage(err);
-      frontendLog("native_plugin_gate", `failed to load native-plugin trust: ${message}`);
-      toast.failure({ title: `Couldn't load native-plugin trust`, reason: message });
+      // The raw error goes to the log; the toast says it in plain words (#8452).
+      frontendLog("native_plugin_gate", `failed to load native-plugin trust: ${errorMessage(err)}`);
+      toast.failure({
+        id: NATIVE_PLUGIN_TRUST_LOAD_TOAST_ID,
+        title: `Couldn't load native-plugin trust`,
+        reason: "termiHub couldn't read which native plugins you trust.",
+        next: "Native plugins stay off until it loads.",
+        retry: () => void loadTrust(),
+      });
     }
   }, []);
 
@@ -222,7 +233,7 @@ export function NativePluginGateSettings() {
         <SettingsField
           label="Enable native plugins"
           hint="Each native plugin must still be trusted below before it loads."
-          help="Off by default. Theme and JavaScript plugins are unaffected by this setting."
+          help="Theme and JavaScript plugins are unaffected by this setting."
           hintTestId="settings-native-plugins-enabled-hint"
           helpTestId="settings-native-plugins-enabled-help"
           hintVariant="warning"
