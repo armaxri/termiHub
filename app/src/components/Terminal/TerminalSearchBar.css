@@ -59,3 +59,9 @@
 .terminal-search-bar__count--invalid {
   color: var(--color-error);
 }
+
+/* Anchors the Previous/Next tooltip, which a disabled button cannot open
+   itself, so an off button still says why (#8493). */
+.terminal-search-bar__nav-anchor {
+  display: inline-flex;
+}
