@@ -19,13 +19,13 @@ interface ServiceEditorShellProps {
   isVisible: boolean;
   /** What the user wants to do, or the name of what is edited. */
   title: string;
-  /** The technical name. */
-  subtitle: ReactNode;
+  /** The technical name; a workspace editor has none. */
+  subtitle?: ReactNode;
   /** Shows the kinds, while they do not show. */
   onChangeType?: () => void;
   /** Marks the fields, see `useRevealOnSave`. */
-  rootProps: { ref: RefObject<HTMLDivElement>; onBlurCapture: (event: FocusEvent) => void };
-  onKeyDown: KeyboardEventHandler;
+  rootProps?: { ref: RefObject<HTMLDivElement>; onBlurCapture: (event: FocusEvent) => void };
+  onKeyDown?: KeyboardEventHandler;
   /** Why it cannot be saved yet, or what Save will do; see {@link footerNote}. */
   note?: ReactNode;
   /** Cancel, Save and Save and start, in this order. */
@@ -50,7 +50,8 @@ const VIEW_TEST_IDS = {
 /**
  * The one style of the service editors (#6028, slices 7 and 8): what it is for on
  * top, the fields in between, and Save always on screen, with the reason beside it
- * while it cannot save.
+ * while it cannot save. The workspace editor shares it (#8544), so its Save stays
+ * on screen in a small window too.
  */
 export function ServiceEditorShell({
   testId,
@@ -83,22 +84,24 @@ export function ServiceEditorShell({
         <h2 className="service-editor__title" data-testid={`${testId}-title`}>
           <BreakableToken text={title} />
         </h2>
-        <p className="service-editor__subtitle" data-testid={`${testId}-subtitle`}>
-          {subtitle}
-          {onChangeType && (
-            <>
-              {" "}
-              <button
-                type="button"
-                className="service-editor__link"
-                onClick={onChangeType}
-                data-testid={`${testId}-change-type`}
-              >
-                {t("service.editor.changeType")}
-              </button>
-            </>
-          )}
-        </p>
+        {(subtitle !== undefined || onChangeType) && (
+          <p className="service-editor__subtitle" data-testid={`${testId}-subtitle`}>
+            {subtitle}
+            {onChangeType && (
+              <>
+                {" "}
+                <button
+                  type="button"
+                  className="service-editor__link"
+                  onClick={onChangeType}
+                  data-testid={`${testId}-change-type`}
+                >
+                  {t("service.editor.changeType")}
+                </button>
+              </>
+            )}
+          </p>
+        )}
         {activity !== undefined && (
           // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- a roving-tabindex tablist: focus lives on its tabs (WAI-ARIA APG), and this catches their keys
           <div
