@@ -295,7 +295,7 @@ describe("connectionErrorHint — every kind for every family", () => {
     expect(
       connectionErrorHint("docker", "not-found", "linux", { containerName: "missing-web" })?.text
     ).toBe(
-      "No container named 'missing-web' exists. Check the name, or start its Compose project (for example with docker compose up -d)."
+      "No container named “missing-web” exists. Check the name, or start its Compose project (for example with docker compose up -d)."
     );
     // A blank name falls back to the unnamed copy.
     expect(

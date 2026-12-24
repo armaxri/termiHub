@@ -499,7 +499,7 @@ describe("state, reason and next step", () => {
     };
     const says = (context: ServiceContext, over: Partial<EmbeddedServerConfig> = {}) =>
       fileServerModel(server({ port: 8080, ...over }), taken, context).reason;
-    expect(says({ ...CONTEXT, portHolders })).toBe('Port 8080 is used by "Release builds".');
+    expect(says({ ...CONTEXT, portHolders })).toBe("Port 8080 is used by “Release builds”.");
     expect(says(CONTEXT)).toBe("Port 8080 is in use.");
     expect(says({ ...CONTEXT, portHolders }, { port: 9 })).toBe("Port 8080 is in use.");
     // Only when that is why, and while it did not start.

@@ -303,7 +303,7 @@ test("docker attach failures name the container or the runtime", async ({ page }
   // with the raw 404 text; it now reads like its two siblings below.
   await openTab(page, "missing-web", docker("missing-web"), "saved-missing-web");
   await expect(heading).toHaveText("Container not found");
-  await expect(page.locator(OVERLAY)).toContainText("No container named 'missing-web' exists.");
+  await expect(page.locator(OVERLAY)).toContainText("No container named “missing-web” exists.");
   await expect(page.locator(OVERLAY)).not.toContainText(
     /is running|Spawn failed|Session not found/
   );

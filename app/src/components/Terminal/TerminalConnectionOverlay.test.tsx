@@ -598,7 +598,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
     const text = await renderFailure(raw, "not-found", "docker", "missing-web");
     expect(text).toContain("Container not found");
     expect(text).not.toContain("Connection failed");
-    expect(text).toContain("No container named 'missing-web' exists.");
+    expect(text).toContain("No container named “missing-web” exists.");
     expect(text).not.toContain("is running");
     expect(text).not.toContain("Serial port not found");
     expect(rawErrorBox()).toBeNull();

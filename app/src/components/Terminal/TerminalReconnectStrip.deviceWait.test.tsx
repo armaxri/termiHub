@@ -158,7 +158,7 @@ describe("reconnect strip — waiting for the device (#7111)", () => {
       "Waiting for ttyUSB0"
     );
     expect(byTestId("terminal-auto-reconnect-countdown")?.textContent).toBe(
-      'It is not present on "pi".'
+      "It is not present on “pi”."
     );
     const text = container.textContent ?? "";
     expect(text).not.toMatch(/remote agent reattaches|Reconnecting/);

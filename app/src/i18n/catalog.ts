@@ -51,7 +51,7 @@ const en = {
     "The server rejected the sign-in. Check the password, and the user name if the server asks for one.",
   "connection.hint.agentAuth.title": "SSH agent not ready",
   "connection.hint.agentAuth.ssh":
-    'Open the connection editor and use the "Set up SSH agent" button, or run:',
+    "Open the connection editor and use the “Set up SSH agent” button, or run:",
   // A missing serial port or container names itself in the heading; the hint
   // says what to check, and the raw text stays behind Details (#6631).
   "connection.heading.notFound.serial": "Serial port not found",
@@ -61,13 +61,13 @@ const en = {
   "connection.hint.notFound.docker":
     "No container with this name exists. Check the name, or start its Compose project (for example with docker compose up -d).",
   "connection.hint.notFound.dockerNamed":
-    "No container named '{name}' exists. Check the name, or start its Compose project (for example with docker compose up -d).",
+    "No container named “{name}” exists. Check the name, or start its Compose project (for example with docker compose up -d).",
   // A WSL distribution that was unregistered or renamed (#6991).
   "connection.heading.notFound.wsl": "WSL distribution not found",
   "connection.hint.notFound.wsl":
     "This WSL distribution is not installed on this computer. Choose an installed one in the connection's Distribution setting, or install it.",
   "connection.hint.notFound.wslNamed":
-    "'{name}' is not installed on this computer. Choose an installed distribution in the connection's Distribution setting, or install it with:",
+    "“{name}” is not installed on this computer. Choose an installed distribution in the connection's Distribution setting, or install it with:",
   "connection.hint.permission.title": "Permission denied",
   "connection.hint.permission.serial.linux":
     "On Linux, add your user to the dialout group and re-login:",
@@ -965,7 +965,7 @@ const en = {
   // The retry of a setup that failed, was cancelled or has an unknown outcome.
   "agentSetup.strip.setUpAgain": "Set up again",
   // An installed agent on its way up: {state} is a connection.state.* word.
-  "agentSetup.strip.agentState": '"{agent}": {state}.',
+  "agentSetup.strip.agentState": "“{agent}”: {state}.",
   // The heading of an installed agent that is not up (#7622): {state} is the
   // agent row's word, so the heading never reads as plain success.
   "agentSetup.strip.installedState": "Agent installed · {state}",
@@ -1016,7 +1016,7 @@ const en = {
   // in two lines, with no agent-reattach wording (the agent link is fine).
   "drop.deviceWait.heading": "Waiting for {device}",
   "drop.deviceWait.missingLocal": "It is not present on this computer.",
-  "drop.deviceWait.missingOnAgent": 'It is not present on "{agent}".',
+  "drop.deviceWait.missingOnAgent": "It is not present on “{agent}”.",
   "drop.deviceWait.missingOnUnknownAgent": "It is not present on the remote agent.",
   "drop.deviceWait.reopens": "termiHub reopens it when you plug it back in",
   "drop.deviceWait.typingPaused": "Typing waits until it is back.",
@@ -1470,7 +1470,7 @@ const en = {
   "service.reason.siteRefused": "A site refused the connection. Last: {last}, {times}.",
   "service.refused.once": "once",
   "service.refused.times": "{count} times",
-  "service.reason.portHeld": 'Port {port} is used by "{name}".',
+  "service.reason.portHeld": "Port {port} is used by “{name}”.",
   // As the backend says it of an offline agent (#6778).
   "service.reason.agentOffline":
     "Its agent is not connected. It may still run there; termiHub cannot tell.",
@@ -1504,8 +1504,8 @@ const en = {
   "service.host.moveHint":
     "It is running. Saving stops it; start it again to run it on the machine you chose.",
   // Stop, restart and delete, for both kinds (#6068).
-  "service.confirm.stop.title": 'Stop "{name}"?',
-  "service.confirm.restart.title": 'Restart "{name}"?',
+  "service.confirm.stop.title": "Stop “{name}”?",
+  "service.confirm.restart.title": "Restart “{name}”?",
   // Stop all says how many stop and lists who it cuts off (#7875).
   "service.confirm.stopAll.title": "Stop {count} running services?",
   "service.confirm.stopAll.inUse.one": "1 is in use. Stopping cuts off who is connected:",
@@ -1683,7 +1683,7 @@ const en = {
   "service.editor.afterRestart": "Changes apply when it restarts.",
   // Beside Save of a running service whose editor holds no change (#7873).
   "service.editor.noChanges": "No changes yet.",
-  "service.editor.portTaken": 'Port {port} is used by "{name}".',
+  "service.editor.portTaken": "Port {port} is used by “{name}”.",
   "service.editor.portTakenShort": "Port {port} is taken",
   "service.editor.save": "Save",
   // While it runs, Save keeps it running as it is (#6117).
