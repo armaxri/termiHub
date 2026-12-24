@@ -84,6 +84,23 @@ function toHex([r, g, b]: [number, number, number]): string {
   return `#${[r, g, b].map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** Normalise a hex colour (alpha dropped) to a solid `#rrggbb`, or `null` when it is not one. */
+export function toSolidHex(color: string): string | null {
+  const rgb = parseHex(color);
+  return rgb ? toHex(rgb) : null;
+}
+
+/**
+ * `base` mixed with `share` (0-1) of `tint`, as a solid `#rrggbb`. Returns
+ * `base` unchanged when either is not a hex colour.
+ */
+export function mixHex(base: string, tint: string, share: number): string {
+  const a = parseHex(base);
+  const b = parseHex(tint);
+  if (!a || !b) return base;
+  return toHex(a.map((c, i) => c + (b[i] - c) * share) as [number, number, number]);
+}
+
 /**
  * Nudge a foreground colour until it reaches `minRatio` contrast against every
  * colour in `backgrounds` (#5008: per-connection icon colours). The colour is
