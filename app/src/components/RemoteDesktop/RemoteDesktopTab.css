@@ -468,6 +468,10 @@
   color: var(--color-success);
 }
 
+.rd-files__clash {
+  display: block;
+}
+
 .rd-files__route--warn {
   background: var(--bg-warning);
   border: 1px solid var(--border-warning);
@@ -519,14 +523,7 @@
 .rd-folder-picker__list {
   list-style: none;
   margin: 0;
-  padding: var(--spacing-xxs);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xxs);
-}
-
-.rd-folder-picker__list .ui-btn {
-  justify-content: flex-start;
+  padding: var(--spacing-xxs) 0;
 }
 
 .rd-folder-picker__status {
@@ -538,9 +535,8 @@
   font-size: var(--font-size-xs);
 }
 
-/* A listing that failed (#8243): the octagon takes the failure tone
-   (MEANING_TONE_CLASS), the message --text-primary so it reads as more than the
-   neutral "Listing folders…" line and keeps AA contrast (#5740). */
-.rd-folder-picker__status--error {
-  color: var(--text-primary);
+/* A listing that failed is the file browser's failure block with Retry
+   (FileListingError, #8479); inside the picker it keeps the picker's corners. */
+.rd-folder-picker .file-browser__error {
+  border-bottom: none;
 }

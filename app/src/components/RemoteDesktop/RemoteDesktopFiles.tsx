@@ -54,6 +54,11 @@ function RouteStatus({
           <code>{destDir ?? files.defaultDir}</code> on <code>{channel.host}</code> ·{" "}
           {routeCarrier(channel)}
           {!channel.sameHost && ` — ${channel.host} is not the desktop host`}
+          {/* Uploads never overwrite: a clash gets a numbered name ("notes (1).md").
+              Stated here because the file browser asks instead (#8479). */}
+          <span className="rd-files__clash" data-testid="remote-desktop-files-clash-note">
+            Name clashes keep both files.
+          </span>
         </span>
       </div>
     );

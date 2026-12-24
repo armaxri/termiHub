@@ -15,6 +15,7 @@ import { useRemoteDesktopBrowseStore } from "@/store/remoteDesktopBrowseStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { compareNames } from "@/utils/locale";
+import type { FileEntry } from "@/types/connection";
 
 /** Show the Files sidebar (expanding it if collapsed) without toggling it shut. */
 function showFilesSidebar(): void {
@@ -95,8 +96,12 @@ export function forgetRemoteDesktopBrowser(tabId: string): void {
 export interface RemoteFolderListing {
   /** The absolute folder listed (a typed `~/…` resolved). */
   path: string;
-  /** Its sub-folders, by name. */
-  folders: { name: string; path: string }[];
+  /**
+   * Its sub-folders, by name: the listing's own entries, so the picker draws
+   * them with the file browser's row cells (symlink and undecodable marks
+   * included, #8479).
+   */
+  folders: FileEntry[];
 }
 
 /**
@@ -112,9 +117,6 @@ export async function listRemoteFolders(
 ): Promise<RemoteFolderListing> {
   const opened = await remoteDesktopOpenFileBrowser(sessionId, dir);
   const entries = await sessionListFiles(sessionId, opened.startDir);
-  const folders = entries
-    .filter((e) => e.isDirectory)
-    .map((e) => ({ name: e.name, path: e.path }))
-    .sort((a, b) => compareNames(a.name, b.name));
+  const folders = entries.filter((e) => e.isDirectory).sort((a, b) => compareNames(a.name, b.name));
   return { path: opened.startDir, folders };
 }
