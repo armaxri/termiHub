@@ -5,6 +5,7 @@ import {
   splitTabTitle,
   tabTitleLeadShared,
   tabTitleMinLead,
+  tabTitleSharedWords,
   tabTitleTailOptions,
   tabSerialPort,
   tabTooltipTitle,
@@ -363,5 +364,73 @@ describe("fitTabTitle (#6403)", () => {
 
   it("asks a short title only for its own width", () => {
     expect(fitTabTitle("zsh", 0, width).floor).toBe(width("zsh"));
+  });
+});
+
+describe("titles that share whole leading words, then differ (#8470)", () => {
+  const width = (text: string) => Array.from(text).length * 6;
+  const EDITORS = [
+    "Edit: Throwaway Ubuntu",
+    "Edit: Running web container",
+    "Edit: Bench console",
+    "Edit: Package mirror",
+    "Edit: Ubuntu on WSL",
+  ];
+  const fitOf = (title: string, room: number) =>
+    fitTabTitle(
+      title,
+      room,
+      width,
+      EDITORS.filter((t) => t !== title)
+    );
+
+  it("finds the shared words as one exact string", () => {
+    expect(tabTitleSharedWords(EDITORS[0], EDITORS.slice(1))).toBe("Edit: ");
+    expect(tabTitleSharedWords(EDITORS[0], [])).toBe("");
+    expect(tabTitleSharedWords(EDITORS[0], ["zsh"])).toBe("");
+    // Only whole words: "Edit: Ru" is not a word of both.
+    expect(tabTitleSharedWords("Edit: Running web", ["Edit: Run book"])).toBe("Edit: ");
+  });
+
+  it("drops the shared Edit: and keeps the start of the connection name", () => {
+    for (const title of EDITORS) {
+      const name = title.slice("Edit: ".length);
+      const firstWord = name.split(" ")[0];
+      const { parts } = fitOf(title, width(`…${firstWord}…`) + width("Ubuntu"));
+      expect(parts.dropped, title).toBe("Edit: ");
+      expect(parts.elided, title).toBeUndefined();
+      expect(parts.head.startsWith(firstWord), title).toBe(true);
+      expect((parts.dropped ?? "") + parts.head + parts.tail).toBe(title);
+    }
+  });
+
+  it("never cuts an editor tab to the name's last word, even at its floor", () => {
+    const fit = fitOf("Edit: Throwaway Ubuntu", 0);
+    const atFloor = fitOf("Edit: Throwaway Ubuntu", fit.floor);
+    expect(atFloor.parts.head.startsWith("Thro")).toBe(true);
+    expect(atFloor.parts.dropped).toBe("Edit: ");
+  });
+
+  it("shows the whole title when it fits", () => {
+    const title = "Edit: Bench console";
+    expect(fitOf(title, width(title)).parts).toEqual(splitTabTitle(title));
+  });
+
+  it("keeps the shared Edit: beside a tab that starts differently, then the name's start", () => {
+    const title = "Edit: Throwaway Ubuntu";
+    const others = [...EDITORS.filter((t) => t !== title), "zsh"];
+    const { parts, floor } = fitTabTitle(title, width("Edit: Throwaway…Ubuntu"), width, others);
+    expect(parts.dropped).toBeUndefined();
+    expect(parts.head.startsWith("Edit: Throwaway")).toBe(true);
+    expect(parts.head + parts.tail).toBe(title);
+    expect(floor).toBeLessThan(width(title));
+  });
+
+  it("leaves titles that also share the next word to the end-first rule (#6410)", () => {
+    const others = [5, 6, 7].map((n) => `Production database replica eu-central ${n}`);
+    const title = "Production database replica eu-central 4";
+    const fit = fitTabTitle(title, width("…central 4"), width, others);
+    expect(fit.parts.dropped).toBeUndefined();
+    expect(fit.parts.elided).toBe(true);
   });
 });
