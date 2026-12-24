@@ -3,7 +3,9 @@ import {
   alignBlockStarts,
   buildMetricBlocks,
   hasSamples,
+  hasTrend,
   latestValue,
+  sampleCount,
   networkMax,
   type MetricBlock,
 } from "./monitoringHistoryModel";
@@ -115,5 +117,19 @@ describe("alignBlockStarts (#5840)", () => {
       block("disk", [null, null, null, null, 9, 9]),
     ]);
     expect(aligned[0].values).toEqual([3, 4, 5, 6]);
+  });
+});
+
+describe("sampleCount / hasTrend (#8343)", () => {
+  it("counts only real samples", () => {
+    expect(sampleCount([])).toBe(0);
+    expect(sampleCount([null, 5, null, 0])).toBe(2);
+  });
+
+  it("needs two real samples for a line", () => {
+    expect(hasTrend([])).toBe(false);
+    expect(hasTrend([null, 42])).toBe(false);
+    expect(hasTrend([42, null, 43])).toBe(true);
+    expect(hasTrend([0, 0])).toBe(true);
   });
 });

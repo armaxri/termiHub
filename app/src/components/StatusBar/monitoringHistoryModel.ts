@@ -42,6 +42,22 @@ export function hasSamples(values: (number | null)[]): boolean {
   return values.some((v) => v != null);
 }
 
+/** Fewest real samples a line can be drawn through (#8343). */
+export const MIN_TREND_SAMPLES = 2;
+
+/** How many real (non-null) samples a series carries. */
+export function sampleCount(values: (number | null)[]): number {
+  return values.reduce<number>((n, v) => (v != null ? n + 1 : n), 0);
+}
+
+/**
+ * Whether a series has enough samples to draw a line (#8343). With a single
+ * reading there is no line yet: the panel says so instead of a blank chart.
+ */
+export function hasTrend(values: (number | null)[]): boolean {
+  return sampleCount(values) >= MIN_TREND_SAMPLES;
+}
+
 /** Smallest network y-axis span (1 KiB/s) so a quiet link stays readable. */
 const MIN_RATE_MAX = 1024;
 /** Multiplicative headroom above the peak rate. */

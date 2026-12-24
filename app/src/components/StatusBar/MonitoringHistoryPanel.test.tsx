@@ -71,6 +71,28 @@ describe("MonitoringHistoryPanel", () => {
     expect(document.querySelector('[data-testid="monitoring-history-swap"]')).toBeNull();
   });
 
+  it("says a metric with one reading has no line yet, instead of a blank chart (#8343)", async () => {
+    await act(async () => {
+      root.render(
+        <MonitoringHistoryPanel
+          open
+          onOpenChange={() => {}}
+          host="example"
+          histories={histories({ cpu: [null, 42], memory: [40, 45] })}
+        />
+      );
+    });
+    const single = document.querySelector('[data-testid="monitoring-history-cpu-single"]');
+    expect(single?.textContent).toContain("One reading so far");
+    const cpu = document.querySelector('[data-testid="monitoring-history-cpu"]');
+    expect(cpu?.textContent).toContain("42%");
+    expect(cpu?.querySelector(".metric-sparkline")).toBeNull();
+    // Two readings draw the line.
+    const memory = document.querySelector('[data-testid="monitoring-history-memory"]');
+    expect(memory?.querySelector(".metric-sparkline")).not.toBeNull();
+    expect(document.querySelector('[data-testid="monitoring-history-memory-single"]')).toBeNull();
+  });
+
   it("includes a swap block when swap has history", async () => {
     await act(async () => {
       root.render(

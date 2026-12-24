@@ -20,3 +20,16 @@ export function buildSparklineData(values: (number | null)[]): SparklineData {
   const ys = values.slice();
   return { data: [xs, ys] };
 }
+
+/**
+ * Whether the series has exactly one real sample (#8343). A line needs two
+ * points, so a lone sample draws nothing unless it is marked as a dot.
+ */
+export function isLoneSample(values: Iterable<number | null | undefined>): boolean {
+  let n = 0;
+  for (const v of values) {
+    if (v != null) n += 1;
+    if (n > 1) return false;
+  }
+  return n === 1;
+}

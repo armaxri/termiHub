@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildSparklineData } from "./metricSparklineData";
+import { buildSparklineData, isLoneSample } from "./metricSparklineData";
 
 describe("buildSparklineData", () => {
   it("produces N points from N samples, indexed by position", () => {
@@ -25,5 +25,18 @@ describe("buildSparklineData", () => {
     const input: (number | null)[] = [1, 2, 3];
     buildSparklineData(input);
     expect(input).toEqual([1, 2, 3]);
+  });
+});
+
+describe("isLoneSample (#8343)", () => {
+  it("is true for exactly one real sample", () => {
+    expect(isLoneSample([42])).toBe(true);
+    expect(isLoneSample([null, 0, null])).toBe(true);
+  });
+
+  it("is false for none or several", () => {
+    expect(isLoneSample([])).toBe(false);
+    expect(isLoneSample([null, null])).toBe(false);
+    expect(isLoneSample([1, 2])).toBe(false);
   });
 });
