@@ -204,6 +204,24 @@ async function pinnedOutOfView(page: Page): Promise<number> {
   return tabs.filter((t) => t.left < view.left - 1 || t.right > view.right + 1).length;
 }
 
+/**
+ * The stems the compact pinned tabs show (#8364): each is visible beside its
+ * icon, and no two are the same.
+ */
+async function expectDistinctPinnedStems(page: Page, count: number): Promise<string[]> {
+  const stems = page.locator("[data-testid=tab-bar-pinned] .tab__stem");
+  await expect(stems).toHaveCount(count);
+  const texts = await stems.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && getComputedStyle(el).display !== "none" ? (el.textContent ?? "") : "";
+    })
+  );
+  for (const text of texts) expect(text.length).toBeGreaterThan(0);
+  expect(new Set(texts).size).toBe(texts.length);
+  return texts;
+}
+
 for (const [width, height] of [
   [1280, 800],
   [800, 600],
@@ -282,6 +300,14 @@ for (const [width, height] of [
       expect(box.width).toBeLessThanOrEqual(Math.max(bar.width / 2, bar.width - 120) + 1);
       // The title is still the tab's accessible name.
       await expect(page.locator(`[data-testid="tab-${ids.api}"]`)).toHaveAccessibleName(/api/);
+      // Each compact pinned tab shows its own stem, not just the same icon (#8364).
+      const stems = await expectDistinctPinnedStems(page, pinned.length);
+      expect(stems.slice(0, 6)).toEqual(["api", "bui", "log", "jum", "db\u2026pr", "db\u2026re"]);
+      // Its tooltip names it in full and says how to unpin it (#8364).
+      await expect(page.locator(`[data-testid="tab-${ids["db-primary"]}"]`)).toHaveAttribute(
+        "title",
+        /^db-primary\n(.+\n)?Pinned\. Unpin from the tab menu \(.+\)$/
+      );
       // The active last tab is still in view.
       const scroller = (await page.locator("[data-testid=tab-bar-scroller]").boundingBox())!;
       const last = (await page.locator(`[data-testid="tab-${ids["last-one"]}"]`).boundingBox())!;
@@ -310,10 +336,12 @@ for (const [width, height] of [
       await bootOverflow(page, pinned);
       const group = page.locator("[data-testid=tab-bar-pinned]");
       await expect(group).toHaveClass(/tab-bar__pinned--compact/);
-      // Eleven icon-only pinned tabs fit at 1280x800, not at 800x600.
+      // Even over-full, the pinned tabs differ at a glance (#8364).
+      await expectDistinctPinnedStems(page, pinned.length);
+      // Eleven compact pinned tabs, each with its stem (#8364), over-fill the
+      // group at both sizes.
       const overfull = await group.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
-      expect(overfull).toBe(width === 800);
-      if (!overfull) return;
+      expect(overfull).toBe(true);
 
       // A free scroll that stops mid-icon: the icons cut by either edge are
       // clipped away until the group settles on an icon start.

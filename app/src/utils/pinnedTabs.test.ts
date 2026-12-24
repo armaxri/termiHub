@@ -8,6 +8,7 @@ import {
   pinnedGroupCap,
   pinnedGroupCompact,
   pinnedSettleScrollLeft,
+  pinnedTabStem,
   tabsOutOfView,
   PINNED_STRIP_SHARE,
 } from "./pinnedTabs";
@@ -117,5 +118,38 @@ describe("over-full pinned group (#7092)", () => {
     expect(tabsOutOfView([], unpinned)).toBe(unpinned);
     expect(tabsOutOfView(["p0", "p1"], unpinned)).toEqual(["p0", "p1", "u1", "u2"]);
     expect(tabsOutOfView(["p0"], [])).toEqual(["p0"]);
+  });
+});
+
+describe("pinnedTabStem (#8364)", () => {
+  it("keeps the start of a name no other tab shares", () => {
+    expect(pinnedTabStem("api", ["build", "logs"])).toBe("api");
+    expect(pinnedTabStem("build", ["api"])).toBe("bui");
+    expect(pinnedTabStem("DB", ["api"])).toBe("DB");
+  });
+
+  it("adds the start of the last part when another tab starts the same way", () => {
+    expect(pinnedTabStem("db-primary", ["db-replica"])).toBe("db…pr");
+    expect(pinnedTabStem("prod web", ["prod db"])).toBe("pro…we");
+    expect(pinnedTabStem("prod web", ["prod wed"])).toBe("pro…web");
+  });
+
+  it("keeps a trailing number whole", () => {
+    expect(pinnedTabStem("pinned-12", ["pinned-1", "pinned-2"])).toBe("pin…12");
+    expect(pinnedTabStem("node3", ["node4"])).toBe("node…3");
+  });
+
+  it("tells one-word names apart by a longer start, then their end", () => {
+    expect(pinnedTabStem("metrics", ["meteor"])).toBe("metri");
+    expect(pinnedTabStem("monitoring", ["monitor"])).toBe("mon…ng");
+  });
+
+  it("keeps a twin's duplicate counter", () => {
+    expect(pinnedTabStem("bash (2)", ["bash"])).toBe("bas 2");
+    expect(pinnedTabStem("bash", ["bash (2)"])).toBe("bas");
+  });
+
+  it("is case-insensitive about shared starts", () => {
+    expect(pinnedTabStem("Prod-a", ["prod-b"])).toBe("Pro…a");
   });
 });
