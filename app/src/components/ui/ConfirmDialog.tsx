@@ -37,6 +37,11 @@ export interface ConfirmDontAskAgain {
   onChange: (checked: boolean) => void;
   /** Visible label (defaults to "Don't ask again"). */
   label?: string;
+  /**
+   * What ticking it does from now on, in a line under the label (#8547), when
+   * the label alone does not say it.
+   */
+  hint?: string;
   /** Test hook forwarded to the checkbox. */
   "data-testid"?: string;
 }
@@ -281,6 +286,7 @@ export function ConfirmDialog({
     variant === "danger" || confirmVariant === "danger" || confirmVariant === "danger-filled";
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
   const confirmReasonId = useId();
+  const askAgainHintId = useId();
   const confirmOff = confirmDisabled || !!confirmDisabledReason;
 
   // Resolve the title accent icon: a caller-supplied `icon` wins, otherwise the
@@ -411,10 +417,20 @@ export function ConfirmDialog({
             checked={dontAskAgain.checked}
             onCheckedChange={dontAskAgain.onChange}
             aria-label={dontAskAgain.label ?? "Don't ask again"}
+            aria-describedby={dontAskAgain.hint ? askAgainHintId : undefined}
             data-testid={dontAskAgain["data-testid"] ?? `${testIdBase}-dont-ask-again`}
           />
           <span>{dontAskAgain.label ?? "Don't ask again"}</span>
         </label>
+      )}
+      {dontAskAgain?.hint && (
+        <p
+          id={askAgainHintId}
+          className="ui-confirm__ask-again-hint"
+          data-testid={`${dontAskAgain["data-testid"] ?? `${testIdBase}-dont-ask-again`}-hint`}
+        >
+          {dontAskAgain.hint}
+        </p>
       )}
     </Modal>
   );

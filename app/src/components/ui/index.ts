@@ -220,7 +220,13 @@ export type { FingerprintTextProps } from "./FingerprintText";
 
 export { StopIcon } from "./StopIcon";
 
-export { PickList, PickRow, pickActionLabel } from "./PickList";
-export type { PickListProps, PickRowProps, PickRowStatus } from "./PickList";
+export { PickList, PickRow, PickAllHeader, pickActionLabel, countedNoun } from "./PickList";
+export type {
+  PickListProps,
+  PickRowProps,
+  PickRowStatus,
+  PickAllHeaderProps,
+  PickNoun,
+} from "./PickList";
 export { MoreBelow } from "./MoreBelow";
 export type { MoreBelowProps } from "./MoreBelow";
