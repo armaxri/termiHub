@@ -129,6 +129,10 @@ for (const win of CAPTURE_WINDOWS) {
                 "Linux / riscv64"
               );
               await expect(page.locator(id("agent-setup-submit"))).toBeDisabled();
+              // #8519: one file picker, the local source's Browse.
+              await expect(
+                page.locator(id("agent-setup-arch-warning")).getByRole("button")
+              ).toHaveCount(0);
               break;
             case "dev-sources":
               // #7879: each source says its trust before it is picked, and the
@@ -153,10 +157,24 @@ for (const win of CAPTURE_WINDOWS) {
                 "not verified by termiHub"
               );
               await expect(page.locator(id("agent-setup-submit"))).toBeDisabled();
+              // #8519: the confirmation Start setup waits on is in view at the
+              // minimum window, and the footer says why the button is off.
+              await expect(page.locator(id("agent-setup-allow-unverified"))).toBeInViewport({
+                ratio: 1,
+              });
+              await expect(page.locator(id("agent-setup-submit-reason"))).toHaveText(
+                "Confirm the unverified binary above."
+              );
               break;
             case "detection-failed":
               await expect(dialog).toContainText("Permission denied");
+              // #8519: the fix is a button (Edit agent…) beside Retry, and the
+              // failure draws the octagon, not red text alone.
               await expect(dialog.getByRole("button", { name: "Retry" })).toBeVisible();
+              await expect(dialog.getByRole("button", { name: "Edit agent…" })).toBeVisible();
+              await expect(
+                page.locator(`${id("agent-setup-detect-error")} [data-icon="failure"]`)
+              ).toBeVisible();
               break;
           }
           await restPointer(page);

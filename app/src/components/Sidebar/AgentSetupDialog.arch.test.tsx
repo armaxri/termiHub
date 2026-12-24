@@ -262,28 +262,39 @@ describe("AgentSetupDialog on a host no agent is built for (#6659)", () => {
     expect(byTestId("agent-setup-source-github-disabled-reason")).toBeNull();
   });
 
-  it("offers Choose local file… in the warning, which opens the picker (#6793)", async () => {
+  it("offers one file picker: the local source's Browse, not a second one in the warning (#8519)", async () => {
     await renderDialog(makeArchInfo(RISCV));
-    // Even from another source, the warning's action lands on the local file.
-    await pickBuild("linux-x64");
-    await pickSource("github");
     openFileDialog.mockResolvedValueOnce("/home/me/termihub-agent-riscv64");
 
-    const choose = byTestId<HTMLButtonElement>("agent-setup-arch-choose-local")!;
-    expect(choose.textContent).toBe("Choose local file…");
-    expect(byTestId("agent-setup-arch-warning")!.contains(choose)).toBe(true);
-    await act(async () => choose.click());
+    const warning = byTestId("agent-setup-arch-warning")!;
+    expect(warning.querySelector("button")).toBeNull();
+    expect(byTestId("agent-setup-arch-choose-local")).toBeNull();
+    const browse = byTestId<HTMLButtonElement>("agent-setup-browse")!;
+    await act(async () => browse.click());
     await flush();
 
     expect(openFileDialog).toHaveBeenCalledTimes(1);
-    expect(byTestId("agent-setup-source-local")!.getAttribute("aria-checked")).toBe("true");
     expect(byTestId<HTMLInputElement>("agent-setup-binary-path")!.value).toBe(
       "/home/me/termihub-agent-riscv64"
     );
-    // The local file is not verified: it waits for a confirmation (#7672).
+    // The local file is not verified: it waits for a confirmation (#7672),
+    // and the footer says so beside the disabled button (#8519).
     expect(submit().disabled).toBe(true);
+    const reason = byTestId("agent-setup-submit-reason")!;
+    expect(reason.textContent).toBe("Confirm the unverified binary above.");
+    expect(submit().getAttribute("aria-describedby")).toBe(reason.id);
     await confirmUnverified();
     expect(submit().disabled).toBe(false);
+    expect(byTestId("agent-setup-submit-reason")).toBeNull();
+  });
+
+  it("says why Start setup is off while no file is chosen (#8519)", async () => {
+    await renderDialog(makeArchInfo(RISCV));
+
+    expect(submit().disabled).toBe(true);
+    expect(byTestId("agent-setup-submit-reason")!.textContent).toBe(
+      "Choose the agent binary to install."
+    );
   });
 
   it("needs an explicit confirmation before installing a picked build", async () => {
