@@ -54,7 +54,7 @@ let root: Root;
 
 function renderSerialPermissionFailure(port: string) {
   useAppStore.setState({
-    terminalSpawnErrors: { [TAB_ID]: `Permission denied on '${port}'` },
+    terminalSpawnErrors: { [TAB_ID]: `Permission denied on “${port}”` },
     terminalSpawnErrorKinds: { [TAB_ID]: "permission" },
     terminalAutoRetryCount: {},
     terminalWaitingForAgent: {},

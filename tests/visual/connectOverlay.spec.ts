@@ -313,7 +313,7 @@ test("docker attach failures name the container or the runtime", async ({ page }
 
   await openTab(page, "stopped-web", docker("stopped-web"), "saved-stopped-web");
   await expect(heading).toHaveText("Container not running");
-  await expect(details).toContainText("Container 'stopped-web' is not running");
+  await expect(details).toContainText("Container “stopped-web” is not running");
   // #6993: starting the container is the primary action.
   const start = page.locator(`${OVERLAY} [data-testid=terminal-connection-start-container-btn]`);
   await expect(start).toHaveText("Start container and connect");
@@ -394,7 +394,7 @@ test("a missing serial port names itself", async ({ page }, testInfo) => {
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await expect(
     page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
-  ).toContainText("Serial port '/dev/tty.missing' not found");
+  ).toContainText("Serial port “/dev/tty.missing” not found");
   const picks = page.locator(`${OVERLAY} [data-testid=serial-port-picks] li`);
   await expect(picks).toHaveCount(2);
   await expect(picks.first()).toContainText("Use /dev/cu.usbserial-2");
@@ -609,7 +609,7 @@ test("a missing WSL distribution names itself", async ({ page }, testInfo) => {
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await expect(
     page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
-  ).toContainText('The WSL distribution "Ubuntu-22.04" is not installed.');
+  ).toContainText("The WSL distribution “Ubuntu-22.04” is not installed.");
   await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`)).toBeVisible();
   await shoot(page, "wsl-distribution-not-found", testInfo);
 });

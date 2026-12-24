@@ -7,6 +7,7 @@
 //! ([`list_spawn_options`]) backing the interactive Session Picker (#1366).
 
 use std::path::Path;
+use termihub_core::util::quote_name::quote_name;
 
 use serde::Serialize;
 use tauri::State;
@@ -336,8 +337,9 @@ fn resolve_ssh_spawn(req: &SpawnRequest, scope: &JumpHostScope<'_>) -> Result<Sh
 
     if conn.config.type_id != "ssh" {
         return Err(format!(
-            "connection '{id}' is not an SSH connection (type: {})",
-            conn.config.type_id
+            "connection {id} is not an SSH connection (type: {})",
+            conn.config.type_id,
+            id = quote_name(&id)
         ));
     }
 
@@ -1273,7 +1275,7 @@ mod tests {
         .expect_err("disabled file is not in scope");
         assert!(err.contains("not found"), "err: {err}");
         assert!(
-            err.contains("disabled external connection file '/off.json'"),
+            err.contains("disabled external connection file “/off.json”"),
             "err: {err}"
         );
     }
@@ -1292,7 +1294,7 @@ mod tests {
         )
         .expect_err("disabled file is not in scope");
         assert!(
-            err.contains("disabled external connection file '/off.json'"),
+            err.contains("disabled external connection file “/off.json”"),
             "err: {err}"
         );
     }

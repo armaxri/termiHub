@@ -18,6 +18,7 @@ use super::schema::SettingsSchema;
 use super::Capabilities;
 use super::ConnectionType;
 use crate::errors::CoreError;
+use crate::util::quote_name::quote_name;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -178,8 +179,10 @@ impl ConnectionTypeRegistry {
 fn unknown_type_message(type_id: &str) -> String {
     match super::plugin_type_id::parse_plugin_type_id(type_id) {
         Some((plugin_id, connection_type)) => format!(
-            "Unknown connection type: {type_id} (provided by plugin '{plugin_id}' as \
-             '{connection_type}', which is not installed or not enabled)"
+            "Unknown connection type: {type_id} (provided by plugin {plugin_id} as \
+             {connection_type}, which is not installed or not enabled)",
+            plugin_id = quote_name(&plugin_id),
+            connection_type = quote_name(&connection_type)
         ),
         None => format!("Unknown connection type: {type_id}"),
     }
@@ -399,7 +402,7 @@ mod tests {
             Err(err) => {
                 let msg = err.to_string();
                 assert!(msg.contains("Unknown connection type"));
-                assert!(msg.contains("plugin 'k8s-tools'"), "{msg}");
+                assert!(msg.contains("plugin “k8s-tools”"), "{msg}");
             }
             Ok(_) => panic!("expected error for an unregistered plugin type"),
         }

@@ -25,6 +25,7 @@
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 use termihub_core::backends::ssh::parse_ssh_settings;
+use termihub_core::util::quote_name::quote_name;
 
 use super::graphical_file_channel::{
     LinkedLookup, LinkedSecretKind, LinkedSecretRequest, LinkedSshSource, LinkedSshTarget,
@@ -88,13 +89,13 @@ pub(crate) fn lookup_linked(
                             .to_string()
                     }
                     Unresolved::NotStored => format!(
-                        "no {} is saved for the linked SSH connection '{}'; enter it with \
+                        "no {} is saved for the linked SSH connection {}; enter it with \
                          Retry, or save it in that connection",
                         match request.kind {
                             LinkedSecretKind::Password => "password",
                             LinkedSecretKind::KeyPassphrase => "key passphrase",
                         },
-                        conn.name
+                        quote_name(&conn.name)
                     ),
                 };
                 let mut lookup = unusable(conn, message);

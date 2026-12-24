@@ -64,7 +64,7 @@ pub fn parse_compose_target(value: &str) -> Result<ComposeTarget, SessionError> 
 /// in the runtime:
 /// - Blank (whitespace-only) values are treated as empty: an image of `"   "`
 ///   would otherwise reach `create_image` and fail mid-pull with a confusing
-///   `Failed to pull image '   '` instead of a clear up-front error.
+///   `Failed to pull image “   ”` instead of a clear up-front error.
 /// - An env-var key containing `=` is rejected because the backend builds each
 ///   variable as `format!("{key}={value}")`; a key like `FOO=BAR` would be split
 ///   by the daemon at the first `=`, silently corrupting the container's

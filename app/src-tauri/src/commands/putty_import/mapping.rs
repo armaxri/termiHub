@@ -21,6 +21,7 @@
 //! all, and the one secret it can store, `ProxyPassword`, is never read.
 
 use serde_json::{json, Map, Value};
+use termihub_core::util::quote_name::quote_name;
 
 use termihub_core::connection::proxy_settings::SSH_PROXY_KEYS;
 
@@ -151,7 +152,10 @@ pub fn map_session(session: &RawPuttySession, all: &[RawPuttySession]) -> Mapped
         other => skip(
             label.clone(),
             String::new(),
-            format!("Unknown PuTTY protocol \"{other}\"."),
+            format!(
+                "Unknown PuTTY protocol {other}.",
+                other = quote_name(&other)
+            ),
         ),
     }
 }
@@ -205,7 +209,8 @@ fn map_ssh(session: &RawPuttySession, all: &[RawPuttySession], label: String) ->
     apply_ssh_proxy(session, all, &mut settings, &mut notes);
     if let Some(command) = session.str("RemoteCommand") {
         notes.push(format!(
-            "The remote command \"{command}\" was not imported: termiHub opens a login shell."
+            "The remote command {command} was not imported: termiHub opens a login shell.",
+            command = quote_name(&command)
         ));
     }
     if session.str("PortForwardings").is_some() {
@@ -338,7 +343,8 @@ fn apply_jump_host(
             let (host, user) = host_and_user(saved);
             let Some(host) = host else {
                 notes.push(format!(
-                    "The SSH proxy session \"{proxy_host}\" has no host and was not imported."
+                    "The SSH proxy session {proxy_host} has no host and was not imported.",
+                    proxy_host = quote_name(&proxy_host)
                 ));
                 return;
             };

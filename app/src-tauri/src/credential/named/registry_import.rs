@@ -2,6 +2,7 @@
 //! credential carried by an import file, and filling in a missing secret.
 //! Split from the main registry so it stays within the file-size budget.
 
+use termihub_core::util::quote_name::quote_name;
 use tracing::{info, warn};
 
 use super::{
@@ -97,7 +98,8 @@ impl NamedCredentialRegistry {
         let result = self.update(|doc| {
             if doc.credentials.iter().any(|c| c.id == id) {
                 return Err(NamedCredentialError::other(format!(
-                    "A shared credential with id \"{id}\" already exists."
+                    "A shared credential with id {id} already exists.",
+                    id = quote_name(&id)
                 )));
             }
             let credential = NamedCredential {

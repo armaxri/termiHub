@@ -233,7 +233,7 @@ async fn busy_serial_daemon_is_a_typed_connect_failure() {
         || {
             SessionError::classified(
                 ConnectFailureKind::Busy,
-                "Serial port '/dev/ttyUSB0' is already in use by another application",
+                "Serial port “/dev/ttyUSB0” is already in use by another application",
             )
         },
     )
@@ -283,14 +283,14 @@ fn classified_backend_failures_become_connect_failed() {
     use termihub_core::errors::ConnectFailureKind;
     let err = SessionCreateError::from_backend(anyhow::Error::new(ClassifiedConnectFailure {
         kind: ConnectFailureKind::NotFound,
-        message: "Spawn failed: Serial port '/dev/x' not found".into(),
+        message: "Spawn failed: Serial port “/dev/x” not found".into(),
     }));
     assert!(
         matches!(err, SessionCreateError::ConnectFailed(ref f) if f.kind == ConnectFailureKind::NotFound)
     );
     assert_eq!(
         err.to_string(),
-        "Backend failed: Spawn failed: Serial port '/dev/x' not found"
+        "Backend failed: Spawn failed: Serial port “/dev/x” not found"
     );
 }
 

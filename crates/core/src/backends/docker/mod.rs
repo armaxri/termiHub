@@ -18,6 +18,7 @@ mod shell;
 mod stream;
 mod transfer;
 
+use crate::util::quote_name::quote_name;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -333,10 +334,14 @@ fn existing_container_inspect_error(name: &str, error: &bollard::errors::Error) 
     match error {
         bollard::errors::Error::DockerResponseServerError { .. } => SessionError::classified(
             ConnectFailureKind::NotFound,
-            format!("Container '{name}' was not found or is not accessible: {error}"),
+            format!(
+                "Container {name} was not found or is not accessible: {error}",
+                name = quote_name(&name)
+            ),
         ),
         _ => runtime_unavailable(format!(
-            "Could not ask the container runtime about container '{name}': {error}"
+            "Could not ask the container runtime about container {name}: {error}",
+            name = quote_name(&name)
         )),
     }
 }
@@ -345,7 +350,7 @@ fn existing_container_inspect_error(name: &str, error: &bollard::errors::Error) 
 fn existing_container_not_running(name: &str) -> SessionError {
     SessionError::classified(
         ConnectFailureKind::NotRunning,
-        format!("Container '{name}' is not running"),
+        format!("Container {name} is not running", name = quote_name(&name)),
     )
 }
 
@@ -1613,7 +1618,7 @@ mod tests {
         );
         assert!(err
             .user_message()
-            .starts_with("Container 'web' was not found"));
+            .starts_with("Container “web” was not found"));
     }
 
     #[test]
@@ -1633,7 +1638,7 @@ mod tests {
             err.connect_failure_kind(),
             Some(ConnectFailureKind::NotRunning)
         );
-        assert_eq!(err.user_message(), "Container 'web' is not running");
+        assert_eq!(err.user_message(), "Container “web” is not running");
     }
 
     #[test]

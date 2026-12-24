@@ -31,6 +31,7 @@
 //! unbounded, exactly as before.
 
 use std::sync::{Arc, Mutex};
+use termihub_core::util::quote_name::quote_name;
 
 use serde_json::Value;
 use termihub_core::backends::ssh::agent_forward::AGENT_FORWARD_CHUNK_SIZE;
@@ -163,7 +164,8 @@ fn routed_target_port(type_id: &str, settings: &Value) -> Result<u16, String> {
             Ok(cfg.effective_port())
         }
         other => Err(format!(
-            "Connection type '{other}' cannot be routed through an agent"
+            "Connection type {other} cannot be routed through an agent",
+            other = quote_name(&other)
         )),
     }
 }

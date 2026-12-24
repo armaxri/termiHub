@@ -1,5 +1,6 @@
 //! DNS lookup using `hickory-resolver`.
 
+use crate::util::quote_name::quote_name;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Instant;
 
@@ -108,7 +109,8 @@ fn parse_server(server: &str) -> Result<SocketAddr, NetworkError> {
     }
     trimmed.parse::<SocketAddr>().map_err(|_| {
         NetworkError::InvalidParameter(format!(
-            "invalid DNS server: '{server}' (expected an IP or ip:port)"
+            "invalid DNS server: {server} (expected an IP or ip:port)",
+            server = quote_name(&server)
         ))
     })
 }

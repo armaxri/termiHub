@@ -137,7 +137,7 @@ pub enum ToolError {
     UnknownTool(String),
 
     /// The params JSON did not match the tool's expected shape.
-    #[error("Invalid params for tool '{tool}': {reason}")]
+    #[error("Invalid params for tool {}: {reason}", crate::util::quote_name::quote_name(.tool))]
     InvalidParams {
         /// The tool that rejected the params.
         tool: String,
@@ -146,7 +146,7 @@ pub enum ToolError {
     },
 
     /// The run was cancelled before completing.
-    #[error("Tool '{0}' was cancelled")]
+    #[error("Tool {} was cancelled", crate::util::quote_name::quote_name(.0))]
     Cancelled(String),
 
     /// The underlying network operation failed.

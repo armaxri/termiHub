@@ -12,6 +12,7 @@
 
 use std::sync::Arc;
 use std::time::Duration;
+use termihub_core::util::quote_name::quote_name;
 
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn, Instrument};
@@ -278,7 +279,10 @@ async fn run_daemon_session(config: DaemonConfig) -> anyhow::Result<()> {
         (Box::new(wrapper) as Box<dyn ConnectionType>, Some(status))
     } else {
         let connection = registry.create(&config.type_id).map_err(|e| {
-            anyhow::anyhow!("Failed to create connection type '{}': {e}", config.type_id)
+            anyhow::anyhow!(
+                "Failed to create connection type {}: {e}",
+                quote_name(&config.type_id)
+            )
         })?;
         (connection, None)
     };

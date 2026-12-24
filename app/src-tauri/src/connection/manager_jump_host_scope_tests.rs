@@ -339,7 +339,7 @@ fn an_ambiguous_tunnel_host_is_refused_naming_both_files() {
     let err = tunnel_host(&mgr, "db").unwrap_err().to_string();
 
     assert!(err.contains("ambiguous"), "{err}");
-    assert!(err.contains("tunnel SSH connection 'db'"), "{err}");
+    assert!(err.contains("tunnel SSH connection “db”"), "{err}");
     assert!(err.contains("main connection store"), "{err}");
     assert!(err.contains(&file), "{err}");
 }
@@ -367,7 +367,7 @@ fn a_tunnel_host_that_exists_nowhere_is_not_found() {
     let err = tunnel_host(&mgr, "ghost").unwrap_err().to_string();
 
     assert!(
-        err.contains("tunnel SSH connection 'ghost' not found"),
+        err.contains("tunnel SSH connection “ghost” not found"),
         "{err}"
     );
     assert!(!err.contains("jump host"), "{err}");

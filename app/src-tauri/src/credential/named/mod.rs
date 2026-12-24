@@ -54,6 +54,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -208,7 +209,10 @@ impl NamedCredentialError {
 
     fn not_found(id: &str) -> Self {
         Self::NotFound {
-            message: format!("No shared credential with id \"{id}\" exists."),
+            message: format!(
+                "No shared credential with id {id} exists.",
+                id = quote_name(&id)
+            ),
         }
     }
 }
@@ -466,7 +470,8 @@ impl NamedCredentialRegistry {
             .any(|c| Some(c.id.as_str()) != except_id && c.name.to_lowercase() == lower)
         {
             return Err(NamedCredentialError::invalid(format!(
-                "A shared credential named \"{name}\" already exists."
+                "A shared credential named {name} already exists.",
+                name = quote_name(&name)
             )));
         }
         Ok(name.to_string())
@@ -590,9 +595,9 @@ impl NamedCredentialRegistry {
             let count = usages.len();
             return Err(NamedCredentialError::InUse {
                 message: format!(
-                    "\"{}\" is used by {count} connection{}. Choose a different credential for \
+                    "{} is used by {count} connection{}. Choose a different credential for \
                      {} first.",
-                    credential.name,
+                    quote_name(&credential.name),
                     if count == 1 { "" } else { "s" },
                     if count == 1 { "it" } else { "them" },
                 ),

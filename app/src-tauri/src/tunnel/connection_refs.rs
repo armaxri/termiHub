@@ -23,6 +23,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
+use termihub_core::util::quote_name::quote_name;
 
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -120,9 +121,10 @@ impl ConnectionRefs {
     pub fn ensure_resolved(&self, config: &TunnelConfig) -> Result<(), TerminalError> {
         if self.is_unresolved(&config.ssh_connection_id) {
             return Err(TerminalError::TunnelError(format!(
-                "The SSH connection '{}' of tunnel '{}' was deleted. \
+                "The SSH connection {} of tunnel {} was deleted. \
                  Edit the tunnel and choose another SSH connection.",
-                config.ssh_connection_id, config.name
+                quote_name(&config.ssh_connection_id),
+                quote_name(&config.name)
             )));
         }
         Ok(())

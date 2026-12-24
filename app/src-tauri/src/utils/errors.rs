@@ -965,12 +965,12 @@ mod tests {
                 "Failed to spawn terminal: Spawn failed: Failed to load key: gone",
             ),
             (
-                SessionError::NotFound("Container 'web' is gone".into()),
-                "Failed to spawn terminal: Session not found: Container 'web' is gone",
+                SessionError::NotFound("Container “web” is gone".into()),
+                "Failed to spawn terminal: Session not found: Container “web” is gone",
             ),
             (
-                SessionError::NotRunning("Container 'web' is stopped".into()),
-                "Failed to spawn terminal: Session not running: Container 'web' is stopped",
+                SessionError::NotRunning("Container “web” is stopped".into()),
+                "Failed to spawn terminal: Session not running: Container “web” is stopped",
             ),
         ];
         for (core, logged) in cases {
@@ -1019,11 +1019,11 @@ mod tests {
         use termihub_core::errors::ConnectFailureKind as K;
         let stopped = TerminalError::from_session_spawn(SessionError::classified(
             K::NotRunning,
-            "Container 'web' is not running",
+            "Container “web” is not running",
         ));
         let json = serde_json::to_value(&stopped).expect("serialize");
         assert_eq!(json["code"], "not_running");
-        assert_eq!(json["message"], "Container 'web' is not running");
+        assert_eq!(json["message"], "Container “web” is not running");
         let down = TerminalError::from_session_spawn(SessionError::classified(
             K::RuntimeUnavailable,
             "Selected runtime is Docker but the daemon is unreachable",

@@ -150,7 +150,7 @@ fn schema_save_switch_uses_shared_label() {
     assert_eq!(save.description.as_deref(), Some(SAVE_PASSWORD_DESCRIPTION));
     let help = field("password").help_text.as_deref().unwrap();
     assert!(
-        help.contains(&format!("\"{SAVE_PASSWORD_LABEL}\"")),
+        help.contains(&format!("“{SAVE_PASSWORD_LABEL}”")),
         "{help:?}"
     );
 }

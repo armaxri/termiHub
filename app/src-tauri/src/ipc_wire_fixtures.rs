@@ -234,12 +234,12 @@ fn session_fixture() -> Value {
             "dns": failure(
                 "dns",
                 K::Dns,
-                "Could not resolve host 'db.internal': failed to lookup address information",
+                "Could not resolve host “db.internal”: failed to lookup address information",
             ),
             "containerStopped": failure(
                 "containerStopped",
                 K::NotRunning,
-                "Container 'web' is not running",
+                "Container “web” is not running",
             ),
             "runtimeUnavailable": failure(
                 "runtimeUnavailable",
