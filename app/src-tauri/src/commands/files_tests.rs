@@ -211,7 +211,7 @@ fn unix_only_ops_are_refused_elsewhere() {
     let dir = TempDir::new().unwrap();
     let path = write(dir.path(), "f.txt", "x");
     assert!(wait(local_set_permissions(path.clone(), 0o644)).is_err());
-    assert!(wait(local_set_owner(path.clone(), Some(0), None)).is_err());
+    assert!(wait(local_set_owner(path.clone(), Some(0), None, None, None)).is_err());
     assert!(wait(local_create_symlink(path, p(dir.path(), "l"))).is_err());
 }
 
