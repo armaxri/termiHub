@@ -33,14 +33,6 @@
   color: var(--text-secondary);
 }
 
-.portable-mode__kv-value--path {
-  font-family: var(--font-mono);
-  font-size: var(--font-size-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* === Info callout === */
 .portable-mode__info-box {
   display: flex;
@@ -91,11 +83,18 @@
   color: var(--text-disabled);
 }
 
+.portable-mode__file-label {
+  color: var(--text-primary);
+}
+
+/* The filename, muted beside the plain name (#8405). */
 .portable-mode__file-name {
   flex: 1;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
-  color: var(--text-primary);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .portable-mode__file-status {
@@ -154,10 +153,15 @@
   opacity: 0.45;
 }
 
+.portable-mode__migration-label {
+  color: var(--text-primary);
+}
+
+/* The filename, muted beside the plain name (#8405). */
 .portable-mode__migration-filename {
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
-  color: var(--text-primary);
+  color: var(--text-muted);
 }
 
 .portable-mode__migration-absent {

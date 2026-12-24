@@ -1,17 +1,16 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { open } from "@/services/nativeDialog";
 import { CheckCircle2, HardDrive, Info } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { useAppStore } from "@/store/appStore";
 import { listConfigFiles, exportConfigToPortable, importConfigFromPortable } from "@/services/api";
 import type { ConfigFileStatus } from "@/types/connection";
-import { Button, Checkbox, toast } from "@/components/ui";
+import { Button, Checkbox } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
-import { frontendWarn } from "@/utils/frontendLog";
 import "./PortableModeSettings.css";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
-import { ConfigFileList } from "./ConfigFileList";
-import { useConfigLocation } from "./useConfigLocation";
+import { configFileLabel } from "./configFileLabels";
+import { DataLocationRow } from "./DataLocationRow";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 const PORTABLE_FILES = [
@@ -77,6 +76,7 @@ function MigrationDialog({
               onCheckedChange={() => toggle(f.name)}
               aria-label={f.name}
             />
+            <span className="portable-mode__migration-label">{configFileLabel(f.name)}</span>
             <span className="portable-mode__migration-filename">{f.name}</span>
             {!f.present && <span className="portable-mode__migration-absent">not found</span>}
           </label>
@@ -117,11 +117,6 @@ function MigrationDialog({
  */
 export function PortableModeSettings() {
   const isPortableMode = useAppStore((s) => s.isPortableMode);
-  const portableDataDir = useAppStore((s) => s.portableDataDir);
-  // Installed mode shows the same folder Stored data does, so both pages agree (#7140).
-  const installedLocation = useConfigLocation({ listFiles: false });
-
-  const [configFiles, setConfigFiles] = useState<ConfigFileStatus[]>([]);
   const [exportDialog, setExportDialog] = useState(false);
   const [importDialog, setImportDialog] = useState(false);
   const [migrationTarget, setMigrationTarget] = useState<string>("");
@@ -131,18 +126,6 @@ export function PortableModeSettings() {
     success: boolean;
     message: string;
   } | null>(null);
-
-  useEffect(() => {
-    if (isPortableMode && portableDataDir) {
-      listConfigFiles(portableDataDir)
-        .then(setConfigFiles)
-        .catch((err: unknown) => {
-          // Without this the file list just stays empty, which reads as "no config files".
-          frontendWarn("portable_mode", `listing config files failed: ${errorMessage(err)}`);
-          toast.failure({ title: "Couldn't list portable config files", reason: err });
-        });
-    }
-  }, [isPortableMode, portableDataDir]);
 
   const handleExport = useCallback(async () => {
     const dir = await open({ directory: true, multiple: false });
@@ -234,44 +217,18 @@ export function PortableModeSettings() {
         </span>
       </div>
 
-      {isPortableMode && portableDataDir && (
-        <>
-          <div className="portable-mode__kv-row">
-            <span className="portable-mode__kv-label">Data path</span>
-            <code
-              className="portable-mode__kv-value portable-mode__kv-value--path"
-              data-testid="portable-data-dir"
-            >
-              {portableDataDir}
-            </code>
-          </div>
+      {/* The same data-location row as Stored data (#8405): the folder this
+          app uses, in installed and portable mode alike, with Copy path and
+          Reveal, and which config files exist there. */}
+      <DataLocationRow />
 
-          <div className="portable-mode__info-box">
-            <Info size={ICON_SIZE.sm} />
-            <span>
-              termiHub detected a <code>portable.marker</code> file or <code>data/</code> directory
-              next to the executable and is storing all data in the data/ directory alongside the
-              app.
-            </span>
-          </div>
-
-          <div className="settings-panel__section">
-            <SettingsSectionHeading level={4}>Config files</SettingsSectionHeading>
-            <ConfigFileList files={configFiles} />
-          </div>
-        </>
-      )}
-
-      {!isPortableMode && installedLocation.dir && (
-        <div className="portable-mode__kv-row">
-          <span className="portable-mode__kv-label">Data path</span>
-          <code
-            className="portable-mode__kv-value portable-mode__kv-value--path"
-            title={installedLocation.dir}
-            data-testid="installed-data-dir"
-          >
-            {installedLocation.dir}
-          </code>
+      {isPortableMode && (
+        <div className="portable-mode__info-box">
+          <Info size={ICON_SIZE.sm} />
+          <span>
+            termiHub detected a <code>portable.marker</code> file or <code>data/</code> directory
+            next to the executable and is storing all data in the data/ directory alongside the app.
+          </span>
         </div>
       )}
 
@@ -313,7 +270,7 @@ export function PortableModeSettings() {
             onClick={handleExport}
             data-testid="export-config-btn"
           >
-            Export to directory
+            Export to directory…
           </Button>
           <Button
             variant="secondary"
@@ -321,7 +278,7 @@ export function PortableModeSettings() {
             onClick={handleImport}
             data-testid="import-config-btn"
           >
-            Import from directory
+            Import from directory…
           </Button>
         </div>
       </div>

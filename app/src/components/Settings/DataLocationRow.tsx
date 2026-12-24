@@ -16,10 +16,11 @@ import "./DataLocationRow.css";
 type Status = { kind: "success" | "error"; message: string } | null;
 
 /**
- * The first row of Settings ▸ Stored data (#7140): the folder termiHub keeps
- * its settings and connections in, selectable, with Copy and the platform's
+ * The one data-location row (#7140, #8405): the folder termiHub keeps its
+ * settings and connections in, selectable, with Copy and the platform's
  * "Reveal in Finder" / "Show in File Explorer", and which config files exist
- * there. Shown in installed and portable mode alike.
+ * there. Settings ▸ Stored data and Settings ▸ Portable mode both render it,
+ * in installed and portable mode alike, so the location has one look.
  */
 export function DataLocationRow() {
   const { dir, files, error: lookupFailure } = useConfigLocation();

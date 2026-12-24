@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
-import { Trash2 } from "lucide-react";
 import { rdpTrustList, rdpTrustForget, type RdpTrustedHost } from "@/services/api";
 import { Button, Tooltip, EmptyState, FingerprintText, toast } from "@/components/ui";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
+import { ClearDataButton } from "./ClearDataButton";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -94,15 +96,13 @@ export function RdpTrustSettings({ visibleFields }: RdpTrustSettingsProps) {
             <div key={h.host} className="settings-panel__field" data-testid="rdp-trust-host">
               <div className="settings-panel__section-header">
                 <h4 className="settings-panel__subsection-title">{h.host}</h4>
-                <Button
-                  variant="secondary"
-                  size="sm"
+                <ClearDataButton
                   onClick={() => handleForgetHost(h.host)}
                   errorToast={false}
                   aria-label={`Forget all remembered certificates for ${h.host}`}
                 >
-                  Forget host
-                </Button>
+                  {CLEAR_ACTION_LABELS.forgetHost}
+                </ClearDataButton>
               </div>
               <ul className="settings-panel__file-list">
                 {h.fingerprints.map((fp) => (
@@ -119,7 +119,7 @@ export function RdpTrustSettings({ visibleFields }: RdpTrustSettingsProps) {
                         variant="ghost"
                         size="sm"
                         iconOnly
-                        icon={<Trash2 size={ICON_SIZE.sm} />}
+                        icon={<MEANING_ICONS.clearData size={ICON_SIZE.sm} />}
                         onClick={() => handleForgetFingerprint(h.host, fp)}
                         errorToast={false}
                         aria-label={`Revoke certificate ${fp} for ${h.host}`}

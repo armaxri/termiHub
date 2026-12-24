@@ -1,14 +1,13 @@
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import { useAppStore } from "@/store/appStore";
-import { useNetworkToolHistoryStore } from "@/store/networkToolHistoryStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { rdpTrustForget, rdpTrustList, sshTrustForget, sshTrustList } from "@/services/api";
-import { ClearSessionHistoryDialog } from "@/components/RecentSessionsSidebar/ClearSessionHistoryDialog";
-import { ClearNetworkToolHistoryDialog } from "@/components/NetworkTools/ClearNetworkToolHistoryDialog";
 import type { AppSettings } from "@/types/connection";
 import type { SettingsUpdate } from "./GeneralSettings";
+import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
 import { countOf } from "./storedData";
 import { DataLocationRow } from "./DataLocationRow";
+import { NetworkToolHistoryClearRow, SessionHistoryClearRow } from "./HistoryClearRows";
 import { ResetSettingsRow } from "./ResetSettingsRow";
 import { SavedPasswordsRow } from "./SavedPasswordsRow";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
@@ -27,23 +26,14 @@ interface StoredDataSettingsProps {
  * this computer, how much of it, and one action each to remove it, plus
  * "Reset all settings to defaults". Each action asks first, naming what goes,
  * and shows its result in place. The pages that own each kind keep their own
- * controls; the rows reuse the same dialogs and commands.
+ * controls; the rows reuse the same dialogs and commands, and the history rows
+ * are the very rows Settings ▸ Sessions renders (#8405).
  */
 export function StoredDataSettings({ settings, onChange, visibleFields }: StoredDataSettingsProps) {
-  const history = useAppStore((s) => s.sessionHistory);
   const clearSkippedUpdateVersion = useAppStore((s) => s.clearSkippedUpdateVersion);
   const experimental = useProjectedSettings().experimentalFeaturesEnabled === true;
-  const runs = useNetworkToolHistoryStore((s) => s.runs);
-  const runsLoaded = useNetworkToolHistoryStore((s) => s.loaded);
-  const loadRuns = useNetworkToolHistoryStore((s) => s.load);
-
-  useEffect(() => {
-    if (!runsLoaded) void loadRuns();
-  }, [runsLoaded, loadRuns]);
-
   const allowlist = settings.workspaceImportAllowlist ?? [];
   const skippedVersion = settings.updates?.skippedVersion ?? null;
-  const pinned = history.filter((e) => e.pinned).length;
 
   const revokeImports = useCallback(async () => {
     onChange((prev) => ({ ...prev, workspaceImportAllowlist: [] }));
@@ -63,37 +53,14 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
 
           <DataLocationRow />
 
-          <StoredDataRow
-            label="Session history"
-            hint={
-              history.length === 0
-                ? "No recorded sessions."
-                : `${countOf(history.length, "recorded session")}, ${pinned} pinned.`
-            }
-            actionLabel="Clear"
-            disabled={history.length === 0}
-            successMessage="Session history cleared"
-            testId="stored-data-session-history"
-            renderDialog={(control) => <ClearSessionHistoryDialog {...control} />}
-          />
+          <SessionHistoryClearRow testId="stored-data-session-history" />
 
-          <StoredDataRow
-            label="Network tool history"
-            hint={`${countOf(runs.length, "recorded run")}, plus each HTTP monitor's checks.`}
-            actionLabel="Clear"
-            successMessage="Network tool history cleared"
-            testId="stored-data-network-history"
-            renderDialog={(control) => (
-              <ClearNetworkToolHistoryDialog
-                {...control}
-                testIdBase="stored-data-network-history-confirm"
-              />
-            )}
-          />
+          <NetworkToolHistoryClearRow testId="stored-data-network-history" />
 
           <TrustStoreRow
             label="Remembered SSH host keys"
             itemNoun="host key"
+            actionLabel={CLEAR_ACTION_LABELS.sshHostKeys}
             list={sshTrustList}
             forget={sshTrustForget}
             testId="stored-data-ssh-host-keys"
@@ -104,6 +71,7 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
             <TrustStoreRow
               label="Remembered RDP certificates"
               itemNoun="certificate"
+              actionLabel={CLEAR_ACTION_LABELS.rdpCertificates}
               list={rdpTrustList}
               forget={rdpTrustForget}
               testId="stored-data-rdp-certificates"
@@ -117,7 +85,7 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
                 ? "No imported commands or connections are confirmed."
                 : `${countOf(allowlist.length, "imported item")} confirmed on this machine.`
             }
-            actionLabel="Revoke all"
+            actionLabel={CLEAR_ACTION_LABELS.importedConfirmations}
             disabled={allowlist.length === 0}
             successMessage="Confirmations revoked"
             testId="stored-data-imported-confirmations"
@@ -129,7 +97,7 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
                   `All ${countOf(allowlist.length, "confirmed imported item")} will wait for ` +
                   "confirmation again the next time a workspace launches."
                 }
-                confirmLabel="Revoke all"
+                confirmLabel={CLEAR_ACTION_LABELS.importedConfirmations}
                 run={revokeImports}
                 testIdBase="stored-data-imported-confirmations-confirm"
               />
@@ -141,7 +109,7 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
           <StoredDataRow
             label="Skipped update"
             hint={skippedVersion ? `Version ${skippedVersion} is skipped.` : "No skipped update."}
-            actionLabel="Clear"
+            actionLabel={CLEAR_ACTION_LABELS.skippedUpdate}
             disabled={!skippedVersion}
             successMessage="Skipped update cleared"
             testId="stored-data-skipped-update"
@@ -150,7 +118,7 @@ export function StoredDataSettings({ settings, onChange, visibleFields }: Stored
                 {...control}
                 title="Clear the skipped update?"
                 message={`termiHub offers version ${skippedVersion ?? ""} again on its next update check.`}
-                confirmLabel="Clear skipped update"
+                confirmLabel={CLEAR_ACTION_LABELS.skippedUpdate}
                 run={clearSkippedUpdateVersion}
                 testIdBase="stored-data-skipped-update-confirm"
               />

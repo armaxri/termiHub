@@ -11,6 +11,8 @@ export interface TrustStoreRowProps {
   label: string;
   /** What one remembered item is called in the counts, e.g. "host key". */
   itemNoun: string;
+  /** The button and confirm label, from `CLEAR_ACTION_LABELS`. */
+  actionLabel: string;
   /** Lists the remembered hosts and their fingerprints. */
   list: () => Promise<{ host: string; fingerprints: string[] }[]>;
   /** Forgets one whole host. */
@@ -21,11 +23,19 @@ export interface TrustStoreRowProps {
 
 /**
  * A Settings ▸ Stored data row for a host-trust list (SSH host keys, RDP
- * certificates, #6814): how many hosts are remembered, and "Forget all", which
+ * certificates, #6814): how many hosts are remembered, and "Forget all host
+ * keys" / "Forget all certificates" (#8405), which
  * forgets each host through the same command as the per-host button on
  * Settings ▸ Security.
  */
-export function TrustStoreRow({ label, itemNoun, list, forget, testId }: TrustStoreRowProps) {
+export function TrustStoreRow({
+  label,
+  itemNoun,
+  actionLabel,
+  list,
+  forget,
+  testId,
+}: TrustStoreRowProps) {
   const [hosts, setHosts] = useState<string[] | null>(null);
 
   const load = useCallback(async () => {
@@ -57,7 +67,7 @@ export function TrustStoreRow({ label, itemNoun, list, forget, testId }: TrustSt
     <StoredDataRow
       label={label}
       hint={hint}
-      actionLabel="Forget all"
+      actionLabel={actionLabel}
       disabled={count === 0}
       successMessage={`Forgot all remembered ${itemNoun}s`}
       onCleared={() => void load()}
@@ -70,7 +80,7 @@ export function TrustStoreRow({ label, itemNoun, list, forget, testId }: TrustSt
             `Forget the ${itemNoun}s of ${countOf(count, "host")}? termiHub asks you to ` +
             "trust each host again the next time you connect. This cannot be undone."
           }
-          confirmLabel="Forget all"
+          confirmLabel={actionLabel}
           run={forgetAll}
           testIdBase={`${testId}-confirm`}
         />

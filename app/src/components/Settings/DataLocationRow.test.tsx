@@ -84,6 +84,17 @@ describe("DataLocationRow (#7140)", () => {
     expect(files).toContain("not created yet");
   });
 
+  it("leads each file with what it holds, the filename muted beside it (#8405)", async () => {
+    await render();
+    const list = q("stored-data-location-files")!;
+    const labels = [...list.querySelectorAll(".portable-mode__file-label")].map(
+      (l) => l.textContent
+    );
+    expect(labels).toEqual(["Connections", "Settings", "Saved passwords (encrypted)"]);
+    const names = [...list.querySelectorAll(".portable-mode__file-name")].map((n) => n.textContent);
+    expect(names).toEqual(["connections.json", "settings.json", "credentials.enc"]);
+  });
+
   it("copies the path and says so in place", async () => {
     await render();
     await click("stored-data-location-copy");

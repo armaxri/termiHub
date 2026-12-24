@@ -11,6 +11,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { AppSettings } from "@/types/connection";
 import type { SettingsUpdate } from "./GeneralSettings";
+import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
 
 // Drive the two store reads (history count + clear action) through a configurable
 // mock so the Clear-History gating can be exercised without a real bridge.
@@ -313,6 +314,20 @@ describe("SessionSettings", () => {
         const btn = query(id);
         expect(btn?.classList.contains("ui-btn--danger"), id).toBe(false);
         expect(btn?.classList.contains("ui-btn--secondary"), id).toBe(true);
+      }
+    });
+
+    it("labels each clear like Stored data does, with the shared clear glyph (#8405)", () => {
+      mockHistoryLength = 3;
+      renderWith(defaultSettings);
+      expect(query("settings-clear-session-history")?.textContent).toBe(
+        CLEAR_ACTION_LABELS.sessionHistory
+      );
+      expect(query("settings-clear-network-tool-history")?.textContent).toBe(
+        CLEAR_ACTION_LABELS.networkToolHistory
+      );
+      for (const id of ["settings-clear-session-history", "settings-clear-network-tool-history"]) {
+        expect(query(id)?.querySelector("svg"), id).not.toBeNull();
       }
     });
 

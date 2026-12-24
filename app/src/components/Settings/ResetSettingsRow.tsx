@@ -39,6 +39,7 @@ export function ResetSettingsRow({ onChange }: ResetSettingsRowProps) {
         label="Reset all settings to defaults"
         hint="Connections, saved passwords and automations stay."
         actionLabel="Reset all settings"
+        notRemoval
         successMessage="All settings reset to defaults"
         testId="stored-data-reset-settings"
         renderDialog={(control) => (

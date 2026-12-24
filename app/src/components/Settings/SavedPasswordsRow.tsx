@@ -5,6 +5,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { savedPasswordsHint } from "./savedPasswordsCopy";
 import { DeleteAllPasswordsDialog } from "./DeleteAllPasswordsDialog";
+import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
 import { StoredDataRow } from "./StoredDataRow";
 
 /**
@@ -39,7 +40,7 @@ export function SavedPasswordsRow() {
     <StoredDataRow
       label="Saved passwords"
       hint={savedPasswordsHint(status, count)}
-      actionLabel="Delete all saved passwords"
+      actionLabel={CLEAR_ACTION_LABELS.savedPasswords}
       // The keychain's index count can miss older items (#6820), so only a
       // master-password store's count of 0 rules the action out.
       disabled={!reachable || (status?.mode === "master_password" && count === 0)}

@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
-import { Trash2 } from "lucide-react";
 import { sshTrustList, sshTrustForget, type SshTrustedHost } from "@/services/api";
 import { Button, Tooltip, EmptyState, FingerprintText, SearchInput, toast } from "@/components/ui";
 import { useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import { formatCalendarDate } from "@/utils/formatters";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
+import { ClearDataButton } from "./ClearDataButton";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -148,15 +150,13 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
             <div key={h.host} className="settings-panel__field" data-testid="ssh-trust-host">
               <div className="settings-panel__section-header">
                 <h4 className="settings-panel__subsection-title">{h.host}</h4>
-                <Button
-                  variant="secondary"
-                  size="sm"
+                <ClearDataButton
                   onClick={() => handleForgetHost(h.host)}
                   errorToast={false}
                   aria-label={`Forget all remembered host keys for ${h.host}`}
                 >
-                  Forget host
-                </Button>
+                  {CLEAR_ACTION_LABELS.forgetHost}
+                </ClearDataButton>
               </div>
               <ul className="settings-panel__file-list">
                 {h.fingerprints.map((fp) => {
@@ -186,7 +186,7 @@ export function SshTrustSettings({ visibleFields }: SshTrustSettingsProps) {
                           variant="ghost"
                           size="sm"
                           iconOnly
-                          icon={<Trash2 size={ICON_SIZE.sm} />}
+                          icon={<MEANING_ICONS.clearData size={ICON_SIZE.sm} />}
                           onClick={() => handleForgetFingerprint(h.host, fp)}
                           errorToast={false}
                           aria-label={`Revoke host key ${fp} for ${h.host}`}
