@@ -53,14 +53,24 @@ export async function told(
   }
 }
 
+/** The service a step is taken for. */
+export type StepService = Pick<ServiceModel, "id" | "kind" | "name"> & {
+  where: Pick<ServiceModel["where"], "agentId">;
+};
+
+/** Take `step` for `model`, with what only the place showing it knows. */
+export type ServiceStepRunner = (
+  model: StepService,
+  step: ServiceNextStep,
+  targets: NextStepTargets
+) => void | Promise<void>;
+
 /**
- * What the buttons beside the reason of a service do (#6063), the same on its
- * row and in its Activity (#6028, slice 9).
+ * What a next step of any service does (#6063): the one implementation behind
+ * the buttons beside its reason on its row, in its Activity, in Open
+ * connections and in the command palette (#8500).
  */
-export function useServiceNextStep(
-  model: Pick<ServiceModel, "id" | "kind" | "name" | "where">,
-  { edit, listenOn, sshConnectionId, restart }: NextStepTargets
-): (step: ServiceNextStep) => void | Promise<void> {
+export function useServiceStepRunner(): ServiceStepRunner {
   const connectAgent = useConnectAgent();
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
   const checkTunnelsAgain = useAppStore((s) => s.checkTunnelsAgain);
@@ -70,12 +80,15 @@ export function useServiceNextStep(
   const startTunnel = useAppStore((s) => s.startTunnel);
   const { connect } = useConnectSavedConnection();
   const { connections } = useProjectedConnections();
-  const { id, kind, name, where } = model;
-  const agentId = where.agentId;
 
   return useCallback(
-    (step: ServiceNextStep): void | Promise<void> => {
+    (
+      { id, kind, name, where }: StepService,
+      step: ServiceNextStep,
+      { edit, listenOn, sshConnectionId, restart }: NextStepTargets
+    ): void | Promise<void> => {
       const server = kind === "fileServer";
+      const agentId = where.agentId;
       switch (step.id) {
         case "usePort":
           if (step.port === undefined) return;
@@ -120,14 +133,6 @@ export function useServiceNextStep(
       }
     },
     [
-      kind,
-      id,
-      name,
-      agentId,
-      sshConnectionId,
-      edit,
-      listenOn,
-      restart,
       connectAgent,
       setUnlockDialogOpen,
       checkTunnelsAgain,
@@ -138,5 +143,28 @@ export function useServiceNextStep(
       connect,
       connections,
     ]
+  );
+}
+
+/**
+ * What the buttons beside the reason of a service do (#6063), the same on its
+ * row and in its Activity (#6028, slice 9).
+ */
+export function useServiceNextStep(
+  model: StepService,
+  { edit, listenOn, sshConnectionId, restart }: NextStepTargets
+): (step: ServiceNextStep) => void | Promise<void> {
+  const run = useServiceStepRunner();
+  const { id, kind, name } = model;
+  const agentId = model.where.agentId;
+  return useCallback(
+    (step: ServiceNextStep) =>
+      run({ id, kind, name, where: { agentId } }, step, {
+        edit,
+        listenOn,
+        sshConnectionId,
+        restart,
+      }),
+    [run, id, kind, name, agentId, edit, listenOn, sshConnectionId, restart]
   );
 }

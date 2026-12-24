@@ -60,6 +60,7 @@ import { currentBroadcastView } from "@/store/broadcastBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { forgetTabActivity, markTabActivitySeen, watchTabActivity } from "./tabActivity";
 import { createBellFlash, resolveTerminalBell, ringTerminalBell } from "./terminalBell";
+import { wireTerminalLeaveHint } from "./terminalLeaveKeys";
 import { currentEffectiveSettings, useEffectiveSettings } from "@/services/workspaceSettings";
 import { getXtermTheme } from "@/themes";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
@@ -2061,6 +2062,8 @@ export function Terminal({
     // data-testid={`terminal-input-${tabId}`} so split panes stay addressable.
     xtermTextarea?.setAttribute("data-testid", `terminal-input-${tabId}`);
     labelTerminalInput(xterm, titleRef.current);
+    // Name the way out (Cmd/Ctrl+F6) on every focus, and show it once (#8497).
+    const stopLeaveHint = wireTerminalLeaveHint(xterm, tabId);
     // Mark the tab while it is not shown and prints output or rings (#8360);
     // a bell also flashes the shown terminal and asks an unfocused window for
     // attention, per Settings ▸ Terminal ▸ Bell (#8495).
@@ -2529,6 +2532,7 @@ export function Terminal({
       stopDprWatch();
       activityWatch.dispose();
       bellFlash.dispose();
+      stopLeaveHint();
       if (typeof document !== "undefined") {
         document.fonts?.removeEventListener?.("loadingdone", onFontsLoaded);
       }

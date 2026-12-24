@@ -15,11 +15,12 @@ import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { Automation } from "@/types/generated/Automation";
 import type { SavedConnection } from "@/types/connection";
 import type { WorkspaceSummary } from "@/types/workspace";
-import type { ServiceModel } from "@/utils/serviceModel";
+import type { ServiceEntry } from "@/utils/serviceRows";
 import type { LocalProcessSwitches } from "@/utils/localProcessGate";
 import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
 import type { PaletteEntry, PaletteMode } from "./paletteEntry";
-import { serviceEntries } from "./paletteServiceEntries";
+import { serviceEntries, type PaletteServiceStep } from "./paletteServiceEntries";
+import { usePaletteServiceStep } from "./usePaletteServiceStep";
 import { agentConnectionEntries, remoteAgentEntries } from "./paletteAgentEntries";
 import { useAgentSetupStatus } from "@/store/agentSetupStatus";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
@@ -63,7 +64,9 @@ interface PaletteSources {
   recordLabel: string;
   bulkSelection: readonly string[];
   openBulkEdit: (ids: readonly string[]) => void;
-  serviceModels: ServiceModel[];
+  /** Each service as the sidebar lists it, with its search words and parent. */
+  services: readonly ServiceEntry[];
+  takeServiceStep: PaletteServiceStep;
   broadcasting: boolean;
   getBroadcastTargetTabIds: () => readonly string[];
   localSwitches: LocalProcessSwitches;
@@ -90,7 +93,7 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
   const serviceCommands = commands.filter((e) => e.kind === "command" && e.service);
   return [
     ...commands.filter((e) => !serviceCommands.includes(e)),
-    ...serviceEntries(src.serviceModels),
+    ...serviceEntries(src.services, src.takeServiceStep),
     ...serviceCommands,
     ...broadcastEntries(
       src.broadcasting,
@@ -150,10 +153,12 @@ function useTabPlaces(): { tabPlaces: OpenTabPlace[]; activeTabGroupId: string }
   return { tabPlaces, activeTabGroupId: layout.activeTabGroupId };
 }
 
-/** The services the palette starts and stops (#6028). */
-function useServiceModels(): ServiceModel[] {
-  const { entries: serviceList } = useServiceEntries(false);
-  return useMemo(() => serviceList.map((entry) => entry.model), [serviceList]);
+/**
+ * The services the palette starts and stops (#6028), as the sidebar lists them:
+ * found by the same words, a hop under its parent (#8500).
+ */
+function useServices(): readonly ServiceEntry[] {
+  return useServiceEntries(false).entries;
 }
 
 /**
@@ -174,7 +179,8 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
   const runTarget = useRunTarget();
   const workspaces = useAppStore((s) => s.workspaces);
   const getBroadcastTargetTabIds = useAppStore((s) => s.getBroadcastTargetTabIds);
-  const serviceModels = useServiceModels();
+  const services = useServices();
+  const takeServiceStep = usePaletteServiceStep();
   // Subscribed so the broadcast entry appears/disappears as broadcasting toggles.
   const broadcast = useProjectedBroadcast();
   // Context-bound command availability depends on live panel/terminal state;
@@ -204,7 +210,8 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
         recordLabel,
         bulkSelection,
         openBulkEdit,
-        serviceModels,
+        services,
+        takeServiceStep,
         broadcasting: broadcast.active,
         getBroadcastTargetTabIds,
         localSwitches,
@@ -233,7 +240,8 @@ export function usePaletteEntries(mode: PaletteMode, open: boolean): PaletteEntr
       rootPanel,
       activePanelId,
       recordLabel,
-      serviceModels,
+      services,
+      takeServiceStep,
       bulkSelection,
       openBulkEdit,
       tabPlaces,

@@ -231,6 +231,12 @@ const en = {
   "terminal.directoryFallback.editConnection": "Edit connection",
   "terminal.directoryFallback.editWorkspace": "Edit workspace",
   "terminal.directoryFallback.dismiss": "Dismiss starting directory notice",
+  // The way out of a focused terminal (#8497): the input's accessible
+  // description and the first-focus chip. Keys follow any rebinding.
+  "terminal.leaveKeys.description": "Press {next} to move to the next area, {prev} to go back.",
+  "terminal.leaveKeys.descriptionNext": "Press {next} to move to the next area.",
+  "terminal.leaveKeys.descriptionPrev": "Press {prev} to move to the previous area.",
+  "terminal.leaveKeys.hint": "{key} leaves the terminal",
   // SSH agent forwarding on, but no local agent runs (#6966): the strip above
   // the terminal.
   "terminal.agentForwarding.heading": "Agent forwarding is on, but no SSH agent is running",
@@ -1515,7 +1521,6 @@ const en = {
   "service.action.stop.whenAgentBack": "Stops it when the agent connects",
   // The same stop, in words on the state line (services-1, #7524).
   "service.action.stop.whenBack": "Stop when back",
-  "service.action.cancelStart": "Cancel start",
   "service.action.cancel": "Cancel",
   "service.action.stopWaiting": "Don't start",
   "service.action.retry": "Retry",
@@ -1580,6 +1585,12 @@ const en = {
   "service.palette.copyAddress": "Copy service address: {name}",
   "service.palette.activity": "Show service activity: {name}",
   "service.palette.edit": "Edit service: {name}",
+  // Its row's run control (#8500): the step that clears its reason, named as
+  // the row's button ("Use 8081: Docs"), and Restart while saved changes wait.
+  "service.palette.step": "{step}: {name}",
+  "service.palette.restart": "Restart service: {name}",
+  // A hop, which its row shows under its parent, named after that parent (#8500).
+  "service.palette.hopName": "{parent} (hop on this computer)",
   // ── The one sidebar search and no-results state (#7904) ──────────────
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",

@@ -1112,6 +1112,40 @@ function dotsThatSayMore(): string[] {
   return out;
 }
 
+/**
+ * #8501: a group line's counts show whole parts only. A part is in sight
+ * entirely or not at all ("1 error", never "1 wai…"); the line's tooltip and the
+ * chips above say the rest.
+ */
+function cutCountParts(): string[] {
+  const out: string[] = [];
+  for (const count of Array.from(document.querySelectorAll(".services-sidebar__group-count"))) {
+    const clip = [count, count.closest(".sidebar-section-header__actions")]
+      .filter((el): el is Element => el !== null)
+      .map((el) => el.getBoundingClientRect());
+    const left = Math.max(...clip.map((r) => r.left));
+    const right = Math.min(...clip.map((r) => r.right));
+    const top = Math.max(...clip.map((r) => r.top));
+    const bottom = Math.min(...clip.map((r) => r.bottom));
+    // A line wider than its room was cut at its end, inside a word.
+    if (count.scrollWidth > count.clientWidth + 1)
+      out.push(`"${(count.textContent ?? "").trim()}" is cut at its end`);
+    for (const part of Array.from(count.querySelectorAll(".services-sidebar__count-part"))) {
+      const r = part.getBoundingClientRect();
+      const seen = r.right > left && r.left < right && r.bottom > top && r.top < bottom;
+      const whole =
+        r.left >= left - 0.5 &&
+        r.right <= right + 0.5 &&
+        r.top >= top - 0.5 &&
+        r.bottom <= bottom + 0.5;
+      if (seen && !whole) out.push(`"${(part.textContent ?? "").trim()}" is cut`);
+      if (part.scrollWidth > part.clientWidth + 1)
+        out.push(`"${(part.textContent ?? "").trim()}" overflows itself`);
+    }
+  }
+  return out;
+}
+
 test.beforeAll(() => {
   mkdirSync(DIR, { recursive: true });
   writeFileSync(
@@ -1149,6 +1183,8 @@ for (const viewport of WINDOWS) {
         expect.soft(await page.evaluate(busyRestRows, undefined), state).toEqual([]);
         // #6388: no gap after "…", no word cut in two.
         expect.soft(await page.evaluate(middleEllipsisProblems), state).toEqual([]);
+        // #8501: the group counts drop whole parts, never cut one mid-word.
+        expect.soft(await page.evaluate(cutCountParts), state).toEqual([]);
       }
 
       const rows = { ...TUNNEL_ROWS, ...SERVER_ROWS };
@@ -1626,6 +1662,24 @@ for (const viewport of WINDOWS) {
                 store.prepareAppQuit(true);
               });
               await page.locator(id("close-window-decision-dialog")).waitFor();
+              {
+                // #8502: each service draws its Open connections row, with its
+                // kind's glyph, never the generic service glyph, and no row
+                // repeats the "Will be stopped" the header says once.
+                const glyphs = await page
+                  .locator('[data-testid^="close-window-decision-service-"] .oc-row__icon svg')
+                  .evaluateAll((svgs) => svgs.map((svg) => svg.getAttribute("data-icon")));
+                expect.soft(glyphs.length, state).toBeGreaterThan(0);
+                expect
+                  .soft(
+                    glyphs.filter((glyph) => !glyph || glyph === "service"),
+                    state
+                  )
+                  .toEqual([]);
+                await expect
+                  .soft(page.locator(id("close-window-decision-dialog")), state)
+                  .not.toContainText("Will be stopped");
+              }
               over = true;
               break;
             case "services--nothing":

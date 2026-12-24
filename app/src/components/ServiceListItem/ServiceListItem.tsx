@@ -53,9 +53,11 @@ import { fireAndForget } from "@/utils/frontendLog";
 import { t, tf } from "@/i18n/catalog";
 import {
   SERVICE_RUN_KEY,
+  actionsBesideSteps,
   serviceFails,
   serviceFix,
   serviceRunControl,
+  stepAction,
   type ServiceAction,
   type ServiceActionId,
   type ServiceModel,
@@ -460,6 +462,10 @@ export function ServiceListItem({
       ]
     : [];
 
+  /** `step` is what Space does: the fix, or the run control it stands for (#8501). */
+  const runsOnKey = (step: ServiceNextStep) =>
+    step === runStep || (!runStep && run !== undefined && stepAction(step) === run.id);
+
   /**
    * Every action, in the model's order (#7908): the one item list of the
    * right-click menu and "…", built for either menu only for its test ids.
@@ -468,7 +474,8 @@ export function ServiceListItem({
   const menuItems = (menu: "context" | "dropdown") => {
     const testIds = menu === "context" ? ids.menuTestIds : ids.moreItemTestIds;
     const testId = (id: ServiceActionId) => testIds[id]["data-testid"];
-    const actions = model.actions.map((action: ServiceAction, index) => {
+    // A step that is one of its actions is listed once, as the step (#8501).
+    const actions = actionsBesideSteps(model.actions, steps).map((action: ServiceAction, index) => {
       const separated = index > 0 && GROUP_STARTS.has(action.id);
       const select = () => performQuietly(action.id);
       switch (action.id) {
@@ -515,7 +522,7 @@ export function ServiceListItem({
           <MenuItem
             key={step.id}
             icon={<StepIcon id={step.id} size={ICON_SIZE.sm} />}
-            shortcut={step === runStep ? localKeyShortcut("serviceRow", "run") : undefined}
+            shortcut={runsOnKey(step) ? localKeyShortcut("serviceRow", "run") : undefined}
             onSelect={() => take(step)}
             {...ids.nextStepTestIds[step.id]}
           >

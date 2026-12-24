@@ -46,7 +46,7 @@ export function pairStatusOf(
 const portsOf = ({ tunnelType }: TunnelConfig) => Object.values(tunnelType.config).map(String);
 
 /** What the group and the New menu call such a service (#6076). */
-function kindWords({ kind, type }: ServiceModel): string[] {
+export function kindWords({ kind, type }: Pick<ServiceModel, "kind" | "type">): string[] {
   const id = kind === "tunnel" ? `tunnel-${type}` : `server-${type}`;
   const entry = newServiceGroups()
     .flatMap((group) => group.entries)
