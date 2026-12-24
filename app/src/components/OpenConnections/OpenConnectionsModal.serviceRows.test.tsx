@@ -239,6 +239,71 @@ describe("OpenConnectionsModal — service rows as in Services (#6775)", () => {
     await flushAsync();
     expect(stopEmbeddedServer).toHaveBeenCalledWith("ftp");
   });
+
+  it("lists the services that need a look first, the rest in their order (#8420)", async () => {
+    useAppStore.setState({
+      tunnels: [
+        tunnel(),
+        tunnel({ id: "kibana", name: "Kibana" }),
+        tunnel({ id: "wiki", name: "Wiki" }),
+      ],
+      tunnelStates: {
+        web: tunnelState(),
+        kibana: tunnelState({ tunnelId: "kibana", status: "error", error: "Port in use" }),
+        wiki: tunnelState({ tunnelId: "wiki" }),
+      },
+      embeddedServers: [server()],
+      embeddedServerStates: { ftp: serverState() },
+    });
+    await renderModal();
+    const ids = Array.from(
+      document.querySelectorAll('[data-testid="open-connections-services-section"] .oc-row')
+    ).map((r) => r.getAttribute("data-testid"));
+    expect(ids).toEqual([
+      "open-connections-tunnel-kibana",
+      "open-connections-tunnel-web",
+      "open-connections-tunnel-wiki",
+      "open-connections-embedded-server-ftp",
+    ]);
+  });
+
+  it("keeps the address whole beside a long machine name (#8420)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [
+        { id: "edge", name: AGENT, config: {}, connectionState: "connected" } as never,
+      ],
+    });
+    useAppStore.setState({
+      tunnels: [tunnel({ host: { kind: "agent", agentId: "edge" } } as never)],
+      tunnelStates: { web: tunnelState() },
+    });
+    await renderModal();
+    const where = row("open-connections-tunnel-web").querySelector(
+      '[data-testid="oc-row-where"]'
+    ) as HTMLElement;
+    const address = where.querySelector(".oc-row__info-address");
+    expect(address?.textContent).toMatch(/:8080$/);
+    // The machine gives way, cut at its end; the address never.
+    expect(where.querySelector(".oc-row__info-text")?.textContent).toBe(AGENT);
+  });
+
+  it("says an agent's state in the shared state words (#8420)", async () => {
+    seedAgentsRegion({
+      remoteAgents: [
+        { id: "edge", name: AGENT, config: {}, connectionState: "connected" } as never,
+      ],
+    });
+    await renderModal();
+    const badge = document.querySelector(".oc-row__badge--connected");
+    expect(badge?.textContent).toBe("Connected");
+  });
+
+  it("says how many rows are out of view (#8420)", async () => {
+    useAppStore.setState({ tunnels: [tunnel()], tunnelStates: { web: tunnelState() } });
+    await renderModal();
+    // jsdom lays nothing out, so nothing is below: the cue stays away.
+    expect(q('[data-testid="open-connections-dialog-more-below"]')).toBeNull();
+  });
 });
 
 describe("OpenConnectionsModal.css — the name keeps its room (#6775)", () => {
@@ -262,6 +327,13 @@ describe("OpenConnectionsModal.css — the name keeps its room (#6775)", () => {
     const name = rule(".oc-row__name");
     expect(name.get("flex")).toBe("0 0 auto");
     expect(name.get("max-width")).toBe("100%");
+  });
+
+  it("never cuts or wraps an address; the parts beside it give way (#8420)", () => {
+    const address = rule(".oc-row__info-address");
+    expect(address.get("flex-shrink")).toBe("0");
+    expect(address.get("white-space")).toBe("nowrap");
+    expect(rule(".oc-row__info-text").get("text-overflow")).toBe("ellipsis");
   });
 
   it("lets the detail give way, cut at its end", () => {

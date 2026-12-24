@@ -504,6 +504,15 @@
   font-size: var(--font-size-sm);
 }
 
+/* Said once above the list when metrics have one reading (#8441). */
+.monitoring-history__note {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
 /* The one reading a metric has so far (#8343), drawn as the chart's dot. */
 .monitoring-history__dot {
   flex: none;

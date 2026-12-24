@@ -103,6 +103,26 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
     expect(q("close-window-decision-end").textContent).toContain("Quit & stop services");
   });
 
+  it("says how many services are out of view when the list is cut (#8420)", () => {
+    render();
+    const services = ["a", "b", "c"].map((key) => ({ key, name: key, open: 1 }));
+    act(() =>
+      useAppStore
+        .getState()
+        .setPendingWindowClose(request({ sessions: [], mode: "quit", services }))
+    );
+    const place = (el: Element, top: number, height: number) => {
+      el.getBoundingClientRect = () => ({ top, height, bottom: top + height }) as DOMRect;
+    };
+    const body = document.querySelector(".ui-modal__body") as HTMLElement;
+    place(body, 0, 100);
+    services.forEach(({ key }, i) => place(q(`close-window-decision-service-${key}`), i * 45, 45));
+    act(() => {
+      body.dispatchEvent(new Event("scroll"));
+    });
+    expect(q("close-window-decision-dialog-more-below").textContent).toBe("1 more below");
+  });
+
   it("lists per-session close outcomes (detach vs terminate)", () => {
     render();
     act(() => useAppStore.getState().setPendingWindowClose(request({ otherWindows: [] })));

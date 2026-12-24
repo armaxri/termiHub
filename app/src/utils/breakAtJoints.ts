@@ -8,7 +8,8 @@
  * A run of joints is one joint (`https://` breaks after the second `/`, never
  * between the two), a joint that starts a word does not break it (`/var` stays
  * whole), and a joint at the end of a word adds nothing (the space after it is
- * already a break).
+ * already a break). A port stays with its host (#8420): `example.com:15432`
+ * never wraps as `example.com:` / `15432`.
  */
 
 /** The characters a token may wrap after. */
@@ -16,6 +17,10 @@ export const TOKEN_JOINTS = "/\\-_.:@";
 
 const isJoint = (ch: string | undefined): boolean => ch !== undefined && TOKEN_JOINTS.includes(ch);
 const isSpace = (ch: string | undefined): boolean => ch !== undefined && /\s/.test(ch);
+
+/** A `:` at `i` that starts a port: up to five digits, then the token ends or a path goes on. */
+const startsPort = (text: string, i: number): boolean =>
+  text[i] === ":" && /^\d{1,5}(?![\w])/.test(text.slice(i + 1));
 
 /**
  * `text` split right after each joint it may wrap at. Joining the pieces gives
@@ -38,7 +43,7 @@ export function breakAtJoints(text: string): string[] {
     const endsRun = !isJoint(next);
     const wordGoesOn = next !== undefined && !isSpace(next);
     const startsWord = runStart === 0 || isSpace(text[runStart - 1]);
-    if (endsRun && wordGoesOn && !startsWord) {
+    if (endsRun && wordGoesOn && !startsWord && !startsPort(text, i)) {
       pieces.push(text.slice(start, i + 1));
       start = i + 1;
     }

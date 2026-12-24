@@ -147,8 +147,9 @@ describe("CommandPalette", () => {
         ],
         embeddedServerStates: { web: { serverId: "web", status: "error", error: "x", stats } },
       });
-      typeInto("start service: release");
-      expect(activeLabel()).toBe("Start service: Release builds");
+      // A failed one says Retry, as its row does (#8419).
+      typeInto("retry service: release");
+      expect(activeLabel()).toBe("Retry service: Release builds");
       keydown("Enter");
       expect(startEmbeddedServer).toHaveBeenCalledWith("web");
       setStore({ commandPaletteOpen: true });
@@ -166,6 +167,42 @@ describe("CommandPalette", () => {
       expect(useServicesView.getState().stopAllRequested).toBe(true);
       expect(setSidebarView).toHaveBeenCalledWith("services");
       useServicesView.getState().takeStopAll();
+    });
+
+    it("offers a service's Copy address, Activity and Edit by its name (#8419)", () => {
+      const stats = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
+      const openServerEditorTab = vi.fn();
+      setStore({
+        openServerEditorTab,
+        tunnels: [],
+        tunnelStates: {},
+        embeddedServers: [
+          {
+            id: "web",
+            name: "Release builds",
+            serverType: "http",
+            rootDirectory: "/srv",
+            bindHost: "127.0.0.1",
+            port: 8080,
+            autoStart: false,
+            readOnly: true,
+          },
+        ],
+        embeddedServerStates: { web: { serverId: "web", status: "running", stats } },
+      });
+      typeInto("release builds");
+      expect(keys()).toEqual(
+        expect.arrayContaining([
+          "command:stop-service-web",
+          "command:copy-address-service-web",
+          "command:activity-service-web",
+          "command:edit-service-web",
+        ])
+      );
+      typeInto("edit service: release");
+      expect(activeLabel()).toBe("Edit service: Release builds");
+      keydown("Enter");
+      expect(openServerEditorTab).toHaveBeenCalledWith("web");
     });
 
     it("makes a new one", () => {
@@ -440,7 +477,9 @@ describe("CommandPalette", () => {
       const commands = sectionKeys("commands");
       const services = sectionKeys("services");
       expect(services.length).toBeGreaterThan(0);
-      expect(services.every((k) => k?.startsWith("command:new-service-"))).toBe(true);
+      // The ways to make one, then "Stop all services" after them (#8419).
+      expect(services[services.length - 1]).toBe("command:stop-all-services");
+      expect(services.slice(0, -1).every((k) => k?.startsWith("command:new-service-"))).toBe(true);
       expect(commands.some((k) => k?.includes("-service-"))).toBe(false);
     });
 

@@ -76,9 +76,13 @@ function buildPaletteEntries(mode: PaletteMode, src: PaletteSources): PaletteEnt
     bulkSelection: src.bulkSelection,
     openBulkEdit: src.openBulkEdit,
   });
+  // "Stop all services" comes after each service's entries and the ways to
+  // make one (#8419), never among them.
+  const serviceCommands = commands.filter((e) => e.kind === "command" && e.service);
   return [
-    ...commands,
+    ...commands.filter((e) => !serviceCommands.includes(e)),
     ...serviceEntries(src.serviceModels),
+    ...serviceCommands,
     ...broadcastEntries(
       src.broadcasting,
       () => src.getBroadcastTargetTabIds().length,

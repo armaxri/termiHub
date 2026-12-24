@@ -3,7 +3,8 @@
  * components in harness/monitoring-empty-states.html, in Dark and Light:
  * View processes on a host that reports no processes shows the shared empty
  * state with a Refresh instead of a bare column header, and View history with
- * one reading per metric says so beside a dot instead of a blank chart.
+ * one reading per metric marks each with a dot and says so once, above the
+ * list (#8441), instead of a blank chart.
  */
 import { join } from "node:path";
 
@@ -34,10 +35,14 @@ for (const theme of THEMES) {
     await page.goto(
       `/tests/visual/harness/monitoring-empty-states.html?theme=${theme}&surface=history`
     );
+    // The note is said once, above the list, not once per metric (#8441).
+    const note = page.locator(id("monitoring-history-single-note"));
+    await expect(note).toHaveCount(1);
+    await expect(note).toHaveText("One reading so far. The charts start with the next one.");
+    await expect(page.getByText("One reading so far")).toHaveCount(1);
     for (const key of ["cpu", "memory", "disk", "netRx", "netTx"]) {
       const single = page.locator(id(`monitoring-history-${key}-single`));
       await expect(single).toBeVisible();
-      await expect(single).toContainText("One reading so far");
       // The dot is drawn: a visible, non-zero box in the accent colour.
       const dot = single.locator(".monitoring-history__dot");
       const box = await dot.boundingBox();

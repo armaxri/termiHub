@@ -9,7 +9,8 @@ import { exportNetworkResults } from "./exportResults";
 import { ClearNetworkToolHistoryDialog } from "./ClearNetworkToolHistoryDialog";
 import { NetworkRunDetailDialog } from "./NetworkRunDetailDialog";
 import { runsToJson } from "./runHistory";
-import { formatRunTime, runLocationLabel, RUN_STATUS_LABEL } from "./runHistoryFormat";
+import { RunStatusBadge } from "./ResultStateBadge";
+import { formatRunTime, runFailureReason, runLocationLabel } from "./runHistoryFormat";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface NetworkToolHistoryProps {
@@ -123,56 +124,73 @@ export function NetworkToolHistory({ tool, onRerun, rerunDisabled }: NetworkTool
             />
           ) : (
             <ul className="network-history__list">
-              {runs.map((run) => (
-                <li key={run.id} className="network-history__row" data-testid="network-history-row">
-                  <span
-                    className={`network-history__status network-history__status--${run.status}`}
+              {runs.map((run) => {
+                // A failed run says why in place of its summary (#8435), in the
+                // words the tool panel used for the same failure.
+                const reason = runFailureReason(run);
+                const summary = reason ?? (run.summary || "—");
+                return (
+                  <li
+                    key={run.id}
+                    className="network-history__row"
+                    data-testid="network-history-row"
+                    data-status={run.status}
                   >
-                    {RUN_STATUS_LABEL[run.status]}
-                  </span>
-                  <span className="network-history__time">{formatRunTime(run.startedAt)}</span>
-                  <span className="network-history__summary" title={run.summary}>
-                    {run.summary || "—"}
-                  </span>
-                  <span className="network-history__location">
-                    {runLocationLabel(run.runLocation, agentNames)}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    iconOnly
-                    icon={<Eye size={ICON_SIZE.xs} />}
-                    aria-label="View run"
-                    title="View run"
-                    onClick={() => setViewing(run)}
-                    data-testid="network-history-view"
-                  />
-                  {onRerun && (
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      iconOnly
-                      icon={<RotateCcw size={ICON_SIZE.xs} />}
-                      aria-label="Re-run with the same parameters"
-                      title="Re-run with the same parameters"
-                      disabled={rerunDisabled}
-                      onClick={() => onRerun(run)}
-                      data-testid="network-history-rerun"
-                    />
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    iconOnly
-                    icon={<Trash2 size={ICON_SIZE.xs} />}
-                    aria-label="Delete run"
-                    title="Delete run"
-                    errorToast={false}
-                    onClick={() => handleDelete(run)}
-                    data-testid="network-history-delete"
-                  />
-                </li>
-              ))}
+                    <span className="network-history__status">
+                      <RunStatusBadge status={run.status} />
+                    </span>
+                    <span
+                      className="network-history__summary"
+                      title={reason ? (run.error ?? reason) : run.summary || undefined}
+                      data-testid="network-history-summary"
+                    >
+                      {summary}
+                    </span>
+                    <span className="network-history__meta">
+                      <span className="network-history__time">{formatRunTime(run.startedAt)}</span>
+                      <span className="network-history__location">
+                        {runLocationLabel(run.runLocation, agentNames)}
+                      </span>
+                    </span>
+                    <span className="network-history__actions">
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        iconOnly
+                        icon={<Eye size={ICON_SIZE.xs} />}
+                        aria-label="View run"
+                        title="View run"
+                        onClick={() => setViewing(run)}
+                        data-testid="network-history-view"
+                      />
+                      {onRerun && (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          iconOnly
+                          icon={<RotateCcw size={ICON_SIZE.xs} />}
+                          aria-label="Re-run with the same parameters"
+                          title="Re-run with the same parameters"
+                          disabled={rerunDisabled}
+                          onClick={() => onRerun(run)}
+                          data-testid="network-history-rerun"
+                        />
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        iconOnly
+                        icon={<Trash2 size={ICON_SIZE.xs} />}
+                        aria-label="Delete run"
+                        title="Delete run"
+                        errorToast={false}
+                        onClick={() => handleDelete(run)}
+                        data-testid="network-history-delete"
+                      />
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </>

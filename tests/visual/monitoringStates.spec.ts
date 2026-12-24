@@ -295,6 +295,10 @@ for (const viewport of WINDOWS) {
         await expect(menu.locator(id("monitoring-refresh-trigger"))).toHaveCount(
           state.menu.refresh ? 1 : 0
         );
+        // #8441: with no numbers yet, Pause never promises to keep them.
+        if (state.entry.stats === null) {
+          await expect(menu).not.toContainText("Keep the numbers");
+        }
         // Frozen bars are neutral: no amber for Disk 91%.
         const bars = menu.locator(id("monitoring-sparklines"));
         if (state.frozen) {
@@ -302,6 +306,12 @@ for (const viewport of WINDOWS) {
           await expect(bars.locator(".ui-progress--warning, .ui-progress--critical")).toHaveCount(
             0
           );
+          // #8441: the network lines dim with the bars, never live accent.
+          const lines = bars.locator(".metric-sparkline");
+          await expect(lines.first()).toBeAttached();
+          for (const line of await lines.all()) {
+            await expect(line).toHaveAttribute("data-frozen", "true");
+          }
         } else if (state.entry.stats !== null) {
           await expect(
             bars.locator(".ui-progress--warning, .ui-progress--critical").first()

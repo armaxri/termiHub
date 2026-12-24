@@ -4,8 +4,9 @@
  * Stopping a monitor previously updated component state but surfaced no
  * feedback — a successful stop was silent and a failed stop only set an inline
  * error string (violating design-system rule 4: every action gives feedback).
- * These tests pin that the panel's stop paths emit a success toast on success
- * and an error toast on failure.
+ * These tests pin that a stop raises no toast on success, and that a failed
+ * stop says so under the monitor's header with its own heading and a Retry
+ * (#8434), not with a toast on top.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ToastFailure } from "@/components/ui";
@@ -40,6 +41,21 @@ vi.mock("@/components/ui", async () => {
     },
   };
 });
+
+/** The stop failure notice: its own heading, the raw text, a Retry, no toast. */
+function expectStopFailure() {
+  const notice = container.querySelector('[data-testid="http-monitor-error"]');
+  expect(notice?.getAttribute("data-action")).toBe("stop");
+  expect(notice?.querySelector(".network-error__heading")?.textContent).toBe(
+    "The monitor could not be stopped"
+  );
+  expect(notice?.querySelector(".network-error__text")?.textContent).toBe("boom");
+  expect(notice?.querySelector('[data-testid="http-monitor-error-retry"]')).not.toBeNull();
+  // It sits under the open monitor's header, where Stop was pressed.
+  expect(notice?.closest('[data-testid="http-monitor-editor"]')).toBeNull();
+  expect(toast.error).not.toHaveBeenCalled();
+  expect(toast.success).not.toHaveBeenCalled();
+}
 
 // LatencyChart draws to a canvas jsdom can't back; stub it out.
 vi.mock("./LatencyChart", () => ({ LatencyChart: () => null }));
@@ -117,7 +133,7 @@ describe("HttpMonitorPanel — stop feedback (#1147 gap #10)", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it("shows an error toast when stopping the active monitor fails", async () => {
+  it("says the active monitor could not be stopped, with Retry (#8434)", async () => {
     vi.mocked(networkHttpMonitorStop).mockRejectedValueOnce(new Error("boom"));
     await act(async () => {
       root.render(withTooltip(<HttpMonitorPanel />));
@@ -130,8 +146,7 @@ describe("HttpMonitorPanel — stop feedback (#1147 gap #10)", () => {
     });
     await flush();
 
-    expect(toast.error).toHaveBeenCalled();
-    expect(toast.success).not.toHaveBeenCalled();
+    expectStopFailure();
   });
 
   it("no longer says 'started' once the saved monitor is stopped (#6696)", async () => {
@@ -177,7 +192,7 @@ describe("HttpMonitorPanel — stop feedback (#1147 gap #10)", () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it("shows an error toast when stopping a listed running monitor fails", async () => {
+  it("says a listed running monitor could not be stopped, with Retry (#8434)", async () => {
     vi.mocked(networkHttpMonitorList).mockResolvedValue([makeMonitor("mon-2")]);
     // Opened from its sidebar row: its header holds Stop (#7955).
     useMonitorShowRequest.getState().request("mon-2");
@@ -195,7 +210,6 @@ describe("HttpMonitorPanel — stop feedback (#1147 gap #10)", () => {
     });
     await flush();
 
-    expect(toast.error).toHaveBeenCalled();
-    expect(toast.success).not.toHaveBeenCalled();
+    expectStopFailure();
   });
 });

@@ -85,6 +85,15 @@ const joined = (parts: Uint8Array[]) => {
   return out;
 };
 
+/**
+ * Byte-for-byte equality without a deep `toEqual` walk: a flood is megabytes, and
+ * vitest's element-wise diff of two such arrays timed out on loaded CI runners.
+ */
+const expectSameBytes = (actual: Uint8Array, expected: Uint8Array) => {
+  expect(actual.length).toBe(expected.length);
+  expect(Buffer.compare(Buffer.from(actual), Buffer.from(expected))).toBe(0);
+};
+
 /** A flood's backlog: the high watermark and a bit, in IPC-sized chunks. */
 function flood(flow: TerminalOutputFlow): Uint8Array[] {
   const chunks: Uint8Array[] = [];
@@ -122,7 +131,7 @@ describe("TerminalOutputPump", () => {
     expect(pump.timersThrottled).toBe(false);
     expect(took).toBeLessThan(1000);
     expect(pauses).toEqual([true, false]);
-    expect(joined(xterm.parsed)).toEqual(joined(chunks));
+    expectSameBytes(joined(xterm.parsed), joined(chunks));
   });
 
   it("drains a flood within two throttled turns when timers come every 2 s", () => {
@@ -135,7 +144,7 @@ describe("TerminalOutputPump", () => {
     expect(xterm.turns).toBeLessThanOrEqual(2);
     expect(took).toBeLessThan(5000);
     expect(pauses).toEqual([true, false]);
-    expect(joined(xterm.parsed)).toEqual(joined(chunks));
+    expectSameBytes(joined(xterm.parsed), joined(chunks));
   });
 
   it("models the stall it fixes: all 16 KB slices handed up front take ~a minute", () => {

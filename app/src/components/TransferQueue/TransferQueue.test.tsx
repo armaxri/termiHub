@@ -49,10 +49,11 @@ vi.mock("@/components/ui", async () => {
 import {
   TransferQueue,
   TRANSFER_PANEL_AUTO_COLLAPSE_MS,
-  countRowsBelow,
   retryableFailedRows,
+  sortTransferRows,
 } from "./TransferQueue";
 import { TransferQueueIndicator } from "./TransferQueueIndicator";
+import { countRowsBelow } from "@/hooks/useRowsBelow";
 import { resetTransferSummaries, showTransferSummary } from "./transferSummaryVisibility";
 import { TooltipProvider, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
@@ -179,7 +180,7 @@ describe("TransferQueue panel", () => {
     }
   });
 
-  it("lists running transfers above failed and finished ones (#6599)", () => {
+  it("lists the rows that need a look first, then running ones (#6599, #8474)", () => {
     seed([
       entry({ id: "f1", name: "failed-1", state: "failed", error: "Connection reset by peer" }),
       entry({ id: "c1", name: "done", state: "completed", percent: 100 }),
@@ -190,7 +191,28 @@ describe("TransferQueue panel", () => {
     ]);
     renderQueue();
     const names = queryAll('[data-testid="transfer-row-name"]').map((el) => el.textContent);
-    expect(names).toEqual(["running", "held", "waiting", "failed-1", "failed-2", "done"]);
+    expect(names).toEqual(["failed-1", "failed-2", "running", "held", "waiting", "done"]);
+  });
+
+  it("lists a pause that waits on credentials with the problems, a user's pause not (#8474)", () => {
+    const rows = sortTransferRows([
+      entry({ id: "a1", name: "running", state: "active" }),
+      entry({ id: "p1", name: "held", state: "paused" }),
+      entry({ id: "c1", name: "cancelled", state: "cancelled" }),
+      entry({ id: "p2", name: "locked", state: "paused", error: "Needs credentials" }),
+      entry({ id: "f1", name: "broken", state: "failed", error: "Permission denied" }),
+    ]);
+    expect(rows.map((r) => r.name)).toEqual(["locked", "broken", "running", "held", "cancelled"]);
+  });
+
+  it("keeps a failed row in view among many queued ones (#8474)", () => {
+    const many = Array.from({ length: 12 }, (_, i) =>
+      entry({ id: `q${i}`, name: `file-${i}.bin`, state: "queued" })
+    );
+    seed([...many, entry({ id: "f1", name: "broken.bin", state: "failed", error: "EACCES" })]);
+    renderQueue();
+    const names = queryAll('[data-testid="transfer-row-name"]').map((el) => el.textContent);
+    expect(names[0]).toBe("broken.bin");
   });
 
   it("shows no 'more' hint while every row is in view", () => {
@@ -517,7 +539,7 @@ describe("TransferQueue panel", () => {
       }
     });
 
-    it("lists running transfers above failed and finished ones (#6599)", () => {
+    it("lists the rows that need a look first, then running ones (#6599, #8474)", () => {
       seed([
         entry({ id: "f1", name: "failed-1", state: "failed", error: "Connection reset by peer" }),
         entry({ id: "c1", name: "done", state: "completed", percent: 100 }),
@@ -528,7 +550,7 @@ describe("TransferQueue panel", () => {
       ]);
       renderQueue();
       const names = queryAll('[data-testid="transfer-row-name"]').map((el) => el.textContent);
-      expect(names).toEqual(["running", "held", "waiting", "failed-1", "failed-2", "done"]);
+      expect(names).toEqual(["failed-1", "failed-2", "running", "held", "waiting", "done"]);
     });
 
     it("shows no 'more' hint while every row is in view", () => {

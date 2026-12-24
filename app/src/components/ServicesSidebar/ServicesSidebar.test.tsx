@@ -230,6 +230,10 @@ describe("both kinds in one list", () => {
     // The two worst; all of them in the tooltip.
     expect(says("tunnels")).toBe("1 error · 1 reconnecting");
     expect(says("file-servers")).toBe("1 of 1 running");
+    // The error count leads with the failure octagon its rows draw, not a dot (#8419).
+    const count = q("service-group-tunnels")?.querySelector(".services-sidebar__problem--error");
+    expect(count?.querySelector('svg[data-icon="failure"]')).not.toBeNull();
+    expect(count?.querySelector(".status-dot")).toBeNull();
     await click("service-group-tunnels");
     expect(says("tunnels")).toBe("1 error · 1 reconnecting");
     await act(async () => q("service-group-tunnels")!.focus());

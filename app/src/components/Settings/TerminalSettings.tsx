@@ -413,7 +413,7 @@ function CommandMarksSettings({ settings, onChange, show }: CommandMarksSettings
             label="Add shell hook to new sessions automatically"
             hint={hookNeeded ? SHELL_HOOK_NEEDED_HINT : SHELL_HOOK_HINT}
             hintVariant={hookNeeded ? "warning" : "default"}
-            help="Off by default because the hook sends one line of shell code when a session starts. Each connection can still turn it on or off."
+            help="The hook sends one line of shell code when a session starts. Each connection can still turn it on or off."
             hintTestId="settings-default-shell-integration-hint"
             helpTestId="settings-default-shell-integration-help"
             defaultState={registeredDefaultState("defaultShellIntegration", settings, () =>

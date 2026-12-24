@@ -30,7 +30,7 @@ import { passwordReentryTarget, setTabPassword } from "@/utils/passwordReentry";
 import type { CredentialReentryInput, CredentialReentryTarget } from "@/utils/credentialReentry";
 import { formatElapsed } from "@/utils/formatters";
 import { getPlatform } from "@/utils/platform";
-import { CredentialReentry } from "./CredentialReentry";
+import { useCredentialReentry, type CredentialReentryParts } from "./CredentialReentry";
 import {
   ConnectErrorDetails,
   ConnectFailureActions,
@@ -268,6 +268,15 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
     },
     [tabId]
   );
+  // Its button leads the failure screen's action row, the form sits in the
+  // body (#8465); a new connect attempt closes the form.
+  const reentry = useCredentialReentry({
+    tabId,
+    target: reentryTarget,
+    onSubmit: handleReenter,
+    primary: true,
+    shown: phase === "failed" && failure?.kind === "auth",
+  });
 
   const connectingTarget = title || "the connection";
   const typeLabel = connectTypeLabel(identity.sessionType);
@@ -336,16 +345,7 @@ export function FileBrowserTab({ tabId, isVisible }: FileBrowserTabProps) {
           onRetry={handleRetry}
           onEdit={connectionId ? handleEdit : undefined}
           onClose={handleClose}
-          reentry={
-            reentryTarget ? (
-              <CredentialReentry
-                tabId={tabId}
-                target={reentryTarget}
-                onSubmit={handleReenter}
-                primary
-              />
-            ) : null
-          }
+          reentry={reentry}
         />
       )}
     </div>
@@ -366,10 +366,12 @@ interface FailureScreenProps {
   onEdit?: () => void;
   onClose: () => void;
   /**
-   * Inline password re-entry, the screen's primary action after a rejected
-   * sign-in (#6485); `null` when there is nothing to re-enter.
+   * Inline password re-entry after a rejected sign-in: its button is the
+   * screen's primary action (#6485), leading the action row (#8465), and its
+   * opened form replaces Retry. Both parts are null when there is nothing to
+   * re-enter.
    */
-  reentry: React.ReactNode;
+  reentry: CredentialReentryParts;
 }
 
 /** The resting failed / timed-out / aborted screen, worded like a terminal tab's. */
@@ -407,8 +409,11 @@ function FailureScreen({
       (authFailure && hint !== null) ||
       (hostKeyRevoked && hint !== null));
   // After a rejected sign-in the fix is a new password, so "Update
-  // credentials" is the primary, focused action and Retry is secondary.
-  const authReentry = authFailure && reentry ? reentry : null;
+  // credentials" is the primary, focused action and Retry is secondary; once
+  // the form is open its Reconnect is the one retry (#8465).
+  const authReentry = authFailure ? reentry : null;
+  const reentryFormOpen = authReentry?.form != null;
+  const reentryShown = authReentry?.openButton != null || reentryFormOpen;
   const selfExplaining = phase === "failed" && isSelfExplainingErrorKind(failure.kind);
   return (
     <ConnectProgress
@@ -443,10 +448,11 @@ function FailureScreen({
       }
       actions={
         <ConnectFailureActions
-          onRetry={isRetryableErrorKind(failure.kind) ? onRetry : undefined}
+          onRetry={isRetryableErrorKind(failure.kind) && !reentryFormOpen ? onRetry : undefined}
           onEdit={phase === "aborted" ? undefined : onEdit}
           onClose={onClose}
-          retrySecondary={authReentry !== null}
+          lead={authReentry?.openButton}
+          retrySecondary={reentryShown}
           testIds={{
             retry: "file-browser-tab-retry",
             edit: "file-browser-tab-edit",
@@ -460,7 +466,7 @@ function FailureScreen({
       {hostKeyRevoked && failure.refusedHostKey && (
         <RefusedHostKeyFacts refusedKey={failure.refusedHostKey} testIdPrefix="file-browser-tab" />
       )}
-      {authReentry}
+      {authReentry?.form}
       {detailsOnly && <ConnectErrorDetails error={failure.message} />}
     </ConnectProgress>
   );

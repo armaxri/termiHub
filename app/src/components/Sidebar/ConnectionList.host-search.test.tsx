@@ -1,0 +1,148 @@
+/**
+ * A Connections search naming a host it has not saved (#8467): the
+ * no-results block offers "Connect to <host>" (Recent's quick connect) and
+ * "Save as new connection…" (the editor filled in); a search that is not a
+ * host keeps the plain state.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import React, { act } from "react";
+import { createRoot, Root } from "react-dom/client";
+import { useAppStore } from "@/store/appStore";
+import { ConnectionList } from "./ConnectionList";
+import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
+import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
+import { TooltipProvider } from "@/components/ui";
+import type { SavedConnection, RemoteAgentDefinition } from "@/types/connection";
+import { flushAsync } from "@/test/flushAsync";
+
+type AppState = ReturnType<typeof useAppStore.getState>;
+
+const connect = vi.fn((_connection: SavedConnection) =>
+  Promise.resolve({ status: "opened" as const, tabId: "t", sessionId: null })
+);
+vi.mock("@/hooks/useConnectSavedConnection", () => ({
+  useConnectSavedConnection: () => ({ connect }),
+}));
+
+vi.mock("@/services/api", () => ({
+  listAvailableShells: vi.fn(() => Promise.resolve([])),
+}));
+
+vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
+
+vi.mock("./AgentNode", () => ({
+  AgentNode: ({ agent }: { agent: RemoteAgentDefinition }) =>
+    React.createElement("div", { "data-testid": `agent-node-${agent.id}` }),
+}));
+
+const saved: SavedConnection = {
+  id: "web",
+  name: "Web server",
+  folderId: null,
+  config: { type: "ssh", config: { host: "web.example.com", port: 22, username: "deploy" } },
+};
+
+setupConnectionsRegion();
+setupSettingsRegion();
+
+let container: HTMLDivElement;
+let root: Root;
+let openConnectionEditorTab: ReturnType<typeof vi.fn<AppState["openConnectionEditorTab"]>>;
+
+const q = (id: string) => container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+
+async function render() {
+  openConnectionEditorTab = vi.fn<AppState["openConnectionEditorTab"]>();
+  useAppStore.setState({ ...useAppStore.getInitialState(), openConnectionEditorTab });
+  seedSettings({
+    version: "1",
+    externalConnectionFiles: [],
+    powerMonitoringEnabled: false,
+    fileBrowserEnabled: false,
+    experimentalFeaturesEnabled: false,
+  });
+  seedConnectionsRegion({ connections: [saved] });
+  await act(async () => {
+    root.render(
+      <TooltipProvider delayDuration={0}>
+        <ConnectionList />
+      </TooltipProvider>
+    );
+  });
+  await flushAsync();
+}
+
+function search(value: string) {
+  const input = q("connection-filter-input") as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  vi.clearAllMocks();
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+describe("ConnectionList — search for an unsaved host (#8467)", () => {
+  it("offers Connect to and Save as new connection beside Clear search", async () => {
+    await render();
+    search("ops@newhost.example");
+    expect(q("connections-filter-empty")).not.toBeNull();
+    expect(q("connections-filter-empty-connect")!.textContent).toBe(
+      "Connect to ops@newhost.example"
+    );
+    expect(q("connections-filter-empty-save")!.textContent).toBe("Save as new connection…");
+    expect(q("connections-filter-empty-clear")).not.toBeNull();
+  });
+
+  it("Connect opens an SSH quick connect to the host", async () => {
+    await render();
+    search("ops@newhost.example:2200");
+    await act(async () => {
+      q("connections-filter-empty-connect")!.click();
+    });
+    expect(connect).toHaveBeenCalledTimes(1);
+    const synthetic = connect.mock.calls[0][0];
+    expect(synthetic.id).toBe("");
+    expect(synthetic.config).toEqual({
+      type: "ssh",
+      config: { host: "newhost.example", port: 2200, username: "ops" },
+    });
+  });
+
+  it("Save as new connection opens the editor filled in", async () => {
+    await render();
+    search("ops@newhost.example");
+    act(() => q("connections-filter-empty-save")!.click());
+    expect(openConnectionEditorTab).toHaveBeenCalledWith("new", null, undefined, {
+      type: "ssh",
+      config: { host: "newhost.example", username: "ops" },
+    });
+  });
+
+  it("a search that is not a host keeps the plain no-results state", async () => {
+    await render();
+    search("zzzz");
+    expect(q("connections-filter-empty")).not.toBeNull();
+    expect(q("connections-filter-empty-connect")).toBeNull();
+    expect(q("connections-filter-empty-save")).toBeNull();
+    expect(q("connections-filter-empty-clear")).not.toBeNull();
+  });
+
+  it("a host that matches a saved connection shows the match, not the offer", async () => {
+    await render();
+    search("web.example.com");
+    expect(q("connections-filter-empty")).toBeNull();
+    expect(q("connections-filter-empty-connect")).toBeNull();
+  });
+});

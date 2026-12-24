@@ -128,10 +128,12 @@ export function PluginSettingsSection({ focusPluginId }: PluginSettingsSectionPr
           title={none ? "No plugins installed yet." : "Installed plugins have no settings."}
           description={
             none
-              ? "Add one below: browse the plugin index, or install from a file or a URL."
+              ? "Add one with Browse, From file or From URL below."
               : "Enable, disable or remove them in the Plugins view."
           }
-          action={<OpenPluginsViewButton />}
+          // With nothing installed the next step is the "Add a plugin" section
+          // below, which the text points at; the sidebar has nothing to show (#8452).
+          action={none ? undefined : <OpenPluginsViewButton />}
           data-testid="plugin-settings-empty"
         />
       </div>

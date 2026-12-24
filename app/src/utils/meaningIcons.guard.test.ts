@@ -180,10 +180,16 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // the small dot and the ringing bell, so neither means anything else.
   "newOutput",
   "terminalBell",
+  // An editor's unsaved changes drew a hand-rolled grey dot beside the
+  // new-output dot (#8442): it now takes its own glyph from the map.
+  "unsavedChanges",
   // Copy (the file), Copy name and Copy path drew one glyph side by side in a
   // file row's menu (#8394). The two text copies now take their own glyphs.
   "copyName",
   "copyPath",
+  // Duplicate drew the plain copy glyph beside a service's Copy address
+  // (#8419): it now takes its own, the copy glyph with a plus.
+  "duplicate",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -212,6 +218,46 @@ describe("one action glyph, one meaning (#8177)", () => {
     ).map(({ file }) => file);
     // Draw it as MEANING_ICONS.<meaning>, and only for that meaning.
     expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * Unsaved changes and new output (#8442): an editor's unsaved mark was a plain
+ * grey CSS disc and a terminal's new output the small grey dot, so a strip with
+ * both showed two grey dots meaning different things.
+ */
+describe("unsaved changes and new output look apart (#8442)", () => {
+  const read = (file: string) => readFileSync(path.join(SRC, file), "utf8");
+  it("gives unsaved changes a glyph that is not a dot", () => {
+    expect(MEANING_ICONS.unsavedChanges).not.toBe(MEANING_ICONS.newOutput);
+    for (const dot of [LUCIDE.Circle, LUCIDE.CircleSmall, LUCIDE.Dot, LUCIDE.CircleDot])
+      expect(MEANING_ICONS.unsavedChanges).not.toBe(dot);
+  });
+
+  it("draws the tab's unsaved mark from the meaning map, not a CSS dot", () => {
+    const tab = read(path.join("components", "Terminal", "Tab.tsx"));
+    expect(tab).toContain("MEANING_ICONS.unsavedChanges");
+    const css = read(path.join("components", "Terminal", "TabBar.css"));
+    expect(css).not.toContain("tab__dirty-dot");
+  });
+});
+
+/**
+ * Duplicate and Copy (#8419): a service's menu drew Copy address and Duplicate
+ * with one glyph. Every list's Duplicate draws the duplicate glyph through the
+ * shared menu item, and a service row's Duplicate button the same one.
+ */
+describe("Duplicate has its own glyph (#8419)", () => {
+  const read = (file: string) => readFileSync(path.join(SRC, file), "utf8");
+  it("is not the plain copy glyph", () => {
+    expect(MEANING_ICONS.duplicate).not.toBe(LUCIDE.Copy);
+  });
+
+  it.each([
+    path.join("components", "ui", "RowMenuItems.tsx"),
+    path.join("components", "ServiceListItem", "ServiceListItem.tsx"),
+  ])("%s draws Duplicate from the meaning map", (file) => {
+    expect(read(file)).toContain("MEANING_ICONS.duplicate");
   });
 });
 
@@ -563,11 +609,13 @@ describe("a failure / warning glyph carries its meaning's tone everywhere (#8238
     expect(text("NetworkTools/NetworkFailureNotice.tsx")).toMatch(/<PaneNotice\b/);
     // Every network failure renders through that one notice (#8348): a tool's
     // run failure, the HTTP monitor's error, a past run's error and the
-    // unknown-tool fallback. No bespoke error banner is left.
+    // unknown-tool fallback. No bespoke error banner is left. A past run's
+    // error is the tool panel's own notice (#8435), which renders through it.
+    expect(text("NetworkTools/NetworkRunDetailDialog.tsx")).toMatch(/<NetworkToolError\b/);
+    expect(text("NetworkTools/NetworkRunDetailDialog.tsx")).not.toMatch(/network-panel__error/);
     for (const file of [
       "NetworkTools/NetworkToolError.tsx",
-      "NetworkTools/HttpMonitorPanel.tsx",
-      "NetworkTools/NetworkRunDetailDialog.tsx",
+      "NetworkTools/HttpMonitorFailure.tsx",
       "NetworkTools/NetworkDiagnosticPanel.tsx",
     ]) {
       expect(text(file)).toMatch(/<NetworkFailureNotice\b/);

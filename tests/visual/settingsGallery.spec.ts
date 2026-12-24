@@ -317,6 +317,12 @@ for (const viewport of WINDOWS) {
         await test.info().attach(state, { path, contentType: "image/png" });
         const issues = await page.evaluate(auditLayout, { root, styledClasses: STYLED_CLASSES });
         expect.soft(issues, state).toEqual([]);
+        // A Settings page that loads normally raises no error (#8452): an
+        // unanswered mock or an unguarded load shows up here, not in review.
+        const errors = await page
+          .locator("[data-sonner-toast][data-type=error]")
+          .evaluateAll((toasts) => toasts.map((t) => t.textContent?.trim() ?? ""));
+        expect.soft(errors, `${state}: error toasts`).toEqual([]);
       }
 
       /**
@@ -709,6 +715,20 @@ for (const viewport of WINDOWS) {
         await shot(page, "terminal--connection-overrides");
       });
 
+      test("opened override names are one link per row (#8453)", async ({ page }) => {
+        await boot(page, theme, "appearance", CONNECTION_OVERRIDES);
+        await page.locator(id("connection-override-toggle-fontSize")).click();
+        const links = page.locator(`${id("connection-override-list-fontSize")} li > button`);
+        await expect(links).toHaveCount(3);
+        const tops: number[] = [];
+        for (const link of await links.all()) {
+          await expect(link).toHaveClass(/ui-btn--link/);
+          tops.push((await link.boundingBox())!.y);
+        }
+        // One name per row: every link starts below the one before it.
+        for (let i = 1; i < tops.length; i++) expect(tops[i]).toBeGreaterThan(tops[i - 1]);
+      });
+
       test("links to another settings page share one look (#8077)", async ({ page }) => {
         /** The computed look of one cross-page link: colour, underline, chevron. */
         async function look(testId: string): Promise<string> {
@@ -748,6 +768,13 @@ for (const viewport of WINDOWS) {
         await open(page, "editor");
         await shot(page, "editor--page");
         await open(page, "keyboard");
+        // An unbound row is as tall as a bound one with its Clear button, and
+        // upright like every other row (#8454).
+        const unbound = page.locator("[data-unbound='true']").first();
+        const clear = page.locator("[data-testid^='keybinding-unbind-']").first();
+        const [unboundBox, clearBox] = [await unbound.boundingBox(), await clear.boundingBox()];
+        expect(unboundBox && clearBox && Math.abs(unboundBox.height - clearBox.height)).toBe(0);
+        await expect(unbound).toHaveCSS("font-style", "normal");
         await shot(page, "keyboard--page");
       });
 

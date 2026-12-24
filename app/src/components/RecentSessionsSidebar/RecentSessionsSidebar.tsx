@@ -8,13 +8,12 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { toast, SidebarEmptyState, SidebarSearch } from "@/components/ui";
 import { SidebarToolbar } from "@/components/Sidebar/SidebarToolbar";
 import { useConnectInNewPanel } from "@/components/Sidebar/ConnectMenuItems";
-import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
+import { useOpenUnsavedConnection } from "@/hooks/useQuickConnect";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useListFilter } from "@/hooks/useListFilter";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { hiddenHistoryEntries } from "@/store/hiddenWhileDeleting";
 import { useWithoutHidden } from "@/utils/undoableDelete";
-import type { ConnectionConfig } from "@/types/terminal";
 import type { SavedConnection } from "@/types/connection";
 import type { SessionHistoryEntry } from "@/types/sessionHistory";
 import { QuickConnectBar, type QuickConnectCloseReason } from "./QuickConnectBar";
@@ -63,7 +62,6 @@ export function RecentSessionsSidebar() {
   const pinHistoryEntry = useAppStore((s) => s.pinHistoryEntry);
   const removeHistoryEntry = useAppStore((s) => s.removeHistoryEntry);
   const markHistoryPromoted = useAppStore((s) => s.markHistoryPromoted);
-  const { connect } = useConnectSavedConnection();
 
   const [saveEntry, setSaveEntry] = useState<SessionHistoryEntry | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -87,20 +85,9 @@ export function RecentSessionsSidebar() {
 
   const { query, setQuery, filtered } = useListFilter(history, entryFields);
 
-  // Reconnect by reusing the credential-aware saved-connection flow with a
-  // synthetic (unsaved) connection: SSH password/passphrase prompts and stored
-  // credentials work exactly as they do from the Connections tree.
-  const openConnection = useCallback(
-    async (config: ConnectionConfig, name: string) => {
-      const synthetic: SavedConnection = { id: "", name, config, folderId: null };
-      try {
-        await connect(synthetic);
-      } catch (err) {
-        toast.failure({ title: `Couldn't connect`, reason: err });
-      }
-    },
-    [connect]
-  );
+  // Reconnect through the one unsaved-connection open (#8467), shared with
+  // the Connections search's "Connect to <host>".
+  const openConnection = useOpenUnsavedConnection();
 
   const handleConnect = useCallback(
     (entry: SessionHistoryEntry) => void openConnection(entry.config, entry.title),

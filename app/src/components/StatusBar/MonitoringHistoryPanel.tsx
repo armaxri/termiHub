@@ -37,6 +37,22 @@ function formatLatest(block: MetricBlock): string {
   return formatRate(latest) || "0 B/s";
 }
 
+/** Whether a block has its one reading so far: a dot, no line yet (#8343). */
+function isSingleReading(block: MetricBlock): boolean {
+  return block.hasData && !hasTrend(block.values);
+}
+
+/**
+ * The note for metrics with one reading, said once above the list (#8441).
+ * When every metric is in that state it speaks for all of them; otherwise it
+ * points at the dots.
+ */
+export function singleReadingNote(allSingle: boolean): string {
+  return allSingle
+    ? "One reading so far. The charts start with the next one."
+    : "A dot is one reading so far. Its chart starts with the next one.";
+}
+
 /**
  * A dedicated monitoring history panel. Renders small time-series
  * charts for the active host's key metrics — CPU, memory, swap (when present),
@@ -45,8 +61,8 @@ function formatLatest(block: MetricBlock): string {
  *
  * Composed from the shared {@link Modal} and {@link MetricSparkline} primitives.
  * Each metric renders its chart only once it has two real samples; a metric with
- * one reading marks it as a dot and says the line starts with the next (#8343),
- * and a just-connected (or fully idle) monitor shows a loading empty-state
+ * one reading marks it as a dot (#8343), and one note above the list says the
+ * line starts with the next (#8441) rather than once per metric; and a just-connected (or fully idle) monitor shows a loading empty-state
  * instead of broken charts.
  */
 export function MonitoringHistoryPanel({
@@ -57,6 +73,8 @@ export function MonitoringHistoryPanel({
 }: MonitoringHistoryPanelProps) {
   const blocks = useMemo(() => buildMetricBlocks(histories), [histories]);
   const anyData = blocks.some((b) => b.hasData);
+  const withData = blocks.filter((b) => b.hasData);
+  const singles = withData.filter(isSingleReading);
 
   return (
     <Modal
@@ -76,6 +94,16 @@ export function MonitoringHistoryPanel({
         />
       ) : (
         <div className="monitoring-history">
+          {singles.length > 0 && (
+            <div
+              className="monitoring-history__note"
+              role="status"
+              data-testid="monitoring-history-single-note"
+            >
+              <span className="monitoring-history__dot" aria-hidden="true" />
+              {singleReadingNote(singles.length === withData.length)}
+            </div>
+          )}
           {blocks.map((block) => (
             <div
               key={block.key}
@@ -86,14 +114,15 @@ export function MonitoringHistoryPanel({
                 <span className="monitoring-history__label">{block.label}</span>
                 <span className="monitoring-history__value">{formatLatest(block)}</span>
               </div>
-              {block.hasData && !hasTrend(block.values) ? (
+              {isSingleReading(block) ? (
+                // The note above says what the dot means; the row keeps the dot.
                 <div
                   className="monitoring-history__pending"
-                  role="status"
+                  role="img"
+                  aria-label={`${block.label}: one reading so far`}
                   data-testid={`monitoring-history-${block.key}-single`}
                 >
                   <span className="monitoring-history__dot" aria-hidden="true" />
-                  One reading so far. The chart starts with the next one.
                 </div>
               ) : block.hasData ? (
                 <MetricSparkline

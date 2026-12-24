@@ -101,7 +101,7 @@ export function DefaultNumberInput({
   const shownNumber = parseSettingNumber(shown);
   const rules = { min, max, step: validStep ?? step };
 
-  // Report the message to the field (SettingsField renders it below the hint).
+  // Report the message to the field (SettingsField renders it under the input).
   useEffect(() => {
     onErrorChange?.(error);
   }, [error, onErrorChange]);

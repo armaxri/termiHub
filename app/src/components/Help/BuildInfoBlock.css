@@ -27,12 +27,13 @@
 .build-info__value {
   margin: 0;
   color: var(--text-primary);
-  font-family: var(--font-mono);
   overflow-wrap: anywhere;
   user-select: text;
 }
 
-/* A status or license value in a shared row reads as text, not a build id (#8409). */
-.build-info__value--text {
-  font-family: inherit;
+/* One rule for the value column (#8454): identifiers (version, commit hash,
+   branch) in monospace, as the app shows versions elsewhere; words (a status,
+   a date, a license, an OS name) in the text font. */
+.build-info__id {
+  font-family: var(--font-mono);
 }

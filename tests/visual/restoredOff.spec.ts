@@ -302,7 +302,7 @@ for (const viewport of WINDOWS) {
         await failure.scrollIntoViewIfNeeded();
         await expect(failure).toContainText("Stays off:");
         await expect(failure.locator("svg.ui-inline-status__icon")).toBeVisible();
-        await expect(page.locator(id("restored-off-turn-on"))).toHaveText("Turn on 0 selected");
+        await expect(page.locator(id("restored-off-turn-on"))).toHaveText("Turn on selected");
         await expect(page.locator(id("restored-off-nothing-chosen"))).toBeVisible();
         await shot(page, "failed", dialog);
       });

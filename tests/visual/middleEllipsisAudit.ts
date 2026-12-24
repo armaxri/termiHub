@@ -230,7 +230,7 @@ export function middleEllipsisProblems(): string[] {
     // #6439: the names in dialogs, menus and file lists.
     ".oc-row__title",
     ".close-window-decision__row-name",
-    ".session-restore__tab-title",
+    ".ui-pick-row__name",
     ".broadcast-scope-dialog__row-title",
     ".running-sessions__title",
     ".folder-appearance__name",

@@ -1,7 +1,10 @@
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useMemo } from "react";
 import { useAppStore } from "@/store/appStore";
 import { activeTreeTabs } from "@/store/layoutSelectors";
-import { CredentialReentry } from "@/components/Terminal/CredentialReentry";
+import {
+  useCredentialReentry,
+  type CredentialReentryParts,
+} from "@/components/Terminal/CredentialReentry";
 import {
   backendFamilyFromSessionType,
   type ConnectionErrorKind,
@@ -18,20 +21,25 @@ export interface RemoteDesktopFailureActions {
   onEditConnection?: () => void;
   /**
    * Inline password re-entry for an auth failure, the screen's primary action
-   * (#6481); `null` when the tab has no config to re-enter credentials for.
+   * (#6481): its "Update credentials" button for the action row and its form
+   * for the body (#8465). Both are null when the tab has no config to
+   * re-enter credentials for, or the failure screen is not showing.
    */
-  credentialReentry: ReactNode;
+  credentialReentry: CredentialReentryParts;
 }
 
 /**
  * Close tab, Edit connection and credential re-entry for a remote-desktop tab's
  * failed connect — the same actions a terminal tab offers (#5377). A re-entered
  * password reconnects via `reconnect`; Save is held until that connect succeeds.
+ * `reentryShown` is whether the screen shows a rejected sign-in now; leaving it
+ * closes an opened form.
  */
 export function useRemoteDesktopFailureActions(
   tabId: string,
   errorKind: ConnectionErrorKind,
-  reconnect: () => void
+  reconnect: () => void,
+  reentryShown: boolean
 ): RemoteDesktopFailureActions {
   const config = useAppStore((s) => activeTreeTabs(s).find((t) => t.id === tabId)?.config);
   const connectionId = useAppStore(
@@ -58,11 +66,16 @@ export function useRemoteDesktopFailureActions(
       reconnectGraphicalWithPassword(tabId, t, input, reconnect),
     [tabId, reconnect]
   );
+  const credentialReentry = useCredentialReentry({
+    tabId,
+    target,
+    onSubmit,
+    primary: true,
+    shown: reentryShown,
+  });
   return {
     onCloseTab,
     onEditConnection: connectionId ? onEdit : undefined,
-    credentialReentry: target ? (
-      <CredentialReentry tabId={tabId} target={target} onSubmit={onSubmit} primary />
-    ) : null,
+    credentialReentry,
   };
 }

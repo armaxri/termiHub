@@ -14,8 +14,8 @@ export interface MonitoringMetricRowsProps {
   blocks: MetricBlock[];
   /**
    * The numbers are frozen (stale, reconnecting, paused, offline; #8334): the
-   * rows are dimmed and the bars drop their threshold tones, so frozen values
-   * never read as live.
+   * rows are dimmed, the bars drop their threshold tones and the rate
+   * sparklines drop the live accent (#8441), so frozen values never read as live.
    */
   frozen?: boolean;
 }
@@ -80,6 +80,7 @@ export function MonitoringMetricRows({ blocks, frozen = false }: MonitoringMetri
                 width={ROW_SPARK_WIDTH}
                 height={ROW_SPARK_HEIGHT}
                 ariaLabel={`${block.label} history`}
+                frozen={frozen}
               />
             )}
             <span className="monitoring-menu__value">{blockValueLabel(block)}</span>

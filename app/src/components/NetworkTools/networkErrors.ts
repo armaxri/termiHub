@@ -80,7 +80,10 @@ const PATTERNS: [NetworkErrorKind, RegExp][] = [
     /permission denied|insufficient privileges|operation not permitted|access is denied|requires (root|administrator)/i,
   ],
   ["timeout", /timed out|timeout/i],
-  ["unreachable", /unreachable|no route to host|network is down/i],
+  [
+    "unreachable",
+    /unreachable|no route to host|network is down|connection refused|refused by host/i,
+  ],
   ["invalid", /invalid parameter|invalid (CIDR|port|host|range)/i],
 ];
 

@@ -35,6 +35,8 @@ export interface SidebarSearchProps {
    * it when the list applies other narrowing to lift too.
    */
   onClearSearch?: () => void;
+  /** A view's own actions in the no-results block, before Clear search (#8467). */
+  noResultsActions?: React.ReactNode;
   /** `data-testid` of the no-results block. */
   noResultsTestId?: string;
   /** `data-testid` of the no-results block's Clear search button. */
@@ -66,6 +68,7 @@ export const SidebarSearch = forwardRef<HTMLInputElement, SidebarSearchProps>(
       matchCount,
       nothingMatches = false,
       onClearSearch,
+      noResultsActions,
       noResultsTestId,
       noResultsClearTestId,
       onKeyDown,
@@ -110,6 +113,7 @@ export const SidebarSearch = forwardRef<HTMLInputElement, SidebarSearchProps>(
             onClear={onClearSearch ?? (() => onValueChange(""))}
             data-testid={noResultsTestId}
             clearTestId={noResultsClearTestId}
+            actions={noResultsActions}
           />
         )}
       </>

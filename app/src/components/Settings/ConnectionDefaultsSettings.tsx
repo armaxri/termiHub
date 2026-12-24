@@ -78,7 +78,7 @@ export function ConnectionDefaultsSettings({
             <SettingsField
               label="X11 forwarding by default"
               hint="Only for trusted hosts: they can read what you type into their windows."
-              help="Pre-enables X11 forwarding for new SSH connections. Off by default: it lets the remote host open windows on your local X server and read what you type into them."
+              help="Pre-enables X11 forwarding for new SSH connections. It lets the remote host open windows on your local X server and read what you type into them."
               hintTestId="settings-default-x11-forwarding-hint"
               helpTestId="settings-default-x11-forwarding-help"
               defaultState={registeredDefaultState("defaultX11Forwarding", settings, () =>

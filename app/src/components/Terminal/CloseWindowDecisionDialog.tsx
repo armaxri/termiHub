@@ -261,6 +261,7 @@ export function CloseWindowDecisionDialog() {
                 isQuit ? "quitting" : "closing it"
               } would discard.`
       }
+      moreBelowRows=".close-window-decision__row"
       data-testid="close-window-decision-dialog"
       initialFocusRef={showMove && !moveBlocked ? moveRef : undefined}
       footer={

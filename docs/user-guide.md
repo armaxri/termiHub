@@ -28,7 +28,9 @@ termiHub uses a VS Code-inspired three-column layout:
 2. Fill in Name, Folder, Type (Local shell / SSH / Serial / Telnet / Docker / WSL / FTP, plus RDP / VNC when experimental features are enabled), and type-specific settings
 3. Click **Save**
 
-**Right-click** a connection for: Connect, **Connect in new panel** (splits the active panel and opens the session there, as in Recent), **Browse files** and **Open transfer view** (for a type that has a file system; see [Files](#files)), **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately.
+**Right-click** a connection for: Connect, **Connect in new panel** (splits the active panel and opens the session there, as in Recent), **Browse files** and **Open transfer view** (for a type that has a file system; see [Files](#files)), **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately. With several connections selected, the menu names the count: **Connect 3** opens each of them in its own tab, **Connect 3 in new panel** opens all of them in one new panel, and **Enter** on a selected row does the same as Connect 3.
+
+**Search for a host you have not saved** — Type a host such as `ops@newhost.example` or `db01:2222` into the Connections search. When nothing matches, the message offers **Connect to …** (an SSH quick connect, as in Recent) and **Save as new connection…** (opens the editor with the host, user and port filled in).
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
@@ -670,10 +672,10 @@ with the reason and the next step when something failed.
 A row shows the service's name and state, and while it runs the address to paste (with
 **Copy address**). The states are **Stopped**, **Waiting** (it starts by itself once its agent or
 the credential store is ready), **Starting**, **Running**, **Reconnecting** (up to 10 tries),
-**Stopping**, **Error**, **Needs a connection** (its SSH connection was deleted) and **Not
-reachable** (its agent is not connected). At rest a row shows one icon or one word for its state:
-"Waiting", "Unlinked" for Needs a connection, "Offline" for Not reachable; hover the word for the
-whole sentence. The row's actions are, in this order: Start / Stop /
+**Stopping**, **Error**, **Unlinked** (its SSH connection was deleted) and **Offline** (its
+agent is not connected). At rest a row shows one icon or one word for its state ("Waiting",
+"Unlinked", "Offline"), and the counts above the list use the same words ("2 unlinked"); hover the
+word for the whole sentence. The row's actions are, in this order: Start / Stop /
 Retry, **Copy address**, **Open in browser**, **Activity**, **Edit**, **Restart**,
 **Duplicate**, **Delete**. **Stop all services** ends everything the view lists; when two or more
 run it first asks, saying how many stop and listing the ones someone is connected to.
@@ -734,6 +736,10 @@ focuses it; it is found by its title or its connection's name. A saved connectio
 open goes to its tab instead of opening a second session, and its row says where; `Alt+Enter` (or
 `Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
+
+**Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry
+or stop it, copy its address while it runs, show its Activity or edit it. The ways to make a new
+service follow, then **Stop all services**.
 
 Some commands ask a second question in the palette:
 

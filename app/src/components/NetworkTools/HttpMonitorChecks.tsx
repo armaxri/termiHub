@@ -4,6 +4,7 @@ import { Button, EmptyState } from "@/components/ui";
 import type { HttpCheckResult } from "@/types/network";
 import { resolveUiLocale } from "@/utils/locale";
 import { LatencyChart } from "./LatencyChart";
+import { ResultStateBadge } from "./ResultStateBadge";
 import { tf } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -41,6 +42,9 @@ export function HttpMonitorChecks({
   reason,
 }: HttpMonitorChecksProps) {
   const latencyPoints = history.map((r) => r.latencyMs ?? null);
+  // A check that answered with the wrong status (a 503) still has a response
+  // time, so the chart marks it failed rather than drawing it like a good one (#8437).
+  const failedPoints = history.map((r) => !r.ok);
   const withLatency = history.filter((r) => r.latencyMs != null);
 
   return (
@@ -57,9 +61,11 @@ export function HttpMonitorChecks({
         {withLatency.length > 0 ? (
           <LatencyChart
             points={latencyPoints}
+            failed={failedPoints}
             intervalMs={intervalMs}
             valueLabel="Response time"
             dropLabel="No response"
+            failedLabel="Failed check"
           />
         ) : (
           <EmptyState
@@ -73,6 +79,16 @@ export function HttpMonitorChecks({
       {history.length > 0 && <HttpMonitorCheckList history={history} onExport={onExport} />}
     </>
   );
+}
+
+/**
+ * A check's Result words: `OK`, or why it failed (`Failed: 503`, or the
+ * transport's reason when there was no response at all).
+ */
+function checkResultLabel(r: HttpCheckResult): string {
+  if (r.ok) return "OK";
+  if (r.error) return r.error;
+  return r.statusCode != null ? `Failed: ${r.statusCode}` : "Failed";
 }
 
 /** The failed share as a percentage with at most one decimal ("50%", "33.3%"). */
@@ -133,15 +149,14 @@ function HttpMonitorCheckList({ history, onExport }: HttpMonitorCheckListProps) 
               .reverse()
               .slice(0, TABLE_ROWS)
               .map((r, i) => (
-                <tr
-                  key={r.timestampMs}
-                  className={r.ok ? "" : "network-panel__row--error"}
-                  data-testid={`http-monitor-entry-${i}`}
-                >
+                <tr key={r.timestampMs} data-testid={`http-monitor-entry-${i}`}>
                   <td>{new Date(r.timestampMs).toLocaleTimeString(resolveUiLocale())}</td>
                   <td>{r.statusCode ?? "—"}</td>
                   <td>{r.latencyMs != null ? `${r.latencyMs}ms` : "—"}</td>
-                  <td>{r.ok ? "OK" : (r.error ?? "Failed")}</td>
+                  <td>
+                    {/* The shared state cell of the network tables (#8339, #8437). */}
+                    <ResultStateBadge state={r.ok ? "ok" : "failed"} label={checkResultLabel(r)} />
+                  </td>
                 </tr>
               ))}
           </tbody>

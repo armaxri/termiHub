@@ -7,6 +7,7 @@ import { copyBuildInfo } from "@/services/helpActions";
 import { buildInfoRows, type BuildInfoKey } from "@/services/helpLinks";
 import { formatBuildDate } from "@/utils/formatters";
 import { getPlatform } from "@/utils/platform";
+import { BuildInfoRow } from "./BuildInfoRow";
 import "./BuildInfoBlock.css";
 
 /** Props for {@link BuildInfoBlock}. */
@@ -30,6 +31,9 @@ export interface BuildInfoBlockProps {
    */
   children?: ReactNode;
 }
+
+/** Rows whose value is an identifier, shown in monospace (#8454). */
+const IDENTIFIER_KEYS: ReadonlySet<BuildInfoKey> = new Set(["version", "build", "branch"]);
 
 /**
  * The one build-info block (#7020): version, build, build date, branch and OS,
@@ -66,16 +70,15 @@ export function BuildInfoBlock({
     <div className="build-info" data-testid={testId}>
       <dl className="build-info__rows">
         {rows.map((row) => (
-          <div key={row.key} className="build-info__row">
-            <dt className="build-info__label">{row.label}</dt>
-            <dd
-              className="build-info__value"
-              data-testid={rowTestIds[row.key] ?? `${testId}-${row.key}`}
-              title={row.key === "buildDate" && appInfo ? `${row.value} (commit time)` : undefined}
-            >
-              {shown(row.key, row.value)}
-            </dd>
-          </div>
+          <BuildInfoRow
+            key={row.key}
+            label={row.label}
+            identifier={IDENTIFIER_KEYS.has(row.key)}
+            valueTestId={rowTestIds[row.key] ?? `${testId}-${row.key}`}
+            title={row.key === "buildDate" && appInfo ? `${row.value} (commit time)` : undefined}
+          >
+            {shown(row.key, row.value)}
+          </BuildInfoRow>
         ))}
         {children}
       </dl>

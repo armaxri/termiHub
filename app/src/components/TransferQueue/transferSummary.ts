@@ -16,8 +16,10 @@ export interface TransferSummaryPart {
 
 /** How many transfers are in each state, and how many still run or wait. */
 export interface TransferCounts {
-  /** Running or paused. */
+  /** Running: a paused transfer is not (#8474). */
   active: number;
+  /** Paused, by the user or waiting on credentials (#3876). */
+  paused: number;
   queued: number;
   completed: number;
   failed: number;
@@ -30,6 +32,7 @@ export interface TransferCounts {
 export function countTransfers(entries: TransferEntry[]): TransferCounts {
   const counts: TransferCounts = {
     active: 0,
+    paused: 0,
     queued: 0,
     completed: 0,
     failed: 0,
@@ -40,8 +43,10 @@ export function countTransfers(entries: TransferEntry[]): TransferCounts {
     if (!isTerminalTransferState(e.state)) counts.pending++;
     switch (e.state) {
       case "active":
-      case "paused":
         counts.active++;
+        break;
+      case "paused":
+        counts.paused++;
         break;
       case "queued":
         counts.queued++;
@@ -63,13 +68,15 @@ export function countTransfers(entries: TransferEntry[]): TransferCounts {
 const failedPart = (text: string): TransferSummaryPart => ({ key: "failed", text, failed: true });
 
 /**
- * The Transfers panel header (`2 active · 1 queued · 1 done · 1 failed`): every
- * state that has rows.
+ * The Transfers panel header (`2 active · 1 paused · 1 queued · 1 done · 1
+ * failed`): every state that has rows. A paused transfer is named apart from
+ * the running ones (#8474): it does not move.
  */
 export function panelSummaryParts(entries: TransferEntry[]): TransferSummaryPart[] {
   const c = countTransfers(entries);
   const parts: TransferSummaryPart[] = [];
   if (c.active) parts.push({ key: "active", text: `${c.active} active` });
+  if (c.paused) parts.push({ key: "paused", text: `${c.paused} paused` });
   if (c.queued) parts.push({ key: "queued", text: `${c.queued} queued` });
   if (c.completed) parts.push({ key: "completed", text: `${c.completed} done` });
   if (c.failed) parts.push(failedPart(`${c.failed} failed`));

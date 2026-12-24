@@ -18,6 +18,12 @@ export interface SidebarNoResultsProps {
   "data-testid"?: string;
   /** Test hook of the Clear search button. */
   clearTestId?: string;
+  /**
+   * A view's own ways on, shown before Clear search (#8467): the Connections
+   * search offers a quick connect and a new connection to a host it has not
+   * saved. Other views pass nothing and keep the plain state.
+   */
+  actions?: React.ReactNode;
 }
 
 /**
@@ -35,6 +41,7 @@ export function SidebarNoResults({
   onClear,
   "data-testid": testId,
   clearTestId,
+  actions,
 }: SidebarNoResultsProps): React.ReactElement {
   const [open, close] = t("sidebar.noResults.query").split("{query}");
   return (
@@ -50,9 +57,12 @@ export function SidebarNoResults({
         </>
       }
       action={
-        <Button variant="secondary" size="sm" onClick={onClear} data-testid={clearTestId}>
-          {t("sidebar.search.clear")}
-        </Button>
+        <>
+          {actions}
+          <Button variant="secondary" size="sm" onClick={onClear} data-testid={clearTestId}>
+            {t("sidebar.search.clear")}
+          </Button>
+        </>
       }
       className="sidebar-no-results"
       data-testid={testId}

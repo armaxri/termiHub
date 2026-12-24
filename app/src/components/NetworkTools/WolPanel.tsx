@@ -9,6 +9,7 @@ import {
   Input,
   NumberInput,
   EmptyState,
+  InlineStatus,
 } from "@/components/ui";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import {
@@ -17,7 +18,12 @@ import {
   networkWolDeviceSave,
   networkWolDeviceDelete,
 } from "@/services/networkApi";
-import type { NetworkRunStatus, NetworkToolRun, WolDevice } from "@/types/network";
+import type {
+  DiagnosticStatus,
+  NetworkRunStatus,
+  NetworkToolRun,
+  WolDevice,
+} from "@/types/network";
 import { NetworkToolHistory } from "./NetworkToolHistory";
 import { NetworkToolError } from "./NetworkToolError";
 import { paramNumber, paramString, recordToolRun, useRerunAfterUpdate } from "./runHistory";
@@ -32,6 +38,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
 import { useEditedFieldError } from "./useEditedFieldError";
 import { useRunLocationReady } from "./useRunLocationReady";
+import { useReportNetworkRunState } from "./networkToolRunState";
 /** Wake-on-LAN diagnostic tab content. */
 export function WolPanel() {
   const [mac, setMac] = useState("");
@@ -52,6 +59,9 @@ export function WolPanel() {
   const [savedDevices, setSavedDevices] = useState<WolDevice[]>([]);
   const [sentMessage, setSentMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A send's run state, shown on the tab like every network tool's (#8438).
+  const [status, setStatus] = useState<DiagnosticStatus>("idle");
+  useReportNetworkRunState(status);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
 
@@ -75,12 +85,15 @@ export function WolPanel() {
     if (!canSend) return;
     setError(null);
     setSentMessage(null);
+    setStatus("running");
     try {
       await networkWolSend(mac, broadcast, Number(port));
       setSentMessage(`Magic packet sent to ${mac}`);
+      setStatus("completed");
       recordWol(startedAt, mac, broadcast, Number(port), "completed");
     } catch (err) {
       setError(errorMessage(err));
+      setStatus("error");
       recordWol(startedAt, mac, broadcast, Number(port), "error", errorMessage(err));
       frontendLog("wol_panel", `WoL send failed: ${errorMessage(err)}`);
       throw err; // keep the async Button in its error path (no false success flash)
@@ -92,13 +105,16 @@ export function WolPanel() {
     async (device: WolDevice) => {
       if (!placeReady) return;
       const startedAt = new Date().toISOString();
+      setStatus("running");
       try {
         await networkWolSend(device.mac, device.broadcast, device.port);
+        setStatus("completed");
         recordWol(startedAt, device.mac, device.broadcast, device.port, "completed");
         // toast-policy: no-in-place-surface — the packet went to another machine
         toast.success(`Magic packet sent to ${device.name}`);
       } catch (err) {
         setError(errorMessage(err));
+        setStatus("error");
         recordWol(startedAt, device.mac, device.broadcast, device.port, "error", errorMessage(err));
         frontendLog("wol_panel", `WoL wake failed: ${errorMessage(err)}`);
         toast.failure({
@@ -247,7 +263,7 @@ export function WolPanel() {
         </div>
       </div>
 
-      {sentMessage && <div className="network-panel__info">{sentMessage}</div>}
+      {sentMessage && <InlineStatus kind="success" message={sentMessage} testId="wol-sent" />}
       {error && <NetworkToolError error={error} tool="wol" />}
 
       {/* Saved Devices */}

@@ -20,6 +20,7 @@ describe("classifyNetworkError", () => {
     ["connection timed out", "timeout"],
     ["Host unreachable: no route", "unreachable"],
     ["Network is unreachable (os error 51)", "unreachable"],
+    ["connection refused by host", "unreachable"],
     ["Invalid parameter: invalid port: 'x'", "invalid"],
     ["agent returned no result", "other"],
   ])("reads %j as %s", (message, kind) => {

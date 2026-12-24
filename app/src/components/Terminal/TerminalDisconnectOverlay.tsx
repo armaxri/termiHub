@@ -12,7 +12,11 @@ import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import { t } from "@/i18n/catalog";
-import { backendFamilyFromSessionType, connectionErrorHint } from "@/utils/connectionErrorHints";
+import {
+  backendFamilyFromSessionType,
+  connectionErrorHeading,
+  connectionErrorHint,
+} from "@/utils/connectionErrorHints";
 import { useCredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
@@ -321,12 +325,25 @@ export function TerminalDisconnectOverlay({
   if (disconnectError) {
     // Every reconnect attempt failed (#6159): the connection failed, and
     // Retry tries it again.
-    const errorHeading = isAuthFailed ? "Authentication failed" : connectionStateHeading("failed");
+    // A rejected sign-in is headed like on the connect screen (#8465).
+    const authFamily = backendFamilyFromSessionType(
+      connectionIdentityForTabId(tabId)?.sessionType ?? ""
+    );
+    const errorHeading = isAuthFailed
+      ? (connectionErrorHeading(
+          "auth",
+          authFamily,
+          false,
+          undefined,
+          undefined,
+          reentryTarget?.authMethod
+        ) ?? connectionStateHeading("failed"))
+      : connectionStateHeading("failed");
     // A rejected sign-in says its reason once, in the protocol's hint, with the
     // server's own words behind "Details" (#6485, as #6481 for remote desktops).
     const authHint = isAuthFailed
       ? connectionErrorHint(
-          backendFamilyFromSessionType(connectionIdentityForTabId(tabId)?.sessionType ?? ""),
+          authFamily,
           "auth",
           undefined,
           // A rejected key gets its own hint (#7075).
@@ -368,15 +385,18 @@ export function TerminalDisconnectOverlay({
           <>
             {/* Primary first (#7934). */}
             {reentry.openButton}
-            <Button
-              variant={reentryPrimary ? "secondary" : "primary"}
-              size="sm"
-              icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-              onClick={handleReconnect}
-              data-testid="terminal-disconnect-reconnect-btn"
-            >
-              {connectionVerb("retry")}
-            </Button>
+            {/* The open re-entry form's Reconnect is the one retry (#8465). */}
+            {reentry.form === null && (
+              <Button
+                variant={reentryPrimary ? "secondary" : "primary"}
+                size="sm"
+                icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+                onClick={handleReconnect}
+                data-testid="terminal-disconnect-reconnect-btn"
+              >
+                {connectionVerb("retry")}
+              </Button>
+            )}
           </>
         }
       >

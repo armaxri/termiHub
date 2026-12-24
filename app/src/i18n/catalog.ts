@@ -35,6 +35,9 @@ const en = {
     "The connection timed out. Check that the host is reachable, the address and port are correct, and that no firewall is blocking the connection.",
   // A rejected sign-in names only what that protocol signs in with (#6481,
   // #6485): SSH may use a key, Telnet and FTP never do.
+  // A rejected sign-in names itself like every other cause (#8465).
+  "connection.heading.auth": "Sign-in rejected",
+  "connection.heading.auth.key": "Key not accepted",
   "connection.hint.auth.remote":
     "The server rejected the sign-in. Check the user name, password or key.",
   // A rejected key-auth sign-in names the likely cause (#7075): a new key is
@@ -1285,13 +1288,14 @@ const en = {
   "service.state.reconnecting": "Reconnecting",
   "service.state.stopping": "Stopping",
   "service.state.error": "Error",
-  "service.state.needsConnection": "Needs a connection",
+  // Its SSH connection was deleted: the same word as the row's mark and the list's count (#8430).
+  "service.state.needsConnection": "Unlinked",
   // Its agent is not connected (or was removed): the same word as the row's mark (#8163).
   "service.state.notReachable": "Offline",
   // A waiting row under its offline agent's line (#6888): "Waiting for agent · until 14:32".
   "service.state.waitingForAgent": "Waiting for agent",
   // The one-word marks of a sidebar row (#8146); the full state is the mark's tooltip.
-  // A tunnel whose SSH connection was deleted ("Needs a connection").
+  // A tunnel whose SSH connection was deleted; its tooltip says why (#8430).
   "treeRow.mark.unlinked": "Unlinked",
   // It runs on an agent that is not connected: a service ("Offline") or a monitor
   // ("Agent offline"), the same word in both lists.
@@ -1377,8 +1381,8 @@ const en = {
   "service.counts.running": "{running} of {total} running",
   "service.counts.error": "{count} errors",
   "service.counts.error.one": "1 error",
-  "service.counts.needsConnection": "{count} need a connection",
-  "service.counts.needsConnection.one": "1 needs a connection",
+  // The word its rows show (#8430).
+  "service.counts.needsConnection": "{count} unlinked",
   "service.counts.notKnown": "{count} offline",
   "service.counts.reconnecting": "{count} reconnecting",
   "service.counts.waiting": "{count} waiting",
@@ -1386,6 +1390,8 @@ const en = {
   "service.counts.shown": "{shown} of {total} shown",
   "service.only.running": "Only running services.",
   "service.only.error": "Only errors.",
+  // Every errored one is unlinked: the word its count and rows show (#8430).
+  "service.only.needsConnection": "Only what is unlinked.",
   "service.only.notKnown": "Only what is offline.",
   "service.only.reconnecting": "Only what reconnects.",
   "service.only.waiting": "Only what waits.",
@@ -1432,7 +1438,23 @@ const en = {
   "monitor.repair.saveAndStart": "Save and start",
   "monitor.form.title": "New monitor",
   "monitor.form.saveAndStart": "Save and start",
-  "monitor.form.failed": "The monitor could not be changed",
+  // One heading per failed action (#8434), never one vague "could not be changed".
+  "monitor.failed.create": "The new monitor could not be saved",
+  "monitor.failed.save": "The changes could not be saved",
+  "monitor.failed.start": "The monitor could not be started",
+  "monitor.failed.stop": "The monitor could not be stopped",
+  "monitor.failed.pause": "The monitor could not be paused",
+  "monitor.failed.resume": "The monitor could not be resumed",
+  // One plain sentence per known failure kind; the raw text is behind Details.
+  "monitor.failed.dns": "The host name in the URL was not found. Check its spelling.",
+  "monitor.failed.timeout": "The host did not answer in time. Check that it is up, then try again.",
+  "monitor.failed.unreachable":
+    "The host could not be reached. Check the network connection, then try again.",
+  "monitor.failed.permission":
+    "The machine the monitor runs on did not allow it. Check that user's rights, then try again.",
+  "monitor.failed.retry": "Retry",
+  "monitor.failed.editUrl": "Edit URL",
+  "monitor.failed.details": "Details",
   "monitor.form.saved": "Saved and started “{name}”.",
   "monitor.form.repairKeeps": "{name} keeps its recorded checks.",
   "monitor.checks.title": "Checks of {name}",
@@ -1542,6 +1564,11 @@ const en = {
   "service.palette.start": "Start service: {name}",
   "service.palette.stop": "Stop service: {name}",
   "service.palette.stop.open": "Stop service: {name} ({count} connected)",
+  // A service's other palette entries, the actions of its row's menu (#8419).
+  "service.palette.retry": "Retry service: {name}",
+  "service.palette.copyAddress": "Copy service address: {name}",
+  "service.palette.activity": "Show service activity: {name}",
+  "service.palette.edit": "Edit service: {name}",
   // ── The one sidebar search and no-results state (#7904) ──────────────
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",
@@ -1549,6 +1576,16 @@ const en = {
   // middle when it does not fit (#8175): "No {things} match" + "“{query}”.".
   "sidebar.noResults": "No {things} match",
   "sidebar.noResults.query": "“{query}”.",
+  // A Connections search that reads as a host it has not saved (#8467): the
+  // no-results block offers the quick connect and a prefilled new connection.
+  "sidebar.noResults.connectTo": "Connect to {target}",
+  "sidebar.noResults.saveAsNew": "Save as new connection…",
+  // The connect entries of a row menu (#8201); on a multi-selection they name
+  // the count, as every other bulk entry does (#8464).
+  "connect.menu.connect": "Connect",
+  "connect.menu.newPanel": "Connect in new panel",
+  "connect.menu.connectMany": "Connect {count}",
+  "connect.menu.newPanelMany": "Connect {count} in new panel",
   // A toolbar's New that opens a menu of kinds reads "New ▾" (#8144).
   "sidebar.toolbar.new": "New",
   "service.palette.new": "New service: {what} · {technical}",
@@ -2062,6 +2099,8 @@ const en = {
     "A background session on a remote agent. It kept running, and the tab reattaches to it.",
   "restore.prompt.confirm": "Reopen",
   "restore.prompt.confirmSelected": "Reopen {count} selected",
+  "restore.prompt.confirmNone": "Reopen selected",
+  "restore.prompt.nothingChosen": "Tick at least one tab to reopen it.",
   "restore.prompt.cancel": "Start fresh",
   "restore.prompt.tabCheckbox": "Reopen {title}",
   "restore.setting.label": "Reopen last tabs on startup",

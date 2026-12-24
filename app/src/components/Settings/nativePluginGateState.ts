@@ -10,6 +10,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { getNativePluginTrust } from "@/services/api";
+import type { NativePluginTrust } from "@/types/plugin";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 
@@ -38,11 +39,22 @@ export function useKnownNativePluginsEnabled(): boolean {
   return useSyncExternalStore(subscribe, knownNativePluginsEnabled, knownNativePluginsEnabled);
 }
 
+/**
+ * Fetch the native-plugin trust state and publish its switch (#8452). An empty
+ * answer is the default state: native plugins off, nothing trusted, so it
+ * resolves `null` and publishes "off". A failed request rejects; the last known
+ * state is kept.
+ */
+export async function fetchNativePluginTrust(): Promise<NativePluginTrust | null> {
+  const trust = (await getNativePluginTrust()) ?? null;
+  publishNativePluginsEnabled(trust?.enabled ?? false);
+  return trust;
+}
+
 /** Load the switch's state from the backend; a failure keeps the last known state. */
 export async function loadNativePluginsEnabled(): Promise<void> {
   try {
-    const trust = await getNativePluginTrust();
-    if (trust) publishNativePluginsEnabled(trust.enabled);
+    await fetchNativePluginTrust();
   } catch (err) {
     frontendLog(
       "native_plugin_gate",

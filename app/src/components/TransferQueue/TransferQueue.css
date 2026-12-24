@@ -75,11 +75,61 @@
   overflow-y: auto;
 }
 
+/*
+ * One column grid for every row (#8473). The list holds the column tracks and
+ * each row lays its cells on them through subgrid, so the bar, the percent and
+ * the status start at the same x in every row, whatever a row shows. The name
+ * and the path take room by what the rows hold (max-content over every row),
+ * so a name is never cut while its path keeps empty room; the bar takes what is
+ * left. Below 1000px the speed and time-left columns give way first: the
+ * footer still says the queue's rate and time left.
+ */
+.transfer-queue__list {
+  display: grid;
+  grid-template-columns:
+    [dir] auto
+    [name] minmax(6em, max-content)
+    [path] minmax(0, max-content)
+    [bar] minmax(80px, 1fr)
+    [pct] 38px
+    [bytes] 118px
+    [speed eta status] minmax(96px, max-content)
+    [actions] auto
+    [end];
+  column-gap: var(--spacing-sm);
+  align-content: start;
+}
+
+@container transfer-queue (min-width: 1000px) {
+  .transfer-queue__list {
+    grid-template-columns:
+      [dir] auto
+      [name] minmax(6em, max-content)
+      [path] minmax(0, max-content)
+      [bar] minmax(80px, 1fr)
+      [pct] 38px
+      [bytes] 118px
+      [speed] 72px
+      [eta] 84px
+      [status] minmax(116px, max-content)
+      [actions] auto
+      [end];
+  }
+}
+
+/* A list item and its row lay their cells on the list's tracks. */
+.transfer-queue__item,
+.transfer-queue__list .transfer-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
 .transfer-row {
-  display: flex;
+  display: grid;
   align-items: center;
-  gap: var(--spacing-sm);
-  height: 30px;
+  column-gap: var(--spacing-sm);
+  min-height: 30px;
   padding: 0 var(--spacing-sm);
   border-bottom: 1px solid var(--border-secondary);
 }
@@ -90,31 +140,38 @@
   background: var(--bg-hover);
 }
 
+/* Each cell keeps its own column (#8473), so an empty or dropped cell leaves
+   its track in place instead of moving the next cell into it. */
+.transfer-queue__list .transfer-row > * {
+  grid-row: 1;
+  min-width: 0;
+}
+
 .transfer-row__dir {
+  grid-column: dir;
   color: var(--text-secondary);
   display: inline-flex;
-  flex: 0 0 auto;
 }
 
 /* File names use the UI font, like the file list (#5625); monospace is for
    terminal content only. */
 .transfer-row__name {
+  grid-column: name;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 0 1 200px;
 }
 
 /* Destination folder, truncated in the middle (#5625): the parent path
    (head) shrinks behind an ellipsis while the folder's own name (tail) stays
    whole. The full path is on the cell's tooltip. */
 .transfer-row__path {
+  grid-column: path;
   display: inline-flex;
   min-width: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
   white-space: nowrap;
-  flex: 0 1 220px;
 }
 
 .transfer-row__path-head {
@@ -132,20 +189,19 @@
 
 /* The shared Progress primitive, resized to a thin inline bar for the row. */
 .transfer-row__bar.ui-progress {
-  flex: 1 1 auto;
+  grid-column: bar;
   width: auto;
-  min-width: 60px;
 }
 
 .transfer-row__pct {
-  flex: 0 0 38px;
+  grid-column: pct;
   text-align: right;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .transfer-row__bytes {
-  flex: 0 0 118px;
+  grid-column: bytes;
   text-align: right;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
@@ -156,14 +212,15 @@
 }
 
 .transfer-row__speed {
-  flex: 0 0 72px;
+  grid-column: speed;
   text-align: right;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .transfer-row__eta {
-  flex: 0 0 84px;
+  grid-column: eta;
   text-align: right;
   color: var(--text-secondary);
   font-size: var(--font-size-xs);
@@ -171,34 +228,52 @@
   white-space: nowrap;
 }
 
+/* The speed and time-left columns give way first (#8473). */
+.transfer-queue__list .transfer-row__speed,
+.transfer-queue__list .transfer-row__eta {
+  display: none;
+}
+
+@container transfer-queue (min-width: 1000px) {
+  .transfer-queue__list .transfer-row__speed,
+  .transfer-queue__list .transfer-row__eta {
+    display: block;
+  }
+}
+
+/*
+ * The status ends at the same x in every row (#8473). A paused row's reason
+ * (#3876) is its status text, cut at its end with the whole text on the cell's
+ * tooltip, so a long one never widens the column for every row.
+ */
 .transfer-row__status {
-  flex: 0 0 96px;
+  grid-column: status;
+  justify-self: end;
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--spacing-xs);
+  max-width: 16em;
+  min-width: 0;
   text-align: right;
   color: var(--text-secondary);
 }
 
-/*
- * Room for a running row's status where the panel has it (#8316). The panel is
- * the container (`.transfer-queue`).
- */
-@container transfer-queue (min-width: 1000px) {
-  .transfer-row__status {
-    flex-basis: 116px;
-  }
+.transfer-row__status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /*
  * A finished row (done, failed, cancelled) has no speed or time left, so it
  * drops those cells (#8392). Its status and glyph stay one unit on one line,
- * "failed after 3 tries" included, even at the minimum window; the name takes
- * the room the dropped cells free.
+ * "failed after 3 tries" included, even at the minimum window: the status
+ * spans the dropped cells' columns (#8473).
  */
 .transfer-row--settled .transfer-row__status {
-  flex: 0 0 auto;
+  grid-column: speed / actions;
   white-space: nowrap;
 }
 
@@ -224,26 +299,18 @@
  * Why a transfer failed (#6522): secondary text in the error colour under the
  * name. Prose, so it wraps to two lines and is then cut at its end
  * (docs/copy-style.md); the whole text is in its tooltip and stays in the DOM.
- * A wide row stacks its usual cells over it, indented past the direction icon
- * so it starts under the name.
+ * A wide row puts it on a second grid line from the name's column to the end
+ * (#8473), so it starts under the name.
  */
 .transfer-row--with-reason {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 0;
-  height: auto;
-  min-height: 30px;
+  row-gap: 0;
   padding-top: var(--spacing-xxs);
   padding-bottom: var(--spacing-xxs);
 }
 
-.transfer-row__line {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  min-width: 0;
-  min-height: 24px;
+.transfer-row--with-reason > .transfer-row__failure {
+  grid-row: 2;
+  grid-column: name / end;
 }
 
 .transfer-row__reason {
@@ -293,17 +360,13 @@
   line-clamp: 1;
 }
 
-.transfer-row--with-reason .transfer-row__failure {
-  align-self: flex-start;
-  max-width: calc(100% - var(--icon-sm) - var(--spacing-sm));
-  margin-left: calc(var(--icon-sm) + var(--spacing-sm));
-}
-
+/* A row with fewer controls keeps them at the end of their column (#8473). */
 .transfer-row__actions {
+  grid-column: actions;
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: var(--spacing-xxs);
-  flex: 0 0 auto;
 }
 
 /*
@@ -312,12 +375,36 @@
  * restacked as a two-line row — a head line (direction, name, percent/status,
  * controls) over a full-width progress bar — while reusing the same tokens,
  * status colours, controls, and Progress primitive as the wide row.
+ *
+ * Its head line is on one column grid too (#8473): a list of compact rows
+ * (`transfer-grid--compact`) holds the tracks and every head lays its cells on
+ * them through subgrid, so the percent and the status line up row by row. A
+ * compact row on its own keeps the same tracks for itself.
  */
+.transfer-grid.transfer-grid--compact,
 .transfer-row--compact {
-  flex-direction: column;
+  display: grid;
+  grid-template-columns:
+    [dir] auto
+    [name] minmax(0, 1fr)
+    [pct] auto
+    [status] auto
+    [actions] auto
+    [end];
+  column-gap: var(--spacing-xs);
+  align-content: start;
+}
+
+.transfer-grid--compact > .transfer-row--compact {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.transfer-row--compact {
   align-items: stretch;
-  height: auto;
-  gap: var(--spacing-xs);
+  row-gap: var(--spacing-xs);
+  column-gap: var(--spacing-xs);
+  min-height: 0;
   padding: var(--spacing-xs) 0;
   border-bottom: none;
 }
@@ -327,24 +414,26 @@
 }
 
 .transfer-row__compact-head {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--spacing-xs);
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
 }
 
 .transfer-row--compact .transfer-row__name {
-  flex: 1 1 auto;
   color: var(--text-primary);
 }
 
-.transfer-row--compact .transfer-row__pct {
-  flex: 0 0 auto;
+.transfer-row--compact .transfer-row__failure,
+.transfer-row--compact .transfer-row__bar.ui-progress {
+  grid-column: 1 / -1;
 }
 
+/* A long status gives way to the name in the narrow sidebar. */
 .transfer-row--compact .transfer-row__status {
-  flex: 0 0 auto;
+  max-width: 9em;
 }
 
 .transfer-queue__footer {
@@ -352,14 +441,6 @@
   gap: var(--spacing-sm);
   padding: var(--spacing-xs-sm) var(--spacing-sm);
   justify-content: flex-end;
-}
-
-/* "N more below" (#6599): the list scrolls, but overlay scrollbars hide that. */
-.transfer-queue__more {
-  align-self: center;
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  white-space: nowrap;
 }
 
 /* Overall rate + ETA, pushed to the left of the footer actions. */

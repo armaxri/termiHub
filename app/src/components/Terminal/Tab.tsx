@@ -62,6 +62,7 @@ import {
 import { serviceTabLabel, useServiceTabKind, useServiceTabState } from "./serviceTabState";
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 /**
  * The icon of a non-terminal tab by content type (settings, editors, network
@@ -506,10 +507,23 @@ export function Tab({
         <TabTitle
           title={shownTitle}
           tabId={tab.id}
-          isDirty={isDirty}
           otherTitles={otherTitles}
           onFloorChange={onTitleFloor}
         />
+      )}
+      {/* Unsaved changes (#8442): the asterisk from the meaning map, in the
+          slot a terminal tab's activity mark takes, never a dot like it. */}
+      {isDirty && (
+        <Tooltip content="Unsaved changes" side="bottom">
+          <span
+            className="tab__unsaved"
+            role="img"
+            aria-label="Unsaved changes"
+            data-testid={`tab-unsaved-${tab.id}`}
+          >
+            <MEANING_ICONS.unsavedChanges size={ICON_SIZE.xs} aria-hidden />
+          </span>
+        </Tooltip>
       )}
       {/* The shown tab's output is in view: it never carries the mark. */}
       {shownActivity && (

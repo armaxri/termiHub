@@ -72,7 +72,8 @@ describe("TransferEntryRow", () => {
   // #8079: the state colours the shared bar through its tone, not a CSS override.
   it.each([
     ["active", "ui-progress--accent"],
-    ["paused", "ui-progress--warning"],
+    // #8474: a pause the user chose is neutral, never amber.
+    ["paused", "ui-progress--neutral"],
     ["completed", "ui-progress--success"],
     ["failed", "ui-progress--critical"],
     // #8316: a cancelled transfer was the user's choice, not a failure.
@@ -199,7 +200,51 @@ describe("TransferEntryRow", () => {
     );
     const rule = css.match(/\.transfer-row--settled \.transfer-row__status\s*\{([^}]*)\}/);
     expect(rule?.[1]).toContain("white-space: nowrap");
-    expect(rule?.[1]).toContain("flex: 0 0 auto");
+    // #8473: it spans the dropped speed and ETA columns of the shared grid.
+    expect(rule?.[1]).toContain("grid-column: speed / actions");
+  });
+
+  // #8473: every row lays its cells on its list's tracks, so columns line up.
+  it("lays every wide row on its list's shared column grid", () => {
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "TransferQueue.css"),
+      "utf8"
+    );
+    const subgrid = css.match(
+      /\.transfer-queue__item,\s*\.transfer-queue__list \.transfer-row\s*\{([^}]*)\}/
+    );
+    expect(subgrid?.[1]).toContain("grid-template-columns: subgrid");
+    for (const cell of ["name", "path", "bar", "pct", "bytes", "speed", "eta", "status"]) {
+      expect(css).toMatch(new RegExp(`grid-column: ${cell};`));
+    }
+  });
+
+  // #8474: amber only when the pause carries a reason (waiting on credentials, #3876).
+  it("draws a pause that carries a reason amber", () => {
+    render(entry({ state: "paused", error: "Waiting for credentials" }));
+    const bar = container.querySelector('[role="progressbar"]')!;
+    expect(bar.classList.contains("ui-progress--warning")).toBe(true);
+  });
+
+  // #8474: a row that says Retry won't help has no first-place Retry.
+  it("puts Retry after Remove, as 'Retry anyway', when Retry won't help", () => {
+    render(entry({ state: "failed", error: "Permission denied", speedBytesPerSec: null }));
+    const actions = Array.from(container.querySelectorAll(".transfer-row__actions button"));
+    expect(actions.map((b) => b.getAttribute("data-testid"))).toEqual([
+      "transfer-remove",
+      "transfer-retry",
+    ]);
+    expect(query("transfer-retry")?.getAttribute("aria-label")).toBe("Retry transfer anyway");
+  });
+
+  it("keeps Retry first on a failure a retry may fix", () => {
+    render(entry({ state: "failed", error: "Connection reset by peer", speedBytesPerSec: null }));
+    const actions = Array.from(container.querySelectorAll(".transfer-row__actions button"));
+    expect(actions.map((b) => b.getAttribute("data-testid"))).toEqual([
+      "transfer-retry",
+      "transfer-remove",
+    ]);
+    expect(query("transfer-retry")?.getAttribute("aria-label")).toBe("Retry transfer");
   });
 
   it("active state shows Pause + Cancel", () => {

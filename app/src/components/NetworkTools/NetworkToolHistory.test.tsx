@@ -167,6 +167,69 @@ describe("NetworkToolHistory", () => {
     expect(vi.mocked(writeTextFile).mock.calls[1][1]).toBe("seq,latency_ms\n1,11\n2,13\n");
   });
 
+  it("draws each status as the shared state cell: glyph and word (#8435)", async () => {
+    api.listNetworkToolRuns.mockResolvedValue([
+      pingRun,
+      { ...pingRun, id: "ping-2", status: "error", summary: "", error: "x" },
+      { ...pingRun, id: "ping-3", status: "canceled" },
+    ]);
+    await renderExpanded();
+    const cells = Array.from(
+      document.body.querySelectorAll<HTMLElement>(".network-history__status .network-result-state")
+    );
+    expect(cells.map((c) => c.textContent)).toEqual(["Completed", "Failed", "Canceled"]);
+    expect(cells[0].querySelector("svg.lucide-circle-check")).not.toBeNull();
+    expect(cells[1].classList.contains("network-result-state--failure")).toBe(true);
+    expect(cells[1].querySelector("svg.lucide-octagon-x")).not.toBeNull();
+    expect(cells[2].classList.contains("network-result-state--neutral")).toBe(true);
+    expect(cells[2].querySelector("svg.lucide-circle-check, svg.lucide-octagon-x")).toBeNull();
+  });
+
+  it("shows a failed run's reason in the panel's words in place of its summary (#8435)", async () => {
+    const failed: NetworkToolRun = {
+      ...pingRun,
+      id: "ping-2",
+      status: "error",
+      summary: "",
+      result: undefined,
+      error: "failed to lookup address information: nodename nor servname provided",
+    };
+    api.listNetworkToolRuns.mockResolvedValue([failed]);
+    await renderExpanded();
+    const summary = q("network-history-summary")!;
+    expect(summary.textContent).toBe("Host name not found");
+    expect(summary.getAttribute("title")).toContain("nodename nor servname");
+
+    await act(async () => q("network-history-view")!.click());
+    const notice = q("network-run-detail-error")!;
+    expect(notice.querySelector(".network-error__heading")!.textContent).toBe(
+      "Host name not found"
+    );
+    expect(q("network-run-detail-error-step")!.textContent).toBe("Look up the name");
+    expect(q("network-run-detail-error-details")!.textContent).toContain("nodename nor servname");
+    expect(q("network-run-detail-status")!.textContent).toBe("Failed");
+  });
+
+  it("labels a past run's parameters as its form does (#8435)", async () => {
+    await renderExpanded();
+    await act(async () => q("network-history-view")!.click());
+    const labels = Array.from(
+      document.body.querySelectorAll(".network-run-detail__param dt"),
+      (dt) => dt.textContent
+    );
+    expect(labels).toEqual(["Host", "Every (ms)", "Count"]);
+  });
+
+  it("names a run on an agent that is gone 'Removed agent', never its id (#8435)", async () => {
+    api.listNetworkToolRuns.mockResolvedValue([
+      { ...pingRun, runLocation: { kind: "agent", agentId: "agent-x" } },
+    ]);
+    await renderExpanded();
+    const row = qa("network-history-row")[0];
+    expect(row.textContent).toContain("Removed agent");
+    expect(row.textContent).not.toContain("agent-x");
+  });
+
   it("says when recording is turned off", async () => {
     settings.view = { networkToolHistoryEnabled: false };
     await renderExpanded();

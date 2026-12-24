@@ -12,7 +12,6 @@ import {
   MenuItem,
   SidebarEmptyState,
   SidebarSearch,
-  StatusDot,
   StopIcon,
   rowClassName,
   toast,
@@ -23,7 +22,7 @@ import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { wordMark } from "@/components/Sidebar/wordMark";
+import { failureGlyph, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import {
   ROW_ACTION_BUTTON_SIZE,
@@ -36,12 +35,13 @@ import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { serviceItemKey } from "@/store/savedRows";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
-import { t, tf, type MessageId } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import type { EmbeddedServerConfig } from "@/types/embeddedServer";
 import {
   offlineAgentOf,
   serviceCounts,
+  serviceOnlyLabel,
   serviceProblems,
   serviceRunningLabel,
   type ServiceHealth,
@@ -375,7 +375,7 @@ export function ServicesSidebar() {
           )}
           {(searching || filter !== null) && rows.length > 0 && (
             <div className="services-sidebar__shown" data-testid="services-shown">
-              {filter && <span>{t(ONLY_LABEL[filter])}</span>}
+              {filter && <span>{serviceOnlyLabel(filter, models)}</span>}
               {searching && (
                 <span>
                   {tf("service.counts.shown", {
@@ -578,15 +578,8 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
                   <Fragment key={id}>
                     {index > 0 && " · "}
                     <span className={`services-sidebar__problem services-sidebar__problem--${id}`}>
-                      {/* The shared dot, decorative beside its words (#7905). */}
-                      {id === "error" && (
-                        <StatusDot
-                          tone="error"
-                          size="sm"
-                          ariaHidden
-                          className="services-sidebar__problem-dot"
-                        />
-                      )}
+                      {/* The failure glyph its rows draw, decorative beside its words (#8419). */}
+                      {id === "error" && failureGlyph("services-sidebar__problem-dot")}
                       {label}
                     </span>
                   </Fragment>
@@ -596,14 +589,6 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
     />
   );
 }
-
-const ONLY_LABEL: Record<Exclude<ServiceHealth, "quiet">, MessageId> = {
-  running: "service.only.running",
-  error: "service.only.error",
-  notKnown: "service.only.notKnown",
-  reconnecting: "service.only.reconnecting",
-  waiting: "service.only.waiting",
-};
 
 /** "4 tunnels and 1 file server". */
 function servicesText(models: readonly ServiceModel[]): string {

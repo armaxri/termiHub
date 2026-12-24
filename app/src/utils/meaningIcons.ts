@@ -1,11 +1,13 @@
 import {
   Activity,
+  Asterisk,
   BellRing,
   ChartColumn,
   ChevronsRight,
   CircleSmall,
   ClipboardType,
   Code,
+  CopyPlus,
   CopySlash,
   CornerLeftUp,
   FileClock,
@@ -117,6 +119,10 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   row's menu, a listing's "…" menu, the path bar's button, the folded
  *   breadcrumb's menu and Settings' data folder (#8394). The copy glyph with a
  *   slash, so it differs from Copy (the file) and from Copy name.
+ * - `duplicate`: making a copy of an item as a new item (#8419): Duplicate in
+ *   every row menu (`DuplicateMenuItem`), and a file's "Copy to…" (a copy in
+ *   another folder). The copy glyph with a plus, so it differs from Copy
+ *   (putting something on the clipboard, a service's Copy address beside it).
  * - `clearData`: clearing or forgetting data termiHub keeps (#8405): Clear
  *   session history, Clear network tool history, Forget all host keys, Forget
  *   host, revoking a remembered fingerprint, and every other Settings ▸ Stored
@@ -126,10 +132,14 @@ import { StopIcon } from "@/components/ui/StopIcon";
  * - `newOutput`: a tab that is not shown printed output since it was last
  *   shown (#8360): the small dot beside its title, in a neutral tone, on the
  *   strip, the tab list and the palette's open-tab rows. Never "connected"
- *   (the large filled disc) or an editor's unsaved-changes dot.
+ *   (the large filled disc) or an editor's unsaved changes.
  * - `terminalBell`: a terminal rang its bell (BEL) while its tab was not shown
  *   (#8360): the ringing bell, so it is not the status bar's plain bell
  *   ("Recent notifications").
+ * - `unsavedChanges`: an editor tab holds changes not yet saved (#8442): the
+ *   asterisk after its title, where a terminal tab draws its activity mark, so
+ *   a tab has one mark position. Never a dot: the new-output mark is the dot,
+ *   and the two read alike side by side on the strip.
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -159,9 +169,11 @@ export const MEANING_ICONS = {
   upFolder: CornerLeftUp,
   newOutput: CircleSmall,
   terminalBell: BellRing,
+  unsavedChanges: Asterisk,
   copyName: ClipboardType,
   copyPath: CopySlash,
   clearData: Trash2,
+  duplicate: CopyPlus,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

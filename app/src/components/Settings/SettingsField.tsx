@@ -55,7 +55,7 @@ export interface SettingsFieldProps {
   /** `id` of the hint text, so the control can name it in `aria-describedby`. */
   hintId?: string;
   /**
-   * Notes about this setting shown under its hint (#8408), e.g. the
+   * Notes about this setting shown under its hint and error (#8408, #8453), e.g. the
    * {@link import("./ConnectionOverrideNotice").ConnectionOverrideNotice}.
    * They render inside the field, so they never read as the field above's text.
    */
@@ -64,7 +64,7 @@ export interface SettingsFieldProps {
   hintVariant?: SettingsHintVariant;
   /**
    * Optional resolved validation message. When set, an inline error is rendered
-   * below the control and the control is marked `aria-invalid` and linked to the
+   * directly below the control, before the hint and `notes` (#8453), and the control is marked `aria-invalid` and linked to the
    * message via `aria-describedby`.
    */
   error?: ReactNode;

@@ -130,3 +130,44 @@ test("results come best match first, with only the matching rows (#8404)", async
   await settle(page);
   await page.screenshot({ path: join(OUT, "ranked-about.png") });
 });
+
+test("broad words open on the page they name, with only their rows (#8451)", async ({ page }) => {
+  await openSettings(page);
+  const firstResult = page.locator("[data-testid^='settings-result-path-']").first();
+  const search = page.locator(SEARCH);
+  const count = (testId: string) => page.locator(`[data-testid=${testId}]`);
+
+  await search.fill("update");
+  await expect(firstResult).toHaveAttribute("data-testid", "settings-result-path-updates");
+  await expect(count("settings-result-path-shell-integration")).toHaveCount(0);
+  await expect(count("settings-plugin-catalog")).toHaveCount(0);
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "ranked-update.png") });
+
+  await search.fill("password");
+  await expect(firstResult).toHaveAttribute("data-testid", "settings-result-path-security");
+  await expect(count("stored-data-passwords")).toBeVisible();
+  for (const row of [
+    "stored-data-location",
+    "stored-data-session-history",
+    "stored-data-network-history",
+    "stored-data-skipped-update",
+  ]) {
+    await expect(count(row)).toHaveCount(0);
+  }
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "ranked-password.png") });
+
+  await search.fill("clear");
+  await expect(firstResult).toHaveAttribute("data-testid", "settings-result-path-backup");
+  await expect(count("stored-data-reset-settings")).toHaveCount(0);
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "ranked-clear.png") });
+
+  await search.fill("reset");
+  await expect(firstResult).toHaveAttribute("data-testid", "settings-result-path-backup");
+  await expect(count("settings-keyboard-shortcuts-link")).toBeVisible();
+  await expect(page.locator("[data-testid^='keybinding-row-']")).toHaveCount(0);
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "ranked-reset-shortcuts.png") });
+});

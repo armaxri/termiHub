@@ -1,6 +1,6 @@
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import { useAppStore } from "@/store/appStore";
-import { hostQueryConfig, parseHostQuery } from "@/utils/quickConnect";
+import { useHostQueryActions } from "@/hooks/useQuickConnect";
 import type { PaletteMode } from "./paletteEntry";
 
 /** The ways on when a search finds nothing. */
@@ -19,7 +19,6 @@ export interface PaletteFallbacks {
 export function usePaletteFallbacks(mode: PaletteMode, query: string): PaletteFallbacks {
   const setOpen = useAppStore((s) => s.setCommandPaletteOpen);
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
-  const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
 
   // Nothing matches: offer the Settings search for what was typed (#6675).
   const searchSettings = useCallback(() => {
@@ -30,15 +29,13 @@ export function usePaletteFallbacks(mode: PaletteMode, query: string): PaletteFa
 
   // Nothing matches and the search reads as a host: offer a new connection to
   // it, with the editor filled in (#6685).
-  const hostQuery = useMemo(
-    () => (offerSettingsSearch ? parseHostQuery(query) : null),
-    [offerSettingsSearch, query]
-  );
+  // The same host reading as the Connections search's (#8467).
+  const { hostQuery, saveAsNew } = useHostQueryActions(offerSettingsSearch ? query : "");
   const newConnection = useCallback(() => {
     if (!hostQuery) return;
     setOpen(false);
-    openConnectionEditorTab("new", null, undefined, hostQueryConfig(hostQuery));
-  }, [hostQuery, openConnectionEditorTab, setOpen]);
+    saveAsNew();
+  }, [hostQuery, saveAsNew, setOpen]);
 
   return {
     offerSettingsSearch,

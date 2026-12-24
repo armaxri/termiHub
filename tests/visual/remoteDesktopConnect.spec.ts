@@ -136,6 +136,12 @@ test("an RDP tab says what the helper is doing until the server accepted the log
   await expect(page.locator("[data-testid=remote-desktop-overlay-first-frame]")).toHaveCount(0);
   // #6481: the reason once, no key, and new credentials as the focused primary action.
   const rejected = page.locator("[data-testid=remote-desktop-overlay-error]");
+  // #8465: it names itself, and "Update credentials" leads the one action row.
+  await expect(rejected.locator(".ui-content-overlay__heading")).toHaveText("Sign-in rejected");
+  await expect(rejected.locator(".ui-content-overlay__actions button").first()).toHaveAttribute(
+    "data-testid",
+    "terminal-credential-reentry-open-btn"
+  );
   await expect(rejected).toContainText("Check the user name, domain and password.");
   await expect(rejected).not.toContainText(/\bkey\b/i);
   await expect(rejected.locator(".ui-connect-progress__error")).toHaveCount(0);
@@ -189,6 +195,9 @@ test("a rejected RDP sign-in re-asks the user name, domain and password", async 
   );
   await expect(page.locator("[data-testid=terminal-credential-reentry-secret]")).toBeFocused();
   await expect(form).toContainText("Leave empty for a local account or a user@domain name.");
+  // #8465: the form's Reconnect is the one retry; Close tab stays.
+  await expect(page.locator("[data-testid=remote-desktop-retry]")).toHaveCount(0);
+  await expect(page.locator("[data-testid=remote-desktop-close-tab]")).toBeVisible();
   await shoot(page, "logon-rejected-reentry", "remote-desktop-overlay-error");
 });
 

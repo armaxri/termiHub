@@ -164,17 +164,25 @@ export interface ConnectFailureActionsProps {
    */
   retrySecondary?: boolean;
   /**
+   * The primary action that comes before Retry because it is the fix: "Update
+   * credentials" after a rejected sign-in (#8465), with `retrySecondary`. It is
+   * then the first action, so it takes focus.
+   */
+  lead?: ReactNode;
+  /**
    * Actions that follow Retry and come before Edit connection, as on a
    * terminal's failure screen: the network step (Ping host, Look up host,
-   * #6833). Retry stays first, so it is the one that takes focus (#7113).
+   * #6833). Retry stays ahead of them, so without a `lead` it is the one that
+   * takes focus (#7113).
    */
   afterRetry?: ReactNode;
 }
 
 /**
  * The resting-screen actions, worded and styled exactly like a terminal tab's
- * (#5377): **Retry** (primary unless `retrySecondary`), **Edit connection**
- * for a saved connection, and **Close tab**.
+ * (#5377): an optional lead action such as **Update credentials** (#8465),
+ * **Retry** (primary unless `retrySecondary`), **Edit connection** for a saved
+ * connection, and **Close tab**.
  */
 export function ConnectFailureActions({
   onRetry,
@@ -182,10 +190,12 @@ export function ConnectFailureActions({
   onClose,
   testIds,
   retrySecondary = false,
+  lead,
   afterRetry,
 }: ConnectFailureActionsProps) {
   return (
     <>
+      {lead}
       {onRetry && (
         <Button
           size="sm"

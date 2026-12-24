@@ -142,3 +142,25 @@ describe("settings default markers read settingDefaultRules (#7925)", () => {
     expect(users).toEqual([]);
   });
 });
+
+/** Copy that states a switch's default in words: "Off by default", "is on by default". */
+const DEFAULT_IN_WORDS = /\b(?:on|off|enabled|disabled) by default\b/i;
+
+/** A page's source with its comments removed, so only rendered copy is checked. */
+function withoutComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+}
+
+describe("the Default marker is the one place a default is stated (#8452)", () => {
+  // Every switch carries a "Default" marker (above), so copy beside it that
+  // also says "Off by default." repeats it, and drifts when the default does.
+  it("keeps 'on/off by default' out of every Settings page's copy", () => {
+    const repeats: string[] = [];
+    for (const [file, src] of pageSources()) {
+      for (const line of withoutComments(src).split("\n")) {
+        if (DEFAULT_IN_WORDS.test(line)) repeats.push(`${file}: ${line.trim().slice(0, 100)}`);
+      }
+    }
+    expect(repeats).toEqual([]);
+  });
+});

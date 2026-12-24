@@ -77,7 +77,7 @@ const STATES = {
   "wol--results": "Wake-on-LAN after a send: the sent confirmation and two saved devices.",
   "wol--error": "Wake-on-LAN when the send failed.",
   "http-monitor--error":
-    "An HTTP monitor that could not be saved: the shared failure notice with the octagon (#8348).",
+    "A new HTTP monitor that could not be saved: the shared failure notice naming the action, a plain sentence, Details and Retry, in view above Save and start (#8434).",
 } as const;
 type State = keyof typeof STATES;
 
@@ -178,6 +178,17 @@ async function expectErrorStep(
   await expectFailureGlyph(page);
   await expect(page.locator(id(`${tool}-error-step`))).toHaveText(step);
   await expect(page.locator(id(`${tool}-error-details`))).not.toHaveAttribute("open", "");
+}
+
+/**
+ * The tool's tab carries its run mark (#8438): every network tool reports its
+ * run to the tab strip, so a failed run is seen from a background tab. `null`
+ * means no mark (a finished run's mark goes once its shown tab is seen).
+ */
+async function expectToolTabMark(page: Page, mark: "failed" | null): Promise<void> {
+  const dot = page.locator('[data-testid=tab-bar] [data-testid^="tab-state-dot-"]');
+  if (mark) await expect(dot).toHaveClass(new RegExp(`tab__state-dot--${mark}`));
+  else await expect(dot).toHaveCount(0);
 }
 
 /**
@@ -598,6 +609,7 @@ for (const viewport of WINDOWS) {
         );
         // No "Click Refresh" placeholder under the error (#6836).
         await expect(page.locator(id("open-ports-placeholder"))).toHaveCount(0);
+        await expectToolTabMark(page, "failed");
         await shot(page, "open-ports--error");
       });
 
@@ -621,7 +633,12 @@ for (const viewport of WINDOWS) {
         await boot(page, theme, "wol", { answers: { network_wol_devices_list: WOL_DEVICES } });
         await fillWol(page);
         await page.locator(id("wol-send")).click();
-        await expect(page.locator(".network-panel__info")).toContainText("Magic packet sent");
+        // The sent confirmation is the shared success line with its glyph (#8438).
+        const sent = page.locator(`${id("wol-sent")}[data-kind="success"]`);
+        await expect(sent).toContainText("Magic packet sent");
+        await expect(sent.locator("svg.ui-inline-status__icon")).toHaveCount(1);
+        // A finished send in the shown tab leaves no mark; never a failed one.
+        await expectToolTabMark(page, null);
         await expect(page.locator(".wol-device-row")).toHaveCount(2);
         // Wake draws the power glyph, as Send and the tool do; the bolt is
         // Automations only (#8267).
@@ -643,6 +660,7 @@ for (const viewport of WINDOWS) {
         await page.locator(id("wol-send")).click();
         await expect(page.locator(".network-error")).toContainText("unreachable");
         await expectFailureGlyph(page);
+        await expectToolTabMark(page, "failed");
         await shot(page, "wol--error");
       });
 
@@ -653,12 +671,25 @@ for (const viewport of WINDOWS) {
         });
         await page.locator(id("http-monitor-url")).fill("https://example.com");
         await page.locator(id("http-monitor-start")).click();
-        // The monitor's error is the same notice as every tool's failure (#8348).
+        // The monitor's error is the same notice as every tool's failure (#8348),
+        // naming the action that failed, in plain words, with Retry (#8434).
         const error = page.locator(id("http-monitor-error"));
-        await expect(error).toContainText("connection refused by host");
         await expect(error.locator(".network-error__heading")).toHaveText(
-          "The monitor could not be changed"
+          "The new monitor could not be saved"
         );
+        await expect(error.locator(".network-error__text")).toHaveText(
+          "The host could not be reached. Check the network connection, then try again."
+        );
+        await expect(error.locator(id("http-monitor-error-details"))).toBeVisible();
+        await expect(error.locator(id("http-monitor-error-retry"))).toBeVisible();
+        // Seen where the user looks: in the window even at 800x600 (#8434).
+        await expect(error).toBeInViewport();
+        // Run on is the editor's first row, under its heading, as in every tool.
+        const title = await page.locator(id("http-monitor-form-title")).boundingBox();
+        const runOn = await page.locator(id("http-monitor-runon")).boundingBox();
+        const url = await page.locator(id("http-monitor-url")).boundingBox();
+        expect(title!.y).toBeLessThan(runOn!.y);
+        expect(runOn!.y).toBeLessThan(url!.y);
         await expectFailureGlyph(page);
         await expect(page.locator(".network-panel__error")).toHaveCount(0);
         await shot(page, "http-monitor--error");

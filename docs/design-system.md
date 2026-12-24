@@ -110,6 +110,7 @@ color alone.
 | `ContentOverlay`, `ConnectProgress`                     | The centered overlay over a terminal or remote desktop; the shared connecting surface                                                                                                                                                  |
 | `PaneNotice`                                            | The one notice pinned to the top of a pane: session ended, reconnecting, advisories                                                                                                                                                    |
 | `InlineStatus`                                          | An action's result shown beside the button                                                                                                                                                                                             |
+| `PickList`, `PickRow`                                   | A list of entries to tick ("which of these should come back?"): check box, name with its kind at the end of the line, details and a warning or failure line below (#8439)                                                              |
 | `LiveRegion`, `Announcer`                               | Screen-reader announcements                                                                                                                                                                                                            |
 | `ErrorBoundary`, `CrashFallback`                        | Containing a render crash to one region, with Retry                                                                                                                                                                                    |
 | `toast`, `ToastProvider`                                | Toasts and the notification history, see below                                                                                                                                                                                         |
@@ -183,6 +184,11 @@ draws its own gutter scrollbar with the same tokens, because in horizontal-scrol
 widened `.xterm` element would drift. A strip that scrolls sideways under its own controls (the tab
 bar) uses `.scrollbar-hidden` and is scrolled with the wheel, the keyboard and its "N more" list.
 
+A list cut by its box says so in words: `MoreBelow` (`ui/MoreBelow.tsx`) shows "3 more below",
+counted by `hooks/useRowsBelow.ts`, while rows end below the visible edge. A dialog that lists
+things passes `moreBelowRows` (a selector for its rows) to `Modal`, which leads its footer with
+the cue (Open connections, the Quit dialog); the transfer panel shows it in its footer.
+
 ## Bars
 
 `Progress` (`ui/Progress.tsx`) draws every bar in the app: transfer and setup progress
@@ -249,10 +255,12 @@ import of a type's glyph.
 | Disconnect and the state it leaves: a terminal tab's, an agent's, Open connections' and a remote desktop's Disconnect, the mark of a tab or session you disconnected, the "On disconnect" trigger | `unplug`                                         | `MEANING_ICONS.disconnect`         |
 | A deleted connection still named by a trigger or a schedule, a schedule blocked until you pick another                                                                                            | `link-2-off`                                     | `MEANING_ICONS.connectionGone`     |
 | Up, the parent folder of a file listing: the File browser's and each transfer pane's Up (never the upload arrow)                                                                                  | `corner-left-up`                                 | `MEANING_ICONS.upFolder`           |
-| New output in a tab that is not shown: its tab, tab-list row and palette row (#8360)                                                                                                              | `circle-small`                                   | `MEANING_ICONS.newOutput`          |
-| A terminal bell (BEL) in a tab that is not shown: its tab, tab-list row and palette row (#8360)                                                                                                   | `bell-ring`                                      | `MEANING_ICONS.terminalBell`       |
+| New output in a tab that is not shown: its tab, tab-list row, palette row and tab-group chip (#8436)                                                                                              | `circle-small`                                   | `MEANING_ICONS.newOutput`          |
+| A terminal bell (BEL) in a tab that is not shown: its tab, tab-list row, palette row and tab-group chip                                                                                           | `bell-ring`                                      | `MEANING_ICONS.terminalBell`       |
+| Unsaved changes in an editor tab, after its title (never a dot: new output is the dot) (#8442)                                                                                                    | `asterisk`                                       | `MEANING_ICONS.unsavedChanges`     |
 | Copy name, the name as text: a file row's menu in the File browser and each transfer pane (never the plain copy glyph, which copies the file)                                                     | `clipboard-type`                                 | `MEANING_ICONS.copyName`           |
 | Copy path, a path as text: a file row's menu, a listing's "…" menu, the path bar's button, the folded breadcrumb, Settings' data folder                                                           | `copy-slash`                                     | `MEANING_ICONS.copyPath`           |
+| Duplicate, a copy of an item as a new item: every row menu's Duplicate, a service row's Duplicate, a file's Copy to… (never the plain copy glyph)                                                 | `copy-plus`                                      | `MEANING_ICONS.duplicate`          |
 | A dropped link: a terminal's and a remote desktop's "Session ended" for a lost link, "Session lost", the tab mark of either, a remote editor's lost link                                          | `wifi-off`                                       | `SESSION_END_ICONS.link`           |
 | Power on or off: Shut down agent…, Wake, switching a plugin or a schedule on or off                                                                                                               | `power`                                          | direct import                      |
 | Restart, Reset to default, Reload and Run again (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; a past run, "Set up again")    | `rotate-ccw`                                     | direct import, listed in the guard |
@@ -279,7 +287,9 @@ Automations: only the meaning map imports either. Wake-on-LAN's Wake draws the p
 Send does; the serial DTR line draws `monitor-check`.
 The plain copy glyph copies a file or item itself (Copy, Ctrl+C, to paste it as a file). Copy name
 and Copy path copy text, so they draw their own glyphs, `MEANING_ICONS.copyName` and
-`.copyPath`, which only the meaning map imports (#8394).
+`.copyPath`, which only the meaning map imports (#8394). Duplicate makes a new item, so it draws
+`MEANING_ICONS.duplicate` through the shared `DuplicateMenuItem`, apart from a service's Copy
+address beside it (#8419).
 Disconnect has one glyph, `MEANING_ICONS.disconnect`: the unplug, on a terminal tab's menu, an
 agent's menu, Open connections and a remote desktop's toolbar. A session you ended draws it too, in a
 terminal and a remote desktop alike: both take their "Session ended" icon from the terminal's
@@ -388,6 +398,10 @@ Fixed behavior:
 - A secondary action that is off says why: give it `disabledReason` and the dialog shows that line
   under its body, tied to the button with `aria-describedby`. A choice that can never apply is left
   out instead of shown greyed.
+- A confirm button that is off says why the same way: give it `confirmDisabledReason` and the
+  dialog shows that line at the left of the footer, tied to the button with `aria-describedby`;
+  Enter does nothing while it is off. A counted confirm ("Reopen 4 selected") drops the count at
+  zero ("Reopen selected"), never "0 selected" (`pickActionLabel`).
 - A name in the title or message goes in `ConfirmName` ("Paste 11 lines into router-1?"): it stays
   on one line, never split at a hyphen, and a long one is cut in its middle with the full name on
   hover.
@@ -607,6 +621,9 @@ show the same items (#7908).
 - **Connect entries**: every row you connect to (a saved connection, a favorite, an agent's
   connection, a recent session) opens its menu with "Connect", then "Connect in new panel", from
   one component, `ConnectMenuItems` (`app/src/components/Sidebar/ConnectMenuItems.tsx`, #8201).
+  On a multi-selection they name the count, "Connect 3" and "Connect 3 in new panel", and act on
+  the whole selection like every other bulk entry; "in new panel" splits once and opens every tab
+  in that one panel (#8464).
 - **Order**: the item's own actions first (Open, Run, Connect, Launch), a separator, then "Edit…",
   "Rename", "Duplicate", the list's own management items, and "Delete…" last after its separator.
   In Recent and in the automation history the last item is "Remove from history"; in Plugins it is
@@ -745,7 +762,9 @@ confirmation of its own.
 - **No results** (the search hides every item): the view passes `nothingMatches` to its
   `SidebarSearch`, which renders the one `SidebarNoResults` (`app/src/components/ui/`) right under
   the field, the same place in every view. It reads `No <things> match “<query>”.` with a
-  **Clear search** button and no other line; the quoted query stays on one line, whole or cut in
+  **Clear search** button and no other line (a view may put its own actions before Clear search
+  through `SidebarSearch`'s `noResultsActions`: Connections offers "Connect to <host>" and
+  "Save as new connection…" when the query reads as a host, #8467); the quoted query stays on one line, whole or cut in
   its middle by the shared middle cut. The match count beside the field is empty at zero (the
   block says it). A section the search filters to zero hides (Connections' Saved and Remote
   agents, All automations, Monitors, Services' groups); a section it does not search (Quick

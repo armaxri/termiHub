@@ -352,7 +352,8 @@ describe("settingsRegistry", () => {
       for (const query of ["credential vault backup", "export vault", "import vault"]) {
         const ids = filterSettings(query).map((s) => s.id);
         expect(ids, query).toContain("credentialVaultBackup");
-        expect(ids, query).toContain("backupRestore");
+        // The older-export row on Backup & restore, on its own since #8451.
+        expect(ids, query).toContain("backupOlderPasswordExport");
       }
     });
   });
@@ -455,16 +456,21 @@ describe("settingsRegistry", () => {
   });
 
   describe("stored data and reset (#6814)", () => {
-    it("is found under clear, reset, delete and privacy", () => {
-      for (const query of ["clear", "reset", "delete", "privacy"]) {
-        const ids = filterSettings(query).map((s) => s.id);
-        expect(ids, query).toContain("resetAllSettings");
-        if (query !== "reset") expect(ids, query).toContain("storedData");
-      }
+    it("is found under clear, delete and privacy; the reset under reset (#8451)", () => {
+      // Each row has its own entry since #8451, so a search shows only its rows.
+      const ids = (query: string) => filterSettings(query).map((s) => s.id);
+      expect(ids("clear")).toContain("storedDataSessionHistory");
+      expect(ids("delete")).toContain("storedDataSavedPasswords");
+      expect(ids("privacy")).toContain("storedData");
+      expect(ids("reset")).toContain("resetAllSettings");
+      // Resetting settings clears nothing, so "clear" does not list it.
+      expect(ids("clear")).not.toContain("resetAllSettings");
     });
 
     it("finds delete all saved passwords and the settings reset by name", () => {
-      expect(filterSettings("delete all saved passwords").map((s) => s.id)).toContain("storedData");
+      expect(filterSettings("delete all saved passwords").map((s) => s.id)).toContain(
+        "storedDataSavedPasswords"
+      );
       expect(filterSettings("reset all settings").map((s) => s.id)).toEqual(["resetAllSettings"]);
     });
 
@@ -483,7 +489,7 @@ describe("settingsRegistry", () => {
         expect(
           filterSettings(query).map((s) => s.id),
           query
-        ).toContain("storedData");
+        ).toContain("storedDataLocation");
       }
     });
   });

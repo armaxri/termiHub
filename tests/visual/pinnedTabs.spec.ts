@@ -486,6 +486,118 @@ test.describe("background activity marks (#8360)", () => {
     await expect(mark).toHaveCount(0);
   });
 
+  test("a bell in a hidden group's tab shows on that group's chip (#8436)", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__VISUAL_SCENARIO__ = { terminal: true };
+    });
+    await page.goto("/tests/visual/harness/index.html");
+    await page.waitForFunction(() => window.__visual !== undefined);
+    await page.locator("[data-testid=sidebar]").waitFor();
+    await page.evaluate(() => window.__visual.applyTheme("dark"));
+    // "build" is first, so it holds the visual session; then "Staging" is shown.
+    const ids = await page.evaluate(() => {
+      const store = window.__visual.store;
+      const local = { type: "local", config: {} };
+      const build = store
+        .getState()
+        .addTab("build", "local", local, { contentType: "terminal" }) as string;
+      return { build };
+    });
+    await page.waitForFunction(() => window.__VISUAL_INVOKED__?.includes("create_connection"));
+    const staging = await page.evaluate(() => {
+      const store = window.__visual.store;
+      const id = store.getState().addTabGroup("Staging") as string;
+      store
+        .getState()
+        .addTab("logs", "local", { type: "local", config: {} }, { contentType: "terminal" });
+      return id;
+    });
+    const main = page.locator(".tab-group-chip[data-tab-group-id]").first();
+    await main.waitFor();
+    const mainId = (await main.getAttribute("data-tab-group-id"))!;
+    await page.evaluate(
+      (id) => window.__visual.store.getState().renameTabGroup(id, "Main"),
+      mainId
+    );
+    await page.locator(`[data-testid="tab-group-chip-${staging}"]`).waitFor();
+    const chipMark = page.locator(`[data-testid="tab-group-chip-activity-${mainId}"]`);
+    await expect(chipMark).toHaveCount(0);
+
+    await expect
+      .poll(
+        async () => {
+          if ((await chipMark.count()) > 0) return true;
+          await emitOutput(page, "\x07");
+          await page.waitForTimeout(300);
+          return (await chipMark.count()) > 0;
+        },
+        { message: "the Main chip to carry the bell", timeout: 15_000 }
+      )
+      .toBe(true);
+    await expect(chipMark).toHaveAttribute("data-activity", "bell");
+    await expect(page.locator(`[data-testid="tab-group-chip-${mainId}"]`)).toHaveAccessibleName(
+      /Main.*1 bell/
+    );
+    // The shown group's chip carries no mark.
+    await expect(page.locator(`[data-testid="tab-group-chip-activity-${staging}"]`)).toHaveCount(0);
+    for (const theme of ["dark", "light"] as const) {
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await settle(page);
+      await page.locator("[data-testid=tab-group-chips]").screenshot({
+        path: join(SCREENS, "pinned-tabs", `group-chip-bell-${theme}--1280x800.png`),
+      });
+    }
+
+    // Showing the group keeps it until the tab itself is shown.
+    await page.locator(`[data-testid="tab-group-chip-${mainId}"]`).click();
+    await page.locator(`[data-testid="tab-${ids.build}"]`).click();
+    await expect(chipMark).toHaveCount(0);
+  });
+
+  test("an unsaved editor tab and a tab with new output draw different marks (#8442)", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      window.__VISUAL_SCENARIO__ = { terminal: true };
+    });
+    await page.goto("/tests/visual/harness/index.html");
+    await page.waitForFunction(() => window.__visual !== undefined);
+    await page.locator("[data-testid=sidebar]").waitFor();
+    await page.evaluate(() => window.__visual.applyTheme("dark"));
+    const ids = await page.evaluate(() => {
+      const store = window.__visual.store;
+      const build = store
+        .getState()
+        .addTab(
+          "build",
+          "local",
+          { type: "local", config: {} },
+          { contentType: "terminal" }
+        ) as string;
+      store.getState().openScratchEditorTab("notes.txt", "notes.txt", "hello");
+      return { build };
+    });
+    await page.waitForFunction(() => window.__VISUAL_INVOKED__?.includes("create_connection"));
+    const editor = page.locator("[role=tab][aria-selected=true]");
+    const editorId = ((await editor.getAttribute("data-testid")) ?? "").replace(/^tab-/, "");
+    await page.evaluate(
+      (id) => window.__visual.store.getState().setEditorDirty(id, true),
+      editorId
+    );
+    await emitUntilMarked(page, ids.build, "make: done\r\n", "output");
+    const unsaved = page.locator(`[data-testid="tab-unsaved-${editorId}"]`);
+    await expect(unsaved).toBeVisible();
+    await expect(unsaved.locator("svg.lucide-asterisk")).toHaveCount(1);
+    const output = page.locator(`[data-testid="tab-activity-${ids.build}"] svg`);
+    // Two glyphs, not two grey dots.
+    expect(await unsaved.locator("svg").getAttribute("class")).not.toBe(
+      await output.getAttribute("class")
+    );
+    await page.locator("[data-testid=tab-bar]").screenshot({
+      path: join(SCREENS, "pinned-tabs", "unsaved-beside-output--1280x800.png"),
+    });
+  });
+
   test("a compact pinned tab keeps its bell mark in view", async ({ page }) => {
     const pinned = [
       "api",
