@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { ServiceRemedies } from "@/components/ServiceActivity/ServiceRemedies";
 import type { ServiceModel } from "@/utils/serviceModel";
 import { useServiceEntries } from "@/components/ServicesSidebar/useServiceEntries";
@@ -59,6 +59,9 @@ import {
   tunnelServiceState,
 } from "@/utils/serviceState";
 import { findCompanion, isCompanion, orderTunnelRows } from "@/utils/tunnelChain";
+import { needsLook } from "@/utils/serviceRows";
+import { connectionStateLabel } from "@/utils/statusLabel";
+import { inKeyOrder, problemsFirstKeys } from "./serviceRowOrder";
 import type { TransferState } from "@/types/connection";
 import type { MonitoringEntry } from "@/types/monitoring";
 import { monitorOfflineLabel, monitorOfflineReasonText } from "@/utils/monitorStatusReason";
@@ -411,6 +414,30 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
     const state = tunnelStates[t.id];
     return state && (state.status === "error" || isServiceActive(tunnelServiceState(state.status)));
   });
+  // Services list what needs a look first, as the Services view does (#8420).
+  const needsLookOr = (id: string, failed: boolean) => {
+    const model = serviceModels.get(id);
+    return model ? needsLook(model) : failed;
+  };
+  const tunnelRows = orderTunnelRows(activeTunnels);
+  const serviceOrder = problemsFirstKeys([
+    ...tunnelRows.map(({ tunnel, parent }) => {
+      const status = tunnelStates[tunnel.id]?.status;
+      return {
+        key: tunnel.id,
+        child: !!parent,
+        problem: needsLookOr(tunnel.id, status === "error" || status === "notReachable"),
+      };
+    }),
+    ...runningEmbeddedServers.map((s) => {
+      const status = embeddedServerStates[s.id]?.status;
+      return {
+        key: s.id,
+        child: false,
+        problem: needsLookOr(s.id, status === "error" || status === "notReachable"),
+      };
+    }),
+  ]);
 
   // Only surface a live X server: a managed one that is running, or an adopted
   // external one. Absent/failed servers have nothing to list or stop.
@@ -1004,6 +1031,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         </span>
       }
       initialFocusRef={closeRef}
+      moreBelowRows=".oc-row"
       data-testid="open-connections-dialog"
       footer={
         <>
@@ -1080,6 +1108,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                 }
                 title={a.name}
                 badge={a.connectionState === "reconnecting" ? "reconnecting" : "connecting"}
+                badgeLabel={connectionStateLabel(a.connectionState)}
                 onKill={() =>
                   handleCancelEstablishingAgent(
                     a.id,
@@ -1164,6 +1193,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
                 icon={<Server size={ICON_SIZE.sm} />}
                 title={a.name}
                 badge="connected"
+                badgeLabel={connectionStateLabel("connected")}
                 meta={
                   <AgentVersionBadge
                     version={a.capabilities?.agentVersion}
@@ -1307,122 +1337,127 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
             killAllAsks
             data-testid="open-connections-services-section"
           >
-            {orderTunnelRows(activeTunnels).map(({ tunnel: t, parent }) => {
-              const state = tunnelStates[t.id];
-              const status = state?.status ?? "connecting";
-              // Chained-pair grouping (#2597): a companion row nests under its
-              // parent; a parent with a companion stops the whole pair (the
-              // backend cascade stops the companion first), while stopping a
-              // companion alone is gated behind a "breaks localhost" confirm.
-              const nested = !!parent;
-              const companion = parent ? undefined : findCompanion(tunnels, t.id);
-              // Map the tunnel status onto a badge; connecting/reconnecting share
-              // the "connecting" badge, error surfaces its persisted message.
-              const badge: BadgeVariant =
-                status === "connected" || status === "error" || status === "notReachable"
-                  ? status
-                  : "connecting";
-              // Vantage badge: always state where the tunnel is hosted (S3, #2155),
-              // then append any error message.
-              const tunnelHost = resolveTunnelHost(t);
-              const hostAgentName = isAgentHost(tunnelHost)
-                ? (remoteAgents.find((a) => a.id === tunnelHost.agentId)?.name ??
-                  tunnelHost.agentId)
-                : undefined;
-              const hostBadge = tunnelHostBadge(tunnelHost, hostAgentName);
-              const model = serviceModels.get(t.id);
-              // Address, reach, machine and traffic as its row in Services says
-              // them (#6775); only the machine until the model knows it.
-              const hostText = hostBadge.onAgent ? `agent ${hostBadge.label}` : hostBadge.label;
-              const detail = model
-                ? isCompanion(t)
-                  ? model.what
-                  : model.technical
-                : isCompanion(t)
-                  ? `chained · ${hostText}`
-                  : hostText;
-              // The reason decides the next step: its own line, not cut.
-              const reason =
-                model?.reason ?? serviceReason(tunnelServiceState(status), state?.error);
-              const stop = () => handleKillTunnel(t.id);
-              return (
-                <ConnectionRow
-                  key={t.id}
-                  icon={
-                    <ServiceKindGlyph
-                      type={t.tunnelType.type}
-                      hop={isCompanion(t)}
-                      size={ICON_SIZE.sm}
+            {inKeyOrder(
+              [
+                ...tunnelRows.map(({ tunnel: t, parent }) => {
+                  const state = tunnelStates[t.id];
+                  const status = state?.status ?? "connecting";
+                  // Chained-pair grouping (#2597): a companion row nests under its
+                  // parent; a parent with a companion stops the whole pair (the
+                  // backend cascade stops the companion first), while stopping a
+                  // companion alone is gated behind a "breaks localhost" confirm.
+                  const nested = !!parent;
+                  const companion = parent ? undefined : findCompanion(tunnels, t.id);
+                  // Map the tunnel status onto a badge; connecting/reconnecting share
+                  // the "connecting" badge, error surfaces its persisted message.
+                  const badge: BadgeVariant =
+                    status === "connected" || status === "error" || status === "notReachable"
+                      ? status
+                      : "connecting";
+                  // Vantage badge: always state where the tunnel is hosted (S3, #2155),
+                  // then append any error message.
+                  const tunnelHost = resolveTunnelHost(t);
+                  const hostAgentName = isAgentHost(tunnelHost)
+                    ? (remoteAgents.find((a) => a.id === tunnelHost.agentId)?.name ??
+                      tunnelHost.agentId)
+                    : undefined;
+                  const hostBadge = tunnelHostBadge(tunnelHost, hostAgentName);
+                  const model = serviceModels.get(t.id);
+                  // Address, reach, machine and traffic as its row in Services says
+                  // them (#6775); only the machine until the model knows it.
+                  const hostText = hostBadge.onAgent ? `agent ${hostBadge.label}` : hostBadge.label;
+                  const detail = model
+                    ? isCompanion(t)
+                      ? model.what
+                      : model.technical
+                    : isCompanion(t)
+                      ? `chained · ${hostText}`
+                      : hostText;
+                  // The reason decides the next step: its own line, not cut.
+                  const reason =
+                    model?.reason ?? serviceReason(tunnelServiceState(status), state?.error);
+                  const stop = () => handleKillTunnel(t.id);
+                  return (
+                    <ConnectionRow
+                      key={t.id}
+                      icon={
+                        <ServiceKindGlyph
+                          type={t.tunnelType.type}
+                          hop={isCompanion(t)}
+                          size={ICON_SIZE.sm}
+                        />
+                      }
+                      title={t.name}
+                      detail={detail}
+                      lines={serviceLines(model)}
+                      reason={reason}
+                      badge={badge}
+                      badgeLabel={model?.stateLabel}
+                      indent={nested}
+                      onKill={
+                        !stops(model)
+                          ? undefined
+                          : isCompanion(t)
+                            ? () => setCompanionStop({ id: t.id, name: t.name })
+                            : () => stopService(model, stop)
+                      }
+                      killLabel={companion ? "Stop pair" : stopLabel(model)}
+                      killAriaLabel={`${companion ? "Stop pair" : stopLabel(model)} ${t.name}`}
+                      killVariant="secondary"
+                      killIcon={<StopIcon size={ICON_SIZE.xs} />}
+                      data-testid={`open-connections-tunnel-${t.id}`}
+                      killTestId={`open-connections-tunnel-stop-${t.id}`}
+                      actions={remedies(t.id, () => startTunnel(t.id), t.sshConnectionId)}
                     />
-                  }
-                  title={t.name}
-                  detail={detail}
-                  lines={serviceLines(model)}
-                  reason={reason}
-                  badge={badge}
-                  badgeLabel={model?.stateLabel}
-                  indent={nested}
-                  onKill={
-                    !stops(model)
-                      ? undefined
-                      : isCompanion(t)
-                        ? () => setCompanionStop({ id: t.id, name: t.name })
-                        : () => stopService(model, stop)
-                  }
-                  killLabel={companion ? "Stop pair" : stopLabel(model)}
-                  killAriaLabel={`${companion ? "Stop pair" : stopLabel(model)} ${t.name}`}
-                  killVariant="secondary"
-                  killIcon={<StopIcon size={ICON_SIZE.xs} />}
-                  data-testid={`open-connections-tunnel-${t.id}`}
-                  killTestId={`open-connections-tunnel-stop-${t.id}`}
-                  actions={remedies(t.id, () => startTunnel(t.id), t.sshConnectionId)}
-                />
-              );
-            })}
-            {runningEmbeddedServers.map((s) => {
-              const status = embeddedServerStates[s.id]?.status;
-              const serverHost = hostChoice(s.host);
-              const model = serviceModels.get(s.id);
-              return (
-                <ConnectionRow
-                  reason={model?.reason}
-                  badgeLabel={model?.stateLabel}
-                  key={s.id}
-                  icon={<ServiceKindGlyph type={s.serverType} size={ICON_SIZE.sm} />}
-                  title={s.name}
-                  detail={
-                    model
-                      ? model.technical
-                      : `${PROTOCOL_LABELS[s.serverType]} · ${tunnelHostMachine(
-                          serverHost,
-                          isAgentHost(serverHost)
-                            ? remoteAgents.find((a) => a.id === serverHost.agentId)?.name
-                            : undefined
-                        )}`
-                  }
-                  lines={serviceLines(model)}
-                  badge={
-                    status === "running"
-                      ? "up"
-                      : status === "notReachable"
-                        ? "notReachable"
-                        : "connecting"
-                  }
-                  onKill={
-                    stops(model)
-                      ? () => stopService(model, () => handleStopEmbeddedServer(s.id))
-                      : undefined
-                  }
-                  killLabel={stopLabel(model)}
-                  killAriaLabel={`${stopLabel(model)} ${s.name}`}
-                  killVariant="secondary"
-                  killIcon={<StopIcon size={ICON_SIZE.xs} />}
-                  actions={remedies(s.id, () => startEmbeddedServer(s.id))}
-                  data-testid={`open-connections-embedded-server-${s.id}`}
-                  killTestId={`open-connections-embedded-server-stop-${s.id}`}
-                />
-              );
-            })}
+                  );
+                }),
+                ...runningEmbeddedServers.map((s) => {
+                  const status = embeddedServerStates[s.id]?.status;
+                  const serverHost = hostChoice(s.host);
+                  const model = serviceModels.get(s.id);
+                  return (
+                    <ConnectionRow
+                      reason={model?.reason}
+                      badgeLabel={model?.stateLabel}
+                      key={s.id}
+                      icon={<ServiceKindGlyph type={s.serverType} size={ICON_SIZE.sm} />}
+                      title={s.name}
+                      detail={
+                        model
+                          ? model.technical
+                          : `${PROTOCOL_LABELS[s.serverType]} · ${tunnelHostMachine(
+                              serverHost,
+                              isAgentHost(serverHost)
+                                ? remoteAgents.find((a) => a.id === serverHost.agentId)?.name
+                                : undefined
+                            )}`
+                      }
+                      lines={serviceLines(model)}
+                      badge={
+                        status === "running"
+                          ? "up"
+                          : status === "notReachable"
+                            ? "notReachable"
+                            : "connecting"
+                      }
+                      onKill={
+                        stops(model)
+                          ? () => stopService(model, () => handleStopEmbeddedServer(s.id))
+                          : undefined
+                      }
+                      killLabel={stopLabel(model)}
+                      killAriaLabel={`${stopLabel(model)} ${s.name}`}
+                      killVariant="secondary"
+                      killIcon={<StopIcon size={ICON_SIZE.xs} />}
+                      actions={remedies(s.id, () => startEmbeddedServer(s.id))}
+                      data-testid={`open-connections-embedded-server-${s.id}`}
+                      killTestId={`open-connections-embedded-server-stop-${s.id}`}
+                    />
+                  );
+                }),
+              ],
+              serviceOrder
+            )}
           </Section>
         )}
 
@@ -2129,12 +2164,24 @@ function serviceLines(model: ServiceModel | undefined): React.ReactNode[] {
   const lines: React.ReactNode[] = [];
   if (where.length > 0) {
     const text = where.join(" · ");
+    // The address is never cut (#8420): the machine and who reaches it give way.
     lines.push(
       <span key="where" className="oc-row__info" title={text} data-testid="oc-row-where">
         {machine !== undefined && (
           <HardDrive size={ICON_SIZE.xs} className="oc-row__info-icon" aria-hidden="true" />
         )}
-        <span className="oc-row__info-text">{text}</span>
+        <span className="oc-row__info-parts">
+          {where.map((part, index) => (
+            <Fragment key={index}>
+              {index > 0 && <span className="oc-row__info-sep"> · </span>}
+              <span
+                className={part === address?.copy ? "oc-row__info-address" : "oc-row__info-text"}
+              >
+                {part}
+              </span>
+            </Fragment>
+          ))}
+        </span>
       </span>
     );
   }

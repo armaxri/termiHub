@@ -130,6 +130,23 @@
   white-space: nowrap;
 }
 
+/* An address is one unit (#8420): never cut and never wrapped before its port;
+   the parts beside it give way first. */
+.oc-row__info-parts {
+  display: flex;
+  min-width: 0;
+}
+
+.oc-row__info-address {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.oc-row__info-sep {
+  flex-shrink: 0;
+  white-space: pre;
+}
+
 /* Per-row inline control cluster (e.g. monitoring Pause/Interval/Retry, issue 1233). */
 .oc-row__actions {
   display: flex;

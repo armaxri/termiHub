@@ -18,7 +18,10 @@ export interface ServicesAtQuitInput {
   agents: readonly RemoteAgentDefinition[];
 }
 
-/** The services that run, with what is open on each; none when nothing is open. */
+/**
+ * The services that run, with what is open on each, the ones in use first;
+ * none when nothing is open.
+ */
 export function servicesAtQuit(input: ServicesAtQuitInput): WindowCloseService[] {
   const agentOf = (host: TunnelConfig["host"]) => {
     const choice = hostChoice(host);
@@ -40,7 +43,10 @@ export function servicesAtQuit(input: ServicesAtQuitInput): WindowCloseService[]
       return [{ key: server.id, name: server.name, open, ...agentOf(server.host) }];
     }),
   ];
-  return rows.some((row) => row.open > 0) ? rows : [];
+  if (!rows.some((row) => row.open > 0)) return [];
+  // What quitting cuts off comes first (#8420): the ones someone uses now.
+  // Array.prototype.sort is stable, so the rest keep their order.
+  return rows.sort((a, b) => Number(b.open > 0) - Number(a.open > 0));
 }
 
 /** "3 services stop, 2 connections are open." */
