@@ -21,7 +21,18 @@ vi.mock("./browseRemoteFiles", () => ({ listRemoteFolders: hoisted.list }));
 
 /** A side-channel listing of `path` with the given sub-folders. */
 function listing(path: string, names: string[]) {
-  return { path, folders: names.map((name) => ({ name, path: `${path}/${name}` })) };
+  return {
+    path,
+    folders: names.map((name) => ({
+      name,
+      path: `${path}/${name}`,
+      isDirectory: true,
+      size: 0,
+      modified: "",
+      permissions: null,
+      writable: null,
+    })),
+  };
 }
 
 let container: HTMLDivElement;
@@ -96,6 +107,14 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     expect(route).toContain("SFTP via SSH tunnel (arne@tiger-box, host key verified)");
   });
 
+  it("states that name clashes keep both files (#8479)", () => {
+    render(READY);
+    // Remote desktop uploads never ask about clashes, unlike the file browser.
+    expect(query("remote-desktop-files-clash-note")?.textContent).toBe(
+      "Name clashes keep both files."
+    );
+  });
+
   it("uploads picked files into the current folder", async () => {
     const props = render(READY, "/home/arne/in");
     expect(query("remote-desktop-files-route")?.textContent).toContain(
@@ -105,7 +124,7 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     expect(props.onUpload).toHaveBeenCalledWith();
   });
 
-  it("uploads into a typed folder via Upload to folder…", async () => {
+  it("uploads into a typed folder via Upload to folder…, listing it first (#8479)", async () => {
     const props = render(READY);
     act(() => query("remote-desktop-files-upload-folder")?.click());
     await flushAsync();
@@ -118,7 +137,9 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     });
     act(() => query("remote-desktop-upload-folder-submit")?.click());
     await flushAsync();
-    expect(props.onUpload).toHaveBeenCalledWith("~/inbox");
+    // The typed folder is checked (and `~` resolved) before files are picked.
+    expect(hoisted.list).toHaveBeenLastCalledWith("rd-1", "~/inbox");
+    expect(props.onUpload).toHaveBeenCalledWith("/home/arne/inbox");
     expect(query("remote-desktop-upload-folder-dialog")).toBeNull();
   });
 
@@ -172,10 +193,13 @@ describe("RemoteDesktopFiles popover (#4192, #4193)", () => {
     await flushAsync();
     expect(hoisted.list).toHaveBeenLastCalledWith("rd-1", "/nope");
     expect(query("remote-desktop-folder-picker")?.textContent).toContain("does not exist");
-    // The failure octagon takes the failure tone, the message stays readable (#8243).
+    // The file browser's failure block: the toned octagon, a plain sentence
+    // and Retry (#8243, #8479).
     const status = query("remote-desktop-folder-picker")?.querySelector('[role="alert"]');
-    expect(status?.classList.contains("rd-folder-picker__status--error")).toBe(true);
+    expect(status?.classList.contains("file-browser__error")).toBe(true);
     expect(status?.querySelector("svg")?.classList.contains(MEANING_TONE_CLASS.failure)).toBe(true);
+    expect(status?.textContent).toContain("Couldn't open this folder");
+    expect(query("remote-desktop-folder-picker-error-retry")).not.toBeNull();
   });
 
   it("opens Browse remote files on a ready route (#4193)", () => {

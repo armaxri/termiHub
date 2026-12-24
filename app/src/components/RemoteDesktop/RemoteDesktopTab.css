@@ -379,15 +379,12 @@
   position: absolute;
   inset: var(--spacing-2xl) var(--spacing-sm-md) var(--spacing-sm-md);
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--spacing-sm);
   padding: var(--spacing-lg);
   border: 2px dashed var(--accent-color);
   border-radius: var(--radius-md);
   background: var(--overlay-bg);
-  color: var(--text-primary);
   text-align: center;
   pointer-events: none;
   z-index: var(--z-float);
@@ -397,12 +394,28 @@
   border-color: var(--text-disabled);
 }
 
+/* The drop's words on a solid card, the popover surface (.rd-popover): the
+   scrim alone let a bright remote picture show through the text (#8479). */
+.rd-drop__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-sm);
+  max-width: min(460px, 100%);
+  padding: var(--spacing-md) var(--spacing-lg);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text-primary);
+}
+
 .rd-drop__icon {
   color: var(--text-accent);
 }
 
 .rd-drop--off .rd-drop__icon {
-  color: var(--text-disabled);
+  color: var(--text-secondary);
 }
 
 .rd-drop__title {
@@ -411,13 +424,17 @@
 }
 
 .rd-drop__sub {
-  max-width: 420px;
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
 
+/* "<host> is not the desktop host": the toned warning triangle carries the
+   meaning, the words keep the card's text colour (#8479). */
 .rd-drop__sub--warn {
-  color: var(--color-warning);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  color: var(--text-primary);
 }
 
 .rd-drop__sub code,
@@ -449,6 +466,10 @@
 .rd-files__route > svg {
   flex: none;
   color: var(--color-success);
+}
+
+.rd-files__clash {
+  display: block;
 }
 
 .rd-files__route--warn {
@@ -502,14 +523,7 @@
 .rd-folder-picker__list {
   list-style: none;
   margin: 0;
-  padding: var(--spacing-xxs);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xxs);
-}
-
-.rd-folder-picker__list .ui-btn {
-  justify-content: flex-start;
+  padding: var(--spacing-xxs) 0;
 }
 
 .rd-folder-picker__status {
@@ -521,9 +535,8 @@
   font-size: var(--font-size-xs);
 }
 
-/* A listing that failed (#8243): the octagon takes the failure tone
-   (MEANING_TONE_CLASS), the message --text-primary so it reads as more than the
-   neutral "Listing folders…" line and keeps AA contrast (#5740). */
-.rd-folder-picker__status--error {
-  color: var(--text-primary);
+/* A listing that failed is the file browser's failure block with Retry
+   (FileListingError, #8479); inside the picker it keeps the picker's corners. */
+.rd-folder-picker .file-browser__error {
+  border-bottom: none;
 }

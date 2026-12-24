@@ -27,7 +27,8 @@ import {
   hiddenFilesAction,
   newFolderAction,
 } from "@/components/Sidebar/fileBrowserHeaderActions";
-import { copyFileText, FileListingError } from "@/components/Sidebar/FileBrowser";
+import { copyFileText } from "@/components/Sidebar/FileBrowser";
+import { FileListingError } from "@/components/Sidebar/FileListingError";
 import {
   FileEntryIcon,
   FileRowCells,

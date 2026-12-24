@@ -57,6 +57,14 @@ describe("text on raised and input surfaces", () => {
   grade("text", "textMutedOnSelection", ["bgTertiary"], TEXT);
 });
 
+describe("the remote desktop drop card (#8479)", () => {
+  // The drop overlay's words sit on the popover surface, never on the remote
+  // picture, so they read on any desktop.
+  grade("text", "textPrimary", ["bgSecondary"], TEXT);
+  grade("text", "textSecondary", ["bgSecondary"], TEXT);
+  grade("glyph", "textAccent", ["bgSecondary"], NON_TEXT);
+});
+
 describe("state dots where they show", () => {
   const surfaces = ["sidebarBg", "bgSecondary", "tabBg", "tabActiveBg"] as const;
   // Connected is the one success green (#8165).

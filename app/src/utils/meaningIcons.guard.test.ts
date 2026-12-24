@@ -464,7 +464,7 @@ describe("a failure or warning never draws the circle-! (#8235)", () => {
         path.join("components", "ui", "ConnectProgress.tsx"),
         /failure:\s*\(?\s*<MEANING_ICONS\.failure\b/,
       ],
-      [path.join("components", "RemoteDesktop", "RemoteDesktopUploadFolderDialog.tsx"), failure],
+      [path.join("components", "Sidebar", "FileListingError.tsx"), failure],
       [path.join("components", "FileEditor", "EditorLoadError.tsx"), failure],
       [path.join("components", "FileEditor", "SaveErrorBanner.tsx"), failure],
       [path.join("components", "FileEditor", "FileEditor.tsx"), warning],
@@ -627,8 +627,9 @@ describe("a failure / warning glyph carries its meaning's tone everywhere (#8238
       expect(text(file)).not.toMatch(/network-panel__error/);
     }
     expect(text("Sidebar/FileBrowser.tsx")).toMatch(/<EmptyState\s+tone="failure"/);
+    // The folder picker renders the file browser's listing-error block (#8479).
     expect(text("RemoteDesktop/RemoteDesktopUploadFolderDialog.tsx")).toMatch(
-      /<MEANING_ICONS\.failure\s+className=\{MEANING_TONE_CLASS\.failure\}/
+      /<FileListingError\b/
     );
   });
 
@@ -970,7 +971,9 @@ const RETRY_SURFACES: string[] = [
   path.join("components", "StatusBar", "StatusBar.tsx"),
   path.join("components", "TransferQueue", "TransferControls.tsx"),
   path.join("components", "RemoteDesktop", "RemoteDesktopFiles.tsx"),
-  path.join("components", "Sidebar", "FileBrowser.tsx"),
+  // The file browser's listing-error Retry, shared by the transfer panes and
+  // the remote desktop's folder picker (#8479).
+  path.join("components", "Sidebar", "FileListingError.tsx"),
   path.join("components", "Terminal", "ConnectFailure.tsx"),
   path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"),
   // The session-end strips' Retry is the shared ConnectFailureActions row (#8496).
