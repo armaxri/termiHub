@@ -142,10 +142,11 @@ test("German keys drive the text size and interface size chips, dark and light",
   // Ctrl++ (the unshifted German "+" key) twice: the terminal text grows by 2 px.
   await pressGerman(page, terminal, "BracketRight", "+", false);
   const first = page.locator("[data-testid=terminal-text-size-indicator]");
-  await expect(first).toHaveText(/^Text \d+ px$/);
+  // #8498: off the setting's size, the chip names the reset shortcut too.
+  await expect(first).toHaveText(/^Text \d+ px · (Cmd|Ctrl)\+0 resets$/);
   const before = Number((await first.textContent())!.match(/\d+/)![0]);
   await pressGerman(page, terminal, "BracketRight", "+", false);
-  await expect(first).toHaveText(`Text ${before + 1} px`);
+  await expect(first).toHaveText(new RegExp(`^Text ${before + 1} px · `));
 
   // Ctrl+Shift++ types "*" on German: it increases the interface size (#6769).
   await expect(interfaceChip).toHaveCount(0);

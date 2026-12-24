@@ -224,19 +224,22 @@ export function LargePasteDialog({
             aria-label="Paste preview"
             data-testid="large-paste-preview"
           >
+            {/* One block per line: a long line wraps, and its continuation
+                rows hang indented under it, so a wrapped line never reads as
+                two (#8498). The line break stays in the text for copying. */}
             {previewSegments!.map((segments, i) => (
-              <Fragment key={i}>
-                {i > 0 && "\n"}
+              <span key={i} className="large-paste__line" data-testid="large-paste-preview-line">
                 {segments.map((seg, j) =>
                   seg.control ? (
                     <span key={j} className="large-paste__control">
                       {seg.text}
                     </span>
                   ) : (
-                    seg.text
+                    <Fragment key={j}>{seg.text}</Fragment>
                   )
                 )}
-              </Fragment>
+                {i < previewSegments!.length - 1 && "\n"}
+              </span>
             ))}
           </pre>
           {preview.more > 0 && (
