@@ -51,6 +51,43 @@ function propExpressions(source: string, prop: string): string[] {
   }
 }
 
+/**
+ * Switches and selects that do not store a setting with a default. Each says
+ * why; every other one carries a "Default" / "Reset to default" marker (#8402).
+ */
+const ROWS_WITHOUT_DEFAULT: Record<string, string> = {
+  "BiometricUnlockSettings.tsx: Unlock with":
+    "enrolls this device's biometric unlock in the keychain, not a stored setting",
+};
+
+/** The opening tag of each `<SettingsField`, and the name of its first child element. */
+function settingsFields(source: string): { tag: string; child: string }[] {
+  const fields: { tag: string; child: string }[] = [];
+  let from = 0;
+  for (;;) {
+    const start = source.indexOf("<SettingsField", from);
+    if (start < 0) return fields;
+    let depth = 0;
+    let i = start;
+    for (; i < source.length; i++) {
+      const c = source[i];
+      if (c === "{") depth++;
+      else if (c === "}") depth--;
+      else if (c === ">" && depth === 0 && source[i - 1] !== "=") break;
+    }
+    const tag = source.slice(start, i);
+    const child = /^\s*(?:\{[^<]*?)?<(\w+)/.exec(source.slice(i + 1, i + 400))?.[1] ?? "";
+    fields.push({ tag, child });
+    from = i;
+  }
+}
+
+/** The field's label, as written in the source. */
+function fieldLabel(tag: string): string {
+  const match = /(?:^|\s)label=(?:"([^"]*)"|\{`?([^}`$]*))/.exec(tag);
+  return (match?.[1] ?? match?.[2] ?? "").trim();
+}
+
 describe("settings default markers read settingDefaultRules (#7925)", () => {
   const pages = pageSources();
 
@@ -77,6 +114,23 @@ describe("settings default markers read settingDefaultRules (#7925)", () => {
       }
     }
     expect(local).toEqual([]);
+  });
+
+  it("marks every switch and select row with its default (#8402)", () => {
+    const unmarked: string[] = [];
+    const exempt = new Set(Object.keys(ROWS_WITHOUT_DEFAULT));
+    for (const [file, src] of pages) {
+      for (const { tag, child } of settingsFields(src)) {
+        if (child !== "Toggle" && child !== "Select") continue;
+        const marked = tag.includes("defaultState=") || tag.includes("<SettingDefaultMarker");
+        const key = `${file}: ${fieldLabel(tag)}`;
+        if (!marked && !exempt.has(key)) unmarked.push(key);
+        exempt.delete(key);
+      }
+    }
+    expect(unmarked).toEqual([]);
+    // An exemption whose row is gone or now marked is stale.
+    expect([...exempt]).toEqual([]);
   });
 
   it("keeps no helper that computes a default outside the rules", () => {

@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { TooltipProvider } from "@/components/ui";
+import { publishNativePluginsEnabled } from "./nativePluginGateState";
 import { getPlatform } from "@/utils/platform";
 import { SettingsPanel } from "./SettingsPanel";
 
@@ -119,6 +120,9 @@ const CHANGES: Partial<AppSettings> = {
   provideXServerAutomatically: getPlatform() !== "windows",
   stopXServerWhenIdle: false,
   updates: { autoCheck: false },
+  // The security switches that had no marker (#8402).
+  workflowLocalProcessEnabled: true,
+  frontendPluginsEnabled: true,
   shellIntegration: {
     entries: [],
     fallback: "systemDefaultShell",
@@ -206,5 +210,24 @@ describe("SettingsPanel — the changed filter (#7920)", () => {
     await searchSettled("changed font");
     expect(resetButtons()).toHaveLength(1);
     expect(container.querySelector("[data-testid='settings-font-size-reset']")).not.toBeNull();
+  });
+
+  it("lists the native-plugin switch, kept outside the settings, once it is on (#8402)", async () => {
+    mockedInvoke.mockImplementation((cmd) => {
+      if (cmd === "get_native_plugin_trust")
+        return Promise.resolve({ enabled: true, disclosure: "d", acknowledged: [] });
+      if (cmd.startsWith("list_")) return Promise.resolve([]);
+      return Promise.resolve(undefined);
+    });
+    await render();
+    await searchSettled("changed");
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(
+      container.querySelector("[data-testid='settings-native-plugins-enabled-reset']")
+    ).not.toBeNull();
+    expect(navItem("plugins")?.className).not.toContain("settings-nav__item--dimmed");
+    publishNativePluginsEnabled(false);
   });
 });

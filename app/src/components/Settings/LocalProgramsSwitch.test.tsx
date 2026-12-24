@@ -1,4 +1,5 @@
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
+import { currentSettingsView } from "@/store/settingsBridge";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -17,9 +18,16 @@ function query(testId: string): HTMLElement | null {
   return container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 }
 
-async function render(checked: boolean, onCheckedChange = vi.fn()) {
+async function render(checked: boolean, onCheckedChange = vi.fn(), onReset = vi.fn()) {
   await act(async () => {
-    root.render(<LocalProgramsSwitch checked={checked} onCheckedChange={onCheckedChange} />);
+    root.render(
+      <LocalProgramsSwitch
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+        settings={{ ...currentSettingsView(), workflowLocalProcessEnabled: checked }}
+        onReset={onReset}
+      />
+    );
   });
   return onCheckedChange;
 }
@@ -75,5 +83,18 @@ describe("LocalProgramsSwitch (#6701)", () => {
 
     await act(async () => toggle.click());
     expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it("marks the switch Default while off, and resets it once on (#8402)", async () => {
+    seedSettings({ experimentalFeaturesEnabled: true });
+    await render(false);
+    expect(query("workflow-local-process-toggle-default")).not.toBeNull();
+    expect(query("workflow-local-process-toggle-reset")).toBeNull();
+
+    const onReset = vi.fn();
+    await render(true, vi.fn(), onReset);
+    expect(query("workflow-local-process-toggle-default")).toBeNull();
+    await act(async () => query("workflow-local-process-toggle-reset")!.click());
+    expect(onReset).toHaveBeenCalledTimes(1);
   });
 });
