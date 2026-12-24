@@ -119,7 +119,9 @@
   gap: var(--spacing-sm);
   border: 1px solid var(--border-primary);
   height: auto;
-  min-height: var(--control-height-sm);
+  /* As tall as the row's sm buttons (Clear, Reset), so a row without them
+     (unbound, modifier-only) keeps the same height as every other (#8454). */
+  min-height: var(--control-height-md);
   padding: var(--spacing-xxs) var(--spacing-sm);
   border-radius: var(--radius-sm);
   font-family: monospace;
@@ -146,9 +148,10 @@
   color: var(--text-accent);
 }
 
-.ui-btn.keyboard-settings__binding-btn--unbound {
+/* An unbound row reads "(unbound)" muted and upright, like other empty values
+   in Settings (#5632, #8454); its Change link keeps the accent of every row. */
+.ui-btn.keyboard-settings__binding-btn--unbound .keyboard-settings__binding-keys {
   color: var(--text-secondary);
-  font-style: italic;
 }
 
 .ui-btn.keyboard-settings__binding-btn--recording,

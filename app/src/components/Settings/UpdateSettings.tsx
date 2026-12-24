@@ -159,7 +159,9 @@ export function UpdateSettings({ visibleFields, showHeading = true }: UpdateSett
                     size="sm"
                     className="update-indicator__dot"
                   />
-                  <span data-testid="update-latest-version">v{updateInfo.latestVersion}</span>
+                  <span className="build-info__id" data-testid="update-latest-version">
+                    v{updateInfo.latestVersion}
+                  </span>
                   <span
                     className="update-settings__available-label"
                     data-testid="update-latest-version-label"

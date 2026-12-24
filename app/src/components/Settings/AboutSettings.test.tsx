@@ -73,6 +73,26 @@ describe("AboutSettings", () => {
     );
   });
 
+  it("shows identifiers in monospace and words in the text font, one rule per value (#8454)", async () => {
+    await render();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const isId = (id: string) =>
+      container.querySelector(`[data-testid='${id}']`)?.classList.contains("build-info__id");
+    expect(isId("about-version")).toBe(true);
+    expect(isId("about-git-hash")).toBe(true);
+    expect(isId("about-build-info-branch")).toBe(true);
+    expect(isId("about-build-info-buildDate")).toBe(false);
+    expect(isId("about-build-info-os")).toBe(false);
+    const license = container.querySelector("[data-testid='about-license']");
+    expect(license?.closest(".build-info__id")).toBeNull();
+    // Every value, identifier or word, is the same BuildInfoRow cell.
+    const values = container.querySelectorAll("[data-testid='about-build-info'] dd");
+    expect(values).toHaveLength(6);
+    values.forEach((dd) => expect(dd.classList.contains("build-info__value")).toBe(true));
+  });
+
   it("shows the app name", async () => {
     await render();
     expect(container.textContent).toContain("termiHub");
