@@ -516,7 +516,7 @@
 }
 
 .tab__activity--bell {
-  color: var(--accent-color);
+  color: var(--text-accent);
 }
 
 .tab__state-dot--connected {
