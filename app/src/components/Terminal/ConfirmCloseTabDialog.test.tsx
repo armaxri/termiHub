@@ -179,7 +179,7 @@ describe("ConfirmCloseTabDialog", () => {
 
     const dialog = document.querySelector('[data-testid="confirm-close-tab-dialog"]');
     expect(dialog?.textContent).toContain("Unsaved changes");
-    expect(dialog?.textContent).toContain('"Diag" has unsaved changes');
+    expect(dialog?.textContent).toContain("“Diag” has unsaved changes");
     expect(dialog?.textContent).not.toContain("Any work in this tab will be lost");
 
     act(() => {

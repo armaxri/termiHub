@@ -198,6 +198,25 @@ describe("AgentNode — Replace with verified agent… (#7880)", () => {
     expect(lastSetupProps()).toMatchObject({ open: true, mode: "replace", presetSource: "github" });
   });
 
+  // The fix for the row's warning leads its menu, then a separator (#8468),
+  // as Update agent… leads an agent that needs it (#8268).
+  it("a connected unverified agent's menus lead with it, then a separator", async () => {
+    render(makeAgent({ unverifiedInstall: true }));
+    for (const open of [openContextMenu, openMoreMenu]) {
+      await open();
+      const menu = document.querySelector('[role="menu"]')!;
+      const entries = [...menu.children].filter(
+        (el) => el.getAttribute("role") === "menuitem" || el.getAttribute("role") === "separator"
+      );
+      expect(entries[0].textContent).toContain("Replace with verified agent…");
+      expect(entries[1].getAttribute("role")).toBe("separator");
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      await flush();
+    }
+  });
+
   it("the … menu of a verified agent does not offer it", async () => {
     render(makeAgent());
     await openMoreMenu();

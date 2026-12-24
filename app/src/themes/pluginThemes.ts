@@ -89,14 +89,16 @@ export function parsePluginTheme(
   try {
     raw = JSON.parse(json);
   } catch {
-    throw new PluginThemeError(`theme "${entry.id}" is not valid JSON`);
+    throw new PluginThemeError(`theme ${quoteName(entry.id)} is not valid JSON`);
   }
   if (!isRecord(raw)) {
-    throw new PluginThemeError(`theme "${entry.id}" must be a JSON object`);
+    throw new PluginThemeError(`theme ${quoteName(entry.id)} must be a JSON object`);
   }
   const schema = raw.$schema;
   if (typeof schema === "string" && schema !== THEME_FILE_SCHEMA) {
-    throw new PluginThemeError(`theme "${entry.id}" has unsupported version "${schema}"`);
+    throw new PluginThemeError(
+      `theme ${quoteName(entry.id)} has unsupported version ${quoteName(schema)}`
+    );
   }
 
   const stored = isRecord(raw.colors) ? raw.colors : {};
@@ -118,7 +120,7 @@ export function parsePluginTheme(
   }
   if (missing.length > 0) {
     throw new PluginThemeError(
-      `theme "${entry.id}" is missing color token${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`
+      `theme ${quoteName(entry.id)} is missing color token${missing.length === 1 ? "" : "s"}: ${missing.join(", ")}`
     );
   }
   // Optional: a plugin may pin its on-accent foreground; otherwise it is
@@ -165,6 +167,7 @@ export interface PluginThemeLoadResult {
 
 export type { PluginFileReader } from "@/types/plugin";
 import { errorMessage } from "@/utils/errorMessage";
+import { quoteName } from "@/utils/joinWords";
 
 /** Options for {@link loadPluginThemes}. */
 export interface LoadPluginThemesOptions {

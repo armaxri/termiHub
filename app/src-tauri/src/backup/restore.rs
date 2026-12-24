@@ -15,6 +15,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use termihub_core::util::quote_name::quote_name;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -243,8 +244,8 @@ pub fn open(json: &str, passphrase: Option<&str>) -> Result<OpenedBackup, VaultE
     for section in &contents.sections {
         if !seen.insert(section.id.as_str()) {
             return Err(invalid(format!(
-                "The backup lists section \"{}\" more than once.",
-                section.id
+                "The backup lists section {} more than once.",
+                quote_name(&section.id)
             )));
         }
     }
@@ -722,8 +723,8 @@ pub fn prepare(
     for choice in &request.sections {
         if !seen.insert(choice.id.as_str()) {
             return Err(other(format!(
-                "Section \"{}\" was chosen more than once.",
-                choice.id
+                "Section {} was chosen more than once.",
+                quote_name(&choice.id)
             )));
         }
         if choice.id == plugins::SECTION_ID {
@@ -751,8 +752,8 @@ pub fn prepare(
         }
         let spec = sections::spec(&choice.id).ok_or_else(|| {
             other(format!(
-                "\"{}\" cannot be restored by this version of termiHub.",
-                choice.id
+                "{} cannot be restored by this version of termiHub.",
+                quote_name(&choice.id)
             ))
         })?;
         let section = opened

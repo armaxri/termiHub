@@ -110,15 +110,15 @@ describe("pluginConnectionIssue", () => {
   it("names a plugin that is not installed", () => {
     const issue = pluginConnectionIssue("plugin:acme:k8s", []);
     expect(issue).toMatchObject({ pluginId: "acme", installed: false, reason: "not-installed" });
-    expect(issue?.message).toBe("Plugin 'acme' is not installed");
+    expect(issue?.message).toBe("Plugin “acme” is not installed");
   });
 
   it("distinguishes disabled, untrusted, failed and incompatible plugins", () => {
     const cases: [PluginState, string, string][] = [
-      ["disabled", "disabled", "Plugin 'Acme K8s' is disabled"],
-      ["installed", "not-loaded", "Plugin 'Acme K8s' is not loaded"],
-      ["error", "error", "Plugin 'Acme K8s' failed to load"],
-      ["incompatible", "incompatible", "Plugin 'Acme K8s' is incompatible"],
+      ["disabled", "disabled", "Plugin “Acme K8s” is disabled"],
+      ["installed", "not-loaded", "Plugin “Acme K8s” is not loaded"],
+      ["error", "error", "Plugin “Acme K8s” failed to load"],
+      ["incompatible", "incompatible", "Plugin “Acme K8s” is incompatible"],
     ];
     for (const [state, reason, prefix] of cases) {
       const issue = pluginConnectionIssue("plugin:acme:k8s", [
@@ -132,7 +132,7 @@ describe("pluginConnectionIssue", () => {
   it("includes the activation error detail", () => {
     const plugin = { ...backendPlugin("acme", "k8s", "error"), errorMessage: "bad lib" };
     expect(pluginConnectionIssue("plugin:acme:k8s", [plugin])?.message).toBe(
-      "Plugin 'acme' failed to load: bad lib"
+      "Plugin “acme” failed to load: bad lib"
     );
   });
 

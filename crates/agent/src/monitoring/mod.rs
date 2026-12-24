@@ -15,6 +15,7 @@ pub mod session;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{bail, Result};
 use tokio::sync::Mutex;
@@ -169,13 +170,18 @@ impl MonitoringManager {
 
             if connection.session_type != "ssh" {
                 bail!(
-                    "Monitoring is only supported for SSH connections (got '{}')",
-                    connection.session_type
+                    "Monitoring is only supported for SSH connections (got {})",
+                    quote_name(&connection.session_type)
                 );
             }
 
-            let ssh_config: SshSessionConfig = serde_json::from_value(connection.config)
-                .map_err(|e| anyhow::anyhow!("Invalid SSH config for connection '{host}': {e}"))?;
+            let ssh_config: SshSessionConfig =
+                serde_json::from_value(connection.config).map_err(|e| {
+                    anyhow::anyhow!(
+                        "Invalid SSH config for connection {host}: {e}",
+                        host = quote_name(&host)
+                    )
+                })?;
 
             Arc::new(move || {
                 SshCollector::new(&ssh_config)

@@ -163,7 +163,7 @@ describe("connectSavedConnection — locked vault (#5188)", () => {
     // #5838: the toast names the connection and says what to do next.
     expect(infoSpy).toHaveBeenCalledTimes(1);
     const [text, opts] = infoSpy.mock.calls[0] as [string, ToastOptions];
-    expect(text).toBe('Connect to "web-1" canceled. Its saved password stays locked.');
+    expect(text).toBe("Connect to “web-1” canceled. Its saved password stays locked.");
     expect(opts.action?.label).toBe("Type password instead");
     expect(useAppStore.getState().passwordPromptOpen).toBe(false);
     expect(addTabSpy).not.toHaveBeenCalled();
@@ -199,7 +199,7 @@ describe("connectSavedConnection — locked vault (#5188)", () => {
 
     expect(result).toEqual({ status: "canceled" });
     const [text, opts] = infoSpy.mock.calls[0] as [string, ToastOptions];
-    expect(text).toBe('Connect to "web-1" canceled.');
+    expect(text).toBe("Connect to “web-1” canceled.");
     expect(opts.action?.label).toBe("Retry");
     expect(addTabSpy).not.toHaveBeenCalled();
   });

@@ -22,6 +22,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { VISUAL_SESSION_ID } from "./harness/interactionIds";
 import type { VisualHandle } from "./harness/visualHandle";
+import { decodePng } from "./glyphSample";
 import { auditLayout } from "./layoutAudit";
 import { SCREENS } from "./surfaces";
 import { styledPrimitiveClasses } from "./uiClasses";
@@ -214,6 +215,9 @@ for (const viewport of [
         await input.fill("no such text");
         await expect(count).toHaveText("No results");
         await expect(input).not.toHaveAttribute("aria-invalid", "true");
+        // Nothing to go to: Previous and Next are off (#8493).
+        await expect(page.locator(`${BAR} [aria-label^="Previous match"]`)).toBeDisabled();
+        await expect(page.locator(`${BAR} [aria-label^="Next match"]`)).toBeDisabled();
         expect
           .soft(await page.evaluate(auditLayout, { root: BAR, styledClasses: STYLED_CLASSES }))
           .toEqual([]);
@@ -221,4 +225,156 @@ for (const viewport of [
       });
     });
   }
+}
+
+/** WCAG contrast ratio of two RGB triples. */
+function contrast(a: number[], b: number[]): number {
+  const lum = (c: number[]) => {
+    const [r, g, bl] = c.map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** A cell run's fill (its most common colour) and its text (the pixel farthest from the fill). */
+interface CellRunColors {
+  fill: number[];
+  ink: number[];
+}
+
+/** Where a run of `width` cells at (`col`, `row`) is drawn, in CSS pixels. */
+async function cellRunClip(
+  page: Page,
+  tabId: string,
+  col: number,
+  row: number,
+  width: number
+): Promise<{ x: number; y: number; width: number; height: number }> {
+  return page.evaluate(
+    ({ id, col, row, width }) => {
+      interface XtermLike {
+        _core: {
+          _renderService: { dimensions: { css: { cell: { width: number; height: number } } } };
+        };
+      }
+      const el = document.querySelector(`[data-testid="terminal-renderer-${id}"]`) as
+        | (Element & { _xtermInstance?: XtermLike })
+        | null;
+      const screen = el?.querySelector(".xterm-screen");
+      const cell = el?._xtermInstance?._core._renderService.dimensions.css.cell;
+      if (!screen || !cell) throw new Error("terminal not mounted");
+      const rect = screen.getBoundingClientRect();
+      return {
+        x: rect.left + col * cell.width,
+        y: rect.top + row * cell.height,
+        width: width * cell.width,
+        height: cell.height,
+      };
+    },
+    { id: tabId, col, row, width }
+  );
+}
+
+/** Read a cell run's fill and text colours from the rendered page. */
+async function cellRunColors(
+  page: Page,
+  clip: { x: number; y: number; width: number; height: number }
+): Promise<CellRunColors> {
+  // Skip the run's outer pixel so a match outline does not count as its fill.
+  const inner = { x: clip.x + 2, y: clip.y + 2, width: clip.width - 4, height: clip.height - 4 };
+  const pixels = await decodePng(
+    page,
+    await page.screenshot({ clip: inner, animations: "disabled" })
+  );
+  const counts = new Map<string, number>();
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const key = `${pixels.data[i]},${pixels.data[i + 1]},${pixels.data[i + 2]}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const fill = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])[0][0]
+    .split(",")
+    .map(Number);
+  let ink = fill;
+  for (const key of counts.keys()) {
+    const rgb = key.split(",").map(Number);
+    if (contrast(rgb, fill) > contrast(ink, fill)) ink = rgb;
+  }
+  return { fill, ink };
+}
+
+/**
+ * The current match is its own, strongest mark (#8493): never the selection's
+ * look, stronger than the other matches, with readable text — 4.5:1, or 7:1
+ * under a high-contrast theme — in all four main themes. Measured from the
+ * rendered pixels.
+ */
+for (const theme of ["dark", "light", "high-contrast-dark", "high-contrast-light"]) {
+  test.describe(`terminal search current match, ${theme}`, () => {
+    test.use({ viewport: { width: 800, height: 600 } });
+
+    test("the current match stands apart from the other matches and a selection", async ({
+      page,
+    }) => {
+      const minText = theme.startsWith("high-contrast") ? 7 : 4.5;
+      const tabId = await bootTerminal(page, theme);
+      await page.evaluate(
+        (id) => window.__visual.store.getState().setTerminalSearchVisible(id, true),
+        tabId
+      );
+      const input = page.locator(INPUT);
+      await input.fill("upstream");
+      await expect(page.locator(COUNT)).toHaveText("1/2");
+      await settle(page);
+      await page
+        .locator(`[data-testid="terminal-renderer-${tabId}"]`)
+        .evaluate(() => new Promise((r) => setTimeout(r, 300)));
+
+      // "error: upstream timed out" on rows 2 and 4; the match starts at column 7.
+      const currentClip = await cellRunClip(page, tabId, 7, 2, 8);
+      const otherClip = await cellRunClip(page, tabId, 7, 4, 8);
+      const current = await cellRunColors(page, currentClip);
+      const other = await cellRunColors(page, otherClip);
+      const plain = await cellRunColors(page, await cellRunClip(page, tabId, 18, 2, 4));
+      const path = join(SCREENS, "terminal-search", `current-match--800x600--${theme}.png`);
+      await page.screenshot({ path });
+      await test.info().attach(`current match (${theme})`, { path, contentType: "image/png" });
+
+      const background = plain.fill;
+      const report = JSON.stringify({ current, other, background });
+      expect
+        .soft(contrast(current.ink, current.fill), `current match text, ${report}`)
+        .toBeGreaterThanOrEqual(minText);
+      expect
+        .soft(
+          contrast(current.fill, background),
+          `current match stronger than the others, ${report}`
+        )
+        .toBeGreaterThan(contrast(other.fill, background));
+      expect
+        .soft(contrast(other.ink, other.fill), `other match text, ${report}`)
+        .toBeGreaterThanOrEqual(minText);
+
+      // A selection the user makes looks different from the current match.
+      await page.evaluate((id) => {
+        interface XtermLike {
+          select(col: number, row: number, length: number): void;
+        }
+        const el = document.querySelector(`[data-testid="terminal-renderer-${id}"]`) as
+          | (Element & { _xtermInstance?: XtermLike })
+          | null;
+        el?._xtermInstance?.select(0, 5, 6);
+      }, tabId);
+      await settle(page);
+      const selection = await cellRunColors(page, await cellRunClip(page, tabId, 0, 5, 6));
+      const distance = current.fill.reduce((sum, c, i) => sum + Math.abs(c - selection.fill[i]), 0);
+      expect
+        .soft(distance, `current match vs selection, ${JSON.stringify({ current, selection })}`)
+        .toBeGreaterThan(60);
+    });
+  });
 }

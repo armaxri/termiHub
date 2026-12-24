@@ -12,6 +12,7 @@ import { nativePluginTrustAnchor } from "@/components/Settings/settingsAnchors";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import "./TerminalDisconnectOverlay.css";
+import { quoteName } from "@/utils/joinWords";
 
 /** Props for {@link TerminalPluginExitOverlay}. */
 export interface TerminalPluginExitOverlayProps {
@@ -91,7 +92,7 @@ export function TerminalPluginExitOverlay({
   }
   const heading = pluginExitHeading(exit.kind);
   const reason = capitalize(exit.message);
-  const subheading = `"${exit.pluginName}" ran in its own sandboxed process, so termiHub and your other sessions are not affected.${restartNote}`;
+  const subheading = `${quoteName(exit.pluginName)} ran in its own sandboxed process, so termiHub and your other sessions are not affected.${restartNote}`;
 
   return (
     <TerminalPaneNotice

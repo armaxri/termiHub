@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use termihub_core::util::quote_name::quote_name;
 
 use base64::Engine;
 use serde_json::{Map, Value};
@@ -50,7 +51,10 @@ fn validate_publisher(entry: &Value) -> Result<(), String> {
 fn validate_package(pkg: &PluginPackage, total: &mut u64) -> Result<ValidatedPackage, String> {
     let id = &pkg.id;
     if !is_valid_plugin_id(id) {
-        return Err(format!("\"{id}\" is not a valid plugin id"));
+        return Err(format!(
+            "{id} is not a valid plugin id",
+            id = quote_name(&id)
+        ));
     }
     if pkg.files.len() > MAX_PLUGIN_FILES {
         return Err(format!("plugin {id} has too many files"));
@@ -61,16 +65,16 @@ fn validate_package(pkg: &PluginPackage, total: &mut u64) -> Result<ValidatedPac
     for f in &pkg.files {
         if !is_safe_relative_path(&f.path) {
             return Err(format!(
-                "plugin {id} has an unsafe file path \"{}\"",
-                f.path
+                "plugin {id} has an unsafe file path {}",
+                quote_name(&f.path)
             ));
         }
         if !seen.insert(f.path.as_str()) {
-            return Err(format!("plugin {id} lists \"{}\" twice", f.path));
+            return Err(format!("plugin {id} lists {} twice", quote_name(&f.path)));
         }
         let bytes = BASE64
             .decode(&f.data)
-            .map_err(|_| format!("plugin {id} file \"{}\" is damaged", f.path))?;
+            .map_err(|_| format!("plugin {id} file {} is damaged", quote_name(&f.path)))?;
         size = size.saturating_add(bytes.len() as u64);
         files.push((f.path.clone(), bytes));
     }

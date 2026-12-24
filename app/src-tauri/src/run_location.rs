@@ -69,7 +69,7 @@ pub enum ResolvedLocation {
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum RunLocationError {
     /// An agent was requested for a capability that is permanently desktop-only.
-    #[error("'{capability}' is desktop-only and cannot run on an agent")]
+    #[error("{} is desktop-only and cannot run on an agent", termihub_core::util::quote_name::quote_name(.capability))]
     AgentNotAllowed {
         /// The service/tool id that was requested on an agent.
         capability: String,

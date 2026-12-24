@@ -31,6 +31,7 @@
 //! [`SessionManager::sessions_for_saved_connection`]: crate::session::manager::SessionManager::sessions_for_saved_connection
 
 use std::sync::Arc;
+use termihub_core::util::quote_name::quote_name;
 
 use serde_json::Value;
 use termihub_core::backends::ssh::{parse_ssh_settings, SftpFileBrowser};
@@ -196,7 +197,8 @@ async fn saved_target(
                 RelaunchBlocked::Failed(format!("Cannot resume: invalid FTP settings ({e})"))
             }),
         other => Err(RelaunchBlocked::Failed(format!(
-            "Cannot resume: '{other}' connections do not support file transfers"
+            "Cannot resume: {other} connections do not support file transfers",
+            other = quote_name(&other)
         ))),
     }
 }

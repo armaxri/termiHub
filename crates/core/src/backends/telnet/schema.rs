@@ -6,6 +6,7 @@ use crate::connection::save_password::{
 use crate::connection::{
     Condition, FieldType, SelectOption, SettingsField, SettingsGroup, SettingsSchema,
 };
+use crate::util::quote_name::quote_name;
 
 use super::auto_login::{
     DEFAULT_AUTO_LOGIN_TIMEOUT_SECS, DEFAULT_LOGIN_PROMPT, DEFAULT_PASSWORD_PROMPT,
@@ -93,7 +94,8 @@ fn connection_group() -> SettingsGroup {
                 help_text: Some(format!(
                     "Sent when the server asks for the terminal type (TERMINAL-TYPE, \
                      RFC 1091); it usually becomes TERM on the remote side. Use \"vt100\" \
-                     for older devices that do not know \"{DEFAULT_TERMINAL_TYPE}\"."
+                     for older devices that do not know {DEFAULT_TERMINAL_TYPE}.",
+                    DEFAULT_TERMINAL_TYPE = quote_name(&DEFAULT_TERMINAL_TYPE)
                 )),
                 default: Some(serde_json::json!(DEFAULT_TERMINAL_TYPE)),
                 placeholder: Some(DEFAULT_TERMINAL_TYPE.to_string()),
@@ -212,9 +214,10 @@ fn login_group() -> SettingsGroup {
             SettingsField {
                 description: Some("Sent at the password prompt".to_string()),
                 help_text: Some(format!(
-                    "Stored in the credential store when \"{SAVE_PASSWORD_LABEL}\" is on, never \
+                    "Stored in the credential store when {SAVE_PASSWORD_LABEL} is on, never \
                      in the connection file. Leave empty to be asked when connecting.\n\n\
-                     {CLEARTEXT_WARNING}"
+                     {CLEARTEXT_WARNING}",
+                    SAVE_PASSWORD_LABEL = quote_name(&SAVE_PASSWORD_LABEL)
                 )),
                 visible_when: when_auto_login(),
                 ..field("password", "Password", FieldType::Password)

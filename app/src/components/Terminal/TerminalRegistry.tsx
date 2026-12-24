@@ -12,7 +12,6 @@ import { FitAddon } from "@xterm/addon-fit";
 import {
   SearchAddon,
   type ISearchOptions,
-  type ISearchDecorationOptions,
   type ISearchResultChangeEvent,
 } from "@xterm/addon-search";
 import { save } from "@/services/nativeDialog";
@@ -36,9 +35,14 @@ import { currentSettingsView } from "@/store/settingsBridge";
 import { frontendLog } from "@/utils/frontendLog";
 import { readTerminalPrompt } from "@/services/passwordPrompt";
 import { bufferToLogicalLines } from "@/utils/terminalBuffer";
-import { getXtermTheme } from "@/themes";
 import { isFitReady, isProposedFitSafe } from "./safeFit";
 import { isValidSearchPattern } from "./terminalSearchPattern";
+import {
+  decorateCurrentMatch,
+  runSearch,
+  selectionKey,
+  type SearchStepOptions,
+} from "./terminalSearchSteps";
 import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
 import { getComposedLayout } from "@/store/layoutHelpers";
@@ -75,63 +79,6 @@ function broadcastPasteTargetCount(tabId: string, text: string): number {
   const view = currentBroadcastView();
   if (!view.active || view.sourceTabId !== tabId) return 0;
   return useAppStore.getState().getBroadcastTargetTabIds().length;
-}
-
-/**
- * Build the decoration options passed to every search so the search addon
- * highlights all matches AND emits `onDidChangeResults` (the addon only fires
- * that event — the source of the "current / total" count — when `decorations`
- * are set). Colors must be solid `#RRGGBB`; the theme's ANSI colors are solid
- * hex (unlike the `rgba()` selection color), so the highlight is sourced from
- * them and follows the active theme.
- */
-function buildSearchDecorations(): ISearchDecorationOptions {
-  const theme = getXtermTheme();
-  const match = theme.yellow ?? "#e5e510";
-  const active = theme.brightYellow ?? theme.yellow ?? "#f5f543";
-  return {
-    matchBackground: match,
-    matchOverviewRuler: match,
-    activeMatchBackground: active,
-    activeMatchColorOverviewRuler: active,
-  };
-}
-
-/**
- * Run one search step on `addon`, never letting it throw (#6527). An invalid
- * regex is rejected up front (and stale highlights cleared) because the addon
- * compiles the term with no try/catch; anything else the addon throws is caught
- * and logged at debug level so a search can never crash the terminal panel.
- */
-function runSearch(
-  addon: SearchAddon,
-  direction: "findNext" | "findPrevious",
-  query: string,
-  options?: ISearchOptions
-): boolean {
-  if (!isValidSearchPattern(query, options)) {
-    addon.clearDecorations();
-    return false;
-  }
-  try {
-    // Always pass decorations: the addon only highlights all matches and emits
-    // the `onDidChangeResults` count event when decorations are set.
-    return addon[direction](query, { ...options, decorations: buildSearchDecorations() });
-  } catch (err) {
-    frontendLog("terminal-search", `${direction} failed: ${errorMessage(err)}`);
-    return false;
-  }
-}
-
-/**
- * Identify the terminal's current selection by its buffer range, or `undefined`
- * when nothing is selected. Used to tell the search's own selection apart from
- * one the user made (#6552).
- */
-function selectionKey(xterm: XTerm): string | undefined {
-  const pos = xterm.getSelectionPosition();
-  if (!pos) return undefined;
-  return `${pos.start.x},${pos.start.y}-${pos.end.x},${pos.end.y}`;
 }
 
 /**
@@ -293,8 +240,16 @@ interface TerminalRegistryContextType {
     tabId: string,
     listener: (results: ISearchResultChangeEvent) => void
   ) => () => void;
-  /** Search forward in the terminal. */
-  findNext: (tabId: string, query: string, options?: ISearchOptions) => boolean;
+  /**
+   * Search forward in the terminal. With `step.fromCurrentMatch`, start at the
+   * current match instead of past it (a changed query or option, #8493).
+   */
+  findNext: (
+    tabId: string,
+    query: string,
+    options?: ISearchOptions,
+    step?: SearchStepOptions
+  ) => boolean;
   /** Search backward in the terminal. */
   findPrevious: (tabId: string, query: string, options?: ISearchOptions) => boolean;
   /**
@@ -343,6 +298,8 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
   // search reset can clear the search's own selection without touching one the
   // user made (#6552).
   const searchSelectionRef = useRef(new Map<string, string>());
+  // Per tab, the mark drawn over the current match above the selection (#8493).
+  const currentMatchMarkRef = useRef(new Map<string, IDisposable>());
   // Per-tab timestamp of the last accepted paste, used to drop a bounced/duplicated
   // paste trigger for the same tab within PASTE_DEBOUNCE_MS (#2595).
   const lastPasteAtRef = useRef(new Map<string, number>());
@@ -402,6 +359,8 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
     searchResultsDisposableRef.current.delete(tabId);
     searchResultsListenersRef.current.delete(tabId);
     searchSelectionRef.current.delete(tabId);
+    currentMatchMarkRef.current.get(tabId)?.dispose();
+    currentMatchMarkRef.current.delete(tabId);
     lastPasteAtRef.current.delete(tabId);
   }, []);
 
@@ -867,31 +826,43 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
     if (selectionKey(xterm) === owned) xterm.clearSelection();
   }, []);
 
+  /** Drop the mark over the current match (#8493). */
+  const clearCurrentMatchMark = useCallback((tabId: string) => {
+    currentMatchMarkRef.current.get(tabId)?.dispose();
+    currentMatchMarkRef.current.delete(tabId);
+  }, []);
+
   const runTabSearch = useCallback(
     (
       tabId: string,
       direction: "findNext" | "findPrevious",
       query: string,
-      options?: ISearchOptions
+      options?: ISearchOptions,
+      step?: SearchStepOptions
     ): boolean => {
       const addon = searchAddonRegistryRef.current.get(tabId);
       if (!addon || !query) return false;
+      clearCurrentMatchMark(tabId);
       if (!isValidSearchPattern(query, options)) clearSearchOwnedSelection(tabId);
-      const found = runSearch(addon, direction, query, options);
+      const found = runSearch(addon, direction, query, options, step);
       // Remember the match the addon just selected, so a later reset can tell
       // the search's selection apart from the user's own (#6552).
       const xterm = xtermRegistryRef.current.get(tabId);
       const key = found && xterm?.hasSelection() ? selectionKey(xterm) : undefined;
       if (key) searchSelectionRef.current.set(tabId, key);
       else searchSelectionRef.current.delete(tabId);
+      // Mark the current match above the selection, so it never reads as a
+      // plain selection (#8493).
+      const mark = key && xterm ? decorateCurrentMatch(xterm) : undefined;
+      if (mark) currentMatchMarkRef.current.set(tabId, mark);
       return found;
     },
-    [clearSearchOwnedSelection]
+    [clearSearchOwnedSelection, clearCurrentMatchMark]
   );
 
   const findNext = useCallback(
-    (tabId: string, query: string, options?: ISearchOptions): boolean =>
-      runTabSearch(tabId, "findNext", query, options),
+    (tabId: string, query: string, options?: ISearchOptions, step?: SearchStepOptions): boolean =>
+      runTabSearch(tabId, "findNext", query, options, step),
     [runTabSearch]
   );
 
@@ -905,9 +876,10 @@ export function TerminalPortalProvider({ children }: { children: ReactNode }) {
     (tabId: string, options?: { clearSearchSelection?: boolean }) => {
       const addon = searchAddonRegistryRef.current.get(tabId);
       if (addon) addon.clearDecorations();
+      clearCurrentMatchMark(tabId);
       if (options?.clearSearchSelection) clearSearchOwnedSelection(tabId);
     },
-    [clearSearchOwnedSelection]
+    [clearSearchOwnedSelection, clearCurrentMatchMark]
   );
 
   const ctx = useMemo(

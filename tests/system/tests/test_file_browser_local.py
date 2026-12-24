@@ -502,7 +502,7 @@ class TestFileBrowserLocal(
 
         assert seen[dest_row]["attributes"].get("data-drop-highlight") == "valid"
         assert seen[DRAG_CHIP]["exists"], "no drag chip while dragging"
-        assert seen[DRAG_CHIP]["text"] == f'Move "{source.name}"'
+        assert seen[DRAG_CHIP]["text"] == f"Move “{source.name}”"
         moved = dest / source.name
         self.wait(
             lambda: moved.is_file() and not source.exists(),
@@ -569,7 +569,7 @@ class TestFileBrowserLocal(
             file_row_testid(source.name), dest_row, alt=True, observe=[DRAG_CHIP]
         )
 
-        assert seen[DRAG_CHIP]["text"] == f'Copy "{source.name}"'
+        assert seen[DRAG_CHIP]["text"] == f"Copy “{source.name}”"
         copied = dest / source.name
         self.wait(lambda: copied.is_file(), what="the copy to land in the folder")
         self.wait(

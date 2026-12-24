@@ -326,7 +326,7 @@ describe("registerCustomGrammars", () => {
 
     await expect(
       registerCustomGrammars([{ id: "broken", name: "Broken", grammar: { ...BASE_GRAMMAR } }])
-    ).rejects.toThrow(/Failed to load grammar for "Broken" \(broken\)/);
+    ).rejects.toThrow(/Failed to load grammar for “Broken” \(broken\)/);
 
     expect(getLoadedLanguagePackageIds().has("broken")).toBe(false);
   });

@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from "react";
 import {
   ClipboardPaste,
   Copy,
+  ExternalLink,
   Search,
   SquareSplitHorizontal,
   SquareSplitVertical,
@@ -24,6 +25,12 @@ import {
   useMenuAfterClose,
 } from "@/components/ui";
 import { isWindows } from "@/utils/platform";
+import { fireAndForget } from "@/utils/frontendLog";
+import {
+  activateTerminalLink,
+  getHoveredTerminalLink,
+  type HoveredTerminalLink,
+} from "@/components/Terminal/terminalLinks";
 import { useTerminalRightClickRouting } from "./terminalRightClick";
 import { SerialLineMenuItems } from "@/components/Terminal/SerialLineMenuItems";
 import type { TerminalTab } from "@/types/terminal";
@@ -51,6 +58,21 @@ export async function copyTerminalSelection(
   } catch (err) {
     deps.reportError(err);
   }
+}
+
+/**
+ * Copy a terminal link's address (its whole target, also when the link wraps
+ * over several rows) to the clipboard and say so (#8494).
+ */
+export async function copyTerminalLinkAddress(uri: string): Promise<void> {
+  try {
+    await writeClipboard(uri);
+  } catch (err) {
+    toast.failure({ title: "Couldn't copy the link address", reason: err });
+    return;
+  }
+  // toast-policy: no-in-place-surface — the address is on the clipboard
+  toast.success("Copied the link address");
 }
 
 /** The toast for a failed terminal selection copy (#7012). */
@@ -104,7 +126,8 @@ export interface TerminalContextMenuProps {
 
 /**
  * The right-click surface of a terminal (#4915): the terminal context menu
- * (Copy selection / Paste / Select all / Find…; the serial line items; Split
+ * (Open link / Copy link address when the right-click lands on a link, #8494;
+ * Copy selection / Paste / Select all / Find…; the serial line items; Split
  * right / Split down; then the tab's own item list, the one its tab menu shows,
  * #7928), or Quick Copy/Paste when that is the configured behaviour. Each row
  * with a keyboard action shows its current accelerator, so the menu teaches
@@ -158,6 +181,9 @@ export function TerminalContextMenu({
   // pointer events outside its content (#1868); elsewhere this is null (body).
   const portalContainer = useModalPortalContainer();
   const [menuSelection, setMenuSelection] = useState<string | null>(null);
+  // The link under the pointer when the menu opened (#8494): Open link and
+  // Copy link address act on it.
+  const [menuLink, setMenuLink] = useState<HoveredTerminalLink | null>(null);
 
   // Capture selection BEFORE right-click modifies it (xterm auto-selects word on right-click)
   const preRightClickSelectionRef = useRef<string | null>(null);
@@ -224,7 +250,10 @@ export function TerminalContextMenu({
     <MenuAfterCloseContext.Provider value={afterClose}>
       <ContextMenuRoot
         onOpenChange={(open) => {
-          if (open) setMenuSelection(getTerminalSelection(tabId) ?? null);
+          if (open) {
+            setMenuSelection(getTerminalSelection(tabId) ?? null);
+            setMenuLink(getHoveredTerminalLink(tabId));
+          }
         }}
       >
         <ContextMenuTrigger
@@ -252,6 +281,30 @@ export function TerminalContextMenu({
           }}
         >
           {/* Mounted only while open, so each opening reads the current bindings. */}
+          {menuLink && (
+            <>
+              <MenuItem
+                icon={<ExternalLink size={ICON_SIZE.sm} />}
+                onSelect={() =>
+                  fireAndForget(
+                    activateTerminalLink(menuLink.uri, menuLink.text),
+                    "open terminal link from menu"
+                  )
+                }
+                data-testid="terminal-context-open-link"
+              >
+                Open link
+              </MenuItem>
+              <MenuItem
+                icon={<Copy size={ICON_SIZE.sm} />}
+                onSelect={() => void copyTerminalLinkAddress(menuLink.uri)}
+                data-testid="terminal-context-copy-link"
+              >
+                Copy link address
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          )}
           {menuSelection && (
             <MenuItem
               icon={<Copy size={ICON_SIZE.sm} />}

@@ -5,6 +5,7 @@ import { saveBroadcastGroup } from "@/store/broadcastGroups";
 import type { BroadcastGroup } from "@/types/terminal";
 import { validateBroadcastGroupName } from "@/utils/broadcastGroups";
 import { isImeComposing } from "@/utils/imeComposition";
+import { quoteName } from "@/utils/joinWords";
 
 export interface BroadcastGroupSaveRowProps {
   /** Saved-connection ids of the current custom selection. */
@@ -41,7 +42,7 @@ export function BroadcastGroupSaveRow({
     try {
       const group = await saveBroadcastGroup(name, connectionIds);
       // toast-policy: dialog-status — shows in the scope dialog's status line with the group's size
-      toast.success(`Saved broadcast group "${group.name}"`, {
+      toast.success(`Saved broadcast group ${quoteName(group.name)}`, {
         description: `${connectionIds.length} saved connection${connectionIds.length === 1 ? "" : "s"}`,
       });
       setName("");

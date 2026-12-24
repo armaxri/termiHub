@@ -102,7 +102,7 @@ fn font_size_is_clamped_to_termihub_range_with_a_note() {
 
     let a = map_appearance(&block_with(&[(1, "big")]), 0, "ssh");
     assert_eq!(a.options.and_then(|o| o.font_size), None);
-    assert!(a.notes.iter().any(|n| n.contains("\"big\"")));
+    assert!(a.notes.iter().any(|n| n.contains("“big”")));
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn telnet_takes_a_terminfo_terminal_type_and_notes_keyboard_modes() {
 
     let a = map_appearance(&block_with(&[(13, "SCO")]), 1, "telnet");
     assert_eq!(a.terminal_type, None);
-    assert!(a.notes.iter().any(|n| n.contains("\"SCO\"")));
+    assert!(a.notes.iter().any(|n| n.contains("“SCO”")));
 }
 
 #[test]

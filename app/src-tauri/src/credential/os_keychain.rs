@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{anyhow, Context, Result};
 use keyring::{Entry, Error as KeyringError};
@@ -354,10 +355,10 @@ impl OsKeychainStore {
         if keychain_error::is_duplicate_item(error) {
             anyhow!(
                 "Failed to write OS keychain entry for {key}: {detail}. The keychain already holds \
-                 an item for it (service \"{}\") that this build may not change, likely written \
+                 an item for it (service {}) that this build may not change, likely written \
                  by another termiHub build. Allow access when macOS asks, or delete that item in \
                  Keychain Access, then save again.",
-                self.service
+                quote_name(&self.service)
             )
         } else {
             anyhow!("Failed to write OS keychain entry for {key}: {detail}")

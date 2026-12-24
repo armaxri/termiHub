@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
+use termihub_core::util::quote_name::quote_name;
 
 use base64::Engine;
 use jsonrpsee::core::server::RpcModule;
@@ -2221,7 +2222,10 @@ async fn resolve_file_browser(
             "local" => Ok(Arc::new(LocalFileBrowser::new())),
             other => Err(rpc_err(
                 errors::FILE_BROWSING_NOT_SUPPORTED,
-                format!("File browsing is not supported for '{other}' sessions"),
+                format!(
+                    "File browsing is not supported for {other} sessions",
+                    other = quote_name(&other)
+                ),
             )),
         };
     }
@@ -2237,7 +2241,10 @@ async fn resolve_file_browser(
         "local" | "shell" => Ok(Arc::new(LocalFileBrowser::new())),
         other => Err(rpc_err(
             errors::FILE_BROWSING_NOT_SUPPORTED,
-            format!("File browsing needs an open session for '{other}' connections"),
+            format!(
+                "File browsing needs an open session for {other} connections",
+                other = quote_name(&other)
+            ),
         )),
     }
 }
@@ -2295,7 +2302,10 @@ async fn resolve_process_manager(
         "local" | "shell" => Ok(Arc::new(LocalProcessManager::new())),
         other => Err(rpc_err(
             errors::PROCESS_NOT_SUPPORTED,
-            format!("Process management needs an open session for '{other}' connections"),
+            format!(
+                "Process management needs an open session for {other} connections",
+                other = quote_name(&other)
+            ),
         )),
     }
 }

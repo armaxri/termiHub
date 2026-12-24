@@ -6,7 +6,9 @@
  */
 export function quotePath(path: string): string {
   if (/^[A-Za-z]:/.test(path) || path.includes("\\")) {
+    // eslint-disable-next-line copy/copy-style -- shell quoting, not copy
     return `"${path.replace(/"/g, '\\"')}"`;
   }
+  // eslint-disable-next-line copy/copy-style -- shell quoting, not copy
   return `'${path.replace(/'/g, "'\\''")}'`;
 }

@@ -4,6 +4,7 @@
 //! [`super::sections::Shape::TrustMap`] for the merge rules.
 
 use serde_json::Value;
+use termihub_core::util::quote_name::quote_name;
 
 use super::sections::NormalizeError;
 
@@ -45,16 +46,21 @@ pub(super) fn normalize_trust_map(data: Value) -> Result<Value, NormalizeError> 
     let mut out = serde_json::Map::new();
     for (host, fps) in map {
         if host.trim().is_empty() || host.len() > MAX_TRUST_FIELD_LEN {
-            return Err(NormalizeError::Invalid(format!("invalid host \"{host}\"")));
+            return Err(NormalizeError::Invalid(format!(
+                "invalid host {host}",
+                host = quote_name(&host)
+            )));
         }
         let Value::Array(fps) = fps else {
             return Err(NormalizeError::Invalid(format!(
-                "the keys of \"{host}\" are not a list"
+                "the keys of {host} are not a list",
+                host = quote_name(&host)
             )));
         };
         if fps.len() > MAX_TRUST_FINGERPRINTS_PER_HOST {
             return Err(NormalizeError::Invalid(format!(
-                "too many keys for \"{host}\""
+                "too many keys for {host}",
+                host = quote_name(&host)
             )));
         }
         let mut clean: Vec<Value> = Vec::new();
@@ -67,7 +73,8 @@ pub(super) fn normalize_trust_map(data: Value) -> Result<Value, NormalizeError> 
                 }
                 _ => {
                     return Err(NormalizeError::Invalid(format!(
-                        "invalid key for \"{host}\""
+                        "invalid key for {host}",
+                        host = quote_name(&host)
                     )))
                 }
             }

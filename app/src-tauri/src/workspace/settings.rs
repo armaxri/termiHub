@@ -16,6 +16,7 @@
 //! backup — carries them automatically.
 
 use std::collections::HashSet;
+use termihub_core::util::quote_name::quote_name;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -131,19 +132,22 @@ impl WorkspaceSettings {
         for var in &self.env_vars {
             if !is_valid_env_name(&var.key) {
                 return Err(format!(
-                    "Invalid environment variable name \"{}\": use letters, digits and \
+                    "Invalid environment variable name {}: use letters, digits and \
                      underscores, not starting with a digit",
-                    var.key
+                    quote_name(&var.key)
                 ));
             }
             if var.value.contains('\0') {
                 return Err(format!(
-                    "Environment variable \"{}\" contains a NUL character",
-                    var.key
+                    "Environment variable {} contains a NUL character",
+                    quote_name(&var.key)
                 ));
             }
             if !seen.insert(var.key.as_str()) {
-                return Err(format!("Duplicate environment variable \"{}\"", var.key));
+                return Err(format!(
+                    "Duplicate environment variable {}",
+                    quote_name(&var.key)
+                ));
             }
         }
         Ok(())

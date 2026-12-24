@@ -7,6 +7,7 @@ pub mod host_env;
 pub mod no_window;
 pub mod persist;
 pub mod program_dirs;
+pub mod quote_name;
 pub mod reorder;
 pub mod service_cause;
 pub mod service_host;

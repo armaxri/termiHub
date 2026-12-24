@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{Context, Result};
 use tauri::{AppHandle, Runtime};
@@ -261,7 +262,10 @@ pub(crate) fn salvage_connection_store(
                         .unwrap_or("unknown");
                     warnings.push(RecoveryWarning {
                         file_name: file_name.to_string(),
-                        message: format!("Removed corrupt agent entry at index {i} (\"{name}\")."),
+                        message: format!(
+                            "Removed corrupt agent entry at index {i} ({name}).",
+                            name = quote_name(&name)
+                        ),
                         details: Some(e.to_string()),
                     });
                     tracing::warn!("Dropped corrupt agent at index {i} (\"{name}\"): {e}");
@@ -371,7 +375,8 @@ fn recover_nodes_recursive(
                         warnings.push(RecoveryWarning {
                             file_name: FILE_NAME.to_string(),
                             message: format!(
-                                "Removed corrupt connection at index {i} (\"{node_path}\")."
+                                "Removed corrupt connection at index {i} ({node_path}).",
+                                node_path = quote_name(&node_path)
                             ),
                             details: Some(e.to_string()),
                         });
@@ -384,7 +389,10 @@ fn recover_nodes_recursive(
             _ => {
                 warnings.push(RecoveryWarning {
                     file_name: FILE_NAME.to_string(),
-                    message: format!("Removed unrecognized entry at index {i} (\"{node_path}\")."),
+                    message: format!(
+                        "Removed unrecognized entry at index {i} ({node_path}).",
+                        node_path = quote_name(&node_path)
+                    ),
                     details: Some(format!(
                         "Expected type 'folder' or 'connection', got {:?}",
                         type_str

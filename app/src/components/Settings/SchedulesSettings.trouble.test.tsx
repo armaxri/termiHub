@@ -46,7 +46,7 @@ describe("SchedulesSettings trouble line (#8406)", () => {
     const line = query("schedules-settings-trouble")!;
     expect(line.getAttribute("data-kind")).toBe("warning");
     expect(line.querySelector("svg.ui-inline-status__icon")).not.toBeNull();
-    expect(line.textContent).toBe('"Nightly backup" is blocked: its connections were deleted.');
+    expect(line.textContent).toBe("“Nightly backup” is blocked: its connections were deleted.");
     expect(query("schedules-settings-open")?.textContent).toBe("Fix in automations");
   });
 
@@ -55,7 +55,7 @@ describe("SchedulesSettings trouble line (#8406)", () => {
     try {
       act(() => root.render(<SchedulesSettings />));
       expect(query("schedules-settings-trouble")?.textContent).toBe(
-        '"Nightly backup" is blocked: its connections were deleted · 1 failed.'
+        "“Nightly backup” is blocked: its connections were deleted · 1 failed."
       );
     } finally {
       trouble.concern = "";

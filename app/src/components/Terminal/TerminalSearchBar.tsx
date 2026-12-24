@@ -29,6 +29,21 @@ function formatMatchCount(results: ISearchResultChangeEvent | null): string {
   return `${results.resultIndex + 1}/${results.resultCount}`;
 }
 
+/**
+ * Why Previous and Next are off, or `null` when there is a match to go to
+ * (#8493): nothing typed, a pattern that does not compile, or no matches.
+ */
+function navigationDisabledReason(
+  query: string,
+  invalid: boolean,
+  results: ISearchResultChangeEvent | null
+): string | null {
+  if (!query) return "Type something to find";
+  if (invalid) return "Fix the pattern to search";
+  if (results?.resultCount === 0) return "No matches to go to";
+  return null;
+}
+
 export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
   const visible = useAppStore((s) => s.terminalSearchVisible[tabId] ?? false);
   const setVisible = useAppStore((s) => s.setTerminalSearchVisible);
@@ -90,14 +105,15 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
   }, [query, tabId, clearSearchDecorations]);
 
   const handleFindNext = useCallback(() => {
-    if (query && !invalid) findNext(tabId, query, { caseSensitive, regex: useRegex, wholeWord });
-  }, [tabId, query, invalid, caseSensitive, useRegex, wholeWord, findNext]);
+    if (query && !invalid && results?.resultCount !== 0)
+      findNext(tabId, query, { caseSensitive, regex: useRegex, wholeWord });
+  }, [tabId, query, invalid, results, caseSensitive, useRegex, wholeWord, findNext]);
 
   const handleFindPrevious = useCallback(() => {
-    if (query && !invalid) {
+    if (query && !invalid && results?.resultCount !== 0) {
       findPrevious(tabId, query, { caseSensitive, regex: useRegex, wholeWord });
     }
-  }, [tabId, query, invalid, caseSensitive, useRegex, wholeWord, findPrevious]);
+  }, [tabId, query, invalid, results, caseSensitive, useRegex, wholeWord, findPrevious]);
 
   // The query is kept (not cleared) so reopening the bar restores it.
   const handleClose = useCallback(() => {
@@ -134,7 +150,14 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
       setResults(null);
       return;
     }
-    findNext(tabId, query, { caseSensitive, regex: useRegex, wholeWord });
+    // Start at the current match, not past it: a changed option keeps the
+    // match the user is on when it still qualifies (#8493).
+    findNext(
+      tabId,
+      query,
+      { caseSensitive, regex: useRegex, wholeWord },
+      { fromCurrentMatch: true }
+    );
   }, [
     query,
     invalid,
@@ -151,6 +174,7 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
   useSearchBarReserve(barRef, visible);
 
   const matchCount = invalid ? INVALID_PATTERN_TEXT : formatMatchCount(query ? results : null);
+  const navOffReason = navigationDisabledReason(query, invalid, results);
 
   if (!visible) return null;
 
@@ -212,29 +236,41 @@ export function TerminalSearchBar({ tabId }: TerminalSearchBarProps) {
         />
       </Tooltip>
       {/* The tooltips name the keys the field already answers to (#6561). */}
+      {/* Off with nothing to go to, saying why (#8493): a span anchors the
+          tooltip, which a disabled button cannot open itself (as #7547). */}
       <Tooltip
-        content="Previous (Shift+Enter)"
+        content={navOffReason ?? "Previous (Shift+Enter)"}
         side="bottom"
         data-testid="terminal-search-previous-tooltip"
       >
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<ChevronUp size={ICON_SIZE.sm} />}
-          onClick={handleFindPrevious}
-          aria-label="Previous match"
-          aria-keyshortcuts="Shift+Enter"
-        />
+        <span className="terminal-search-bar__nav-anchor">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<ChevronUp size={ICON_SIZE.sm} />}
+            onClick={handleFindPrevious}
+            disabled={navOffReason !== null}
+            aria-label={navOffReason ? `Previous match: ${navOffReason}` : "Previous match"}
+            aria-keyshortcuts="Shift+Enter"
+          />
+        </span>
       </Tooltip>
-      <Tooltip content="Next (Enter)" side="bottom" data-testid="terminal-search-next-tooltip">
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<ChevronDown size={ICON_SIZE.sm} />}
-          onClick={handleFindNext}
-          aria-label="Next match"
-          aria-keyshortcuts="Enter"
-        />
+      <Tooltip
+        content={navOffReason ?? "Next (Enter)"}
+        side="bottom"
+        data-testid="terminal-search-next-tooltip"
+      >
+        <span className="terminal-search-bar__nav-anchor">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<ChevronDown size={ICON_SIZE.sm} />}
+            onClick={handleFindNext}
+            disabled={navOffReason !== null}
+            aria-label={navOffReason ? `Next match: ${navOffReason}` : "Next match"}
+            aria-keyshortcuts="Enter"
+          />
+        </span>
       </Tooltip>
       <Tooltip content="Close" side="bottom">
         <Button

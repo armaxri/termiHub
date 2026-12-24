@@ -34,7 +34,15 @@ interface RemoteDesktopToolbarHintProps {
   compact?: boolean;
   /** Leave the ⌘ note out of the bar (it stays in the tooltip and accessible text). */
   hideCommandNote?: boolean;
+  /**
+   * Whether the desktop fills the screen: the tooltip then says how to leave
+   * it while the remote holds the keyboard (#8477).
+   */
+  fullscreen?: boolean;
 }
+
+/** The tooltip's note on leaving full screen. */
+const FULLSCREEN_NOTE = ". Exit full screen is on this toolbar";
 
 /**
  * Where the keyboard goes (#5836): to termiHub until the desktop is clicked, or
@@ -47,14 +55,16 @@ export function RemoteDesktopToolbarHint({
   commandKey,
   compact = false,
   hideCommandNote = false,
+  fullscreen = false,
 }: RemoteDesktopToolbarHintProps) {
   const commandNote = commandKey ? COMMAND_KEY_NOTE[commandKey] : null;
+  const fullscreenNote = fullscreen ? FULLSCREEN_NOTE : "";
 
   if (!captured) {
     return (
       <span
         className={`rd-toolbar__hint${compact ? " rd-toolbar__hint--compact" : ""}`}
-        title={`Click the remote desktop to type into it; press ${releaseChord} to release it again`}
+        title={`Click the remote desktop to type into it; press ${releaseChord} to release it again${fullscreenNote}`}
         data-testid="remote-desktop-release-hint"
         data-state="released"
       >
@@ -76,9 +86,9 @@ export function RemoteDesktopToolbarHint({
     <span
       className={`rd-toolbar__hint rd-toolbar__hint--captured${compact ? " rd-toolbar__hint--compact" : ""}`}
       title={
-        commandNote
+        (commandNote
           ? `${commandNote.title}. Press ${releaseChord} to return keyboard focus to termiHub`
-          : `Press ${releaseChord} to return keyboard focus to termiHub`
+          : `Press ${releaseChord} to return keyboard focus to termiHub`) + fullscreenNote
       }
       data-testid="remote-desktop-release-hint"
       data-state="captured"

@@ -39,6 +39,7 @@ import { currentSessionView, regionExited } from "./sessionBridge";
 import { resolveConnectedTargets } from "./slices/workflowFanout";
 import { activeWorkflowRunCount, runWorkflowOnTarget } from "./slices/workflowRunOnTarget";
 import { errorMessage } from "@/utils/errorMessage";
+import { quoteName } from "@/utils/joinWords";
 
 /** The store access the trigger glue needs. */
 export interface WorkflowTriggerStore {
@@ -108,7 +109,7 @@ function launchTriggeredRun(
   if ("missing" in params) {
     // toast-policy: explains-outcome — an automatic trigger did not run, and this says why
     toast.info(`Automation “${workflow.name}” was not run`, {
-      description: `Parameter "${params.missing}" needs a default value to run from a trigger`,
+      description: `Parameter ${quoteName(params.missing)} needs a default value to run from a trigger`,
     });
     return false;
   }

@@ -252,7 +252,7 @@ fn completion_maps_every_outcome() {
     // A 0.50.0+ agent's `errorCode` reaches the error event as `code` (#6846).
     let typed = StreamOutcome::Done {
         result: None,
-        error: Some("DNS resolution failed for 'x': no such host".to_string()),
+        error: Some("DNS resolution failed for “x”: no such host".to_string()),
         error_code: Some("dns".to_string()),
         cancelled: false,
     };

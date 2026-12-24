@@ -56,6 +56,7 @@ import { toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendError, frontendLog, frontendWarn } from "@/utils/frontendLog";
 import { clock } from "@/utils/clock";
+import { quoteName } from "@/utils/joinWords";
 
 /** Debounce timer for reporting a secondary window's layout slice (#1925). */
 
@@ -678,7 +679,7 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
     const stuck = dirty.filter((tab) => !canCarryEditorBuffer(tab));
     if (stuck.length > 0) {
       throw new Error(
-        `Save or discard ${stuck.map((tab) => `"${tab.title}"`).join(", ")} before moving tabs`
+        `Save or discard ${stuck.map((tab) => quoteName(tab.title)).join(", ")} before moving tabs`
       );
     }
     const tabs = windowMoveTabs(windowTabs);

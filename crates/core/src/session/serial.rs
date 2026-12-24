@@ -4,6 +4,7 @@
 //! and port listing. The [`Serial`](crate::backends::serial::Serial) backend
 //! is the single canonical implementation used by both the desktop and agent.
 
+use crate::util::quote_name::quote_name;
 use serial2_tokio::SerialPort;
 
 use crate::config::SerialConfig;
@@ -349,10 +350,11 @@ fn open_error(config: &ParsedSerialConfig, e: &std::io::Error) -> SessionError {
     #[cfg(target_os = "macos")]
     if is_custom_baud_rate_rejected(e, config.baud_rate) {
         return SessionError::SpawnFailed(format!(
-            "Serial port '{}' does not support the non-standard baud rate {} (it may be a \
+            "Serial port {} does not support the non-standard baud rate {} (it may be a \
              pseudo-terminal or a driver without custom-speed support) — choose a standard \
              rate such as 9600 or 115200",
-            config.port, config.baud_rate
+            quote_name(&config.port),
+            config.baud_rate
         ));
     }
 
@@ -365,11 +367,11 @@ fn open_error(config: &ParsedSerialConfig, e: &std::io::Error) -> SessionError {
     match classify_open_error(e) {
         SerialOpenError::NotFound => SessionError::classified(
             ConnectFailureKind::NotFound,
-            format!("Serial port '{port}' not found"),
+            format!("Serial port {port} not found", port = quote_name(&port)),
         ),
         SerialOpenError::PermissionDenied => SessionError::classified(
             ConnectFailureKind::PermissionDenied,
-            format!("Permission denied on '{port}'"),
+            format!("Permission denied on {port}", port = quote_name(&port)),
         ),
         SerialOpenError::Busy => {
             let owner = busy_port_owner(port);
@@ -385,9 +387,10 @@ fn open_error(config: &ParsedSerialConfig, e: &std::io::Error) -> SessionError {
                 busy_message(port, owner.as_ref(), prober.as_deref()),
             )
         }
-        SerialOpenError::Other => {
-            SessionError::SpawnFailed(format!("Failed to open serial port '{port}': {e}"))
-        }
+        SerialOpenError::Other => SessionError::SpawnFailed(format!(
+            "Failed to open serial port {port}: {e}",
+            port = quote_name(&port)
+        )),
     }
 }
 
@@ -397,15 +400,23 @@ fn open_error(config: &ParsedSerialConfig, e: &std::io::Error) -> SessionError {
 fn busy_message(port: &str, owner: Option<&PortOwner>, prober: Option<&str>) -> String {
     match (owner, prober) {
         (Some(owner), _) if is_port_prober(&owner.name) => format!(
-            "Serial port '{port}' is in use by {owner}, a background service that opens new \
-             serial ports"
+            "Serial port {port} is in use by {owner}, a background service that opens new \
+             serial ports",
+            port = quote_name(&port)
         ),
-        (Some(owner), _) => format!("Serial port '{port}' is in use by {owner}"),
+        (Some(owner), _) => format!(
+            "Serial port {port} is in use by {owner}",
+            port = quote_name(&port)
+        ),
         (None, Some(prober)) => format!(
-            "Serial port '{port}' is in use by another program (e.g. {prober}, which is running \
-             on this host and opens new serial ports)"
+            "Serial port {port} is in use by another program (e.g. {prober}, which is running \
+             on this host and opens new serial ports)",
+            port = quote_name(&port)
         ),
-        (None, None) => format!("Serial port '{port}' is already in use by another application"),
+        (None, None) => format!(
+            "Serial port {port} is already in use by another application",
+            port = quote_name(&port)
+        ),
     }
 }
 
@@ -701,11 +712,11 @@ mod tests {
         };
         assert_eq!(
             busy_message("/dev/ttyUSB0", Some(&owner), None),
-            "Serial port '/dev/ttyUSB0' is in use by screen (PID 4211)"
+            "Serial port “/dev/ttyUSB0” is in use by screen (PID 4211)"
         );
         assert_eq!(
             busy_message("/dev/ttyUSB0", None, None),
-            "Serial port '/dev/ttyUSB0' is already in use by another application"
+            "Serial port “/dev/ttyUSB0” is already in use by another application"
         );
     }
 
@@ -716,7 +727,7 @@ mod tests {
     fn busy_message_names_a_running_prober_when_the_owner_is_hidden() {
         assert_eq!(
             busy_message("/dev/ttyUSB0", None, Some("ModemManager")),
-            "Serial port '/dev/ttyUSB0' is in use by another program \
+            "Serial port “/dev/ttyUSB0” is in use by another program \
              (e.g. ModemManager, which is running on this host and opens new serial ports)"
         );
     }
@@ -730,7 +741,7 @@ mod tests {
         };
         assert_eq!(
             busy_message("/dev/ttyUSB0", Some(&owner), Some("ModemManager")),
-            "Serial port '/dev/ttyUSB0' is in use by ModemManager (PID 812), \
+            "Serial port “/dev/ttyUSB0” is in use by ModemManager (PID 812), \
              a background service that opens new serial ports"
         );
     }

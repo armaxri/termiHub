@@ -224,7 +224,7 @@ fn an_unreadable_automation_is_kept_reported_and_not_offered() {
     assert!(m.get("unreadable").is_err());
     let warnings = m.take_recovery_warnings();
     assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].message.contains("\"Unreadable\""));
+    assert!(warnings[0].message.contains("“Unreadable”"));
     assert!(warnings[0].message.contains("kept"));
     // Its id cannot be taken over.
     let taken = serde_json::from_value(plain("unreadable")).unwrap();

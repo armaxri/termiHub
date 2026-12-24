@@ -59,6 +59,8 @@ export interface AgentHeaderActions {
   /** Move the agent one place up or down; omitted = no reorder (#4641). */
   onMoveBy?: (agentId: string, delta: -1 | 1) => void;
   openConnectionEditorTab: AppState["openConnectionEditorTab"];
+  /** Rename the agent in place: the menu's Rename and F2 (#8468). */
+  startRename: () => void;
   setConfirmingDelete: (confirming: boolean) => void;
   /** Collapse all / Expand all of the agent's folders (#7986). */
   setAllFoldersExpanded: (expanded: boolean) => void;

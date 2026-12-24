@@ -249,7 +249,7 @@ describe("wire contract: session create", () => {
     });
     // Docker attach and runtime failures carry their own kinds (#6588).
     expect(connectionErrorKindFromCode(failures.containerStopped.code)).toBe("not-running");
-    expect(failures.containerStopped.message).toBe("Container 'web' is not running");
+    expect(failures.containerStopped.message).toBe("Container “web” is not running");
     expect(connectionErrorKindFromCode(failures.runtimeUnavailable.code)).toBe(
       "runtime-unavailable"
     );

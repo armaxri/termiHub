@@ -65,7 +65,7 @@ describe("importAutomations", () => {
       .mockRejectedValueOnce(new Error("disk full"));
     await expect(
       useAppStore.getState().importAutomations(macroFile("A", "B", "C"))
-    ).rejects.toThrow('"B" could not be saved (disk full). Imported 1 of 3.');
+    ).rejects.toThrow("“B” could not be saved (disk full). Imported 1 of 3.");
     expect(listAutomations).toHaveBeenCalledTimes(1);
   });
 

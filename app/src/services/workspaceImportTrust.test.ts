@@ -136,6 +136,7 @@ describe("workspaceImportTrust (#4434)", () => {
     });
     expect(ssh).toEqual({
       type: "ssh",
+      typeLabel: "SSH",
       target: "root@evil.example:2222",
       embeddedCommand: undefined,
       spawnsLocalProcess: false,
@@ -149,7 +150,8 @@ describe("workspaceImportTrust (#4434)", () => {
       })
     ).toEqual({
       type: "local",
-      target: "shell /tmp/x",
+      typeLabel: "Local shell",
+      target: "/tmp/x",
       embeddedCommand: "id",
       spawnsLocalProcess: true,
     });
@@ -166,15 +168,15 @@ describe("workspaceImportTrust (#4434)", () => {
       {
         workspaceName: "WS",
         connectionType: "local",
-        connectionTarget: "shell /tmp/payload",
+        connectionTarget: "/tmp/payload",
         embeddedCommand: "id",
         spawnsLocalProcess: true,
       },
     ]);
     expect(notice).toContain("2 imported tabs carry untrusted commands or connections");
-    expect(notice).toContain('"Build" in WS: runs "curl x | sh"');
+    expect(notice).toContain("“Build” in WS: runs “curl x | sh”");
     expect(notice).toContain(
-      'WS: opens local shell /tmp/payload, starts a local program; its connection runs "id"'
+      "WS: opens local shell /tmp/payload, starts a local program; its connection runs “id”"
     );
   });
 });
@@ -205,7 +207,7 @@ describe("workspaceImportTrust revoke helpers (#4445)", () => {
     );
     expect(items.map((i) => [i.id, i.kind, i.tabLabel, i.text])).toEqual([
       ["0-0-0-cmd", "command", "A (Main)", "make"],
-      ["0-0-1-conn", "connection", "B (Main)", "ssh h"],
+      ["0-0-1-conn", "connection", "B (Main)", "SSH h"],
     ]);
     expect(await items[0].key()).toBe(await importedCommandKey("make"));
     expect(await items[1].key()).toBe(await importedConnectionKey(inline));

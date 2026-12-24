@@ -131,14 +131,14 @@ describe("window close activity (#6805)", () => {
         row("a", { state: "idle" }),
         row("b", { state: "idle" }),
       ])
-    ).toBe('1 program is still running ("make") and 2 sessions sit idle at the prompt.');
+    ).toBe("1 program is still running (“make”) and 2 sessions sit idle at the prompt.");
     expect(
       windowCloseActivitySentence([
         row("x", { state: "running", program: "vim" }),
         row("y", { state: "running", program: null }),
         row("z", { state: "running", program: "vim" }),
       ])
-    ).toBe('3 programs are still running ("vim").');
+    ).toBe("3 programs are still running (“vim”).");
     expect(windowCloseActivitySentence([row("a", { state: "idle" })])).toBe(
       "1 session sits idle at the prompt."
     );
@@ -156,7 +156,7 @@ describe("window close activity (#6805)", () => {
 
   it("labels a row by what runs in it", () => {
     expect(windowCloseActivityLabel(row("b", { state: "running", program: "make" }))).toBe(
-      'running "make"'
+      "running “make”"
     );
     expect(windowCloseActivityLabel(row("b", { state: "running", program: null }))).toBe(
       "running a program"
@@ -239,7 +239,7 @@ describe("window close wording (#6889)", () => {
 
   it("says per row what closing does to it", () => {
     expect(windowCloseRowOutcome(row({ activity: { state: "running", program: "make" } }))).toBe(
-      'Ends — running "make"'
+      "Ends — running “make”"
     );
     expect(windowCloseRowOutcome(row({ activity: { state: "running", program: null } }))).toBe(
       "Ends — running a program"

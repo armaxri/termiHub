@@ -18,7 +18,7 @@ describe("toastConnectCanceled (#5838, #5881)", () => {
 
     expect(success).not.toHaveBeenCalled();
     const [message, options] = info.mock.calls[0] as unknown as Call;
-    expect(message).toBe('Connect to "prod-db" canceled.');
+    expect(message).toBe("Connect to “prod-db” canceled.");
     expect(options.testId).toBe("connect-canceled-toast");
     expect(options.action.label).toBe("Retry");
     options.action.onClick();
@@ -31,7 +31,7 @@ describe("toastConnectCanceled (#5838, #5881)", () => {
     toastConnectCanceled("prod-db", "unlock", { retry: vi.fn(), typePasswordInstead });
 
     const [message, options] = info.mock.calls[0] as unknown as Call;
-    expect(message).toBe('Connect to "prod-db" canceled. Its saved password stays locked.');
+    expect(message).toBe("Connect to “prod-db” canceled. Its saved password stays locked.");
     expect(options.action.label).toBe("Type password instead");
     options.action.onClick();
     expect(typePasswordInstead).toHaveBeenCalledTimes(1);
@@ -57,7 +57,7 @@ describe("toastConnectCanceled (#5838, #5881)", () => {
     toastConnectCanceled("desk", "unlock", { retry: vi.fn() });
 
     const [message, options] = info.mock.calls[0] as unknown as Call;
-    expect(message).toBe('Connect to "desk" canceled.');
+    expect(message).toBe("Connect to “desk” canceled.");
     expect(options.action.label).toBe("Retry");
   });
 });

@@ -376,7 +376,7 @@ function rows(): { list: string; name: string; lines: string[]; hasState: boolea
     connectionRowTooltip({
       type: "plugin:acme:k8s",
       config: { host: "k8s.example.com" },
-      state: "Unavailable · Plugin 'acme' is not installed",
+      state: "Unavailable · Plugin “acme” is not installed",
     }),
     true
   );
@@ -456,7 +456,7 @@ describe("the row-tooltip recipe (#8199)", () => {
       ).join("\n")
     ).toMatch(/Overdue/);
     expect(rowTooltipProblems("Shop", ["Shop", "GET every 30s"])).toEqual([
-      '"Shop" repeats the name',
+      "“Shop” repeats the name",
     ]);
   });
 });

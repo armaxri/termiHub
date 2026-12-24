@@ -17,6 +17,7 @@
  * needs a new confirmation. Locally created workspaces never carry the pending
  * fields, so this module leaves them untouched.
  */
+import { connectTypeLabel } from "@/utils/connectStages";
 import { getWorkspaceLeaves } from "@/utils/workspaceLayout";
 import type {
   UntrustedImportedTab,
@@ -24,6 +25,7 @@ import type {
   WorkspaceTabDef,
   WorkspaceTabGroupDef,
 } from "@/types/workspace";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * A tab def as {@link resolveImportTrust} returns it: also whether the saved
@@ -120,8 +122,10 @@ export function collectImportedItems(groups: readonly WorkspaceTabGroupDef[]): I
         if (tab.inlineConfigUnconfirmed && tab.inlineConfig) {
           const inline = tab.inlineConfig;
           const summary = describeImportedConnection(inline);
-          const parts = [summary.type, summary.target].filter(Boolean).join(" ");
-          const runs = summary.embeddedCommand ? ` (runs "${summary.embeddedCommand}")` : "";
+          const parts = [summary.typeLabel, summary.target].filter(Boolean).join(" ");
+          const runs = summary.embeddedCommand
+            ? ` (runs ${quoteName(summary.embeddedCommand)})`
+            : "";
           items.push({
             id: `${base}-conn`,
             kind: "connection",
@@ -218,6 +222,12 @@ const NON_SPAWNING_TYPES = new Set(["ssh", "telnet", "serial", "remote-session",
 export interface ImportedConnectionSummary {
   /** The connection type (`local`, `ssh`, …), or `unknown`. */
   type: string;
+  /**
+   * The type's display name (`SSH`, `Local shell`, …), never the raw id (#8466).
+   * A plugin type falls back to its id, capitalised; the prompt prefers the
+   * registered display name where it knows it.
+   */
+  typeLabel: string;
   /** Where it connects: `user@host:port`, a shell, a distribution, a port or an image. */
   target?: string;
   /** A command embedded in the config (`config.initialCommand`), run after it starts. */
@@ -243,7 +253,8 @@ function describeTarget(type: string, bag: Record<string, unknown>): string | un
     }
     case "local": {
       const shell = readString(bag, "shell") ?? readString(bag, "shellType");
-      return shell ? `shell ${shell}` : "default shell";
+      // The type label already says "Local shell": the target is the shell itself.
+      return shell ?? undefined;
     }
     case "wsl": {
       const distribution = readString(bag, "distribution");
@@ -279,10 +290,17 @@ export function describeImportedConnection(inlineConfig: unknown): ImportedConne
   const bag = inner !== null && typeof inner === "object" ? (inner as Record<string, unknown>) : {};
   return {
     type,
+    typeLabel: connectTypeLabel(type),
     target: describeTarget(type, bag),
     embeddedCommand: readString(bag, "initialCommand"),
     spawnsLocalProcess: !NON_SPAWNING_TYPES.has(type),
   };
+}
+
+/** A type's display name inside a sentence: "local shell", but "SSH" stays "SSH". */
+function typeInSentence(type: string): string {
+  const label = connectTypeLabel(type);
+  return /^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label;
 }
 
 function describeUntrustedTab(tab: UntrustedImportedTab): string {
@@ -290,11 +308,13 @@ function describeUntrustedTab(tab: UntrustedImportedTab): string {
   if (tab.connectionType) {
     const target = tab.connectionTarget ? ` ${tab.connectionTarget}` : "";
     const local = tab.spawnsLocalProcess ? ", starts a local program" : "";
-    parts.push(`opens ${tab.connectionType}${target}${local}`);
+    parts.push(`opens ${typeInSentence(tab.connectionType)}${target}${local}`);
   }
-  if (tab.embeddedCommand) parts.push(`its connection runs "${tab.embeddedCommand}"`);
-  if (tab.command) parts.push(`runs "${tab.command}"`);
-  const name = tab.tabTitle ? `"${tab.tabTitle}" in ${tab.workspaceName}` : tab.workspaceName;
+  if (tab.embeddedCommand) parts.push(`its connection runs ${quoteName(tab.embeddedCommand)}`);
+  if (tab.command) parts.push(`runs ${quoteName(tab.command)}`);
+  const name = tab.tabTitle
+    ? `${quoteName(tab.tabTitle)} in ${tab.workspaceName}`
+    : tab.workspaceName;
   return `${name}: ${parts.join("; ")}`;
 }
 

@@ -661,8 +661,8 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       );
 
       expect(q("close-window-decision-move-summary").textContent).toBe(
-        'Moving also reopens these tabs there: "hosts" and "Settings". ' +
-          '"Ping" can\'t be moved and closes with the window.'
+        "Moving also reopens these tabs there: “hosts” and “Settings”. " +
+          "“Ping” can't be moved and closes with the window."
       );
     });
 
@@ -673,7 +673,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       );
 
       expect(q("close-window-decision-move-summary").textContent).toBe(
-        'Moving also reopens this tab there: "Transfer: build".'
+        "Moving also reopens this tab there: “Transfer: build”."
       );
       expect(q("close-window-decision-unpaired-note")).toBeNull();
     });
@@ -689,8 +689,8 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       );
 
       expect(q("close-window-decision-move-summary").textContent).toBe(
-        'Moving also reopens these tabs there: "Settings" and "Transfer: build". ' +
-          '"Transfer: build" opens unpaired there, since its terminal doesn\'t move; ' +
+        "Moving also reopens these tabs there: “Settings” and “Transfer: build”. " +
+          "“Transfer: build” opens unpaired there, since its terminal doesn't move; " +
           "the local side stays as it is."
       );
     });
@@ -709,7 +709,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       );
 
       expect(q("close-window-decision-unpaired-note")?.textContent).toBe(
-        ' "Transfer: build" and "Transfer: db" open unpaired there, since their terminals ' +
+        " “Transfer: build” and “Transfer: db” open unpaired there, since their terminals " +
           "don't move; the local side stays as it is."
       );
     });
@@ -721,7 +721,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       );
 
       expect(q("close-window-decision-move-summary").textContent).toBe(
-        'Moving also reopens this tab there: "hosts".'
+        "Moving also reopens this tab there: “hosts”."
       );
     });
 
@@ -806,9 +806,9 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
 
       const rows = qa("close-window-decision-secrets-row").map((row) => row.textContent);
       expect(rows).toEqual([
-        '"Edit: prod-db" moves without the Password typed into it, since typed secrets are ' +
+        "“Edit: prod-db” moves without the Password typed into it, since typed secrets are " +
           "never copied to another window. Type it again there.",
-        '"New connection" moves without the Password, SSH tunnel password and Jump host ' +
+        "“New connection” moves without the Password, SSH tunnel password and Jump host " +
           "password typed into it, since typed secrets are never copied to another window. " +
           "Type them again there.",
       ]);
@@ -832,7 +832,7 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
       expect(q("close-window-decision-move-blocked")).toBeNull();
       expect(q("close-window-decision-outcome-move")).not.toBeNull();
       expect(qa("close-window-decision-secrets-row").map((row) => row.textContent)).toEqual([
-        '"Settings" moves without the API token typed into it, since typed secrets are never ' +
+        "“Settings” moves without the API token typed into it, since typed secrets are never " +
           "copied to another window. Type it again there.",
       ]);
       expect((q("close-window-decision-move") as HTMLButtonElement).disabled).toBe(false);
@@ -898,10 +898,10 @@ describe("CloseWindowDecisionDialog — running programs apart from idle session
       )
     );
     expect(q("close-window-decision-lead-activity").textContent).toBe(
-      '1 program is still running ("make") and 2 sessions sit idle at the prompt.'
+      "1 program is still running (“make”) and 2 sessions sit idle at the prompt."
     );
     expect(qa("close-window-decision-row-activity").map((el) => el.textContent)).toEqual([
-      ' · running "make"',
+      " · running “make”",
       " · idle",
       " · idle",
     ]);
@@ -976,7 +976,7 @@ describe("CloseWindowDecisionDialog — what ends, what stays in the background 
     render();
     act(() => useAppStore.getState().setPendingWindowClose(mixed()));
     expect(q("close-window-decision-lead-activity").textContent).toBe(
-      '1 program is still running ("make") and 1 session sits idle at the prompt.'
+      "1 program is still running (“make”) and 1 session sits idle at the prompt."
     );
     expect(q("close-window-decision-lead-close").textContent).toBe(
       "Closing ends 2 and keeps 1 in the background."
@@ -996,7 +996,7 @@ describe("CloseWindowDecisionDialog — what ends, what stays in the background 
     act(() => useAppStore.getState().setPendingWindowClose(mixed()));
     act(() => q("close-window-decision-end").focus());
     expect(sessionPills()).toEqual([
-      'Ends — running "make"',
+      "Ends — running “make”",
       "Ends — idle prompt",
       "Keeps in background",
     ]);
@@ -1013,7 +1013,7 @@ describe("CloseWindowDecisionDialog — what ends, what stays in the background 
     act(() => useAppStore.getState().setPendingWindowClose(mixed()));
     act(() => q("close-window-decision-move").focus());
     expect(qa("close-window-decision-row-activity").map((el) => el.textContent)).toEqual([
-      ' · running "make"',
+      " · running “make”",
       " · idle",
     ]);
   });
@@ -1030,7 +1030,7 @@ describe("CloseWindowDecisionDialog — what ends, what stays in the background 
       "Quitting ends 2 and keeps 1 in the background."
     );
     expect(sessionPills()).toEqual([
-      'Ends — running "make"',
+      "Ends — running “make”",
       "Ends — idle prompt",
       "Keeps in background",
     ]);

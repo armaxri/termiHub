@@ -130,7 +130,7 @@ describe("ImportDialog", () => {
       agentsSkipped: 0,
       credentialsImported: 0,
       sharedCredentialsImported: 1,
-      warnings: ['Shared credential "Bastion" was imported as "Bastion (imported)".'],
+      warnings: ["Shared credential “Bastion” was imported as “Bastion (imported)”."],
     });
 
     await open("{}");

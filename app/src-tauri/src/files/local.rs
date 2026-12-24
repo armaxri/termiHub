@@ -1,5 +1,6 @@
 use crate::utils::errors::TerminalError;
 use termihub_core::files::FileEntry;
+use termihub_core::util::quote_name::quote_name;
 
 /// The filesystem path `path` stands for: a raw address (#7824, #7842) of a
 /// path that is not valid UTF-8 decoded, any other path as it is.
@@ -82,7 +83,8 @@ pub fn resolve_owner(
     let uid = match user {
         Some(name) => Some(user_id(name).ok_or_else(|| {
             TerminalError::EditorError(format!(
-                "There is no user named \"{name}\" on this computer"
+                "There is no user named {name} on this computer",
+                name = quote_name(&name)
             ))
         })?),
         None => uid,
@@ -90,7 +92,8 @@ pub fn resolve_owner(
     let gid = match group {
         Some(name) => Some(group_id(name).ok_or_else(|| {
             TerminalError::EditorError(format!(
-                "There is no group named \"{name}\" on this computer"
+                "There is no group named {name} on this computer",
+                name = quote_name(&name)
             ))
         })?),
         None => gid,

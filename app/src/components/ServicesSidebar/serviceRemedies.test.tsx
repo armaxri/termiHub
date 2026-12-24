@@ -161,7 +161,7 @@ describe("Use another port", () => {
     await press("tunnel-use-port-t");
     expect(actions.startTunnel).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledWith(
-      `Couldn't change the port of "Shop database" — disk full`
+      `Couldn't change the port of “Shop database” — disk full`
     );
   });
 

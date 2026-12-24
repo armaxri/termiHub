@@ -161,8 +161,8 @@ describe("settingsSchemaToZod", () => {
       expect(result.success).toBe(false);
       const messages = result.error!.issues.map((i) => `${i.path[0] as string}: ${i.message}`);
       expect(messages).toEqual([
-        'distribution: "Ubuntu-22.04" is not available on this computer any more. Choose another.',
-        'shell: "fish" is not available on this computer any more. Choose another.',
+        "distribution: “Ubuntu-22.04” is not available on this computer any more. Choose another.",
+        "shell: “fish” is not available on this computer any more. Choose another.",
       ]);
       // An empty optional select is not stale.
       expect(zod.safeParse({ distribution: "Ubuntu-24.04", shell: null }).success).toBe(true);

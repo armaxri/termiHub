@@ -67,7 +67,7 @@ describe("SharedCredentialDialog", () => {
     expect(rotateNamedCredential).toHaveBeenCalledTimes(1);
     expect(byTestId("shared-credential-submit")).toBeNull();
     expect(calls).toEqual([
-      { message: '"Bastion admin" updated for every connection that uses it.', inline: false },
+      { message: "“Bastion admin” updated for every connection that uses it.", inline: false },
     ]);
   });
 });

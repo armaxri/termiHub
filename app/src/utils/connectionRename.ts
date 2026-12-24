@@ -1,6 +1,7 @@
 /**
  * Validation for renaming a saved connection in place (#7966): F2 or the row
- * menu's "Rename" in the connection tree, an agent's tree and Favorites.
+ * menu's "Rename" in the connection tree, an agent's tree and Favorites, and
+ * a remote agent's header row (#8468).
  *
  * The check and its words are the connection editor's (`takenNames` in
  * `ConnectionEditor.tsx`): names are compared trimmed and case-insensitively,
@@ -12,11 +13,12 @@ import type { SavedConnection } from "@/types/connection";
 import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
 
 /** Whose peers a name must not repeat. */
-export type ConnectionRenameScope = "connection" | "agentDefinition";
+export type ConnectionRenameScope = "connection" | "agentDefinition" | "agent";
 
 const TAKEN_MESSAGE: Record<ConnectionRenameScope, string> = {
   connection: "A connection with this name already exists in this folder.",
   agentDefinition: "A definition with this name already exists on this agent.",
+  agent: "A remote agent with this name already exists.",
 };
 
 /**
@@ -71,5 +73,21 @@ export function agentDefinitionRenameError(
     name,
     definitions.filter((d) => d.id !== id).map((d) => d.name),
     "agentDefinition"
+  );
+}
+
+/**
+ * {@link connectionRenameError} for remote agent `id` among `agents`: its
+ * peers are all the other agents, as in the agent's editor (#8468).
+ */
+export function remoteAgentRenameError(
+  agents: readonly { id: string; name: string }[],
+  id: string,
+  name: string
+): string | null {
+  return connectionRenameError(
+    name,
+    agents.filter((a) => a.id !== id).map((a) => a.name),
+    "agent"
   );
 }

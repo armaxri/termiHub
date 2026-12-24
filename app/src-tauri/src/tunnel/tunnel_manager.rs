@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Local};
@@ -2011,8 +2012,9 @@ impl<R: Runtime> TunnelManager<R> {
             })?;
         if !type_supports_tunneling(&session_mgr.available_types(), &conn.config.type_id) {
             return Err(TerminalError::TunnelError(format!(
-                "Connection {} (type '{}') does not support tunnel hosting / port forwarding",
-                connection_id, conn.config.type_id
+                "Connection {} (type {}) does not support tunnel hosting / port forwarding",
+                connection_id,
+                quote_name(&conn.config.type_id)
             )));
         }
 

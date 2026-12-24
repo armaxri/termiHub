@@ -1,4 +1,5 @@
 use std::path::Path;
+use termihub_core::util::quote_name::quote_name;
 
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_cli::CliExt;
@@ -173,10 +174,16 @@ pub fn load_workspace_file(
 ) -> Result<String, TerminalError> {
     let shown = path.display();
     let content = std::fs::read_to_string(path).map_err(|e| {
-        TerminalError::WorkspaceError(format!("Cannot read workspace file '{shown}': {e}"))
+        TerminalError::WorkspaceError(format!(
+            "Cannot read workspace file {shown}: {e}",
+            shown = quote_name(&shown)
+        ))
     })?;
     let mut definition: WorkspaceDefinition = serde_json::from_str(&content).map_err(|e| {
-        TerminalError::WorkspaceError(format!("Invalid workspace file '{shown}': {e}"))
+        TerminalError::WorkspaceError(format!(
+            "Invalid workspace file {shown}: {e}",
+            shown = quote_name(&shown)
+        ))
     })?;
     mark_groups_untrusted(&mut definition.tab_groups);
     let name = definition.name.clone();

@@ -80,6 +80,7 @@ const SHELL_SAFE = /^[A-Za-z0-9._:%-]+$/;
  */
 export function knownHostsRemoveCommand(host: string, port: number): string {
   const target = port === 22 ? host : `[${host}]:${port}`;
+  // eslint-disable-next-line copy/copy-style -- shell quoting for the command, not copy
   const arg = SHELL_SAFE.test(target) ? target : `'${target.replace(/'/g, `'\\''`)}'`;
   return `ssh-keygen -R ${arg}`;
 }

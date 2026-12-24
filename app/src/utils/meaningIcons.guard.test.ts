@@ -190,6 +190,9 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Duplicate drew the plain copy glyph beside a service's Copy address
   // (#8419): it now takes its own, the copy glyph with a plus.
   "duplicate",
+  // Send Ctrl+Alt+Del drew the keyboard beside the remote desktop toolbar's
+  // keyboard chip, which says where the keystrokes go (#8477).
+  "ctrlAltDel",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -1419,5 +1422,24 @@ describe("transfers draw failure and stop from the meaning map (#8310, #8316)", 
         file.startsWith(path.join("components", "TransferQueue")) && importsGlyph(imports, lucide.X)
     ).map(({ file }) => file);
     expect(xFiles).toEqual([]);
+  });
+});
+
+/**
+ * The remote desktop toolbar (#8477): its keyboard chip and Send Ctrl+Alt+Del
+ * sat side by side with one keyboard glyph, though they mean different things.
+ */
+describe("Send Ctrl+Alt+Del has its own glyph (#8477)", () => {
+  const read = (file: string) => readFileSync(path.join(SRC, file), "utf8");
+  const toolbar = path.join("components", "RemoteDesktop", "RemoteDesktopToolbar.tsx");
+
+  it("is not the keyboard", () => {
+    expect(MEANING_ICONS.ctrlAltDel).not.toBe(LUCIDE.Keyboard);
+  });
+
+  it("the toolbar draws it from the meaning map and leaves the keyboard to the chip", () => {
+    const text = read(toolbar);
+    expect(text).toContain("MEANING_ICONS.ctrlAltDel");
+    expect(lucideImports(text)).not.toContain("Keyboard");
   });
 });

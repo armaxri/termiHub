@@ -57,7 +57,7 @@ function resetStore() {
 
 function renderSerialPermissionFailure() {
   useAppStore.setState({
-    terminalSpawnErrors: { [TAB_ID]: "Permission denied on '/dev/ttyUSB0'" },
+    terminalSpawnErrors: { [TAB_ID]: "Permission denied on “/dev/ttyUSB0”" },
     terminalSpawnErrorKinds: { [TAB_ID]: "permission" },
   });
   act(() => {

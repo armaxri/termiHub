@@ -1,11 +1,10 @@
 import { RefreshCw, Terminal, FolderPlus, Power, ShieldCheck } from "lucide-react";
 import { MenuItem, MenuSeparator, MoveMenuItems } from "@/components/ui";
-import { DeleteMenuItem, EditMenuItem } from "@/components/ui/RowMenuItems";
+import { DeleteMenuItem, EditMenuItem, RenameMenuItem } from "@/components/ui/RowMenuItems";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentNewSerialSessionItem } from "../AgentNewSerialSessionItem";
 import { FolderTreeMenuItems } from "../FolderTreeMenu";
 import { t } from "@/i18n/catalog";
-import { localKeyShortcut } from "@/services/localKeys";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
@@ -34,6 +33,7 @@ export const AGENT_MENU_ITEMS = [
   "move-up",
   "move-down",
   "edit",
+  "rename",
   "delete",
 ] as const;
 type AgentMenuItem = (typeof AGENT_MENU_ITEMS)[number];
@@ -63,9 +63,10 @@ const NO_SERIAL_PORTS: string[] = [];
  * Shift+F10 show the same items. What the agent offers in its current state
  * (Abort, Stop reconnecting, Reconnect or Connect and Set up, or a connected
  * agent's actions; each state action named and drawn as the row's, #8257),
- * then Move up / down, Edit and Delete. An agent that needs an update before
- * it works lists Update agent… first, and its new sessions and connections
- * wait for it (#8268). The two menus keep their
+ * then Move up / down, Edit, Rename (F2, #8468) and Delete. A connected
+ * agent leads with the fix for its mark: Update agent… when it needs an
+ * update before it works, and its new sessions and connections wait for it
+ * (#8268); Replace with verified agent… for an unverified install (#8468). The two menus keep their
  * own test hooks (`context-agent-*`, `agent-*-<id>`).
  */
 export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeaderMenuItemsProps) {
@@ -99,6 +100,7 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
     handleNewSerialSession,
     onMoveBy,
     openConnectionEditorTab,
+    startRename,
     setConfirmingDelete,
     setAllFoldersExpanded,
   } = actions;
@@ -176,10 +178,14 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
         </>
       ) : (
         <>
-          {updateRequired && (
-            // The row's action first, named and drawn as on the row (#8268).
+          {(updateRequired || canReplaceUnverified) && (
+            // The fix for the row's mark first, then a separator: Update
+            // agent… for one that needs it, named and drawn as on the row
+            // (#8268); Replace with verified agent… for an unverified
+            // install's warning (#8468).
             <>
-              {actionItem("update", handleOpenUpdate)}
+              {updateRequired && actionItem("update", handleOpenUpdate)}
+              {canReplaceUnverified && replaceItem}
               <MenuSeparator />
             </>
           )}
@@ -213,7 +219,6 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
             Running sessions…
           </MenuItem>
           {canUpdateAgent && !updateRequired && actionItem("update", handleOpenUpdate)}
-          {canReplaceUnverified && replaceItem}
           <MenuSeparator />
           <MenuItem
             onSelect={handleNewShellSession}
@@ -272,12 +277,9 @@ export function AgentHeaderMenuItems({ agent, view, actions, menu }: AgentHeader
         </>
       )}
       <MenuSeparator />
-      <EditMenuItem
-        onSelect={() => openConnectionEditorTab(agent.id)}
-        // F2 on the agent's row opens its editor: it has no name to rename in place.
-        shortcut={localKeyShortcut("treeRow", "rename")}
-        testId={tid("edit")}
-      />
+      <EditMenuItem onSelect={() => openConnectionEditorTab(agent.id)} testId={tid("edit")} />
+      {/* F2 renames in place, as on every row (#8468). */}
+      <RenameMenuItem onSelect={startRename} testId={tid("rename")} />
       <DeleteMenuItem onSelect={() => setConfirmingDelete(true)} testId={tid("delete")} />
     </>
   );

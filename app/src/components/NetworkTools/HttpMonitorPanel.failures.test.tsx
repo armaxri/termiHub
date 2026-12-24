@@ -143,7 +143,7 @@ describe("HttpMonitorPanel — one failure per action (#8434)", () => {
 
   it("offers Edit URL when the URL's host name is not found", async () => {
     vi.mocked(networkHttpMonitorStart).mockRejectedValueOnce(
-      "DNS resolution failed for 'nowhere.invalid': no such host"
+      "DNS resolution failed for “nowhere.invalid”: no such host"
     );
     await render();
     await fillUrl("https://nowhere.invalid");

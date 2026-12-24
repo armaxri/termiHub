@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{Context, Result};
 use tauri::{AppHandle, Runtime};
@@ -364,10 +365,11 @@ impl WorkspaceManager {
                 ambiguous.dedup();
                 for (id, sources) in ambiguous {
                     warnings.push(format!(
-                        "Workspace \"{}\": connection \"{id}\" exists in {sources}, so it \
+                        "Workspace {}: connection {id} exists in {sources}, so it \
                          has no unambiguous name and was exported by id. Rename or move one \
                          of them and export again for a portable reference.",
-                        ws.name
+                        quote_name(&ws.name),
+                        id = quote_name(&id)
                     ));
                 }
                 entry
@@ -456,15 +458,15 @@ impl WorkspaceManager {
                 // the invalid settings overrides, and tell the user.
                 definition.settings = None;
                 warnings.push(format!(
-                    "Workspace \"{}\": its settings overrides were invalid and were not imported",
-                    definition.name
+                    "Workspace {}: its settings overrides were invalid and were not imported",
+                    quote_name(&definition.name)
                 ));
             }
             // An imported file must not decide what runs (#4434): hold every
             // command and inline connection config until confirmed here.
             mark_groups_untrusted(&mut definition.tab_groups);
             if let Some(resolver) = &resolver {
-                let what = format!("imported workspace \"{}\"", definition.name);
+                let what = format!("imported workspace {}", quote_name(&definition.name));
                 crate::connection::plugin_type_ids::migrate_tab_groups(
                     &mut definition.tab_groups,
                     resolver,
@@ -538,9 +540,11 @@ fn record_dangling_ref_warnings(
              the tab was kept but will not connect until the connection is restored"
         );
         messages.push(format!(
-            "Workspace \"{workspace_name}\" references connection \"{name}\", \
+            "Workspace {workspace_name} references connection {name}, \
              which no longer exists. The tab was kept but will not connect \
-             until the connection is restored."
+             until the connection is restored.",
+            workspace_name = quote_name(&workspace_name),
+            name = quote_name(&name)
         ));
     }
     for (name, sources) in ambiguous.iter() {
@@ -551,10 +555,12 @@ fn record_dangling_ref_warnings(
              carry; the tab was kept unlinked rather than guessing"
         );
         messages.push(format!(
-            "Workspace \"{workspace_name}\" references connection \"{name}\", \
+            "Workspace {workspace_name} references connection {name}, \
              which matches several connections (in {sources}). The tab was kept but \
              not linked to any of them; rename one so the name is unique and import \
-             again, or re-bind the tab."
+             again, or re-bind the tab.",
+            workspace_name = quote_name(&workspace_name),
+            name = quote_name(&name)
         ));
     }
 

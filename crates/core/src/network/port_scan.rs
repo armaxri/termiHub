@@ -3,6 +3,7 @@
 //! Performs TCP connect scans only — no SYN/stealth scanning.
 //! Results are streamed to the caller via a callback as each probe completes.
 
+use crate::util::quote_name::quote_name;
 use std::net::ToSocketAddrs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -249,14 +250,18 @@ pub fn parse_target_spec(spec: &str) -> Result<Vec<String>, NetworkError> {
 
         if token.contains('/') {
             let net: IpNet = token.parse().map_err(|e| {
-                NetworkError::InvalidParameter(format!("invalid CIDR '{token}': {e}"))
+                NetworkError::InvalidParameter(format!(
+                    "invalid CIDR {token}: {e}",
+                    token = quote_name(&token)
+                ))
             })?;
 
             for host in net.hosts() {
                 if targets.len() >= MAX_EXPANDED_TARGETS {
                     return Err(NetworkError::InvalidParameter(format!(
                         "target spec expands to more than {MAX_EXPANDED_TARGETS} hosts; \
-                         refine the CIDR range (current token: '{token}')"
+                         refine the CIDR range (current token: {token})",
+                        token = quote_name(&token)
                     )));
                 }
                 targets.push(host.to_string());
@@ -322,14 +327,18 @@ pub fn parse_port_spec(spec: &str) -> Result<Vec<u16>, NetworkError> {
         }
 
         if let Some((start, end)) = part.split_once('-') {
-            let start: u16 = start
-                .trim()
-                .parse()
-                .map_err(|_| NetworkError::InvalidParameter(format!("invalid port: '{start}'")))?;
-            let end: u16 = end
-                .trim()
-                .parse()
-                .map_err(|_| NetworkError::InvalidParameter(format!("invalid port: '{end}'")))?;
+            let start: u16 = start.trim().parse().map_err(|_| {
+                NetworkError::InvalidParameter(format!(
+                    "invalid port: {start}",
+                    start = quote_name(&start)
+                ))
+            })?;
+            let end: u16 = end.trim().parse().map_err(|_| {
+                NetworkError::InvalidParameter(format!(
+                    "invalid port: {end}",
+                    end = quote_name(&end)
+                ))
+            })?;
             if start > end {
                 return Err(NetworkError::InvalidParameter(format!(
                     "port range {start}-{end}: start must be <= end"
@@ -342,9 +351,12 @@ pub fn parse_port_spec(spec: &str) -> Result<Vec<u16>, NetworkError> {
             }
             ports.extend(start..=end);
         } else {
-            let port: u16 = part
-                .parse()
-                .map_err(|_| NetworkError::InvalidParameter(format!("invalid port: '{part}'")))?;
+            let port: u16 = part.parse().map_err(|_| {
+                NetworkError::InvalidParameter(format!(
+                    "invalid port: {part}",
+                    part = quote_name(&part)
+                ))
+            })?;
             if port == 0 {
                 return Err(NetworkError::InvalidParameter(
                     "port 0 is reserved: port must be between 1 and 65535".into(),

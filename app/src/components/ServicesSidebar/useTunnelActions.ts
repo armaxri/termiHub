@@ -7,6 +7,7 @@ import { useAppStore } from "@/store/appStore";
 import { newId } from "@/services/transport/ids";
 import type { TunnelConfig } from "@/types/tunnel";
 import type { ServiceModel } from "@/utils/serviceModel";
+import { quoteName } from "@/utils/joinWords";
 
 /** `tunnel`, listening on another port. */
 function withLocalPort(tunnel: TunnelConfig, localPort: number): TunnelConfig {
@@ -42,7 +43,10 @@ export function useTunnelUsePort(): (id: string, port: number) => Promise<void> 
       try {
         await saveTunnel(withLocalPort(tunnel, port));
       } catch (err) {
-        toast.failure({ title: `Couldn't change the port of "${tunnel.name}"`, reason: err });
+        toast.failure({
+          title: `Couldn't change the port of ${quoteName(tunnel.name)}`,
+          reason: err,
+        });
         return;
       }
       await start(id);
@@ -96,7 +100,7 @@ export function useTunnelActions(
       };
       // The copy's row is the confirmation (#5859).
       saveTunnel(copy).catch((err: unknown) =>
-        toast.failure({ title: `Couldn't duplicate "${original.name}"`, reason: err })
+        toast.failure({ title: `Couldn't duplicate ${quoteName(original.name)}`, reason: err })
       );
     },
     [tunnels, saveTunnel]

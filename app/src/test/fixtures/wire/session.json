@@ -3,12 +3,12 @@
     "containerStopped": {
       "code": "not_running",
       "details": null,
-      "message": "Container 'web' is not running"
+      "message": "Container “web” is not running"
     },
     "dns": {
       "code": "dns",
       "details": null,
-      "message": "Could not resolve host 'db.internal': failed to lookup address information"
+      "message": "Could not resolve host “db.internal”: failed to lookup address information"
     },
     "keyMissing": {
       "code": "key_missing",

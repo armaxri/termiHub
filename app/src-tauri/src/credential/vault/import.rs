@@ -1,6 +1,7 @@
 //! Vault import: parse, decrypt, preview and apply an export.
 
 use std::collections::{HashMap, HashSet};
+use termihub_core::util::quote_name::quote_name;
 
 use tracing::info;
 use zeroize::{Zeroize, Zeroizing};
@@ -121,8 +122,8 @@ pub fn open(file: &VaultExportFile, passphrase: &str) -> Result<OpenedVault, Vau
                 VaultError::UnsupportedVersion {
                     message: format!(
                         "The vault export contains a credential type this version of termiHub \
-                         does not support (\"{}\"). Update termiHub to import it.",
-                        entry.credential_type
+                         does not support ({}). Update termiHub to import it.",
+                        quote_name(&entry.credential_type)
                     ),
                 }
             })?;

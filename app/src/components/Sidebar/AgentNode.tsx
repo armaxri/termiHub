@@ -9,6 +9,9 @@
 
 import { useState, useCallback, useMemo, useRef } from "react";
 import { useReorderRow } from "@/hooks/useListReorder";
+import { useInlineRename } from "@/hooks/useInlineRename";
+import { currentAgentsView } from "@/store/agentsBridge";
+import { remoteAgentRenameError } from "@/utils/connectionRename";
 import { moveShortcutDelta } from "@/utils/connectionKeyboardMove";
 import { useAppStore } from "@/store/appStore";
 import { useAgentListLoad } from "@/store/agentListLoad";
@@ -214,12 +217,27 @@ export function AgentNode({
   // (#4641), mirroring the shortcut on connection rows (#4528).
   const canMoveUp = canMoveBy?.(agent.id, -1) ?? false;
   const canMoveDown = canMoveBy?.(agent.id, 1) ?? false;
+  const headerRowRef = useRef<HTMLElement | null>(null);
+  const setHeaderRow = useCallback((el: HTMLElement | null) => {
+    headerRowRef.current = el;
+  }, []);
+  // Inline rename (#8468): F2 and the menu's Rename, the shared field and hook
+  // of every row (#7966). The agent keeps its id, so focus goes back to its row.
+  const renaming = useInlineRename({
+    rename: (_id, name) => {
+      const saved = currentAgentsView().remoteAgents.find((a) => a.id === agent.id);
+      if (saved) useAppStore.getState().updateRemoteAgent({ ...saved, name });
+    },
+    validate: (id, name) => remoteAgentRenameError(currentAgentsView().remoteAgents, id, name),
+    focusRow: () => headerRowRef.current?.focus(),
+  });
+  const startRename = renaming.start;
   const handleHeaderKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
-      // Row-action keys on the header row (#5181): Shift+F10 menu, F2 edit,
-      // Delete confirm.
+      // Row-action keys on the header row (#5181): Shift+F10 menu, F2 rename
+      // in place (#8468), Delete confirm.
       const handled = handleTreeRowActionKey(event, {
-        onRename: () => openConnectionEditorTab(agent.id),
+        onRename: () => startRename(agent.id),
         onDelete: (row) => {
           deleteFocusRef.current = captureNeighborFocus(
             row,
@@ -236,7 +254,7 @@ export function AgentNode({
       event.stopPropagation();
       onMoveBy(agent.id, delta);
     },
-    [onMoveBy, agent.id, openConnectionEditorTab]
+    [onMoveBy, agent.id, startRename]
   );
 
   const combinedRef = useCallback(
@@ -261,6 +279,8 @@ export function AgentNode({
         details={headerDetails}
         mark={headerMark}
         agentNameHighlight={agentNameHighlight}
+        rename={renaming.fieldFor(agent.id, agent.name)}
+        rowRef={setHeaderRow}
         view={{
           isConnected,
           isConnecting,
@@ -294,6 +314,7 @@ export function AgentNode({
           handleNewSerialSession,
           onMoveBy,
           openConnectionEditorTab,
+          startRename: () => startRename(agent.id),
           setConfirmingDelete,
           setAllFoldersExpanded: tree.setAllFoldersExpanded,
         }}

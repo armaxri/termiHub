@@ -38,7 +38,7 @@ describe("DenialToastLimiter", () => {
     const [toast] = limiter.observe(view([denial(10)]), 10, nameOf);
     expect(toast.title).toBe("Blocked a plugin request");
     expect(toast.description).toBe(
-      '"Serial Sniffer" tried to connect to 10.0.0.12:502 but does not have the network permission. Details are in the Log Viewer.'
+      "“Serial Sniffer” tried to connect to 10.0.0.12:502 but does not have the network permission. Details are in the Log Viewer."
     );
   });
 
@@ -53,7 +53,7 @@ describe("DenialToastLimiter", () => {
     // The window closes: one summary of the folded denials.
     expect(limiter.flush(1_000 + DENIAL_TOAST_WINDOW_MS - 1, nameOf)).toEqual([]);
     const [summary] = limiter.flush(1_000 + DENIAL_TOAST_WINDOW_MS, nameOf);
-    expect(summary.description).toContain('blocked 2 more requests from "Serial Sniffer"');
+    expect(summary.description).toContain("blocked 2 more requests from “Serial Sniffer”");
     expect(limiter.nextFlushAt()).toBeUndefined();
   });
 
@@ -82,7 +82,7 @@ describe("DenialToastLimiter", () => {
 describe("describeDenial", () => {
   it("describes file, limit and system-call denials", () => {
     expect(describeDenial("P", denial(0, { operation: "read_file", target: "/etc/hosts" }))).toBe(
-      '"P" tried to access /etc/hosts, which is outside the folders it may use.'
+      "“P” tried to access /etc/hosts, which is outside the folders it may use."
     );
     expect(describeDenial("P", denial(0, { reason: "resourceLimit" }))).toContain("limit");
     expect(
@@ -90,7 +90,7 @@ describe("describeDenial", () => {
         "P",
         denial(0, { reason: "syscall", operation: "connect", target: "", count: 4 })
       )
-    ).toBe('"P": blocked system call: connect (×4).');
+    ).toBe("“P”: blocked system call: connect (×4).");
   });
 });
 

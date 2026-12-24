@@ -1,5 +1,6 @@
 import type { ConnectionTypeInfo } from "@/types/connection";
 import type { InstalledPlugin } from "@/types/plugin";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Plugin-provided connection types in the connection-type selector (#2002).
@@ -130,7 +131,7 @@ export function pluginConnectionIssue(
       pluginName: pluginId,
       installed: false,
       reason: "not-installed",
-      message: `Plugin '${pluginId}' is not installed`,
+      message: `Plugin ${quoteName(pluginId)} is not installed`,
     };
   }
   const name = plugin.manifest.name || pluginId;
@@ -143,24 +144,27 @@ export function pluginConnectionIssue(
   });
   switch (plugin.state) {
     case "disabled":
-      return issue("disabled", `Plugin '${name}' is disabled`);
+      return issue("disabled", `Plugin ${quoteName(name)} is disabled`);
     case "incompatible":
-      return issue("incompatible", `Plugin '${name}' is incompatible with this termiHub version`);
+      return issue(
+        "incompatible",
+        `Plugin ${quoteName(name)} is incompatible with this termiHub version`
+      );
     case "error":
       return issue(
         "error",
-        `Plugin '${name}' failed to load${plugin.errorMessage ? `: ${plugin.errorMessage}` : ""}`
+        `Plugin ${quoteName(name)} failed to load${plugin.errorMessage ? `: ${plugin.errorMessage}` : ""}`
       );
     case "installed":
       return issue(
         "not-loaded",
-        `Plugin '${name}' is not loaded — native plugins must be enabled and the plugin trusted`
+        `Plugin ${quoteName(name)} is not loaded — native plugins must be enabled and the plugin trusted`
       );
     case "active":
       if (plugin.manifest.extensions.terminalBackend?.connectionType !== connectionType) {
         return issue(
           "type-missing",
-          `Plugin '${name}' no longer provides the '${connectionType}' connection type`
+          `Plugin ${quoteName(name)} no longer provides the ${quoteName(connectionType)} connection type`
         );
       }
       return null;

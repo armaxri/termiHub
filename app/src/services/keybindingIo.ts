@@ -22,6 +22,7 @@ import {
   nonBlankStringSchema,
   parseImportEnvelope,
 } from "@/services/importEnvelope";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Current version of the keybinding export envelope. Bump only on an
@@ -77,7 +78,7 @@ function describeEntryIssue(
   const where = `binding at index ${index}`;
   if (!isRecord(raw)) return `${where} is not an object.`;
   if (path[0] === "action") return `${where} is missing an action.`;
-  return `${where} ("${String(raw.action)}") is missing its key.`;
+  return `${where} (${quoteName(String(raw.action))}) is missing its key.`;
 }
 
 /**

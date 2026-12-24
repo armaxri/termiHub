@@ -29,6 +29,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use termihub_core::util::quote_name::quote_name;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
@@ -334,8 +335,9 @@ pub fn confirm_local_process<R: Runtime>(
     .map_err(refused)?;
     if judged.program.path.to_str() != Some(path.as_str()) {
         return Err(TerminalError::AutomationError(format!(
-            "\"{path}\" was confirmed, but it is {} now.",
-            judged.program.path.display()
+            "{path} was confirmed, but it is {} now.",
+            judged.program.path.display(),
+            path = quote_name(&path)
         )));
     }
     app_handle
@@ -542,7 +544,10 @@ async fn execute_local_process_tracked(
     );
 
     let mut child = command.spawn().map_err(|e| {
-        TerminalError::AutomationError(format!("failed to spawn local process '{shown}': {e}"))
+        TerminalError::AutomationError(format!(
+            "failed to spawn local process {shown}: {e}",
+            shown = quote_name(&shown)
+        ))
     })?;
 
     // Windows: a kill-on-close job, so a kill reaches what the child starts,
@@ -592,7 +597,8 @@ async fn execute_local_process_tracked(
         }
         Ending::WaitErr(e) => {
             return Err(TerminalError::AutomationError(format!(
-                "failed while waiting for local process '{shown}': {e}"
+                "failed while waiting for local process {shown}: {e}",
+                shown = quote_name(&shown)
             )));
         }
         Ending::Cancelled => {

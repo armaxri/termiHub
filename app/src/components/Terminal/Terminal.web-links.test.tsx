@@ -5,7 +5,8 @@ import { Terminal } from "./Terminal";
 import { TerminalPortalProvider } from "./TerminalRegistry";
 
 // URLs in terminal output become clickable via @xterm/addon-web-links.
-// A clicked link must be handed to the app's scheme-allowlisted external-open
+// Only a Cmd/Ctrl+click opens one (#8494); a plain click keeps its terminal
+// meaning. An opened link must be handed to the app's scheme-allowlisted external-open
 // path (safeOpenExternal) — never a raw OS opener — so a disallowed
 // scheme (file:, javascript:, …) can never reach the OS handler. These tests
 // lock in that the addon is wired with such a handler, that the handler enforces
@@ -15,6 +16,7 @@ import { TerminalPortalProvider } from "./TerminalRegistry";
 const h = vi.hoisted(() => {
   const webLinksInstances: Array<{
     handler: ((event: MouseEvent, uri: string) => void) | undefined;
+    options: { hover?: unknown; leave?: unknown } | undefined;
     dispose: ReturnType<typeof vi.fn>;
   }> = [];
   return { webLinksInstances };
@@ -36,9 +38,14 @@ vi.mock("@xterm/xterm", async () => {
 vi.mock("@xterm/addon-web-links", () => {
   class MockWebLinksAddon {
     handler: ((event: MouseEvent, uri: string) => void) | undefined;
+    options: { hover?: unknown; leave?: unknown } | undefined;
     dispose = vi.fn();
-    constructor(handler?: (event: MouseEvent, uri: string) => void) {
+    constructor(
+      handler?: (event: MouseEvent, uri: string) => void,
+      options?: { hover?: unknown; leave?: unknown }
+    ) {
       this.handler = handler;
+      this.options = options;
       h.webLinksInstances.push(this);
     }
   }
@@ -157,18 +164,33 @@ function renderTerminal() {
 }
 
 describe("Terminal clickable web links", () => {
-  it("registers the web-links addon with a click handler", () => {
+  it("registers the web-links addon with a click handler and hover callbacks", () => {
     renderTerminal();
     expect(h.webLinksInstances).toHaveLength(1);
     expect(typeof h.webLinksInstances[0].handler).toBe("function");
+    expect(typeof h.webLinksInstances[0].options?.hover).toBe("function");
+    expect(typeof h.webLinksInstances[0].options?.leave).toBe("function");
   });
 
-  it("routes an allowed link through safeOpenExternal to the OS opener", async () => {
+  it("does not open a link on a plain click (#8494)", async () => {
     renderTerminal();
     const handler = h.webLinksInstances[0].handler!;
 
     await act(async () => {
       handler(new MouseEvent("click"), "https://example.com/path");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mockOpenUrl).not.toHaveBeenCalled();
+  });
+
+  it("routes a Ctrl+clicked link through safeOpenExternal to the OS opener", async () => {
+    renderTerminal();
+    const handler = h.webLinksInstances[0].handler!;
+
+    await act(async () => {
+      handler(new MouseEvent("click", { ctrlKey: true }), "https://example.com/path");
       // Let the fire-and-forget safeOpenExternal promise settle.
       await Promise.resolve();
       await Promise.resolve();
@@ -182,7 +204,7 @@ describe("Terminal clickable web links", () => {
     const handler = h.webLinksInstances[0].handler!;
 
     await act(async () => {
-      handler(new MouseEvent("click"), "file:///etc/passwd");
+      handler(new MouseEvent("click", { ctrlKey: true }), "file:///etc/passwd");
       await Promise.resolve();
       await Promise.resolve();
     });

@@ -128,9 +128,9 @@ describe("BroadcastScopeDialog — named groups", () => {
     seed([term("src", "c0"), term("a", "c1"), term("b", "c2")]);
     seedSettings({ broadcastGroups: [{ id: "g1", name: "web", connectionIds: ["c1", "c2"] }] });
     render();
-    pickScope('Group "web"');
+    pickScope("Group “web”");
     expect(q('[data-testid="broadcast-scope-select"]')?.textContent).toContain(
-      'Group "web" (2 open)'
+      "Group “web” (2 open)"
     );
     // Opening the scope picker with Enter must not also start broadcasting.
     expect(currentBroadcastView().active).toBe(false);
@@ -142,7 +142,7 @@ describe("BroadcastScopeDialog — named groups", () => {
       broadcastGroups: [{ id: "g1", name: "web", connectionIds: ["c1", "c2", "c9"] }],
     });
     render();
-    pickScope('Group "web"');
+    pickScope("Group “web”");
 
     const members = q('[data-testid="broadcast-group-members"]');
     expect(members?.textContent).toContain("host-src");
@@ -165,9 +165,9 @@ describe("BroadcastScopeDialog — named groups", () => {
     seed([term("src", "c0"), term("a", "c1")]);
     seedSettings({ broadcastGroups: [{ id: "g1", name: "web", connectionIds: ["c1"] }] });
     render();
-    pickScope('Group "web"');
+    pickScope("Group “web”");
     expect(q('[data-testid="broadcast-group-summary"]')?.textContent).toContain(
-      'You type in "host-src", which is not in this group'
+      "You type in “host-src”, which is not in this group"
     );
   });
 
@@ -219,7 +219,7 @@ describe("BroadcastScopeDialog — named groups", () => {
     seed([term("src", "c1")]);
     seedSettings({ broadcastGroups: [{ id: "g1", name: "web", connectionIds: ["c1"] }] });
     render();
-    pickScope('Group "web"');
+    pickScope("Group “web”");
     await act(async () => {
       q('[data-testid="broadcast-group-delete"]')?.click();
       await Promise.resolve();
@@ -232,7 +232,7 @@ describe("BroadcastScopeDialog — named groups", () => {
     seed([term("src", "c1"), term("a", "c2")]);
     seedSettings({ broadcastGroups: [{ id: "g1", name: "web", connectionIds: ["c2"] }] });
     render();
-    pickScope('Group "web"');
+    pickScope("Group “web”");
     // Another window deletes the group while this dialog is open.
     act(() => seedSettings({ broadcastGroups: [] }));
     const start = q('[data-testid="broadcast-scope-confirm"]') as HTMLButtonElement;

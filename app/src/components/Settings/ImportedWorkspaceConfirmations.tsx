@@ -18,6 +18,7 @@ import type { WorkspaceSummary } from "@/types/workspace";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { quoteName } from "@/utils/joinWords";
 /** Where a confirmed key is held in a saved workspace. */
 interface KeyUsage {
   workspaceName: string;
@@ -252,7 +253,7 @@ export function ImportedWorkspaceConfirmations() {
             ? `All ${count} confirmed imported ${count === 1 ? "item" : "items"} will wait for ` +
               "confirmation again the next time a workspace launches."
             : pending?.scope === "one"
-              ? `"${pending.label}" will wait for confirmation again the next time a workspace ` +
+              ? `${quoteName(pending.label)} will wait for confirmation again the next time a workspace ` +
                 "launches. Every workspace holding the same item is affected."
               : undefined
         }

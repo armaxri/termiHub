@@ -132,7 +132,7 @@ class TestAgentUpdateBannerLive(
         # (sessions left by other suites on the shared host hold it up, counted).
         banner = self.agent_update_banner_testid(agent["id"])
         region = self.driver.get_attribute(banner, "aria-label")
-        assert region == f'Update for "{agent["name"]}"'
+        assert region == f"Update for “{agent['name']}”"
         assert self.NEW_VERSION in text
         waiting = re.search(r"Waits for (\d+) open sessions? to close\.", text)
         assert waiting or "The agent restarts and reconnects." in text, text

@@ -21,6 +21,7 @@ import {
   parseImportEnvelope,
 } from "@/services/importEnvelope";
 import { importedWorkflowSchema } from "@/services/workflowSchema";
+import { quoteName } from "@/utils/joinWords";
 
 /** The version of every automations file so far, in any of its formats. */
 export const WORKFLOW_EXPORT_VERSION = 1;
@@ -43,32 +44,32 @@ const STEP_FIELD_PROBLEMS: { [K in WorkflowStepKind]: Record<StepFieldOf<K>, str
   "type-keys": Record<"chunks" | "timing" | "fixedDelayMs" | "recorded", string>;
   "run-automation": Record<"automationId", string>;
 } = {
-  "run-automation": { automationId: 'is missing "automationId".' },
+  "run-automation": { automationId: "is missing “automationId”." },
   "type-keys": {
-    chunks: 'has invalid "chunks".',
-    timing: 'has an invalid "timing".',
-    fixedDelayMs: 'has an invalid "fixedDelayMs".',
-    recorded: 'has an invalid "recorded".',
+    chunks: "has invalid “chunks”.",
+    timing: "has an invalid “timing”.",
+    fixedDelayMs: "has an invalid “fixedDelayMs”.",
+    recorded: "has an invalid “recorded”.",
   },
-  "send-command": { command: 'is missing "command".' },
+  "send-command": { command: "is missing “command”." },
   "run-script": {
-    script: 'is missing "script".',
+    script: "is missing “script”.",
     perLineDelayMs: "has an invalid delay.",
     sourcePath: "has an invalid sourcePath.",
   },
-  "run-macro": { macroId: 'is missing "macroId".' },
-  wait: { delayMs: 'has an invalid "delayMs".' },
-  "run-local-process": { program: 'is missing "program".', args: 'has invalid "args".' },
+  "run-macro": { macroId: "is missing “macroId”." },
+  wait: { delayMs: "has an invalid “delayMs”." },
+  "run-local-process": { program: "is missing “program”.", args: "has invalid “args”." },
   conditional: {
-    condition: 'is missing "condition".',
-    then: 'is missing "then".',
-    else: 'has an invalid "else".',
+    condition: "is missing “condition”.",
+    then: "is missing “then”.",
+    else: "has an invalid “else”.",
   },
-  loop: { loop: 'has an invalid "loop" mode.', body: 'has an invalid "body".' },
+  loop: { loop: "has an invalid “loop” mode.", body: "has an invalid “body”." },
   "wait-for-output": {
-    pattern: 'is missing "pattern".',
-    isRegex: 'has an invalid "isRegex".',
-    timeoutMs: 'has an invalid "timeoutMs".',
+    pattern: "is missing “pattern”.",
+    isRegex: "has an invalid “isRegex”.",
+    timeoutMs: "has an invalid “timeoutMs”.",
   },
 };
 
@@ -81,28 +82,28 @@ type TriggerFieldOf<K extends WorkflowTriggerKind> = Exclude<
 /** What is wrong when a trigger field fails validation (exhaustive, like steps). */
 const TRIGGER_FIELD_PROBLEMS: { [K in WorkflowTriggerKind]: Record<TriggerFieldOf<K>, string> } = {
   manual: {},
-  "on-connect": { connectionIds: 'has invalid "connectionIds".' },
-  hotkey: { binding: 'is missing "binding".' },
+  "on-connect": { connectionIds: "has invalid “connectionIds”." },
+  hotkey: { binding: "is missing “binding”." },
   "on-disconnect": {
-    connectionIds: 'has invalid "connectionIds".',
-    when: 'has an invalid "when".',
+    connectionIds: "has invalid “connectionIds”.",
+    when: "has an invalid “when”.",
   },
   "on-output-match": {
-    connectionIds: 'has invalid "connectionIds".',
-    pattern: 'is missing "pattern".',
-    isRegex: 'has an invalid "isRegex".',
-    cooldownMs: 'has an invalid "cooldownMs".',
-    maxFiresPerSession: 'has an invalid "maxFiresPerSession".',
+    connectionIds: "has invalid “connectionIds”.",
+    pattern: "is missing “pattern”.",
+    isRegex: "has an invalid “isRegex”.",
+    cooldownMs: "has an invalid “cooldownMs”.",
+    maxFiresPerSession: "has an invalid “maxFiresPerSession”.",
   },
 };
 
 /** What is wrong when a parameter field fails validation (`type` is worded separately). */
 const PARAMETER_FIELD_PROBLEMS: Record<Exclude<keyof WorkflowParameter, "type">, string> = {
   name: "is missing a name.",
-  label: 'has a non-string "label".',
-  default: 'has an invalid "default".',
-  required: 'has a non-boolean "required".',
-  options: 'has invalid "options".',
+  label: "has a non-string “label”.",
+  default: "has an invalid “default”.",
+  required: "has a non-boolean “required”.",
+  options: "has invalid “options”.",
 };
 
 /** Look up `field` in a problem table, falling back to a generic message. */
@@ -114,13 +115,13 @@ function problemFor(table: object, field: PropertyKey | undefined): string {
 /** The message for a raw entry whose `kind` is missing, non-string, or unknown. */
 function describeKind(raw: unknown, at: string): string {
   if (!isRecord(raw) || typeof raw.kind !== "string") return `${at} is malformed.`;
-  return `${at} has unknown kind "${raw.kind}".`;
+  return `${at} has unknown kind ${quoteName(raw.kind)}.`;
 }
 
 /** The problem with a structured condition, given the issue path inside it. */
 function conditionProblem(path: PropertyKey[]): string {
   const [field] = path;
-  if (field === undefined) return 'is missing "condition".';
+  if (field === undefined) return "is missing “condition”.";
   if (field === "op") return "has an invalid condition operator.";
   return "has invalid condition operands.";
 }
@@ -128,17 +129,17 @@ function conditionProblem(path: PropertyKey[]): string {
 /** The problem with a loop's mode, given the issue path inside it. */
 function loopModeProblem(path: PropertyKey[]): string {
   const [field, ...rest] = path;
-  if (field === "count") return 'has an invalid "count".';
+  if (field === "count") return "has an invalid “count”.";
   if (field === "condition") return conditionProblem(rest);
-  return 'has an invalid "loop" mode.';
+  return "has an invalid “loop” mode.";
 }
 
 /** Describe an issue inside one step at location `at` (recursing into containers). */
 function describeStepIssue(raw: unknown, at: string, path: PropertyKey[]): string {
   const [field, ...rest] = path;
   if (field === undefined || field === "kind" || !isRecord(raw)) return describeKind(raw, at);
-  if (field === "continueOnError") return `${at} has an invalid "continueOnError".`;
-  if (field === "retry") return `${at} has an invalid "retry" policy.`;
+  if (field === "continueOnError") return `${at} has an invalid “continueOnError”.`;
+  if (field === "retry") return `${at} has an invalid “retry” policy.`;
 
   const kind = raw.kind as WorkflowStepKind;
   const [index, ...inner] = rest;
@@ -174,7 +175,7 @@ function describeTriggerIssue(
 function describeParameterIssue(raw: unknown, at: string, path: PropertyKey[]): string {
   const [field] = path;
   if (field === undefined || !isRecord(raw)) return `${at} is malformed.`;
-  if (field === "type") return `${at} has unknown type "${String(raw.type)}".`;
+  if (field === "type") return `${at} has unknown type ${quoteName(String(raw.type))}.`;
   return `${at} ${problemFor(PARAMETER_FIELD_PROBLEMS, field)}`;
 }
 
@@ -192,7 +193,7 @@ function describeEntryIssue(
 ): string {
   const where = `${noun} at index ${index}`;
   if (!isRecord(raw)) return `${where} is not an object.`;
-  const label = isNonBlankString(raw.name) ? `${where} ("${raw.name}")` : where;
+  const label = isNonBlankString(raw.name) ? `${where} (${quoteName(raw.name)})` : where;
   const [field, entry, ...rest] = path;
   const nested = typeof entry === "number";
   switch (field) {

@@ -388,7 +388,7 @@ export function AgentUpdateBanner({
       <div
         className="agent-update-banner agent-update-banner--waiting"
         role="region"
-        aria-label={`Update for "${agentName}"`}
+        aria-label={`Update for ${quoteName(agentName)}`}
         data-testid={`agent-update-banner-${agentId}`}
         data-state="waiting"
       >
@@ -500,7 +500,7 @@ export function AgentUpdateBanner({
     <div
       className="agent-update-banner"
       role="region"
-      aria-label={`Update for "${agentName}"`}
+      aria-label={`Update for ${quoteName(agentName)}`}
       data-testid={`agent-update-banner-${agentId}`}
     >
       <div className="agent-update-banner__head">

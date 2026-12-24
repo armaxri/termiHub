@@ -28,6 +28,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{Context, Result};
 
@@ -627,8 +628,9 @@ pub fn merge_warning(report: &LibraryReport) -> Option<RecoveryWarning> {
     );
     if report.conflicts > 0 {
         message.push_str(&format!(
-            " {} changed on both sides and kept as a copy named \"…{CONFLICT_SUFFIX}\".",
-            report.conflicts
+            " {} changed on both sides and kept as a copy named {}.",
+            report.conflicts,
+            quote_name(&format_args!("…{CONFLICT_SUFFIX}"))
         ));
     }
     Some(RecoveryWarning {

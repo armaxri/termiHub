@@ -30,9 +30,13 @@
   margin: 0;
 }
 
+/* Label, then its value, both left-aligned (#8466): prose in body text, only a
+   command in monospace. Values wrap at spaces and at a token's joints
+   (BreakableToken), never inside a word. */
 .imported-tab-confirm__row {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(4.5em, max-content) minmax(0, 1fr);
+  align-items: baseline;
   gap: var(--spacing-md);
   padding: var(--spacing-xs) var(--spacing-sm);
   border-radius: var(--radius-sm);
@@ -42,13 +46,25 @@
 .imported-tab-confirm__row dt {
   color: var(--text-secondary);
   white-space: nowrap;
+  text-align: left;
 }
 
 .imported-tab-confirm__row dd {
   margin: 0;
-  text-align: right;
-  word-break: break-all;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+
+.imported-tab-confirm__type {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.imported-tab-confirm__command {
   font-family: var(--font-mono);
+  white-space: pre-wrap;
 }
 
 .imported-tab-confirm__hint {

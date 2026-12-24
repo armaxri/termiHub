@@ -1,9 +1,10 @@
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import {
-  Keyboard,
+  ChevronDown,
   Clipboard,
-  Scaling,
+  Proportions,
   Maximize,
+  Minimize,
   EyeOff,
   Columns2,
   FolderOpen,
@@ -16,11 +17,17 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
   MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuTick,
   Tooltip,
   TooltipProvider,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { ConnectionTypeIcon } from "@/utils/connectionIcons";
 import { useKeepFocusFromMenuItem } from "@/components/ui/useKeepFocusFromMenuItem";
 import type { MonitorRect, ScaleMode } from "@/types/remoteDesktop";
@@ -43,8 +50,15 @@ interface RemoteDesktopToolbarProps {
   resolution: { width: number; height: number } | null;
   /** Whether the session is view-only (shows the badge, hides input actions). */
   viewOnly: boolean;
-  /** Active scale mode (the button cycles through the three). */
+  /** Active scale mode, ticked in the scaling menu. */
   scaleMode: ScaleMode;
+  /**
+   * The scale modes the session offers, in menu order (a fixed-resolution
+   * session has no "Match window"). Defaults to every mode.
+   */
+  scaleModes?: readonly ScaleMode[];
+  /** Whether the remote desktop fills the screen: the button then offers to exit. */
+  fullscreen?: boolean;
   onSendCtrlAltDel: () => void;
   /**
    * What ⌘ sends on macOS (#6930), disclosed in the keyboard hint; `null`
@@ -55,7 +69,8 @@ interface RemoteDesktopToolbarProps {
   /** Press and release the Windows/Super key on the remote. */
   onSendWindowsKey?: () => void;
   onToggleClipboard: () => void;
-  onCycleScaleMode: () => void;
+  /** Switch to a scale mode chosen in the scaling menu. */
+  onScaleModeChange: (mode: ScaleMode) => void;
   onToggleFullscreen: () => void;
   onDisconnect: () => void;
   /**
@@ -70,7 +85,7 @@ interface RemoteDesktopToolbarProps {
   /**
    * The Files button (#4192): `hidden` (view-only or no handler), `disabled`
    * (no file route — {@link filesTitle} says why), `active`, or `warning`
-   * (the route's host refused, e.g. SFTP disabled — a warning dot).
+   * (the route's host refused, e.g. SFTP disabled — a warning triangle).
    */
   filesButton?: FilesButtonState;
   /** Tooltip of the Files button (the reason when disabled or warning). */
@@ -90,8 +105,6 @@ interface RemoteDesktopToolbarProps {
    * that they go to termiHub until the desktop is clicked.
    */
   captured?: boolean;
-  /** The scale mode the scale button switches to next, named in its tooltip. */
-  nextScaleMode?: ScaleMode;
   /**
    * Show the toolbar without hover (#5836): briefly once the desktop first
    * paints, so its actions are discoverable before it auto-hides.
@@ -111,23 +124,33 @@ function viewportTitle(monitors: MonitorRect[], viewport: number | null): string
   return `Showing: ${current}`;
 }
 
+/** Every scale mode, in menu order. */
+const ALL_SCALE_MODES: readonly ScaleMode[] = ["fit", "pixel", "match"];
+
 /** An action that moves into the "…" menu when the toolbar is narrow (#6938). */
 interface OverflowAction {
   id: string;
   /** Menu text — the button's accessible name. */
   label: string;
   icon: ReactNode;
-  onSelect: () => void;
+  /** The command; absent for the scaling sub-menu. */
+  onSelect?: () => void;
   testId: string;
+  /** The "Scaling ▸" sub-menu of the scale modes rather than a command (#8477). */
+  scaling?: boolean;
 }
 
 /**
  * The one shared floating hover toolbar for graphical remote-desktop sessions
- * (#1680) — host badge, where the keyboard goes (#5836), resolution, Ctrl+Alt+Del,
- * clipboard, files (#4192), the scale mode by name (#5836), the multi-monitor viewport
- * selector (#3696), fullscreen, disconnect. Identical for every protocol; shown briefly
- * once the desktop first paints, then auto-hides via CSS when the pointer leaves the
- * surface. Icon actions compose from the shared `Button` primitive (icon-only ghost).
+ * (#1680) — host badge, the view-only badge or where the keyboard goes (#5836),
+ * resolution, Ctrl+Alt+Del, clipboard, files (#4192), the scaling menu (the current
+ * mode by name, the three modes with the current one ticked, #8477), the multi-monitor
+ * viewport selector (#3696), full screen (or Exit full screen), and Disconnect, always
+ * last. Identical for every protocol; shown briefly once the desktop first paints, then
+ * auto-hides via CSS when the pointer leaves the surface. Icon actions compose from the
+ * shared `Button` primitive (icon-only ghost) and name themselves in the shared Tooltip.
+ * Each glyph means one thing (#8477): the keyboard is the keyboard chip's, and Send
+ * Ctrl+Alt+Del draws its own meaning glyph.
  *
  * In a narrow tab it squeezes itself step by step until it fits (#6938, see
  * {@link toolbarFitAt}): shorter labels first, then the secondary actions move
@@ -139,11 +162,13 @@ export function RemoteDesktopToolbar({
   resolution,
   viewOnly,
   scaleMode,
+  scaleModes = ALL_SCALE_MODES,
+  fullscreen = false,
   onSendCtrlAltDel,
   commandKey = null,
   onSendWindowsKey,
   onToggleClipboard,
-  onCycleScaleMode,
+  onScaleModeChange,
   onToggleFullscreen,
   onDisconnect,
   monitors = [],
@@ -157,18 +182,19 @@ export function RemoteDesktopToolbar({
   clipboardOpen = false,
   clipboardButtonRef,
   captured = false,
-  nextScaleMode,
   revealed = false,
 }: RemoteDesktopToolbarProps) {
   const releaseChord = useReleaseChordLabel();
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [scaleOpen, setScaleOpen] = useState(false);
   const menu = useKeepFocusFromMenuItem();
+  const scaleMenu = useKeepFocusFromMenuItem();
 
   const scaleLabel = SCALE_MODE_LABELS[scaleMode];
-  const scaleTitle = nextScaleMode
-    ? `Scaling: ${scaleLabel} — click for ${SCALE_MODE_LABELS[nextScaleMode]}`
-    : `Scaling: ${scaleLabel}`;
+  const scaleTitle = `Scaling: ${scaleLabel}`;
+  const fullscreenLabel = fullscreen ? "Exit full screen" : "Full screen";
+  const FullscreenIcon = fullscreen ? Minimize : Maximize;
   const showWindowsKey = !viewOnly && commandKey === "ctrl" && !!onSendWindowsKey;
   const showMonitor = monitors.length >= 2 && !!onCycleViewport;
   const showFiles = filesButton !== "hidden" && !!onToggleFiles;
@@ -186,6 +212,7 @@ export function RemoteDesktopToolbar({
     showWindowsKey,
     showFiles,
     scaleMode,
+    fullscreen,
     showMonitor ? monitorText : "",
   ].join("|");
   const fitLevel = useToolbarFit(toolbarRef, contentKey);
@@ -197,7 +224,7 @@ export function RemoteDesktopToolbar({
       overflow.push({
         id: "cad",
         label: "Send Ctrl+Alt+Del",
-        icon: <Keyboard size={ICON_SIZE.sm} />,
+        icon: <MEANING_ICONS.ctrlAltDel size={ICON_SIZE.sm} />,
         onSelect: onSendCtrlAltDel,
         testId: "remote-desktop-cad",
       });
@@ -213,10 +240,10 @@ export function RemoteDesktopToolbar({
     }
     overflow.push({
       id: "scale",
-      label: scaleTitle.replace("click for", "switch to"),
-      icon: <Scaling size={ICON_SIZE.sm} />,
-      onSelect: onCycleScaleMode,
+      label: "Scaling",
+      icon: <Proportions size={ICON_SIZE.sm} />,
       testId: "remote-desktop-scale",
+      scaling: true,
     });
   }
   if (fit.overflowMonitor && showMonitor && onCycleViewport) {
@@ -231,14 +258,31 @@ export function RemoteDesktopToolbar({
   if (fit.overflowActions) {
     overflow.push({
       id: "fullscreen",
-      label: "Fullscreen",
-      icon: <Maximize size={ICON_SIZE.sm} />,
+      label: fullscreenLabel,
+      icon: <FullscreenIcon size={ICON_SIZE.sm} />,
       onSelect: onToggleFullscreen,
       testId: "remote-desktop-fullscreen",
     });
   }
 
-  const shown = revealed || menuOpen;
+  const shown = revealed || menuOpen || scaleOpen;
+  // The scale modes as ticked single-choice rows, in the inline menu and in
+  // the "More actions" sub-menu alike (the FileSortSubmenu pattern, #8477).
+  const scaleChoices = (select: typeof menu.select) => (
+    <MenuRadioGroup value={scaleMode}>
+      {scaleModes.map((mode) => (
+        <MenuRadioItem
+          key={mode}
+          value={mode}
+          onSelect={select(() => onScaleModeChange(mode))}
+          data-testid={`remote-desktop-scale-${mode}`}
+        >
+          <MenuTick />
+          {SCALE_MODE_LABELS[mode]}
+        </MenuRadioItem>
+      ))}
+    </MenuRadioGroup>
+  );
   // Icon-only actions name themselves in the shared Tooltip, shown on hover
   // and focus (rd-tab-1, #7524); the toolbar mounts its own provider.
   return (
@@ -258,6 +302,14 @@ export function RemoteDesktopToolbar({
           />
           {fit.hostIconOnly ? <span className="sr-only">{host}</span> : host}
         </span>
+        {viewOnly && (
+          // A status chip, so it stands with the host, before the actions:
+          // Disconnect stays the last control in every state (#8477).
+          <span className="rd-toolbar__badge" data-testid="remote-desktop-viewonly">
+            <EyeOff size={ICON_SIZE.sm} aria-hidden />
+            View only
+          </span>
+        )}
         {!viewOnly && (
           <RemoteDesktopToolbarHint
             captured={captured}
@@ -265,6 +317,7 @@ export function RemoteDesktopToolbar({
             commandKey={commandKey}
             compact={fit.compactHint}
             hideCommandNote={fit.dropCommandNote}
+            fullscreen={fullscreen}
           />
         )}
         {resolution && !fit.hideResolution && (
@@ -278,7 +331,7 @@ export function RemoteDesktopToolbar({
               variant="ghost"
               size="sm"
               iconOnly
-              icon={<Keyboard size={ICON_SIZE.sm} />}
+              icon={<MEANING_ICONS.ctrlAltDel size={ICON_SIZE.sm} />}
               aria-label="Send Ctrl+Alt+Del"
               onClick={onSendCtrlAltDel}
               data-testid="remote-desktop-cad"
@@ -333,81 +386,130 @@ export function RemoteDesktopToolbar({
                 data-state={filesButton}
               />
               {filesButton === "warning" && (
-                <span className="rd-toolbar__dot" data-testid="remote-desktop-files-warning" />
+                // The warning triangle, not a coloured dot, so the warning
+                // never differs from the normal state by colour alone (#8477).
+                <span className="rd-toolbar__warning" data-testid="remote-desktop-files-warning">
+                  <MEANING_ICONS.warning
+                    size={ICON_SIZE.xs}
+                    className={MEANING_TONE_CLASS.warning}
+                    aria-hidden
+                  />
+                </span>
               )}
             </span>
           </Tooltip>
         )}
         {!fit.overflowActions && (
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly={fit.iconOnlyScale}
-            icon={<Scaling size={ICON_SIZE.sm} />}
-            title={scaleTitle}
-            aria-label={scaleTitle}
-            onClick={onCycleScaleMode}
-            data-testid="remote-desktop-scale"
-            data-scale-mode={scaleMode}
-          >
-            {fit.iconOnlyScale ? undefined : scaleLabel}
-          </Button>
+          // A drop-down of the three modes (#8477), drawn like every toolbar
+          // drop-down (ResponsiveToolbar): the current mode by name and a
+          // chevron, the modes ticked inside.
+          <DropdownMenuRoot open={scaleOpen} onOpenChange={setScaleOpen}>
+            <Tooltip content="Scaling" side="bottom">
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly={fit.iconOnlyScale}
+                  icon={<Proportions size={ICON_SIZE.sm} />}
+                  aria-label={scaleTitle}
+                  data-testid="remote-desktop-scale"
+                  data-scale-mode={scaleMode}
+                >
+                  {fit.iconOnlyScale ? undefined : (
+                    <>
+                      {scaleLabel}
+                      <ChevronDown size={ICON_SIZE.xs} aria-hidden />
+                    </>
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+            </Tooltip>
+            <DropdownMenuContent
+              align="start"
+              sideOffset={4}
+              onCloseAutoFocus={scaleMenu.onCloseAutoFocus}
+              data-testid="remote-desktop-scale-menu"
+            >
+              {scaleChoices(scaleMenu.select)}
+            </DropdownMenuContent>
+          </DropdownMenuRoot>
         )}
         {showMonitor && !fit.overflowMonitor && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Columns2 size={ICON_SIZE.sm} />}
-            title={monitorTitle}
-            aria-label={monitorTitle}
-            onClick={onCycleViewport}
-            data-testid="remote-desktop-monitor"
-          >
-            {monitorText}
-          </Button>
+          <Tooltip content={`${monitorTitle} — show the next`} side="bottom">
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<Columns2 size={ICON_SIZE.sm} />}
+              aria-label={monitorTitle}
+              onClick={onCycleViewport}
+              data-testid="remote-desktop-monitor"
+            >
+              {monitorText}
+            </Button>
+          </Tooltip>
         )}
         {!fit.overflowActions && (
-          <Tooltip content="Fullscreen" side="bottom">
+          <Tooltip content={fullscreenLabel} side="bottom">
             <Button
               variant="ghost"
               size="sm"
               iconOnly
-              icon={<Maximize size={ICON_SIZE.sm} />}
-              aria-label="Fullscreen"
+              icon={<FullscreenIcon size={ICON_SIZE.sm} />}
+              aria-label={fullscreenLabel}
+              aria-pressed={fullscreen}
               onClick={onToggleFullscreen}
               data-testid="remote-desktop-fullscreen"
+              data-state={fullscreen ? "on" : "off"}
             />
           </Tooltip>
         )}
         {overflow.length > 0 && (
           <DropdownMenuRoot open={menuOpen} onOpenChange={setMenuOpen}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon={<MoreHorizontal size={ICON_SIZE.sm} />}
-                title="More actions"
-                aria-label="More actions"
-                data-testid="remote-desktop-more"
-              />
-            </DropdownMenuTrigger>
+            <Tooltip content="More actions" side="bottom">
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon={<MoreHorizontal size={ICON_SIZE.sm} />}
+                  aria-label="More actions"
+                  data-testid="remote-desktop-more"
+                />
+              </DropdownMenuTrigger>
+            </Tooltip>
             <DropdownMenuContent
               align="end"
               sideOffset={4}
               onCloseAutoFocus={menu.onCloseAutoFocus}
               data-testid="remote-desktop-more-menu"
             >
-              {overflow.map((action) => (
-                <MenuItem
-                  key={action.id}
-                  icon={action.icon}
-                  onSelect={menu.select(action.onSelect)}
-                  data-testid={action.testId}
-                >
-                  {action.label}
-                </MenuItem>
-              ))}
+              {overflow.map((action) =>
+                action.scaling ? (
+                  <MenuSub key={action.id}>
+                    <MenuSubTrigger
+                      icon={action.icon}
+                      hint={scaleLabel}
+                      aria-label={scaleTitle}
+                      data-testid={action.testId}
+                      data-scale-mode={scaleMode}
+                    >
+                      {action.label}
+                    </MenuSubTrigger>
+                    <MenuSubContent sideOffset={4} data-testid="remote-desktop-scale-menu">
+                      {scaleChoices(menu.select)}
+                    </MenuSubContent>
+                  </MenuSub>
+                ) : (
+                  <MenuItem
+                    key={action.id}
+                    icon={action.icon}
+                    onSelect={action.onSelect && menu.select(action.onSelect)}
+                    data-testid={action.testId}
+                  >
+                    {action.label}
+                  </MenuItem>
+                )
+              )}
             </DropdownMenuContent>
           </DropdownMenuRoot>
         )}
@@ -422,12 +524,6 @@ export function RemoteDesktopToolbar({
             data-testid="remote-desktop-disconnect"
           />
         </Tooltip>
-        {viewOnly && (
-          <span className="rd-toolbar__badge" data-testid="remote-desktop-viewonly">
-            <EyeOff size={ICON_SIZE.sm} />
-            View only
-          </span>
-        )}
       </div>
     </TooltipProvider>
   );

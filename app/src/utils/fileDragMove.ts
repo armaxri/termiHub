@@ -5,6 +5,7 @@ import { entryNameKey, isRawAddress, pathBytes } from "@/utils/rawPath";
 import { errorMessage } from "@/utils/errorMessage";
 import { fileOpFailureKind } from "@/utils/fileOpError";
 import { isMac, isWindows } from "@/utils/platform";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Pure planning helpers for moving/copying file-browser entries into another
@@ -82,16 +83,16 @@ export function planFileDrop(
     return {
       kind: "refuse",
       reason: "into-self",
-      message: `Couldn't ${operation} "${intoSelf.name}" into itself`,
-      hint: `Can't ${operation} "${intoSelf.name}" into itself`,
+      message: `Couldn't ${operation} ${quoteName(intoSelf.name)} into itself`,
+      hint: `Can't ${operation} ${quoteName(intoSelf.name)} into itself`,
     };
   }
   if (destEntry && destEntry.writable === false) {
     return {
       kind: "refuse",
       reason: "read-only",
-      message: `Couldn't ${operation} into "${destEntry.name}": it is read-only`,
-      hint: `Can't ${operation} into "${destEntry.name}": it is a read-only folder`,
+      message: `Couldn't ${operation} into ${quoteName(destEntry.name)}: it is read-only`,
+      hint: `Can't ${operation} into ${quoteName(destEntry.name)}: it is a read-only folder`,
     };
   }
   const dest = normalizeDirPath(destDir);
@@ -231,7 +232,7 @@ export function isAlreadyExistsError(err: unknown): boolean {
 
 /** Human summary of the entries for toasts/dialogs ("a.txt" or "3 items"). */
 export function describeEntries(entries: FileEntry[]): string {
-  return entries.length === 1 ? `"${entries[0].name}"` : `${entries.length} items`;
+  return entries.length === 1 ? quoteName(entries[0].name) : `${entries.length} items`;
 }
 
 /**

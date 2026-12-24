@@ -201,7 +201,7 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
 
     expect(seen["file-row-docs"].attributes["data-drop-highlight"]).toBe("valid");
     expect(seen[CHIP].exists).toBe(true);
-    expect(seen[CHIP].text).toBe('Move "a.txt"');
+    expect(seen[CHIP].text).toBe("Move “a.txt”");
     // The chip is the shared drag preview (#7993).
     expect(seen[CHIP].attributes.class).toContain("ui-drag-preview");
     expect(calls("local_rename")).toEqual([
@@ -236,10 +236,10 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
 
     expect(seen["file-row-docs"].attributes["data-drop-highlight"]).toBe("invalid");
     // The chip says the drop is refused and why, not "Move" (#8317).
-    expect(seen[CHIP].text).toBe(`Can't move "docs" into itself`);
+    expect(seen[CHIP].text).toBe(`Can't move “docs” into itself`);
     expect(seen[CHIP].attributes["data-refused"]).toBe("true");
     expect(seen[CHIP].attributes.class).toContain("ui-drag-preview--refused");
-    expect(toastError).toHaveBeenCalledWith(`Couldn't move "docs" into itself`);
+    expect(toastError).toHaveBeenCalledWith(`Couldn't move “docs” into itself`);
     expect(calls("local_rename")).toEqual([]);
     expect(calls("local_copy_start")).toEqual([]);
   });
@@ -252,7 +252,7 @@ describe("FileBrowser — drag-to-move journeys via the bridge gesture (#4007)",
       observe: [CHIP],
     });
 
-    expect(seen[CHIP].text).toBe('Copy "a.txt"');
+    expect(seen[CHIP].text).toBe("Copy “a.txt”");
     expect(calls("local_copy_start")).toEqual([
       { srcPath: "/home/a.txt", destPath: "/home/docs/a.txt", overwrite: false },
     ]);

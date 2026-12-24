@@ -27,6 +27,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use termihub_core::util::quote_name::quote_name;
 
 use tauri::{AppHandle, Emitter};
 use termihub_core::service::drain_broadcast;
@@ -339,7 +340,10 @@ impl NetworkManager {
                 debug!(%task_id, "Cancelled network task");
                 Ok(())
             }
-            None => Err(TerminalError::NotFound(format!("network task '{task_id}'"))),
+            None => Err(TerminalError::NotFound(format!(
+                "network task {task_id}",
+                task_id = quote_name(&task_id)
+            ))),
         }
     }
 
@@ -641,7 +645,12 @@ impl NetworkManager {
             .agent_monitors
             .hosted
             .agent_id_of(monitor_id)
-            .ok_or_else(|| TerminalError::NotFound(format!("monitor '{monitor_id}'")))?;
+            .ok_or_else(|| {
+                TerminalError::NotFound(format!(
+                    "monitor {monitor_id}",
+                    monitor_id = quote_name(&monitor_id)
+                ))
+            })?;
         let client = self.agent_rpc_client().ok_or_else(|| {
             TerminalError::NetworkError("Agent manager is not available".to_string())
         })?;
@@ -679,7 +688,10 @@ impl NetworkManager {
                 service.shutdown();
                 Ok(())
             }
-            None => Err(TerminalError::NotFound(format!("monitor '{monitor_id}'"))),
+            None => Err(TerminalError::NotFound(format!(
+                "monitor {monitor_id}",
+                monitor_id = quote_name(&monitor_id)
+            ))),
         }
     }
 
@@ -711,7 +723,10 @@ impl NetworkManager {
                 }
                 Ok(())
             }
-            None => Err(TerminalError::NotFound(format!("monitor '{monitor_id}'"))),
+            None => Err(TerminalError::NotFound(format!(
+                "monitor {monitor_id}",
+                monitor_id = quote_name(&monitor_id)
+            ))),
         }
     }
 
@@ -748,7 +763,10 @@ impl NetworkManager {
                 debug!(monitor_id, "Paused HTTP monitor");
                 Ok(())
             }
-            None => Err(TerminalError::NotFound(format!("monitor '{monitor_id}'"))),
+            None => Err(TerminalError::NotFound(format!(
+                "monitor {monitor_id}",
+                monitor_id = quote_name(&monitor_id)
+            ))),
         }
     }
 
@@ -814,7 +832,10 @@ impl NetworkManager {
                 debug!(monitor_id, "Resumed HTTP monitor");
                 Ok(())
             }
-            None => Err(TerminalError::NotFound(format!("monitor '{monitor_id}'"))),
+            None => Err(TerminalError::NotFound(format!(
+                "monitor {monitor_id}",
+                monitor_id = quote_name(&monitor_id)
+            ))),
         }
     }
 
@@ -927,7 +948,10 @@ impl NetworkManager {
         let before = guard.len();
         guard.retain(|d| d.id != device_id);
         if guard.len() == before {
-            return Err(TerminalError::NotFound(format!("WoL device '{device_id}'")));
+            return Err(TerminalError::NotFound(format!(
+                "WoL device {device_id}",
+                device_id = quote_name(&device_id)
+            )));
         }
         wol_storage::save_wol_devices(&self.config_dir, &guard)
             .map_err(|e| TerminalError::InternalError(e.to_string()))

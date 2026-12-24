@@ -141,7 +141,7 @@ describe("TerminalConnectionOverlay — timeouts", () => {
 
   it("keeps the typed kind with its error and clears it with the error", () => {
     const store = useAppStore.getState();
-    store.setTerminalSpawnError(TAB_ID, "Serial port 'COM3' is busy", "busy");
+    store.setTerminalSpawnError(TAB_ID, "Serial port “COM3” is busy", "busy");
     expect(useAppStore.getState().terminalSpawnErrorKinds[TAB_ID]).toBe("busy");
     // A later unclassified error must not inherit the stale kind.
     store.setTerminalSpawnError(TAB_ID, "something else");

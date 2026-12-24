@@ -11,6 +11,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { quoteName } from "@/utils/joinWords";
 interface CustomGrammarsSettingsProps {
   visibleFields?: Set<string>;
 }
@@ -131,7 +132,7 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
       return;
     }
     if (existingIds.has(id)) {
-      setDraft((d) => d && { ...d, error: `A grammar with ID "${id}" already exists.` });
+      setDraft((d) => d && { ...d, error: `A grammar with ID ${quoteName(id)} already exists.` });
       return;
     }
 
@@ -275,14 +276,14 @@ export function CustomGrammarsSettings({ visibleFields }: CustomGrammarsSettings
                     >
                       {g.name}
                     </span>
-                    <Tooltip content={`Remove grammar "${g.name}"`}>
+                    <Tooltip content={`Remove grammar ${quoteName(g.name)}`}>
                       <Button
                         variant="ghost"
                         size="sm"
                         iconOnly
                         icon={<Trash2 size={ICON_SIZE.sm} />}
                         onClick={() => handleRemove(g.id)}
-                        aria-label={`Remove grammar "${g.name}"`}
+                        aria-label={`Remove grammar ${quoteName(g.name)}`}
                         data-testid={`custom-grammar-remove-${g.id}`}
                       />
                     </Tooltip>

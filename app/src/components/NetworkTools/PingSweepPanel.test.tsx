@@ -148,7 +148,7 @@ describe("PingSweepPanel", () => {
     await act(async () => {
       cb({
         taskId: "task-1",
-        error: "Invalid parameter: invalid CIDR '192.168.1.0/33': invalid prefix",
+        error: "Invalid parameter: invalid CIDR “192.168.1.0/33”: invalid prefix",
         code: "invalid_params",
       });
     });
@@ -156,7 +156,7 @@ describe("PingSweepPanel", () => {
 
     expect(container.querySelector(".network-error__heading")?.textContent).toBe("Check the input");
     expect(container.querySelector(".network-error__text")?.textContent).toBe(
-      "Invalid CIDR '192.168.1.0/33': invalid prefix"
+      "Invalid CIDR “192.168.1.0/33”: invalid prefix"
     );
     const range = container.querySelector<HTMLInputElement>("#ping-sweep-host");
     expect(range?.getAttribute("aria-invalid")).toBe("true");

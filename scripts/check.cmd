@@ -157,6 +157,12 @@ node scripts\internal\check-no-cfg-test.mjs
 if errorlevel 1 set FAILED=1
 
 echo.
+echo === User-facing Rust strings quote names with curly quotes ===
+REM Names in backend messages use quote_name() curly quotes, not straight ones (#8484).
+node scripts\internal\check-rust-curly-quotes.mjs
+if errorlevel 1 set FAILED=1
+
+echo.
 echo === Every real-shell test runs in a scratch HOME ===
 REM Tests must never read dotfiles or write shell history (#6759).
 node scripts\internal\check-shell-test-isolation.mjs

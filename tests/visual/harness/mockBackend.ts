@@ -2138,7 +2138,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
           return Promise.reject({
             code: "not_found",
             message:
-              "Container 'missing-web' was not found or is not accessible: Docker responded with status code 404: No such container: missing-web",
+              "Container “missing-web” was not found or is not accessible: Docker responded with status code 404: No such container: missing-web",
           });
         }
         const startAsked =
@@ -2149,7 +2149,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
           return Promise.reject({
             code: "not_running",
             message:
-              "Could not start container 'stopped-web': driver failed programming external connectivity: Bind for 0.0.0.0:8080 failed: port is already allocated",
+              "Could not start container “stopped-web”: driver failed programming external connectivity: Bind for 0.0.0.0:8080 failed: port is already allocated",
           });
         }
         if (container === "podman-down") {
@@ -2162,7 +2162,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
         if (container === "stopped-web") {
           return Promise.reject({
             code: "not_running",
-            message: "Container 'stopped-web' is not running",
+            message: "Container “stopped-web” is not running",
           });
         }
         if (container === "docker-down") {
@@ -2179,7 +2179,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
         if (distribution === "Ubuntu-22.04") {
           return Promise.reject({
             code: "not_found",
-            message: 'The WSL distribution "Ubuntu-22.04" is not installed.',
+            message: "The WSL distribution “Ubuntu-22.04” is not installed.",
           });
         }
         // A local shell whose custom shell program is missing (#6749), in
@@ -2197,7 +2197,7 @@ export function handleCommand(cmd: string, args: Args): unknown {
         if (serialPort === "/dev/tty.missing" || serialPort === "/dev/ttyUSB9") {
           return Promise.reject({
             code: "not_found",
-            message: `Serial port '${serialPort}' not found`,
+            message: `Serial port “${serialPort}” not found`,
           });
         }
         if (host === "timeout.example") {

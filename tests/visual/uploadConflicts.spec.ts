@@ -158,7 +158,7 @@ for (const viewport of [
         await page.locator(id("file-move-conflict-confirm")).click();
 
         await expect(dialog).toContainText("Conflict 1 of 2.");
-        await expect(dialog).toContainText('"notes.md" already exists in /home/visual');
+        await expect(dialog).toContainText("“notes.md” already exists in /home/visual");
         const applyToRest = page.locator(id("file-move-conflict-apply-to-rest"));
         await expect(applyToRest).toBeVisible();
         await expect(dialog).toContainText("Do the same for the rest");
