@@ -151,7 +151,7 @@ fn validate_host(host: &str) -> Result<(), String> {
         let shown = if bad.is_whitespace() {
             "whitespace".to_string()
         } else {
-            format!("{bad}", bad = quote_name(&bad))
+            quote_name(&bad)
         };
         return Err(format!(
             "The host contains {shown}, which is not allowed in a trusted host."

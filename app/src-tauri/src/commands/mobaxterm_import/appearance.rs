@@ -206,7 +206,7 @@ fn mapped_options(block: &[String], notes: &mut Vec<String>) -> Option<TerminalO
             let folder = if folder == "<>" {
                 "MobaXterm's program folder".to_string()
             } else {
-                format!("{folder}", folder = quote_name(&folder))
+                quote_name(&folder)
             };
             notes.push(format!(
                 "Session logging is kept, but not the MobaXterm log folder ({folder}): \
