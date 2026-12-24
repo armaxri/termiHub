@@ -314,6 +314,28 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
             />
           </SettingsField>
         )}
+        {show("backgroundTabOutputMark") && (
+          <SettingsField
+            label="Mark background tabs with new output"
+            hint="A tab that is not shown gets a dot when its terminal prints output."
+            help="The dot goes when you show the tab. A terminal bell always marks its tab with a bell, whatever this is set to."
+            hintTestId="settings-terminal-background-output-mark-hint"
+            helpTestId="settings-terminal-background-output-mark-help"
+            defaultState={registeredDefaultState(
+              "backgroundTabOutputMark",
+              settings,
+              unset("backgroundTabOutputMark")
+            )}
+          >
+            <Toggle
+              data-testid="settings-terminal-background-output-mark"
+              checked={settings.backgroundTabOutputMark ?? true}
+              onCheckedChange={(checked) =>
+                onChange({ ...settings, backgroundTabOutputMark: checked })
+              }
+            />
+          </SettingsField>
+        )}
         {(show("terminalCommandDecorations") || show("defaultShellIntegration")) && (
           <CommandMarksSettings settings={settings} onChange={onChange} show={show} />
         )}

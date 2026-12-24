@@ -2,6 +2,7 @@ import { memo } from "react";
 import type { TerminalTab } from "@/types/terminal";
 import type { WindowInfo } from "@/types/window";
 import type { TabStatus } from "@/utils/tabStatus";
+import type { TabActivity } from "./tabActivity";
 import type { SessionEndKind } from "./dropCopy";
 import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import type { ControllingWindow } from "@/utils/tabOwnership";
@@ -84,6 +85,8 @@ interface StripTabProps {
   endKind?: SessionEndKind;
   /** The status in words, when the mark's own word does not say it (#7112). */
   statusLabel?: string;
+  /** Output or a bell the tab got while not shown (#8360). */
+  activity?: TabActivity;
   /** The group's other panels, for "Move to panel ▸" (#6750); shared by the strip. */
   moveTargets: readonly PanelMoveTarget[];
   /** The inline rename field while this tab is being renamed (#7929). */

@@ -26,6 +26,8 @@ import { TabStatus } from "@/utils/tabStatus";
 import type { SessionEndKind } from "./dropCopy";
 import { TabConnectionIcon } from "./TabConnectionIcon";
 import { TabStatusMark } from "./TabStatusMark";
+import { TabActivityMark } from "./TabActivityMark";
+import { TAB_ACTIVITY_LABELS, type TabActivity } from "./tabActivity";
 import { STATUS_LABELS } from "./tabStatusIcons";
 // Re-exported for the tab list and the tests, which read them from here.
 export { STATUS_ICON, STATUS_LABELS } from "./tabStatusIcons";
@@ -155,6 +157,12 @@ interface TabProps {
    */
   statusLabel?: string;
   /**
+   * Output or a bell this tab got while it was not shown (#8360): a calm dot
+   * or the ringing bell beside the title, which goes once the tab is shown.
+   * `undefined` draws nothing; the shown tab never has one.
+   */
+  activity?: TabActivity;
+  /**
    * Whether this tab participates in the active broadcast session (#1957). When
    * true a Radio badge is shown next to the title, visible even while the tab is
    * inactive so participation is always at a glance.
@@ -276,6 +284,7 @@ export function Tab({
   status,
   endKind,
   statusLabel: statusLabelProp,
+  activity,
   isBroadcast,
   isRecording,
   onStopRecording,
@@ -355,6 +364,8 @@ export function Tab({
   const statusLabel =
     shownStatus && (statusLabelProp ?? serviceState?.word ?? STATUS_LABELS[shownStatus]);
   const pinned = isPinned(tab);
+  // The shown tab's output is in view: it never carries the mark (#8360).
+  const shownActivity = tab.isActive ? undefined : activity;
   const pinHint = pinned ? pinnedTabHint() : "";
   // A compact pinned tab's short label (#8364): only shown while the pinned
   // group is icon-only (TabBar.css), so crowded pinned tabs differ.
@@ -433,7 +444,16 @@ export function Tab({
       }}
       // Double-click renames, as in the menu (#6161).
       onDoubleClick={onRename ? () => onRename() : undefined}
-      title={pinned ? pinnedTabTooltip(tabTooltip, statusLabel || undefined) : tabTooltip}
+      title={
+        pinned
+          ? pinnedTabTooltip(
+              tabTooltip,
+              [statusLabel, shownActivity && TAB_ACTIVITY_LABELS[shownActivity]]
+                .filter(Boolean)
+                .join(", ") || undefined
+            )
+          : tabTooltip
+      }
       data-testid={`tab-${tab.id}`}
       data-title-floor={titleFloor > 0 ? titleFloor : undefined}
       data-title-reserve={titleReserve > 0 ? titleReserve : undefined}
@@ -490,6 +510,10 @@ export function Tab({
           otherTitles={otherTitles}
           onFloorChange={onTitleFloor}
         />
+      )}
+      {/* The shown tab's output is in view: it never carries the mark. */}
+      {shownActivity && (
+        <TabActivityMark activity={shownActivity} testId={`tab-activity-${tab.id}`} />
       )}
       {isBroadcast && (
         <span

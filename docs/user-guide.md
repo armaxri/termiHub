@@ -320,6 +320,12 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   is crowded, they shrink to their icon and a short part of their name (`api`, `db…pr`) that tells
   them apart. Hover a pinned tab for its full name, its state and how to unpin it: **Unpin tab** in
   its menu or the pin shortcut.
+- A tab that is not shown shows when its terminal printed new output (a small dot beside its name)
+  or rang the bell (a ringing bell, the stronger mark). The mark is also in the tab's name for
+  screen readers, in the tab list behind **N more** and in the command palette's open tabs, and it
+  goes once you show the tab. A bell in a tab that is not shown is announced to screen readers,
+  at most once every 30 seconds per tab. **Settings ▸ Terminal ▸ Mark background tabs with new
+  output** switches the output dot off; the bell mark always shows.
 - **Right-click** inside a terminal for Copy selection, Paste, Select all, Find…, Split right and
   Split down, then the same items as the tab menu, in the same order and words. Only the Move
   items and the bulk closes are left out.

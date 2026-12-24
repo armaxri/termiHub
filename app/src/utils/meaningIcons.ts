@@ -1,7 +1,9 @@
 import {
   Activity,
+  BellRing,
   ChartColumn,
   ChevronsRight,
+  CircleSmall,
   Code,
   CornerLeftUp,
   FileClock,
@@ -105,6 +107,14 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   file browser's and each transfer-view pane's Up (#5624, #8315). Never the
  *   straight up arrow, which the transfer queue draws for an upload.
  *
+ * - `newOutput`: a tab that is not shown printed output since it was last
+ *   shown (#8360): the small dot beside its title, in a neutral tone, on the
+ *   strip, the tab list and the palette's open-tab rows. Never "connected"
+ *   (the large filled disc) or an editor's unsaved-changes dot.
+ * - `terminalBell`: a terminal rang its bell (BEL) while its tab was not shown
+ *   (#8360): the ringing bell, so it is not the status bar's plain bell
+ *   ("Recent notifications").
+ *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
  * glyph, or when a file other than this map imports one of the action glyphs
@@ -131,6 +141,8 @@ export const MEANING_ICONS = {
   disconnect: Unplug,
   connectionGone: Link2Off,
   upFolder: CornerLeftUp,
+  newOutput: CircleSmall,
+  terminalBell: BellRing,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

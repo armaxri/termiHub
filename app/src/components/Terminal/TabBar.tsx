@@ -38,6 +38,7 @@ import { TabListMenu } from "./TabListMenu";
 import { serviceTabState, useServiceStateMaps } from "./serviceTabState";
 import { useTabStripOverflow } from "./useTabStripOverflow";
 import { usePinnedTabGroup } from "./usePinnedTabGroup";
+import { useTabActivityOf } from "./useTabActivity";
 import { useTerminalTabStatusMaps } from "./useTerminalTabStatusMaps";
 import { ColorPickerDialog } from "./ColorPickerDialog";
 import { useTabInlineRename } from "./useTabInlineRename";
@@ -80,6 +81,8 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   // The maps each terminal tab's status mark derives from, shared with the
   // agent sidebar's session rows (#7498).
   const { maps: statusMaps, terminalEnds } = useTerminalTabStatusMaps();
+  // Output or a bell a tab got while not shown (#8360).
+  const activityOf = useTabActivityOf();
   const { terminalExitedTabs, terminalSpawnErrors } = statusMaps;
   // An ended agent setup tab shows its outcome (#5980, #5992).
   const setupTabs = useAgentSetupStatus((s) => s.tabs);
@@ -466,6 +469,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
         controlledByWindow={controllerByTab.get(tab.id) ?? null}
         status={status}
         endKind={endKindOf(tab)}
+        activity={activityOf(tab.id)}
         statusLabel={
           tab.contentType === "remote-desktop" || tab.contentType === "terminal"
             ? statusLabelOf(tab)
@@ -556,6 +560,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
           statusOf={statusOf}
           endKindOf={endKindOf}
           statusLabelOf={statusLabelOf}
+          activityOf={activityOf}
           onSelect={activateFromKeyboard}
           onOpen={revealActive}
         />

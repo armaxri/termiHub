@@ -230,6 +230,10 @@
   gap: var(--spacing-xs);
 }
 
+.tab-list-menu__activity {
+  margin-inline-end: var(--spacing-xs);
+}
+
 .tab-bar__tabs {
   display: flex;
   height: 100%;
@@ -489,6 +493,30 @@
 
 .tab__state-dot svg {
   display: block;
+}
+
+/* A tab's unseen activity (#8360): output that arrived while it was not shown
+   draws a calm, neutral dot (never a status colour); a bell draws the ringing
+   bell in the accent colour, a stronger mark than output. Both go once the tab
+   is shown. A compact pinned tab keeps it: only its title is hidden. */
+.tab__activity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.tab__activity svg {
+  display: block;
+}
+
+.tab__activity--output svg {
+  fill: currentColor;
+}
+
+.tab__activity--bell {
+  color: var(--accent-color);
 }
 
 .tab__state-dot--connected {
