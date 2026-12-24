@@ -2,7 +2,7 @@
  * Live remote clipboard in the open panel (#4836): a server-side copy the
  * backend pushes while the panel stays open lands in the draft without
  * reopening, and never clobbers a draft the user is typing — that change
- * waits behind a "Remote clipboard changed" notice with an Apply action.
+ * waits behind a "The remote copied new text" notice with a "Use it" action.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
@@ -166,7 +166,7 @@ describe("RemoteDesktopTab — live remote clipboard (#4836)", () => {
     expect(byTestId("remote-desktop-clipboard-changed")).toBeNull();
   });
 
-  it("does not clobber a typed draft; the change waits behind an Apply notice", async () => {
+  it("does not clobber a typed draft; the change waits behind a 'Use it' notice", async () => {
     render(null);
     await openPanel();
     type("my unsent draft");
@@ -174,7 +174,7 @@ describe("RemoteDesktopTab — live remote clipboard (#4836)", () => {
     render("copied on the server");
     expect(draft()).toBe("my unsent draft");
     const notice = byTestId("remote-desktop-clipboard-changed");
-    expect(notice?.textContent).toContain("Remote clipboard changed");
+    expect(notice?.textContent).toContain("The remote copied new text");
     expect(notice?.getAttribute("role")).toBe("status");
 
     // A newer remote copy replaces the pending one, still not the draft.
@@ -223,7 +223,7 @@ describe("RemoteDesktopTab — Send to remote reports the real outcome (#6927)",
     await openPanel();
     type("hello");
     await send();
-    expect(toast.success).toHaveBeenCalledWith("Clipboard sent to remote", expect.anything());
+    expect(toast.success).toHaveBeenCalledWith("Text sent to remote", expect.anything());
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -239,10 +239,10 @@ describe("RemoteDesktopTab — Send to remote reports the real outcome (#6927)",
     await send();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
-      "Couldn't send clipboard to remote",
+      "Couldn't send the text to remote",
       expect.objectContaining({ description: "This window does not control the session." })
     );
-    // The unsent draft stays marked as edited: a server copy waits behind Apply.
+    // The unsent draft stays marked as edited: a server copy waits behind "Use it".
     render("server copy", { sendClipboard: hoisted.session.sendClipboard });
     expect(draft()).toBe("hello");
     expect(byTestId("remote-desktop-clipboard-changed")).not.toBeNull();

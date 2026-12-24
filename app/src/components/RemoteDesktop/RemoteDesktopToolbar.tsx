@@ -80,6 +80,10 @@ interface RemoteDesktopToolbarProps {
   onToggleFiles?: () => void;
   /** Ref to the Files button, where focus returns when the popover closes (#6593). */
   filesButtonRef?: Ref<HTMLButtonElement>;
+  /** Whether the Clipboard popover is open. */
+  clipboardOpen?: boolean;
+  /** Ref to the Clipboard button, where focus returns when the popover closes. */
+  clipboardButtonRef?: Ref<HTMLButtonElement>;
   /**
    * Whether the canvas holds the keyboard (#5836): the toolbar then says that
    * keystrokes go to the remote desktop and how to release them; otherwise
@@ -150,6 +154,8 @@ export function RemoteDesktopToolbar({
   filesOpen = false,
   onToggleFiles,
   filesButtonRef,
+  clipboardOpen = false,
+  clipboardButtonRef,
   captured = false,
   nextScaleMode,
   revealed = false,
@@ -294,11 +300,13 @@ export function RemoteDesktopToolbar({
         )}
         <Tooltip content="Clipboard" side="bottom">
           <Button
+            ref={clipboardButtonRef}
             variant="ghost"
             size="sm"
             iconOnly
             icon={<Clipboard size={ICON_SIZE.sm} />}
             aria-label="Clipboard"
+            aria-pressed={clipboardOpen}
             onClick={onToggleClipboard}
             data-testid="remote-desktop-clipboard-btn"
           />

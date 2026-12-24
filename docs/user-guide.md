@@ -250,6 +250,10 @@ the top of the session offers **Send Ctrl+Alt+Del**, **Send Windows key** (⌘ i
 - **View only** — watch the session without sending keyboard or mouse input.
 - **Clipboard sync** (on by default) — text copied here or on the remote desktop is shared; VNC
   also shares images.
+- **Clipboard panel** — the toolbar's **Clipboard** button opens one section each for **Text**,
+  **Image** and **Files**. **Send … to remote** moves data from this computer to the remote;
+  **Copy … to this computer** moves it the other way. When the remote copies new text while you
+  edit the box, **Use it** puts that text in the box.
 - **Auto-reconnect** — after an unexpected drop, termiHub retries up to 10 times with a growing
   delay, then offers **Reconnect**.
 - **RDP options** — **Domain**, **Security** (**Auto**, **NLA (CredSSP)** or **TLS**), colour

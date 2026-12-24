@@ -27,8 +27,9 @@ function formatDimensions(info: ClipboardImageInfo): string {
  * Image section of the remote-desktop clipboard panel.
  *
  * Shows whether the remote copied an image (with its dimensions) and offers
- * "Copy image" (remote → local OS clipboard) and "Send local image" (local OS
- * clipboard → remote). The pixels never enter the webview — the backend moves
+ * "Copy image to this computer" (remote → local OS clipboard) and "Send image
+ * to remote" (local OS clipboard → remote), the same verbs the Text and Files
+ * sections use (#8476). The pixels never enter the webview — the backend moves
  * them and enforces the size caps. Hidden entirely when the session has no
  * image clipboard (a VNC server without Extended Clipboard `dib`).
  */
@@ -63,7 +64,7 @@ export function RemoteDesktopClipboardImage({
     }
     if (info) {
       // toast-policy: no-in-place-surface — the image is on the local clipboard
-      toast.success(`Image copied to clipboard (${formatDimensions(info)})`);
+      toast.success(`Image copied to this computer (${formatDimensions(info)})`);
     } else {
       // toast-policy: explains-outcome — nothing was copied, and this says why
       toast.info("No remote image to copy");
@@ -85,19 +86,25 @@ export function RemoteDesktopClipboardImage({
       toast.success(`Image sent to remote (${formatDimensions(info)})`);
     } else {
       // toast-policy: explains-outcome — nothing was sent, and this says why
-      toast.info("No image on the local clipboard");
+      toast.info("No image on this computer's clipboard");
     }
   }, [sessionId]);
 
   if (!status?.supported) return null;
 
   return (
-    <div className="rd-clipboard__image" data-testid="remote-desktop-clipboard-image">
-      <span className="rd-clipboard__files-label">Image</span>
+    <section
+      className="rd-clipboard__section"
+      aria-label="Image"
+      data-testid="remote-desktop-clipboard-image"
+    >
+      <h3 className="rd-clipboard__heading">Image</h3>
       <span className="rd-clipboard__image-meta" data-testid="remote-desktop-clipboard-image-meta">
-        {status.image ? `Remote image · ${formatDimensions(status.image)}` : "No remote image"}
+        {status.image
+          ? `Remote image · ${formatDimensions(status.image)}`
+          : "The remote has not copied an image"}
       </span>
-      <div className="rd-clipboard__image-actions">
+      <div className="rd-clipboard__actions">
         {status.image && (
           <Button
             variant="secondary"
@@ -107,7 +114,7 @@ export function RemoteDesktopClipboardImage({
             pendingLabel="Copying…"
             data-testid="remote-desktop-clipboard-copy-image"
           >
-            Copy image
+            Copy image to this computer
           </Button>
         )}
         {!viewOnly && (
@@ -119,10 +126,10 @@ export function RemoteDesktopClipboardImage({
             pendingLabel="Sending…"
             data-testid="remote-desktop-clipboard-send-image"
           >
-            Send local image
+            Send image to remote
           </Button>
         )}
       </div>
-    </div>
+    </section>
   );
 }

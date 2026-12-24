@@ -153,8 +153,8 @@ class TestGuidedRemoteDesktop(_GuidedRemoteDesktop):
         """MT-RD-06 (plus a VNC server offering dib, e.g. RealVNC)."""
         self._rdp_to_real_host("rd-clipimage")
         self.manual_step(
-            "Copy a picture in remote Paint; in the Clipboard panel click Copy image and "
-            "paste into a local image app. Copy a local screenshot, click Send local image "
+            "Copy a picture in remote Paint; in the Clipboard panel click Copy image to this computer and "
+            "paste into a local image app. Copy a local screenshot, click Send image to remote "
             "and paste in remote Paint. Repeat on a VNC server offering dib.",
             "The picture pastes both ways; VNC with dib shows the Image section and "
             "behaves the same.",
