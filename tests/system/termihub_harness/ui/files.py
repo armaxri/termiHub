@@ -295,12 +295,12 @@ class FilesUi(FileBrowserPathReads):
         )
 
     def shell_home(self) -> str:
-        """The folder the browser opens for a local shell that reports no folder.
+        """The app's home: where a local shell starts and the browser falls back to.
 
-        Without OSC 7 (a PowerShell without Command Marks, for one) the browser
-        falls back to the app's home: ``USERPROFILE`` on Windows, ``HOME``
-        elsewhere (``home_directory`` in ``crates/core/src/config``), read from the
-        environment the app was launched with.
+        Until a shell reports a folder the browser shows the app's home:
+        ``USERPROFILE`` on Windows, ``HOME`` elsewhere (``home_directory`` in
+        ``crates/core/src/config``), read from the environment the app was
+        launched with. A new local shell starts there too.
         """
         env = self.app.launch_env()
         home = env.get("USERPROFILE" if sys.platform == "win32" else "HOME")
@@ -325,6 +325,29 @@ class FilesUi(FileBrowserPathReads):
             timeout=timeout,
             what=f"the file browser to show {folder!r}",
         )
+
+    def wait_for_reported_folder(
+        self, tab_id: str, *, timeout: float = DEFAULT_WAIT_TIMEOUT
+    ) -> str:
+        """Wait for tab ``tab_id`` to report its folder and the browser to show it.
+
+        Returns the path as displayed, once no listing is in flight. A local
+        shell's first folder report comes late: the backend reads the shell's
+        process directory once its first prompt has gone quiet and adds it to
+        the output (#5009), even for a PowerShell without Command Marks. Until
+        then the browser shows the app's home, and when the report lands it
+        navigates to the reported folder. A drive picked before that is undone
+        by the late navigation, though both paths name the same home folder
+        (nightly 51328200025, #6353). So wait for the report itself, not for a
+        path that merely looks right.
+        """
+        reported = self.wait(
+            lambda: str((self.driver.get_state("tabCwds") or {}).get(tab_id) or "") or None,
+            timeout=timeout,
+            what=f"tab {tab_id} to report its folder",
+        )
+        self.wait_for_file_browser_folder(reported, timeout=timeout)
+        return self.wait_file_browser_settled(timeout=timeout)
 
     # -- entries -----------------------------------------------------------------
     def file_row_exists(self, name: str) -> bool:

@@ -252,6 +252,37 @@ def test_helper_call_resolves_to_concrete_id(tmp_path):
     assert found == {"settings-nav-apperance", "settings-nav-general"}
 
 
+def test_driver_stub_override_is_not_a_helper(tmp_path):
+    # A stub driver that overrides a selector method (``def exists(self, test_id):
+    # return super().exists(test_id)``) is not a testid helper. Read as one, it
+    # turns every ``.exists("x")`` in the harness into a reference, including the
+    # negated ``assert not driver.exists("removed-id")`` checks for removed ids.
+    body = (
+        "class _Stub(_Browser):\n"
+        "    def exists(self, test_id):\n"
+        "        return super().exists(test_id)\n"
+        "    def click(self, test_id, force=False):\n"
+        "        super().click(test_id, force)\n"
+        "def check(driver):\n"
+        '    assert not driver.exists("removed-panel")\n'
+        '    driver.click("still-here")\n'
+    )
+    import ast
+
+    tree = ast.parse(body)
+    helpers = mod.builder_calls.merge(
+        [
+            mod.builder_calls.function_templates(
+                tree, mod._SELECTOR_METHODS_ARG0, mod._SELECTOR_METHODS_TWO
+            )
+        ]
+    )
+    assert helpers == {}
+    assert mod.builder_calls.call_literals(tree, helpers, {}) == set()
+    lits, _ = mod.extract_references(_write(tmp_path, body))
+    assert lits == {"still-here"}
+
+
 def test_conflicting_helper_definitions_are_skipped():
     a = {"open_thing": {("name", 0, 1, "a-", "")}}
     b = {"open_thing": {("name", 0, 1, "b-", "")}}

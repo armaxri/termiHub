@@ -52,7 +52,7 @@ from termihub_harness import timing
 from termihub_harness.git_bash import detect_git_bash
 from termihub_harness.output_stream import consecutive_runs
 from termihub_harness.shell import ShellCommands, is_absolute_path
-from termihub_harness.ui.files import drive_letter_of, is_drive_root
+from termihub_harness.ui.files import drive_letter_of, is_drive_root, same_local_folder
 from termihub_harness.wsl import detect_wsl_distros
 
 pytestmark = pytest.mark.integration
@@ -336,14 +336,20 @@ class TestWindowsShells(
         self.close_all_tabs()
         name = unique_name("win-drives")
         self.create_local_connection(name, shell="powershell", connect=True)
+        tab = self.wait(lambda: self.find_tab(name), what=f"the {name!r} terminal tab")
         self.wait(self.has_terminal, what="the shell to be readable")
         self.open_file_browser()
         # The local browser is one pane for every local tab: until this tab's
         # folder is listed it still shows the closed tab's (the cd test above
-        # leaves C:\Windows), and Back would not return there (#6353). This
-        # PowerShell has no Command Marks, so it reports no folder and the
-        # browser opens the app's home.
-        start = self.wait_for_file_browser_folder(self.shell_home())
+        # leaves C:\Windows), and Back would not return there. This PowerShell
+        # has no Command Marks, so its folder is its process directory, the
+        # app's home. The backend reports it once the first prompt is quiet, and
+        # the browser then navigates there: a drive picked earlier is undone
+        # (nightly 51328200025, #6353).
+        start = self.wait_for_reported_folder(tab["id"])
+        assert same_local_folder(start, self.shell_home()), (
+            f"the new PowerShell reported {start!r}, not the app's home {self.shell_home()!r}"
+        )
         current = drive_letter_of(start)
         assert current, f"the browser shows no drive path: {start!r}"
 
