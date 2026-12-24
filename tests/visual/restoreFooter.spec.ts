@@ -100,7 +100,7 @@ const RESTORE_ANSWERS = {
     sections: [CONNECTIONS, SETTINGS],
     credentials: {
       available: false,
-      unavailableReason: "Credential storage is off.",
+      unavailableReason: "Passwords aren't saved.",
       preview: null,
     },
     switchedOff: [],

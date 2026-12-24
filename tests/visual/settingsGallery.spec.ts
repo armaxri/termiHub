@@ -483,6 +483,10 @@ for (const viewport of WINDOWS) {
         await shot(page, "data--older-export-pick", "body");
         await page.locator(id("vault-import-preview")).click();
         await page.locator(id("vault-import-preview-panel")).waitFor();
+        // Restore is the next step, not already done: no carried-over success flash (#8403).
+        const restore = page.locator(id("vault-import-submit"));
+        await expect(restore).toHaveClass(/ui-btn--primary/);
+        await expect(restore).not.toHaveClass(/ui-btn--success/);
         await shot(page, "data--older-export-preview", "body");
       });
 

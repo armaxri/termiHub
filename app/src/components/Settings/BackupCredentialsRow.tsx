@@ -1,6 +1,7 @@
 import type { BackupCredentialsPreview } from "@/types/backup";
 import type { VaultConflictStrategy } from "@/types/credential";
 import { Button, Checkbox, Select } from "@/components/ui";
+import { countOf } from "./storedData";
 import {
   credentialRestoreStorageOffText,
   RESTORED_CREDENTIALS_LOCKED_TEXT,
@@ -39,7 +40,7 @@ export function BackupCredentialsRow({
     ? [
         `${preview.totalCount} in backup`,
         `${preview.newCount} new`,
-        ...(preview.conflictCount > 0 ? [`${preview.conflictCount} differ`] : []),
+        ...(preview.conflictCount > 0 ? [countOf(preview.conflictCount, "differs", "differ")] : []),
       ].join(" · ")
     : storageOff
       ? credentialRestoreStorageOffText()

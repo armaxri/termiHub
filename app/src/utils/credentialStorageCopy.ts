@@ -289,15 +289,16 @@ export function credentialStorageOffText(purpose: string): string {
 }
 
 /**
- * Restore preview line when the backup carries credentials but credential
- * storage is off (#5631): says plainly they will not come back, and how to fix it.
+ * Restore line when the backup or an older export carries passwords but none
+ * are saved here (#5631): in the words of the option the user picked, "Don't
+ * save passwords" (#8403), and how to get them back.
  */
 export function credentialRestoreStorageOffText(): string {
-  return (
-    "Credential storage is off, so credentials won't be restored. " +
-    `Set up ${storingOptionLabels()} to restore them.`
-  );
+  return `Passwords aren't saved — choose ${storingOptionLabels()} to restore them.`;
 }
+
+/** Back up dialog: why no passwords can go into the file while none are saved (#8403). */
+export const BACKUP_STORAGE_OFF_TEXT = "Passwords aren't saved — there are none to back up.";
 
 /**
  * Restore preview, credentials going into a master-password vault (#5824):

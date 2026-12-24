@@ -2,6 +2,7 @@ import type { BackupSectionPreview, RestoreMode } from "@/types/backup";
 import type { VaultConflictStrategy } from "@/types/credential";
 import { Checkbox, Select } from "@/components/ui";
 import { t } from "@/i18n/catalog";
+import { countOf } from "./storedData";
 
 /** How the user chose to restore one section. */
 export interface SectionChoice {
@@ -26,7 +27,7 @@ interface BackupSectionRowProps {
 export function sectionSummary(section: BackupSectionPreview): string {
   if (section.id === "settings") return t("backupRestore.settings.inBackup");
   const parts = [`${section.itemCount} in backup`, `${section.newCount} new`];
-  if (section.conflictCount > 0) parts.push(`${section.conflictCount} differ`);
+  if (section.conflictCount > 0) parts.push(countOf(section.conflictCount, "differs", "differ"));
   if (section.unchangedCount > 0) parts.push(`${section.unchangedCount} unchanged`);
   return parts.join(" · ");
 }

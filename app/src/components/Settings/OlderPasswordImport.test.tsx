@@ -100,7 +100,7 @@ describe("OlderPasswordImport (#5860)", () => {
     render("none");
     expect(query("older-password-import-btn")).toBeNull();
     expect(query("older-password-import-unavailable")?.textContent).toMatch(
-      /^Credential storage is off, so credentials won't be restored\./
+      /^Passwords aren't saved — choose .+ to restore them\.$/
     );
   });
 
@@ -208,6 +208,10 @@ describe("OlderPasswordImport (#5860)", () => {
 
       expect(mockedPreview).toHaveBeenCalledWith(VAULT_JSON, PASSPHRASE);
       expect(query("vault-import-conflicts")?.textContent).toContain("Prod DB — Password");
+      expect(query("vault-import-count-conflicts")?.textContent).toBe(
+        "1 differs from what is saved here"
+      );
+      expect(query("vault-import-preview-panel")?.textContent).toContain("Saved differently here:");
       expect(mockedImport).not.toHaveBeenCalled();
 
       await click("vault-import-strategy-overwrite");
@@ -224,6 +228,36 @@ describe("OlderPasswordImport (#5860)", () => {
           inline: false,
         },
       ]);
+    });
+
+    it("shows Restore as the primary action right after a successful Preview (#8403)", async () => {
+      mockedPreview.mockResolvedValue({
+        createdAt: "2026-09-26T00:00:00Z",
+        targetMode: "master_password",
+        totalCount: 3,
+        newCount: 1,
+        unchangedCount: 0,
+        conflictCount: 2,
+        conflicts: [
+          { connectionId: "c1", credentialType: "password", ownerName: "Prod DB" },
+          { connectionId: "c2", credentialType: "password", ownerName: "Stage DB" },
+        ],
+        unknownOwnerCount: 1,
+      });
+      await openAndPickFile();
+
+      await click("vault-import-preview");
+
+      const restore = query("vault-import-submit")!;
+      expect(restore.classList).toContain("ui-btn--primary");
+      // Preview's success flash must not carry over to the next step.
+      expect(restore.classList).not.toContain("ui-btn--success");
+      expect(query("vault-import-count-conflicts")?.textContent).toBe(
+        "2 differ from what is saved here"
+      );
+      expect(query("vault-import-unknown-owners")?.textContent).toMatch(
+        /^1 credential belongs to connections/
+      );
     });
   });
 

@@ -208,7 +208,9 @@ describe("backup export helpers", () => {
     // Unknown capability fails closed; available OS verification unblocks it.
     expect(credentialsExportBlockedReason("os_keychain", "unlocked", null)).not.toBeNull();
     expect(credentialsExportBlockedReason("os_keychain", "unlocked", OS_AUTH_AVAILABLE)).toBeNull();
-    expect(credentialsExportBlockedReason("none", undefined, null)).toMatch(/off/);
+    expect(credentialsExportBlockedReason("none", undefined, null)).toBe(
+      "Passwords aren't saved — there are none to back up."
+    );
     expect(credentialsExportBlockedReason("master_password", "unavailable", null)).toMatch(
       /master/
     );
@@ -289,7 +291,8 @@ describe("backup restore helpers", () => {
   });
 
   it("summarizes a section's items", () => {
-    expect(sectionSummary(sectionPreview({}))).toBe("2 in backup · 1 new · 1 differ");
+    expect(sectionSummary(sectionPreview({}))).toBe("2 in backup · 1 new · 1 differs");
+    expect(sectionSummary(sectionPreview({ conflictCount: 2 }))).toContain("· 2 differ");
     expect(sectionSummary(sectionPreview({ id: "settings" }))).toBe("In this backup");
   });
 
