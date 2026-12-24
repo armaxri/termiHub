@@ -855,6 +855,13 @@ pub struct AppSettings {
     #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub combine_emoji: Option<bool>,
+    /// Mark a terminal tab that is not shown when it prints new output (#8360).
+    /// `None` → the frontend default (on). A bell always marks its tab. Owned
+    /// by the frontend `AppSettings.backgroundTabOutputMark`; the backend only
+    /// persists it.
+    #[serde(default, with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub background_tab_output_mark: Option<bool>,
     /// Row order of Network Tools host lists (Ping Sweep, Port Scanner, #5067):
     /// `"address"` (numeric address order) or `"response"` (the order hosts
     /// answered). `None` → the frontend default (`"address"`). Owned by the
@@ -1034,6 +1041,7 @@ impl Default for AppSettings {
             terminal_command_decorations: None,
             terminal_inline_images: None,
             combine_emoji: None,
+            background_tab_output_mark: None,
             network_host_order: None,
             remote_desktop_command_key: None,
             monitor_local_shells: None,
@@ -3383,6 +3391,30 @@ mod tests {
         assert_eq!(value["combineEmoji"], serde_json::json!(true));
         let reloaded = storage.load_with_recovery().unwrap().data;
         assert_eq!(reloaded.combine_emoji, Some(true));
+    }
+
+    #[test]
+    fn background_tab_output_mark_defaults_unset_and_survives_save_load() {
+        // #8360: the "new output" tab mark is on unless switched off. Absent
+        // means the frontend default (on); an opt-out must persist.
+        assert!(AppSettings::default().background_tab_output_mark.is_none());
+
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let incoming = r#"{
+            "version": "1",
+            "externalConnectionFiles": [],
+            "backgroundTabOutputMark": false
+        }"#;
+        let settings: AppSettings = serde_json::from_str(incoming).unwrap();
+        assert!(settings.extra.is_empty(), "{:?}", settings.extra);
+        storage.save(&settings).unwrap();
+
+        let persisted = std::fs::read_to_string(&storage.file_path).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&persisted).unwrap();
+        assert_eq!(value["backgroundTabOutputMark"], serde_json::json!(false));
+        let reloaded = storage.load_with_recovery().unwrap().data;
+        assert_eq!(reloaded.background_tab_output_mark, Some(false));
     }
 
     #[test]
