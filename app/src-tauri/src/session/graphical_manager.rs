@@ -718,7 +718,8 @@ impl GraphicalSessionManager {
         // once connected, so gate on the declared capability instead).
         if !connection.capabilities().graphical {
             return Err(TerminalError::ConnectionFailed(format!(
-                "Connection type '{type_id}' is not a graphical remote-desktop type"
+                "Connection type {} is not a graphical remote-desktop type",
+                termihub_core::util::quote_name::quote_name(type_id)
             )));
         }
 

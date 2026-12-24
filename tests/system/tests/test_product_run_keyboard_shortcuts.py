@@ -45,7 +45,7 @@ def _good():
         "record": {"before": "Ctrl+B", "after": "Ctrl+Alt+J", "reset_text": "Reset to default"},
         "cancel": {"before": "Ctrl+B", "after": "Ctrl+B", "cancel_button": True},
         "conflict": {
-            "text": f'"Ctrl+Tab" is already used by "{CONFLICT_OWNER_LABEL}". Reassign it …',
+            "text": f"“Ctrl+Tab” is already used by “{CONFLICT_OWNER_LABEL}”. Reassign it …",
             "reassign": True,
             "cancel": True,
         },
