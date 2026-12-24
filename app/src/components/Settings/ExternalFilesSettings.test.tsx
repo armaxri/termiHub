@@ -72,13 +72,40 @@ describe("ExternalFilesSettings", () => {
     vi.clearAllMocks();
   });
 
-  it("offers Reload only when there is a file to reload (#5860)", () => {
+  it("offers Reload only when there is a file to reload (#5860, #8407)", () => {
     seedSettings({ externalConnectionFiles: [] });
     render();
-    expect(buttonByText("Reload")?.disabled).toBe(true);
+    // Unavailable, but focusable so its tooltip can say why.
+    expect(buttonByText("Reload")?.getAttribute("aria-disabled")).toBe("true");
     seedSettings({ externalConnectionFiles: [{ path: "/shared/team.json", enabled: true }] });
     render();
+    expect(buttonByText("Reload")?.hasAttribute("aria-disabled")).toBe(false);
     expect(buttonByText("Reload")?.disabled).toBe(false);
+  });
+
+  it("does not reload an empty list and says why (#8407)", async () => {
+    seedSettings({ externalConnectionFiles: [] });
+    render();
+    const reload = buttonByText("Reload") as HTMLButtonElement;
+    const before = mockedInvoke.mock.calls.length;
+    act(() => {
+      reload.click();
+    });
+    expect(mockedInvoke.mock.calls.length).toBe(before);
+    await act(async () => {
+      reload.focus();
+    });
+    const tip = document.querySelector('[role="tooltip"]');
+    expect(tip?.textContent).toContain("No files to reload yet.");
+  });
+
+  it("makes Add file the shared secondary section add action (#8407)", () => {
+    render();
+    const add = query("external-files-add") as HTMLButtonElement | null;
+    expect(add?.className).toContain("ui-btn--secondary");
+    expect(add?.className).not.toContain("ui-btn--primary");
+    // Same as the other settings lists' add actions (e.g. Shared credentials).
+    expect(add?.querySelector("svg")).not.toBeNull();
   });
 
   it("renders the migrated action buttons using the shared primitive", () => {
@@ -86,7 +113,6 @@ describe("ExternalFilesSettings", () => {
     const add = query("external-files-add") as HTMLButtonElement | null;
     expect(add).not.toBeNull();
     expect(add?.tagName).toBe("BUTTON");
-    expect(add?.className).toContain("ui-btn--primary");
     expect(buttonByText("Reload")).not.toBeNull();
     expect(buttonByText("Create file")).not.toBeNull();
   });
@@ -183,7 +209,7 @@ describe("ExternalFilesSettings", () => {
     expect(children[0].textContent).toBe("External connection files");
     expect(children[1].classList.contains("settings-panel__section-actions")).toBe(true);
     const actions = children[1];
-    // Every header control, including the primary Add button, lives in that group.
+    // Every header control, including the Add button, lives in that group.
     expect(actions.contains(query("external-files-add"))).toBe(true);
     expect(actions.contains(buttonByText("Reload"))).toBe(true);
     expect(actions.contains(buttonByText("Create file"))).toBe(true);

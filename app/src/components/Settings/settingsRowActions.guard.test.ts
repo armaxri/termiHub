@@ -170,4 +170,38 @@ describe("settings row actions use the shared SettingsField slot (#8056)", () =>
     }
     expect(offenders).toEqual([]);
   });
+
+  it("gives every section header's add action the same secondary look (#8407)", () => {
+    // A list's add action (a button with a plus) in a section header is a
+    // secondary button on every page; External files once used a filled primary.
+    let found = 0;
+    const offenders: string[] = [];
+    for (const [file, sf] of files) {
+      walk(sf, (n) => {
+        if (!(ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) || tagName(n) !== "Button")
+          return;
+        const attrs = ts.isJsxElement(n) ? n.openingElement.attributes : n.attributes;
+        const attr = (name: string) =>
+          attrs.properties.find(
+            (p): p is ts.JsxAttribute => ts.isJsxAttribute(p) && p.name.getText() === name
+          );
+        if (!attr("icon")?.initializer?.getText().includes("<Plus")) return;
+        let inHeader = false;
+        for (let el = enclosingElement(n); el; el = enclosingElement(el)) {
+          if (className(el).includes("settings-panel__section-header")) {
+            inHeader = true;
+            break;
+          }
+        }
+        if (!inHeader) return;
+        found++;
+        const variant = attr("variant")?.initializer;
+        if (!variant || !ts.isStringLiteral(variant) || variant.text !== "secondary") {
+          offenders.push(`${where(file, sf, n)} variant=${variant?.getText() ?? "(default)"}`);
+        }
+      });
+    }
+    expect(found).toBeGreaterThanOrEqual(3);
+    expect(offenders).toEqual([]);
+  });
 });
