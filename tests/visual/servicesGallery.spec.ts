@@ -1597,6 +1597,24 @@ for (const viewport of WINDOWS) {
                 store.prepareAppQuit(true);
               });
               await page.locator(id("close-window-decision-dialog")).waitFor();
+              {
+                // #8502: each service draws its Open connections row, with its
+                // kind's glyph, never the generic service glyph, and no row
+                // repeats the "Will be stopped" the header says once.
+                const glyphs = await page
+                  .locator('[data-testid^="close-window-decision-service-"] .oc-row__icon svg')
+                  .evaluateAll((svgs) => svgs.map((svg) => svg.getAttribute("data-icon")));
+                expect.soft(glyphs.length, state).toBeGreaterThan(0);
+                expect
+                  .soft(
+                    glyphs.filter((glyph) => !glyph || glyph === "service"),
+                    state
+                  )
+                  .toEqual([]);
+                await expect
+                  .soft(page.locator(id("close-window-decision-dialog")), state)
+                  .not.toContainText("Will be stopped");
+              }
               over = true;
               break;
             case "services--nothing":

@@ -1794,7 +1794,7 @@ function Section({
   );
 }
 
-type BadgeVariant =
+export type BadgeVariant =
   | "alive"
   | "dead"
   | "connected"
@@ -1877,7 +1877,7 @@ interface OwningWindow {
   name: string;
 }
 
-interface ConnectionRowProps {
+export interface ConnectionRowProps {
   icon: React.ReactNode;
   title: string;
   /** Secondary line of context (e.g. the X display number). */
@@ -1923,7 +1923,7 @@ interface ConnectionRowProps {
   killIcon?: React.ReactNode;
 }
 
-function ConnectionRow({
+export function ConnectionRow({
   icon,
   title,
   detail,
@@ -2147,7 +2147,7 @@ function stopLabel(model: ServiceModel | undefined): string {
  * the machine, the address and who reaches it, then the traffic. Each is one
  * line that is cut at its end; its title has all of it.
  */
-function serviceLines(model: ServiceModel | undefined): React.ReactNode[] {
+export function serviceLines(model: ServiceModel | undefined): React.ReactNode[] {
   if (!model) return [];
   const { address, machine, counters } = model;
   // An address that opens only on another machine is named by it.
