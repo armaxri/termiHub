@@ -87,6 +87,21 @@
   border: 0;
 }
 
+/* A compact pinned tab's short label (#8364): the start of its name, and the
+   end that tells it apart (`db…pr`), so crowded pinned tabs are not all the
+   same icon. Shown only while the group is compact; the full title stays in
+   the accessible name and the tooltip. */
+.tab__stem {
+  display: none;
+}
+
+.tab-bar__pinned--compact .tab__stem {
+  display: inline;
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The strip scrolls inside this viewport, which also holds the edge fades
    (#6393), so the "N more" button beside it never covers a tab. */
 .tab-bar__viewport {
