@@ -670,10 +670,10 @@ with the reason and the next step when something failed.
 A row shows the service's name and state, and while it runs the address to paste (with
 **Copy address**). The states are **Stopped**, **Waiting** (it starts by itself once its agent or
 the credential store is ready), **Starting**, **Running**, **Reconnecting** (up to 10 tries),
-**Stopping**, **Error**, **Needs a connection** (its SSH connection was deleted) and **Not
-reachable** (its agent is not connected). At rest a row shows one icon or one word for its state:
-"Waiting", "Unlinked" for Needs a connection, "Offline" for Not reachable; hover the word for the
-whole sentence. The row's actions are, in this order: Start / Stop /
+**Stopping**, **Error**, **Unlinked** (its SSH connection was deleted) and **Offline** (its
+agent is not connected). At rest a row shows one icon or one word for its state ("Waiting",
+"Unlinked", "Offline"), and the counts above the list use the same words ("2 unlinked"); hover the
+word for the whole sentence. The row's actions are, in this order: Start / Stop /
 Retry, **Copy address**, **Open in browser**, **Activity**, **Edit**, **Restart**,
 **Duplicate**, **Delete**. **Stop all services** ends everything the view lists; when two or more
 run it first asks, saying how many stop and listing the ones someone is connected to.

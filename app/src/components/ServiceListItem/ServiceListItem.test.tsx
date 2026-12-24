@@ -536,10 +536,10 @@ describe("keys on the focused row", () => {
 describe("one-word marks (#8146)", () => {
   it.each([
     [
-      "needs a connection",
+      "unlinked",
       tunnelIn("missingConnection"),
       "Unlinked",
-      /^Unlinked · Needs a connection/,
+      /^Unlinked · Its SSH connection was deleted/,
     ],
     ["waiting", serverIn("waiting"), "Waiting", /^Waiting/],
     ["not reachable", serverIn("notReachable"), "Offline", /^Offline/],

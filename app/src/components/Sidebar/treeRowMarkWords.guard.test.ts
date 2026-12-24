@@ -2,7 +2,7 @@
 /**
  * One word per row mark (#8146). A sidebar row's mark is a small icon or one
  * muted word ("Off", "Paused", "Offline"); a state that needs a sentence
- * ("Needs a connection", "Waiting for agent") says it in the mark's tooltip.
+ * ("Waiting for agent · until 14:32") says it in the mark's tooltip.
  * Services showed phrases that cut names to "Browse…network" at the minimum
  * width. Every word mark goes through `TreeRowMark`'s `word`, one of
  * `TREE_ROW_MARK_WORDS`; this guard checks each of those is one word and that
@@ -42,7 +42,7 @@ import {
 } from "@/components/Plugins/pluginPresentation";
 import { pluginStateMark } from "@/components/Plugins/pluginStateMark";
 import { serviceStateLabel } from "@/utils/serviceState";
-import { serviceCountLabel } from "@/utils/serviceModel";
+import { serviceCountLabel, serviceOnlyLabel } from "@/utils/serviceModel";
 import { TREE_ROW_MARK_WORDS } from "./TreeListRow";
 import {
   BLOCKED_TONE,
@@ -189,6 +189,19 @@ describe("one word per row mark (#8146)", () => {
     const models = [{ health: "notKnown", state: "notReachable" }] as const;
     expect(serviceCountLabel("notKnown", models)).toBe(`1 ${offline.toLowerCase()}`);
     expect(t("service.only.notKnown").toLowerCase()).toContain(offline.toLowerCase());
+  });
+
+  it("names a tunnel whose SSH connection was deleted by the word its row shows (#8430)", () => {
+    const unlinked = t("treeRow.mark.unlinked");
+    expect(serviceStateLabel("needsConnection")).toBe(unlinked);
+    const one = [{ health: "error", state: "needsConnection" }] as const;
+    expect(serviceCountLabel("error", one)).toBe(`1 ${unlinked.toLowerCase()}`);
+    expect(serviceCountLabel("error", [...one, ...one])).toBe(`2 ${unlinked.toLowerCase()}`);
+    expect(serviceOnlyLabel("error", one).toLowerCase()).toContain(unlinked.toLowerCase());
+    // A real error among them: the count and its filter say errors again.
+    const mixed = [...one, { health: "error", state: "error" }] as const;
+    expect(serviceCountLabel("error", mixed)).toBe("2 errors");
+    expect(serviceOnlyLabel("error", mixed)).toBe(t("service.only.error"));
   });
 
   it("says a plugin's state with its row's word in the detail pill (#8176)", () => {

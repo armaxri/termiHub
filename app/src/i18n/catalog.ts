@@ -1285,13 +1285,14 @@ const en = {
   "service.state.reconnecting": "Reconnecting",
   "service.state.stopping": "Stopping",
   "service.state.error": "Error",
-  "service.state.needsConnection": "Needs a connection",
+  // Its SSH connection was deleted: the same word as the row's mark and the list's count (#8430).
+  "service.state.needsConnection": "Unlinked",
   // Its agent is not connected (or was removed): the same word as the row's mark (#8163).
   "service.state.notReachable": "Offline",
   // A waiting row under its offline agent's line (#6888): "Waiting for agent · until 14:32".
   "service.state.waitingForAgent": "Waiting for agent",
   // The one-word marks of a sidebar row (#8146); the full state is the mark's tooltip.
-  // A tunnel whose SSH connection was deleted ("Needs a connection").
+  // A tunnel whose SSH connection was deleted; its tooltip says why (#8430).
   "treeRow.mark.unlinked": "Unlinked",
   // It runs on an agent that is not connected: a service ("Offline") or a monitor
   // ("Agent offline"), the same word in both lists.
@@ -1377,8 +1378,8 @@ const en = {
   "service.counts.running": "{running} of {total} running",
   "service.counts.error": "{count} errors",
   "service.counts.error.one": "1 error",
-  "service.counts.needsConnection": "{count} need a connection",
-  "service.counts.needsConnection.one": "1 needs a connection",
+  // The word its rows show (#8430).
+  "service.counts.needsConnection": "{count} unlinked",
   "service.counts.notKnown": "{count} offline",
   "service.counts.reconnecting": "{count} reconnecting",
   "service.counts.waiting": "{count} waiting",
@@ -1386,6 +1387,8 @@ const en = {
   "service.counts.shown": "{shown} of {total} shown",
   "service.only.running": "Only running services.",
   "service.only.error": "Only errors.",
+  // Every errored one is unlinked: the word its count and rows show (#8430).
+  "service.only.needsConnection": "Only what is unlinked.",
   "service.only.notKnown": "Only what is offline.",
   "service.only.reconnecting": "Only what reconnects.",
   "service.only.waiting": "Only what waits.",
