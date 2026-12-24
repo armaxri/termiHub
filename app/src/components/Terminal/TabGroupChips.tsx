@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { ArrowLeft, ArrowRight, Layers, Palette, X } from "lucide-react";
+import { Layers, X } from "lucide-react";
 import { DndContext, DragEndEvent, useSensor, useSensors } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
@@ -17,13 +17,11 @@ import {
   ContextMenuTrigger,
   InlineRenameInput,
   MenuAfterCloseContext,
-  MenuItem,
-  MenuSeparator,
   RenameMenuItem,
   useMenuAfterClose,
   type InlineRenameInputProps,
 } from "@/components/ui";
-import { withActionAccelerator } from "@/services/keybindings";
+import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TabGroupChips.css";
 import { CutName } from "@/components/ui/TruncatedText";
@@ -31,6 +29,8 @@ import { useEdgeOverflowMarks } from "@/hooks/useEdgeOverflowMarks";
 import { cutNameMinWidth } from "@/utils/ellipsisGap";
 import { chipsInView } from "@/utils/chipOverflow";
 import { TabGroupOverflowMenu } from "./TabGroupOverflowMenu";
+import { MoveLeftRightItems, TabManagementColor } from "./TabManagementMenu";
+import { TabMenuEntries, type TabMenuEntry } from "./terminalTabMenuItems";
 
 /** The "N more" button's width before it was ever measured (CSS pixels). */
 const MORE_WIDTH_ESTIMATE = 64;
@@ -106,8 +106,8 @@ export function TabGroupChips() {
 
   // Both the chip X and the "Close group" item go through the shared guard, which
   // confirms before ending the group's live sessions or unsaved editors.
-  const handleClose = useCallback((groupId: string, e: React.SyntheticEvent) => {
-    e.stopPropagation();
+  const handleClose = useCallback((groupId: string, e?: React.SyntheticEvent) => {
+    e?.stopPropagation();
     closeTabGroupGuarded(groupId);
   }, []);
 
@@ -131,6 +131,7 @@ export function TabGroupChips() {
                   isDropTarget={!!draggingTabId && group.id !== activeTabGroupId}
                   onClick={() => setActiveTabGroup(group.id)}
                   onClose={(e) => handleClose(group.id, e)}
+                  onNewGroup={() => addTabGroup()}
                   onRename={() => renaming.start(group.id)}
                   // Clearing the name restores the automatic "Group N".
                   rename={renaming.fieldFor(group.id, group.name, `Group ${index + 1}`)}
@@ -279,6 +280,81 @@ function chipChrome(chip: HTMLElement, name: HTMLElement): number {
   return others.reduce((sum, c) => sum + c.getBoundingClientRect().width, box + gaps);
 }
 
+/** The actions a tab-group chip's menu is built from (#8362). */
+export interface TabGroupChipMenuInput {
+  /** Rename the group in place (#7929). */
+  onRename: () => void;
+  /** Open a new tab group, as the "New tab group" control does. */
+  onNewGroup: () => void;
+  /** Move the group one place left; omitted on the first group. */
+  onMoveLeft?: () => void;
+  /** Move the group one place right; omitted on the last group. */
+  onMoveRight?: () => void;
+  /** Pick the group's accent colour. */
+  onSetColor: () => void;
+  /** Close the group through the guard; omitted while it is the only group. */
+  onClose?: () => void;
+}
+
+/**
+ * The ordered item list of a tab-group chip's menu (#8362). It is built from
+ * the tab menu's own pieces and rendered by the same {@link TabMenuEntries}, so
+ * the two menus share their icons, key hints and order: the identity items
+ * first, then moving, then the colour, and closing last. Every item with a key
+ * shows it: F2, the New tab group and Close tab group bindings, and the
+ * chip's own Ctrl/Cmd+Shift+Arrow reorder keys.
+ */
+export function tabGroupChipMenuItems(input: TabGroupChipMenuInput): TabMenuEntry[] {
+  const entries: TabMenuEntry[] = [
+    {
+      kind: "node",
+      key: "identity",
+      node: <RenameMenuItem onSelect={input.onRename} testId="tab-group-ctx-rename" />,
+    },
+    {
+      kind: "item",
+      testId: "tab-group-ctx-new",
+      label: "New tab group",
+      icon: Layers,
+      shortcut: getActionAccelerator("new-tab-group"),
+      onSelect: input.onNewGroup,
+    },
+    { kind: "separator" },
+    {
+      kind: "node",
+      key: "move",
+      node: (
+        <MoveLeftRightItems
+          onMoveLeft={input.onMoveLeft}
+          onMoveRight={input.onMoveRight}
+          keys="tabGroupChip"
+          testIdPrefix="tab-group-ctx"
+        />
+      ),
+    },
+    { kind: "separator" },
+    {
+      kind: "node",
+      key: "color",
+      node: <TabManagementColor onSetColor={input.onSetColor} testId="tab-group-ctx-color" />,
+    },
+  ];
+  if (input.onClose) {
+    entries.push(
+      { kind: "separator" },
+      {
+        kind: "item",
+        testId: "tab-group-ctx-close",
+        label: "Close group",
+        icon: X,
+        shortcut: getActionAccelerator("close-tab-group"),
+        onSelect: input.onClose,
+      }
+    );
+  }
+  return entries;
+}
+
 interface TabGroupChipProps {
   group: TabGroup;
   /** Every chip's name: a name sharing their start keeps where it differs (#6452). */
@@ -287,7 +363,10 @@ interface TabGroupChipProps {
   canClose: boolean;
   isDropTarget: boolean;
   onClick: () => void;
-  onClose: (e: React.SyntheticEvent) => void;
+  /** Close the group; the chip's X passes its click so it does not also select. */
+  onClose: (e?: React.SyntheticEvent) => void;
+  /** Open a new tab group (the menu's "New tab group"). */
+  onNewGroup: () => void;
   onRename: () => void;
   /** The inline rename field while the chip is being renamed (#7929). */
   rename?: InlineRenameInputProps;
@@ -310,6 +389,7 @@ function TabGroupChip({
   isDropTarget,
   onClick,
   onClose,
+  onNewGroup,
   onRename,
   rename,
   onSetColor,
@@ -345,6 +425,14 @@ function TabGroupChip({
     ) {
       e.preventDefault();
       onClose(e);
+      return;
+    }
+    // Ctrl/Cmd+Shift+Arrow moves the group, as it moves a focused tab (#8362).
+    const isMove = (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey;
+    if (isMove && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      e.stopPropagation();
+      (e.key === "ArrowLeft" ? onMoveLeft : onMoveRight)?.();
       return;
     }
     listeners?.onKeyDown?.(e);
@@ -414,6 +502,8 @@ function TabGroupChip({
             onClick={onClick}
             onDoubleClick={onRename}
             onKeyDown={handleKeyDown}
+            // The shown group announces itself as current (#8362), not by colour alone.
+            aria-current={isActive ? "true" : undefined}
             aria-keyshortcuts={canClose ? "F2 Delete" : "F2"}
             data-testid={`tab-group-chip-${group.id}`}
             data-tab-group-id={group.id}
@@ -441,36 +531,16 @@ function TabGroupChip({
           </button>
         </ContextMenuTrigger>
         <ContextMenuContent onCloseAutoFocus={afterClose.onCloseAutoFocus}>
-          <RenameMenuItem onSelect={onRename} testId="tab-group-ctx-rename" />
-          <MenuItem onSelect={onSetColor} data-testid="tab-group-ctx-color">
-            <Palette size={ICON_SIZE.sm} /> Set color…
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem
-            disabled={!onMoveLeft}
-            onSelect={() => onMoveLeft?.()}
-            data-testid="tab-group-ctx-move-left"
-          >
-            <ArrowLeft size={ICON_SIZE.sm} /> Move left
-          </MenuItem>
-          <MenuItem
-            disabled={!onMoveRight}
-            onSelect={() => onMoveRight?.()}
-            data-testid="tab-group-ctx-move-right"
-          >
-            <ArrowRight size={ICON_SIZE.sm} /> Move right
-          </MenuItem>
-          {canClose && (
-            <>
-              <MenuSeparator />
-              <MenuItem
-                onSelect={(e) => onClose(e as unknown as React.SyntheticEvent)}
-                data-testid="tab-group-ctx-close"
-              >
-                Close group
-              </MenuItem>
-            </>
-          )}
+          <TabMenuEntries
+            entries={tabGroupChipMenuItems({
+              onRename,
+              onNewGroup,
+              onMoveLeft,
+              onMoveRight,
+              onSetColor,
+              onClose: canClose ? () => onClose() : undefined,
+            })}
+          />
         </ContextMenuContent>
       </ContextMenuRoot>
     </MenuAfterCloseContext.Provider>
