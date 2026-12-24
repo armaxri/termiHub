@@ -593,7 +593,8 @@ describe("Continue sees a prompt that has arrived (#6070)", () => {
     terminals.block = true;
     arrive(`${"x".repeat(40_000)}\r\n${PROMPT}`);
     pressContinue();
-    expect(engine().queued.length).toBeGreaterThan(2);
+    // One slice in xterm at a time; each next one comes from its callback (#6353).
+    expect(engine().queued).toHaveLength(1);
     engine().unblock();
     await settle(60);
     expect(state.result).toBeUndefined();

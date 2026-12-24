@@ -94,6 +94,29 @@ describe("TerminalOutputFlow watermarks", () => {
     expect(flow.hasStaged).toBe(false);
   });
 
+  it("takes at most maxBytes, splitting a chunk and keeping its tail in order (#6353)", () => {
+    const { flow } = makeFlow();
+    flow.push(new Uint8Array([1, 2]));
+    flow.push(new Uint8Array([3, 4, 5]));
+    expect(Array.from(flow.takeBatch(false, 3) as Uint8Array)).toEqual([1, 2, 3]);
+    expect(flow.stagedBytes).toBe(2);
+    expect(flow.inflightBytes).toBe(3);
+    expect(Array.from(flow.takeBatch(false, 3) as Uint8Array)).toEqual([4, 5]);
+    expect(flow.hasStaged).toBe(false);
+  });
+
+  it("still stops a limited batch where somebody waits", () => {
+    const { flow } = makeFlow();
+    flow.push(new Uint8Array([1, 2]));
+    let called = false;
+    flow.whenShown(() => (called = true));
+    flow.push(new Uint8Array([3, 4]));
+    expect(Array.from(flow.takeBatch(false, 10) as Uint8Array)).toEqual([1, 2]);
+    flow.written(2);
+    expect(called).toBe(true);
+    expect(Array.from(flow.takeBatch(false, 1) as Uint8Array)).toEqual([3]);
+  });
+
   it("puts a batch back in front when xterm refuses the write", () => {
     const { flow } = makeFlow();
     flow.push(new Uint8Array([1, 2]));

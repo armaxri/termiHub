@@ -4,7 +4,6 @@ import { createRoot, Root } from "react-dom/client";
 import { Terminal } from "./Terminal";
 import { TerminalPortalProvider } from "./TerminalRegistry";
 import { WRITE_SLICE_BYTES } from "@/utils/slicedWrite";
-import { FLOW_HIGH_WATERMARK } from "@/utils/terminalFlowControl";
 
 // Regression test for #1849: terminal output painted out of order (a later
 // prompt line rendered between an earlier command's output lines) until the tab
@@ -260,7 +259,7 @@ describe("Terminal output repaint (#1849)", () => {
     expect(mockRefresh).toHaveBeenCalledWith(0, 23);
   });
 
-  it("writes a flood in slices and repaints once, after the last (#6074)", async () => {
+  it("hands a flood to xterm one slice at a time and repaints once per frame (#6074, #6353)", async () => {
     renderTerminal();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(50);
@@ -268,39 +267,38 @@ describe("Terminal output repaint (#1849)", () => {
     expect(outputCallback).not.toBeNull();
     act(() => outputCallback!(new Uint8Array(2 * WRITE_SLICE_BYTES + 1)));
     act(() => flushRaf());
-    expect(outputWrites.map((w) => w.bytes)).toEqual([WRITE_SLICE_BYTES, WRITE_SLICE_BYTES, 1]);
+    // One slice in xterm; the next one comes from its write callback.
+    expect(outputWrites.map((w) => w.bytes)).toEqual([WRITE_SLICE_BYTES]);
     mockRefresh.mockClear();
 
-    act(() => outputWrites.slice(0, 2).forEach((w) => w.parsed()));
-    act(() => flushRaf());
-    expect(mockRefresh).not.toHaveBeenCalled();
-
+    act(() => outputWrites[0].parsed());
+    expect(outputWrites.map((w) => w.bytes)).toEqual([WRITE_SLICE_BYTES, WRITE_SLICE_BYTES]);
+    act(() => outputWrites[1].parsed());
+    expect(outputWrites.map((w) => w.bytes)).toEqual([WRITE_SLICE_BYTES, WRITE_SLICE_BYTES, 1]);
     act(() => outputWrites[2].parsed());
+    expect(mockRefresh).not.toHaveBeenCalled();
     act(() => flushRaf());
+    // The three slices parsed within one frame share one repaint.
     expect(mockRefresh).toHaveBeenCalledTimes(1);
   });
 
-  it("writes what xterm refused once it has room, also behind a full backlog (#6074)", async () => {
+  it("writes a slice xterm refused again once the retry timer fires (#6074)", async () => {
     renderTerminal();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(50);
     });
-    // The slices before the refused one fill the backlog, so the retry right
-    // after the refusal cannot write anything.
-    const full = FLOW_HIGH_WATERMARK / WRITE_SLICE_BYTES;
-    refusedWrite = full;
-    act(() => outputCallback!(new Uint8Array(FLOW_HIGH_WATERMARK + 5)));
+    refusedWrite = 1;
+    act(() => outputCallback!(new Uint8Array(WRITE_SLICE_BYTES + 5)));
     act(() => flushRaf());
-    expect(outputWrites).toHaveLength(full);
+    expect(outputWrites.map((w) => w.bytes)).toEqual([WRITE_SLICE_BYTES]);
+    // Its callback hands the next slice, which xterm refuses: it stays staged.
+    act(() => outputWrites[0].parsed());
+    expect(outputWrites).toHaveLength(1);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60);
     });
     act(() => flushRaf());
-    expect(outputWrites).toHaveLength(full);
-
-    act(() => outputWrites.slice().forEach((w) => w.parsed()));
-    act(() => flushRaf());
-    expect(outputWrites.slice(full).map((w) => w.bytes)).toEqual([5]);
+    expect(outputWrites.map((w) => w.bytes)).toEqual([WRITE_SLICE_BYTES, 5]);
   });
 
   it("skips the post-write scroll and repaint when the tab unmounts before the frame (#5464)", async () => {
