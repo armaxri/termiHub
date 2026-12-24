@@ -205,19 +205,7 @@
   color: var(--text-primary);
 }
 
-.network-panel__error {
-  padding: var(--spacing-xs) var(--spacing-sm);
-  /* Error tint from the theme-tracked status token. */
-  background-color: var(--color-error-bg);
-  border-left: 3px solid var(--color-error);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  /* #5740: status text misses AA on its own tint (Light, Solarized); the tint and border keeps
-     the status cue, the label uses --text-primary. */
-  color: var(--text-primary);
-}
-
-/* A tool's failure in plain words (#6836) on the shared inline notice
+/* A network failure in plain words (#6836, #8348) on the shared inline notice
    (PaneNotice, #8338): heading, one sentence, one next step and the raw text
    behind Details. These rules only space its body. */
 .network-error p {
