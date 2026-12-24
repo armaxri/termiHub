@@ -303,6 +303,16 @@ In the Remote Agents section, an agent's context menu also offers **Move up**
 and **Move down**. A saved connection on an agent has **Move to folder** in its
 context menu, listing that agent's folders and its top level.
 
+## Links in terminal output
+
+| Action                        | macOS                | Windows / Linux      |
+| ----------------------------- | -------------------- | -------------------- |
+| Open a link                   | `Cmd`+click          | `Ctrl`+click         |
+| Open link / Copy link address | Right-click the link | Right-click the link |
+
+A plain click on a link does not open it. Hovering a link shows its address and
+the key that opens it.
+
 ## Paste, and right-click in apps that use the mouse
 
 | Action                              | macOS               | Windows / Linux     |
