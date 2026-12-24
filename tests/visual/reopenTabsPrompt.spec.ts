@@ -147,6 +147,39 @@ for (const viewport of WINDOWS) {
         expect.soft(box.x + box.width).toBeLessThanOrEqual(viewport.width);
         expect.soft(box.y + box.height).toBeLessThanOrEqual(viewport.height);
       });
+
+      // #8439: nothing ticked reads "Reopen selected", greyed, with its reason —
+      // never "Reopen 0 selected"; the rows are the restored-off dialog's rows.
+      test("nothing ticked", async ({ page }) => {
+        await boot(page, theme);
+        await expect(page.locator(`${ROOT} .ui-pick-row`)).toHaveCount(7);
+        for (let i = 0; i < 6; i++) {
+          await page.locator(id(`session-restore-tab-checkbox-${i}`)).click();
+        }
+        const confirm = page.locator(id("session-restore-confirm"));
+        await expect(confirm).toHaveText("Reopen selected");
+        await expect(confirm).toBeDisabled();
+        await expect(page.locator(id("session-restore-confirm-reason"))).toHaveText(
+          "Tick at least one tab to reopen it."
+        );
+        // The offline warning sits on its own line below the name, with its glyph.
+        await expect(
+          page.locator(id("session-restore-tab-warning-6")).locator("svg.ui-inline-status__icon")
+        ).toBeVisible();
+
+        await page.mouse.move(viewport.width - 2, viewport.height / 2);
+        const path = join(
+          DIR,
+          `nothing-ticked--${viewport.width}x${viewport.height}--${theme}.png`
+        );
+        await page.screenshot({ path });
+        await test.info().attach("nothing-ticked", { path, contentType: "image/png" });
+        const issues = await page.evaluate(auditLayout, {
+          root: ROOT,
+          styledClasses: STYLED_CLASSES,
+        });
+        expect.soft(issues).toEqual([]);
+      });
     });
   }
 }
