@@ -112,7 +112,7 @@ export const ALLOWED = [
   { file: "crates/agent/src/network/streaming.rs", reason: "frontend-generated run ids" },
   {
     file: "app/src-tauri/src/connection/plugin_type_ids.rs",
-    match: "connection \\\"",
+    match: 'connection \\"',
     reason: "names the record in a log line only",
   },
   {

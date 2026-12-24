@@ -12,7 +12,7 @@ describe("stringLiterals", () => {
     const src = [
       'let a = format!("x {y}");',
       'tracing::warn!("w");',
-      'let c = \'"\';',
+      "let c = '\"';",
       'let r = r#"{"k": "{v}"}"#;',
       '#[error("e {0}")]',
       'let p = "plain";',
