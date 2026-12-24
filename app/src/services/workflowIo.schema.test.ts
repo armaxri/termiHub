@@ -321,7 +321,7 @@ describe("workflow import rejects a malformed step of every kind", () => {
     [
       "a non-object retry",
       { kind: "wait", delayMs: 1, retry: [] },
-      `${S0} has an invalid "retry" policy.`,
+      `${S0} has an invalid “retry” policy.`,
     ],
   ])("rejects %s", (_label, step, message) => {
     expect(() => parseWorkflowEnvelope(rawWorkflow({ steps: [step] }))).toThrow(message);
