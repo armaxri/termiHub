@@ -181,6 +181,17 @@ async function expectErrorStep(
 }
 
 /**
+ * The tool's tab carries its run mark (#8438): every network tool reports its
+ * run to the tab strip, so a failed run is seen from a background tab. `null`
+ * means no mark (a finished run's mark goes once its shown tab is seen).
+ */
+async function expectToolTabMark(page: Page, mark: "failed" | null): Promise<void> {
+  const dot = page.locator('[data-testid=tab-bar] [data-testid^="tab-state-dot-"]');
+  if (mark) await expect(dot).toHaveClass(new RegExp(`tab__state-dot--${mark}`));
+  else await expect(dot).toHaveCount(0);
+}
+
+/**
  * A failed tool's notice is the shared notice with the failure octagon in the
  * failure tone (#8338), not a one-off banner.
  */
@@ -598,6 +609,7 @@ for (const viewport of WINDOWS) {
         );
         // No "Click Refresh" placeholder under the error (#6836).
         await expect(page.locator(id("open-ports-placeholder"))).toHaveCount(0);
+        await expectToolTabMark(page, "failed");
         await shot(page, "open-ports--error");
       });
 
@@ -621,7 +633,12 @@ for (const viewport of WINDOWS) {
         await boot(page, theme, "wol", { answers: { network_wol_devices_list: WOL_DEVICES } });
         await fillWol(page);
         await page.locator(id("wol-send")).click();
-        await expect(page.locator(".network-panel__info")).toContainText("Magic packet sent");
+        // The sent confirmation is the shared success line with its glyph (#8438).
+        const sent = page.locator(`${id("wol-sent")}[data-kind="success"]`);
+        await expect(sent).toContainText("Magic packet sent");
+        await expect(sent.locator("svg.ui-inline-status__icon")).toHaveCount(1);
+        // A finished send in the shown tab leaves no mark; never a failed one.
+        await expectToolTabMark(page, null);
         await expect(page.locator(".wol-device-row")).toHaveCount(2);
         // Wake draws the power glyph, as Send and the tool do; the bolt is
         // Automations only (#8267).
@@ -643,6 +660,7 @@ for (const viewport of WINDOWS) {
         await page.locator(id("wol-send")).click();
         await expect(page.locator(".network-error")).toContainText("unreachable");
         await expectFailureGlyph(page);
+        await expectToolTabMark(page, "failed");
         await shot(page, "wol--error");
       });
 
