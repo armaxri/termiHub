@@ -1849,6 +1849,17 @@ const en = {
   // An agent lost while the Connections view did not show it (#7128).
   "agent.lost.title": "Lost the connection to “{name}”",
   "agent.lost.show": "Show agent",
+  // One name for an agent's own settings (#8517): its editor's heading, its
+  // failed row's step and its error dialog's button. Its tab reads "Edit: <name>".
+  "agent.action.edit": "Edit remote agent",
+  // The agent editor's Default shell while the agent cannot list its shells (#8518).
+  "agent.shells.offline": "{agent} is offline.",
+  "agent.shells.offlineReason": "Connect the agent to list its shells.",
+  "agent.shells.connecting": "Connecting to {agent}…",
+  "agent.shells.connectingReason": "Its shells show here once the agent is connected.",
+  "agent.shells.unsaved":
+    "Save and connect the agent to pick from its shells; empty means auto-detect.",
+  "agent.shells.none": "This agent lists no shells; type one or leave Auto-detect.",
   // A remote agent in the command palette (#8516): its row, its actions and
   // the connections saved on it.
   "agent.palette.kind": "Remote agent",

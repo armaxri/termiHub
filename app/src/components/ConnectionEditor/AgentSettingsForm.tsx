@@ -3,14 +3,17 @@
  * Docker, default shell, starting directory, log level, verbose tracing).
  *
  * Shown in the "Agent" tab of the connection editor when editing a remote agent
- * transport config. Fields that benefit from live agent data (shell list) show
- * a hint when the agent is not connected.
+ * transport config. The default shell is picked from the shells a connected
+ * agent lists; while the agent is not connected, the field says so with the
+ * shared agent-offline notice and its Connect agent (#8518).
  */
 
 import { useEffect, useId, useState } from "react";
-import { AgentCapabilities, AgentSettings } from "@/types/connection";
+import { AgentCapabilities, AgentSettings, RemoteAgentDefinition } from "@/types/connection";
 import { Field, Input, NumberInput, Select, Toggle } from "@/components/ui";
 import { SettingsField } from "@/components/Settings/SettingsField";
+import { AgentOfflineNotice } from "@/components/AgentOfflineNotice/AgentOfflineNotice";
+import { t, tf } from "@/i18n/catalog";
 
 const LOG_LEVELS = ["error", "warn", "info", "debug", "trace"] as const;
 
@@ -26,17 +29,43 @@ interface AgentSettingsFormProps {
   onChange: (settings: AgentSettings) => void;
   /** Capabilities from a connected agent, used to populate shell dropdown. */
   capabilities?: AgentCapabilities;
+  /**
+   * The saved agent being edited, for its real connection state (#8518);
+   * absent for a new agent that is not saved yet.
+   */
+  agent?: Pick<RemoteAgentDefinition, "name" | "connectionState">;
+  /** Connects {@link AgentSettingsFormProps.agent}, as its row's Connect does. */
+  onConnect?: () => void;
 }
 
-export function AgentSettingsForm({ settings, onChange, capabilities }: AgentSettingsFormProps) {
+/** What the Default shell field can offer, by the agent's real connection state. */
+type ShellSource = "list" | "none" | "offline" | "connecting" | "unsaved";
+
+function shellSource(
+  agent: AgentSettingsFormProps["agent"],
+  availableShells: readonly string[]
+): ShellSource {
+  if (!agent) return "unsaved";
+  if (agent.connectionState === "connected") return availableShells.length > 0 ? "list" : "none";
+  return agent.connectionState === "disconnected" ? "offline" : "connecting";
+}
+
+export function AgentSettingsForm({
+  settings,
+  onChange,
+  capabilities,
+  agent,
+  onConnect,
+}: AgentSettingsFormProps) {
   // Control ids so each field's `<label htmlFor>` names and activates its control.
   const fieldIdBase = useId();
   const shellId = `${fieldIdBase}-shell`;
   const startDirId = `${fieldIdBase}-start-dir`;
   const scrollbackId = `${fieldIdBase}-scrollback`;
   const logLevelId = `${fieldIdBase}-log-level`;
+  const shellWhyId = `${fieldIdBase}-shell-why`;
   const availableShells = capabilities?.availableShells ?? [];
-  const isConnected = availableShells.length > 0;
+  const source = shellSource(agent, availableShells);
 
   const update = <K extends keyof AgentSettings>(key: K, value: AgentSettings[K]) => {
     onChange({ ...settings, [key]: value });
@@ -98,25 +127,42 @@ export function AgentSettingsForm({ settings, onChange, capabilities }: AgentSet
       </div>
 
       <div className="settings-panel__category">
-        <h3 className="settings-panel__category-title">Session Defaults</h3>
+        <h3 className="settings-panel__category-title">Session defaults</h3>
 
         <Field
           variant="settings"
           label="Default shell"
           htmlFor={shellId}
-          hint="Shell used for new sessions. Leave empty to auto-detect."
-          labelAccessory={
-            !isConnected ? (
-              <span
-                className="settings-form__hint settings-form__hint--warning agent-settings__shell-warning"
-                title="Connect to query available shells"
-              >
-                ⚠ Connect to query shells
-              </span>
+          hint={
+            source === "none"
+              ? t("agent.shells.none")
+              : source === "unsaved"
+                ? t("agent.shells.unsaved")
+                : "Shell used for new sessions. Leave empty to auto-detect."
+          }
+          details={
+            agent && (source === "offline" || source === "connecting") ? (
+              <AgentOfflineNotice
+                state={source === "offline" ? "disconnected" : "connecting"}
+                heading={tf(
+                  source === "offline" ? "agent.shells.offline" : "agent.shells.connecting",
+                  { agent: agent.name }
+                )}
+                reason={t(
+                  source === "offline"
+                    ? "agent.shells.offlineReason"
+                    : "agent.shells.connectingReason"
+                )}
+                reasonId={shellWhyId}
+                onConnect={() => onConnect?.()}
+                testId="agent-settings-shell-offline"
+                headingTestId="agent-settings-shell-offline-status"
+                connectTestId="agent-settings-shell-connect"
+              />
             ) : undefined
           }
         >
-          {isConnected ? (
+          {source === "list" ? (
             <Select
               value={settings.defaultShell ?? AUTO_DETECT_SHELL}
               onChange={(v) => update("defaultShell", v === AUTO_DETECT_SHELL ? null : v)}
@@ -133,6 +179,9 @@ export function AgentSettingsForm({ settings, onChange, capabilities }: AgentSet
               placeholder="Auto-detect"
               value={settings.defaultShell ?? ""}
               onChange={(e) => update("defaultShell", e.target.value || null)}
+              aria-describedby={
+                source === "offline" || source === "connecting" ? shellWhyId : undefined
+              }
             />
           )}
         </Field>

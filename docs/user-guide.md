@@ -200,8 +200,9 @@ reaches the agent: host, port, user, authentication and the agent binary. **Agen
 the agent does once it runs:
 
 - **Features** — **System monitoring**, **File browser (SFTP)** and **Docker sessions**.
-- **Session Defaults** — **Default shell** (picked from the shells the agent reports while it is
-  connected; empty means auto-detect) and **Starting directory**.
+- **Session defaults** — **Default shell** (picked from the shells the agent reports while it is
+  connected; empty means auto-detect) and **Starting directory**. While the agent is offline the
+  field says so and offers **Connect agent**.
 - **Background sessions** — the scrollback buffer the agent keeps per background session
   (1–64 MiB, for sessions started after the change).
 - **Diagnostics** — the agent's **Log level** and **Verbose protocol tracing**.

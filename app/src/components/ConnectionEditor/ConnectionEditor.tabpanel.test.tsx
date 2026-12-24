@@ -223,6 +223,25 @@ describe("ConnectionEditor — tab panel and title heading (#6598)", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("names a remote agent's tab after it and follows a rename (#8517)", async () => {
+    act(() => useAppStore.getState().openConnectionEditorTab(AGENT.id));
+    const tab = Object.values(useAppStore.getState().tabContent).find(
+      (t) => t.connectionEditorMeta?.connectionId === AGENT.id
+    )!;
+    expect(tab.title).toBe("Edit: Lab Agent");
+    await act(async () => {
+      root.render(
+        <TooltipProvider delayDuration={0}>
+          <ConnectionEditor tabId={tab.id} meta={tab.connectionEditorMeta!} isVisible={true} />
+        </TooltipProvider>
+      );
+    });
+    await flushAsync();
+    act(() => seedAgentsRegion({ remoteAgents: [{ ...AGENT, name: "Bench Agent" }] }));
+    await flushAsync();
+    expect(useAppStore.getState().tabContent[tab.id].title).toBe("Edit: Bench Agent");
+  });
+
   it("has no axe violations", async () => {
     await render({ connectionId: EXISTING.id, folderId: null });
     expect(await checkA11y(container)).toHaveNoViolations();
