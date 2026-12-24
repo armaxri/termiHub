@@ -241,46 +241,46 @@ describe("workflow import strips unknown keys at every level", () => {
   });
 });
 
-const W = 'Invalid workflow file: workflow at index 0 ("X")';
-const S0 = `Invalid workflow file: step 0 of workflow at index 0 ("X")`;
-const T0 = `Invalid workflow file: trigger 0 of workflow at index 0 ("X")`;
+const W = "Invalid workflow file: workflow at index 0 (“X”)";
+const S0 = `Invalid workflow file: step 0 of workflow at index 0 (“X”)`;
+const T0 = `Invalid workflow file: trigger 0 of workflow at index 0 (“X”)`;
 
 describe("workflow import rejects a malformed step of every kind", () => {
   it.each<[string, unknown, string]>([
     ["a non-object step", 5, `${S0} is malformed.`],
     ["a step without kind", { command: "x" }, `${S0} is malformed.`],
     ["a non-string kind", { kind: 3 }, `${S0} is malformed.`],
-    ["an unknown kind", { kind: "teleport" }, `${S0} has unknown kind "teleport".`],
+    ["an unknown kind", { kind: "teleport" }, `${S0} has unknown kind “teleport”.`],
     [
       "send-command: no command",
       { kind: "send-command" },
-      `${S0} (send-command) is missing "command".`,
+      `${S0} (send-command) is missing “command”.`,
     ],
     [
       "run-script: bad script",
       { kind: "run-script", script: 1 },
-      `${S0} (run-script) is missing "script".`,
+      `${S0} (run-script) is missing “script”.`,
     ],
     [
       "run-macro: no macroId",
       { kind: "run-macro", macroId: 7 },
-      `${S0} (run-macro) is missing "macroId".`,
+      `${S0} (run-macro) is missing “macroId”.`,
     ],
-    ["wait: bad delayMs", { kind: "wait", delayMs: "1" }, `${S0} (wait) has an invalid "delayMs".`],
+    ["wait: bad delayMs", { kind: "wait", delayMs: "1" }, `${S0} (wait) has an invalid “delayMs”.`],
     [
       "run-local-process: bad program",
       { kind: "run-local-process", program: null, args: [] },
-      `${S0} (run-local-process) is missing "program".`,
+      `${S0} (run-local-process) is missing “program”.`,
     ],
     [
       "conditional: bad then",
       { kind: "conditional", condition: { left: "a", op: "eq", right: "b" }, then: {} },
-      `${S0} (conditional) is missing "then".`,
+      `${S0} (conditional) is missing “then”.`,
     ],
     [
       "conditional: bad else",
       { kind: "conditional", condition: { left: "a", op: "eq", right: "b" }, then: [], else: 1 },
-      `${S0} (conditional) has an invalid "else".`,
+      `${S0} (conditional) has an invalid “else”.`,
     ],
     [
       "conditional: bad operands",
@@ -290,17 +290,17 @@ describe("workflow import rejects a malformed step of every kind", () => {
     [
       "loop: bad body",
       { kind: "loop", loop: { kind: "count", count: 1 }, body: "x" },
-      `${S0} (loop) has an invalid "body".`,
+      `${S0} (loop) has an invalid “body”.`,
     ],
     [
       "loop: unknown mode",
       { kind: "loop", loop: { kind: "forever" } },
-      `${S0} (loop) has an invalid "loop" mode.`,
+      `${S0} (loop) has an invalid “loop” mode.`,
     ],
     [
       "loop: negative count",
       { kind: "loop", loop: { kind: "count", count: -1 } },
-      `${S0} (loop) has an invalid "count".`,
+      `${S0} (loop) has an invalid “count”.`,
     ],
     [
       // Documented improvement (#4386): this was tagged "(conditional)".
@@ -311,25 +311,25 @@ describe("workflow import rejects a malformed step of every kind", () => {
     [
       "wait-for-output: bad isRegex",
       { kind: "wait-for-output", pattern: "x", isRegex: "yes" },
-      `${S0} (wait-for-output) has an invalid "isRegex".`,
+      `${S0} (wait-for-output) has an invalid “isRegex”.`,
     ],
     [
       "wait-for-output: negative timeoutMs",
       { kind: "wait-for-output", pattern: "x", timeoutMs: -1 },
-      `${S0} (wait-for-output) has an invalid "timeoutMs".`,
+      `${S0} (wait-for-output) has an invalid “timeoutMs”.`,
     ],
     [
       "a non-object retry",
       { kind: "wait", delayMs: 1, retry: [] },
-      `${S0} has an invalid "retry" policy.`,
+      `${S0} has an invalid “retry” policy.`,
     ],
   ])("rejects %s", (_label, step, message) => {
     expect(() => parseWorkflowEnvelope(rawWorkflow({ steps: [step] }))).toThrow(message);
   });
 
   it.each<[string, string]>([
-    ["then", `step 0 of workflow at index 0 ("X") then`],
-    ["else", `step 0 of workflow at index 0 ("X") else`],
+    ["then", `step 0 of workflow at index 0 (“X”) then`],
+    ["else", `step 0 of workflow at index 0 (“X”) else`],
   ])("names a malformed step nested in a conditional's %s branch", (branch, at) => {
     const step = {
       kind: "conditional",
@@ -341,7 +341,7 @@ describe("workflow import rejects a malformed step of every kind", () => {
       ],
     };
     expect(() => parseWorkflowEnvelope(rawWorkflow({ steps: [step] }))).toThrow(
-      `Invalid workflow file: step 1 of ${at} (wait) has an invalid "delayMs".`
+      `Invalid workflow file: step 1 of ${at} (wait) has an invalid “delayMs”.`
     );
   });
 
@@ -352,8 +352,8 @@ describe("workflow import rejects a malformed step of every kind", () => {
       body: [{ kind: "loop", loop: { kind: "count", count: 1 }, body: [{ kind: "nope" }] }],
     };
     expect(() => parseWorkflowEnvelope(rawWorkflow({ steps: [step] }))).toThrow(
-      'Invalid workflow file: step 0 of step 0 of step 0 of workflow at index 0 ("X") body body ' +
-        'has unknown kind "nope".'
+      "Invalid workflow file: step 0 of step 0 of step 0 of workflow at index 0 (“X”) body body " +
+        "has unknown kind “nope”."
     );
   });
 });
@@ -361,32 +361,32 @@ describe("workflow import rejects a malformed step of every kind", () => {
 describe("workflow import rejects a malformed trigger of every kind", () => {
   it.each<[string, unknown, string]>([
     ["a non-object trigger", "manual", `${T0} is malformed.`],
-    ["an unknown kind", { kind: "cron" }, `${T0} has unknown kind "cron".`],
+    ["an unknown kind", { kind: "cron" }, `${T0} has unknown kind “cron”.`],
     [
       "on-connect: missing connectionIds",
       { kind: "on-connect" },
-      `${T0} (on-connect) has invalid "connectionIds".`,
+      `${T0} (on-connect) has invalid “connectionIds”.`,
     ],
-    ["hotkey: no binding", { kind: "hotkey" }, `${T0} (hotkey) is missing "binding".`],
+    ["hotkey: no binding", { kind: "hotkey" }, `${T0} (hotkey) is missing “binding”.`],
     [
       "on-disconnect: bad connectionIds",
       { kind: "on-disconnect", connectionIds: "c" },
-      `${T0} (on-disconnect) has invalid "connectionIds".`,
+      `${T0} (on-disconnect) has invalid “connectionIds”.`,
     ],
     [
       "on-output-match: no pattern",
       { kind: "on-output-match", connectionIds: [] },
-      `${T0} (on-output-match) is missing "pattern".`,
+      `${T0} (on-output-match) is missing “pattern”.`,
     ],
     [
       "on-output-match: bad isRegex",
       { kind: "on-output-match", connectionIds: [], pattern: "x", isRegex: 1 },
-      `${T0} (on-output-match) has an invalid "isRegex".`,
+      `${T0} (on-output-match) has an invalid “isRegex”.`,
     ],
     [
       "on-output-match: negative maxFiresPerSession",
       { kind: "on-output-match", connectionIds: [], pattern: "x", maxFiresPerSession: -2 },
-      `${T0} (on-output-match) has an invalid "maxFiresPerSession".`,
+      `${T0} (on-output-match) has an invalid “maxFiresPerSession”.`,
     ],
   ])("rejects %s", (_label, trigger, message) => {
     expect(() => parseWorkflowEnvelope(rawWorkflow({ triggers: [trigger] }))).toThrow(message);
@@ -404,7 +404,7 @@ describe("workflow import rejects a malformed workflow or envelope", () => {
     [
       "a non-array workflows",
       JSON.stringify({ version: 1, workflows: {} }),
-      'Invalid workflow file: missing "workflows" array.',
+      "Invalid workflow file: missing “workflows” array.",
     ],
     [
       "a non-object workflow",
@@ -426,7 +426,7 @@ describe("workflow import rejects a malformed workflow or envelope", () => {
   it("names the second workflow when only it is malformed", () => {
     expect(() =>
       parseWorkflowEnvelope(rawEnvelope({ name: "A", steps: [] }, { name: "B", steps: [{}] }))
-    ).toThrow('Invalid workflow file: step 0 of workflow at index 1 ("B") is malformed.');
+    ).toThrow("Invalid workflow file: step 0 of workflow at index 1 (“B”) is malformed.");
   });
 });
 
@@ -437,7 +437,7 @@ describe("the automations list", () => {
     const step = { kind: "run-automation", automationId: "a", retry: FULL_RETRY };
     expect(parseStepEntries(json([step]), "automations")[0].steps).toStrictEqual([step]);
     expect(() => parseStepEntries(json([{ kind: "run-automation" }]), "automations")).toThrow(
-      'Invalid automation file: step 0 of automation at index 0 ("X") (run-automation) is missing "automationId".'
+      "Invalid automation file: step 0 of automation at index 0 (“X”) (run-automation) is missing “automationId”."
     );
   });
 });

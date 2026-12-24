@@ -1,0 +1,17 @@
+/* #8467: "Connect to <host>" stays inside the sidebar; a long host ellipsizes. */
+.host-query-actions__connect {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.host-query-actions__label {
+  display: inline-flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.host-query-actions__label > .ui-truncate {
+  flex: 0 1 auto;
+  min-width: 0;
+}

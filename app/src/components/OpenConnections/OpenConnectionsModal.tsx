@@ -121,6 +121,7 @@ import { withLoggedFallback } from "@/utils/loggedFallback";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./OpenConnectionsModal.css";
 import { CutName } from "@/components/ui/TruncatedText";
+import { quoteName } from "@/utils/joinWords";
 
 /** An HTTP monitor draws the HTTP monitor tool's glyph, as in Network tools (#8202). */
 const HttpMonitorIcon = NETWORK_TOOL_ICON["http-monitor"];
@@ -1598,7 +1599,7 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
         title="Stop the hop on this computer?"
         message={
           companionStop
-            ? `Stopping "${companionStop.name}" alone will break localhost — the port still works on the agent. Stop just this hop?`
+            ? `Stopping ${quoteName(companionStop.name)} alone will break localhost — the port still works on the agent. Stop just this hop?`
             : ""
         }
         confirmLabel="Stop hop"

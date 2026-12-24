@@ -35,6 +35,9 @@ const en = {
     "The connection timed out. Check that the host is reachable, the address and port are correct, and that no firewall is blocking the connection.",
   // A rejected sign-in names only what that protocol signs in with (#6481,
   // #6485): SSH may use a key, Telnet and FTP never do.
+  // A rejected sign-in names itself like every other cause (#8465).
+  "connection.heading.auth": "Sign-in rejected",
+  "connection.heading.auth.key": "Key not accepted",
   "connection.hint.auth.remote":
     "The server rejected the sign-in. Check the user name, password or key.",
   // A rejected key-auth sign-in names the likely cause (#7075): a new key is
@@ -987,6 +990,10 @@ const en = {
   "drop.cause.device": "The device {device} was disconnected.",
   "drop.cause.deviceUnknown": "The device was disconnected.",
   "drop.cause.lost": "The connection was lost.",
+  // The same causes naming the host (#8478), for a remote desktop's ended hero.
+  "drop.cause.userHost": "You disconnected from {host}.",
+  "drop.cause.serverEndedHost": "{host} ended the session.",
+  "drop.cause.lostHost": "The connection to {host} was lost.",
   // ── Session-end notice headings and actions (#5910) ────────────────────
   // A process that exits is not a lost connection, and a local process is
   // restarted, not reconnected. An ended session's heading and its Reconnect
@@ -1573,6 +1580,16 @@ const en = {
   // middle when it does not fit (#8175): "No {things} match" + "“{query}”.".
   "sidebar.noResults": "No {things} match",
   "sidebar.noResults.query": "“{query}”.",
+  // A Connections search that reads as a host it has not saved (#8467): the
+  // no-results block offers the quick connect and a prefilled new connection.
+  "sidebar.noResults.connectTo": "Connect to {target}",
+  "sidebar.noResults.saveAsNew": "Save as new connection…",
+  // The connect entries of a row menu (#8201); on a multi-selection they name
+  // the count, as every other bulk entry does (#8464).
+  "connect.menu.connect": "Connect",
+  "connect.menu.newPanel": "Connect in new panel",
+  "connect.menu.connectMany": "Connect {count}",
+  "connect.menu.newPanelMany": "Connect {count} in new panel",
   // A toolbar's New that opens a menu of kinds reads "New ▾" (#8144).
   "sidebar.toolbar.new": "New",
   "service.palette.new": "New service: {what} · {technical}",

@@ -6,6 +6,7 @@ import {
   connectionClipboardKey,
   extendSelectionDelta,
   isToggleSelectKey,
+  selectedConnectionsInOrder,
 } from "./connectionSelection";
 
 const key = (
@@ -67,5 +68,15 @@ describe("connectionClipboardKey (#6841)", () => {
     expect(connectionClipboardKey(key("d", { ctrlKey: true, shiftKey: true }))).toBeNull();
     expect(connectionClipboardKey(key("c", { metaKey: true, altKey: true }))).toBeNull();
     expect(connectionClipboardKey(key("a", { ctrlKey: true }))).toBeNull();
+  });
+});
+
+describe("selectedConnectionsInOrder (#8464)", () => {
+  const all = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  it("keeps the selection's order", () => {
+    expect(selectedConnectionsInOrder(["c", "a"], all)).toEqual([{ id: "c" }, { id: "a" }]);
+  });
+  it("skips ids that have no connection and repeated ids", () => {
+    expect(selectedConnectionsInOrder(["b", "gone", "b"], all)).toEqual([{ id: "b" }]);
   });
 });

@@ -17,7 +17,7 @@ describe("staleSelectValue (#6991)", () => {
   it("labels and explains the saved value", () => {
     expect(staleSelectLabel("fish")).toBe("fish (not found)");
     expect(staleSelectMessage("fish")).toBe(
-      '"fish" is not available on this computer any more. Choose another.'
+      "“fish” is not available on this computer any more. Choose another."
     );
   });
 });

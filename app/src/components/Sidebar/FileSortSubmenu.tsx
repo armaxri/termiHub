@@ -6,9 +6,9 @@ import {
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
+  MenuTick,
 } from "@/components/ui";
 import type { FileSortKey, SortDirection } from "@/utils/fileBrowserNav";
-import { MenuTick } from "./FileBrowserActionMenu";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** The file list's sort: column and direction. */

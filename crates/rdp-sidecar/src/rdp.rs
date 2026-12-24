@@ -226,6 +226,11 @@ pub(crate) struct Hop {
     /// The name the host keys this server's certificate trust on; `None` for
     /// the connection's own host.
     trust_host: Option<String>,
+    /// How the session reached this server, when it is a redirect target
+    /// (#8475); `None` for the connection's own host, like `trust_host`.
+    via: Option<redirect::Via>,
+    /// The redirections followed to reach this connect; 0 for the origin.
+    hops: u32,
     /// The redirection being followed: routing token, session, credentials.
     redirect: Option<redirect::Redirect>,
     /// The certificate fingerprint the redirect preflight already accepted.
@@ -247,6 +252,8 @@ impl Hop {
                 server_name: cfg.server_name().to_string(),
             },
             trust_host: None,
+            via: None,
+            hops: 0,
             redirect: None,
             trusted_fingerprint: None,
             can_follow: cfg.tls_server_name.is_none(),
@@ -255,16 +262,21 @@ impl Hop {
 
     /// The connect that follows `redirect` to the admitted address.
     fn redirected(&self, redirect: redirect::Redirect, admitted: redirect::Admitted) -> Self {
-        let trust_host = if redirect.back_to_issuer {
-            self.trust_host.clone()
+        let (trust_host, via) = if redirect.back_to_issuer {
+            (self.trust_host.clone(), self.via.clone())
         } else {
-            Some(redirect.endpoint.server_name.clone())
+            (
+                Some(redirect.endpoint.server_name.clone()),
+                Some(self.next_via()),
+            )
         };
         Self {
             address: admitted.address,
             port: self.port,
             endpoint: redirect.endpoint.clone(),
             trust_host,
+            via,
+            hops: self.hops + 1,
             redirect: Some(redirect),
             trusted_fingerprint: admitted.trusted_fingerprint,
             can_follow: self.can_follow,
@@ -273,6 +285,15 @@ impl Hop {
 
     fn target(&self) -> String {
         format!("{}:{}", self.address, self.port)
+    }
+
+    /// How a redirection received on this connect reaches its target: sent
+    /// on by this server, as the session's next redirection (#8475).
+    fn next_via(&self) -> redirect::Via {
+        redirect::Via {
+            from: self.endpoint.server_name.clone(),
+            hop: self.hops + 1,
+        }
     }
 }
 
@@ -496,7 +517,11 @@ where
             "the redirect target presented the certificate its preflight accepted"
         );
     } else {
-        trust_gate(cfg, hop.trust_host.as_deref(), &identity, host_in, ipc_out).await?;
+        let target = TrustTarget {
+            host: hop.trust_host.as_deref(),
+            via: hop.via.as_ref(),
+        };
+        trust_gate(cfg, target, &identity, host_in, ipc_out).await?;
     }
 
     let upgraded = ironrdp_tokio::mark_as_upgraded(should_upgrade, &mut connector);
@@ -555,11 +580,12 @@ fn server_identity(cert: &x509_cert::Certificate) -> Result<redirect::ServerIden
 /// decision — never a silent blind accept and never a bare hard-fail. The host
 /// owns the persisted per-host trust store, so it auto-answers a known-good
 /// fingerprint and only bothers the user for an unknown or changed
-/// (possible-MITM) one. `trust_host` names a redirect target (#5137), so the
-/// host keys trust on that server instead of the configured one.
+/// (possible-MITM) one. A redirect target (#5137) is named in `target`, so the
+/// host keys trust on that server instead of the configured one, and the
+/// prompt says which server sent the session there (#8475).
 async fn trust_gate<R, W>(
     cfg: &RdpConfig,
-    trust_host: Option<&str>,
+    target: TrustTarget<'_>,
     identity: &redirect::ServerIdentity,
     host_in: &mut MessageReader<R>,
     ipc_out: &mut W,
@@ -585,7 +611,8 @@ where
                     fingerprint,
                     subject: identity.subject.clone(),
                     issuer: identity.issuer.clone(),
-                    host: trust_host.map(str::to_string),
+                    host: target.host.map(str::to_string),
+                    via: target.via.cloned(),
                 },
             )
             .await
@@ -667,6 +694,15 @@ async fn within<F: std::future::Future>(
 /// not speak the cert-prompt protocol), the connection aborts rather than hangs.
 const CERT_DECISION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
+/// Whose certificate the trust gate checks: `host` names a redirect target
+/// (#5137) and `via` how the session got there (#8475); both `None` for the
+/// connection's own host.
+#[derive(Clone, Copy)]
+struct TrustTarget<'a> {
+    host: Option<&'a str>,
+    via: Option<&'a redirect::Via>,
+}
+
 /// What a certificate prompt shows the host.
 struct CertPromptRequest<'a> {
     fingerprint: &'a str,
@@ -675,6 +711,9 @@ struct CertPromptRequest<'a> {
     /// The redirect target the certificate belongs to (#5137); `None` for the
     /// connection's own host.
     host: Option<String>,
+    /// The server that redirected the session to `host`, and which
+    /// redirection that was (#8475); `None` for the connection's own host.
+    via: Option<redirect::Via>,
 }
 
 /// Surface an untrusted server certificate to the host and block on its verdict
@@ -695,6 +734,7 @@ where
         subject,
         issuer,
         host,
+        via,
     } = request;
     warn!(%fingerprint, ?host, "RDP server certificate is untrusted; asking the host for a decision");
     write_message(
@@ -706,6 +746,10 @@ where
             subject,
             issuer,
             host,
+            // Context only (#8475): the verdict still keys on `host` and
+            // the fingerprint, and nothing is sent to the target before it.
+            redirected_from: via.as_ref().map(|via| via.from.clone()),
+            redirect_hop: via.map(|via| via.hop),
         },
     )
     .await
@@ -1242,6 +1286,7 @@ where
     let mut preflight = LivePreflight {
         cfg,
         port: hop.port,
+        via: hop.next_via(),
         host_in,
         ipc_out,
     };
@@ -1256,6 +1301,8 @@ where
 struct LivePreflight<'a, R, W> {
     cfg: &'a RdpConfig,
     port: u16,
+    /// How the session reaches the target being probed (#8475).
+    via: redirect::Via,
     host_in: &'a mut MessageReader<R>,
     ipc_out: &'a mut W,
 }
@@ -1278,14 +1325,11 @@ where
         server_name: &str,
         identity: &redirect::ServerIdentity,
     ) -> Result<()> {
-        trust_gate(
-            self.cfg,
-            Some(server_name),
-            identity,
-            self.host_in,
-            self.ipc_out,
-        )
-        .await
+        let target = TrustTarget {
+            host: Some(server_name),
+            via: Some(&self.via),
+        };
+        trust_gate(self.cfg, target, identity, self.host_in, self.ipc_out).await
     }
 }
 
@@ -2926,6 +2970,10 @@ mod tests {
                     subject: Some("CN=host.example".to_string()),
                     issuer: Some("CN=Acme CA".to_string()),
                     host: Some("rdsh2.example.com".to_string()),
+                    via: Some(crate::redirect::Via {
+                        from: "broker.example.com".to_string(),
+                        hop: 2,
+                    }),
                 },
             )
             .await
@@ -2938,9 +2986,13 @@ mod tests {
             .unwrap();
         assert!(matches!(
             prompt,
-            SidecarMessage::CertPrompt { fingerprint, subject, issuer, host }
+            SidecarMessage::CertPrompt {
+                fingerprint, subject, issuer, host, redirected_from, redirect_hop,
+            }
                 if fingerprint == "sha256:AA:BB"
                     && host.as_deref() == Some("rdsh2.example.com")
+                    && redirected_from.as_deref() == Some("broker.example.com")
+                    && redirect_hop == Some(2)
                     && subject.as_deref() == Some("CN=host.example")
                     && issuer.as_deref() == Some("CN=Acme CA")
         ));
@@ -2975,6 +3027,7 @@ mod tests {
                     subject: None,
                     issuer: None,
                     host: None,
+                    via: None,
                 },
             )
             .await
@@ -3018,6 +3071,7 @@ mod tests {
                     subject: None,
                     issuer: None,
                     host: None,
+                    via: None,
                 },
             )
             .await

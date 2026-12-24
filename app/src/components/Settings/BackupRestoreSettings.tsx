@@ -41,70 +41,77 @@ export function BackupRestoreSettings({ visibleFields }: BackupRestoreSettingsPr
   const [saved, setSaved] = useState<BackupSaved | null>(null);
   const { entries, setEntries } = useRestoredOff();
 
-  // A search shows the backup only when it matches, like every gated page (#8404).
-  if (visibleFields && !visibleFields.has("backupRestore")) return null;
+  // A search shows the backup only when it matches, like every gated page
+  // (#8404), and only the older-export row when the search names just that (#8451).
+  const whole = !visibleFields || visibleFields.has("backupRestore");
+  const olderExport = whole || visibleFields?.has("backupOlderPasswordExport") === true;
+  if (!olderExport) return null;
 
   return (
     <div className="settings-panel__section" data-testid="backup-restore-settings">
       <SettingsSectionHeading>Backup &amp; restore</SettingsSectionHeading>
-      <SettingsField
-        label="Everything in one file"
-        hint="Save your connections, settings and saved passwords to one passphrase-locked file, and restore it on any computer."
-        hintTestId="backup-restore-description"
-        actions={
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<ExportIcon size={ICON_SIZE.sm} />}
-              onClick={() => setExportOpen(true)}
-              data-testid="backup-export-btn"
-            >
-              Back up…
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<ImportIcon size={ICON_SIZE.sm} />}
-              onClick={() => setRestoreOpen(true)}
-              data-testid="backup-restore-btn"
-            >
-              Restore…
-            </Button>
-          </>
-        }
-      >
-        {/* The saved backup shows here, not in a toast over the page (#8117). */}
-        <BackupSavedLine saved={saved} />
-      </SettingsField>
-      {/* The narrower moves live on the other page; say so, with a way there (#6480). */}
-      <p
-        className="settings-panel__description settings-panel__link-line"
-        data-testid="backup-restore-import-link-line"
-      >
-        To move only connections or automations, use Import &amp; migration.
-        <SettingsPageLink to={{ category: "import" }} data-testid="backup-restore-import-link">
-          Open import &amp; migration
-        </SettingsPageLink>
-      </p>
-      <KeptSafetyCopy />
-      {entries.length > 0 && (
-        <div className="backup-restore__still-off" data-testid="backup-restored-off">
+      {whole && (
+        <>
           <SettingsField
-            label="Restored, still off"
-            hint={restoredOffText(entries.length)}
+            label="Everything in one file"
+            hint="Save your connections, settings and saved passwords to one passphrase-locked file, and restore it on any computer."
+            hintTestId="backup-restore-description"
             actions={
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setOffOpen(true)}
-                data-testid="backup-restored-off-review"
-              >
-                Review…
-              </Button>
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<ExportIcon size={ICON_SIZE.sm} />}
+                  onClick={() => setExportOpen(true)}
+                  data-testid="backup-export-btn"
+                >
+                  Back up…
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<ImportIcon size={ICON_SIZE.sm} />}
+                  onClick={() => setRestoreOpen(true)}
+                  data-testid="backup-restore-btn"
+                >
+                  Restore…
+                </Button>
+              </>
             }
-          />
-        </div>
+          >
+            {/* The saved backup shows here, not in a toast over the page (#8117). */}
+            <BackupSavedLine saved={saved} />
+          </SettingsField>
+          {/* The narrower moves live on the other page; say so, with a way there (#6480). */}
+          <p
+            className="settings-panel__description settings-panel__link-line"
+            data-testid="backup-restore-import-link-line"
+          >
+            To move only connections or automations, use Import &amp; migration.
+            <SettingsPageLink to={{ category: "import" }} data-testid="backup-restore-import-link">
+              Open import &amp; migration
+            </SettingsPageLink>
+          </p>
+          <KeptSafetyCopy />
+          {entries.length > 0 && (
+            <div className="backup-restore__still-off" data-testid="backup-restored-off">
+              <SettingsField
+                label="Restored, still off"
+                hint={restoredOffText(entries.length)}
+                actions={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setOffOpen(true)}
+                    data-testid="backup-restored-off-review"
+                  >
+                    Review…
+                  </Button>
+                }
+              />
+            </div>
+          )}
+        </>
       )}
       <OlderPasswordImport />
       <RestoredOffDialog

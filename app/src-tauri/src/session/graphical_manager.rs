@@ -211,6 +211,12 @@ pub(crate) fn failure_message(err: &SessionError) -> String {
 /// dialog can show the previously-trusted one beside the new one (#6792). It
 /// comes from the local trust store only, never from the server, and is absent
 /// on first contact.
+///
+/// `redirected_from` and `redirect_hop` are set when `host` is a server the
+/// session was redirected to (#5137) rather than the connection's own host:
+/// the server that sent the session on, and which redirection of the session
+/// it was, counted from 1 (#8475). They only explain the prompt; the trust
+/// decision still keys on `host` and the fingerprint.
 #[derive(Debug, Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
@@ -228,6 +234,28 @@ pub struct RemoteDesktopCertPromptEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub previous_fingerprints: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub redirected_from: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub redirect_hop: Option<u32>,
+}
+
+/// The redirect context of a certificate prompt (#8475): the server that sent
+/// the session on and the hop, kept only when the prompt names a redirect
+/// target (`redirected_to`). A prompt for the connection's own host never
+/// claims a redirect, whatever the backend sent.
+pub(crate) fn redirect_context(
+    redirected_to: Option<&str>,
+    redirected_from: Option<String>,
+    redirect_hop: Option<u32>,
+) -> (Option<String>, Option<u32>) {
+    if redirected_to.is_some() {
+        (redirected_from, redirect_hop)
+    } else {
+        (None, None)
+    }
 }
 
 // ── Event sink abstraction (for test injection) ────────────────────
@@ -1820,7 +1848,12 @@ pub(crate) async fn cert_pump<S: GraphicalEventSink>(
             subject,
             issuer,
             host: redirected_to,
+            redirected_from,
+            redirect_hop,
         } = prompt;
+        // The dialog says which server sent the session on (#8475).
+        let (redirected_from, redirect_hop) =
+            redirect_context(redirected_to.as_deref(), redirected_from, redirect_hop);
         // A followed RDP server redirection (#5137) presents the new server's
         // certificate under that server's own name, never the broker's.
         let host = redirected_to.unwrap_or_else(|| host.clone());
@@ -1851,6 +1884,8 @@ pub(crate) async fn cert_pump<S: GraphicalEventSink>(
                     issuer,
                     changed,
                     previous_fingerprints,
+                    redirected_from,
+                    redirect_hop,
                 };
                 // Record it before emitting, so a tab that subscribes after this
                 // event can still fetch it (`pending_cert_prompt`, #4004).
@@ -2655,6 +2690,8 @@ mod tests {
             subject: None,
             issuer: None,
             host: redirected_to.map(str::to_string),
+            redirected_from: redirected_to.map(|_| "broker".to_string()),
+            redirect_hop: redirected_to.map(|_| 1),
         })
         .await
         .unwrap();
@@ -2706,6 +2743,25 @@ mod tests {
         assert!(!prompts[0].changed, "first contact is not a MITM warning");
         assert_eq!(prompts[0].fingerprint, "sha256:AA");
         assert_eq!(prompts[0].previous_fingerprints, None, "no invented prior");
+        // The connection's own host is no redirect: no context on the wire.
+        assert_eq!(prompts[0].redirected_from, None);
+        assert_eq!(prompts[0].redirect_hop, None);
+        let json = serde_json::to_value(&prompts[0]).unwrap();
+        assert!(json.get("redirected_from").is_none());
+        assert!(json.get("redirect_hop").is_none());
+    }
+
+    #[test]
+    fn redirect_context_is_kept_only_for_a_redirect_target() {
+        assert_eq!(
+            redirect_context(Some("rdsh2"), Some("broker".into()), Some(2)),
+            (Some("broker".to_string()), Some(2))
+        );
+        // A prompt for the connection's own host never claims a redirect.
+        assert_eq!(
+            redirect_context(None, Some("broker".into()), Some(2)),
+            (None, None)
+        );
     }
 
     /// A followed RDP server redirection (#5137) presents the target's
@@ -2722,6 +2778,12 @@ mod tests {
             assert_eq!(prompts.len(), 1, "the broker's trust does not carry over");
             assert_eq!(prompts[0].host, "rdsh2");
             assert!(!prompts[0].changed, "a first contact with the target");
+            // The dialog says which server sent the session on (#8475).
+            assert_eq!(prompts[0].redirected_from.as_deref(), Some("broker"));
+            assert_eq!(prompts[0].redirect_hop, Some(1));
+            let json = serde_json::to_value(&prompts[0]).unwrap();
+            assert_eq!(json["redirected_from"], "broker");
+            assert_eq!(json["redirect_hop"], 1);
         }
         assert_eq!(
             pending.lock().await.as_ref().map(|p| p.host.clone()),

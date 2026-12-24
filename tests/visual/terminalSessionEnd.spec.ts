@@ -409,7 +409,7 @@ for (const win of CAPTURE_WINDOWS) {
           },
         });
         const notice = page.locator(NOTICE);
-        await expect(notice).toContainText("Authentication failed");
+        await expect(notice).toContainText("Sign-in rejected");
         await expect(page.locator(id("terminal-credential-reentry-open-btn"))).toBeVisible();
         await restPointer(page);
         await CAPTURES.shoot(page, "auth-failed", win, theme, NOTICE);

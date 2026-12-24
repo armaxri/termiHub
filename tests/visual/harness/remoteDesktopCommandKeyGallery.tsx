@@ -47,7 +47,7 @@ function Toolbar({ commandKey }: { commandKey: CommandKeyMode }) {
         onSendWindowsKey={noop}
         onSendCtrlAltDel={noop}
         onToggleClipboard={noop}
-        onCycleScaleMode={noop}
+        onScaleModeChange={noop}
         onToggleFullscreen={noop}
         onDisconnect={noop}
       />

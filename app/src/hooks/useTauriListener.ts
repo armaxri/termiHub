@@ -96,6 +96,7 @@ export function useTauriListener<T>(
           if (active) handlerRef.current(e.payload);
         }),
       scope,
+      // eslint-disable-next-line copy/copy-style -- event name in a log label, not copy
       `"${event}"`
     );
     return () => {

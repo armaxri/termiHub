@@ -10,7 +10,8 @@ import { openReportProblem } from "@/components/Help/reportProblemStore";
 import { openDocumentation, openReleaseNotes } from "@/services/helpActions";
 import { REPO_URL, releaseNotesLabel } from "@/services/helpLinks";
 import { useAppStore } from "@/store/appStore";
-import { PRODUCT_SENTENCE } from "@/utils/productCopy";
+import { productSentence } from "@/utils/productCopy";
+import { useConnectionTypesList } from "@/utils/connectionTypeWords";
 import { ThirdPartyNoticesDialog } from "./ThirdPartyNoticesDialog";
 import { errorMessage } from "@/utils/errorMessage";
 import "./AboutSettings.css";
@@ -33,6 +34,7 @@ export const PRIVACY_URL = "https://github.com/armaxri/termiHub/blob/main/docs/p
  */
 export function AboutSettings() {
   const appInfo = useAppInfo();
+  const connectionTypes = useConnectionTypesList();
   const openOverlayView = useAppStore((s) => s.openOverlayView);
   const [noticesOpen, setNoticesOpen] = useState(false);
 
@@ -72,7 +74,7 @@ export function AboutSettings() {
       <div className="about-settings__hero">
         <div className="about-settings__app-name">termiHub</div>
         <p className="about-settings__tagline" data-testid="about-description">
-          {PRODUCT_SENTENCE}
+          {productSentence(connectionTypes)}
         </p>
       </div>
 

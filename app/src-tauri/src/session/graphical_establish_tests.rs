@@ -394,6 +394,8 @@ async fn the_timeout_waits_while_the_user_reads_a_certificate() {
         subject: None,
         issuer: None,
         host: None,
+        redirected_from: None,
+        redirect_hop: None,
     })
     .await
     .expect("prompt");

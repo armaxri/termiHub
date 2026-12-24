@@ -71,13 +71,13 @@ describe("RemoteDesktopOverlay resting-state announcement (#4514)", () => {
     const region = liveRegion();
     expect(region.getAttribute("role")).toBe("alert");
     expect(region.textContent).toBe(
-      "Connection failed. rd-host: The server rejected the sign-in. Check the user name, domain and password."
+      "Sign-in rejected. rd-host: The server rejected the sign-in. Check the user name, domain and password."
     );
   });
 
   it.each([
-    ["serverClosed", "Session ended. The server ended the session."],
-    ["closed", "Session ended. You disconnected this session."],
+    ["serverClosed", "Session ended. rd-host ended the session."],
+    ["closed", "Session ended. You disconnected from rd-host."],
   ] as const)("announces %s politely, with its cause (#7113)", (state, spoken) => {
     render(state, null);
     const region = liveRegion();
@@ -86,9 +86,11 @@ describe("RemoteDesktopOverlay resting-state announcement (#4514)", () => {
     const body = container.querySelector(".ui-content-overlay") as HTMLElement;
     const describedBy = body.getAttribute("aria-describedby");
     expect(describedBy).not.toBeNull();
-    expect(document.getElementById(describedBy as string)?.textContent).toBe(
-      spoken.replace("Session ended. ", "")
-    );
+    // The chips (type and host, #8478) and the cause line describe it.
+    const described = (describedBy as string)
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent);
+    expect(described).toContain(spoken.replace("Session ended. ", ""));
   });
 
   it("focuses Retry in the active tab only", () => {

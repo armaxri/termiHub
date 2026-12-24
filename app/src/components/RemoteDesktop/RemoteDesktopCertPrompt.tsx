@@ -13,6 +13,29 @@ interface RemoteDesktopCertPromptProps {
   onDecision: (accept: boolean, remember: boolean) => void;
 }
 
+const UNKNOWN_LEAD = "The RDP server presented a certificate that is not yet trusted for:";
+const CHANGED_LEAD =
+  "The RDP server presented a different certificate than the one you trusted for:";
+
+/**
+ * The lead sentences of a prompt for a server the session was redirected to
+ * (#8475): they name the server that sent the session on and the target, so
+ * the user is not asked to trust a host they never typed without knowing why.
+ * A later redirection also says which one it is.
+ */
+export function redirectLeads(
+  from: string,
+  target: string,
+  hop: number | undefined
+): { unknown: string; changed: string } {
+  const sentOn = `${from} sent you on to ${target}.`;
+  const which = hop !== undefined && hop > 1 ? ` This is redirect ${hop} of this session.` : "";
+  return {
+    unknown: `${sentOn}${which} Its certificate is not yet trusted:`,
+    changed: `${sentOn}${which} It presented a different certificate than the one you trusted for:`,
+  };
+}
+
 /**
  * Interactive server-certificate trust dialog for RDP (#1767) — the SSH
  * host-key-prompt analogue for remote desktops.
@@ -25,8 +48,10 @@ interface RemoteDesktopCertPromptProps {
  *
  * Rendered through the shared {@link TrustPrompt} primitive, so the
  * MITM warning and three-verdict footer stay identical to the SSH host-key
- * prompt, and names the connection the user opened (#5862). The verdict is
- * routed back to the backend via `remoteDesktopCertDecision`.
+ * prompt, and names the connection the user opened (#5862). When the host is
+ * a server the session was redirected to, the lead says which server sent it
+ * there (#8475); the verdicts stay the same. The verdict is routed back to the
+ * backend via `remoteDesktopCertDecision`.
  */
 export function RemoteDesktopCertPrompt({
   prompt,
@@ -38,6 +63,10 @@ export function RemoteDesktopCertPrompt({
   // as the SSH host-key prompt does. Absent on first contact: never invented.
   const priorFingerprints = prompt?.changed ? (prompt.previous_fingerprints ?? []) : [];
   const hasPrior = priorFingerprints.length > 0;
+  const redirectedFrom = prompt?.redirected_from?.trim() || undefined;
+  const leads = redirectedFrom
+    ? redirectLeads(redirectedFrom, prompt?.host ?? "", prompt?.redirect_hop)
+    : { unknown: UNKNOWN_LEAD, changed: CHANGED_LEAD };
 
   const facts: TrustFact[] = prompt
     ? [
@@ -45,6 +74,9 @@ export function RemoteDesktopCertPrompt({
           ? [{ label: "Connection", value: connectionName.trim(), testId: "cert-connection" }]
           : []),
         { label: "Host", value: prompt.host, testId: "cert-host" },
+        ...(redirectedFrom
+          ? [{ label: "Sent on by", value: redirectedFrom, testId: "cert-redirected-from" }]
+          : []),
         ...(prompt.subject
           ? [{ label: "Subject", value: prompt.subject, testId: "cert-subject" }]
           : []),
@@ -86,8 +118,8 @@ export function RemoteDesktopCertPrompt({
       changed={prompt?.changed ?? false}
       unknownTitle="Untrusted certificate"
       changedTitle="Certificate changed"
-      unknownLead="The RDP server presented a certificate that is not yet trusted for:"
-      changedLead="The RDP server presented a different certificate than the one you trusted for:"
+      unknownLead={leads.unknown}
+      changedLead={leads.changed}
       changedWarningSubject="certificate for this host"
       facts={facts}
       onReject={() => onDecision(false, false)}

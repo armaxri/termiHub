@@ -33,7 +33,10 @@ interface PendingConnect {
 export function useGuardedConnect(): UseGuardedConnect {
   const updateConnection = useAppStore((s) => s.updateConnection);
   const { connect: performConnect } = useConnectSavedConnection();
-  const [pending, setPending] = useState<PendingConnect | null>(null);
+  // Connects waiting on the warning, first shown first: a multi-selection's
+  // connect (#8464) may hold several plain-FTP connections, each asked in turn.
+  const [queue, setQueue] = useState<readonly PendingConnect[]>([]);
+  const pending = queue[0] ?? null;
   const [dontWarn, setDontWarn] = useState(false);
 
   // Connect, then hand the opened tab on to whoever asked (#7099).
@@ -48,8 +51,8 @@ export function useGuardedConnect(): UseGuardedConnect {
   const connect = useCallback(
     async (connection: SavedConnection, onOpened?: (tabId: string) => void) => {
       if (shouldShowInsecureFtpWarning(connection.config)) {
-        setDontWarn(false);
-        setPending({ connection, onOpened });
+        // The box starts unticked: confirm and cancel untick it for the next.
+        setQueue((q) => [...q, { connection, onOpened }]);
         return;
       }
       await connectThen(connection, onOpened);
@@ -60,8 +63,9 @@ export function useGuardedConnect(): UseGuardedConnect {
   // "Connect anyway": optionally persist the per-connection suppression, then
   // connect. `updateConnection` strips any password before persisting.
   const handleConfirm = useCallback(() => {
-    setPending(null);
     if (!pending) return;
+    setQueue((q) => q.slice(1));
+    setDontWarn(false);
     const { connection, onOpened } = pending;
     if (dontWarn) {
       updateConnection({
@@ -97,7 +101,10 @@ export function useGuardedConnect(): UseGuardedConnect {
         label: "Don't warn again for this connection",
       }}
       onConfirm={handleConfirm}
-      onCancel={() => setPending(null)}
+      onCancel={() => {
+        setQueue((q) => q.slice(1));
+        setDontWarn(false);
+      }}
       data-testid="insecure-ftp-warning"
     />
   );

@@ -79,3 +79,51 @@ export const CANCELLED_TRANSFER: Record<string, unknown> = {
   etaSeconds: null,
   updatedAt: STAMP,
 };
+
+/**
+ * A long queue for the column-grid check (#8473, #8474): 14 rows of every
+ * state, names of one length, a user's pause, and one failed row that says
+ * Retry won't help listed last in queue order.
+ */
+export const MANY_TRANSFERS: Record<string, unknown> = Object.fromEntries(
+  (
+    [
+      ["active", 5],
+      ["active", 10],
+      ["paused", 25],
+      ["queued", 15],
+      ["queued", 20],
+      ["queued", 0],
+      ["queued", 0],
+      ["queued", 0],
+      ["completed", 100],
+      ["completed", 100],
+      ["completed", 100],
+      ["cancelled", 40],
+      ["completed", 100],
+      ["failed", 60],
+    ] as const
+  ).map(([state, percent], i) => {
+    const id = `visual-many-${i + 1}`;
+    const name = `file-${i + 1}-${state}.bin`;
+    const total = 20_000_000;
+    return [
+      id,
+      {
+        id,
+        sessionId: "visual-sftp-1",
+        direction: i % 3 === 2 ? "download" : "upload",
+        name,
+        path: `/srv/data/${name}`,
+        state,
+        transferred: Math.round((total * percent) / 100),
+        totalBytes: total,
+        percent,
+        speedBytesPerSec: state === "active" ? 1_468_006 : null,
+        etaSeconds: state === "active" ? 12 : null,
+        ...(state === "failed" ? { error: "Permission denied (os error 13)" } : {}),
+        updatedAt: STAMP,
+      },
+    ];
+  })
+);

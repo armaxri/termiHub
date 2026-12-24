@@ -28,7 +28,9 @@ termiHub uses a VS Code-inspired three-column layout:
 2. Fill in Name, Folder, Type (Local shell / SSH / Serial / Telnet / Docker / WSL / FTP, plus RDP / VNC when experimental features are enabled), and type-specific settings
 3. Click **Save**
 
-**Right-click** a connection for: Connect, **Connect in new panel** (splits the active panel and opens the session there, as in Recent), **Browse files** and **Open transfer view** (for a type that has a file system; see [Files](#files)), **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately.
+**Right-click** a connection for: Connect, **Connect in new panel** (splits the active panel and opens the session there, as in Recent), **Browse files** and **Open transfer view** (for a type that has a file system; see [Files](#files)), **Network tools** (Ping, Traceroute, DNS lookup, Port check on the connection's host; for a connection with a host), **New tunnel…** (SSH; opens the tunnel editor with this connection chosen), Edit, Duplicate, Copy, Move, Delete. **Double-click** to connect immediately. With several connections selected, the menu names the count: **Connect 3** opens each of them in its own tab, **Connect 3 in new panel** opens all of them in one new panel, and **Enter** on a selected row does the same as Connect 3.
+
+**Search for a host you have not saved** — Type a host such as `ops@newhost.example` or `db01:2222` into the Connections search. When nothing matches, the message offers **Connect to …** (an SSH quick connect, as in Recent) and **Save as new connection…** (opens the editor with the host, user and port filled in).
 
 **Folders** — Create folders via the toolbar icon. Drag and drop connections between folders. Deleting a folder moves children to the parent.
 
@@ -233,12 +235,15 @@ session that ends and who holds it, asks first, then ends them and updates the a
 
 RDP and VNC sessions open in a tab of their own, in the same tab bar as terminals. A toolbar at
 the top of the session offers **Send Ctrl+Alt+Del**, **Send Windows key** (⌘ is sent as Ctrl),
-**Clipboard**, **Files**, the scale mode, the monitor view, **Fullscreen**, **More actions** and
-**Disconnect**.
+**Clipboard**, **Files**, the **Scaling** menu, the monitor view, **Full screen** (**Exit full
+screen** while the session fills the screen), **More actions** and **Disconnect**, which is always
+last. A view-only session shows **View only** next to the host name. When the Files route has a
+problem, the Files button carries a warning triangle.
 
-- **Scale mode** — **Fit to tab** (scale, keep the aspect ratio), **1:1 Pixel** (native size,
-  scroll when larger) or **Match window** (ask the server for the tab's size, and again when the
-  tab resizes, where the server supports it).
+- **Scaling** — the toolbar names the current mode; its menu lists **Fit to tab** (scale, keep
+  the aspect ratio), **1:1 pixel** (native size, scroll when larger) and **Match window** (ask
+  the server for the tab's size, and again when the tab resizes, where the server supports it),
+  with the current one ticked.
 - **Monitors** — **Single**, **All local displays** (one remote monitor per display of this
   computer) or **Custom count**. A multi-monitor session shows the whole desktop in one tab; the
   toolbar switches between all monitors and one monitor at a time.
@@ -248,6 +253,10 @@ the top of the session offers **Send Ctrl+Alt+Del**, **Send Windows key** (⌘ i
 - **View only** — watch the session without sending keyboard or mouse input.
 - **Clipboard sync** (on by default) — text copied here or on the remote desktop is shared; VNC
   also shares images.
+- **Clipboard panel** — the toolbar's **Clipboard** button opens one section each for **Text**,
+  **Image** and **Files**. **Send … to remote** moves data from this computer to the remote;
+  **Copy … to this computer** moves it the other way. When the remote copies new text while you
+  edit the box, **Use it** puts that text in the box.
 - **Auto-reconnect** — after an unexpected drop, termiHub retries up to 10 times with a growing
   delay, then offers **Reconnect**.
 - **RDP options** — **Domain**, **Security** (**Auto**, **NLA (CredSSP)** or **TLS**), colour

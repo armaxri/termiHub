@@ -192,6 +192,20 @@ const CERT_PROMPT = {
   previous_fingerprints: [OLD_CERT_FP],
 };
 
+/**
+ * The prompt for a server the session was redirected to (#8475): the
+ * connection opened desk.example, which sent the session on to rdsh-07.
+ */
+const REDIRECT_CERT_PROMPT = {
+  session_id: RDP_SESSION,
+  host: "rdsh-07.corp.example",
+  fingerprint: CERT_FP,
+  subject: "CN=rdsh-07.corp.example",
+  changed: false,
+  redirected_from: "desk.example",
+  redirect_hop: 1,
+};
+
 async function rdpCertPrompt(page: Page): Promise<void> {
   await page.evaluate(() => {
     const config = { type: "rdp", config: { host: "desk.example", port: 3389, username: "ana" } };
@@ -471,6 +485,29 @@ for (const viewport of VIEWPORTS) {
       ).toHaveText("Now presented");
       await expectRejectApart(page, "cert", true);
       await shoot(page, "remote-desktop-cert-prompt", "rdp-cert-changed", size);
+    });
+
+    test("a redirect target's certificate says which server sent the session on (#8475)", async ({
+      page,
+    }) => {
+      await boot(page, {
+        answers: {
+          remote_desktop_connect: RDP_SESSION,
+          remote_desktop_file_channel: { status: "notOffered" },
+          remote_desktop_pending_cert_prompt: REDIRECT_CERT_PROMPT,
+        },
+      });
+      await rdpCertPrompt(page);
+      await expect(
+        page.locator("[data-testid=remote-desktop-cert-prompt] .ui-trust-prompt__lead")
+      ).toHaveText(
+        "desk.example sent you on to rdsh-07.corp.example. Its certificate is not yet trusted:"
+      );
+      await expect(page.locator("[data-testid=cert-host]")).toHaveText("rdsh-07.corp.example");
+      await expect(page.locator("[data-testid=cert-redirected-from]")).toHaveText("desk.example");
+      await expectFullyVisible(page, "remote-desktop-cert-prompt", "cert-fingerprint", CERT_FP);
+      await expectRejectApart(page, "cert", false);
+      await shoot(page, "remote-desktop-cert-prompt", "rdp-cert-redirect", size);
     });
   });
 }

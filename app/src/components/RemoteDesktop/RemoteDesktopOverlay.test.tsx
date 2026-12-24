@@ -37,7 +37,8 @@ function render(
     via: string | null;
     protocol: string;
     securityMode: string;
-    reentry: boolean;
+    /** `false`: nothing to re-enter; `"form"`: the re-entry form is open. */
+    reentry: boolean | "form";
   }> = {}
 ) {
   const onCancel = vi.fn();
@@ -64,11 +65,18 @@ function render(
         securityMode={overrides.securityMode}
         isActive
         credentialReentry={
-          overrides.reentry === false ? null : (
-            <button type="button" data-primary-action data-testid="fake-credential-reentry">
-              Update credentials
-            </button>
-          )
+          overrides.reentry === false
+            ? { openButton: null, form: null }
+            : overrides.reentry === "form"
+              ? { openButton: null, form: <form data-testid="fake-credential-reentry-form" /> }
+              : {
+                  openButton: (
+                    <button type="button" data-primary-action data-testid="fake-credential-reentry">
+                      Update credentials
+                    </button>
+                  ),
+                  form: null,
+                }
         }
       />
     );
@@ -188,7 +196,8 @@ describe("RemoteDesktopOverlay", () => {
       });
       const el = query("remote-desktop-overlay-error");
       expect(el?.querySelector(".ui-connect-progress")?.getAttribute("data-phase")).toBe("failed");
-      expect(el?.textContent).toContain("Connection failed");
+      expect(el?.textContent).toContain("Sign-in rejected");
+      expect(el?.textContent).not.toContain("Connection failed");
       expect(el?.textContent).toContain("Check the user name, domain and password");
       expect(query("fake-credential-reentry")).not.toBeNull();
       // No Reconnect loop: Retry sits beside Close tab.
@@ -210,6 +219,27 @@ describe("RemoteDesktopOverlay", () => {
         expect(document.activeElement).toBe(query("fake-credential-reentry"));
         expect(query("remote-desktop-retry")?.className).toContain("ui-btn--secondary");
         expect(query("remote-desktop-retry")?.className).not.toContain("ui-btn--primary");
+      });
+
+      // #8465: one action row, as for every other cause.
+      it("leads the shared action row with Update credentials", () => {
+        render("authFailed", { message: "rejected" });
+        const row = query("remote-desktop-overlay-error")?.querySelector(
+          ".ui-content-overlay__actions"
+        );
+        const ids = Array.from(row?.querySelectorAll("button") ?? []).map((b) =>
+          b.getAttribute("data-testid")
+        );
+        expect(ids[0]).toBe("fake-credential-reentry");
+        expect(ids).toContain("remote-desktop-retry");
+        expect(ids[ids.length - 1]).toBe("remote-desktop-close-tab");
+      });
+
+      it("shows one retry while the re-entry form is open: its own Reconnect", () => {
+        render("authFailed", { message: "rejected", reentry: "form" });
+        expect(query("fake-credential-reentry-form")).not.toBeNull();
+        expect(query("remote-desktop-retry")).toBeNull();
+        expect(query("remote-desktop-close-tab")).not.toBeNull();
       });
 
       it("keeps Retry primary when there is nothing to re-enter", () => {
@@ -456,9 +486,10 @@ describe("RemoteDesktopOverlay", () => {
     it.each([
       // A server's deliberate end is not a terminal's "The server closed the
       // connection." (a link closing, wifi-off): one sentence, one icon (#8279).
-      ["serverClosed", "The server ended the session."],
-      ["closed", "You disconnected this session."],
-      ["disconnected", "The connection was lost."],
+      // Each names the host, so several desktop tabs stay apart (#8478).
+      ["serverClosed", "rd-host ended the session."],
+      ["closed", "You disconnected from rd-host."],
+      ["disconnected", "The connection to rd-host was lost."],
     ] as const)("%s without a reason says what ended it", (state, cause) => {
       render(state, { message: null });
       const el = query("remote-desktop-overlay-error");
@@ -494,6 +525,27 @@ describe("RemoteDesktopOverlay", () => {
       expect(container.querySelector("svg.lucide-power")).toBeNull();
       expect(container.querySelector("svg.lucide-octagon-x")).toBeNull();
     });
+
+    it.each(["serverClosed", "closed", "disconnected"] as const)(
+      "%s has the circled hero and type and host chips of every other state (#8478)",
+      (state) => {
+        render(state, { protocol: "vnc", via: "arne@bastion" });
+        const el = query("remote-desktop-overlay-error");
+        const progress = el?.querySelector(".ui-connect-progress");
+        expect(progress?.getAttribute("data-phase")).toBe("ended");
+        // The session-end glyph sits in the same circled badge a failure's does.
+        expect(
+          el?.querySelector(".ui-connect-progress__badge svg.rd-overlay__icon")
+        ).not.toBeNull();
+        const chips = [...(el?.querySelectorAll(".ui-chip") ?? [])].map((c) => c.textContent);
+        expect(chips).toEqual(["VNC", "rd-host", "via SSH arne@bastion"]);
+        expect(el?.querySelector(".ui-chip__icon svg.lucide-screen-share")).not.toBeNull();
+        // A resting hero: no stepper, no ticking time line, no error box.
+        expect(el?.querySelector(".ui-connect-progress__steps")).toBeNull();
+        expect(query("connect-progress-time")).toBeNull();
+        expect(el?.querySelector(".ui-connect-progress__error")).toBeNull();
+      }
+    );
 
     it("styles the cause line as body text, not an error dump", () => {
       render("disconnected", { message: "The connection to desk.example was lost." });

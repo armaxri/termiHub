@@ -66,7 +66,7 @@ describe("fileOpError (#6592)", () => {
     for (const action of actions) {
       for (const err of errors) {
         const { title } = describeFileOpFailure(action, "a.txt", err);
-        expect(title.startsWith(`Couldn't ${action} "a.txt"`), title).toBe(true);
+        expect(title.startsWith(`Couldn't ${action} “a.txt”`), title).toBe(true);
         expect(title).not.toMatch(/^(Failed to|Could not)\b/);
       }
     }
@@ -80,11 +80,11 @@ describe("fileOpError (#6592)", () => {
     );
     expect(failure).toEqual({
       kind: "permission_denied",
-      title: "Couldn't delete \"a.txt\": you don't have permission.",
+      title: "Couldn't delete “a.txt”: you don't have permission.",
       detail: "Permission denied: /srv/a.txt",
     });
     expect(describeFileOpFailure("delete", "a.txt", envelope("disk_full", "full")).title).toBe(
-      'Couldn\'t delete "a.txt": the disk is full.'
+      "Couldn't delete “a.txt”: the disk is full."
     );
   });
 
@@ -96,7 +96,7 @@ describe("fileOpError (#6592)", () => {
     const failure = describeFileOpFailure("delete", "a.txt", refused);
     expect(failure).toEqual({
       kind: "agent_reconnecting",
-      title: 'Couldn\'t delete "a.txt": the agent is reconnecting.',
+      title: "Couldn't delete “a.txt”: the agent is reconnecting.",
       detail: "Try again once the agent is connected.",
     });
     expect(hasSeparateDetail(failure)).toBe(true);
@@ -111,7 +111,7 @@ describe("fileOpError (#6592)", () => {
 
   it("keeps an untyped failure's words as the detail", () => {
     const failure = describeFileOpFailure("rename", "a.txt", new Error("odd failure"));
-    expect(failure.title).toBe('Couldn\'t rename "a.txt": odd failure');
+    expect(failure.title).toBe("Couldn't rename “a.txt”: odd failure");
     expect(failure.detail).toBe("odd failure");
   });
 

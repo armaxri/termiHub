@@ -93,7 +93,7 @@ describe("macroIo — malformed/incompatible rejection", () => {
 
   it("rejects a missing macros array", () => {
     const json = JSON.stringify({ version: MACRO_EXPORT_VERSION });
-    expect(() => parseMacroEnvelope(json)).toThrow(/missing "macros" array/);
+    expect(() => parseMacroEnvelope(json)).toThrow(/missing “macros” array/);
   });
 
   it("rejects a macro with no name", () => {
@@ -131,7 +131,7 @@ describe("macroIo — malformed/incompatible rejection", () => {
 
 describe("macroIo — zod import validation (#4386)", () => {
   const raw = (...macros: unknown[]) => JSON.stringify({ version: MACRO_EXPORT_VERSION, macros });
-  const at = 'Invalid macro file: macro at index 0 ("X")';
+  const at = "Invalid macro file: macro at index 0 (“X”)";
 
   it.each<[string, unknown, string]>([
     ["a non-object macro", "m", "Invalid macro file: macro at index 0 is not an object."],
@@ -143,17 +143,17 @@ describe("macroIo — zod import validation (#4386)", () => {
     [
       "a non-object step",
       { name: "X", steps: [7] },
-      `Invalid macro file: step 0 of macro at index 0 ("X") is malformed.`,
+      `Invalid macro file: step 0 of macro at index 0 (“X”) is malformed.`,
     ],
     [
       "a non-string data",
       { name: "X", steps: [{ data: 1, delayMs: 0 }] },
-      `Invalid macro file: step 0 of macro at index 0 ("X") is malformed.`,
+      `Invalid macro file: step 0 of macro at index 0 (“X”) is malformed.`,
     ],
     [
       "a missing delay",
       { name: "X", steps: [{ data: "a" }] },
-      `Invalid macro file: step 0 of macro at index 0 ("X") has an invalid delay.`,
+      `Invalid macro file: step 0 of macro at index 0 (“X”) has an invalid delay.`,
     ],
     ["non-array tags", { name: "X", steps: [], tags: "ops" }, `${at} has malformed tags.`],
     ["a non-string tag", { name: "X", steps: [], tags: ["ops", 2] }, `${at} has malformed tags.`],

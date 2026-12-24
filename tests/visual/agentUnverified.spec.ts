@@ -1,9 +1,9 @@
 /**
  * #7880: an agent installed from a binary termiHub could not check carries a
  * warning mark on its row (#8251), and the row offers the fix while connected:
- * "Replace with verified agent…" in its context menu and its "…" menu, which
- * opens setup on the verified GitHub download. Each at the default and the
- * minimum window, in dark and light, audited for layout.
+ * "Replace with verified agent…" first in its context menu and its "…" menu
+ * (#8468), which opens setup on the verified GitHub download. Each at the
+ * default and the minimum window, in dark and light, audited for layout.
  *
  * Run `pnpm exec playwright test -c tests/visual/playwright.config.ts agentUnverified.spec --workers=1`.
  * The shots land in `test-results/screens/agent-unverified/`, named
@@ -47,11 +47,16 @@ async function bootUnverified(page: Page, theme: string): Promise<void> {
   await expect(page.locator(id(`agent-state-${AGENT}`))).toHaveAttribute("data-mark", "warning");
 }
 
+/** The fix for the row's warning leads the open menu (#8468). */
+async function expectReplaceFirst(page: Page, testId: string): Promise<void> {
+  const first = page.locator(`${MENU} [role=menuitem]`).first();
+  await expect(first).toHaveAttribute("data-testid", testId);
+  await expect(first).toHaveText("Replace with verified agent…");
+}
+
 async function openContextMenu(page: Page): Promise<void> {
   await page.locator(id(`agent-header-${AGENT}`)).click({ button: "right" });
-  await expect(page.locator(id("context-agent-replace-unverified"))).toHaveText(
-    "Replace with verified agent…"
-  );
+  await expectReplaceFirst(page, "context-agent-replace-unverified");
 }
 
 for (const win of CAPTURE_WINDOWS) {
@@ -78,9 +83,7 @@ for (const win of CAPTURE_WINDOWS) {
               // The row's actions show on hover or focus; open from the keyboard.
               await page.locator(id(`agent-more-${AGENT}`)).focus();
               await page.keyboard.press("Enter");
-              await expect(page.locator(id(`agent-replace-unverified-${AGENT}`))).toHaveText(
-                "Replace with verified agent…"
-              );
+              await expectReplaceFirst(page, `agent-replace-unverified-${AGENT}`);
               root = MENU;
               break;
             case "replace-dialog":

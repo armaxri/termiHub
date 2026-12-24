@@ -418,7 +418,7 @@ describe("AppearanceSettings — theme import/export (#1880)", () => {
     await flush();
 
     expect(toastInfo).toHaveBeenCalledTimes(1);
-    expect(toastInfo.mock.calls[0][0]).toBe('Theme "Ocean" imported with fallback colors');
+    expect(toastInfo.mock.calls[0][0]).toBe("Theme “Ocean” imported with fallback colors");
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 

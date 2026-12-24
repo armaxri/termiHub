@@ -14,6 +14,7 @@ import {
   nonBlankStringSchema,
   parseImportEnvelope,
 } from "@/services/importEnvelope";
+import { quoteName } from "@/utils/joinWords";
 
 /** The version of every file with a `macros` list. */
 export const MACRO_EXPORT_VERSION = 1;
@@ -50,7 +51,7 @@ function describeMacroIssue(
 ): string {
   const where = `macro at index ${index}`;
   if (!isRecord(raw)) return `${where} is not an object.`;
-  const label = isNonBlankString(raw.name) ? `${where} ("${raw.name}")` : where;
+  const label = isNonBlankString(raw.name) ? `${where} (${quoteName(raw.name)})` : where;
   const [field, step, stepField] = path;
   switch (field) {
     case "name":

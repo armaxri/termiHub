@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from "react";
-import { FileDown, X } from "lucide-react";
-import { Button, Spinner, ContentOverlay, Textarea, toast } from "@/components/ui";
+import { Spinner, ContentOverlay, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { isMac } from "@/utils/platform";
@@ -29,15 +28,13 @@ import { dropSubject, unavailableCopy } from "./fileTransfer";
 import { RemoteDesktopOverlay } from "./RemoteDesktopOverlay";
 import { useRemoteDesktopFailureActions } from "./useRemoteDesktopFailureActions";
 import { RemoteDesktopCertPrompt } from "./RemoteDesktopCertPrompt";
-import { RemoteDesktopClipboardImage } from "./RemoteDesktopClipboardImage";
+import { RemoteDesktopClipboard } from "./RemoteDesktopClipboard";
 import { RemoteDesktopFirstFrameOverlay } from "./RemoteDesktopFirstFrameOverlay";
 import { sshTunnelVia } from "./graphicalStages";
 import { viewportsFor } from "./monitorLayout";
 import { commandSendsControl } from "./keyboardInput";
-import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./RemoteDesktopTab.css";
 import { clock } from "@/utils/clock";
-import { CutName } from "@/components/ui/TruncatedText";
 
 /**
  * Whether the connection type has no side-channel file transfer at all
@@ -122,6 +119,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   const [clipboardOpen, setClipboardOpen] = useState(false);
   const [filesOpen, setFilesOpen] = useState(false);
   const filesButtonRef = useRef<HTMLButtonElement>(null);
+  const clipboardButtonRef = useRef<HTMLButtonElement>(null);
   const [clipboardDraft, setClipboardDraft] = useState("");
   // The user edited the draft since it last matched the remote (#4836): a
   // remote change then waits behind a notice instead of overwriting the draft.
@@ -147,11 +145,15 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   const failureActions = useRemoteDesktopFailureActions(
     tabId,
     session.errorKind,
-    session.reconnect
+    session.reconnect,
+    // The overlay's rejected-sign-in screen is showing (#8465).
+    session.state === "authFailed" ||
+      (session.errorKind === "auth" &&
+        (session.state === "connectFailed" || (session.state === "closed" && session.aborted)))
   );
-  // A fixed-resolution session only toggles Fit ↔ 1:1: it scales
+  // A fixed-resolution session only offers Fit and 1:1: it scales
   // locally and never asks the remote to resize.
-  const scaleCycle = scaleModesFor(session.fixedResolution);
+  const scaleModes = scaleModesFor(session.fixedResolution);
   const scaleMode = effectiveScaleMode(
     scaleModeOverride ?? session.scaleMode,
     session.fixedResolution
@@ -401,10 +403,18 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
       .forEach((code) => session.sendInput({ kind: "key", code, pressed: false }));
   }, [session]);
 
-  const nextScaleMode = scaleCycle[(scaleCycle.indexOf(scaleMode) + 1) % scaleCycle.length];
-  const handleCycleScaleMode = useCallback(() => {
-    setScaleModeOverride(nextScaleMode);
-  }, [nextScaleMode]);
+  // Whether this tab's desktop fills the screen, so its toolbar offers Exit
+  // full screen (#8477). Escape or the OS can leave full screen too, so it
+  // follows the document's fullscreenchange rather than the button.
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const sync = () =>
+      setFullscreen(
+        document.fullscreenElement != null && document.fullscreenElement === surfaceRef.current
+      );
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
 
   const handleFullscreen = useCallback(() => {
     const el = surfaceRef.current;
@@ -464,7 +474,9 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
     const count = await session.bindClipboardFiles();
     if (count > 0) {
       // toast-policy: no-in-place-surface — the files are on the local clipboard
-      toast.success(`${count} file${count === 1 ? "" : "s"} ready — paste into any app`);
+      toast.success(
+        `${count} file${count === 1 ? "" : "s"} copied to this computer — paste into any app`
+      );
     } else {
       // toast-policy: explains-outcome — nothing was copied, and this says why
       toast.info("No remote files to paste");
@@ -495,14 +507,14 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   const handleSendClipboard = useCallback(async () => {
     const outcome = await session.sendClipboard(clipboardDraft);
     if (!outcome.sent) {
-      toast.failure({ title: "Couldn't send clipboard to remote", reason: outcome.reason });
+      toast.failure({ title: "Couldn't send the text to remote", reason: outcome.reason });
       return;
     }
     // The remote now holds the draft, so it is in sync again.
     draftEditedRef.current = false;
     setPendingRemoteClipboard(null);
     // toast-policy: no-in-place-surface — the text is on the remote clipboard
-    toast.success("Clipboard sent to remote");
+    toast.success("Text sent to remote");
   }, [session, clipboardDraft]);
 
   return (
@@ -555,7 +567,8 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           resolution={resolution}
           viewOnly={session.viewOnly}
           scaleMode={scaleMode}
-          nextScaleMode={nextScaleMode}
+          scaleModes={scaleModes}
+          fullscreen={fullscreen}
           captured={captured}
           // While the clipboard panel is open the toolbar stays shown above it,
           // so its toggle and Disconnect stay in reach (#6936).
@@ -564,7 +577,7 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           commandKey={commandKey}
           onSendWindowsKey={handleSendWindowsKey}
           onToggleClipboard={handleToggleClipboard}
-          onCycleScaleMode={handleCycleScaleMode}
+          onScaleModeChange={setScaleModeOverride}
           onToggleFullscreen={handleFullscreen}
           onDisconnect={session.disconnect}
           monitors={monitors}
@@ -575,6 +588,8 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
           filesOpen={filesOpen}
           onToggleFiles={handleToggleFiles}
           filesButtonRef={filesButtonRef}
+          clipboardOpen={clipboardOpen}
+          clipboardButtonRef={clipboardButtonRef}
         />
       )}
 
@@ -652,83 +667,19 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
       )}
 
       {!evicted && clipboardOpen && (
-        <div className="rd-clipboard" data-testid="remote-desktop-clipboard-panel">
-          <div className="rd-clipboard__header">
-            <span>Clipboard</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              icon={<X size={ICON_SIZE.sm} />}
-              title="Close"
-              onClick={() => setClipboardOpen(false)}
-            />
-          </div>
-          <Textarea
-            className="rd-clipboard__text"
-            aria-label="Remote clipboard text"
-            value={clipboardDraft}
-            onChange={(e) => handleClipboardDraftChange(e.target.value)}
-            placeholder="Text synced with the remote clipboard…"
-            data-testid="remote-desktop-clipboard-text"
-          />
-          {pendingRemoteClipboard !== null && (
-            <div
-              className="rd-clipboard__changed"
-              role="status"
-              data-testid="remote-desktop-clipboard-changed"
-            >
-              <span>Remote clipboard changed</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleApplyRemoteClipboard}
-                data-testid="remote-desktop-clipboard-apply"
-              >
-                Apply
-              </Button>
-            </div>
-          )}
-          {!session.viewOnly && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleSendClipboard}
-              pendingLabel="Sending…"
-              data-testid="remote-desktop-clipboard-send"
-            >
-              Send to remote
-            </Button>
-          )}
-          {session.sessionId && (
-            <RemoteDesktopClipboardImage
-              sessionId={session.sessionId}
-              viewOnly={session.viewOnly}
-            />
-          )}
-          {clipboardFiles.length > 0 && (
-            <div className="rd-clipboard__files" data-testid="remote-desktop-clipboard-files">
-              <span className="rd-clipboard__files-label">Remote files</span>
-              <div className="rd-clipboard__files-list">
-                {clipboardFiles.map((f) => (
-                  <span key={f.index} className="rd-clipboard__file">
-                    <CutName text={`${f.name}${f.isDir ? "/" : ""}`} tooltip />
-                  </span>
-                ))}
-              </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<FileDown size={ICON_SIZE.sm} />}
-                onClick={handleCopyFilesToHost}
-                pendingLabel="Preparing…"
-                data-testid="remote-desktop-clipboard-copy-files"
-              >
-                Copy to clipboard
-              </Button>
-            </div>
-          )}
-        </div>
+        <RemoteDesktopClipboard
+          sessionId={session.sessionId}
+          viewOnly={session.viewOnly}
+          draft={clipboardDraft}
+          onDraftChange={handleClipboardDraftChange}
+          pendingRemoteText={pendingRemoteClipboard}
+          onUsePending={handleApplyRemoteClipboard}
+          onSend={handleSendClipboard}
+          files={clipboardFiles}
+          onCopyFiles={handleCopyFilesToHost}
+          onClose={() => setClipboardOpen(false)}
+          returnFocusRef={clipboardButtonRef}
+        />
       )}
     </div>
   );

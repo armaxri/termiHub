@@ -178,6 +178,22 @@ describe("sessionEndedCause (#7113)", () => {
   it("prefers the reason the server or backend gave", () => {
     expect(sessionEndedCause("server", "The user logged off.")).toBe("The user logged off.");
   });
+
+  it("names the host when given (#8478)", () => {
+    expect(sessionEndedCause("server", null, "desk.example")).toBe(
+      "desk.example ended the session."
+    );
+    expect(sessionEndedCause("user", null, "desk.example")).toBe(
+      "You disconnected from desk.example."
+    );
+    expect(sessionEndedCause("lost", "", "desk.example")).toBe(
+      "The connection to desk.example was lost."
+    );
+    // A given reason still wins.
+    expect(sessionEndedCause("server", "The user logged off.", "desk.example")).toBe(
+      "The user logged off."
+    );
+  });
 });
 
 describe("reconnectingHeadingWithCause (#7125)", () => {

@@ -74,7 +74,7 @@ describe("keybindingIo", () => {
 
   it("rejects a missing bindings array", () => {
     const json = JSON.stringify({ version: KEYBINDING_EXPORT_VERSION });
-    expect(() => parseKeybindingEnvelope(json)).toThrow(/missing "bindings" array/);
+    expect(() => parseKeybindingEnvelope(json)).toThrow(/missing “bindings” array/);
   });
 
   it("rejects an entry missing its action", () => {
@@ -107,12 +107,12 @@ describe("keybindingIo", () => {
     [
       "a missing key",
       { action: "close-tab" },
-      'Invalid keyboard-shortcuts file: binding at index 0 ("close-tab") is missing its key.',
+      "Invalid keyboard-shortcuts file: binding at index 0 (“close-tab”) is missing its key.",
     ],
     [
       "a non-string key",
       { action: "close-tab", key: 3 },
-      'Invalid keyboard-shortcuts file: binding at index 0 ("close-tab") is missing its key.',
+      "Invalid keyboard-shortcuts file: binding at index 0 (“close-tab”) is missing its key.",
     ],
   ])("rejects %s with the exact message (#4386)", (_label, entry, message) => {
     const json = JSON.stringify({ version: KEYBINDING_EXPORT_VERSION, bindings: [entry] });

@@ -343,6 +343,8 @@ impl CertReviewer for WindowCertReviewer<'_> {
             issuer: request.issuer,
             changed: request.changed,
             previous_fingerprints: request.previous_fingerprints,
+            redirected_from: request.redirected_from,
+            redirect_hop: request.redirect_hop,
         };
         if let Err(e) = self.window.app_handle().emit_to(
             tauri::EventTarget::labeled(self.window.label()),

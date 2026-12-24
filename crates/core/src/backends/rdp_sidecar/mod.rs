@@ -780,6 +780,8 @@ async fn route_messages<R>(
                 subject,
                 issuer,
                 host,
+                redirected_from,
+                redirect_hop,
             }) => {
                 // Forward the untrusted-cert prompt up to the manager,
                 // which owns the trust store + user dialog (#1767). If the
@@ -790,6 +792,8 @@ async fn route_messages<R>(
                         subject,
                         issuer,
                         host,
+                        redirected_from,
+                        redirect_hop,
                     })
                     .await
                     .is_err()
@@ -2011,9 +2015,11 @@ mod tests {
             &mut sidecar_stdout,
             &SidecarMessage::CertPrompt {
                 fingerprint: "sha256:AB:CD".to_string(),
-                subject: Some("CN=host".to_string()),
+                subject: Some("CN=rdsh-07".to_string()),
                 issuer: None,
-                host: None,
+                host: Some("rdsh-07.corp.example".to_string()),
+                redirected_from: Some("desk.example".to_string()),
+                redirect_hop: Some(1),
             },
         )
         .await
@@ -2024,7 +2030,11 @@ mod tests {
             .await
             .expect("cert prompt must reach the manager");
         assert_eq!(prompt.fingerprint, "sha256:AB:CD");
-        assert_eq!(prompt.subject.as_deref(), Some("CN=host"));
+        assert_eq!(prompt.subject.as_deref(), Some("CN=rdsh-07"));
+        // The redirect context reaches the manager intact (#8475).
+        assert_eq!(prompt.host.as_deref(), Some("rdsh-07.corp.example"));
+        assert_eq!(prompt.redirected_from.as_deref(), Some("desk.example"));
+        assert_eq!(prompt.redirect_hop, Some(1));
 
         cancel.cancel();
         let _ = reader.await;

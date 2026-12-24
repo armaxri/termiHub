@@ -65,6 +65,7 @@ export const DEFAULT_TERMINAL_FACE = "DejaVuSansM Nerd Font Mono";
  * device pixels, ran into its neighbours on 1x/1.5x displays (#6380).
  */
 export const DEFAULT_FONT_FAMILY = [
+  // eslint-disable-next-line copy/copy-style -- CSS font-family quoting, not copy
   `'${DEFAULT_TERMINAL_FACE}'`,
   "'DejaVu Sans Mono'",
   "'MesloLGS Nerd Font Mono'",

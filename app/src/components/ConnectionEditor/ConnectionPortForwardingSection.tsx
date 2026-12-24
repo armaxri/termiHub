@@ -12,6 +12,7 @@ import type { TunnelConfig } from "@/types/tunnel";
 import { TUNNEL_TYPE_KINDS, tunnelTypeHelp } from "@/utils/tunnelTypeHelp";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { quoteName } from "@/utils/joinWords";
 interface ConnectionPortForwardingSectionProps {
   /**
    * Id of the saved SSH connection being edited, or `undefined` for a
@@ -56,7 +57,7 @@ export function ConnectionPortForwardingSection({
   const handleStartWithConnection = useCallback(
     (tunnel: TunnelConfig, startWithConnection: boolean) => {
       saveTunnel({ ...tunnel, startWithConnection }).catch((err: unknown) =>
-        toast.failure({ title: `Couldn't update "${tunnel.name}"`, reason: err })
+        toast.failure({ title: `Couldn't update ${quoteName(tunnel.name)}`, reason: err })
       );
     },
     [saveTunnel]

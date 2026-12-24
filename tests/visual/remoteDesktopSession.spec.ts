@@ -30,7 +30,6 @@ import { expect, test, type Page } from "@playwright/test";
 
 import {
   boot,
-  type ByDesign,
   CAPTURE_THEMES,
   CAPTURE_WINDOWS,
   CaptureSet,
@@ -48,6 +47,7 @@ const STATES = {
     "A remote desktop just opened: where do my keystrokes go, and what can I do from the toolbar?",
   "toolbar-captured":
     "I clicked into the remote desktop: do I see that my keyboard goes there, and how to get it back?",
+  "toolbar-scale-menu": "How is the desktop scaled, and which other scalings can I pick?",
   "toolbar-view-only": "I watch a desktop I may not control: is it clear that input is off?",
   "toolbar-monitors": "A session spans two monitors: can I tell which one I see and switch?",
   "toolbar-files-warning": "Files is offered, but its route has a problem: do I notice, and why?",
@@ -93,47 +93,6 @@ const FILES_READY = {
   defaultDir: "/home/ana/Desktop",
 };
 
-/**
- * Known (#6936): the open clipboard panel covers the end of the toolbar,
- * which stays shown while its Clipboard button holds focus. Kept visible in
- * the shots so the review grades it; remove once #6936 lands.
- */
-const CLIPBOARD_UNDER_TOOLBAR: ByDesign = {
-  kind: "text-overlap",
-  match: /"Clipboard"|remote-desktop-(scale|monitor|files|fullscreen|disconnect|cad|clipboard-btn)/,
-  why: "known defect #6936: the clipboard panel is drawn over the hover toolbar",
-};
-
-/**
- * Known (#6938): at 800x600 a toolbar with Files or the monitor selector
- * squeezes the keyboard hint to a letter. Kept in the shots for the review.
- */
-const HINT_SQUEEZED: ByDesign = {
-  kind: "truncated-text",
-  match: /^\[data-testid=remote-desktop-release-hint\]/,
-  why: "known defect #6938: the keyboard hint has no room at the minimum window",
-};
-
-/**
- * Known (#6938): at 800x600 the toolbar with the monitor selector is wider
- * than the window, so Disconnect is pushed past the right edge. Kept in the
- * shots for the review; remove once #6938 lands.
- */
-const MONITOR_TOOLBAR_OVERFLOW: ByDesign[] = (["overflow", "clipped-control"] as const).map(
-  (kind) => ({
-    kind,
-    match: /remote-desktop-disconnect/,
-    why: "known defect #6938: the monitor toolbar is wider than the minimum window",
-  })
-);
-
-/** The known findings a state shows until their fixes land. */
-function knownFindings(state: State): ByDesign[] {
-  if (state.startsWith("clipboard-")) return [CLIPBOARD_UNDER_TOOLBAR, HINT_SQUEEZED];
-  if (state === "toolbar-monitors") return [HINT_SQUEEZED, ...MONITOR_TOOLBAR_OVERFLOW];
-  return state.startsWith("serial-") || state.startsWith("first-frame") ? [] : [HINT_SQUEEZED];
-}
-
 /** What the session's backend answers, per capture. */
 function scenario(answers: Record<string, unknown>, desktop?: MockDesktop): VisualScenario {
   return {
@@ -156,7 +115,8 @@ async function openDesktop(
   theme: string,
   s: VisualScenario,
   type: "rdp" | "vnc" = "rdp",
-  settings: Record<string, unknown> = {}
+  settings: Record<string, unknown> = {},
+  tabOptions: Record<string, unknown> = {}
 ): Promise<void> {
   await boot(page, s, theme);
   await store(
@@ -168,7 +128,7 @@ async function openDesktop(
       type,
       config: { host: HOST, port: type === "rdp" ? 3389 : 5900, username: "ana", ...settings },
     },
-    { contentType: "remote-desktop" }
+    { contentType: "remote-desktop", ...tabOptions }
   );
   await page.waitForFunction(() =>
     (window.__VISUAL_INVOKED__ ?? []).includes("remote_desktop_connect")
@@ -230,8 +190,7 @@ for (const win of CAPTURE_WINDOWS) {
   for (const theme of CAPTURE_THEMES) {
     test.describe(`remote desktop session at ${win.width}x${win.height}, ${theme}`, () => {
       test.use({ viewport: win });
-      const shoot = (page: Page, s: State, root = TAB) =>
-        CAPTURES.shoot(page, s, win, theme, root, knownFindings(s));
+      const shoot = (page: Page, s: State, root = TAB) => CAPTURES.shoot(page, s, win, theme, root);
 
       test("toolbar with the keyboard released and captured", async ({ page }) => {
         await openDesktop(page, theme, scenario({}, DESKTOP));
@@ -256,11 +215,41 @@ for (const win of CAPTURE_WINDOWS) {
         await shoot(page, "toolbar-captured");
       });
 
+      test("scaling menu with the current mode ticked", async ({ page }) => {
+        await openDesktop(page, theme, scenario({}, DESKTOP));
+        await live(page);
+        await hoverDesktop(page);
+        // Inline, or in "More actions" when the window is narrow (#6938).
+        const more = page.locator(id("remote-desktop-more"));
+        if (await more.isVisible()) await more.click();
+        // Send Ctrl+Alt+Del draws its own glyph, not the keyboard chip's (#8477).
+        const cad = page.locator(id("remote-desktop-cad"));
+        await expect(cad.locator("svg.lucide-shield-ellipsis")).toHaveCount(1);
+        await expect(cad.locator("svg.lucide-keyboard")).toHaveCount(0);
+        await page.locator(id("remote-desktop-scale")).click();
+        const menu = page.locator(id("remote-desktop-scale-menu"));
+        await expect(menu).toBeVisible();
+        await expect(menu.locator(id("remote-desktop-scale-fit"))).toHaveAttribute(
+          "aria-checked",
+          "true"
+        );
+        await expect(menu.locator('[role="menuitemradio"]')).toHaveCount(3);
+        await CAPTURES.shoot(page, "toolbar-scale-menu", win, theme, TAB);
+        await menu.locator(id("remote-desktop-scale-pixel")).click();
+        await hoverDesktop(page);
+        await expect(page.locator(`${TAB} canvas`).first()).toBeVisible();
+      });
+
       test("toolbar of a view-only session", async ({ page }) => {
         await openDesktop(page, theme, scenario({}, DESKTOP), "rdp", { viewOnly: true });
         await live(page);
         await hoverDesktop(page);
         await expect(page.locator(id("remote-desktop-viewonly"))).toBeVisible();
+        // The badge stands with the host; Disconnect stays last (#8477).
+        await expect(page.locator(`${id("remote-desktop-toolbar")} > :last-child`)).toHaveAttribute(
+          "data-testid",
+          "remote-desktop-disconnect"
+        );
         await shoot(page, "toolbar-view-only");
       });
 
@@ -304,6 +293,10 @@ for (const win of CAPTURE_WINDOWS) {
         await live(page);
         await hoverDesktop(page);
         await expect(page.locator(id("remote-desktop-files-warning"))).toBeVisible();
+        // A glyph, not a colour-only dot (#8477).
+        await expect(
+          page.locator(`${id("remote-desktop-files-warning")} svg.lucide-triangle-alert`)
+        ).toHaveCount(1);
         await shoot(page, "toolbar-files-warning");
       });
 
@@ -465,6 +458,14 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(hero).toHaveClass(/\brd-overlay__icon--warning\b/);
         await expect(hero).not.toHaveClass(/\blucide-octagon-x\b/);
         await expect(mark).toHaveClass(/\blucide-wifi-off\b/);
+        // #8478: the same circled hero and type and host chips as every other
+        // state, so it says which desktop ended.
+        const ended = page.locator(id("remote-desktop-overlay-error"));
+        await expect(ended.locator(".ui-connect-progress__badge svg.rd-overlay__icon")).toHaveCount(
+          1
+        );
+        await expect(ended.locator(".ui-chip")).toHaveText(["RDP", HOST]);
+        await expectTypeGlyph(page, "rdp", `${id("remote-desktop-overlay-error")} .ui-chip__icon`);
         await shoot(page, "session-ended");
 
         // One heading for every ended state; the cause line says who ended it.
@@ -473,7 +474,7 @@ for (const win of CAPTURE_WINDOWS) {
         // closing under a session, which draws wifi-off (#8279).
         await state(page, { state: "serverClosed" });
         await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
-          "The server ended the session."
+          `${HOST} ended the session.`
         );
         await expect(page.locator(id("remote-desktop-overlay-error"))).not.toContainText(
           "Session ended by the server"
@@ -486,8 +487,9 @@ for (const win of CAPTURE_WINDOWS) {
 
         await state(page, { state: "closed" });
         await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
-          "You disconnected this session."
+          `You disconnected from ${HOST}.`
         );
+        await expect(ended.locator(".ui-chip")).toHaveText(["RDP", HOST]);
         await expect(hero).toHaveClass(/\blucide-unplug\b/);
         await expect(mark).toHaveClass(/\blucide-unplug\b/);
         await shoot(page, "session-ended-by-user");
@@ -528,8 +530,9 @@ for (const win of CAPTURE_WINDOWS) {
 
       test("first-frame wait and its timeout", async ({ page }) => {
         await page.clock.install();
-        // No desktop: the session is up, but no frame ever arrives.
-        await openDesktop(page, theme, scenario({}));
+        // No desktop: the session is up, but no frame ever arrives. Opened
+        // from a saved connection, so the timeout offers Edit connection (#8478).
+        await openDesktop(page, theme, scenario({}), "rdp", {}, { connectionId: "conn-desk" });
         await state(page, { state: "active" });
         await page.locator(id("remote-desktop-overlay-first-frame")).waitFor();
         const mark = page.locator("[role=tab]", { hasText: HOST }).locator(".tab__state-dot");
@@ -562,6 +565,13 @@ for (const win of CAPTURE_WINDOWS) {
         // connected dot.
         await expect(mark).toHaveClass(/tab__state-dot--failed/);
         await expect(mark).toHaveAttribute("aria-label", "Connection failed");
+        // #8478: the advice is the plain hint, not the red raw-error box, and
+        // the display settings it points at are one click away.
+        await expect(noFrame.locator(".ui-connect-progress__error")).toHaveCount(0);
+        await expect(noFrame.locator(".terminal-connection-overlay__hint-text")).toContainText(
+          "display settings"
+        );
+        await expect(page.locator(id("remote-desktop-first-frame-edit"))).toBeVisible();
         await restPointer(page);
         await shoot(page, "first-frame-timed-out");
       });

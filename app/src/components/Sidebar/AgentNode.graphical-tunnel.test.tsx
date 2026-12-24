@@ -217,7 +217,7 @@ describe("AgentNode — VNC/RDP connections tunnelled through the agent (#3241)"
       { action: { label: string; onClick: () => void } },
     ];
     // Not the bare "Connect canceled", and an info toast, not a success.
-    expect(message).toBe('Connect to "Build server" canceled.');
+    expect(message).toBe("Connect to “Build server” canceled.");
     expect(options.action.label).toBe("Retry");
 
     await act(async () => options.action.onClick());

@@ -33,6 +33,7 @@ import type { FolderMoveActions } from "./FolderMoveMenuItems";
 import { MoveToFolderSubmenu } from "./MoveToFolderSubmenu";
 import { NetworkToolsSubmenu } from "./NetworkToolsSubmenu";
 import type { ConnectionClipboardActions } from "./useConnectionClipboard";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Keyboard / menu alternatives to dragging a connection in the tree (#4528):
@@ -82,8 +83,9 @@ export interface ConnectionRowMenuItemsProps {
   hasNetworkTarget: boolean;
   /** It goes through jump hosts (#5850). */
   hasJumpHosts: boolean;
+  /** Connects the row, or every row of its multi-selection (#8464). */
   onConnect: () => void;
-  /** Connects in a new panel beside the active one (#8201). */
+  /** Connects in a new panel beside the active one (#8201); a selection all goes there. */
   onConnectInNewPanel: () => void;
   onEdit: () => void;
   /** Starts the inline rename (F2 does the same, #7966). */
@@ -156,6 +158,7 @@ export function ConnectionRowMenuItems({
         onConnect={onConnect}
         onConnectInNewPanel={onConnectInNewPanel}
         shortcut={localKeyShortcut("treeRow", "activate")}
+        count={bulkCount}
         connectTestId="context-connection-connect"
         newPanelTestId="context-connection-connect-new-panel"
       />
@@ -163,8 +166,8 @@ export function ConnectionRowMenuItems({
         <MenuItem onSelect={onManagePlugin} data-testid="context-connection-manage-plugin">
           <Puzzle size={ICON_SIZE.sm} />{" "}
           {pluginIssue.installed
-            ? `Manage plugin '${pluginIssue.pluginName}'`
-            : `Install plugin '${pluginIssue.pluginId}'…`}
+            ? `Manage plugin ${quoteName(pluginIssue.pluginName)}`
+            : `Install plugin ${quoteName(pluginIssue.pluginId)}…`}
         </MenuItem>
       )}
       <ConnectionFileMenuItems

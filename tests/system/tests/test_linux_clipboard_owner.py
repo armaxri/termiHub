@@ -1,6 +1,6 @@
 """The app's Linux delayed-render clipboard owners, read by a second client (#5170).
 
-"Copy to clipboard" in a remote desktop's clipboard panel puts the files the
+"Copy files to this computer" in a remote desktop's clipboard panel puts the files the
 remote copied on the host clipboard with **delayed rendering**
 (``app/src-tauri/src/linux_clipboard``): the app owns the X11 ``CLIPBOARD``
 selection and, on a Wayland session, a ``wlr-data-control`` source. No byte
@@ -18,7 +18,7 @@ manager does, and check what the app promises:
 * every paste is a fresh fetch, and a target that was never advertised is
   refused without a fetch;
 * another app copying takes the clipboard over (the app's promise is dropped,
-  nothing is fetched meanwhile) and a new "Copy to clipboard" takes it back;
+  nothing is fetched meanwhile) and a new "Copy files to this computer" takes it back;
 * quitting the app leaves no owner behind, and a relaunch does not re-own.
 
 The remote is the ``mock-remote-desktop`` backend (built into the test app):
@@ -158,7 +158,7 @@ class _ClipboardOwnerSuite(RemoteDesktopUi, SettingsUi, SidebarUi, TabsUi, Conne
         )
 
     def copy_files_to_host(self, owned: Callable[[], bool]) -> None:
-        """Open the clipboard panel and click "Copy to clipboard" until ``owned``."""
+        """Open the clipboard panel and click "Copy files to this computer" until ``owned``."""
         if not self.driver.exists(self.CLIPBOARD_TEXT):
             self.driver.click(self.CLIPBOARD_BUTTON)
         self.wait(

@@ -19,6 +19,7 @@ import {
   Plug,
   RadioTower,
   RefreshCw,
+  ShieldEllipsis,
   Signal,
   Stethoscope,
   Trash2,
@@ -141,6 +142,12 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   a tab has one mark position. Never a dot: the new-output mark is the dot,
  *   and the two read alike side by side on the strip.
  *
+ * - `ctrlAltDel`: sending Ctrl+Alt+Del to a remote desktop (#8477), the
+ *   secure attention keys that open the remote's security screen: the remote
+ *   desktop toolbar's button and its "More actions" entry. The shield with
+ *   dots, so it is not the keyboard, which the toolbar's keyboard chip draws
+ *   for where the keystrokes go.
+ *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
  * glyph, or when a file other than this map imports one of the action glyphs
@@ -174,6 +181,7 @@ export const MEANING_ICONS = {
   copyPath: CopySlash,
   clearData: Trash2,
   duplicate: CopyPlus,
+  ctrlAltDel: ShieldEllipsis,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

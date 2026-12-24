@@ -127,7 +127,7 @@ for (const viewport of [
 
       const dialog = tid(page, "file-move-conflict-dialog");
       await expect(dialog).toContainText("Copy and replace?");
-      await expect(dialog).toContainText(`"${FILE}" already exists in ${DEEP}`);
+      await expect(dialog).toContainText(`“${FILE}” already exists in ${DEEP}`);
       await expect(tid(page, "file-move-conflict-cancel")).toHaveText("Skip");
       await expect(tid(page, "file-move-conflict-alternate")).toHaveText("Keep both");
       await expect(tid(page, "file-move-conflict-confirm")).toHaveText("Copy and replace");

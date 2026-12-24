@@ -169,7 +169,7 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       {
         id: "rename",
         keys: ["F2"],
-        action: "Rename the connection or folder in place (an agent: open its editor)",
+        action: "Rename the connection, folder or agent in place",
       },
       {
         id: "delete",

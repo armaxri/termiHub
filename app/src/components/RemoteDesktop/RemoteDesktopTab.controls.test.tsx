@@ -118,24 +118,25 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function render(session: RemoteDesktopSession = fakeSession()) {
+async function render(session: RemoteDesktopSession = fakeSession()) {
   hoisted.session = session;
-  act(() => root.render(withTooltip(<RemoteDesktopTab tabId={tabId} isVisible />)));
+  // Async, so the tab's mount-time promises settle inside act.
+  await act(async () => root.render(withTooltip(<RemoteDesktopTab tabId={tabId} isVisible />)));
 }
 
 const toolbar = () => q("remote-desktop-toolbar");
 
-describe("RemoteDesktopTab — controls (#5836)", () => {
-  it("aborts the wait for the first frame from the waiting overlay", () => {
+describe("RemoteDesktopTab — controls (#5836)", async () => {
+  it("aborts the wait for the first frame from the waiting overlay", async () => {
     const session = fakeSession();
-    render(session);
+    await render(session);
     act(() => q("remote-desktop-first-frame-abort")?.click());
     expect(session.cancelReconnect).toHaveBeenCalledTimes(1);
     expect(session.reconnect).not.toHaveBeenCalled();
   });
 
-  it("keeps the toolbar shown above the open clipboard panel (#6936)", () => {
-    render();
+  it("keeps the toolbar shown above the open clipboard panel (#6936)", async () => {
+    await render();
     expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(false);
     act(() => q("remote-desktop-clipboard-btn")?.click());
     expect(q("remote-desktop-clipboard-panel")).not.toBeNull();
@@ -145,8 +146,8 @@ describe("RemoteDesktopTab — controls (#5836)", () => {
     expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(false);
   });
 
-  it("shows the toolbar on its own once the desktop paints, then hides it again", () => {
-    render();
+  it("shows the toolbar on its own once the desktop paints, then hides it again", async () => {
+    await render();
     expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(false);
     act(() => hoisted.onFirstFrame?.());
     expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(true);
@@ -154,8 +155,8 @@ describe("RemoteDesktopTab — controls (#5836)", () => {
     expect(toolbar()?.classList.contains("rd-toolbar--revealed")).toBe(false);
   });
 
-  it("says where the keyboard goes as the canvas captures and releases it", () => {
-    render();
+  it("says where the keyboard goes as the canvas captures and releases it", async () => {
+    await render();
     const state = () => q("remote-desktop-release-hint")?.getAttribute("data-state");
     expect(state()).toBe("released");
     act(() => hoisted.onCaptureChange?.(true));
@@ -164,18 +165,45 @@ describe("RemoteDesktopTab — controls (#5836)", () => {
     expect(state()).toBe("released");
   });
 
-  it("names the scale mode and the one a click switches to", () => {
-    render(fakeSession({ scaleMode: "fit", fixedResolution: true }));
+  it("names the scale mode and switches to the one picked from its menu (#8477)", async () => {
+    await render(fakeSession({ scaleMode: "fit", fixedResolution: true }));
     const scale = q("remote-desktop-scale");
     expect(scale?.textContent).toBe("Fit to tab");
-    expect(scale?.getAttribute("title")).toBe("Scaling: Fit to tab — click for 1:1 pixel");
-    act(() => scale?.click());
+    expect(scale?.getAttribute("aria-label")).toBe("Scaling: Fit to tab");
+    act(() => {
+      scale?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const pixel = document.querySelector<HTMLElement>('[data-testid="remote-desktop-scale-pixel"]');
+    act(() => pixel?.click());
     expect(q("remote-desktop-scale")?.textContent).toBe("1:1 pixel");
   });
 
-  it("disconnects from the toolbar without dialling again", () => {
+  it("offers Exit full screen once the desktop fills the screen (#8477)", async () => {
+    await render();
+    const fullscreen = () => q("remote-desktop-fullscreen");
+    expect(fullscreen()?.getAttribute("aria-label")).toBe("Full screen");
+    const surface = q("remote-desktop-tab");
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      get: () => surface,
+    });
+    try {
+      act(() => document.dispatchEvent(new Event("fullscreenchange")));
+      expect(fullscreen()?.getAttribute("aria-label")).toBe("Exit full screen");
+      expect(fullscreen()?.getAttribute("aria-pressed")).toBe("true");
+    } finally {
+      Object.defineProperty(document, "fullscreenElement", {
+        configurable: true,
+        get: () => null,
+      });
+    }
+    act(() => document.dispatchEvent(new Event("fullscreenchange")));
+    expect(fullscreen()?.getAttribute("aria-label")).toBe("Full screen");
+  });
+
+  it("disconnects from the toolbar without dialling again", async () => {
     const session = fakeSession();
-    render(session);
+    await render(session);
     act(() => q("remote-desktop-disconnect")?.click());
     expect(session.disconnect).toHaveBeenCalledTimes(1);
     expect(session.reconnect).not.toHaveBeenCalled();

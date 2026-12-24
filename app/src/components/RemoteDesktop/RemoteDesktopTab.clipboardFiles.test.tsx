@@ -1,7 +1,7 @@
 /**
  * Delayed-render paste of remote-copied files (#1804 macOS, #1814 Windows,
  * #1815/#1847 Linux): opening the clipboard panel lists the files the remote
- * copied under "Remote files", and "Copy to clipboard" binds them onto the host
+ * copied under "Files", and "Copy files to this computer" binds them onto the host
  * OS clipboard and confirms with an "N file(s) ready" toast (#4004).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -135,7 +135,7 @@ async function openPanel(files: RemoteClipboardFile[], bound = files.length) {
   expect(byTestId("remote-desktop-clipboard-panel")).not.toBeNull();
 }
 
-/** Click "Copy to clipboard" and let the async bind settle. */
+/** Click "Copy files to this computer" and let the async bind settle. */
 async function clickCopy() {
   const copy = byTestId<HTMLButtonElement>("remote-desktop-clipboard-copy-files");
   if (!copy) throw new Error("copy button not rendered");
@@ -147,19 +147,19 @@ async function clickCopy() {
 }
 
 describe("RemoteDesktopTab — remote clipboard files (#1804/#1814/#1815)", () => {
-  it("lists the remote-copied files under 'Remote files', marking folders", async () => {
+  it("lists the remote-copied files under 'Files', marking folders", async () => {
     await openPanel([file(0, "report.pdf"), file(1, "photos", true), file(2, "naïve 日本.txt")]);
     expect(hoisted.session.remoteClipboardFiles).toHaveBeenCalledTimes(1);
 
     const section = byTestId("remote-desktop-clipboard-files");
     expect(section).not.toBeNull();
-    expect(section?.textContent).toContain("Remote files");
+    expect(section?.textContent).toContain("Files");
     const names = Array.from(section?.querySelectorAll(".rd-clipboard__file") ?? []).map(
       (el) => el.textContent
     );
     expect(names).toEqual(["report.pdf", "photos/", "naïve 日本.txt"]);
     expect(byTestId("remote-desktop-clipboard-copy-files")?.textContent).toContain(
-      "Copy to clipboard"
+      "Copy files to this computer"
     );
   });
 
@@ -169,12 +169,12 @@ describe("RemoteDesktopTab — remote clipboard files (#1804/#1814/#1815)", () =
     expect(byTestId("remote-desktop-clipboard-copy-files")).toBeNull();
   });
 
-  it("binds the files to the host clipboard and toasts 'N files ready'", async () => {
+  it("binds the files to the host clipboard and toasts 'N files copied'", async () => {
     await openPanel([file(0, "a.txt"), file(1, "b.txt")]);
     await clickCopy();
     expect(hoisted.session.bindClipboardFiles).toHaveBeenCalledTimes(1);
     expect(hoisted.toastSuccess).toHaveBeenCalledWith(
-      "2 files ready — paste into any app",
+      "2 files copied to this computer — paste into any app",
       expect.any(Object)
     );
   });
@@ -183,7 +183,7 @@ describe("RemoteDesktopTab — remote clipboard files (#1804/#1814/#1815)", () =
     await openPanel([file(0, "only.txt")]);
     await clickCopy();
     expect(hoisted.toastSuccess).toHaveBeenCalledWith(
-      "1 file ready — paste into any app",
+      "1 file copied to this computer — paste into any app",
       expect.any(Object)
     );
   });
@@ -214,7 +214,7 @@ describe("RemoteDesktopTab — remote clipboard files (#1804/#1814/#1815)", () =
 describe("RemoteDesktopTab — clipboard text box name (#4351)", () => {
   it("renders the clipboard text through ui/Textarea with an accessible name", async () => {
     await openPanel([]);
-    const textbox = getByRole("textbox", "Remote clipboard text", container);
+    const textbox = getByRole("textbox", "Clipboard text", container);
     expect(textbox).toBe(byTestId("remote-desktop-clipboard-text"));
     expect(textbox.classList.contains("ui-textarea")).toBe(true);
   });

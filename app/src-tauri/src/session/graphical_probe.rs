@@ -33,6 +33,7 @@ use tracing::{debug, info, warn};
 use termihub_core::connection::{CertPrompt, GraphicalBackend};
 use termihub_core::errors::{ConnectFailureKind, SessionError};
 
+use crate::session::graphical_manager::redirect_context;
 use crate::session::rdp_trust_store::{RdpTrustStore, TrustLookup};
 
 /// How long an interactive certificate review may stay unanswered before it is
@@ -53,6 +54,11 @@ pub(crate) struct CertReviewRequest {
     /// certificate `changed` (#6792); `None` on first contact. Never from the
     /// server.
     pub previous_fingerprints: Option<Vec<String>>,
+    /// The server that sent the session on to `host`, when `host` is a
+    /// redirect target (#8475).
+    pub redirected_from: Option<String>,
+    /// Which redirection reached `host`, counted from 1 (#8475).
+    pub redirect_hop: Option<u32>,
 }
 
 /// The user's explicit verdict on a [`CertReviewRequest`].
@@ -280,6 +286,11 @@ async fn answer_cert_prompt(
 
     let declined = match reviewer {
         Some(reviewer) => {
+            let (redirected_from, redirect_hop) = redirect_context(
+                prompt.host.as_deref(),
+                prompt.redirected_from.clone(),
+                prompt.redirect_hop,
+            );
             let request = CertReviewRequest {
                 host: host.to_string(),
                 fingerprint: prompt.fingerprint.clone(),
@@ -287,6 +298,8 @@ async fn answer_cert_prompt(
                 issuer: prompt.issuer.clone(),
                 changed,
                 previous_fingerprints,
+                redirected_from,
+                redirect_hop,
             };
             let verdict = tokio::select! {
                 biased;

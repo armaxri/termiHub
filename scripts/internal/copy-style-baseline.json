@@ -1,1 +1,7 @@
-{}
+{
+  "app/src/components/Settings/KeyboardSettings.tsx": {
+    "curly-quotes": {
+      "\"{…}\" is already used by \"{…}\".": 1
+    }
+  }
+}

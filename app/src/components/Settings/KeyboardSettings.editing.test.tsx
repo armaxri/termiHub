@@ -158,7 +158,7 @@ describe("KeyboardSettings editing (#5842)", () => {
     expect(line.textContent).toContain('already used by "Next tab"');
 
     const show = byTestId("keybinding-conflict-show")!;
-    expect(show.textContent).toBe('Show "Next tab"');
+    expect(show.textContent).toBe("Show “Next tab”");
     await act(async () => show.click());
     expect(document.activeElement).toBe(byTestId("keybinding-binding-next-tab"));
     // The notice stays, so the user can come back and decide.

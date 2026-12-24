@@ -56,7 +56,7 @@ describe("DynamicField select with a stale saved value (#6991)", () => {
     // One other option would lock the select; a stale value must not.
     expect(trigger.hasAttribute("disabled")).toBe(false);
     const stale = query("field-distribution-stale");
-    expect(stale?.textContent).toContain('"Ubuntu-22.04" is not available');
+    expect(stale?.textContent).toContain("“Ubuntu-22.04” is not available");
     expect(trigger.getAttribute("aria-describedby")).toContain(stale!.id);
   });
 
@@ -68,7 +68,7 @@ describe("DynamicField select with a stale saved value (#6991)", () => {
   });
 
   it("leaves the line to the validation error once that is shown", () => {
-    render(selectField("shell", ["zsh", "bash"]), "fish", '"fish" is not available');
+    render(selectField("shell", ["zsh", "bash"]), "fish", "“fish” is not available");
     expect(query("field-shell-stale")).toBeNull();
   });
 

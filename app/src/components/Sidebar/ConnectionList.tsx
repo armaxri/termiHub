@@ -57,13 +57,19 @@ import { BulkEditConnectionsDialog } from "./BulkEditConnectionsDialog";
 import { useBulkEditRequest } from "./bulkEditRequest";
 import { Button, Tooltip, SidebarEmptyState, SidebarSearch } from "@/components/ui";
 import { ConnectionsEmptyState } from "./ConnectionsEmptyState";
+import { HostQueryNoResultsActions } from "./HostQueryNoResultsActions";
 import { REMOTE_AGENTS_PURPOSE } from "./remoteAgentsCopy";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useSectionResize } from "@/hooks/useSectionResize";
 import { useTreeSelection } from "@/hooks/useTreeSelection";
 import { SelectionCountLine } from "./SelectionCountLine";
 import { useConnectionClipboard } from "./useConnectionClipboard";
-import { bulkCountFor, extendSelectionDelta, isToggleSelectKey } from "./connectionSelection";
+import {
+  bulkCountFor,
+  extendSelectionDelta,
+  isToggleSelectKey,
+  selectedConnectionsInOrder,
+} from "./connectionSelection";
 import {
   useSidebarFollowsActiveTab,
   revealConnectionRow,
@@ -748,6 +754,19 @@ const ConnectionItem = memo(function ConnectionItem({
     [onConnect, connection]
   );
   const connectInNewPanel = useConnectInNewPanel();
+  // Connect acts on the row's multi-selection, as every other bulk entry does
+  // (#8464): the selection the tree publishes (its visible rows, in tree
+  // order), else the row alone.
+  const connectSelection = useCallback(() => {
+    if (bulkCount === 0) {
+      onConnect(connection);
+      return;
+    }
+    const ids = useBulkEditRequest.getState().selection;
+    for (const target of selectedConnectionsInOrder(ids, currentConnectionsView().connections)) {
+      onConnect(target);
+    }
+  }, [bulkCount, onConnect, connection]);
 
   // The row's one item list (#7966): right-click, "…" and Shift+F10.
   const menu = (
@@ -772,8 +791,8 @@ const ConnectionItem = memo(function ConnectionItem({
       }
       hasNetworkTarget={networkTarget !== null}
       hasJumpHosts={jumpHosts.length > 0}
-      onConnect={() => onConnect(connection)}
-      onConnectInNewPanel={() => connectInNewPanel(() => onConnect(connection))}
+      onConnect={connectSelection}
+      onConnectInNewPanel={() => connectInNewPanel(connectSelection)}
       onEdit={() => onEdit(connection.id)}
       onRename={() => onRename(connection.id)}
       onDuplicate={() => onDuplicate(connection.id)}
@@ -1301,9 +1320,16 @@ function ConnectionListView() {
   const activateNode = useCallback(
     (node: VisibleTreeNode) => {
       if (node.kind === "folder") handleToggleFolder(node.id);
-      else if (node.connection) handleConnect(node.connection);
+      else if (node.connection) {
+        // On a multi-selection, Enter connects all of it, as the menu's
+        // "Connect N" does (#8464).
+        const ids = bulkTargetsFor(node.id);
+        const targets = ids.length > 1 ? selectedConnectionsInOrder(ids, connections) : [];
+        if (targets.length > 1) for (const target of targets) void handleConnect(target);
+        else handleConnect(node.connection);
+      }
     },
-    [handleToggleFolder, handleConnect]
+    [handleToggleFolder, handleConnect, bulkTargetsFor, connections]
   );
 
   // Shared roving-nav keydown handler (Up/Down, Home/End, Enter, type-ahead,
@@ -2112,6 +2138,7 @@ function ConnectionListView() {
         onKeyDown={handleFilterKeyDown}
         matchCount={matchCount === null ? null : matchCountLabel(matchCount)}
         nothingMatches={nothingMatches}
+        noResultsActions={<HostQueryNoResultsActions query={filterQuery} />}
         noResultsTestId="connections-filter-empty"
         noResultsClearTestId="connections-filter-empty-clear"
         data-testid="connection-filter-input"

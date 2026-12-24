@@ -670,7 +670,7 @@ keys are bound to the row itself, so they never fire while a terminal has focus.
 | <kbd>←</kbd> / <kbd>→</kbd>                                                 | Collapse / expand a folder, or move to its parent / first child             |
 | <kbd>Enter</kbd> / <kbd>Space</kbd>                                         | Connect, or open / close the folder                                         |
 | <kbd>Shift</kbd>+<kbd>F10</kbd> / the Menu key                              | Open the row's menu (the same menu as right-click and its … button)         |
-| <kbd>F2</kbd>                                                               | Rename the connection or folder in place (an agent: open its editor)        |
+| <kbd>F2</kbd>                                                               | Rename the connection, folder or agent in place                             |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd>                                    | Delete the row, after the same confirmation (and Undo) as the menu's Delete |
 | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Move the connection, folder or agent up / down                              |
 | <kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>                                | Connections: extend the selection to the row above / below                  |

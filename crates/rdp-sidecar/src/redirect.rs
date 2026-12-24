@@ -333,6 +333,18 @@ impl HopGuard {
     }
 }
 
+/// How the session reached a redirect target (#8475): the server that sent it
+/// on and which redirection of the session that was. The certificate prompt
+/// carries it so the user sees why they are asked to trust a host they never
+/// typed. Context only: trust still keys on the target's own name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Via {
+    /// The server that sent the Server Redirection.
+    pub from: String,
+    /// Which redirection of the session this is, counted from 1.
+    pub hop: u32,
+}
+
 /// What a preflight learns about a server's certificate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerIdentity {

@@ -13,7 +13,8 @@ import { ConnectionIcon } from "@/utils/connectionIcons";
 import { connectSavedConnection } from "@/utils/connectSavedConnection";
 import { pickRecentConnections } from "@/utils/recentConnections";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import { PRODUCT_SENTENCE } from "@/utils/productCopy";
+import { productSentence } from "@/utils/productCopy";
+import { useConnectionTypesList } from "@/utils/connectionTypeWords";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { closePanelGuarded, closeTabGroupGuarded } from "@/utils/tabGroupCloseGuard";
 import {
@@ -35,8 +36,10 @@ const COMPACT_RECENT = 3;
 /** The welcome of a window with no saved connections yet (#6578). */
 export const WELCOME_TITLE = "Start with a connection";
 
-/** What termiHub is for, on the welcome (#6578). */
-export const WELCOME_PURPOSE = `${PRODUCT_SENTENCE} Save one as a connection to open it again in one click.`;
+/** What termiHub is for, on the welcome (#6578), naming the registry's types (#8469). */
+export function welcomePurpose(types: string): string {
+  return `${productSentence(types)} Save one to open it again in one click.`;
+}
 
 /** The compact state's hint that a tab can be dragged into the panel (#7058). */
 export const DRAG_TAB_HINT = "Or drag a tab here.";
@@ -135,6 +138,7 @@ export interface EmptyWindowStateProps {
  * {@link emptyPanelClose}).
  */
 export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
+  const connectionTypes = useConnectionTypesList();
   const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
   const setActivePanel = useAppStore((s) => s.setActivePanel);
   const openConnectionEditorTab = useAppStore((s) => s.openConnectionEditorTab);
@@ -194,7 +198,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                 : "Start a local terminal here."
               : hasConnections
                 ? "Start a local terminal, or open one of your connections."
-                : WELCOME_PURPOSE}
+                : welcomePurpose(connectionTypes)}
             {multiWindow && (
               <>
                 {" "}

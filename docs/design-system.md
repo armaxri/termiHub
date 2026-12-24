@@ -333,7 +333,10 @@ One outcome has one tone on the connect overlay (#8260). `ConnectProgress` maps 
 to a tone in one table (`RESTING_LOOK`): a failed and a timed-out connect are failures (the connect
 did not complete and offers Retry), so both draw the red octagon badge, the red failed stage and the
 red error box; the heading ("Timed out") and the time line ("Gave up after …") give the reason. An
-aborted connect is neutral: the grey stop square, no error box. `ui.css` tones the badge, the
+aborted connect is neutral: the grey stop square, no error box. A remote desktop session that was
+up and has ended rests on the same overlay (`ended`, #8478): the neutral circled badge holds its
+session-end glyph, toned by cause as the terminal's notice is, with the type and host chips of every
+other state, and no error box. `ui.css` tones the badge, the
 stage and the box from the root's `data-tone` alone, and `ConnectProgress.tone.guard.test.ts`
 fails when the three diverge or a phase is toned on its own.
 
@@ -621,6 +624,9 @@ show the same items (#7908).
 - **Connect entries**: every row you connect to (a saved connection, a favorite, an agent's
   connection, a recent session) opens its menu with "Connect", then "Connect in new panel", from
   one component, `ConnectMenuItems` (`app/src/components/Sidebar/ConnectMenuItems.tsx`, #8201).
+  On a multi-selection they name the count, "Connect 3" and "Connect 3 in new panel", and act on
+  the whole selection like every other bulk entry; "in new panel" splits once and opens every tab
+  in that one panel (#8464).
 - **Order**: the item's own actions first (Open, Run, Connect, Launch), a separator, then "Edit…",
   "Rename", "Duplicate", the list's own management items, and "Delete…" last after its separator.
   In Recent and in the automation history the last item is "Remove from history"; in Plugins it is
@@ -657,9 +663,12 @@ its version badge), "Offline", the warning mark for an unverified install, the a
 (`updateMark()`, a plugin row's update) for an update offered or waiting, else the running green.
 Its one action (Abort, Stop reconnecting, Reconnect, Connect, Set up agent…, or "+" once
 connected) and its "…" show on hover like every row's; right-click, "…" and Shift+F10 show one
-agent menu, where F2 opens the agent's editor. The row's action and the menu's item for the same
+agent menu. F2 and its Rename rename the agent in place, as on every row, and Edit… shows no key
+(#8468). The row's action and the menu's item for the same
 deed share one name and glyph from one table, `AGENT_ROW_ACTIONS` (#8257): a failed agent's row and
-menu both say "Reconnect" with the refresh glyph, and the menu lists the row's action first. Its description, address and version are its tooltip.
+menu both say "Reconnect" with the refresh glyph, and the menu lists the row's action first. A
+connected agent's menu leads with the fix for its mark, then a separator: Update agent… when it needs
+an update, Replace with verified agent… for an unverified install (#8468). Its description, address and version are its tooltip.
 
 A terminal tab follows the same rule (#7928): its tab menu and the menu inside the terminal render
 one item list, `terminalTabMenuItems` (`app/src/components/Terminal/`), with one wording, key hint
@@ -759,7 +768,9 @@ confirmation of its own.
 - **No results** (the search hides every item): the view passes `nothingMatches` to its
   `SidebarSearch`, which renders the one `SidebarNoResults` (`app/src/components/ui/`) right under
   the field, the same place in every view. It reads `No <things> match “<query>”.` with a
-  **Clear search** button and no other line; the quoted query stays on one line, whole or cut in
+  **Clear search** button and no other line (a view may put its own actions before Clear search
+  through `SidebarSearch`'s `noResultsActions`: Connections offers "Connect to <host>" and
+  "Save as new connection…" when the query reads as a host, #8467); the quoted query stays on one line, whole or cut in
   its middle by the shared middle cut. The match count beside the field is empty at zero (the
   block says it). A section the search filters to zero hides (Connections' Saved and Remote
   agents, All automations, Monitors, Services' groups); a section it does not search (Quick

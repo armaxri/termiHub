@@ -78,7 +78,9 @@ describe("RemoteDesktopClipboardImage", () => {
 
   it("hides copy when the remote holds no image", async () => {
     await render({ supported: true, image: null });
-    expect(query("remote-desktop-clipboard-image-meta")?.textContent).toBe("No remote image");
+    expect(query("remote-desktop-clipboard-image-meta")?.textContent).toBe(
+      "The remote has not copied an image"
+    );
     expect(query("remote-desktop-clipboard-copy-image")).toBeNull();
   });
 
@@ -94,7 +96,7 @@ describe("RemoteDesktopClipboardImage", () => {
     await click("remote-desktop-clipboard-copy-image");
     expect(hoisted.copy).toHaveBeenCalledWith("rd-1");
     expect(hoisted.toastSuccess).toHaveBeenCalledWith(
-      "Image copied to clipboard (2 × 3)",
+      "Image copied to this computer (2 × 3)",
       expect.any(Object)
     );
   });
@@ -115,7 +117,7 @@ describe("RemoteDesktopClipboardImage", () => {
     hoisted.send.mockResolvedValue(null);
     await click("remote-desktop-clipboard-send-image");
     expect(hoisted.toastInfo).toHaveBeenCalledWith(
-      "No image on the local clipboard",
+      "No image on this computer's clipboard",
       expect.any(Object)
     );
   });
@@ -144,6 +146,6 @@ describe("RemoteDesktopClipboardImage", () => {
     // The button returns to idle so the user can retry with a smaller image.
     const send = query("remote-desktop-clipboard-send-image") as HTMLButtonElement;
     expect(send.disabled).toBe(false);
-    expect(send.textContent).toContain("Send local image");
+    expect(send.textContent).toContain("Send image to remote");
   });
 });

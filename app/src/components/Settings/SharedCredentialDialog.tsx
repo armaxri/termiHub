@@ -11,6 +11,7 @@ import type { NamedCredentialKind } from "@/types/generated/NamedCredentialKind"
 import { errorMessage } from "@/utils/errorMessage";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
 import "./CredentialVault.css";
+import { quoteName } from "@/utils/joinWords";
 
 /** What the dialog does: create a credential, or rename / rotate `credential`. */
 export type SharedCredentialDialogMode =
@@ -38,9 +39,9 @@ function titleFor(mode: SharedCredentialDialogMode): string {
     case "create":
       return "New shared credential";
     case "rename":
-      return `Rename "${mode.credential.name}"`;
+      return `Rename ${quoteName(mode.credential.name)}`;
     case "rotate":
-      return `Change secret of "${mode.credential.name}"`;
+      return `Change secret of ${quoteName(mode.credential.name)}`;
   }
 }
 
@@ -97,7 +98,7 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
         await renameNamedCredential(mode.credential.id, name.trim());
       } else {
         await rotateNamedCredential(mode.credential.id, secret);
-        const message = `"${mode.credential.name}" updated for every connection that uses it.`;
+        const message = `${quoteName(mode.credential.name)} updated for every connection that uses it.`;
         // toast-policy: no-in-place-surface — a rotated secret has no on-screen state
         afterClose(() => toast.success(message));
       }

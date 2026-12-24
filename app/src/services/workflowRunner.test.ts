@@ -178,7 +178,7 @@ describe("executeStep", () => {
 
       expect(outcome.ok).toBe(false);
       const { error } = outcome as { error?: string };
-      expect(error).toMatch(/could not read script file "\/tmp\/missing.sh"/);
+      expect(error).toMatch(/could not read script file “\/tmp\/missing.sh”/);
       expect(error).toContain("no such file");
       expect(send).not.toHaveBeenCalled();
     });

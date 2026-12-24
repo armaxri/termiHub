@@ -111,4 +111,23 @@ describe("SidebarSearch's one no-results block (#8175)", () => {
     act(() => (q("clear") as HTMLButtonElement).click());
     expect(onClearSearch).toHaveBeenCalledTimes(1);
   });
+
+  it("shows a view's own actions before Clear search (#8467)", () => {
+    render(
+      <SidebarSearch
+        things="connections"
+        value="ops@newhost.example"
+        onValueChange={() => {}}
+        hasItems
+        nothingMatches
+        noResultsTestId="none"
+        noResultsClearTestId="clear"
+        noResultsActions={<button data-testid="own">Connect</button>}
+      />
+    );
+    const buttons = [...q("none")!.querySelectorAll("button")].map((b) =>
+      b.getAttribute("data-testid")
+    );
+    expect(buttons).toEqual(["own", "clear"]);
+  });
 });

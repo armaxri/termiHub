@@ -63,7 +63,7 @@ describe("GeneralSettings — stale default shell (#6991)", () => {
   it("shows an uninstalled default shell as '(not found)' and says so", async () => {
     await render("fish");
     expect(trigger()!.textContent).toContain("Fish (not found)");
-    expect(container.textContent).toContain('"Fish" is not available on this computer any more');
+    expect(container.textContent).toContain("“Fish” is not available on this computer any more");
   });
 
   it("changes nothing for an installed default shell", async () => {

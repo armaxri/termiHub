@@ -315,6 +315,7 @@ function scheduleRebuild(attribution: (string | null)[]): void {
   if (rebuildAttempts >= MAX_REBUILDS) {
     const attributed = Array.from(new Set(attribution.filter((id): id is string => !!id)));
     const suspects = (attributed.length > 0 ? attributed : active)
+      // eslint-disable-next-line copy/copy-style -- plugin ids for the log line below, not copy
       .map((id) => `"${id}"`)
       .join(", ");
     frontendLog(

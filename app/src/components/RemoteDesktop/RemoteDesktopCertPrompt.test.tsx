@@ -186,4 +186,78 @@ describe("RemoteDesktopCertPrompt", () => {
     render(<RemoteDesktopCertPrompt prompt={changed} connectionName=" " onDecision={vi.fn()} />);
     expect(document.querySelector('[data-testid="cert-connection"]')).toBeNull();
   });
+
+  describe("a server the session was redirected to (#8475)", () => {
+    const redirected: RemoteDesktopCertPromptPayload = {
+      ...untrusted,
+      host: "rdsh-07.corp.example",
+      subject: "CN=rdsh-07.corp.example",
+      redirected_from: "desk.example",
+      redirect_hop: 1,
+    };
+
+    function lead(): string | null | undefined {
+      return document.querySelector(".ui-trust-prompt__lead")?.textContent;
+    }
+
+    it("says which server sent the session on, and names both", () => {
+      render(
+        <RemoteDesktopCertPrompt
+          prompt={redirected}
+          connectionName="desk.example"
+          onDecision={vi.fn()}
+        />
+      );
+      expect(lead()).toBe(
+        "desk.example sent you on to rdsh-07.corp.example. Its certificate is not yet trusted:"
+      );
+      expect(document.querySelector('[data-testid="cert-host"]')?.textContent).toBe(
+        "rdsh-07.corp.example"
+      );
+      const from = document.querySelector('[data-testid="cert-redirected-from"]');
+      expect(from?.textContent).toBe("desk.example");
+      expect(from?.previousElementSibling?.textContent).toBe("Sent on by");
+    });
+
+    it("names the redirect when it is not the first", () => {
+      render(
+        <RemoteDesktopCertPrompt
+          prompt={{ ...redirected, redirected_from: "rdsh-02.corp.example", redirect_hop: 2 }}
+          onDecision={vi.fn()}
+        />
+      );
+      expect(lead()).toBe(
+        "rdsh-02.corp.example sent you on to rdsh-07.corp.example. " +
+          "This is redirect 2 of this session. Its certificate is not yet trusted:"
+      );
+    });
+
+    it("keeps the MITM warning on a changed certificate", () => {
+      render(
+        <RemoteDesktopCertPrompt prompt={{ ...redirected, changed: true }} onDecision={vi.fn()} />
+      );
+      expect(lead()).toBe(
+        "desk.example sent you on to rdsh-07.corp.example. " +
+          "It presented a different certificate than the one you trusted for:"
+      );
+      expect(document.querySelector('[data-testid="cert-mitm-warning"]')).not.toBeNull();
+    });
+
+    it("offers the same three verdicts", () => {
+      const onDecision = vi.fn();
+      render(<RemoteDesktopCertPrompt prompt={redirected} onDecision={onDecision} />);
+      click("cert-reject");
+      expect(onDecision).toHaveBeenLastCalledWith(false, false);
+      click("cert-accept-once");
+      expect(onDecision).toHaveBeenLastCalledWith(true, false);
+      click("cert-accept-remember");
+      expect(onDecision).toHaveBeenLastCalledWith(true, true);
+    });
+
+    it("says nothing about a redirect for the connection's own host", () => {
+      render(<RemoteDesktopCertPrompt prompt={untrusted} onDecision={vi.fn()} />);
+      expect(lead()).toBe("The RDP server presented a certificate that is not yet trusted for:");
+      expect(document.querySelector('[data-testid="cert-redirected-from"]')).toBeNull();
+    });
+  });
 });

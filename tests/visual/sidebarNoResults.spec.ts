@@ -220,3 +220,70 @@ for (const [width, height] of [
     });
   }
 }
+
+/** A host the Connections list has not saved (#8467). */
+const HOST_QUERY = "ops@newhost.example";
+/** A host too long for the min sidebar: its button must stay inside it. */
+const LONG_HOST = "ops@build-server-frankfurt-0d8db725.example.com";
+
+/** The no-results buttons' words, and whether any runs past the sidebar. */
+async function readButtons(page: Page): Promise<{ labels: string[]; overflow: string[] }> {
+  return page.evaluate(() => {
+    const sidebar = document.querySelector<HTMLElement>("[data-testid=sidebar]")!;
+    const right = sidebar.getBoundingClientRect().right;
+    const buttons = Array.from(sidebar.querySelectorAll<HTMLElement>(".sidebar-no-results button"));
+    return {
+      labels: buttons.map((b) => (b.textContent ?? "").trim()),
+      overflow: buttons
+        .filter(
+          (b) => b.getBoundingClientRect().right > right + 0.5 || b.scrollWidth > b.clientWidth + 1
+        )
+        .map((b) => (b.textContent ?? "").trim()),
+    };
+  });
+}
+
+for (const [width, height] of [
+  [800, 600],
+  [1280, 800],
+] as const) {
+  for (const theme of ["dark", "light"] as const) {
+    test(`a Connections search for an unsaved host offers connect and save (${width}x${height}, ${theme})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.addInitScript((s) => {
+        window.__VISUAL_SCENARIO__ = s;
+      }, SCENARIO);
+      await page.goto("/tests/visual/harness/index.html");
+      await page.waitForFunction(() => window.__visual !== undefined);
+      await page.locator("[data-testid=sidebar]").waitFor();
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      if (width === 800) await sizeSidebarToMin(page);
+      await showView(page, "connections");
+
+      await search(page, HOST_QUERY);
+      await page
+        .locator("[data-testid=sidebar]")
+        .screenshot({ path: join(DIR, `connections-host-${width}-${theme}.png`) });
+      const r = await readButtons(page);
+      expect(r.labels).toEqual([
+        `Connect to ${HOST_QUERY}`,
+        "Save as new connection…",
+        "Clear search",
+      ]);
+      expect(r.overflow).toEqual([]);
+
+      await search(page, LONG_HOST);
+      if (width === 800)
+        await page
+          .locator("[data-testid=sidebar]")
+          .screenshot({ path: join(DIR, `connections-host-${width}-${theme}-long.png`) });
+      expect((await readButtons(page)).overflow).toEqual([]);
+
+      // A search that is not a host keeps the plain state.
+      await search(page, NO_MATCH);
+      expect((await readButtons(page)).labels).toEqual(["Clear search"]);
+    });
+  }
+}

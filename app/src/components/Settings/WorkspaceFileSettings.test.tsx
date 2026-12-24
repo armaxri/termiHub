@@ -237,7 +237,7 @@ describe("WorkspaceFileSettings", () => {
     expect(summary).toBe("Imported 1 workspace");
     expect(options.duration).toBe(Infinity);
     expect(options.description).toContain("untrusted");
-    expect(options.description).toContain('runs "curl x | sh"');
+    expect(options.description).toContain("runs “curl x | sh”");
     expect(options.description).toContain("opens SSH root@evil.example:22");
   });
 

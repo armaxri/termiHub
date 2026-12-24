@@ -58,6 +58,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { createLayoutCommit } from "./layoutCommit";
 import { emptyRestoreOutcome } from "@/utils/workspaceTabKinds";
 import { announceSkippedRestoreTabs, shownGroupIndex } from "../restoredLayout";
+import { quoteName } from "@/utils/joinWords";
 
 /** Debounce timer for auto-saving the last session on layout changes. */
 
@@ -419,7 +420,7 @@ export const createLayoutPersistenceSlice: StateCreator<
             `launchWorkspace(${workspaceId}): "${definition.name}" produced no launchable tabs`
           );
           // toast-policy: explains-outcome — nothing opens, and this says why
-          toast.info(`Workspace "${definition.name}" had no launchable tabs`);
+          toast.info(`Workspace ${quoteName(definition.name)} had no launchable tabs`);
           announceSkippedRestoreTabs(outcome.skipped);
           return;
         }

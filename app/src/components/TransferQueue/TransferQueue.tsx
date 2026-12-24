@@ -14,7 +14,13 @@ import {
   type TransferEntry,
 } from "@/types/transfer";
 import { formatElapsed } from "@/utils/formatters";
-import { TransferEntryRow, transferPermanentFailureHint } from "./TransferEntry";
+import {
+  TransferEntryRow,
+  transferNeedsLook,
+  useTransferSiblingNames,
+  transferPermanentFailureHint,
+} from "./TransferEntry";
+import { problemsFirstKeys } from "@/components/OpenConnections/serviceRowOrder";
 import { panelSummaryParts } from "./transferSummary";
 import { TransferSummaryParts } from "./TransferSummaryParts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -23,10 +29,10 @@ import "./TransferQueue.css";
 import { clock } from "@/utils/clock";
 
 /**
- * Where a row sorts in the panel (#6599): running work first, then what waits
- * to run, then what needs the user (failed, cancelled), then what is done. The
- * list is capped in height, so the transfer still moving — and its Pause and
- * Cancel — must never be the row pushed out of view by failed rows above it.
+ * Where a row sorts in the panel after the rows that need a look (#6599,
+ * #8474): running work, then what waits to run, then what the user stopped,
+ * then what is done. The list is capped in height, so the transfer still
+ * moving, and its Pause and Cancel, sorts above every settled row.
  */
 const ROW_ORDER: Record<TransferEntry["state"], number> = {
   active: 0,
@@ -46,10 +52,22 @@ export function retryableFailedRows(entries: TransferEntry[]): TransferEntry[] {
   return entries.filter((e) => e.state === "failed" && transferPermanentFailureHint(e) === null);
 }
 
-/** The rows in display order: by {@link ROW_ORDER}, otherwise in queue order. */
+/**
+ * The rows in display order (#8474): the ones that need a look first (a failed
+ * row, a pause that waits on credentials; {@link transferNeedsLook}), as Open
+ * connections lists its problems first (#8420, {@link problemsFirstKeys}), so
+ * the header's "1 failed" is never a row hidden below "N more below". The rest
+ * by {@link ROW_ORDER}, otherwise in queue order.
+ */
 export function sortTransferRows(entries: TransferEntry[]): TransferEntry[] {
   // Array.prototype.sort is stable, so rows of one group keep their queue order.
-  return [...entries].sort((a, b) => (ROW_ORDER[a.state] ?? 0) - (ROW_ORDER[b.state] ?? 0));
+  const byState = [...entries].sort(
+    (a, b) => (ROW_ORDER[a.state] ?? 0) - (ROW_ORDER[b.state] ?? 0)
+  );
+  const byId = new Map(byState.map((e) => [e.id, e]));
+  return problemsFirstKeys(
+    byState.map((e) => ({ key: e.id, child: false, problem: transferNeedsLook(e) }))
+  ).map((id) => byId.get(id)!);
 }
 
 /**
@@ -136,6 +154,7 @@ export function TransferQueue() {
 
   const entries = useMemo(() => Object.values(transferQueue), [transferQueue]);
   const rows = useMemo(() => sortTransferRows(entries), [entries]);
+  const siblingNames = useTransferSiblingNames(rows);
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const hiddenBelow = useRowsBelow(list, undefined, rows);
   const summary = useMemo(() => panelSummaryParts(entries), [entries]);
@@ -234,9 +253,10 @@ export function TransferQueue() {
         data-testid="transfer-queue-list"
       >
         {rows.map((entry) => (
-          <div key={entry.id} role="listitem">
+          <div key={entry.id} role="listitem" className="transfer-queue__item">
             <TransferEntryRow
               entry={entry}
+              siblingNames={siblingNames}
               onPause={handlePause}
               onResume={handleResume}
               onCancel={handleCancel}

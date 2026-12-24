@@ -1,7 +1,7 @@
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef } from "react";
 import { RefreshCw, ShieldCheck, X } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { Button, ContentOverlay } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
@@ -28,6 +28,7 @@ import {
 } from "@/components/Terminal/ConnectFailure";
 import { SESSION_END_ICONS, SESSION_END_TONES } from "@/components/Terminal/sessionEndIcons";
 import { ConnectTypeIcon } from "@/components/Terminal/ConnectTypeIcon";
+import type { CredentialReentryParts } from "@/components/Terminal/CredentialReentry";
 import {
   graphicalEndCause,
   sessionEndKindOf,
@@ -78,11 +79,13 @@ interface RemoteDesktopOverlayProps {
   /** The user aborted the connect or reconnect (#5377). */
   aborted?: boolean;
   /**
-   * Inline credential re-entry, shown on an auth failure (#5377). When given,
-   * it is the screen's primary action and Retry is secondary (#6481); render
-   * it with `primary` so its button is the filled, focused one.
+   * Inline credential re-entry, shown on an auth failure (#5377): its "Update
+   * credentials" button leads the action row as the primary action, with Retry
+   * secondary (#6481, #8465); the opened form goes in the body and its
+   * Reconnect replaces Retry. Build it with `primary` so its button is the
+   * filled, focused one.
    */
-  credentialReentry?: ReactNode;
+  credentialReentry?: CredentialReentryParts;
   /**
    * Whether this tab is the active (visible) one. Moves focus to **Reconnect**
    * when a resting failure / closed state appears (#4514); background tabs
@@ -97,15 +100,15 @@ interface RemoteDesktopOverlayProps {
  * server's or backend's reason when given, else the server that ended the
  * session, the user's own Disconnect, or a lost connection.
  */
-function restingCause(state: GraphicalSessionState, message: string | null): string {
+function restingCause(state: GraphicalSessionState, message: string | null, host: string): string {
   switch (state) {
     case "serverClosed":
-      return sessionEndedCause("server", message);
+      return sessionEndedCause("server", message, host);
     case "closed":
       // A non-aborted close is the toolbar's Disconnect.
-      return sessionEndedCause("user", message);
+      return sessionEndedCause("user", message, host);
     default:
-      return sessionEndedCause("lost", message);
+      return sessionEndedCause("lost", message, host);
   }
 }
 
@@ -263,7 +266,10 @@ export function RemoteDesktopOverlay({
     // After a rejected sign-in the fix is new credentials, so "Update
     // credentials" is the primary, focused action and Retry, which would send
     // the same ones again, is secondary (#6481).
-    const reentry = kind === "auth" && credentialReentry ? credentialReentry : null;
+    const reentry = kind === "auth" ? credentialReentry : undefined;
+    const reentryShown = Boolean(reentry?.openButton ?? reentry?.form);
+    // The opened form's Reconnect is the one retry (#8465).
+    const reentryFormOpen = Boolean(reentry?.form);
     // The reason is announced in the words it is shown in: the hint when the
     // raw text is hidden, except a network failure's, whose OS detail is the
     // reason (#5183).
@@ -300,11 +306,15 @@ export function RemoteDesktopOverlay({
                 // No Retry beside Review certificate, nor for a missing or
                 // damaged helper a retry can never fix (#6590).
                 onRetry={
-                  certificateRejected || !isRetryableErrorKind(kind) ? undefined : onReconnect
+                  certificateRejected || !isRetryableErrorKind(kind) || reentryFormOpen
+                    ? undefined
+                    : onReconnect
                 }
                 onEdit={canEdit ? onEditConnection : undefined}
                 onClose={onCloseTab}
-                retrySecondary={reentry !== null}
+                // "Update credentials" leads a rejected sign-in's row (#8465).
+                lead={reentry?.openButton}
+                retrySecondary={reentryShown}
                 // A host that is not there is pinged or looked up (#6833),
                 // after Retry so Enter retries (#7113); a tunnelled host is
                 // the gateway's to reach.
@@ -327,7 +337,7 @@ export function RemoteDesktopOverlay({
           }
         >
           <ConnectFailureHint hint={hint} />
-          {reentry}
+          {reentry?.form}
           {detailsOnly && <ConnectErrorDetails error={error} />}
         </ConnectProgress>
       </div>
@@ -335,29 +345,33 @@ export function RemoteDesktopOverlay({
   }
 
   // Resting states of a session that was up: dropped (no retry running),
-  // server closed, closed.
+  // server closed, closed. The same circled hero and type / host chips as
+  // every other state (#8478), with the session-end glyph in its cause's tone.
   const closed = state === "serverClosed" || state === "closed";
   const endKind = endedSessionEndKind(state);
   const EndIcon = SESSION_END_ICONS[endKind];
   const heading = connectionStateHeading("ended");
-  const cause = restingCause(state, message);
+  const cause = restingCause(state, message, host);
   return (
     <div className="rd-overlay" data-testid="remote-desktop-overlay-error">
-      <ContentOverlay
-        icon={
+      <ConnectProgress
+        {...common}
+        phase="ended"
+        heading={heading}
+        badgeIcon={
           <EndIcon
-            size={ICON_SIZE.hero}
+            size={ICON_SIZE.xl}
             className={`rd-overlay__icon rd-overlay__icon--${SESSION_END_TONES[endKind]}`}
             data-testid={`remote-desktop-end-icon-${endKind}`}
           />
         }
-        heading={heading}
         // Failures the user must act on interrupt; an intentional close
         // (server logoff, closed) is a polite state change (#4514).
         announce={closed ? "polite" : "assertive"}
         announcement={`${heading}. ${cause}`}
         describedBy={messageId}
         autoFocusPrimaryAction={isActive}
+        timeText=""
         actions={
           <>
             {/* Reconnect is what an ended session most likely wants: the
@@ -387,7 +401,7 @@ export function RemoteDesktopOverlay({
         <div id={messageId} className="rd-overlay__sub" data-testid="remote-desktop-ended-cause">
           {cause}
         </div>
-      </ContentOverlay>
+      </ConnectProgress>
     </div>
   );
 }

@@ -52,6 +52,7 @@ import { getBasename, joinPath, joinRemotePath, normalizeDirPath, parentDir } fr
 import { appendToName, isRawAddress, joinEntryName } from "@/utils/rawPath";
 import { clock } from "@/utils/clock";
 import type { OwnerValue } from "@/utils/fileOwner";
+import { quoteName } from "@/utils/joinWords";
 
 /** No attribute op offered — before the capability probe resolves, or on error. */
 const NO_ATTRIBUTE_OPS: FileAttributeOps = { permissions: false, owner: false, symlink: false };
@@ -80,11 +81,11 @@ function runButtonLeg(
   const labels = LEG_LABELS[verb];
   const loading = `${labels.pending} ${fileName}…`;
   const retry = () => void runButtonLeg(queued, verb, fileName, leg, onDone).then(onDone);
-  if (queued) return runTransfer(`${verb} "${fileName}"`, leg, { loading, retry });
+  if (queued) return runTransfer(`${verb} ${quoteName(fileName)}`, leg, { loading, retry });
   return runBlockingTransfer(leg, {
     loading,
     success: `${labels.done} ${fileName}`,
-    errorLabel: `${verb} "${fileName}"`,
+    errorLabel: `${verb} ${quoteName(fileName)}`,
     retry,
   });
 }
@@ -271,11 +272,11 @@ export function useSessionFileSystem() {
   // folder directions are recorded in the interrupted-paste manifest (#3983).
   const downloadFolder = useCallback(
     async (sessionId: string, remotePath: string, folderName: string) => {
-      const label = `Download "${folderName}"`;
+      const label = `Download ${quoteName(folderName)}`;
       const targetDir = await pickPathOrReport(label, async () => {
         const { open } = await import("@/services/nativeDialog");
         return open({
-          title: `Download folder "${folderName}" to…`,
+          title: `Download folder ${quoteName(folderName)} to…`,
           directory: true,
           multiple: false,
         });
@@ -313,7 +314,7 @@ export function useSessionFileSystem() {
         await downloadFolder(sessionFileBrowserId, remotePath, fileName);
         return;
       }
-      const localPath = await pickPathOrReport(`Download "${fileName}"`, () =>
+      const localPath = await pickPathOrReport(`Download ${quoteName(fileName)}`, () =>
         save({ title: "Save file as…", defaultPath: fileName })
       );
       if (!localPath) return;
@@ -394,7 +395,7 @@ export function useSessionFileSystem() {
         // resumable after a restart.
         const upload = async (): Promise<boolean> =>
           runMaybeTrackedTransfer(
-            `Upload "${fileName}"`,
+            `Upload ${quoteName(fileName)}`,
             noClobber(() => uploadLocalFolderToSession(remote, localPath, destPath, overwrite)),
             {
               loading: `Uploading ${fileName}…`,

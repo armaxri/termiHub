@@ -35,7 +35,7 @@ function handlers() {
     onSendCtrlAltDel: vi.fn(),
     onSendWindowsKey: vi.fn(),
     onToggleClipboard: vi.fn(),
-    onCycleScaleMode: vi.fn(),
+    onScaleModeChange: vi.fn(),
     onToggleFullscreen: vi.fn(),
     onDisconnect: vi.fn(),
     onCycleViewport: vi.fn(),
@@ -56,7 +56,6 @@ function render(
           resolution={{ width: 2560, height: 720 }}
           viewOnly={false}
           scaleMode="fit"
-          nextScaleMode="pixel"
           captured={over.captured ?? true}
           commandKey={over.commandKey === undefined ? "ctrl" : over.commandKey}
           monitors={TWO_MONITORS}
@@ -145,7 +144,7 @@ describe("RemoteDesktopToolbar — fitting a narrow tab (#6938)", () => {
     expect(container.querySelector(".rd-toolbar__res")).toBeNull();
     const scale = q("remote-desktop-scale");
     expect(scale?.textContent).toBe("");
-    expect(scale?.getAttribute("aria-label")).toBe("Scaling: Fit to tab — click for 1:1 pixel");
+    expect(scale?.getAttribute("aria-label")).toBe("Scaling: Fit to tab");
     const hint = q("remote-desktop-release-hint");
     expect(hint?.querySelector("[aria-hidden]:not(svg)")?.textContent).toBe("To termiHub");
     // The full sentence stays the accessible text.
@@ -189,10 +188,12 @@ describe("RemoteDesktopToolbar — fitting a narrow tab (#6938)", () => {
     openMore();
     expect(menuItem("remote-desktop-cad")?.textContent).toBe("Send Ctrl+Alt+Del");
     expect(menuItem("remote-desktop-windows-key")?.textContent).toBe("Send Windows key");
-    expect(menuItem("remote-desktop-scale")?.textContent).toBe(
-      "Scaling: Fit to tab — switch to 1:1 pixel"
-    );
-    expect(menuItem("remote-desktop-fullscreen")?.textContent).toBe("Fullscreen");
+    // Scaling is a sub-menu naming the current mode (#8477).
+    const scaling = menuItem("remote-desktop-scale");
+    expect(scaling?.textContent).toBe("ScalingFit to tab");
+    expect(scaling?.getAttribute("aria-label")).toBe("Scaling: Fit to tab");
+    expect(scaling?.getAttribute("aria-haspopup")).toBe("menu");
+    expect(menuItem("remote-desktop-fullscreen")?.textContent).toBe("Full screen");
     // The open menu keeps the hover toolbar shown.
     expect(q("remote-desktop-toolbar")?.classList.contains("rd-toolbar--revealed")).toBe(true);
     act(() => menuItem("remote-desktop-cad")?.click());

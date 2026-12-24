@@ -849,3 +849,57 @@ test("a squeezed head never leaves a gap after its ellipsis (#6484)", async ({ p
     )
   ).toBe(true);
 });
+
+/** Seven saved local shells whose editors open side by side (#8470). */
+const EDITOR_NAMES = [
+  "Throwaway Ubuntu",
+  "Running web container",
+  "Bench console",
+  "Package mirror",
+  "Ubuntu on WSL",
+  "Staging database replica",
+  "Build agent in Frankfurt",
+];
+
+test("connection editor tabs keep the start of their connection's name (#8470)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const connections = EDITOR_NAMES.map((name, i) => ({
+    id: `Work/editor-${i}`,
+    name,
+    folderId: "Work",
+    config: { type: "local", config: { shell: "zsh" } },
+  }));
+  await boot(page, { builtinTypes: true, extraConnections: connections });
+  for (const c of connections) await store(page, "openConnectionEditorTab", c.id);
+  await settle(page);
+
+  const heads = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="tab-title-head-"]')).map(
+      (head) => {
+        // The visible text: the dropped start shows as "…", its words are sr-only.
+        const shown = Array.from(head.childNodes)
+          .filter((n) => !(n instanceof HTMLElement && n.classList.contains("sr-only")))
+          .map((n) => n.textContent ?? "")
+          .join("");
+        const tail = head.parentElement?.querySelector(".tab__title-tail")?.textContent ?? "";
+        return { title: head.parentElement?.textContent ?? "", shown, tail };
+      }
+    )
+  );
+  const editors = heads.filter((h) => EDITOR_NAMES.some((name) => h.title.includes(name)));
+  expect(editors).toHaveLength(EDITOR_NAMES.length);
+  for (const name of EDITOR_NAMES) {
+    const tab = editors.find((h) => h.title.includes(name))!;
+    const firstWord = name.split(" ")[0];
+    // Never just the name's last word ("…Ubuntu"): its first word shows.
+    expect
+      .soft(tab.shown.replace(/^…/u, ""), `${name}: ${tab.shown}|${tab.tail}`)
+      .toMatch(new RegExp(`^${firstWord}`, "u"));
+  }
+  await page.screenshot({
+    path: join(SCREENS, "name-cuts", "editor-tabs-1280x800.png"),
+    animations: "disabled",
+  });
+});

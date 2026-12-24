@@ -144,7 +144,7 @@ describe("useFileMoveTransfer", () => {
     await act(async () => {
       await api.requestTransfer([d], "/home/u/docs/sub", "move");
     });
-    expect(toast.error).toHaveBeenCalledWith(`Couldn't move "docs" into itself`);
+    expect(toast.error).toHaveBeenCalledWith(`Couldn't move “docs” into itself`);
     expect(localListDir).not.toHaveBeenCalled();
     expect(pasteEntry).not.toHaveBeenCalled();
   });
@@ -155,7 +155,7 @@ describe("useFileMoveTransfer", () => {
     await act(async () => {
       await api.requestTransfer([entry("/pub/a.txt")], dest.path, "move", dest);
     });
-    expect(toast.error).toHaveBeenCalledWith(`Couldn't move into "locked": it is read-only`);
+    expect(toast.error).toHaveBeenCalledWith(`Couldn't move into “locked”: it is read-only`);
     expect(pasteEntry).not.toHaveBeenCalled();
   });
 
@@ -336,7 +336,7 @@ describe("useFileMoveTransfer", () => {
       await act(async () => {
         await api.requestPaste("/srv/app/sub");
       });
-      expect(toast.error).toHaveBeenCalledWith(`Couldn't move "app" into itself`);
+      expect(toast.error).toHaveBeenCalledWith(`Couldn't move “app” into itself`);
       expect(sessionListFiles).not.toHaveBeenCalled();
       expect(pasteEntry).not.toHaveBeenCalled();
     });
@@ -358,7 +358,7 @@ describe("useFileMoveTransfer", () => {
       await act(async () => {
         await api.requestPaste("/home/u");
       });
-      expect(toast.info).toHaveBeenCalledWith('"a.txt" is already in /home/u');
+      expect(toast.info).toHaveBeenCalledWith("“a.txt” is already in /home/u");
       expect(pasteEntry).not.toHaveBeenCalled();
     });
 
@@ -369,7 +369,7 @@ describe("useFileMoveTransfer", () => {
       await act(async () => {
         await api.requestPaste(RAW_DIR);
       });
-      expect(toast.info).toHaveBeenCalledWith(`"notes.txt" is already in ${RAW_DIR_SHOWN}`);
+      expect(toast.info).toHaveBeenCalledWith(`“notes.txt” is already in ${RAW_DIR_SHOWN}`);
       expect(pasteEntry).not.toHaveBeenCalled();
     });
 

@@ -3,7 +3,7 @@ import { DndContext, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/c
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import { Plus } from "lucide-react";
 import { Button, Select, TOAST_AVOID_PROPS } from "@/components/ui";
-import { TransferEntryRow } from "@/components/TransferQueue";
+import { TransferEntryRow, useTransferSiblingNames } from "@/components/TransferQueue";
 import { FileMoveConflictDialog } from "@/components/Sidebar/FileMoveConflictDialog";
 import { useFileMoveTransfer, type FileWriteRequest } from "@/hooks/useFileMoveTransfer";
 import { useTransferControls } from "@/hooks/useTransferControls";
@@ -254,6 +254,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
 
   const connected = sessionId !== null;
   const transfers = sessionId ? Object.values(queue).filter((t) => t.sessionId === sessionId) : [];
+  const transferNames = useTransferSiblingNames(transfers);
   const localToRemote = selectionOf("local");
   const remoteToLocal = selectionOf("remote");
   // Why the arrows are off while the remote pane has no target (#7547).
@@ -373,7 +374,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
         // A toast keep-clear zone like the Transfers panel (#6277): the stack
         // lifted above that panel otherwise lands on these rows' Cancel buttons.
         <div
-          className="transfer-view__transfers"
+          className="transfer-view__transfers transfer-grid transfer-grid--compact"
           data-testid="transfer-view-transfers"
           {...TOAST_AVOID_PROPS}
         >
@@ -382,6 +383,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
               key={t.id}
               entry={t}
               compact
+              siblingNames={transferNames}
               onPause={handlePause}
               onResume={handleResume}
               onCancel={handleCancel}

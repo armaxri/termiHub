@@ -161,7 +161,7 @@ class TestRemoteAgent(
         reason = self.wait_connect_failure(name)
         assert "rejected the sign-in" in reason, reason
         title = self.open_connect_failure_details(name)
-        assert title.strip() == "Connection failed", self.connection_error_message()
+        assert title.strip() == "Sign-in rejected", self.connection_error_message()
         self.dismiss_connection_error()
 
     @pytest.mark.native_sshd

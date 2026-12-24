@@ -3,6 +3,7 @@ import { useAppStore } from "@/store/appStore";
 import { getLayoutRenderTree } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
 import { continueTabClose } from "@/utils/tabCloseFlow";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Confirmation dialog the close-tab and close-tab-group keyboard shortcuts
@@ -49,8 +50,8 @@ export function ConfirmCloseTabDialog() {
   // The same copy as the tab X's unsaved-changes fallback dialog.
   const title = isTab ? "Unsaved changes" : "Close tab group?";
   const message = isTab
-    ? `"${request.label}" has unsaved changes. Close anyway?`
-    : `Close tab group "${request.label}" and all tabs inside it?`;
+    ? `${quoteName(request.label)} has unsaved changes. Close anyway?`
+    : `Close tab group ${quoteName(request.label)} and all tabs inside it?`;
   const confirmLabel = isTab ? "Close anyway" : "Close group";
   // Preserve the historical per-kind confirm test ids
   // (`confirm-close-tab-confirm` is used by the system-test harness).

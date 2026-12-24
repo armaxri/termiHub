@@ -149,14 +149,14 @@ describe("toast stack markup and dedupe (#6693)", () => {
     await tick(100);
     const shown = document.querySelectorAll('[data-testid="connect-canceled-toast"]');
     expect(shown).toHaveLength(1);
-    expect(shown[0].textContent).toContain('Connect to "web-1" canceled.');
+    expect(shown[0].textContent).toContain("Connect to “web-1” canceled.");
     expect(document.querySelectorAll('[data-testid="connect-canceled-retry"]')).toHaveLength(1);
   });
 
   it("a real connect failure still shows beside a cancel toast (#8058)", async () => {
     act(() => {
       toastConnectCanceled("prod-db", "prompt", { retry: vi.fn() });
-      toast.error('Could not connect to "web-1"');
+      toast.error("Could not connect to “web-1”");
     });
     await waitFor(() => document.querySelectorAll("[data-sonner-toast]").length === 2);
     expect(document.querySelectorAll('[data-testid="connect-canceled-toast"]')).toHaveLength(1);

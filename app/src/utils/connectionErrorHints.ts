@@ -254,13 +254,16 @@ const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
  * port (#6631). A session that starts a shell (`startsShell`, see
  * {@link startsAShell}) says it could not start the shell (#6749, #6757).
  * A busy serial port names itself when `serialPort` is known (#7109).
+ * A rejected sign-in names itself too (#8465): a key the SSH server refused
+ * (`authMethod` `"key"`) apart from a rejected password or login.
  */
 export function connectionErrorHeading(
   kind: ConnectionErrorKind,
   family: BackendFamily = "unknown",
   startsShell: boolean = family === "local",
   containerRuntime?: string,
-  serialPort?: string
+  serialPort?: string,
+  authMethod?: string
 ): string | null {
   // A shell is started, not connected to (#6749). A missing container still
   // names itself (#6631), as does a missing WSL distribution (#6991).
@@ -278,6 +281,11 @@ export function connectionErrorHeading(
       return serialPort?.trim()
         ? tf("connection.heading.busy.serialNamed", { port: serialPort.trim() })
         : t("connection.heading.busy.serial");
+    case "auth":
+      // Only SSH signs in with a key; the hint says which key (#7075).
+      return family === "ssh" && authMethod === "key"
+        ? t("connection.heading.auth.key")
+        : t("connection.heading.auth");
     case "refused":
       return t("connection.heading.refused");
     case "unreachable":
@@ -535,7 +543,9 @@ const KEY_FILE_PLACEHOLDER = "<key file>";
  */
 function shellWord(path: string): string {
   if (/^[\w@%+=:,./\\~-]+$/.test(path)) return path;
+  // eslint-disable-next-line copy/copy-style -- shell quoting for the command, not copy
   if (path.startsWith("~/")) return `~/"${path.slice(2)}"`;
+  // eslint-disable-next-line copy/copy-style -- shell quoting for the command, not copy
   return `"${path}"`;
 }
 

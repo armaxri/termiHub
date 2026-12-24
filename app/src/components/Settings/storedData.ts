@@ -51,7 +51,5 @@ export function resetSettingsToDefaults(current: AppSettings): AppSettings {
   };
 }
 
-/** "1 host" / "3 hosts". */
-export function countOf(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
+/** "1 host" / "3 hosts": the shared count wording, re-exported for Settings. */
+export { countOf } from "@/utils/joinWords";
