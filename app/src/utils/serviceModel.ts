@@ -165,6 +165,11 @@ export interface ServiceModel {
    * row shows a mark only when its state differs from its agent's (#8163).
    */
   underOfflineAgent?: boolean;
+  /**
+   * A stop that waits for its agent (#8414): nothing happens until the agent is
+   * back, so its row says "Pending", not a spinner.
+   */
+  stopPending?: boolean;
 }
 
 /** How a service starts (#6776). */
@@ -477,7 +482,10 @@ function stateParts(
   port: number | undefined,
   context: ServiceContext,
   via?: string
-): Pick<ServiceModel, "state" | "stateLabel" | "dot" | "health" | "reason" | "nextSteps"> {
+): Pick<
+  ServiceModel,
+  "state" | "stateLabel" | "dot" | "health" | "reason" | "nextSteps" | "stopPending"
+> {
   const reported = currentReport(report, where, context);
   // Nobody can say that it runs on a machine termiHub no longer talks to.
   const lost = where.removed && reportedState === "running";
@@ -503,6 +511,7 @@ function stateParts(
     stateLabel,
     dot: { ...dot, label: stateLabel, title: stateLabel, pulse: dot.pulse && !pending },
     health: pending ? "notKnown" : HEALTH[state],
+    ...(pending ? { stopPending: true } : {}),
     reason,
     nextSteps: reason ? nextStepsFor(state, reported?.cause, where, port, context, via) : [],
   };
@@ -810,9 +819,8 @@ export function tunnelModel(
         }
       : {}),
     ...(!refused && parts.reason && state?.cause ? { failing: FAILING_PART[state.cause] } : {}),
-    ...(halfWay
-      ? { dot: { ...parts.dot, tone: "warning" }, reason: t("service.chain.notHere") }
-      : {}),
+    // Its row draws the warning mark for the reason (#8414), never an amber dot.
+    ...(halfWay ? { reason: t("service.chain.notHere") } : {}),
     id: config.id,
     kind: "tunnel",
     type,

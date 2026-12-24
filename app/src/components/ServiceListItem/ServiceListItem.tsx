@@ -151,14 +151,21 @@ function stateMark(
   switch (model.state) {
     case "error":
       return <TreeRowMark {...failureMark(said)} testId={reasonId} />;
-    case "starting":
     case "stopping":
+      // A stop that waits for its agent (#8414): nothing happens until it is back.
+      if (model.stopPending) {
+        return (
+          <TreeRowMark
+            {...wordMark(PENDING_WORD, t("service.action.stop.whenAgentBack"), model.reason)}
+            testId={ids.statusTestId}
+          />
+        );
+      }
+      return <OnItsWayMark model={model} said={says} testId={ids.statusTestId} />;
+    // Each on its way with its own word (#8414): one spinner said all three.
+    case "starting":
     case "reconnecting":
-      return (
-        <TreeRowMark text={said} tone="strong" testId={ids.statusTestId}>
-          <Spinner size={ICON_SIZE.xs} label={null} />
-        </TreeRowMark>
-      );
+      return <OnItsWayMark model={model} said={says} testId={ids.statusTestId} />;
     // One word each at rest (#8146); the sentence ("Waiting for agent · until
     // 14:32", "Needs a connection · …") is the mark's tooltip.
     // Under its offline agent's line the line says "Offline" once (#8163).
@@ -186,6 +193,12 @@ function stateMark(
         );
         return <TreeRowMark {...warningMark(said.text)} testId={ids.reasonTestId} />;
       }
+      // It runs, but using it fails (#8414): what it reaches refuses, or a chained
+      // pair does not work on this computer. The warning mark, never a dot.
+      if (model.reason) {
+        const warns = [model.reason, model.risk ?? extra?.text].filter(Boolean).join(" · ");
+        return <TreeRowMark {...warningMark(warns)} testId={ids.reasonTestId} />;
+      }
       if (model.risk || extra) {
         return (
           <TreeRowMark
@@ -200,8 +213,49 @@ function stateMark(
         </TreeRowMark>
       );
     case "stopped":
-      return extra ? <TreeRowMark {...warningMark(extra.text)} testId={extra.testId} /> : null;
+      if (extra) return <TreeRowMark {...warningMark(extra.text)} testId={extra.testId} />;
+      // It comes back by itself (#8414): "Auto", the sentence its tooltip.
+      return model.startsBy ? (
+        <TreeRowMark
+          {...wordMark(AUTO_WORD, model.stateLabel, model.startsBy)}
+          testId={ids.startsByTestId}
+        />
+      ) : null;
   }
+}
+
+/** The word of a stop that waits for its agent (#8414). */
+const PENDING_WORD = "service.mark.pending" satisfies TreeRowMarkWord;
+
+/** The word of a stopped service that starts by itself (#8414). */
+const AUTO_WORD = "service.mark.auto" satisfies TreeRowMarkWord;
+
+/** The word each state on its way shows beside the spinner (#8414). */
+const ON_ITS_WAY_WORDS = {
+  starting: "service.state.starting",
+  reconnecting: "service.state.reconnecting",
+  stopping: "service.state.stopping",
+} as const satisfies Record<string, TreeRowMarkWord>;
+
+interface OnItsWayMarkProps {
+  model: ServiceModel;
+  /** What the mark says after its word: the state, how it starts, why. */
+  said: readonly (string | undefined)[];
+  testId: string;
+}
+
+/**
+ * The mark of a service on its way (#8414): the shared spinner and its own word,
+ * "Starting", "Reconnecting" or "Stopping"; its tooltip keeps the detail ("Try 3
+ * of 10 at 14:32:08").
+ */
+function OnItsWayMark({ model, said, testId }: OnItsWayMarkProps) {
+  const state = model.state as keyof typeof ON_ITS_WAY_WORDS;
+  return (
+    <TreeRowMark {...wordMark(ON_ITS_WAY_WORDS[state], ...said)} tone="strong" testId={testId}>
+      <Spinner size={ICON_SIZE.xs} label={null} />
+    </TreeRowMark>
+  );
 }
 
 /**

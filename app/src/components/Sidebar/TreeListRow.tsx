@@ -40,6 +40,15 @@ export const TREE_ROW_MARK_WORDS = [
   "workspace.activeMarker",
   // A service that waits: for its time, or for its agent.
   "service.state.waiting",
+  // A service on its way (#8414), each with the shared spinner before its word,
+  // so starting, reconnecting and stopping never read as one spinner.
+  "service.state.starting",
+  "service.state.reconnecting",
+  "service.state.stopping",
+  // A stop that waits for its agent (#8414): nothing happens until it is back.
+  "service.mark.pending",
+  // A stopped service that starts by itself (#8414): with termiHub or its sessions.
+  "service.mark.auto",
   // A tunnel whose SSH connection was deleted.
   "treeRow.mark.unlinked",
   // It runs on an agent that is not connected: services, monitors and the agent's own line.

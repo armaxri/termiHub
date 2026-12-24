@@ -371,9 +371,12 @@ describe("state, reason and next step", () => {
     // One word for the state on the row and in Activity (#6259).
     expect(owed.stateLabel).toBe("Stopping");
     expect(owed.dot).toMatchObject({ label: "Stopping", title: "Stopping", pulse: false });
+    // It waits for its agent: its row says "Pending" (#8414).
+    expect(owed.stopPending).toBe(true);
     const closing = tunnelModel(tunnel(), tunnelIn("stopping"), CONTEXT);
     expect(closing.stateLabel).toBe("Stopping");
     expect(closing.dot).toMatchObject({ label: "Stopping", pulse: true });
+    expect(closing.stopPending).toBeUndefined();
   });
 
   it("one half of a chained pair says whether it can be used here", () => {
@@ -385,8 +388,9 @@ describe("state, reason and next step", () => {
     expect(parent("degraded")).toMatchObject({
       stateLabel: "Running",
       reason: "Does not work on this computer, see below.",
-      dot: { tone: "warning" },
     });
+    // Its row says it with the warning mark (#8414), never by an amber dot alone.
+    expect(parent("degraded").dot.tone).toBe("success");
     expect(ids(parent("degraded"))).not.toContain("copyAddress");
     expect(ids(parent("connected"))).toContain("copyAddress");
     for (const status of ["connected", "connecting", "none"] as const) {

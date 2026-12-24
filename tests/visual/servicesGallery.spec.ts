@@ -1071,6 +1071,40 @@ function rowProblems(): string[] {
   return problems;
 }
 
+/** The one word each row of these shows at rest (#8414). */
+const ON_ITS_WAY_WORDS: Partial<Record<State, string>> = {
+  "tunnels--starting": "Starting",
+  "tunnels--reconnecting": "Reconnecting",
+  "tunnels--reconnecting-last": "Reconnecting",
+  // The stop waits for its agent: nothing happens until it is back.
+  "tunnels--stopping": "Pending",
+  "servers--starting": "Starting",
+  "servers--stopping": "Pending",
+};
+
+/** The running row that does not work, and draws the warning mark (#8414). */
+const WARNED_ROWS: Partial<Record<State, string>> = {
+  "tunnels--why": "refusing",
+  "tunnels--chained": "parent",
+};
+
+/**
+ * The service rows whose dot says more than "Running" (#8414). Runs in the page.
+ * A dot is the one plain running mark; any other state draws a word or a glyph.
+ */
+function dotsThatSayMore(): string[] {
+  const out: string[] = [];
+  for (const mark of Array.from(document.querySelectorAll(".service-row .tree-row-mark"))) {
+    if (!mark.querySelector(".status-dot")) continue;
+    // The row button's state; a tooltip trigger has a data-state of its own.
+    const row = mark.closest(".service-row")?.querySelector("[role=treeitem]");
+    const said = mark.getAttribute("aria-label") ?? "";
+    if (row?.getAttribute("data-state") !== "running" || said !== "Running")
+      out.push(`${row?.getAttribute("aria-label") ?? "?"}: a dot says "${said}"`);
+  }
+  return out;
+}
+
 test.beforeAll(() => {
   mkdirSync(DIR, { recursive: true });
   writeFileSync(
@@ -1225,6 +1259,26 @@ for (const viewport of WINDOWS) {
             await expect(
               sidebar.locator(".tree-row-mark--error [data-icon=failure]").first()
             ).toBeVisible();
+          }
+          // #8414: what differs reads at rest, never by a dot's colour alone: a
+          // dot is only ever the plain "Running" mark.
+          expect.soft(await page.evaluate(dotsThatSayMore), state).toEqual([]);
+          const word = ON_ITS_WAY_WORDS[state];
+          if (word) {
+            const marks = sidebar.locator(".service-row .tree-row-mark");
+            await expect(marks).toHaveCount(rows[state]!.length);
+            for (const text of await marks.allTextContents()) expect.soft(text, state).toBe(word);
+          }
+          if (state === "tunnels--starts-by-itself") {
+            for (const row of rows[state]!) {
+              await expect(page.locator(id(`tunnel-starts-by-${row.id}`))).toHaveText("Auto");
+            }
+          }
+          const warned = WARNED_ROWS[state];
+          if (warned) {
+            const mark = page.locator(id(`tunnel-reason-${warned}`));
+            await expect(mark).toHaveClass(/tree-row-mark--warning/);
+            await expect(mark.locator("[data-icon=warning]")).toBeVisible();
           }
           if (state === "servers--open") {
             await expect(

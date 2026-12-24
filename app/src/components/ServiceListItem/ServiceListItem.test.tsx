@@ -484,3 +484,79 @@ describe("one-word marks (#8146)", () => {
     expect(mark.getAttribute("aria-label")).toMatch(said);
   });
 });
+
+describe("each state has its own mark, never a colour alone (#8414)", () => {
+  const AGENT = { host: { kind: "agent" as const, agentId: "edge" } };
+  const owedStop = () =>
+    tunnelModel(
+      { ...TUNNEL, ...AGENT },
+      { tunnelId: "t", status: "stopping", cause: "agentOffline", error: "away", stats: STATS },
+      { ...CONTEXT, agents: [{ ...CONTEXT.agents[0], connectionState: "disconnected" }] }
+    );
+
+  it.each([
+    ["starting", tunnelIn("connecting"), "Starting", true],
+    ["reconnecting", tunnelIn("reconnecting"), "Reconnecting", true],
+    ["stopping", tunnelIn("stopping"), "Stopping", true],
+    ["a stop that waits for its agent", owedStop(), "Pending", false],
+  ])("%s says its word at rest", (_name, model, word, spins) => {
+    render(model);
+    const mark = q("tunnel-status-t")!;
+    expect(mark.textContent).toBe(word);
+    expect(mark.getAttribute("aria-label")).toMatch(new RegExp(`^${word}`));
+    expect(mark.querySelector(".ui-spinner, [class*=spinner]") !== null).toBe(spins);
+  });
+
+  it("a reconnecting row keeps the try in its tooltip", () => {
+    const model = tunnelModel(
+      TUNNEL,
+      { tunnelId: "t", status: "reconnecting", error: "Try 3 of 10 at 14:32:08.", stats: STATS },
+      CONTEXT
+    );
+    render(model);
+    expect(q("tunnel-status-t")!.getAttribute("aria-label")).toBe(
+      "Reconnecting · Try 3 of 10 at 14:32:08."
+    );
+  });
+
+  it("a running tunnel whose target refuses draws the warning mark, not the dot", () => {
+    const model = tunnelModel(
+      TUNNEL,
+      {
+        tunnelId: "t",
+        status: "connected",
+        stats: { ...STATS, refused: 3, lastRefusedMs: 0 },
+      },
+      CONTEXT
+    );
+    render(model);
+    const mark = q("tunnel-reason-t")!;
+    expect(mark.classList.contains("tree-row-mark--warning")).toBe(true);
+    expect(mark.querySelector("[data-icon=warning]")).not.toBeNull();
+    expect(mark.getAttribute("aria-label")).toMatch(/^db:5432 refused the connection/);
+    expect(rowOf(model).querySelector(".status-dot")).toBeNull();
+  });
+
+  it("a chained pair that does not work here draws the warning mark", () => {
+    const model = tunnelModel(
+      { ...TUNNEL, ...AGENT },
+      { tunnelId: "t", status: "connected", stats: STATS },
+      CONTEXT,
+      { role: "parent", status: "degraded" }
+    );
+    render(model);
+    const mark = q("tunnel-reason-t")!;
+    expect(mark.querySelector("[data-icon=warning]")).not.toBeNull();
+    expect(rowOf(model).querySelector(".status-dot")).toBeNull();
+  });
+
+  it("a stopped one that starts by itself says Auto; one that does not, nothing", () => {
+    const auto = tunnelIn("disconnected", { autoStart: true });
+    render(auto);
+    const mark = q("tunnel-starts-by-t")!;
+    expect(mark.textContent).toBe("Auto");
+    expect(mark.getAttribute("aria-label")).toBe("Auto · Stopped · starts with termiHub");
+    render(tunnelIn("disconnected"));
+    expect(marksOf(tunnelIn("disconnected"))).toEqual([]);
+  });
+});
