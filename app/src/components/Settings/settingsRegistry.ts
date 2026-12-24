@@ -1429,8 +1429,8 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "import vault",
       "older export",
       "plugins",
-      "host keys",
-      "known hosts",
+      // Not "host keys" / "known hosts": a backup carries them, but a search for
+      // them is about managing them, on Trusted hosts and Stored data (#8404).
     ],
   },
   {
@@ -1775,6 +1775,26 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     category: "updates",
     keywords: ["update", "updates", "version", "check now", "build", "download", "latest"],
   },
+  {
+    // About is an overlay, not a page: its result on Updates opens it (#8404).
+    id: "aboutTermihub",
+    label: "About termiHub",
+    description: "Version, build, license, third-party notices and project links",
+    category: "updates",
+    keywords: [
+      "about",
+      "license",
+      "licenses",
+      "third-party",
+      "third party",
+      "notices",
+      "open source",
+      "privacy",
+      "github",
+      "version",
+      "build",
+    ],
+  },
 ];
 
 /** Each category's name in the nav, by id. */
@@ -1858,6 +1878,72 @@ export function filterSettings(
     ].join(" ");
     return containsEveryWord(haystack, words);
   });
+}
+
+/** Each category's navigation group name, by category id. */
+const GROUP_LABELS = new Map<string, string>(
+  CATEGORY_GROUPS.flatMap((g) => g.categories.map((c) => [c, g.label] as const))
+);
+
+/** Whether `word` starts a word of `text` (both lower-case): "key" in "host keys". */
+function startsAWord(text: string, word: string): boolean {
+  return text.split(/[^a-z0-9]+/).some((part) => part.startsWith(word));
+}
+
+/**
+ * How well `setting` matches the query words (#8404); higher is better, 0 is
+ * no match. The whole query equal to the setting's label, its page's name or
+ * its nav group's name ranks first ("advanced" → the Advanced group, not the
+ * plugin gates that keep "advanced" as an old-home keyword), then the whole
+ * query equal to a keyword. Each word then adds what it matched: the start of
+ * a label word beats a keyword, page or group name, which beats the
+ * description. A word found nowhere means no match.
+ */
+export function settingMatchScore(setting: SettingDefinition, words: readonly string[]): number {
+  if (words.length === 0) return 1;
+  const label = setting.label.toLowerCase();
+  const names = [
+    label,
+    (CATEGORY_LABELS.get(setting.category) ?? "").toLowerCase(),
+    (GROUP_LABELS.get(setting.category) ?? "").toLowerCase(),
+  ];
+  const keywords = setting.keywords.map((k) => k.toLowerCase());
+  const secondary = [...keywords, setting.category, ...names].join(" ");
+  const description = setting.description.toLowerCase();
+
+  let score = 0;
+  for (const word of words) {
+    if (startsAWord(label, word)) score += 3;
+    else if (label.includes(word) || secondary.includes(word)) score += 2;
+    else if (description.includes(word)) score += 1;
+    else return 0;
+  }
+  const phrase = words.join(" ");
+  if (names.includes(phrase)) score += 10;
+  else if (keywords.includes(phrase)) score += 5;
+  return score;
+}
+
+/**
+ * The categories with a matching setting, best match first (#8404): each
+ * category ranks by its best-matching setting, ties keep navigation order. So
+ * "reset" opens on Reset all settings, not on the shortcut table that only
+ * mentions "reset shortcuts".
+ */
+export function rankMatchingCategories(
+  query: string,
+  options: SettingsFilterOptions = {}
+): SettingsCategory[] {
+  const words = searchWords(query).filter((word) => !CHANGED_FILTER_WORDS.includes(word));
+  const best = new Map<SettingsCategory, number>();
+  for (const setting of filterSettings(query, options)) {
+    const score = settingMatchScore(setting, words);
+    best.set(setting.category, Math.max(best.get(setting.category) ?? 0, score));
+  }
+  // Array.prototype.sort is stable, so equal scores keep CATEGORIES order.
+  return CATEGORIES.map((c) => c.id)
+    .filter((id) => best.has(id))
+    .sort((a, b) => (best.get(b) ?? 0) - (best.get(a) ?? 0));
 }
 
 /**

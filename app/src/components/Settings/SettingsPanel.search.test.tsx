@@ -451,4 +451,54 @@ describe("SettingsPanel — search surfaces every settings section (#3308)", () 
       expect(has("workflow-local-process-toggle")).toBe(true);
     });
   });
+  describe("best match first, matching rows only (#8404)", () => {
+    const resultPages = () =>
+      [...container.querySelectorAll("[data-testid^='settings-result-path-']")].map((el) =>
+        el.getAttribute("data-testid")?.replace("settings-result-path-", "")
+      );
+    const has = (id: string) => container.querySelector(`[data-testid='${id}']`) !== null;
+
+    it("opens 'advanced' on X server, not on Plugins", async () => {
+      await render();
+      await searchSettled("advanced");
+      const pages = resultPages();
+      expect(pages[0]).toBe("x-server");
+      expect(pages.indexOf("x-server")).toBeLessThan(pages.indexOf("plugins"));
+    });
+
+    it("opens 'reset' on Reset all settings, before the shortcut table", async () => {
+      await render();
+      await searchSettled("reset");
+      const pages = resultPages();
+      expect(pages[0]).toBe("backup");
+      expect(pages.indexOf("backup")).toBeLessThan(pages.indexOf("keyboard"));
+      expect(has("backup-export-btn")).toBe(false);
+    });
+
+    it("shows the host-key rows, not the whole Backup page, for 'host key'", async () => {
+      await render();
+      await searchSettled("host key");
+      expect(resultPages()[0]).toBe("trusted-hosts");
+      expect(has("backup-export-btn")).toBe(false);
+      expect(has("backup-restore-settings")).toBe(false);
+    });
+
+    it("finds About termiHub by 'about' and opens it", async () => {
+      await render();
+      await searchSettled("about");
+      expect(resultPages()[0]).toBe("updates");
+      const open = container.querySelector<HTMLButtonElement>(
+        "[data-testid='settings-open-about']"
+      );
+      expect(open).not.toBeNull();
+      act(() => open!.click());
+      expect(useAppStore.getState().overlayView).toBe("about");
+    });
+
+    it("still shows the whole Backup page in the category view", async () => {
+      await render();
+      await act(async () => navItem("backup")!.click());
+      expect(has("backup-export-btn")).toBe(true);
+    });
+  });
 });

@@ -21,6 +21,11 @@ export function restoredOffText(count: number): string {
     : `${count} restored entries that start by themselves are still off.`;
 }
 
+interface BackupRestoreSettingsProps {
+  /** The matched registry ids during a search; undefined shows everything. */
+  visibleFields?: Set<string>;
+}
+
 /**
  * Settings → Backup & restore: back up all app data — connections,
  * settings (incl. themes and keyboard shortcuts), workspaces, macros,
@@ -29,12 +34,15 @@ export function restoredOffText(count: number): string {
  * (#5860): Security links here, and an older passwords-only export is
  * restored here too ({@link OlderPasswordImport}).
  */
-export function BackupRestoreSettings() {
+export function BackupRestoreSettings({ visibleFields }: BackupRestoreSettingsProps) {
   const [exportOpen, setExportOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [offOpen, setOffOpen] = useState(false);
   const [saved, setSaved] = useState<BackupSaved | null>(null);
   const { entries, setEntries } = useRestoredOff();
+
+  // A search shows the backup only when it matches, like every gated page (#8404).
+  if (visibleFields && !visibleFields.has("backupRestore")) return null;
 
   return (
     <div className="settings-panel__section" data-testid="backup-restore-settings">

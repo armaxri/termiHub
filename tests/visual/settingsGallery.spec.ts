@@ -759,6 +759,10 @@ for (const viewport of WINDOWS) {
         await shot(page, "search--old-name");
         await search.fill("advanced");
         await page.locator(id("schedules-settings")).waitFor();
+        // Best match first (#8404): the Advanced group, not Plugins.
+        await expect(
+          page.locator("[data-testid^='settings-result-path-']").first()
+        ).toHaveAttribute("data-testid", "settings-result-path-x-server");
         await shot(page, "search--advanced");
         await search.fill("default user");
         await page.locator(id("settings-default-user")).waitFor();
@@ -768,6 +772,8 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("settings-result-path-trusted-hosts"))).toContainText(
           "Trusted hosts"
         );
+        // Only the matching Stored data row, not the whole Backup page (#8404).
+        await expect(page.locator(id("backup-export-btn"))).toHaveCount(0);
         await shot(page, "search--host-key");
       });
 

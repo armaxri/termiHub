@@ -5,7 +5,8 @@
  *   label and keywords ("dark theme" → Theme);
  * - a shortcut action's name lists it as a result, and choosing it opens
  *   Settings ▸ Keyboard filtered to it;
- * - a search that finds nothing offers next steps instead of a dead end.
+ * - a search that finds nothing offers next steps instead of a dead end;
+ * - results come best match first, with only the matching rows (#8404).
  *
  * Screenshots land in screens/settings-search/ for human review.
  */
@@ -99,4 +100,33 @@ test("a search that finds nothing offers next steps (#7139)", async ({ page }) =
   await page.locator("[data-testid=settings-no-results-clear]").click();
   await expect(page.locator(SEARCH)).toHaveValue("");
   await expect(empty).toHaveCount(0);
+});
+
+test("results come best match first, with only the matching rows (#8404)", async ({ page }) => {
+  await openSettings(page);
+  const firstResult = page.locator("[data-testid^='settings-result-path-']").first();
+  const search = page.locator(SEARCH);
+
+  await search.fill("advanced");
+  await expect(firstResult).toHaveAttribute("data-testid", "settings-result-path-x-server");
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "ranked-advanced.png") });
+
+  await search.fill("reset");
+  await expect(firstResult).toHaveAttribute("data-testid", "settings-result-path-backup");
+  await expect(page.locator("[data-testid=backup-export-btn]")).toHaveCount(0);
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "ranked-reset.png") });
+
+  await search.fill("host key");
+  await expect(firstResult).toHaveAttribute("data-testid", "settings-result-path-trusted-hosts");
+  await expect(page.locator("[data-testid=backup-export-btn]")).toHaveCount(0);
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "ranked-host-key.png") });
+
+  await search.fill("about");
+  await expect(firstResult).toHaveAttribute("data-testid", "settings-result-path-updates");
+  await expect(page.locator("[data-testid=settings-open-about]")).toBeVisible();
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "ranked-about.png") });
 });

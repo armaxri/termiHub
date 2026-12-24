@@ -65,12 +65,13 @@ import { Button, toast } from "@/components/ui";
 import { applyEffectiveTheme } from "@/services/workspaceSettings";
 import { AppSettings } from "@/types/connection";
 import { SettingsCategory, CATEGORIES, CATEGORY_GROUPS } from "./settingsRegistry";
-import { filterSettings, getMatchingCategories, isChangedFilterQuery } from "./settingsRegistry";
+import { filterSettings, isChangedFilterQuery, rankMatchingCategories } from "./settingsRegistry";
 import { changedSettingIds, currentSettingDefaultContext } from "./settingDefaultRules";
 import { loadNativePluginsEnabled, useKnownNativePluginsEnabled } from "./nativePluginGateState";
 import { searchShortcutActions } from "./shortcutSearch";
 import { ShortcutSearchResults } from "./ShortcutSearchResults";
 import { SettingsNoResults } from "./SettingsNoResults";
+import { AboutSettingsLink } from "./AboutSettingsLink";
 import { SettingsNav, settingsTabId } from "./SettingsNav";
 import { useSettingsNavAttention } from "./useSettingsNavAttention";
 import { SettingsSearch } from "./SettingsSearch";
@@ -708,9 +709,14 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     }),
     [experimental, changedOnly, settings, nativePluginsEnabled]
   );
-  const settingCategories = useMemo(
-    () => (isSearchActive ? getMatchingCategories(searchQuery, searchOptions) : undefined),
+  // Best match first (#8404), so the result the query names is on top.
+  const rankedCategories = useMemo(
+    () => (isSearchActive ? rankMatchingCategories(searchQuery, searchOptions) : undefined),
     [isSearchActive, searchQuery, searchOptions]
+  );
+  const settingCategories = useMemo(
+    () => (rankedCategories ? new Set(rankedCategories) : undefined),
+    [rankedCategories]
   );
   // Shortcut actions the search names, listed as results of their own (#7139).
   // The changed filter is about settings, so it lists none.
@@ -856,7 +862,7 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     // their own would not fit the 1280x800 nav.
     backup: (fields) => (
       <>
-        <BackupRestoreSettings />
+        <BackupRestoreSettings visibleFields={fields} />
         <StoredDataSettings
           settings={settings}
           onChange={handleSettingsChange}
@@ -868,14 +874,21 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     schedules: () => <SchedulesSettings />,
     "local-programs": (fields) => <LocalProgramsSettings visibleFields={fields} />,
     portable: () => <PortableModeSettings />,
-    updates: (fields) => <UpdateSettings visibleFields={fields} />,
+    updates: (fields) => (
+      <>
+        <UpdateSettings visibleFields={fields} />
+        <AboutSettingsLink visibleFields={fields} />
+      </>
+    ),
   };
 
   const renderContent = () => {
     if (!isSearchActive) return sections[activeCategory]();
 
-    // Show every category that has a matching setting, in navigation order.
-    const matched = CATEGORIES.filter((c) => settingCategories?.has(c.id));
+    // Every category with a matching setting, best match first (#8404).
+    const matched = (rankedCategories ?? []).flatMap(
+      (id) => CATEGORIES.find((c) => c.id === id) ?? []
+    );
     if (matched.length === 0 && shortcutResults.length === 0) {
       return (
         <SettingsNoResults

@@ -307,6 +307,7 @@ export const SETTINGS_WITHOUT_DEFAULT: readonly string[] = [
   "externalConnectionFiles",
   "trustedPublishers",
   "updateStatus",
+  "aboutTermihub",
 ];
 
 function ruleFor(id: string): SettingDefaultRule | undefined {

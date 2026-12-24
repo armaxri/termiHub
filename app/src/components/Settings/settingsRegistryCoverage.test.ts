@@ -59,6 +59,8 @@ const PANEL_CATEGORY: Record<string, SettingsCategory> = {
   "SshTrustSettings.tsx": "trusted-hosts",
   "LocalProgramsSettings.tsx": "local-programs",
   "StoredDataSettings.tsx": "backup",
+  // Gated beside Stored data since #8404, so a row-level match shows that row.
+  "BackupRestoreSettings.tsx": "backup",
   // Rendered beside EditorSettingsSection on the Editor page (#6548).
   "EditorOpeningSettings.tsx": "editor",
   // Rendered inside EditorSettingsSection.
@@ -67,6 +69,8 @@ const PANEL_CATEGORY: Record<string, SettingsCategory> = {
   "CustomGrammarsSettings.tsx": "editor",
   // Also rendered by the Updates overlay view (OverlayViewPanel), ungated there.
   "UpdateSettings.tsx": "updates",
+  // The way to the About overlay, on Updates (#8404).
+  "AboutSettingsLink.tsx": "updates",
 };
 
 /**
@@ -86,7 +90,6 @@ const WHOLE_PANEL_CATEGORIES = new Set<SettingsCategory>([
   "external-files",
   "monitoring",
   "plugins",
-  "backup",
   "import",
   "schedules",
   "portable",
