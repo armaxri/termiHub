@@ -1,5 +1,5 @@
 import { displayAddress } from "@/utils/rawPath";
-import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, ArrowDown, Clock } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Progress, Tooltip, type ProgressTone } from "@/components/ui";
@@ -40,6 +40,12 @@ export interface TransferEntryProps {
   onRetry: (id: string) => void | Promise<void>;
   /** Remove a terminal row from the queue. */
   onRemove: (id: string) => void;
+  /**
+   * Every name in the row's list (#8473). A name is cut in its middle among
+   * them, as tree and dialog lists cut theirs, so names that share a start keep
+   * the part where they differ. Pass a stable array: the row is memoised.
+   */
+  siblingNames?: readonly string[];
 }
 
 /** Human-readable status text for the row's status cell. */
@@ -87,6 +93,16 @@ export function failureReasonText(entry: TransferEntry): string | null {
 export function transferPermanentFailureHint(entry: TransferEntry): string | null {
   const reason = failureReasonText(entry);
   return reason ? permanentFailureHint(reason) : null;
+}
+
+/**
+ * The names of a list's transfer rows as one stable array (#8473), for each
+ * row's `siblingNames`: it changes only when a name does, not with every
+ * progress sample, so the memoised rows keep skipping re-renders.
+ */
+export function useTransferSiblingNames(rows: readonly TransferEntry[]): readonly string[] {
+  const key = JSON.stringify(rows.map((r) => r.name));
+  return useMemo(() => JSON.parse(key) as string[], [key]);
 }
 
 /** Props for {@link FailureReason}. */
@@ -218,17 +234,39 @@ export function splitTransferLocation(path: string, name: string): { head: strin
 }
 
 /**
- * The bar tone of each transfer state (#8079): paused amber, done green, failed
- * red. A cancelled bar is neutral (#8316): the user stopped it, nothing failed.
+ * The bar tone of each transfer state (#8079): done green, failed red. A
+ * cancelled bar is neutral (#8316): the user stopped it, nothing failed. A
+ * paused bar is neutral too (#8474): pausing is the user's choice, which the
+ * meaning map draws in a neutral tone. See {@link transferBarTone} for a pause
+ * that carries a reason.
  */
 export const TRANSFER_BAR_TONE: Record<TransferQueueState, ProgressTone> = {
   queued: "accent",
   active: "accent",
-  paused: "warning",
+  paused: "neutral",
   completed: "success",
   failed: "critical",
   cancelled: "neutral",
 };
+
+/**
+ * A row's bar tone (#8474): {@link TRANSFER_BAR_TONE}, except that a pause
+ * carrying a reason (a relaunch that waits on credentials, #3876) is amber: it
+ * wants a look, it is not the user's own choice.
+ */
+export function transferBarTone(entry: TransferEntry): ProgressTone {
+  if (entry.state === "paused" && entry.error) return "warning";
+  return TRANSFER_BAR_TONE[entry.state];
+}
+
+/**
+ * The row needs a look (#8474): it failed, or it is paused for a reason the
+ * user has to resolve (#3876). Such rows are listed first, as Open connections
+ * lists its problems first (#8420).
+ */
+export function transferNeedsLook(entry: TransferEntry): boolean {
+  return entry.state === "failed" || (entry.state === "paused" && !!entry.error);
+}
 
 /**
  * The glyph before a row's status text: the clock for a queued row, the failure
@@ -288,6 +326,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   onCancel,
   onRetry,
   onRemove,
+  siblingNames,
 }: TransferEntryProps) {
   const isUpload = entry.direction === "upload";
   const dirTitle = isUpload ? "Upload" : "Download";
@@ -331,6 +370,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       onReveal={revealPath ? handleReveal : undefined}
       revealLabel={revealDownloadLabel()}
       retryDescribedBy={describedBy}
+      retryWontHelp={hint !== null}
       inPlace={entry.inPlace === true}
     />
   );
@@ -352,7 +392,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
             {isUpload ? <ArrowUp size={ICON_SIZE.xs} /> : <ArrowDown size={ICON_SIZE.xs} />}
           </span>
           <span className="transfer-row__name" data-testid="transfer-row-name">
-            <CutName text={entry.name} tooltip />
+            <CutName text={entry.name} siblings={siblingNames} tooltip />
           </span>
           {meta && (
             <span className="transfer-row__pct" data-testid="transfer-row-bytes">
@@ -367,7 +407,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
               data-testid="transfer-row-status"
             >
               <StatusGlyph state={state} />
-              {status}
+              <span className="transfer-row__status-text">{status}</span>
             </span>
           )}
           {controls}
@@ -375,7 +415,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         {reasonLine}
         <Progress
           className="transfer-row__bar"
-          tone={TRANSFER_BAR_TONE[state]}
+          tone={transferBarTone(entry)}
           value={entry.percent ?? 0}
           max={100}
           indeterminate={indeterminate}
@@ -394,7 +434,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
       </span>
 
       <span className="transfer-row__name" data-testid="transfer-row-name">
-        <CutName text={entry.name} tooltip />
+        <CutName text={entry.name} siblings={siblingNames} tooltip />
       </span>
 
       {location && (
@@ -406,7 +446,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
 
       <Progress
         className="transfer-row__bar"
-        tone={TRANSFER_BAR_TONE[state]}
+        tone={transferBarTone(entry)}
         value={entry.percent ?? 0}
         max={100}
         indeterminate={indeterminate}
@@ -440,7 +480,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         data-testid="transfer-row-status"
       >
         <StatusGlyph state={state} />
-        {status}
+        {status && <span className="transfer-row__status-text">{status}</span>}
       </span>
 
       {controls}
@@ -448,15 +488,15 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   );
 
   if (reason) {
-    // A failed row with a reason (#6522): the usual cells on one line, the
-    // reason under it, starting below the name.
+    // A failed row with a reason (#6522): the usual cells on the grid's first
+    // line, the reason on a second one, starting below the name (#8473).
     return (
       <div
         className={`${rowClass} transfer-row--with-reason`}
         data-testid="transfer-row"
         aria-describedby={describedBy}
       >
-        <div className="transfer-row__line">{cells}</div>
+        {cells}
         {reasonLine}
       </div>
     );

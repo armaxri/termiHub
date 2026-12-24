@@ -41,32 +41,37 @@ const CELLS: RowCell[] = [
 ];
 
 const ENTRIES = [...Object.values(FAILED_TRANSFERS), CANCELLED_TRANSFER] as TransferEntry[];
+const NAMES = ENTRIES.map((e) => e.name);
 const noop = () => {};
 
 function Cell({ cell }: { cell: RowCell }) {
+  const rows = ENTRIES.map((entry) => (
+    <TransferEntryRow
+      key={entry.id}
+      entry={entry}
+      compact={cell.compact}
+      siblingNames={NAMES}
+      onPause={noop}
+      onResume={noop}
+      onCancel={noop}
+      onRetry={noop}
+      onRemove={noop}
+    />
+  ));
   return (
     <figure className="ftg-cell" data-testid={`ftg-cell-${cell.id}`}>
       <figcaption className="ftg-caption">
         {cell.title} · {cell.width}px
       </figcaption>
       <div
-        className={cell.compact ? "transfer-view__transfers" : "transfer-queue"}
+        className={
+          cell.compact
+            ? "transfer-view__transfers transfer-grid transfer-grid--compact"
+            : "transfer-queue"
+        }
         style={{ width: cell.width }}
       >
-        <div className={cell.compact ? undefined : "transfer-queue__list ftg-list"}>
-          {ENTRIES.map((entry) => (
-            <TransferEntryRow
-              key={entry.id}
-              entry={entry}
-              compact={cell.compact}
-              onPause={noop}
-              onResume={noop}
-              onCancel={noop}
-              onRetry={noop}
-              onRemove={noop}
-            />
-          ))}
-        </div>
+        {cell.compact ? rows : <div className="transfer-queue__list ftg-list">{rows}</div>}
       </div>
     </figure>
   );

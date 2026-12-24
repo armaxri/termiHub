@@ -12,9 +12,10 @@ const rows = (...states: TransferEntry["state"][]): TransferEntry[] =>
   states.map((state, i) => ({ id: `t${i}`, state }) as TransferEntry);
 
 describe("transfer summaries (#8310)", () => {
-  it("counts rows by state, paused as active", () => {
+  it("counts rows by state, paused apart from active (#8474)", () => {
     expect(countTransfers(rows("active", "paused", "queued", "failed", "completed"))).toEqual({
-      active: 2,
+      active: 1,
+      paused: 1,
       queued: 1,
       completed: 1,
       failed: 1,
@@ -27,6 +28,12 @@ describe("transfer summaries (#8310)", () => {
     const parts = panelSummaryParts(rows("active", "queued", "completed", "failed", "cancelled"));
     expect(summaryText(parts)).toBe("1 active · 1 queued · 1 done · 1 failed · 1 cancelled");
     expect(parts.filter((p) => p.failed).map((p) => p.text)).toEqual(["1 failed"]);
+  });
+
+  it("the panel header names paused rows apart from the running ones (#8474)", () => {
+    const parts = panelSummaryParts(rows("active", "active", "paused", "queued"));
+    expect(summaryText(parts)).toBe("2 active · 1 paused · 1 queued");
+    expect(summaryText(panelSummaryParts(rows("paused")))).toBe("1 paused");
   });
 
   it.each([
