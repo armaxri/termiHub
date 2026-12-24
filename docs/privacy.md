@@ -54,7 +54,7 @@ installs anything on its own.
   you run (`termiHub/<version>`). The request carries no token, cookie or anything about your
   connections.
 - **Turning it off:** turn off **Settings → Updates → Check for updates automatically**.
-  termiHub then checks only when you click **Check now** there.
+  termiHub then checks only when you click **Check for updates** there.
 
 ### Downloading an update
 

@@ -7,7 +7,7 @@ had captured it. One step with a window capture:
 
 * ``settings.updates.no-stable-release``: against a loopback feed whose stable
   path answers 404 (as GitHub does while only pre-releases are published),
-  Check Now reads "No stable release yet", offers nothing to download and
+  Check for updates reads "No stable release yet", offers nothing to download and
   records the check.
 
 The feed is :class:`termihub_harness.release_feed.ReleaseFeed`; no request
@@ -84,14 +84,14 @@ class TestProductRunUpdateStates(ProductRunUi, SettingsUi, TabsUi, SidebarUi, Sy
     def test_10_no_stable_release(self):
         with self.step(
             "settings.updates.no-stable-release",
-            "With no stable release published, Check Now says so instead of failing (#7233)",
+            "With no stable release published, Check for updates says so instead of failing (#7233)",
             expect="Settings ▸ Updates with the Latest version row reading 'No stable "
             "release yet', a Last checked time, and no error or download offer",
             expect_testid=LATEST,
         ):
             self.feed.paths.clear()
             self.open_settings_category("updates")
-            self.wait(lambda: self.driver.exists("update-check-now"), what="the Check Now button")
+            self.wait(lambda: self.driver.exists("update-check-now"), what="the Check for updates button")
             self.driver.click("update-check-now")
             self.wait(
                 lambda: self._latest() not in NO_RESULT_YET,

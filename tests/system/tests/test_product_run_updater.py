@@ -95,13 +95,13 @@ class TestProductRunUpdater(ProductRunUi, SettingsUi, SystemTest):
             "updater.no-key.actions",
             "Without the updater key, a newer release is offered through the downloads page "
             "only; nothing is downloaded (#5758)",
-            expect="#5758: Settings ▸ Updates after Check now shows "
+            expect="#5758: Settings ▸ Updates after Check for updates shows "
             f"v{FEED_VERSION} with 'Open downloads page' as the primary button and no "
             "'Download and install' / 'Restart to update' on "
             f"{platform.system()} {platform.machine()}",
         ):
             self.open_settings_category("updates")
-            self.wait(lambda: self.driver.exists("update-check-now"), what="Check now")
+            self.wait(lambda: self.driver.exists("update-check-now"), what="Check for updates")
             self.driver.click("update-check-now")
             self.wait(
                 lambda: self._latest() not in ("", "—", "Checking…"),

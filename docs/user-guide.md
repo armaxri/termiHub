@@ -924,9 +924,9 @@ On macOS and Windows, use the full path, or add the folder to your `PATH`.
 ## Updates
 
 termiHub checks for a new release on startup and every 24 hours (**Settings → Updates → Check
-for updates automatically**; **Check now** always works). A new version shows in the status bar
-with **What's new**. termiHub never installs an update on its own: where the release carries the
-signed in-app updater (Windows MSI, macOS app, Linux AppImage), click **Download and install**,
+for updates automatically**; **Check for updates** always works, here and in **About**). A new
+version shows in the status bar with **What's new**. termiHub never installs an update on its own:
+where the release carries the signed in-app updater (Windows MSI, macOS app, Linux AppImage), click **Download and install**,
 then **Restart to update**; other installs open the downloads page. **Skip this version** hides a
 regular update; a security update is always shown.
 
