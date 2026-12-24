@@ -824,8 +824,12 @@ const CONNECT_SURFACES: [string, RegExp][] = [
     /\bconnect:\s*\{[^}]*Icon:\s*MEANING_ICONS\.connect\b/,
   ],
   [path.join("components", "Terminal", "AgentSetupTabStrip.tsx"), /<MEANING_ICONS\.connect\b/],
+  // A network tool's Run on and the agent editor's Default shell (#8518) both
+  // draw the shared agent-offline notice's Connect agent.
+  [path.join("components", "NetworkTools", "NetworkToolRunLocation.tsx"), /<AgentOfflineNotice\b/],
+  [path.join("components", "ConnectionEditor", "AgentSettingsForm.tsx"), /<AgentOfflineNotice\b/],
   [
-    path.join("components", "NetworkTools", "NetworkToolRunLocation.tsx"),
+    path.join("components", "AgentOfflineNotice", "AgentOfflineNotice.tsx"),
     /<MEANING_ICONS\.connect\b/,
   ],
   [

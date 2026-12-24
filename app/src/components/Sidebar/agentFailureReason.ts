@@ -50,7 +50,8 @@ export interface AgentFailureReason {
 const NEUTRAL_CATEGORIES: ReadonlySet<AgentErrorCategory> = new Set(["agent-missing"]);
 
 const STEP_LABELS: Record<AgentFailureStepId, string> = {
-  edit: t("connection.action.edit"),
+  // The agent's own settings, named as its editor names them (#8517).
+  edit: t("agent.action.edit"),
   // Reconnecting asks about the host key again, as on a terminal tab (#6591).
   "review-key": t("connection.action.reviewKey"),
   // The ssh-agent start command a terminal tab shows (#6591).

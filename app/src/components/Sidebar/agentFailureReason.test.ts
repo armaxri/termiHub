@@ -119,7 +119,7 @@ describe("agentFailureReason (#6160)", () => {
       ].map((s) => [s.id, s.label])
     );
     expect(labels).toEqual({
-      edit: "Edit connection",
+      edit: "Edit remote agent",
       details: "Show error",
       setup: "Set up agent",
       update: "Update agent",

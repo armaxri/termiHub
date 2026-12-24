@@ -46,7 +46,7 @@ describe("AgentReasonLine next steps (#6526)", () => {
     text: "Could not reach agent-down.example.com.",
     host: "agent-down.example.com",
     steps: [
-      { id: "edit" as const, label: "Edit connection" },
+      { id: "edit" as const, label: "Edit remote agent" },
       { id: "details" as const, label: "Show error" },
     ],
     tone: "error" as const,
@@ -79,7 +79,7 @@ describe("AgentReasonLine next steps (#6526)", () => {
     expect(seps[0].textContent).toBe(" · ");
     // The separator sits between the two buttons, not inside either.
     const [edit, details] = steps.querySelectorAll("button");
-    expect(edit.textContent).toBe("Edit connection");
+    expect(edit.textContent).toBe("Edit remote agent");
     expect(details.textContent).toBe("Show error");
     expect(edit.compareDocumentPosition(seps[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
