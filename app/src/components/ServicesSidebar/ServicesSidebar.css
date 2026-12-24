@@ -16,8 +16,24 @@
 /* A group's line is the one sidebar section header (#7904), as a row of the
    tree; only the count beside it is Services' own. */
 
+/* The group's name keeps its room (#8420): at the narrowest sidebar the counts
+   beside it give way and cut at their end, never "SSH tunne…"; the line's
+   tooltip names every count in full. */
+.services-sidebar__group > .sidebar-section-header__title {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+.services-sidebar__group > .sidebar-section-header__actions {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .services-sidebar__group-count {
-  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--font-size-xs);
 }
 

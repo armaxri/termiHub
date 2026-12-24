@@ -484,10 +484,10 @@ describe("state, reason and next step", () => {
       )
     ).toEqual(["0 of 6 running", "2 errors", "2 offline", "1 reconnecting", "1 waiting"]);
     expect(list(at("error"))).toEqual(["0 of 1 running", "1 error"]);
-    // Not errors of their own when all of them only need a connection.
+    // Not errors of their own when all of them are unlinked: their rows' word (#8430).
     const bare = at("missingConnection");
-    expect(list(bare)).toEqual(["0 of 1 running", "1 needs a connection"]);
-    expect(list(bare, bare)).toEqual(["0 of 2 running", "2 need a connection"]);
+    expect(list(bare)).toEqual(["0 of 1 running", "1 unlinked"]);
+    expect(list(bare, bare)).toEqual(["0 of 2 running", "2 unlinked"]);
   });
 
   it("a taken port is said with the service that has it (#6076)", () => {

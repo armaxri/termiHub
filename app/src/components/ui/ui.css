@@ -1632,6 +1632,27 @@ label[data-disabled] {
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
 }
+/*
+ * "3 more below" (#6599, #8420): a list that scrolls says so, since overlay
+ * scrollbars hide it. In a dialog's footer it leads, at the left of the
+ * actions; the fade above the footer alone read as a cut list.
+ */
+.ui-more-below {
+  align-self: center;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.ui-modal__foot > .ui-more-below {
+  margin-right: auto;
+}
+
+/* The inline status line beside it takes the free room itself. */
+.ui-modal__foot > .ui-more-below:has(+ .ui-modal__status) {
+  margin-right: 0;
+}
+
 /* Content goes on below the footer's edge: it fades out there. */
 /* A dialog opened over this one owns the actions now: the lower dialog's
    footer would show a second Cancel / Save right under it (#6183, editor-7). */

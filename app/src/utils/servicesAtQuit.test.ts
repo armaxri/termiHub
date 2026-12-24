@@ -53,11 +53,26 @@ describe("what quitting stops (#6028, question 2)", () => {
     });
     expect(rows).toStrictEqual([
       { key: "a", name: "T a", open: 2 },
+      { key: "s", name: "S s", open: 1 },
       { key: "far", name: "T far", open: 0, agent: "Edge box" },
       { key: "lost", name: "T lost", open: 0, agent: "x" },
-      { key: "s", name: "S s", open: 1 },
     ]);
     expect(servicesAtQuitSentence(rows)).toBe("4 services stop, 3 connections are open.");
-    expect(servicesAtQuitSentence([rows[3]])).toBe("1 service stops, 1 connection is open.");
+    expect(servicesAtQuitSentence([rows[1]])).toBe("1 service stops, 1 connection is open.");
+  });
+
+  it("lists the services in use first, the rest in their order (#8420)", () => {
+    const rows = servicesAtQuit({
+      tunnels: [tunnel("idle"), tunnel("used"), tunnel("quiet")],
+      tunnelStates: {
+        idle: tState("connected"),
+        used: tState("connected", 1),
+        quiet: tState("connected"),
+      },
+      servers: [server("busy")],
+      serverStates: { busy: sState("running", 2) },
+      agents: [],
+    });
+    expect(rows.map((row) => row.key)).toEqual(["used", "busy", "idle", "quiet"]);
   });
 });

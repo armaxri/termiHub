@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownUp, Minus } from "lucide-react";
-import { Button, Tooltip, toast, TOAST_AVOID_PROPS } from "@/components/ui";
+import { Button, MoreBelow, Tooltip, toast, TOAST_AVOID_PROPS } from "@/components/ui";
+import { useRowsBelow } from "@/hooks/useRowsBelow";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedTransfers } from "@/store/useProjectedTransfers";
 import { useTransferControls } from "@/hooks/useTransferControls";
@@ -49,43 +50,6 @@ export function retryableFailedRows(entries: TransferEntry[]): TransferEntry[] {
 export function sortTransferRows(entries: TransferEntry[]): TransferEntry[] {
   // Array.prototype.sort is stable, so rows of one group keep their queue order.
   return [...entries].sort((a, b) => (ROW_ORDER[a.state] ?? 0) - (ROW_ORDER[b.state] ?? 0));
-}
-
-/**
- * How many rows of `list` end below its visible area (#6599). The list scrolls,
- * but overlay scrollbars do not show it, so the panel says how many rows are
- * out of view.
- */
-export function countRowsBelow(list: Element): number {
-  const bottom = list.getBoundingClientRect().bottom;
-  let hidden = 0;
-  for (const row of Array.from(list.children)) {
-    const box = row.getBoundingClientRect();
-    if (box.height > 0 && box.bottom > bottom + 1) hidden++;
-  }
-  return hidden;
-}
-
-/** Track {@link countRowsBelow} for the list as it scrolls, resizes or changes. */
-function useRowsBelow(list: HTMLElement | null, rows: unknown): number {
-  const [hidden, setHidden] = useState(0);
-  useLayoutEffect(() => {
-    if (!list) {
-      setHidden(0);
-      return;
-    }
-    const measure = () => setHidden(countRowsBelow(list));
-    measure();
-    list.addEventListener("scroll", measure, { passive: true });
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    observer?.observe(list);
-    for (const row of Array.from(list.children)) observer?.observe(row);
-    return () => {
-      list.removeEventListener("scroll", measure);
-      observer?.disconnect();
-    };
-  }, [list, rows]);
-  return hidden;
 }
 
 /**
@@ -173,7 +137,7 @@ export function TransferQueue() {
   const entries = useMemo(() => Object.values(transferQueue), [transferQueue]);
   const rows = useMemo(() => sortTransferRows(entries), [entries]);
   const [list, setList] = useState<HTMLDivElement | null>(null);
-  const hiddenBelow = useRowsBelow(list, rows);
+  const hiddenBelow = useRowsBelow(list, undefined, rows);
   const summary = useMemo(() => panelSummaryParts(entries), [entries]);
   const throughput = useMemo(() => summarizeQueueThroughput(entries), [entries]);
 
@@ -284,16 +248,7 @@ export function TransferQueue() {
       </div>
 
       <div className="transfer-queue__footer">
-        {hiddenBelow > 0 && (
-          // Visual only: the list itself tells a screen reader how many rows it has.
-          <span
-            className="transfer-queue__more"
-            aria-hidden="true"
-            data-testid="transfer-queue-more"
-          >
-            {hiddenBelow} more below
-          </span>
-        )}
+        <MoreBelow count={hiddenBelow} data-testid="transfer-queue-more" />
         {throughput.bytesPerSec != null && (
           <span
             className="transfer-queue__throughput"

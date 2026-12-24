@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { Button, Tooltip, toast, EmptyState, InlineStatus } from "@/components/ui";
+import { parseBackendError } from "@/utils/backendErrorCode";
 import { useAutofocusSelect } from "@/hooks/useAutofocusSelect";
 import { useAppStore } from "@/store/appStore";
 import { markRowSaved } from "@/store/savedRows";
@@ -19,7 +20,11 @@ import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { hostChoice } from "@/utils/hostChoice";
 import { listHttpMonitorChecks } from "@/services/networkHistoryApi";
 import { HttpMonitorChecks } from "./HttpMonitorChecks";
-import { NetworkFailureNotice } from "./NetworkFailureNotice";
+import {
+  HttpMonitorFailure,
+  type HttpMonitorAction,
+  type HttpMonitorFailureState,
+} from "./HttpMonitorFailure";
 import { HttpMonitorOpenActions } from "./HttpMonitorOpenActions";
 import { HttpMonitorOpenReason } from "./HttpMonitorOpenReason";
 import {
@@ -53,6 +58,14 @@ import { NetworkPanelHeader } from "./NetworkPanelHeader";
 /** How many of the newest checks the chart shows (and loads from history). */
 const MAX_HISTORY = 120;
 
+/** Actions the form runs: their failure shows above the form's actions (#8434). */
+const FORM_ACTIONS: ReadonlySet<HttpMonitorAction> = new Set(["create", "save", "start"]);
+
+/** Keep a form action's failure, drop an open monitor's (it no longer applies). */
+function keepFormFailure(f: HttpMonitorFailureState | null): HttpMonitorFailureState | null {
+  return f && FORM_ACTIONS.has(f.action) ? f : null;
+}
+
 /**
  * HTTP monitor diagnostic tab content.
  *
@@ -76,7 +89,8 @@ export function HttpMonitorPanel() {
   const setHttpMonitors = useAppStore((s) => s.setHttpMonitors);
   const [history, setHistory] = useState<HttpCheckResult[]>([]);
   const [activeMonitorId, setActiveMonitorId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // The last failed action (#8434): its own heading, the raw text and a Retry.
+  const [failure, setFailure] = useState<HttpMonitorFailureState | null>(null);
   const { remoteAgents: agents } = useProjectedAgents();
   const connectAgent = useConnectAgent();
   // What the last save did (#6341), said beside New monitor: a save of a new or
@@ -108,6 +122,16 @@ export function HttpMonitorPanel() {
   // one full interval — 30s by default — away), buffer it here and reconcile the
   // matching ones once the id is known.
   const pendingChecksRef = useRef<HttpCheckResult[]>([]);
+
+  /** Record a failed `action`, with `retry` running it again (#8434). */
+  const fail = useCallback(
+    (action: HttpMonitorAction, err: unknown, retry: () => Promise<void>) => {
+      const { code, message } = parseBackendError(err);
+      setFailure({ action, message, code, retry });
+      frontendLog("http_monitor", `${action} failed: ${message}`);
+    },
+    []
+  );
 
   const loadMonitors = useCallback(async () => {
     try {
@@ -141,6 +165,7 @@ export function HttpMonitorPanel() {
   }, []);
 
   const clearActiveMonitor = useCallback(() => {
+    setFailure(keepFormFailure);
     activeMonitorIdRef.current = null;
     setActiveMonitorId(null);
     setHistory([]);
@@ -156,6 +181,8 @@ export function HttpMonitorPanel() {
    */
   const showMonitor = useCallback(
     async (id: string) => {
+      // Another monitor's stop/pause/resume failure no longer applies.
+      setFailure(keepFormFailure);
       stopListening();
       activeMonitorIdRef.current = id;
       setActiveMonitorId(id);
@@ -213,6 +240,7 @@ export function HttpMonitorPanel() {
 
   /** Make the form a blank new monitor's again (after a save, or leaving "set up again"). */
   const resetDraft = useCallback(() => {
+    setFailure(null);
     setMode({ kind: "new" });
     setDraft(NEW_DRAFT);
     setEditorKey((key) => key + 1);
@@ -221,6 +249,7 @@ export function HttpMonitorPanel() {
   /** Fill the form with a saved monitor's settings, in `kind` mode. */
   const loadIntoForm = useCallback((kind: "edit" | "repair", monitor: HttpMonitorState) => {
     setSaved(null);
+    setFailure(null);
     setFormOpen(true);
     setMode({ kind, monitor });
     setDraft({ ...draftFromMonitor(monitor), ...(kind === "repair" && { runLocation: null }) });
@@ -255,7 +284,7 @@ export function HttpMonitorPanel() {
     // Reject a re-entrant start while one is already in flight (#1147, GAP #7).
     if (startInFlightRef.current) return;
     startInFlightRef.current = true;
-    setError(null);
+    setFailure(null);
     setSaved(null);
     setHistory([]);
     stopListening();
@@ -308,12 +337,11 @@ export function HttpMonitorPanel() {
       });
     } catch (err) {
       stopListening();
-      setError(errorMessage(err));
-      frontendLog("http_monitor", `Start failed: ${errorMessage(err)}`);
+      fail("create", err, () => retryRef.current.start());
     } finally {
       startInFlightRef.current = false;
     }
-  }, [canSave, draft, stopListening, appendCheck, checkListener, finishSave]);
+  }, [canSave, draft, stopListening, appendCheck, checkListener, finishSave, fail]);
 
   /**
    * Save the edited monitor in place (#6343): its id and checks stay. A running
@@ -325,10 +353,13 @@ export function HttpMonitorPanel() {
       if (shownMode.kind === "new" || !canSave || draft.runLocation === null) return;
       const { id } = shownMode.monitor.config;
       const wasRunning = shownMode.monitor.running;
-      setError(null);
+      setFailure(null);
       setSaved(null);
+      // Which step failed names the failure: saving the settings, or starting.
+      let step: HttpMonitorAction = "save";
       try {
         await networkHttpMonitorUpdate(id, ...draftArgs(draft, draft.runLocation));
+        step = "start";
         if (run && !wasRunning) await networkHttpMonitorResume(id);
         const name = normalizeItemDescription(draft.name) ?? draft.url.trim();
         const key = wasRunning
@@ -343,11 +374,10 @@ export function HttpMonitorPanel() {
           message: tf(key, { name }),
         });
       } catch (err) {
-        setError(errorMessage(err));
-        frontendLog("http_monitor", `Save failed: ${errorMessage(err)}`);
+        fail(step, err, () => retryRef.current.saveEdit(run));
       }
     },
-    [shownMode, canSave, draft, finishSave]
+    [shownMode, canSave, draft, finishSave, fail]
   );
 
   const handleEdit = useCallback(
@@ -400,57 +430,65 @@ export function HttpMonitorPanel() {
     openForm();
   }, [newRequest, openForm]);
 
+  // A failure under the open monitor's header says so, with Retry (#8434):
+  // no toast on top of it.
   const handleStop = useCallback(async () => {
     if (!activeMonitorIdRef.current) return;
+    setFailure(null);
     try {
       // Keep the stopped monitor displayed: its checks stay visible (#3462).
       await networkHttpMonitorStop(activeMonitorIdRef.current);
       await loadMonitors();
     } catch (err) {
-      setError(errorMessage(err));
-      toast.failure({
-        title: "Couldn't stop monitor",
-        reason: err,
-        retry: () => void handleStop(),
-      });
+      fail("stop", err, () => retryRef.current.stop());
     }
-  }, [loadMonitors]);
+  }, [loadMonitors, fail]);
 
   const handlePauseMonitor = useCallback(
     async (id: string) => {
+      setFailure(null);
       try {
         await networkHttpMonitorPause(id);
         await loadMonitors();
       } catch (err) {
-        setError(errorMessage(err));
-        toast.failure({
-          title: "Couldn't pause monitor",
-          reason: err,
-          retry: () => void handlePauseMonitor(id),
-        });
+        fail("pause", err, () => retryRef.current.pause(id));
       }
     },
-    [loadMonitors]
+    [loadMonitors, fail]
   );
 
   const handleResumeMonitor = useCallback(
     async (id: string) => {
+      setFailure(null);
       try {
         await networkHttpMonitorResume(id);
         await loadMonitors();
         // Show the resumed monitor with its past checks rehydrated (#3462).
         if (id !== activeMonitorIdRef.current) await showMonitor(id);
       } catch (err) {
-        setError(errorMessage(err));
-        toast.failure({
-          title: "Couldn't resume monitor",
-          reason: err,
-          retry: () => void handleResumeMonitor(id),
-        });
+        fail("resume", err, () => retryRef.current.resume(id));
       }
     },
-    [loadMonitors, showMonitor]
+    [loadMonitors, showMonitor, fail]
   );
+
+  // Retry runs the newest handler, so it sends the form as it is now.
+  const retryRef = useRef({
+    start: handleStart,
+    saveEdit: handleSaveEdit,
+    stop: handleStop,
+    pause: handlePauseMonitor,
+    resume: handleResumeMonitor,
+  });
+  useEffect(() => {
+    retryRef.current = {
+      start: handleStart,
+      saveEdit: handleSaveEdit,
+      stop: handleStop,
+      pause: handlePauseMonitor,
+      resume: handleResumeMonitor,
+    };
+  });
 
   /** Confirm, then delete with Undo (#6831, #7909): the same flow as the sidebar's. */
   const monitorDelete = useMonitorDelete((monitor) => {
@@ -505,6 +543,11 @@ export function HttpMonitorPanel() {
       ? monitorNextSteps(activeMonitor, activeHost, activeAgent?.connectionState === "connected")
       : [];
   const folded = !(formOpen || (!activeMonitorId && !showRequest));
+  // A form action's failure shows above the form's actions; a stop, pause or
+  // resume failure under the open monitor's header, where it was pressed.
+  const failureNotice = failure && <HttpMonitorFailure failure={failure} />;
+  const formFailure = failure && FORM_ACTIONS.has(failure.action) ? failureNotice : null;
+  const monitorFailure = failure && !FORM_ACTIONS.has(failure.action) ? failureNotice : null;
 
   return (
     <>
@@ -541,6 +584,7 @@ export function HttpMonitorPanel() {
             onSaveAndRun={shownMode.kind === "new" ? handleStart : () => handleSaveEdit(true)}
             onSave={() => handleSaveEdit(false)}
             onCancel={resetDraft}
+            failure={formFailure}
           />
         ) : (
           <div className="network-panel__new-monitor-row">
@@ -563,12 +607,6 @@ export function HttpMonitorPanel() {
           </div>
         )}
 
-        {error && (
-          <NetworkFailureNotice heading={t("monitor.form.failed")} data-testid="http-monitor-error">
-            <p className="network-error__text">{error}</p>
-          </NetworkFailureNotice>
-        )}
-
         {/* Displayed monitor's checks — persisted history plus live (#3462) */}
         {activeMonitorId && (
           <HttpMonitorChecks
@@ -588,13 +626,16 @@ export function HttpMonitorPanel() {
               />
             }
             reason={
-              activeMonitor && (
-                <HttpMonitorOpenReason
-                  monitor={activeMonitor}
-                  nextSteps={activeSteps}
-                  onNextStep={(step) => handleNextStep(step, activeMonitorId)}
-                />
-              )
+              <>
+                {monitorFailure}
+                {activeMonitor && (
+                  <HttpMonitorOpenReason
+                    monitor={activeMonitor}
+                    nextSteps={activeSteps}
+                    onNextStep={(step) => handleNextStep(step, activeMonitorId)}
+                  />
+                )}
+              </>
             }
           />
         )}

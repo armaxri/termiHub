@@ -14,6 +14,12 @@ export interface TabActivityMarkProps {
    * from assistive tech and without a tooltip, so it is not said twice.
    */
   decorative?: boolean;
+  /**
+   * The mark's name and tooltip when it stands for several tabs (a tab
+   * group's chip, #8436: "1 bell, 2 with new output"); a tab's own mark says
+   * "Bell rang" or "New output".
+   */
+  label?: string;
 }
 
 /**
@@ -28,9 +34,10 @@ export function TabActivityMark({
   testId,
   className,
   decorative = false,
+  label: labelProp,
 }: TabActivityMarkProps) {
   const Icon = activity === "bell" ? MEANING_ICONS.terminalBell : MEANING_ICONS.newOutput;
-  const label = TAB_ACTIVITY_LABELS[activity];
+  const label = labelProp ?? TAB_ACTIVITY_LABELS[activity];
   const named = decorative
     ? { "aria-hidden": true }
     : { role: "img", "aria-label": label, title: label };

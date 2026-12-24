@@ -184,6 +184,11 @@ draws its own gutter scrollbar with the same tokens, because in horizontal-scrol
 widened `.xterm` element would drift. A strip that scrolls sideways under its own controls (the tab
 bar) uses `.scrollbar-hidden` and is scrolled with the wheel, the keyboard and its "N more" list.
 
+A list cut by its box says so in words: `MoreBelow` (`ui/MoreBelow.tsx`) shows "3 more below",
+counted by `hooks/useRowsBelow.ts`, while rows end below the visible edge. A dialog that lists
+things passes `moreBelowRows` (a selector for its rows) to `Modal`, which leads its footer with
+the cue (Open connections, the Quit dialog); the transfer panel shows it in its footer.
+
 ## Bars
 
 `Progress` (`ui/Progress.tsx`) draws every bar in the app: transfer and setup progress
@@ -250,8 +255,9 @@ import of a type's glyph.
 | Disconnect and the state it leaves: a terminal tab's, an agent's, Open connections' and a remote desktop's Disconnect, the mark of a tab or session you disconnected, the "On disconnect" trigger | `unplug`                                         | `MEANING_ICONS.disconnect`         |
 | A deleted connection still named by a trigger or a schedule, a schedule blocked until you pick another                                                                                            | `link-2-off`                                     | `MEANING_ICONS.connectionGone`     |
 | Up, the parent folder of a file listing: the File browser's and each transfer pane's Up (never the upload arrow)                                                                                  | `corner-left-up`                                 | `MEANING_ICONS.upFolder`           |
-| New output in a tab that is not shown: its tab, tab-list row and palette row (#8360)                                                                                                              | `circle-small`                                   | `MEANING_ICONS.newOutput`          |
-| A terminal bell (BEL) in a tab that is not shown: its tab, tab-list row and palette row (#8360)                                                                                                   | `bell-ring`                                      | `MEANING_ICONS.terminalBell`       |
+| New output in a tab that is not shown: its tab, tab-list row, palette row and tab-group chip (#8436)                                                                                              | `circle-small`                                   | `MEANING_ICONS.newOutput`          |
+| A terminal bell (BEL) in a tab that is not shown: its tab, tab-list row, palette row and tab-group chip                                                                                           | `bell-ring`                                      | `MEANING_ICONS.terminalBell`       |
+| Unsaved changes in an editor tab, after its title (never a dot: new output is the dot) (#8442)                                                                                                    | `asterisk`                                       | `MEANING_ICONS.unsavedChanges`     |
 | Copy name, the name as text: a file row's menu in the File browser and each transfer pane (never the plain copy glyph, which copies the file)                                                     | `clipboard-type`                                 | `MEANING_ICONS.copyName`           |
 | Copy path, a path as text: a file row's menu, a listing's "…" menu, the path bar's button, the folded breadcrumb, Settings' data folder                                                           | `copy-slash`                                     | `MEANING_ICONS.copyPath`           |
 | A dropped link: a terminal's and a remote desktop's "Session ended" for a lost link, "Session lost", the tab mark of either, a remote editor's lost link                                          | `wifi-off`                                       | `SESSION_END_ICONS.link`           |

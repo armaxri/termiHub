@@ -89,7 +89,7 @@ describe("Tab badges have accessible text", () => {
   it("announces the unsaved, broadcast and persistent badges as labelled images", () => {
     renderTab();
     expect(getByRole("img", "Unsaved changes", container)).toBe(
-      container.querySelector('[data-testid="tab-dirty-dot-t1"]')
+      container.querySelector('[data-testid="tab-unsaved-t1"]')
     );
     expect(
       getByRole("img", "Broadcast target: input is sent to all group members", container)
