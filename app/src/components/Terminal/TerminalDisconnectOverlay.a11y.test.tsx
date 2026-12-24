@@ -68,7 +68,7 @@ describe("TerminalDisconnectOverlay announcements (#4331)", () => {
     await renderWith(authFailed("Permission denied (publickey)"), true);
     expect(liveRegion()?.getAttribute("role")).toBe("alert");
     expect(liveRegion()?.textContent).toBe(
-      "Authentication failed. The server rejected the sign-in. Check the user name, password or key."
+      "Sign-in rejected. The server rejected the sign-in. Check the user name, password or key."
     );
   });
 

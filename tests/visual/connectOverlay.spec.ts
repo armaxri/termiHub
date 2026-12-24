@@ -705,7 +705,8 @@ test("the connect ring's animations run without any JS timer (full motion)", asy
 
 // #6485: a rejected sign-in on SSH, Telnet and FTP says its reason once, never
 // asks Telnet or FTP for a key, and makes "Update credentials" the focused
-// primary action with Retry secondary.
+// primary action with Retry secondary. #8465: it names itself ("Sign-in
+// rejected") and "Update credentials" leads the one action row.
 test("a rejected sign-in leads to new credentials on SSH, Telnet and FTP", async ({
   page,
 }, testInfo) => {
@@ -721,11 +722,15 @@ test("a rejected sign-in leads to new credentials on SSH, Telnet and FTP", async
     config: { host: "rejected.example", port: 22, username: "admin", authMethod: "password" },
   });
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
-    "Connection failed"
+    "Sign-in rejected"
   );
   await expect(page.locator(OVERLAY)).toContainText(
     "The server rejected the sign-in. Check the user name, password or key."
   );
+  // One action row, led by the fix (#8465).
+  await expect(
+    page.locator(`${OVERLAY} .ui-content-overlay__actions button`).first()
+  ).toHaveAttribute("data-testid", "terminal-credential-reentry-open-btn");
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await expect(
     page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
@@ -741,6 +746,9 @@ test("a rejected sign-in leads to new credentials on SSH, Telnet and FTP", async
     type: "telnet",
     config: { host: "rejected.example", port: 23 },
   });
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
+    "Sign-in rejected"
+  );
   await expect(page.locator(OVERLAY)).toContainText(
     "The server rejected the sign-in. Check the user name and password."
   );
@@ -758,6 +766,11 @@ test("a rejected sign-in leads to new credentials on SSH, Telnet and FTP", async
       )
   );
   const ftp = page.locator("[data-testid=file-browser-tab-error]");
+  await expect(ftp.locator(".ui-content-overlay__heading")).toHaveText("Sign-in rejected");
+  await expect(ftp.locator(".ui-content-overlay__actions button").first()).toHaveAttribute(
+    "data-testid",
+    "terminal-credential-reentry-open-btn"
+  );
   await expect(ftp).toContainText(
     "The server rejected the sign-in. Check the user name and password."
   );
@@ -801,6 +814,9 @@ test("a rejected key sign-in points at authorized_keys and copies the public key
       keyPath: "/home/visual/.ssh/id_ed25519_termihub",
     },
   });
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
+    "Key not accepted"
+  );
   await expect(page.locator(OVERLAY)).toContainText(
     "The server did not accept the key. Check that its public key is in the server's ~/.ssh/authorized_keys for this user."
   );
@@ -820,5 +836,12 @@ test("a rejected key sign-in points at authorized_keys and copies the public key
   await expect(
     page.locator(`${OVERLAY} [data-testid=terminal-credential-reentry-copy-public-key]`)
   ).toHaveCount(0);
+  // The form's Reconnect is the one retry; Close tab stays (#8465).
+  await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-retry-btn]`)).toHaveCount(
+    0
+  );
+  await expect(
+    page.locator(`${OVERLAY} [data-testid=terminal-connection-cancel-btn]`)
+  ).toBeVisible();
   await shoot(page, "ssh-key-reentry", testInfo);
 });

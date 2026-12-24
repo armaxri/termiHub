@@ -326,6 +326,22 @@ describe("network failure kinds (#5183)", () => {
     expect(connectionErrorHeading("other")).toBeNull();
   });
 
+  // #8465: a rejected sign-in names itself too; only SSH signs in with a key.
+  it("head a rejected sign-in, naming a refused SSH key apart", () => {
+    expect(connectionErrorHeading("auth", "ssh")).toBe("Sign-in rejected");
+    expect(connectionErrorHeading("auth", "ssh", false, undefined, undefined, "password")).toBe(
+      "Sign-in rejected"
+    );
+    expect(connectionErrorHeading("auth", "ssh", false, undefined, undefined, "key")).toBe(
+      "Key not accepted"
+    );
+    for (const family of ["telnet", "ftp", "rdp", "vnc", "unknown"] as const) {
+      expect(connectionErrorHeading("auth", family, false, undefined, undefined, "key")).toBe(
+        "Sign-in rejected"
+      );
+    }
+  });
+
   it("are the only network kinds", () => {
     expect(isNetworkErrorKind("refused")).toBe(true);
     expect(isNetworkErrorKind("unreachable")).toBe(true);

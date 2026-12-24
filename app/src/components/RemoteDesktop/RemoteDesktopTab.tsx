@@ -147,7 +147,11 @@ export function RemoteDesktopTab({ tabId, isVisible }: RemoteDesktopTabProps) {
   const failureActions = useRemoteDesktopFailureActions(
     tabId,
     session.errorKind,
-    session.reconnect
+    session.reconnect,
+    // The overlay's rejected-sign-in screen is showing (#8465).
+    session.state === "authFailed" ||
+      (session.errorKind === "auth" &&
+        (session.state === "connectFailed" || (session.state === "closed" && session.aborted)))
   );
   // A fixed-resolution session only toggles Fit ↔ 1:1: it scales
   // locally and never asks the remote to resize.

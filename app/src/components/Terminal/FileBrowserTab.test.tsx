@@ -406,6 +406,26 @@ describe("FileBrowserTab", () => {
       expect(q("file-browser-tab-retry")?.className).not.toContain("ui-btn--primary");
     });
 
+    // #8465: named like every other cause, with one action row and one retry.
+    it("a rejected sign-in names itself and leads the one action row", async () => {
+      vi.useRealTimers();
+      mockedCreateTerminal.mockRejectedValueOnce({ code: "auth_failed", message: "530 Login" });
+      await mount();
+      const el = q("file-browser-tab-error");
+      expect(el?.querySelector(".ui-content-overlay__heading")?.textContent).toBe(
+        "Sign-in rejected"
+      );
+      const row = el?.querySelector(".ui-content-overlay__actions");
+      expect(row?.querySelector("button")?.getAttribute("data-testid")).toBe(
+        "terminal-credential-reentry-open-btn"
+      );
+      act(() => q("terminal-credential-reentry-open-btn")?.click());
+      expect(q("terminal-credential-reentry-form")).not.toBeNull();
+      expect(row?.contains(q("terminal-credential-reentry-form"))).toBe(false);
+      expect(q("file-browser-tab-retry")).toBeNull();
+      expect(q("file-browser-tab-close")).not.toBeNull();
+    });
+
     it("a rejected sign-in states its reason once, never a key, raw text behind Details", async () => {
       vi.useRealTimers();
       mockedCreateTerminal.mockRejectedValueOnce({

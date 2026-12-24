@@ -33,7 +33,7 @@ import {
 } from "@/utils/connectionErrorHints";
 import { t } from "@/i18n/catalog";
 import { formatElapsed } from "@/utils/formatters";
-import { CredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
+import { useCredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
 import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
 import { RefusedHostKeyFacts } from "./RefusedHostKeyFacts";
 import { CopyPublicKeyAction } from "./CopyPublicKeyAction";
@@ -296,6 +296,35 @@ export function TerminalConnectionOverlay({
   const showOpenSettings = !viaAgent && shellFixInSettings(backendFamily, errorKind, hintContext);
   // Whether "Update credentials" shows after a rejected sign-in (#6485).
   const canReenter = reentryTarget !== null;
+  // A rejected sign-in on the resting screen (an abort is not one).
+  const authFailure = errorKind === "auth" && error !== ABORTED_CONNECT_MESSAGE;
+  // After a rejected sign-in the fix is new credentials, so "Update
+  // credentials" is the primary, focused action and Retry, which would send
+  // the same ones again, is secondary (#6485).
+  const reentryPrimary = authFailure && canReenter;
+  // A key on this computer that the server rejected: offer its public key
+  // (#7075). An agent-hosted key lives on the agent's host.
+  const copyKeyPath =
+    authFailure && reentryTarget?.authMethod === "key" && !reentryTarget.agentHosted
+      ? reentryTarget.keyPath
+      : "";
+  // The server rejected the sign-in (typed `auth_failed` kind): offer to enter
+  // new credentials inline and reconnect (#3089). Its button leads the action
+  // row (#8465); the opened form sits in the body and its Reconnect is then
+  // the one retry. Leaving the resting screen closes the form.
+  const reentry = useCredentialReentry({
+    tabId,
+    primary: reentryPrimary,
+    // Copy public key shows once, beside the hint, not again in the form.
+    copyPublicKey: copyKeyPath === "",
+    shown:
+      errorKind === "auth" &&
+      !isReattaching &&
+      !waitingForAgent &&
+      autoRetryCount === 0 &&
+      !isConnecting,
+  });
+  const reentryFormOpen = reentry.form !== null;
   const hintCopyTestId =
     errorKind === "agent-auth"
       ? "terminal-connection-agent-copy-btn"
@@ -458,7 +487,6 @@ export function TerminalConnectionOverlay({
   // server's own words go behind "Details". So does the raw text of a missing
   // or stopped container, a missing serial port or an unavailable Docker /
   // Podman, which its hint names (#6588, #6631).
-  const authFailure = phase === "failed" && errorKind === "auth";
   // A refused start shows the engine's reply inline: it is the reason (#6993).
   const offerStart = phase === "failed" && canStartContainer;
   // A timed-out connect follows the same hint-led rule: its hint says what
@@ -469,21 +497,11 @@ export function TerminalConnectionOverlay({
     !startFailed &&
     error !== "" &&
     (isHintLedErrorKind(errorKind, hint) || (authFailure && hint !== null));
-  // After a rejected sign-in the fix is new credentials, so "Update
-  // credentials" is the primary, focused action and Retry, which would send
-  // the same ones again, is secondary (#6485).
-  const reentryPrimary = authFailure && canReenter;
   // A missing key file is fixed in the connection, never by retrying the same
   // path: Edit connection (which focuses Key path, #6589) is the primary,
   // focused action and Retry is secondary (#7900).
   const canEdit = connectionId !== undefined && connectionId !== "" && !viaAgent;
   const editPrimary = phase === "failed" && errorKind === "key-missing" && canEdit;
-  // A key on this computer that the server rejected: offer its public key
-  // (#7075). An agent-hosted key lives on the agent's host.
-  const copyKeyPath =
-    authFailure && reentryTarget?.authMethod === "key" && !reentryTarget.agentHosted
-      ? reentryTarget.keyPath
-      : "";
   const hostKeyRejected = phase === "failed" && errorKind === "host-key-rejected";
   // A host key revoked in known_hosts is refused on every attempt and has no
   // prompt to review (#7818): no Review key and no Retry. The refused key is
@@ -512,7 +530,8 @@ export function TerminalConnectionOverlay({
           backendFamily,
           startsAShell(sessionType, containerName !== undefined),
           containerRuntime,
-          serialPort
+          serialPort,
+          reentryTarget?.authMethod
         ) ??
         connectionStateHeading("failed")),
     timeout: "Timed out",
@@ -572,6 +591,8 @@ export function TerminalConnectionOverlay({
               </Button>
             ) : hostKeyRevoked ? null : (
               <>
+                {/* "Update credentials" leads after a rejected sign-in (#8465). */}
+                {reentry.openButton}
                 {editPrimary ? (
                   <Button
                     size="sm"
@@ -610,19 +631,22 @@ export function TerminalConnectionOverlay({
                     </Button>
                   )
                 )}
-                <Button
-                  size="sm"
-                  variant={
-                    reentryPrimary || offerStart || serialHolder || editPrimary
-                      ? "secondary"
-                      : "primary"
-                  }
-                  icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-                  onClick={handleRetry}
-                  data-testid="terminal-connection-retry-btn"
-                >
-                  Retry
-                </Button>
+                {/* The open re-entry form's Reconnect is the one retry. */}
+                {!reentryFormOpen && (
+                  <Button
+                    size="sm"
+                    variant={
+                      reentryPrimary || offerStart || serialHolder || editPrimary
+                        ? "secondary"
+                        : "primary"
+                    }
+                    icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+                    onClick={handleRetry}
+                    data-testid="terminal-connection-retry-btn"
+                  >
+                    Retry
+                  </Button>
+                )}
               </>
             )}
             {/* A host that is not there is pinged or looked up (#6833): from
@@ -682,17 +706,7 @@ export function TerminalConnectionOverlay({
         {copyKeyPath !== "" && (
           <CopyPublicKeyAction keyPath={copyKeyPath} testIdPrefix="terminal-connection" />
         )}
-        {/* The server rejected the sign-in (typed `auth_failed` kind): offer
-            to enter new credentials inline and reconnect (#3089), as the
-            primary action (#6485). */}
-        {errorKind === "auth" && (
-          // Copy public key shows once, beside the hint, not again in the form.
-          <CredentialReentry
-            tabId={tabId}
-            primary={reentryPrimary}
-            copyPublicKey={copyKeyPath === ""}
-          />
-        )}
+        {reentry.form}
         {serialPortMissing && (
           <SerialPortQuickPicks
             tabId={tabId}

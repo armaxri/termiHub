@@ -71,7 +71,7 @@ describe("RemoteDesktopOverlay resting-state announcement (#4514)", () => {
     const region = liveRegion();
     expect(region.getAttribute("role")).toBe("alert");
     expect(region.textContent).toBe(
-      "Connection failed. rd-host: The server rejected the sign-in. Check the user name, domain and password."
+      "Sign-in rejected. rd-host: The server rejected the sign-in. Check the user name, domain and password."
     );
   });
 
