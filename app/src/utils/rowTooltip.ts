@@ -1,4 +1,5 @@
 import { tf } from "@/i18n/catalog";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Helpers for list-row tooltips (#5757). A list row shows the name the user
@@ -89,14 +90,14 @@ export function rowTooltipProblems(
   }
   const shown = lines.map(norm);
   shown.forEach((line, i) => {
-    if (line === norm(name)) problems.push(`"${lines[i]}" repeats the name`);
+    if (line === norm(name)) problems.push(`${quoteName(lines[i])} repeats the name`);
     shown.forEach((other, j) => {
       if (j <= i) return;
-      if (line === other) problems.push(`"${lines[i]}" is said twice`);
+      if (line === other) problems.push(`${quoteName(lines[i])} is said twice`);
       else if (line.length >= 4 && other.includes(line)) {
-        problems.push(`"${lines[j]}" says "${lines[i]}" again`);
+        problems.push(`${quoteName(lines[j])} says ${quoteName(lines[i])} again`);
       } else if (other.length >= 4 && line.includes(other)) {
-        problems.push(`"${lines[i]}" says "${lines[j]}" again`);
+        problems.push(`${quoteName(lines[i])} says ${quoteName(lines[j])} again`);
       }
     });
     // "Via Build Box" beside "Reach db through Build Box": the words after a lead word.
@@ -104,7 +105,7 @@ export function rowTooltipProblems(
     if (rest !== line && rest.length >= 6 && rest.includes(" ")) {
       shown.forEach((other, j) => {
         if (j !== i && other.includes(rest) && !line.includes(other)) {
-          problems.push(`"${lines[i]}" restates "${lines[j]}"`);
+          problems.push(`${quoteName(lines[i])} restates ${quoteName(lines[j])}`);
         }
       });
     }
@@ -113,7 +114,7 @@ export function rowTooltipProblems(
     const word = firstWord(lines[0]);
     lines.slice(1).forEach((line) => {
       if (word && firstWord(line) === word) {
-        problems.push(`"${line}" says the state word "${word}" again`);
+        problems.push(`${quoteName(line)} says the state word ${quoteName(word)} again`);
       }
     });
   }
@@ -122,7 +123,7 @@ export function rowTooltipProblems(
     for (const address of new Set(norm(line).match(ADDRESS) ?? [])) {
       const first = seen.get(address);
       if (first !== undefined && first !== i) {
-        problems.push(`"${address}" is on two lines`);
+        problems.push(`${quoteName(address)} is on two lines`);
       } else seen.set(address, i);
     }
   });

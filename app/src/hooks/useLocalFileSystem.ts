@@ -40,6 +40,7 @@ import {
 import { getBasename, joinPath, normalizeDirPath, parentDir } from "@/utils/paths";
 import { displayAddress, joinEntryName } from "@/utils/rawPath";
 import type { OwnerValue } from "@/utils/fileOwner";
+import { quoteName } from "@/utils/joinWords";
 
 /** How many skipped paths a toast names before summarising the rest. */
 const SKIPPED_NAMED = 3;
@@ -207,7 +208,7 @@ export function useLocalFileSystem() {
       // An OS drop onto the local pane: a large file is a queued copy whose event
       // path owns the terminal toast, a small one a direct copy we toast here.
       const copy = async (): Promise<void> => {
-        const ok = await runMaybeTrackedTransfer(`Copy "${fileName}"`, leg, {
+        const ok = await runMaybeTrackedTransfer(`Copy ${quoteName(fileName)}`, leg, {
           loading: `Copying ${fileName}…`,
           success: `Copied ${fileName}`,
           retry: () => void copy(),
@@ -221,7 +222,7 @@ export function useLocalFileSystem() {
   );
 
   const downloadFile = useCallback(async (filePath: string, fileName: string) => {
-    const localPath = await pickPathOrReport(`Save "${fileName}"`, () =>
+    const localPath = await pickPathOrReport(`Save ${quoteName(fileName)}`, () =>
       save({ title: "Save file as…", defaultPath: fileName })
     );
     if (!localPath) return;
@@ -230,7 +231,7 @@ export function useLocalFileSystem() {
     const saveCopy = async (): Promise<void> => {
       // The Save dialog already asked before an existing file is replaced.
       await runMaybeTrackedTransfer(
-        `Save "${fileName}"`,
+        `Save ${quoteName(fileName)}`,
         () => copyLocal(filePath, localPath, true),
         {
           loading: `Saving ${fileName}…`,

@@ -56,6 +56,7 @@ import { frontendWarn } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
 import type { RunFailure } from "./runFailure";
 import { clock } from "@/utils/clock";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Maximum nesting depth of `conditional` steps the runner will descend into.
@@ -748,14 +749,14 @@ async function resolveScriptBody(
   if (!deps.isScriptSourceTrusted?.(path)) {
     return {
       ok: false,
-      error: `script file "${path}" was not confirmed on this machine; confirm or re-pick it in the step editor before running`,
+      error: `script file ${quoteName(path)} was not confirmed on this machine; confirm or re-pick it in the step editor before running`,
       failure: { kind: "scriptUnconfirmed", path },
     };
   }
   if (!deps.readScriptFile) {
     return {
       ok: false,
-      error: `script file "${path}" cannot be read in this context`,
+      error: `script file ${quoteName(path)} cannot be read in this context`,
       failure: { kind: "scriptUnreadable", path },
     };
   }
@@ -765,7 +766,7 @@ async function resolveScriptBody(
     const detail = errorMessage(err);
     return {
       ok: false,
-      error: `could not read script file "${path}": ${detail}`,
+      error: `could not read script file ${quoteName(path)}: ${detail}`,
       failure: { kind: "scriptUnreadable", path, detail },
     };
   }
@@ -1185,14 +1186,20 @@ export async function executeStep(
         return fail(result.error, { kind: "programError", program, detail: result.error });
       }
       if (result.timedOut) {
-        return fail(`local process "${program}" timed out`, { kind: "programTimeout", program });
+        return fail(`local process ${quoteName(program)} timed out`, {
+          kind: "programTimeout",
+          program,
+        });
       }
       if (result.exitCode === 0) return { ok: true };
-      return fail(`local process "${program}" exited with code ${result.exitCode ?? "unknown"}`, {
-        kind: "programExit",
-        program,
-        exitCode: result.exitCode,
-      });
+      return fail(
+        `local process ${quoteName(program)} exited with code ${result.exitCode ?? "unknown"}`,
+        {
+          kind: "programExit",
+          program,
+          exitCode: result.exitCode,
+        }
+      );
     }
     case "conditional": {
       // Bound nesting before descending so a conditional that nests itself
@@ -1331,7 +1338,7 @@ export async function executeStep(
       if (result.timedOut) {
         return fail(
           `wait-for-output timed out after ${timeoutMs} ms waiting for ` +
-            `${isRegex ? "pattern" : "text"} "${pattern}"`,
+            `${isRegex ? "pattern" : "text"} ${quoteName(pattern)}`,
           { kind: "outputTimeout", pattern, isRegex, timeoutMs }
         );
       }
@@ -1368,7 +1375,10 @@ export async function executeStep(
       const _exhaustive: never = resolved;
       // Only the kind: the error is kept in the run history, the step is not.
       const { kind } = _exhaustive as { kind: string };
-      return fail(`unknown workflow step kind: "${kind}"`, { kind: "unknownStep", stepKind: kind });
+      return fail(`unknown workflow step kind: ${quoteName(kind)}`, {
+        kind: "unknownStep",
+        stepKind: kind,
+      });
     }
   }
 }
@@ -1417,7 +1427,7 @@ export async function executeStepWithPolicy(
     const delayMs = retryDelayMs(step.retry, attempt);
     frontendWarn(
       "workflow",
-      `step "${step.kind}" failed (attempt ${attempt}/${maxAttempts}): ${lastError}; ` +
+      `step ${quoteName(step.kind)} failed (attempt ${attempt}/${maxAttempts}): ${lastError}; ` +
         `retrying in ${delayMs} ms`
     );
     policy?.hooks?.onStepRetry?.({
@@ -1434,7 +1444,7 @@ export async function executeStepWithPolicy(
   if (step.continueOnError) {
     frontendWarn(
       "workflow",
-      `step "${step.kind}" failed after ${attempt} attempt(s) but is marked ` +
+      `step ${quoteName(step.kind)} failed after ${attempt} attempt(s) but is marked ` +
         `continue-on-error; continuing: ${lastError}`
     );
     if (policy) {

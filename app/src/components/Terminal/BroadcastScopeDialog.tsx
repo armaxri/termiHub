@@ -14,6 +14,7 @@ import { getAllLeaves } from "@/utils/panelTree";
 import type { BroadcastScope, ConnectionType, TerminalTab } from "@/types/terminal";
 import "./BroadcastScopeDialog.css";
 import { CutName } from "@/components/ui/TruncatedText";
+import { quoteName } from "@/utils/joinWords";
 
 export interface BroadcastScopeDialogProps {
   /** Whether the dialog is open. */
@@ -129,7 +130,7 @@ export function BroadcastScopeDialog({
       { value: "custom", label: "Custom selection…" },
       ...groups.map((g) => ({
         value: `${GROUP_PREFIX}${g.id}`,
-        label: `Group "${g.name}" (${resolveBroadcastGroup(terminalTabs, g).tabIds.length} open)`,
+        label: `Group ${quoteName(g.name)} (${resolveBroadcastGroup(terminalTabs, g).tabIds.length} open)`,
       })),
     ],
     [allCount, panelCount, groups, terminalTabs]
@@ -261,7 +262,7 @@ export function BroadcastScopeDialog({
           )}
           {sourceTabId && !groupResolution.tabIds.includes(sourceTabId) && (
             <p className="broadcast-scope-dialog__note" role="status">
-              {`You type in "${titleOf(sourceTabId)}", which is not in this group — it receives the input too.`}
+              {`You type in ${quoteName(titleOf(sourceTabId))}, which is not in this group — it receives the input too.`}
             </p>
           )}
           <Button

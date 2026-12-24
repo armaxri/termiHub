@@ -28,7 +28,7 @@ import type {
   WindowCloseSessionRow,
 } from "@/types/window";
 import "./CloseWindowDecisionDialog.css";
-import { joinWords } from "@/utils/joinWords";
+import { joinWords, quoteName } from "@/utils/joinWords";
 import {
   windowCloseActivityLabel,
   windowCloseActivitySentence,
@@ -390,9 +390,9 @@ export function CloseWindowDecisionDialog() {
             "Save the recording to move the tabs."
           ) : (
             <>
-              {blockedEditors.map((editor) => `"${editor.title}"`).join(", ")} can&apos;t be moved
-              with unsaved changes. Save or discard {blockedEditors.length === 1 ? "it" : "them"} to
-              move the tabs.
+              {blockedEditors.map((editor) => `${quoteName(editor.title)}`).join(", ")} can&apos;t
+              be moved with unsaved changes. Save or discard{" "}
+              {blockedEditors.length === 1 ? "it" : "them"} to move the tabs.
             </>
           )}
         </p>
@@ -592,7 +592,7 @@ function sessionCountPhrase(liveCount: number, startingCount: number): string {
 
 /** `"A"`, `"A" and "B"`, `"A", "B" and "C"`: quoted tab titles for prose. */
 function quotedTitles(tabs: ReadonlyArray<{ title: string }>): string {
-  return joinWords(tabs.map((tab) => `"${tab.title}"`));
+  return joinWords(tabs.map((tab) => `${quoteName(tab.title)}`));
 }
 
 /**

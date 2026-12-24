@@ -11,6 +11,7 @@ import { useActiveWorkspaceSummary } from "@/components/WorkspaceSidebar/activeW
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { StatusBarName } from "./StatusBarLabel";
+import { quoteName } from "@/utils/joinWords";
 
 /** The overridable settings, in the words the status item uses. */
 const OVERRIDE_WORDS: readonly [WorkspaceOverridableKey, string][] = [
@@ -45,7 +46,7 @@ export function WorkspaceStatus() {
   const sameWorkspace = info !== null && (summary ? info.id === summary.id : info.name === name);
   const overrides = sameWorkspace ? workspaceOverrideSummary(info) : null;
   const tooltip =
-    `Workspace "${name}" is active.` +
+    `Workspace ${quoteName(name)} is active.` +
     (overrides ? ` It overrides ${overrides}.` : "") +
     " Click to show workspaces.";
 

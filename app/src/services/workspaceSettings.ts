@@ -33,6 +33,7 @@ import {
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { envVarRowError } from "@/utils/envVars";
+import { quoteName } from "@/utils/joinWords";
 
 /** Global settings a workspace can override (ids match `SETTINGS_REGISTRY`). */
 export type WorkspaceOverridableKey = "theme" | "fontFamily" | "fontSize";
@@ -238,7 +239,7 @@ export function normalizeWorkspaceSettings(
   const envVars = (input.envVars ?? []).map((v) => ({ key: v.key.trim(), value: v.value }));
   for (let i = 0; i < envVars.length; i++) {
     const problem = envVarRowError(envVars, i);
-    if (problem) throw new Error(`Environment variable "${envVars[i].key}": ${problem}`);
+    if (problem) throw new Error(`Environment variable ${quoteName(envVars[i].key)}: ${problem}`);
   }
   const kept = envVars.filter((v) => v.key !== "");
   if (kept.length > 0) out.envVars = kept;

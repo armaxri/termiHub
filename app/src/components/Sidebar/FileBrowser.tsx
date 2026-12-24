@@ -156,6 +156,7 @@ import {
   useSessionListingMore,
 } from "./FileBrowserMoreEntries";
 import { FileEntryIcon, FileRowCells, fileRowAccessibleName } from "./FileRowCells";
+import { quoteName } from "@/utils/joinWords";
 interface FileRowProps {
   entry: FileEntry;
   vscodeAvailable: boolean;
@@ -939,9 +940,11 @@ function useFileBrowserSync() {
     }
 
     // Build the cd command with appropriate quoting
+    /* eslint-disable copy/copy-style -- shell quoting for the cd command, not copy */
     const cdCmd = /^[A-Za-z]:/.test(path)
       ? `cd "${path.replace(/"/g, '\\"')}"` // Windows path: double quotes
       : `cd -- '${path.replace(/'/g, "'\\''")}'`; // Unix path: single quotes
+    /* eslint-enable copy/copy-style */
     await sendInputDetached(sessionId, cdCmd + "\n", "cd to browsed folder");
   }, [activeTab?.sessionId, localCurrentPath, sessionCurrentPath, wslDistro]);
 
@@ -1470,7 +1473,10 @@ export function FileBrowser() {
         case "vscode":
           openInVscode(entry.path).catch((err: unknown) => {
             frontendLog("file_browser", `Open in VS Code failed: ${errorMessage(err)}`);
-            toast.failure({ title: `Couldn't open "${entry.name}" in VS Code`, reason: err });
+            toast.failure({
+              title: `Couldn't open ${quoteName(entry.name)} in VS Code`,
+              reason: err,
+            });
           });
           break;
         case "openInExplorer":
@@ -1478,7 +1484,7 @@ export function FileBrowser() {
           localOpenFolder(entry.path).catch((err: unknown) => {
             frontendLog("file_browser", `Open in file manager failed: ${errorMessage(err)}`);
             toast.failure({
-              title: `Couldn't open "${entry.name}" in the file manager`,
+              title: `Couldn't open ${quoteName(entry.name)} in the file manager`,
               reason: err,
             });
           });
@@ -1487,7 +1493,10 @@ export function FileBrowser() {
           // Local-only: open this folder as a VS Code workspace (`code <dir>`).
           openInVscode(entry.path).catch((err: unknown) => {
             frontendLog("file_browser", `Open folder in VS Code failed: ${errorMessage(err)}`);
-            toast.failure({ title: `Couldn't open "${entry.name}" in VS Code`, reason: err });
+            toast.failure({
+              title: `Couldn't open ${quoteName(entry.name)} in VS Code`,
+              reason: err,
+            });
           });
           break;
         case "copy":
@@ -1581,7 +1590,7 @@ export function FileBrowser() {
       try {
         await setPermissions(entry.path, newMode);
         // toast-policy: no-in-place-surface — the file list shows no permissions
-        toast.success(`Permissions updated for "${entry.name}"`);
+        toast.success(`Permissions updated for ${quoteName(entry.name)}`);
       } catch (err) {
         showFileOpFailure("change permissions for", entry.name, err);
         // Re-throw so the dialog stays open and its Apply button resets.
@@ -1596,7 +1605,7 @@ export function FileBrowser() {
       try {
         await setOwner(entry.path, user, group);
         // toast-policy: no-in-place-surface — the file list shows no owner
-        toast.success(`Owner updated for "${entry.name}"`);
+        toast.success(`Owner updated for ${quoteName(entry.name)}`);
       } catch (err) {
         showFileOpFailure("change the owner of", entry.name, err);
         // Re-throw so the dialog stays open and its Apply button resets.
@@ -1823,7 +1832,7 @@ export function FileBrowser() {
     fileManagerLabel,
     pasteTooltip: fileClipboard
       ? fileClipboard.entries.length === 1
-        ? `Paste "${fileClipboard.entries[0].name}" (${fileClipboard.operation})`
+        ? `Paste ${quoteName(fileClipboard.entries[0].name)} (${fileClipboard.operation})`
         : `Paste ${fileClipboard.entries.length} items (${fileClipboard.operation})`
       : null,
     bookmarksMenu: (

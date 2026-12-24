@@ -535,7 +535,9 @@ const KEY_FILE_PLACEHOLDER = "<key file>";
  */
 function shellWord(path: string): string {
   if (/^[\w@%+=:,./\\~-]+$/.test(path)) return path;
+  // eslint-disable-next-line copy/copy-style -- shell quoting for the command, not copy
   if (path.startsWith("~/")) return `~/"${path.slice(2)}"`;
+  // eslint-disable-next-line copy/copy-style -- shell quoting for the command, not copy
   return `"${path}"`;
 }
 

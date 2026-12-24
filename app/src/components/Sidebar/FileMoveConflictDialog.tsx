@@ -10,6 +10,7 @@ import {
 } from "@/hooks/useFileMoveTransfer";
 import { FileConflictDetails } from "./FileConflictDetails";
 import "./FileMoveConflictDialog.css";
+import { quoteName } from "@/utils/joinWords";
 
 interface FileMoveConflictDialogProps {
   /** The move/copy or rename/upload/New File awaiting confirmation, or `null` when closed. */
@@ -32,10 +33,10 @@ interface FileMoveConflictDialogProps {
 
 /** Summarise the conflicting names ("a.txt", "a.txt, b.txt", "a.txt and 4 more"). */
 function conflictSummary(names: string[]): string {
-  if (names.length <= 3) return names.map((n) => `"${n}"`).join(", ");
+  if (names.length <= 3) return names.map((n) => `${quoteName(n)}`).join(", ");
   return `${names
     .slice(0, 3)
-    .map((n) => `"${n}"`)
+    .map((n) => `${quoteName(n)}`)
     .join(", ")} and ${names.length - 3} more`;
 }
 
@@ -48,10 +49,12 @@ function conflictVerb(pending: PendingFileConflict | null): string {
 /** The body of a rename / upload / New File prompt (#5157). */
 function writeMessage(pending: PendingFileWriteConflict): string {
   if (pending.conflicts === null) {
-    return `Could not check ${pending.destDir} for existing items. ${pending.verb} "${pending.name}" anyway? An item with the same name will be replaced.`;
+    return `Could not check ${pending.destDir} for existing items. ${pending.verb} ${quoteName(pending.name)} anyway? An item with the same name will be replaced.`;
   }
-  const keepBoth = pending.keepBothName ? ` or keep both as "${pending.keepBothName}"` : "";
-  return `"${pending.name}" already exists in ${pending.destDir}. Replace it${keepBoth}?`;
+  const keepBoth = pending.keepBothName
+    ? ` or keep both as ${quoteName(pending.keepBothName)}`
+    : "";
+  return `${quoteName(pending.name)} already exists in ${pending.destDir}. Replace it${keepBoth}?`;
 }
 
 /**

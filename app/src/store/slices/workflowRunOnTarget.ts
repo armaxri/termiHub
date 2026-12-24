@@ -94,6 +94,7 @@ import type { LocalProcessAuthDecision, WorkflowRunOutputLine } from "./workflow
 import { notRunBecause, stepProgress } from "@/utils/runProgress";
 import { activeWorkflowRunCount, forgetWorkflowRun, holdWorkflowRun } from "./workflowRunRegistry";
 import { clock } from "@/utils/clock";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Default timeout (ms) applied to a `run-local-process` step from the frontend.
@@ -495,7 +496,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     try {
       verdict = await checkLocalProcess(program, args, callChain);
     } catch (err) {
-      return { ok: false, reason: `"${program}" was not started: ${errorMessage(err)}` };
+      return { ok: false, reason: `${quoteName(program)} was not started: ${errorMessage(err)}` };
     }
     if (verdict.status === "allowed") return { ok: true };
     if (verdict.status !== "ask") return { ok: false, reason: verdict.reason };

@@ -9,10 +9,11 @@
  */
 import { toast } from "@/components/ui";
 import { withdrawReopenOffer } from "@/utils/reopenTab";
+import { quoteName } from "@/utils/joinWords";
 
 /** `Connect to "<name>" canceled.` (#5838). */
 export function connectCanceledText(name: string): string {
-  return `Connect to "${name}" canceled.`;
+  return `Connect to ${quoteName(name)} canceled.`;
 }
 
 /** After a canceled unlock: the saved password stays locked (#5838). */

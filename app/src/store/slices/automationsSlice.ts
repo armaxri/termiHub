@@ -39,6 +39,7 @@ import {
 } from "./automationStoreState";
 import { isMacroShaped } from "./automationViews";
 import { runsReplacedBy, type RunningAutomation } from "./runningAutomations";
+import { quoteName } from "@/utils/joinWords";
 
 /** Where {@link AutomationsSlice.runAutomation} runs an automation. */
 export interface RunAutomationOptions {
@@ -225,7 +226,7 @@ export const createAutomationsSlice: StateCreator<AppState, [], [], AutomationsS
       } catch (err) {
         const failed = prepared.automations[saved].name;
         throw new Error(
-          `"${failed}" could not be saved (${errorMessage(err)}). ` +
+          `${quoteName(failed)} could not be saved (${errorMessage(err)}). ` +
             `Imported ${saved} of ${prepared.automations.length}.`
         );
       } finally {

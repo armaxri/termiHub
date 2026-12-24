@@ -15,6 +15,7 @@ import type { SettingsField, SettingsSchema } from "@/types/schema";
 import { compareNames } from "@/utils/locale";
 import { isSshConnectionConfig } from "@/utils/typedConnectionConfig";
 import { readConfigString } from "@/utils/connectionConfigFields";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Extract the jump-host chain from a connection config.
@@ -70,7 +71,7 @@ export type JumpHostGateway = { connection: SavedConnection } | { error: string 
 /** Human-readable name of the connection file a connection lives in. */
 function sourceLabel(connection: SavedConnection): string {
   return connection.sourceFile
-    ? `the external connection file '${connection.sourceFile}'`
+    ? `the external connection file ${quoteName(connection.sourceFile)}`
     : "the main connection store";
 }
 
@@ -137,19 +138,19 @@ function referencedGateway(
   const matches = connections.filter((c) => c.id === refId);
   if (matches.length === 0) {
     return {
-      error: `Jump host connection '${refId}' not found. Pick an existing SSH connection for the hop or configure it inline.`,
+      error: `Jump host connection ${quoteName(refId)} not found. Pick an existing SSH connection for the hop or configure it inline.`,
     };
   }
   if (matches.length > 1) {
     return {
-      error: `Jump host connection '${refId}' is ambiguous: a connection with this id exists in ${matches
+      error: `Jump host connection ${quoteName(refId)} is ambiguous: a connection with this id exists in ${matches
         .map(sourceLabel)
         .join(" and ")}. Rename or move one of them, or configure the hop inline.`,
     };
   }
   const target = matches[0];
   if (!isSshConnectionConfig(target.config)) {
-    return { error: `Jump host connection '${target.name}' is not an SSH connection.` };
+    return { error: `Jump host connection ${quoteName(target.name)} is not an SSH connection.` };
   }
 
   const chain = [...outerHops, ...getJumpHosts(target.config)];

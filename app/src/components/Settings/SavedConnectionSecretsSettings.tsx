@@ -11,6 +11,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import "./CredentialVault.css";
+import { quoteName } from "@/utils/joinWords";
 
 const KIND_LABELS: Record<SavedSecretKind, string> = {
   password: "Password",
@@ -131,7 +132,7 @@ export function SavedConnectionSecretsSettings() {
       <ConfirmDialog
         open={pendingForget !== null}
         variant="danger"
-        title={`Forget the saved secrets of "${pendingForget ? ownerName(pendingForget) : ""}"?`}
+        title={`Forget the saved secrets of ${quoteName(pendingForget ? ownerName(pendingForget) : "")}?`}
         message="They are removed from the credential store. The connection itself stays; its next connect asks for them again."
         confirmLabel="Forget"
         confirmErrorToast={false}

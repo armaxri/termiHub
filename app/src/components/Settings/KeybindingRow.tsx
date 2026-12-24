@@ -18,6 +18,7 @@ import { SettingDefaultMarker } from "./SettingDefaultMarker";
 import { clock } from "@/utils/clock";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { quoteName } from "@/utils/joinWords";
 /** Why a recording was refused: a modifier-only rule (#4524) or a dead key (#5842). */
 export type RecordRejection = ModifierOnlyRejection | "dead-key";
 
@@ -442,7 +443,7 @@ export function KeybindingRow({
                         onClick={onShowConflict}
                         data-testid="keybinding-conflict-show"
                       >
-                        {`Show "${notice.conflict.other.label}"`}
+                        {`Show ${quoteName(notice.conflict.other.label)}`}
                       </Button>
                     </>
                   ) : (

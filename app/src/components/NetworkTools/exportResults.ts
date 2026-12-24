@@ -53,6 +53,7 @@ const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
 function csvCell(value: CsvValue): string {
   let text = value == null ? "" : String(value);
   if (typeof value === "string" && FORMULA_TRIGGER.test(text)) text = `'${text}`;
+  // eslint-disable-next-line copy/copy-style -- RFC 4180 CSV quoting, not copy
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

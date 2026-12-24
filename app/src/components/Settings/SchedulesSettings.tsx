@@ -12,6 +12,7 @@ import { t } from "@/i18n/catalog";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { quoteName } from "@/utils/joinWords";
 /** "3 schedules, 2 on", "1 schedule, off", "No schedules yet". */
 export function schedulesSummary(total: number, on: number, paused: boolean): string {
   if (total === 0) return "No schedules yet.";
@@ -31,8 +32,8 @@ const NAMED_BLOCKED = 3;
 export function blockedSchedulesText(blocked: readonly BlockedSchedule[]): string {
   const word = t(BLOCKED_WORD).toLowerCase();
   if (blocked.length === 0) return "";
-  if (blocked.length === 1) return `"${blocked[0].name}" is ${word}: ${blocked[0].reason}`;
-  const named = blocked.slice(0, NAMED_BLOCKED).map((b) => `"${b.name}" (${b.reason})`);
+  if (blocked.length === 1) return `${quoteName(blocked[0].name)} is ${word}: ${blocked[0].reason}`;
+  const named = blocked.slice(0, NAMED_BLOCKED).map((b) => `${quoteName(b.name)} (${b.reason})`);
   const more = blocked.length - named.length;
   return `${blocked.length} ${word}: ${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 }

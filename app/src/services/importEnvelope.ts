@@ -9,6 +9,7 @@
  * with a precise message instead of a raw zod dump.
  */
 import { z } from "zod";
+import { quoteName } from "@/utils/joinWords";
 
 /** A zod issue, as reported by `safeParse`. */
 export type ImportIssue = z.core.$ZodIssue;
@@ -107,7 +108,7 @@ export function parseImportEnvelope<T>(json: string, spec: EnvelopeSpec<T>): T[]
     throw new Error(`Unsupported ${label} file version: ${String(found)} (expected ${version}).`);
   }
   if (typeof index !== "number") {
-    throw new Error(`Invalid ${label} file: missing "${listKey}" array.`);
+    throw new Error(`Invalid ${label} file: missing ${quoteName(listKey)} array.`);
   }
   const raw = child(child(parsed, listKey), index);
   throw new Error(`Invalid ${label} file: ${spec.describeEntryIssue(issue, raw, index, rest)}`);
