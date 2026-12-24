@@ -474,7 +474,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(`.ui-row--drop-over:has(> ${folder})`)).toHaveCount(1);
         await expect(page.locator(".ui-row--dragging")).toHaveCount(1);
         await expect(page.locator(".ui-drag-preview")).toContainText(
-          `Move "${LISTING_NAMES.notes}"`
+          `Move “${LISTING_NAMES.notes}”`
         );
         await CAPTURES.shoot(page, "drop-over", win, theme, SIDEBAR, [
           LINK_TARGET_CUT,
@@ -490,7 +490,7 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(`.ui-row--drop-refused:has(> ${folder})`)).toHaveCount(1);
         // The chip says the drop is refused and why, not "Move" (#8317).
         const chip = page.getByTestId("file-browser-drag-chip");
-        await expect(chip).toHaveText(`Can't move "projects" into itself`);
+        await expect(chip).toHaveText("Can't move “projects” into itself");
         await expect(chip).toHaveClass(/ui-drag-preview--refused/);
         await CAPTURES.shoot(page, "drop-refused", win, theme, SIDEBAR, [
           LINK_TARGET_CUT,

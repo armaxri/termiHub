@@ -112,12 +112,12 @@ def test_two_primaries_or_a_wrong_order_are_named():
 
 
 def test_a_named_canceled_unlock_toast_passes():
-    text = 'Connect to "prod-db" canceled. Its saved password stays locked.'
+    text = 'Connect to “prod-db” canceled. Its saved password stays locked.'
     assert canceled_toast_problems(text, TYPE_PASSWORD_INSTEAD, name="prod-db", after="unlock") == []
 
 
 def test_a_named_canceled_prompt_toast_passes():
-    text = 'Connect to "prod-db" canceled.'
+    text = 'Connect to “prod-db” canceled.'
     assert canceled_toast_problems(text, RETRY, name="prod-db", after="prompt") == []
 
 
@@ -130,14 +130,14 @@ def test_the_bare_connect_canceled_toast_is_named():
 
 def test_a_missing_or_wrong_action_is_named():
     assert canceled_toast_problems("", None, name="x", after="prompt") == ["no 'canceled' toast"]
-    problems = canceled_toast_problems('Connect to "x" canceled.', "Undo", name="x", after="prompt")
+    problems = canceled_toast_problems('Connect to “x” canceled.', "Undo", name="x", after="prompt")
     assert problems == ["the toast's action reads 'Undo', want 'Retry'"]
 
 
 def test_a_named_spawned_shell_cancel_passes():
     # #5881: a spawned SSH shell names its saved connection (or the request's
     # --connection) and, after a canceled unlock, offers a typed password.
-    text = 'Connect to "App server" canceled. Its saved password stays locked.'
+    text = 'Connect to “App server” canceled. Its saved password stays locked.'
     assert (
         canceled_toast_problems(
             text, TYPE_PASSWORD_INSTEAD, name="App server", after="unlock", kind="info"
@@ -145,13 +145,13 @@ def test_a_named_spawned_shell_cancel_passes():
         == []
     )
     assert canceled_toast_problems(
-        'Connect to "conn-1" canceled.', RETRY, name="conn-1", after="prompt", kind="info"
+        'Connect to “conn-1” canceled.', RETRY, name="conn-1", after="prompt", kind="info"
     ) == []
 
 
 def test_a_named_agent_desktop_cancel_passes():
     # #5881: a VNC/RDP connection under an agent names the connection and retries.
-    text = 'Connect to "Build server" canceled.'
+    text = 'Connect to “Build server” canceled.'
     assert (
         canceled_toast_problems(text, RETRY, name="Build server", after="prompt", kind="info") == []
     )
@@ -312,7 +312,7 @@ class TestProductRunUnlockPrompts(
         with self.step(
             "unlock-prompts.cancel-unlock",
             "Cancel on the unlock dialog toasts the connection and offers a typed password",
-            expect="#5838: a toast 'Connect to \"<name>\" canceled. Its saved password stays "
+            expect="#5838: a toast 'Connect to “<name>” canceled. Its saved password stays "
             "locked.' with a 'Type password instead' action",
         ):
             self.require("unlock-prompts.footer")
@@ -332,7 +332,7 @@ class TestProductRunUnlockPrompts(
             "unlock-prompts.retry",
             "The toast's action asks for the password without the vault; canceling offers Retry",
             expect="#5838: the SSH password prompt (no unlock dialog); after Cancel a toast "
-            "'Connect to \"<name>\" canceled.' with Retry",
+            "'Connect to “<name>” canceled.' with Retry",
         ):
             self.require("unlock-prompts.cancel-unlock")
             name = self._password_conn

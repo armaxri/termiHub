@@ -457,7 +457,7 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("shared-credential-dialog-title"))).toHaveCount(0);
         await expect(page.locator('[role="dialog"]')).toHaveCount(0);
         const result = page.locator("[data-sonner-toast]", {
-          hasText: `"${CREDENTIAL_NAME}" updated for every connection that uses it.`,
+          hasText: `“${CREDENTIAL_NAME}” updated for every connection that uses it.`,
         });
         await expect(result).toBeVisible();
         await expectNoOverlap(page, 1, "dialog-result");

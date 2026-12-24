@@ -140,7 +140,7 @@ test("appearance warns that a typed font is not installed (#6525)", async ({ pag
   await openSettings(page, "appearance");
   const hint = page.locator(`${SETTINGS_PANEL} [data-testid=settings-font-family-hint]`);
   await expect(hint).toContainText(
-    "'No Such Font Mono' isn't installed — using 'DejaVuSansM Nerd Font Mono'."
+    "“No Such Font Mono” isn't installed — using “DejaVuSansM Nerd Font Mono”."
   );
   const preview = page.locator(`${SETTINGS_PANEL} [data-testid=appearance-font-preview] pre`);
   const font = await preview.evaluate((el) => getComputedStyle(el).fontFamily);
