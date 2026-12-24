@@ -108,12 +108,29 @@ describe("SchedulesSettings (#5860)", () => {
     expect(query("schedules-settings-open")?.textContent).toBe("Open schedules");
   });
 
+  const gone = (name: string) => ({ name, reason: "its connections were deleted" });
+
   it.each([
-    [0, "", ""],
-    [1, "", "1 blocked"],
-    [1, "1 failed", "1 blocked · 1 failed"],
-    [0, "2 not run", "2 not run"],
-  ])("names %i blocked and %j", (blocked, concern, text) => {
+    [[], "", ""],
+    [[gone("Nightly")], "", '"Nightly" is blocked: its connections were deleted'],
+    [
+      [gone("Nightly")],
+      "1 failed",
+      '"Nightly" is blocked: its connections were deleted · 1 failed',
+    ],
+    [
+      [gone("A"), { name: "B", reason: "its automation was deleted" }],
+      "",
+      '2 blocked: "A" (its connections were deleted), "B" (its automation was deleted)',
+    ],
+    [
+      [gone("A"), gone("B"), gone("C"), gone("D"), gone("E")],
+      "",
+      '5 blocked: "A" (its connections were deleted), "B" (its connections were deleted), ' +
+        '"C" (its connections were deleted) and 2 more',
+    ],
+    [[], "2 not run", "2 not run"],
+  ])("names which are blocked and why: %j %j", (blocked, concern, text) => {
     expect(schedulesTroubleText(blocked, concern)).toBe(text);
   });
 

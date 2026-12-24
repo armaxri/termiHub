@@ -331,6 +331,31 @@ export function KeyboardSettings({
     [persistOverrides, bindings, handleRecordRejected, clearWithUndo, showNotice]
   );
 
+  // The row to bring into view and focus once it is rendered (#8406).
+  const [focusAction, setFocusAction] = useState<string | null>(null);
+  useEffect(() => {
+    if (focusAction === null) return;
+    const button = document.querySelector<HTMLElement>(
+      `[data-testid="keybinding-binding-${focusAction}"]`
+    );
+    if (!button) return;
+    button.scrollIntoView?.({ block: "center" });
+    button.focus();
+    setFocusAction(null);
+  }, [focusAction, filteredBindings]);
+
+  /**
+   * "Show": go to the action that already has the shortcut (#8406), also when
+   * the shortcut search hides its row. The notice stays, to come back to.
+   */
+  const handleShowConflict = useCallback(
+    (other: KeyBinding) => {
+      if (!filteredBindings.some((b) => b.action === other.action)) setQuery("");
+      setFocusAction(other.action);
+    },
+    [filteredBindings]
+  );
+
   /** "Reassign": move the conflicting shortcut to `binding`, with an Undo (#5842). */
   const handleReassign = useCallback(
     (binding: KeyBinding, combo: KeyCombo | KeyCombo[], other: KeyBinding) => {
@@ -444,6 +469,11 @@ export function KeyboardSettings({
                   onReassign={() =>
                     notice?.conflict &&
                     handleReassign(binding, notice.conflict.combo, notice.conflict.other)
+                  }
+                  onShowConflict={
+                    notice?.conflict
+                      ? () => notice.conflict && handleShowConflict(notice.conflict.other)
+                      : undefined
                   }
                   onDismissNotice={() => setNotice(null)}
                 />

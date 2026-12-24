@@ -11,6 +11,7 @@ import {
   isUnboundCombo,
 } from "@/services/keybindings";
 import { Button, Tooltip } from "@/components/ui";
+import { InlineStatus } from "@/components/ui/InlineStatus";
 import { recordModifierOnlyChord, type ModifierOnlyRejection } from "./modifierOnlyRecorder";
 import { recordedKeyFromEvent } from "./keybindingRecorder";
 import { SettingDefaultMarker } from "./SettingDefaultMarker";
@@ -46,6 +47,8 @@ export interface KeybindingRowProps {
   onUnbind: () => void;
   /** Take the conflicting shortcut from the other action and give it to this one. */
   onReassign: () => void;
+  /** Go to the action that already has the shortcut (#8406). */
+  onShowConflict?: () => void;
   /** Close the notice and keep every binding as it was. */
   onDismissNotice: () => void;
 }
@@ -139,16 +142,25 @@ function recordComboChord(cb: ComboRecorderCallbacks): () => void {
   };
 }
 
-/** Text on the binding button while recording. */
-function recordingLabel(modifierOnly: boolean, preview: string): string {
+/**
+ * What the binding button says while recording, kept to one line (#8406), and
+ * the keys that steer the recording, in a muted line under the row.
+ */
+export function recordingText(
+  modifierOnly: boolean,
+  preview: string
+): { label: string; hint: string } {
   if (modifierOnly) {
     return preview
-      ? `${preview} … (release to set)`
-      : "Hold 2+ modifier keys, then release… (Esc cancels)";
+      ? { label: `${preview} …`, hint: "Release the keys to set it · Esc cancels" }
+      : { label: "Hold 2+ modifier keys, then release…", hint: "Esc cancels" };
   }
   return preview
-    ? `${preview} … (press another key to chord)`
-    : "Press a key combination… (Esc cancels, Backspace clears)";
+    ? {
+        label: `${preview} …`,
+        hint: "Press another key for a two-step shortcut · Esc cancels · Backspace undoes a step",
+      }
+    : { label: "Press a key combination…", hint: "Esc cancels · Backspace clears the shortcut" };
 }
 
 /**
@@ -173,6 +185,7 @@ export function KeybindingRow({
   onReset,
   onUnbind,
   onReassign,
+  onShowConflict,
   onDismissNotice,
 }: KeybindingRowProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -266,6 +279,9 @@ export function KeybindingRow({
     buttonRef.current?.focus();
   };
 
+  const recording = isRecording ? recordingText(modifierOnly, recordingPreview) : null;
+  const recordingHintId = `keybinding-recording-hint-${binding.action}`;
+
   const accessibleName = isRecording
     ? `Recording shortcut for ${binding.label}`
     : `Change shortcut for ${binding.label}, currently ${isUnbound ? "unbound" : displayStr}`;
@@ -273,7 +289,11 @@ export function KeybindingRow({
   return (
     <Fragment>
       <tr
-        className={joinsNext ? "keyboard-settings__row--pair-lead" : undefined}
+        className={
+          // No divider between a row and its own line under it, nor before
+          // its action's second key (#6549).
+          joinsNext || recording || notice ? "keyboard-settings__row--pair-lead" : undefined
+        }
         data-testid={`keybinding-row-${binding.action}`}
       >
         <td
@@ -324,6 +344,7 @@ export function KeybindingRow({
             onClick={!isRecording ? onStartRecording : undefined}
             onKeyDown={handleButtonKeyDown}
             aria-label={accessibleName}
+            aria-describedby={recording ? recordingHintId : undefined}
             data-testid={`keybinding-binding-${binding.action}`}
             data-unbound={!isRecording && isUnbound ? "true" : undefined}
           >
@@ -331,7 +352,7 @@ export function KeybindingRow({
               className="keyboard-settings__binding-keys"
               data-testid={`keybinding-keys-${binding.action}`}
             >
-              {isRecording ? recordingLabel(modifierOnly, recordingPreview) : displayStr}
+              {recording ? recording.label : displayStr}
             </span>
             {!isRecording && (
               <span
@@ -389,15 +410,46 @@ export function KeybindingRow({
           )}
         </td>
       </tr>
+      {recording && (
+        <tr className="keyboard-settings__notice-row">
+          <td colSpan={3}>
+            <small
+              id={recordingHintId}
+              className="keyboard-settings__recording-hint"
+              data-testid={`keybinding-recording-hint-${binding.action}`}
+            >
+              {recording.hint}
+            </small>
+          </td>
+        </tr>
+      )}
       {notice && (
         <tr className="keyboard-settings__notice-row">
           <td colSpan={3}>
-            <div
-              className="keyboard-settings__conflict"
-              role="alert"
-              data-testid="keyboard-settings-conflict"
-            >
-              <span>{notice.text}</span>
+            {/* A refused or taken shortcut is a warning: the shared inline
+                status line, with its glyph, never the colour alone (#8406). */}
+            <div className="keyboard-settings__conflict" data-testid="keyboard-settings-conflict">
+              <InlineStatus
+                kind="warning"
+                role="alert"
+                message={
+                  notice.conflict && onShowConflict ? (
+                    <>
+                      {notice.text}{" "}
+                      <Button
+                        variant="link"
+                        size="sm"
+                        onClick={onShowConflict}
+                        data-testid="keybinding-conflict-show"
+                      >
+                        {`Show "${notice.conflict.other.label}"`}
+                      </Button>
+                    </>
+                  ) : (
+                    notice.text
+                  )
+                }
+              />
               <span className="keyboard-settings__conflict-actions">
                 {notice.conflict ? (
                   <>

@@ -1,9 +1,10 @@
+import { CHORD_STEP_SEPARATOR } from "@/services/keybindings";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
 
 /**
  * Key search for the shortcuts overlay (#6905): "what does this key do?".
  *
- * A key text ("Ctrl+Shift+W", "Cmd+P / Cmd+Shift+P", "Cmd+K Cmd+S") and the
+ * A key text ("Ctrl+Shift+W", "Cmd+P / Cmd+Shift+P", "Cmd+K, then Cmd+S") and the
  * search text are both read as sets of key names, so the search finds a key
  * however it is written: `ctrl shift w`, `Ctrl+Shift+W`, `⌘⇧W`, `Strg+Umschalt+W`.
  */
@@ -142,14 +143,14 @@ export function keyNames(text: string): string[] {
 /**
  * Whether the search names a key of `keyText`: every key the search names is
  * part of one of its combos. Alternatives (" / ") are separate combos; a chord
- * ("Cmd+K Cmd+S") is one. `ctrl shift w` finds Ctrl+Shift+W, `F1` finds F1 but
+ * ("Cmd+K, then Cmd+S") is one. `ctrl shift w` finds Ctrl+Shift+W, `F1` finds F1 but
  * not F10.
  */
 export function keyTextMatchesQuery(keyText: string, query: string): boolean {
   const wanted = keyNames(query);
   if (wanted.length === 0) return false;
   return keyText.split(" / ").some((combo) => {
-    const keys = new Set(keyNames(combo));
+    const keys = new Set(keyNames(combo.split(CHORD_STEP_SEPARATOR).join(" ")));
     return wanted.every((k) => keys.has(k));
   });
 }

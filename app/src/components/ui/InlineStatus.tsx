@@ -2,13 +2,23 @@ import type { ReactNode } from "react";
 import { CheckCircle2, Info } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 
+/** The glyph of each kind; a warning or failure never differs by colour alone. */
+const INLINE_STATUS_ICONS = {
+  success: CheckCircle2,
+  info: Info,
+  warning: MEANING_ICONS.warning,
+  error: MEANING_ICONS.failure,
+} as const;
+
 /** Props for {@link InlineStatus}. */
 export interface InlineStatusProps {
   /**
-   * `success` for a confirmed result, `info` for a neutral note, `error` for
-   * a failed result shown in place (a failed connection test, #6645).
+   * `success` for a confirmed result, `info` for a neutral note, `warning`
+   * for something that wants a look but did not fail (a blocked schedule, a
+   * shortcut that is taken, #8406), `error` for a failed result shown in place
+   * (a failed connection test, #6645).
    */
-  kind: "success" | "info" | "error";
+  kind: "success" | "info" | "warning" | "error";
   /**
    * The status text; `null` renders an empty (still announced) live region.
    * May hold inline links (the editor's "Still needed" fields, #7912).
@@ -40,7 +50,7 @@ export function InlineStatus({
   testId,
   role = "status",
 }: InlineStatusProps) {
-  const Icon = kind === "success" ? CheckCircle2 : kind === "error" ? MEANING_ICONS.failure : Info;
+  const Icon = INLINE_STATUS_ICONS[kind];
   return (
     <div
       className="ui-inline-status"

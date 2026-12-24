@@ -3254,6 +3254,9 @@ label[data-disabled] {
 .ui-inline-status[data-kind="info"] .ui-inline-status__icon {
   color: var(--color-info);
 }
+.ui-inline-status[data-kind="warning"] .ui-inline-status__icon {
+  color: var(--color-warning);
+}
 .ui-inline-status[data-kind="error"] .ui-inline-status__icon {
   color: var(--color-error);
 }
