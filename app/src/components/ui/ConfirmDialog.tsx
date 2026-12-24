@@ -155,6 +155,14 @@ export interface ConfirmDialogProps {
   /** Disable the confirm button (e.g. while a body-slot form is invalid). */
   confirmDisabled?: boolean;
   /**
+   * Why the confirm button is off (e.g. "Tick at least one tab to reopen it.").
+   * Setting it disables the button and says why at the left of the footer
+   * (the shared `ui-modal__foot-note`, #8117), tied to the button by
+   * `aria-describedby` (#8439). Prefer it over a bare
+   * {@link ConfirmDialogProps.confirmDisabled | confirmDisabled}.
+   */
+  confirmDisabledReason?: string;
+  /**
    * Forwarded to the confirm {@link Button}'s `errorToast`. Defaults to `true`;
    * set `false` when the caller's `onConfirm` reports the failure itself.
    */
@@ -249,6 +257,7 @@ export function ConfirmDialog({
   confirmVariant = "danger",
   confirmIcon,
   confirmDisabled,
+  confirmDisabledReason,
   confirmErrorToast,
   confirmOnEnter = true,
   dontAskAgain,
@@ -271,6 +280,8 @@ export function ConfirmDialog({
   const isDanger =
     variant === "danger" || confirmVariant === "danger" || confirmVariant === "danger-filled";
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
+  const confirmReasonId = useId();
+  const confirmOff = confirmDisabled || !!confirmDisabledReason;
 
   // Resolve the title accent icon: a caller-supplied `icon` wins, otherwise the
   // danger variant falls back to the failure glyph, warn to the warning glyph
@@ -317,7 +328,7 @@ export function ConfirmDialog({
       data-testid={rest["data-testid"]}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
-          if (!confirmOnEnter) return;
+          if (!confirmOnEnter || confirmOff) return;
           const target = e.target as HTMLElement | null;
           // Enter on the focused confirm button confirms, whatever else is set.
           if (target !== confirmBtnRef.current && hasOwnEnterMeaning(target)) return;
@@ -327,6 +338,15 @@ export function ConfirmDialog({
       }}
       footer={
         <>
+          {confirmDisabledReason && (
+            <span
+              className="ui-modal__foot-note"
+              id={confirmReasonId}
+              data-testid={`${testIdBase}-confirm-reason`}
+            >
+              {confirmDisabledReason}
+            </span>
+          )}
           <Button
             ref={cancelBtnRef}
             variant="secondary"
@@ -361,7 +381,8 @@ export function ConfirmDialog({
             variant={confirmVariant}
             icon={confirmIcon}
             onClick={onConfirm}
-            disabled={confirmDisabled}
+            disabled={confirmOff}
+            aria-describedby={confirmDisabledReason ? confirmReasonId : undefined}
             errorToast={confirmErrorToast}
             data-testid={`${testIdBase}-confirm`}
           >

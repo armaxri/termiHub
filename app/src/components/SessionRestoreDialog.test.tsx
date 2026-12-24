@@ -193,6 +193,39 @@ describe("SessionRestoreDialog", () => {
     });
   });
 
+  it("reads 'Reopen selected', disabled with its reason, when nothing is ticked (#8439)", async () => {
+    storeState.restorePrompt = {
+      tabCount: 1,
+      tabs: [{ title: "one", typeLabel: "SSH" }],
+    };
+    await render();
+
+    act(() => (byTestId("session-restore-tab-checkbox-0") as HTMLElement).click());
+    const confirm = byTestId("session-restore-confirm") as HTMLButtonElement;
+    expect(confirm.textContent).toBe("Reopen selected");
+    expect(confirm.disabled).toBe(true);
+    const reason = byTestId("session-restore-confirm-reason")!;
+    expect(reason.textContent).toBe("Tick at least one tab to reopen it.");
+    expect(confirm.getAttribute("aria-describedby")).toBe(reason.id);
+  });
+
+  it("renders each tab through the shared pick row, kind at the end of the name line (#8439)", async () => {
+    storeState.restorePrompt = {
+      tabCount: 1,
+      tabs: [{ title: "one", typeLabel: "SSH", reachability: "unreachable" }],
+    };
+    await render();
+
+    const row = byTestId("session-restore-tab-0")!;
+    expect(row.classList.contains("ui-pick-row")).toBe(true);
+    expect(row.querySelector(".ui-pick-row__head .ui-pick-row__kind")?.textContent).toBe("SSH");
+    // The offline warning is its own line below the name, with the warning glyph.
+    const warning = byTestId("session-restore-tab-warning-0")!;
+    expect(warning.closest(".ui-pick-row__status")).not.toBeNull();
+    expect(warning.getAttribute("data-kind")).toBe("warning");
+    expect(warning.querySelector("svg.ui-inline-status__icon")).not.toBeNull();
+  });
+
   it("renders a checkbox per tab", async () => {
     storeState.restorePrompt = {
       tabCount: 2,

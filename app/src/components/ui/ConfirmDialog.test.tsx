@@ -245,6 +245,53 @@ describe("ConfirmDialog", () => {
     expect(confirmBtn.disabled).toBe(true);
   });
 
+  it("disables the confirm button and says why with confirmDisabledReason (#8439)", () => {
+    render(
+      <ConfirmDialog
+        open
+        title="Reopen?"
+        confirmDisabledReason="Tick at least one tab to reopen it."
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    const confirmBtn = document.querySelector(
+      '[data-testid="confirm-dialog-confirm"]'
+    ) as HTMLButtonElement;
+    const reason = document.querySelector(
+      '[data-testid="confirm-dialog-confirm-reason"]'
+    ) as HTMLElement;
+    expect(confirmBtn.disabled).toBe(true);
+    expect(reason.textContent).toBe("Tick at least one tab to reopen it.");
+    expect(reason.classList.contains("ui-modal__foot-note")).toBe(true);
+    expect(confirmBtn.getAttribute("aria-describedby")).toBe(reason.id);
+  });
+
+  it("does not confirm on Enter while the confirm button is disabled (#8439)", () => {
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        title="Reopen?"
+        confirmDisabledReason="Tick at least one tab to reopen it."
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      >
+        <input data-testid="body-field" />
+      </ConfirmDialog>
+    );
+    const field = document.querySelector('[data-testid="body-field"]') as HTMLInputElement;
+    act(() => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("renders no reason while the confirm button is on", () => {
+    render(<ConfirmDialog open title="T" message="M" onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(document.querySelector('[data-testid="confirm-dialog-confirm-reason"]')).toBeNull();
+  });
+
   it("renders the don't-ask-again checkbox and reports changes", () => {
     const onChange = vi.fn();
     render(

@@ -234,6 +234,14 @@ describe("what a restore left switched off (#6056)", () => {
     });
   });
 
+  it("renders each entry through the shared pick row, kind at the end of the name line (#8439)", async () => {
+    await render();
+    const row = query("restored-off-row-tunnels-x")!;
+    expect(row.classList.contains("ui-pick-row")).toBe(true);
+    expect(row.querySelector(".ui-pick-row__head .ui-pick-row__kind")?.textContent).toBe("Tunnel");
+    expect(row.querySelector(".ui-pick-row__details")).not.toBeNull();
+  });
+
   it("turns off a tick again", async () => {
     await render();
     await click("restored-off-check-tunnels-x");
@@ -242,7 +250,7 @@ describe("what a restore left switched off (#6056)", () => {
     await click("restored-off-check-tunnels-x");
     const button = query("restored-off-turn-on") as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect(button.textContent).toBe("Turn on 0 selected");
+    expect(button.textContent).toBe("Turn on selected");
     // Greyed, it says why (#8366).
     const hint = query("restored-off-nothing-chosen")!;
     expect(hint.textContent).toBe("Tick at least one entry to turn it on.");
