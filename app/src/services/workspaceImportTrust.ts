@@ -17,6 +17,7 @@
  * needs a new confirmation. Locally created workspaces never carry the pending
  * fields, so this module leaves them untouched.
  */
+import { connectTypeLabel } from "@/utils/connectStages";
 import { getWorkspaceLeaves } from "@/utils/workspaceLayout";
 import type {
   UntrustedImportedTab,
@@ -120,7 +121,7 @@ export function collectImportedItems(groups: readonly WorkspaceTabGroupDef[]): I
         if (tab.inlineConfigUnconfirmed && tab.inlineConfig) {
           const inline = tab.inlineConfig;
           const summary = describeImportedConnection(inline);
-          const parts = [summary.type, summary.target].filter(Boolean).join(" ");
+          const parts = [summary.typeLabel, summary.target].filter(Boolean).join(" ");
           const runs = summary.embeddedCommand ? ` (runs "${summary.embeddedCommand}")` : "";
           items.push({
             id: `${base}-conn`,
@@ -218,6 +219,12 @@ const NON_SPAWNING_TYPES = new Set(["ssh", "telnet", "serial", "remote-session",
 export interface ImportedConnectionSummary {
   /** The connection type (`local`, `ssh`, …), or `unknown`. */
   type: string;
+  /**
+   * The type's display name (`SSH`, `Local shell`, …), never the raw id (#8466).
+   * A plugin type falls back to its id, capitalised; the prompt prefers the
+   * registered display name where it knows it.
+   */
+  typeLabel: string;
   /** Where it connects: `user@host:port`, a shell, a distribution, a port or an image. */
   target?: string;
   /** A command embedded in the config (`config.initialCommand`), run after it starts. */
@@ -279,6 +286,7 @@ export function describeImportedConnection(inlineConfig: unknown): ImportedConne
   const bag = inner !== null && typeof inner === "object" ? (inner as Record<string, unknown>) : {};
   return {
     type,
+    typeLabel: connectTypeLabel(type),
     target: describeTarget(type, bag),
     embeddedCommand: readString(bag, "initialCommand"),
     spawnsLocalProcess: !NON_SPAWNING_TYPES.has(type),

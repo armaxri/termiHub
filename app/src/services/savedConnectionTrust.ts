@@ -87,28 +87,52 @@ export async function savedConnectionKey(config: ConnectionConfig): Promise<stri
   return KEY_PREFIX + (await sha256Hex(canonicalJson(runnable(config))));
 }
 
-/** What opening a connection with `config` does by itself, one line each, for the user. */
-export function whatRunsByItself(config: ConnectionConfig): string[] {
+/**
+ * One thing opening a connection does by itself, as the changed-connection
+ * prompt shows it (#8466): `Starts` a program here, `Runs` a command (shown
+ * verbatim as {@link RunByItself.command}, with {@link RunByItself.when}), or
+ * `Also` does something else (forwards the agent or X11).
+ */
+export interface RunByItself {
+  label: "Starts" | "Runs" | "Also";
+  /** The whole line, in words. */
+  text: string;
+  /** For `Runs`: the command, verbatim. */
+  command?: string;
+  /** For `Runs`: when it runs ("once connected", "after each reconnect"). */
+  when?: string;
+}
+
+/** What opening a connection with `config` does by itself, one entry each (#8466). */
+export function runsByItself(config: ConnectionConfig): RunByItself[] {
   const bag = settingsOf(config);
   const text = (key: string) => {
     const value = bag[key];
     return typeof value === "string" && value.trim() !== "" ? value : null;
   };
-  const lines: string[] = [];
+  const rows: RunByItself[] = [];
+  const also = (line: string) => rows.push({ label: "Also", text: line });
+  const runs = (command: string, when: string) =>
+    rows.push({ label: "Runs", text: `Runs “${command}” ${when}`, command, when });
   if (!REMOTE_TYPES.has(config.type)) {
     const program = text("shell") ?? text("shellType") ?? text("image") ?? config.type;
-    lines.push(`Starts ${program} on this computer`);
+    rows.push({ label: "Starts", text: `Starts ${program} on this computer` });
   }
   const initial = text("initialCommand");
-  if (initial) lines.push(`Runs “${initial}” once connected`);
+  if (initial) runs(initial, "once connected");
   const reconnect = text("onReconnectCommand");
-  if (reconnect) lines.push(`Runs “${reconnect}” after each reconnect`);
-  if (bag["forwardAgent"] === true) lines.push("Forwards your SSH agent to the host");
-  if (bag["enableX11Forwarding"] === true) lines.push("Lets the host open windows here (X11)");
+  if (reconnect) runs(reconnect, "after each reconnect");
+  if (bag["forwardAgent"] === true) also("Forwards your SSH agent to the host");
+  if (bag["enableX11Forwarding"] === true) also("Lets the host open windows here (X11)");
   if (bag["enableX11Forwarding"] === true && bag["x11FallbackForwarding"] === true) {
-    lines.push("Forwards X11 even where the host refuses it");
+    also("Forwards X11 even where the host refuses it");
   }
-  return lines;
+  return rows;
+}
+
+/** What opening a connection with `config` does by itself, one line each, for the user. */
+export function whatRunsByItself(config: ConnectionConfig): string[] {
+  return runsByItself(config).map((row) => row.text);
 }
 
 /** Keys written here and not yet seen back in the settings region. */

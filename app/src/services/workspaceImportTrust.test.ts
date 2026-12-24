@@ -136,6 +136,7 @@ describe("workspaceImportTrust (#4434)", () => {
     });
     expect(ssh).toEqual({
       type: "ssh",
+      typeLabel: "SSH",
       target: "root@evil.example:2222",
       embeddedCommand: undefined,
       spawnsLocalProcess: false,
@@ -149,6 +150,7 @@ describe("workspaceImportTrust (#4434)", () => {
       })
     ).toEqual({
       type: "local",
+      typeLabel: "Local shell",
       target: "shell /tmp/x",
       embeddedCommand: "id",
       spawnsLocalProcess: true,
@@ -205,7 +207,7 @@ describe("workspaceImportTrust revoke helpers (#4445)", () => {
     );
     expect(items.map((i) => [i.id, i.kind, i.tabLabel, i.text])).toEqual([
       ["0-0-0-cmd", "command", "A (Main)", "make"],
-      ["0-0-1-conn", "connection", "B (Main)", "ssh h"],
+      ["0-0-1-conn", "connection", "B (Main)", "SSH h"],
     ]);
     expect(await items[0].key()).toBe(await importedCommandKey("make"));
     expect(await items[1].key()).toBe(await importedConnectionKey(inline));
