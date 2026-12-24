@@ -138,7 +138,7 @@ describe("KeyboardSettings editing (#5842)", () => {
     const row = byTestId("keybinding-row-new-terminal")!;
     // The notice sits right under the recorded row.
     expect(row.nextElementSibling?.contains(notice())).toBe(true);
-    expect(notice()!.textContent).toContain('already used by "Next tab"');
+    expect(notice()!.textContent).toContain("already used by “Next tab”");
     expect(byTestId("keybinding-conflict-reassign")?.textContent).toBe("Reassign");
 
     await act(async () => byTestId("keybinding-conflict-cancel")!.click());
@@ -155,7 +155,7 @@ describe("KeyboardSettings editing (#5842)", () => {
     expect(line.getAttribute("data-kind")).toBe("warning");
     expect(line.getAttribute("role")).toBe("alert");
     expect(line.querySelector("svg.ui-inline-status__icon")).not.toBeNull();
-    expect(line.textContent).toContain('already used by "Next tab"');
+    expect(line.textContent).toContain("already used by “Next tab”");
 
     const show = byTestId("keybinding-conflict-show")!;
     expect(show.textContent).toBe("Show “Next tab”");

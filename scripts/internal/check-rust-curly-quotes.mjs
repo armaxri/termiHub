@@ -123,12 +123,6 @@ export const ALLOWED = [
     file: "app/src-tauri/src/session_history/storage.rs",
     reason: "names the record in a log line only",
   },
-  // ── Pending in another change ──────────────────────────────────────────────
-  {
-    file: "app/src-tauri/src/session/graphical_manager.rs",
-    match: "is not a graphical remote-desktop type",
-    reason: "left to the RDP redirect change (#8489); follow-up in #8484",
-  },
 ];
 
 /**

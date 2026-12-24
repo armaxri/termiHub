@@ -51,6 +51,7 @@ import { containsEveryWord, searchWords } from "./settingsRegistry";
 import { SHORTCUT_CATEGORY_LABELS } from "./shortcutSearch";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { quoteName } from "@/utils/joinWords";
 /**
  * Searchable text of a keybinding: its label, action id, category, and its
  * currently-effective combo string. Module-level so the {@link useListFilter}
@@ -317,7 +318,7 @@ export function KeyboardSettings({
         const other = bindings.find((b) => b.action === conflict);
         const otherLabel = other?.label ?? conflict;
         const text =
-          `"${formatBindingForDisplay(combo)}" is already used by "${otherLabel}". ` +
+          `${quoteName(formatBindingForDisplay(combo))} is already used by ${quoteName(otherLabel)}. ` +
           `Reassign it to ${binding.label} (${otherLabel} loses it), or cancel to keep both ` +
           `shortcuts unchanged.`;
         showNotice(binding, { text, conflict: other ? { combo, other } : undefined });
