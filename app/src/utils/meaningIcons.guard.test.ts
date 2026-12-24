@@ -812,7 +812,6 @@ describe("Connect has one glyph (#8266)", () => {
         path.join("components", "TunnelEditor", "TunnelChainPreviewDialog.tsx"),
         /<ConnectionTypeIcon type="ssh"/,
       ],
-      [path.join("components", "Terminal", "SerialLineMenuItems.tsx"), /<MonitorCheck\b/],
       [path.join("services", "commandIcons.ts"), /"serial-toggle-dtr":\s*MonitorCheck\b/],
     ];
     const missing = uses.filter(([file, use]) => !use.test(sourceOf(file))).map(([, use]) => use);

@@ -15,7 +15,6 @@ import {
   DropdownMenuRoot,
   DropdownMenuTrigger,
   MenuCheckboxItem,
-  MenuCheckSlot,
   MenuItem,
   MenuItemIndicator,
   MenuLabel,
@@ -209,11 +208,11 @@ describe("ui/Menu", () => {
     expect(box.querySelector(".lucide-square-check")).not.toBeNull();
   });
 
-  it("draws an empty check box on an unchecked on/off row, before its icon (#8044)", () => {
+  it("draws an empty check box on an unchecked on/off row (#8044)", () => {
     act(() =>
       root.render(
         <OpenDropdown>
-          <MenuCheckboxItem checked={false} icon={<span data-testid="glyph" />} data-testid="check">
+          <MenuCheckboxItem checked={false} data-testid="check">
             Wrap
           </MenuCheckboxItem>
         </OpenDropdown>
@@ -225,9 +224,8 @@ describe("ui/Menu", () => {
     expect(box.getAttribute("data-menu-check")).toBe("unchecked");
     expect(box.classList.contains("ui-menu__check--on")).toBe(false);
     expect(box.querySelector(".lucide-square")).not.toBeNull();
-    // The box leads the row, then the icon, then the label.
+    // The box leads the row, in the icon column (#8367).
     expect(row.firstElementChild).toBe(box);
-    expect(box.nextElementSibling).toBe(q("glyph"));
   });
 
   it("draws the same check box in a context menu", () => {
@@ -293,19 +291,20 @@ describe("ui/Menu", () => {
     expect(document.querySelector(".ui-menu__check")).toBeNull();
   });
 
-  it("gives a command row the check box's empty column (MenuCheckSlot)", () => {
+  it("puts the check box in the icon column, as the row's one leading glyph (#8367)", () => {
     act(() =>
       root.render(
         <OpenDropdown>
-          <MenuItem icon={<MenuCheckSlot />} data-testid="cmd">
-            Run
-          </MenuItem>
+          <MenuCheckboxItem checked data-testid="toggle">
+            Horizontal scrolling
+          </MenuCheckboxItem>
         </OpenDropdown>
       )
     );
-    const slot = q("cmd")!.querySelector(".ui-menu__check")!;
-    expect(slot.getAttribute("aria-hidden")).toBe("true");
-    expect(slot.childElementCount).toBe(0);
+    const row = q("toggle")!;
+    // The box is the row's first child and its only glyph.
+    expect(row.firstElementChild?.classList.contains("ui-menu__check")).toBe(true);
+    expect(row.querySelectorAll("svg")).toHaveLength(1);
   });
 
   it("renders a submenu trigger with the sub-trigger skin and chevron", () => {

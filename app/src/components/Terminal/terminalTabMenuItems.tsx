@@ -1,6 +1,5 @@
 import { Fragment, type ReactNode } from "react";
 import {
-  ArrowRightLeft,
   ClipboardCopy,
   Eraser,
   FileDown,
@@ -163,7 +162,7 @@ export type TabMenuEntry =
       kind: "check";
       testId: string;
       label: string;
-      icon: LucideIcon;
+      /** No icon: the shared row's check box stands in the icon column (#8367). */
       checked: boolean;
       onSelect: () => void;
     }
@@ -289,7 +288,6 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
       kind: "check",
       testId: "tab-context-horizontal-scroll",
       label: "Horizontal scrolling",
-      icon: ArrowRightLeft,
       checked: input.horizontalScrolling ?? false,
       onSelect: input.onToggleHorizontalScrolling,
     });
@@ -349,7 +347,6 @@ export function TabMenuEntries({ entries }: { entries: readonly TabMenuEntry[] }
           case "node":
             return <Fragment key={entry.key}>{entry.node}</Fragment>;
           case "check": {
-            const Icon = entry.icon;
             return (
               <MenuCheckboxItem
                 key={entry.testId}
@@ -357,7 +354,7 @@ export function TabMenuEntries({ entries }: { entries: readonly TabMenuEntry[] }
                 onSelect={() => entry.onSelect()}
                 data-testid={entry.testId}
               >
-                <Icon size={ICON_SIZE.sm} /> {entry.label}
+                {entry.label}
               </MenuCheckboxItem>
             );
           }

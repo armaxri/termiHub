@@ -68,31 +68,21 @@ function MenuItem({ icon, shortcut, children, onSelect, ...rest }: MockMenuItemP
 
 /**
  * The shared on/off menu row as a button: `aria-checked` carries the state, and
- * it draws its own check box (`data-menu-check`) before the icon, as the real
- * `MenuCheckboxItem` does (#8044).
+ * its check box (`data-menu-check`) stands in the icon column, as the real
+ * `MenuCheckboxItem` does (#8044, #8367).
  */
-function MenuCheckboxItem({ checked, children, icon, ...rest }: MockMenuItemProps) {
+function MenuCheckboxItem({ checked, children, ...rest }: MockMenuItemProps) {
   const on = checked === true;
   return (
     <MenuItem
       role="menuitemcheckbox"
       aria-checked={on}
-      icon={
-        <>
-          <span className="ui-menu__check" data-menu-check={on ? "checked" : "unchecked"} />
-          {icon}
-        </>
-      }
+      icon={<span className="ui-menu__check" data-menu-check={on ? "checked" : "unchecked"} />}
       {...rest}
     >
       {children}
     </MenuItem>
   );
-}
-
-/** The empty check-box column of a command row. */
-function MenuCheckSlot() {
-  return <span className="ui-menu__check" />;
 }
 
 const CheckedContext = React.createContext(false);
@@ -187,7 +177,6 @@ export function terminalViewUiMock() {
     DropdownMenuContent,
     MenuItem,
     MenuCheckboxItem,
-    MenuCheckSlot,
     MenuItemIndicator,
     MenuSeparator: () => <hr />,
     MenuSub: PassThrough,
