@@ -47,6 +47,15 @@ vi.mock("@/store/usePluginSandbox", () => ({
   usePluginSandbox: () => mockSandbox,
 }));
 
+vi.mock("@/store/useProjectedSettings", () => ({
+  useProjectedSettings: () => ({
+    version: "1",
+    externalConnectionFiles: [],
+    powerMonitoringEnabled: true,
+    fileBrowserEnabled: true,
+  }),
+}));
+
 vi.mock("@tauri-apps/api/event", () => ({
   listen: () => Promise.resolve(() => {}),
 }));
@@ -165,6 +174,40 @@ describe("NativePluginGateSettings", () => {
     });
     await renderFlushed();
     expect(query("settings-native-plugins-enabled")!.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("marks the global switch Default while it is off (#8402)", async () => {
+    await renderFlushed();
+    expect(query("settings-native-plugins-enabled-default")).not.toBeNull();
+    expect(query("settings-native-plugins-enabled-reset")).toBeNull();
+  });
+
+  it("resets the global switch to off from Reset to default (#8402)", async () => {
+    getNativePluginTrust.mockResolvedValue({ enabled: true, disclosure: "d", acknowledged: [] });
+    await renderFlushed();
+    expect(query("settings-native-plugins-enabled-default")).toBeNull();
+    await act(async () => query("settings-native-plugins-enabled-reset")!.click());
+    expect(setNativePluginsEnabled).toHaveBeenCalledWith(false);
+  });
+
+  it("asks before Reset to default ends open native plugin sessions (#8402)", async () => {
+    mockPlugins = [plugin("p1", "P1", true)];
+    mockSandbox = {
+      plugins: {
+        p1: {
+          isolation: "full",
+          enforced: ["seatbelt"],
+          missing: [],
+          denials: [],
+          process: { state: "running", sessions: 2, crashes: 0, maxRestarts: 3 },
+        },
+      },
+    };
+    getNativePluginTrust.mockResolvedValue({ enabled: true, disclosure: "d", acknowledged: [] });
+    await renderFlushed();
+    await act(async () => query("settings-native-plugins-enabled-reset")!.click());
+    expect(setNativePluginsEnabled).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="native-plugins-disable-dialog"]')).not.toBeNull();
   });
 
   it("persists the global switch when toggled on", async () => {

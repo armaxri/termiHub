@@ -41,4 +41,23 @@ describe("settings search: the changed filter (#7920)", () => {
     const changedIds = new Set(["rdpTrustedCertificates"]);
     expect(filterSettings("changed", { changedIds })).toEqual([]);
   });
+
+  it("lists the security switches and the auto-lock timeout once changed (#8402)", () => {
+    const changedIds = new Set([
+      "workflowLocalProcess",
+      "frontendPluginsEnabled",
+      "nativePluginsEnabled",
+      "credentialAutoLockMinutes",
+    ]);
+    expect(
+      filterSettings("changed", { changedIds })
+        .map((s) => s.id)
+        .sort()
+    ).toEqual([
+      "credentialAutoLockMinutes",
+      "frontendPluginsEnabled",
+      "nativePluginsEnabled",
+      "workflowLocalProcess",
+    ]);
+  });
 });

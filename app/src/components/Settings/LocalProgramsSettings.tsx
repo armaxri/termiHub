@@ -65,6 +65,8 @@ export function LocalProgramsSettings({ visibleFields }: LocalProgramsSettingsPr
         <LocalProgramsSwitch
           checked={localProcessEnabled}
           onCheckedChange={handleToggleLocalProcess}
+          settings={settings}
+          onReset={() => handleToggleLocalProcess(false)}
         />
 
         {localProcessEnabled && (

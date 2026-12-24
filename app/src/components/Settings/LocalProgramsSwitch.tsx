@@ -1,15 +1,21 @@
 import { Toggle } from "@/components/ui";
+import type { AppSettings } from "@/types/connection";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { EXPERIMENTAL_SETTING_LABEL } from "@/utils/experimentalSetting";
 import { LOCAL_PROGRAMS_SETTING_LABEL } from "@/utils/localProcessGate";
 import { SettingsField } from "./SettingsField";
 import { SettingsPageLink } from "./SettingsPageLink";
+import { registeredDefaultState } from "./settingDefaultRules";
 
 interface LocalProgramsSwitchProps {
   /** The stored "Allow automations to run local programs" setting. */
   checked: boolean;
   /** Called with the new value when the user flips the switch. */
   onCheckedChange: (checked: boolean) => void;
+  /** The settings the "Default" / "Reset to default" marker reads (#8402). */
+  settings: AppSettings;
+  /** Turns the switch back to its default, off. */
+  onReset: () => void;
 }
 
 /** The hint while experimental features are on: what the switch does. */
@@ -27,7 +33,12 @@ export const LOCAL_PROGRAMS_NEEDS_EXPERIMENTAL =
  * off and says so, with a link to Settings ▸ General (#6701). It used to look
  * usable and silently do nothing.
  */
-export function LocalProgramsSwitch({ checked, onCheckedChange }: LocalProgramsSwitchProps) {
+export function LocalProgramsSwitch({
+  checked,
+  onCheckedChange,
+  settings,
+  onReset,
+}: LocalProgramsSwitchProps) {
   const experimental = useExperimentalFeatures();
 
   const hint = experimental ? (
@@ -50,6 +61,7 @@ export function LocalProgramsSwitch({ checked, onCheckedChange }: LocalProgramsS
       hint={hint}
       hintTestId="workflow-local-process-hint"
       hintVariant={experimental ? "default" : "warning"}
+      defaultState={registeredDefaultState("workflowLocalProcess", settings, onReset)}
     >
       <Toggle
         checked={checked}

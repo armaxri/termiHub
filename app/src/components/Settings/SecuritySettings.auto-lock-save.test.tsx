@@ -3,7 +3,7 @@
  * applied and stored with every error toasted (with Retry), never left as an
  * unhandled rejection, and a failed save puts the live timeout back.
  */
-import { setupSettingsRegion } from "@/test/settingsRegionTestHarness";
+import { seedSettings, setupSettingsRegion } from "@/test/settingsRegionTestHarness";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -117,6 +117,23 @@ describe("SecuritySettings — auto-lock save failures (#7135)", () => {
     act(() => root.unmount());
     container.remove();
     vi.clearAllMocks();
+  });
+
+  it("marks the timeout Default, and resets a changed one to 15 minutes (#8402)", async () => {
+    const query = (id: string) => container.querySelector(`[data-testid='${id}']`);
+    await act(async () => seedSettings({ credentialStorageMode: "master_password" }));
+    await settle();
+    expect(query("auto-lock-timeout-default")).not.toBeNull();
+
+    await chooseAutoLock("60");
+    expect(query("auto-lock-timeout-default")).toBeNull();
+    const reset = query("auto-lock-timeout-reset") as HTMLElement;
+    expect(reset.getAttribute("aria-label")).toContain("15 minutes");
+    await act(async () => reset.click());
+    await settle();
+    expect(timeouts).toEqual([60, 15]);
+    expect(currentSettingsView().credentialAutoLockMinutes).toBe(15);
+    expect(query("auto-lock-timeout-default")).not.toBeNull();
   });
 
   it("applies and stores the timeout when both succeed", async () => {

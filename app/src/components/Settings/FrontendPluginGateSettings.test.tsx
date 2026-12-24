@@ -122,4 +122,20 @@ describe("FrontendPluginGateSettings", () => {
       expect.objectContaining({ frontendPluginsEnabled: false })
     );
   });
+
+  it("marks the switch Default while it is off (#8402)", () => {
+    render();
+    expect(query("settings-frontend-plugins-enabled-default")).not.toBeNull();
+    expect(query("settings-frontend-plugins-enabled-reset")).toBeNull();
+  });
+
+  it("offers Reset to default once it is on, and resets it to off (#8402)", () => {
+    mockSettings = { ...baseSettings, frontendPluginsEnabled: true };
+    render();
+    expect(query("settings-frontend-plugins-enabled-default")).toBeNull();
+    act(() => query("settings-frontend-plugins-enabled-reset")!.click());
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ frontendPluginsEnabled: false })
+    );
+  });
 });

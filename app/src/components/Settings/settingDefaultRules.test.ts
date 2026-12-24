@@ -190,4 +190,66 @@ describe("settingDefaultRules (#7920)", () => {
     });
     expect(state).toMatchObject({ isDefault: true, defaultText: "zsh" });
   });
+
+  it("reads the security switches and the auto-lock timeout (#8402)", () => {
+    expect(isSettingAtDefault("workflowLocalProcess", FRESH, MAC)).toBe(true);
+    expect(
+      isSettingAtDefault(
+        "workflowLocalProcess",
+        { ...FRESH, workflowLocalProcessEnabled: true },
+        MAC
+      )
+    ).toBe(false);
+    expect(
+      isSettingAtDefault("frontendPluginsEnabled", { ...FRESH, frontendPluginsEnabled: true }, MAC)
+    ).toBe(false);
+    // The native switch is kept with the native-plugin trust, not in the settings.
+    expect(isSettingAtDefault("nativePluginsEnabled", FRESH, MAC)).toBe(true);
+    expect(
+      isSettingAtDefault("nativePluginsEnabled", FRESH, { ...MAC, nativePluginsEnabled: true })
+    ).toBe(false);
+    const master = { ...FRESH, credentialStorageMode: "master_password" as const };
+    expect(isSettingAtDefault("credentialAutoLockMinutes", master, MAC)).toBe(true);
+    expect(
+      isSettingAtDefault(
+        "credentialAutoLockMinutes",
+        { ...master, credentialAutoLockMinutes: 15 },
+        MAC
+      )
+    ).toBe(true);
+    expect(
+      isSettingAtDefault(
+        "credentialAutoLockMinutes",
+        { ...master, credentialAutoLockMinutes: 0 },
+        MAC
+      )
+    ).toBe(false);
+    // The timeout only shows with the master password, so elsewhere it is unchanged.
+    expect(
+      isSettingAtDefault(
+        "credentialAutoLockMinutes",
+        { ...FRESH, credentialStorageMode: "os_keychain", credentialAutoLockMinutes: 0 },
+        MAC
+      )
+    ).toBe(true);
+  });
+
+  it("lists the changed security switches as changed (#8402)", () => {
+    const changed = changedSettingIds(
+      {
+        ...FRESH,
+        workflowLocalProcessEnabled: true,
+        frontendPluginsEnabled: true,
+        credentialStorageMode: "master_password",
+        credentialAutoLockMinutes: 60,
+      },
+      { ...MAC, nativePluginsEnabled: true }
+    );
+    expect([...changed].sort()).toEqual([
+      "credentialAutoLockMinutes",
+      "frontendPluginsEnabled",
+      "nativePluginsEnabled",
+      "workflowLocalProcess",
+    ]);
+  });
 });

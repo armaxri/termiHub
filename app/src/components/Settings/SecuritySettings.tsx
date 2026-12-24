@@ -40,6 +40,10 @@ import { clock } from "@/utils/clock";
 import { credentialStorageNeedsChoice } from "@/utils/credentialStorageChoice";
 import { CREDENTIAL_STORAGE_NOT_CHOSEN_TEXT } from "@/utils/credentialStorageCopy";
 import { PasswordLockState } from "./PasswordLockState";
+import {
+  DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES,
+  registeredDefaultState,
+} from "./settingDefaultRules";
 
 interface SecuritySettingsProps {
   visibleFields?: Set<string>;
@@ -84,6 +88,11 @@ const AUTO_LOCK_OPTIONS: AutoLockOption[] = [
   { value: 30, label: "30 minutes" },
   { value: 60, label: "1 hour" },
 ];
+
+/** The default auto-lock option as shown, named by the reset button. */
+const AUTO_LOCK_DEFAULT_LABEL = AUTO_LOCK_OPTIONS.find(
+  (opt) => opt.value === DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES
+)?.label;
 
 /** The auto-lock field's label, also the setting's name in a failure toast. */
 const AUTO_LOCK_LABEL = "Auto-lock timeout";
@@ -351,7 +360,8 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
   const handleAutoLockChange = useCallback(
     async (value: number): Promise<void> => {
       const retry = () => void handleAutoLockChange(value);
-      const previous = currentSettingsView().credentialAutoLockMinutes ?? 15;
+      const previous =
+        currentSettingsView().credentialAutoLockMinutes ?? DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES;
       try {
         await setAutoLockTimeout(autoLockTimeoutMinutes(value));
       } catch (err) {
@@ -546,15 +556,27 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
             <div className="settings-panel__section">
               <SettingsSectionHeading>Master password options</SettingsSectionHeading>
 
-              <PasswordLockState autoLockMinutes={settings.credentialAutoLockMinutes ?? 15} />
+              <PasswordLockState
+                autoLockMinutes={
+                  settings.credentialAutoLockMinutes ?? DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES
+                }
+              />
 
               <SettingsField
                 label={AUTO_LOCK_LABEL}
                 hint="Lock the credential store after a period of inactivity."
+                defaultState={registeredDefaultState(
+                  "credentialAutoLockMinutes",
+                  settings,
+                  () => void handleAutoLockChange(DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES),
+                  { defaultText: AUTO_LOCK_DEFAULT_LABEL }
+                )}
               >
                 <Select
                   data-testid="auto-lock-timeout"
-                  value={String(settings.credentialAutoLockMinutes ?? 15)}
+                  value={String(
+                    settings.credentialAutoLockMinutes ?? DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES
+                  )}
                   onChange={(value) => void handleAutoLockChange(Number(value))}
                   options={AUTO_LOCK_SELECT_OPTIONS}
                 />
