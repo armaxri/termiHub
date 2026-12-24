@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpCircle, Clock } from "lucide-react";
+import { Clock } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import type { AgentUpdateRefused, AgentUpdateWaiting } from "@/store/slices/agentsSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -19,6 +19,7 @@ import {
   reportAgentUpdateError,
 } from "./agentUpdateError";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useHostSessions, useStopSessionsAndUpdate } from "./useStopSessionsAndUpdate";
 import { StopNowButton } from "./StopNowButton";
 import { WaitsForLine } from "./WaitsForLine";
@@ -504,7 +505,7 @@ export function AgentUpdateBanner({
       data-testid={`agent-update-banner-${agentId}`}
     >
       <div className="agent-update-banner__head">
-        <ArrowUpCircle
+        <MEANING_ICONS.update
           size={ICON_SIZE.sm}
           className="agent-update-banner__icon"
           aria-hidden="true"

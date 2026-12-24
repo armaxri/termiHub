@@ -5,7 +5,7 @@
  * "Reconnect" with the refresh glyph and a plain offline one both say
  * "Connect" with the Connect glyph.
  */
-import { ArrowUpCircle, Plus, RefreshCw, Upload, type LucideIcon } from "lucide-react";
+import { Plus, RefreshCw, Upload, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { connectionVerb } from "@/utils/connectionStateCopy";
 import type { AgentHeaderView } from "./agentHeaderTypes";
@@ -62,7 +62,7 @@ export const AGENT_ROW_ACTIONS: Readonly<Record<AgentRowActionKind, AgentRowActi
   // (#8268). Its row action's hook differs from the menu item's `agent-update-<id>`.
   update: {
     label: "Update agent…",
-    Icon: ArrowUpCircle,
+    Icon: MEANING_ICONS.update,
     testId: (id) => `agent-update-required-${id}`,
   },
   // After a failure (#1236): the same deed as Connect, named for the retry.

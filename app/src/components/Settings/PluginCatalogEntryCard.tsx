@@ -1,4 +1,4 @@
-import { CircleCheck, CircleArrowUp, Cpu, Download } from "lucide-react";
+import { CircleCheck, Cpu, Download } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BLOCKED_GLYPH } from "@/components/Sidebar/wordMark";
 import type { PluginIndexEntryView } from "@/types/plugin";
@@ -169,7 +169,7 @@ export function PluginCatalogEntryCard({
             data-testid={`plugin-catalog-status-${entry.id}`}
           >
             {view.installStatus === "updateAvailable" && !current && (
-              <CircleArrowUp size={ICON_SIZE.xs} aria-hidden="true" />
+              <MEANING_ICONS.update size={ICON_SIZE.xs} aria-hidden="true" />
             )}
             {status}
           </span>
