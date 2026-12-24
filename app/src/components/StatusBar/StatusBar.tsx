@@ -1299,8 +1299,15 @@ export function hostWithoutUser(host: string): string {
 
 /** What "Pause monitoring" does, shown under the item (#5840). */
 export const PAUSE_DESCRIPTION = "Keep the numbers, stop updating them";
+/**
+ * What "Pause monitoring" does before the first sample (#8441): there are no
+ * numbers to keep yet, so it says it stops the attempts.
+ */
+export const PAUSE_NO_DATA_DESCRIPTION = "Stop trying until you resume";
 /** What "Resume monitoring" does, shown under the item (#5840). */
 export const RESUME_DESCRIPTION = "Update the numbers again";
+/** What "Resume monitoring" does before the first sample (#8441). */
+export const RESUME_NO_DATA_DESCRIPTION = "Start trying again";
 /** What "Stop monitoring" does, shown under the item (#5840). */
 export const STOP_DESCRIPTION = "Remove the numbers until you start it again";
 
@@ -1499,14 +1506,15 @@ function MonitoringDetailDropdown({
           {/*
             Pause / Resume — keeps the transport open, toggles collection (#1233).
             Each lifecycle item says what it does (#5840), so Pause and Stop are
-            never two names for the same thing.
+            never two names for the same thing. Before the first sample there
+            are no numbers to keep, so the line says so (#8441).
           */}
           {!actions.pause ? null : paused ? (
             <MenuItem
               onSelect={() => onSetPaused(false)}
               disabled={!monitorKey}
               icon={<Play size={ICON_SIZE.sm} />}
-              description={RESUME_DESCRIPTION}
+              description={stats ? RESUME_DESCRIPTION : RESUME_NO_DATA_DESCRIPTION}
               data-testid="monitoring-resume-btn"
             >
               Resume monitoring
@@ -1516,7 +1524,7 @@ function MonitoringDetailDropdown({
               onSelect={() => onSetPaused(true)}
               disabled={!monitorKey}
               icon={<Pause size={ICON_SIZE.sm} />}
-              description={PAUSE_DESCRIPTION}
+              description={stats ? PAUSE_DESCRIPTION : PAUSE_NO_DATA_DESCRIPTION}
               data-testid="monitoring-pause-btn"
             >
               Pause monitoring

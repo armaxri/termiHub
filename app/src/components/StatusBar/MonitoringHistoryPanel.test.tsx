@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { MonitoringHistoryPanel } from "./MonitoringHistoryPanel";
+import { MonitoringHistoryPanel, singleReadingNote } from "./MonitoringHistoryPanel";
 import { emptyMonitorHistories, type MonitorHistories } from "@/store/useMonitorHistory";
 
 vi.mock("uplot/dist/uPlot.min.css", () => ({}));
@@ -83,7 +83,11 @@ describe("MonitoringHistoryPanel", () => {
       );
     });
     const single = document.querySelector('[data-testid="monitoring-history-cpu-single"]');
-    expect(single?.textContent).toContain("One reading so far");
+    expect(single?.querySelector(".monitoring-history__dot")).not.toBeNull();
+    // The note is said once, above the list, pointing at the dot (#8441).
+    const notes = document.querySelectorAll('[data-testid="monitoring-history-single-note"]');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].textContent).toBe(singleReadingNote(false));
     const cpu = document.querySelector('[data-testid="monitoring-history-cpu"]');
     expect(cpu?.textContent).toContain("42%");
     expect(cpu?.querySelector(".metric-sparkline")).toBeNull();
@@ -91,6 +95,46 @@ describe("MonitoringHistoryPanel", () => {
     const memory = document.querySelector('[data-testid="monitoring-history-memory"]');
     expect(memory?.querySelector(".metric-sparkline")).not.toBeNull();
     expect(document.querySelector('[data-testid="monitoring-history-memory-single"]')).toBeNull();
+  });
+
+  it("says the one-reading note once when every metric has one reading (#8441)", async () => {
+    await act(async () => {
+      root.render(
+        <MonitoringHistoryPanel
+          open
+          onOpenChange={() => {}}
+          host="example"
+          histories={histories({ cpu: [null, 42], memory: [null, 40] })}
+        />
+      );
+    });
+    const notes = document.querySelectorAll('[data-testid="monitoring-history-single-note"]');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].textContent).toBe("One reading so far. The charts start with the next one.");
+    // Each metric keeps its dot and value, without repeating the sentence.
+    for (const key of ["cpu", "memory"]) {
+      const single = document.querySelector(`[data-testid="monitoring-history-${key}-single"]`)!;
+      expect(single.querySelector(".monitoring-history__dot")).not.toBeNull();
+      expect(single.textContent).toBe("");
+    }
+    expect(document.querySelector('[data-testid="monitoring-history-cpu"]')?.textContent).toContain(
+      "42%"
+    );
+    expect(document.body.textContent?.match(/One reading so far/g)).toHaveLength(1);
+  });
+
+  it("shows no one-reading note once every metric has a line (#8441)", async () => {
+    await act(async () => {
+      root.render(
+        <MonitoringHistoryPanel
+          open
+          onOpenChange={() => {}}
+          host="example"
+          histories={histories({ cpu: [41, 42], memory: [40, 45] })}
+        />
+      );
+    });
+    expect(document.querySelector('[data-testid="monitoring-history-single-note"]')).toBeNull();
   });
 
   it("includes a swap block when swap has history", async () => {

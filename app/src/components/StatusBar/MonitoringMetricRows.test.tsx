@@ -14,8 +14,8 @@ import type { MetricBlock } from "./monitoringHistoryModel";
 import { progressToneClass } from "../ui/Progress";
 
 vi.mock("./MetricSparkline", () => ({
-  MetricSparkline: ({ ariaLabel }: { ariaLabel: string }) => (
-    <div data-testid="sparkline" aria-label={ariaLabel} />
+  MetricSparkline: ({ ariaLabel, frozen }: { ariaLabel: string; frozen?: boolean }) => (
+    <div data-testid="sparkline" aria-label={ariaLabel} data-frozen={frozen ? "true" : undefined} />
   ),
 }));
 const { MonitoringMetricRows } = await import("./MonitoringMetricRows");
@@ -73,6 +73,28 @@ describe("MonitoringMetricRows (#6183, states-3)", () => {
     act(() => root.render(<MonitoringMetricRows blocks={[block("netRx", "rate", [1, 5, 3])]} />));
     expect(q('[data-testid="monitoring-metric-netRx"] [data-testid="sparkline"]')).not.toBeNull();
     expect(q('[data-testid="monitoring-metric-netRx"] [role="meter"]')).toBeNull();
+  });
+
+  it("dims a rate's line with the bars when the numbers are frozen (#8441)", () => {
+    act(() =>
+      root.render(
+        <MonitoringMetricRows
+          blocks={[block("cpu", "percent", [91]), block("netRx", "rate", [1, 5, 3])]}
+          frozen
+        />
+      )
+    );
+    const line = q('[data-testid="monitoring-metric-netRx"] [data-testid="sparkline"]')!;
+    expect(line.getAttribute("data-frozen")).toBe("true");
+    expect(q('[data-testid="monitoring-metric-cpu"] [role="meter"]')!.className).toContain(
+      progressToneClass("neutral")
+    );
+    act(() => root.render(<MonitoringMetricRows blocks={[block("netRx", "rate", [1, 5, 3])]} />));
+    expect(
+      q('[data-testid="monitoring-metric-netRx"] [data-testid="sparkline"]')!.getAttribute(
+        "data-frozen"
+      )
+    ).toBeNull();
   });
 
   it("states the bars' colour thresholds under them (#6734)", () => {
