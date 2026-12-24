@@ -17,6 +17,7 @@ import { MIN_EXPORT_PASSPHRASE_LENGTH, ratePassphrase } from "@/utils/passphrase
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename, parentDir } from "@/utils/paths";
 import { fileManagerActionLabel } from "@/utils/platform";
+import { BACKUP_STORAGE_OFF_TEXT } from "@/utils/credentialStorageCopy";
 import { keychainExportReason } from "./keychainExport";
 import {
   BACKUP_EXPORT_STEP_NAMES,
@@ -77,7 +78,7 @@ export function credentialsExportBlockedReason(
   status: string | undefined,
   osAuth: OsAuthInfo | null
 ): string | null {
-  if (mode === "none") return "Credential storage is off — there are no saved credentials.";
+  if (mode === "none") return BACKUP_STORAGE_OFF_TEXT;
   if (mode === "os_keychain") return keychainExportReason(osAuth);
   if (status === "unavailable") return "No master password has been set up yet.";
   return null;

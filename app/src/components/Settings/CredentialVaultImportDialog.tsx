@@ -12,6 +12,7 @@ import { Modal, Button, RadioGroup, SecretField, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
+import { countOf } from "./storedData";
 import "./CredentialVault.css";
 
 interface CredentialVaultImportDialogProps {
@@ -37,7 +38,7 @@ function conflictLabel(conflict: VaultConflict): string {
 
 /** Pluralize "credential". */
 function credentials(count: number): string {
-  return `${count} credential${count !== 1 ? "s" : ""}`;
+  return countOf(count, "credential");
 }
 
 /** One-line summary of a completed import for the success toast. */
@@ -138,8 +139,11 @@ export function CredentialVaultImportDialog({
       <Button variant="secondary" onClick={() => onOpenChange(false)}>
         Cancel
       </Button>
+      {/* Distinct keys (#8403): Preview's success flash must not carry over
+          to Restore, which would then look already done. */}
       {preview ? (
         <Button
+          key="restore"
           variant="primary"
           onClick={handleImport}
           errorToast={false}
@@ -150,6 +154,7 @@ export function CredentialVaultImportDialog({
         </Button>
       ) : (
         <Button
+          key="preview"
           type="submit"
           form="vault-import-form"
           variant="primary"
@@ -205,23 +210,33 @@ export function CredentialVaultImportDialog({
             <li data-testid="vault-import-count-new">{preview.newCount} new</li>
             <li>{preview.unchangedCount} already up to date</li>
             <li data-testid="vault-import-count-conflicts">
-              {preview.conflictCount} differ from what is saved here
+              {countOf(preview.conflictCount, "differs", "differ")} from what is saved here
             </li>
           </ul>
           {preview.unknownOwnerCount > 0 && (
             <p className="credential-vault__note" data-testid="vault-import-unknown-owners">
-              {credentials(preview.unknownOwnerCount)} belong to connections or agents that are not
-              saved on this machine. They are imported anyway and apply once those connections exist
-              (for example after importing your connections).
+              {credentials(preview.unknownOwnerCount)}{" "}
+              {preview.unknownOwnerCount === 1 ? "belongs" : "belong"} to connections or agents that
+              are not saved on this machine. They are imported anyway and apply once those
+              connections exist (for example after importing your connections).
             </p>
           )}
           {preview.conflictCount > 0 && (
             <>
-              <ul className="credential-vault__conflicts" data-testid="vault-import-conflicts">
-                {preview.conflicts.map((c) => (
-                  <li key={`${c.connectionId}:${c.credentialType}`}>{conflictLabel(c)}</li>
-                ))}
-              </ul>
+              <div className="credential-vault__conflicts-group">
+                <p className="credential-vault__conflicts-label" id="vault-import-conflicts-label">
+                  Saved differently here:
+                </p>
+                <ul
+                  className="credential-vault__conflicts"
+                  aria-labelledby="vault-import-conflicts-label"
+                  data-testid="vault-import-conflicts"
+                >
+                  {preview.conflicts.map((c) => (
+                    <li key={`${c.connectionId}:${c.credentialType}`}>{conflictLabel(c)}</li>
+                  ))}
+                </ul>
+              </div>
               <RadioGroup
                 className="credential-vault__form"
                 value={strategy}
