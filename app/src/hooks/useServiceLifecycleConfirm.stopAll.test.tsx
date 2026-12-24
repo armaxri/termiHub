@@ -87,6 +87,6 @@ describe("useServiceLifecycleConfirm requestStopAll", () => {
         )
     );
     expect(latest.dialogProps.open).toBe(true);
-    expect(latest.dialogProps.title).toBe('Stop "a"?');
+    expect(latest.dialogProps.title).toBe("Stop “a”?");
   });
 });

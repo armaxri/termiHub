@@ -166,7 +166,7 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
     await flush();
     expect(save).toHaveBeenCalledWith("sshtest", "all", "Lab hosts", "ws-1");
     expect(q("confirm-update-workspace-dialog")).toBeNull();
-    expect(toastSuccess).toHaveBeenCalledWith('Updated workspace "sshtest"');
+    expect(toastSuccess).toHaveBeenCalledWith("Updated workspace “sshtest”");
   });
 
   it("asks first when the update would drop tabs from the workspace", async () => {
@@ -176,7 +176,7 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
     await flush();
     expect(save).not.toHaveBeenCalled();
     const dialog = q("confirm-update-workspace-dialog")!;
-    expect(dialog.textContent).toContain('"sshtest" holds 3 tabs, but only 1 is open.');
+    expect(dialog.textContent).toContain("“sshtest” holds 3 tabs, but only 1 is open.");
 
     act(() => q("confirm-update-workspace-confirm")!.click());
     await flush();
@@ -197,7 +197,7 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
   it("offers Update in the save dialog, next to Save as new", async () => {
     render();
     act(() => q("workspace-save-current-btn")!.click());
-    expect(q("save-workspace-update")!.textContent).toBe('Update "sshtest"');
+    expect(q("save-workspace-update")!.textContent).toBe("Update “sshtest”");
     expect(q("save-workspace-confirm")!.textContent).toBe("Save as new");
 
     act(() => q("save-workspace-update")!.click());

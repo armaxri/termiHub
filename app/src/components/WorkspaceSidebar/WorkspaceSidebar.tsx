@@ -31,6 +31,7 @@ import { updateDropsTabs, useActiveWorkspaceSummary } from "./activeWorkspace";
 import { SaveWorkspaceDialog, SaveWorkspaceScope } from "./SaveWorkspaceDialog";
 import "./WorkspaceSidebar.css";
 import { errorMessage } from "@/utils/errorMessage";
+import { quoteName } from "@/utils/joinWords";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 
@@ -202,7 +203,7 @@ export function WorkspaceSidebar() {
       );
       setPendingUpdate(null);
       // toast-policy: no-in-place-surface — the open tabs look the same after the update
-      if (saved) toast.success(`Updated workspace "${workspace.name}"`);
+      if (saved) toast.success(`Updated workspace ${quoteName(workspace.name)}`);
     },
     [persistWorkspace]
   );
@@ -305,7 +306,7 @@ export function WorkspaceSidebar() {
             ? [
                 {
                   id: "update-active",
-                  label: `Update "${activeWorkspace.name}"`,
+                  label: `Update ${quoteName(activeWorkspace.name)}`,
                   shortLabel: "Update",
                   icon: <RefreshCw size={ICON_SIZE.sm} />,
                   onClick: () => void handleUpdateActive(),
@@ -402,11 +403,13 @@ export function WorkspaceSidebar() {
       <ConfirmDialog
         open={pendingUpdate !== null}
         variant="danger"
-        title={pendingUpdate ? `Update "${pendingUpdate.workspace.name}"?` : "Update workspace?"}
+        title={
+          pendingUpdate ? `Update ${quoteName(pendingUpdate.workspace.name)}?` : "Update workspace?"
+        }
         description="Replace the workspace's saved layout with the open tabs."
         message={
           pendingUpdate
-            ? `"${pendingUpdate.workspace.name}" holds ${pendingUpdate.workspace.connectionCount} ` +
+            ? `${quoteName(pendingUpdate.workspace.name)} holds ${pendingUpdate.workspace.connectionCount} ` +
               `tabs, but only ${pendingUpdate.openTabs} ` +
               `${pendingUpdate.openTabs === 1 ? "is" : "are"} open. Updating removes the ` +
               `others from the workspace.`
@@ -429,7 +432,7 @@ export function WorkspaceSidebar() {
         description="Replace the existing workspace's saved layout with the current one."
         message={
           pendingOverwrite
-            ? `A workspace named "${pendingOverwrite.name}" already exists. Overwrite it with ` +
+            ? `A workspace named ${quoteName(pendingOverwrite.name)} already exists. Overwrite it with ` +
               `the current layout, or cancel to save under a different name.`
             : ""
         }

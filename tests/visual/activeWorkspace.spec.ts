@@ -126,11 +126,11 @@ test("the save dialog offers Update beside Save as new (1280x800)", async ({ pag
     await page.getByRole("button", { name: "More workspace actions" }).click();
     await page.getByRole("menu").waitFor();
   }
-  await expect(page.locator(id("workspace-update-active-btn"))).toContainText('Update "sshtest"');
+  await expect(page.locator(id("workspace-update-active-btn"))).toContainText("Update “sshtest”");
   await save.click();
   const dialog = page.locator(id("save-workspace-dialog"));
   await expect(dialog).toBeVisible();
-  await expect(page.locator(id("save-workspace-update"))).toHaveText('Update "sshtest"');
+  await expect(page.locator(id("save-workspace-update"))).toHaveText("Update “sshtest”");
   await expect(page.locator(id("save-workspace-confirm"))).toHaveText("Save as new");
   for (const theme of ["dark", "light"] as const) {
     await page.evaluate((t) => window.__visual.applyTheme(t), theme);

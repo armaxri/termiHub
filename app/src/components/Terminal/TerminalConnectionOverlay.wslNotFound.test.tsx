@@ -71,7 +71,7 @@ describe("TerminalConnectionOverlay — missing WSL distribution (#6991)", () =>
     expect(document.querySelector(".ui-content-overlay__heading")?.textContent).toBe(
       "WSL distribution not found"
     );
-    expect(container.textContent).toContain("'Ubuntu-22.04' is not installed");
+    expect(container.textContent).toContain("“Ubuntu-22.04” is not installed");
     expect(container.textContent).toContain("wsl --install -d Ubuntu-22.04");
     expect(query("terminal-connection-wsl-copy-btn")).not.toBeNull();
     // The raw text goes behind Details, not the prominent error box.

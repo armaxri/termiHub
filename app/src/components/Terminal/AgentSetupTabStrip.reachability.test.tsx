@@ -110,7 +110,7 @@ describe("AgentSetupTabStrip reachability (#7546)", () => {
     expect(icon.getAttribute("class")).toContain("lucide-triangle-alert");
     const row = agentRowPresentation("disconnected", true, false, undefined);
     expect(icon.getAttribute("data-reachability")).toBe(row.tone);
-    expect(strip.textContent).toContain(`"build-box": ${row.label}.`);
+    expect(strip.textContent).toContain(`“build-box”: ${row.label}.`);
     expect(strip.textContent).not.toContain("ready to connect");
   });
 
@@ -123,7 +123,7 @@ describe("AgentSetupTabStrip reachability (#7546)", () => {
   it("a freshly installed agent that is not connected yet keeps the green check", () => {
     const { strip, icon } = renderWith({ connectionState: "disconnected" });
     expect(icon.classList).toContain(SUCCESS);
-    expect(strip.textContent).toContain('"build-box" is ready to connect.');
+    expect(strip.textContent).toContain("“build-box” is ready to connect.");
   });
 
   it("the tone follows the agent live: a drop turns the check amber", () => {
@@ -131,7 +131,7 @@ describe("AgentSetupTabStrip reachability (#7546)", () => {
     expect(first.icon.classList).toContain(SUCCESS);
     const dropped = renderWith({ connectionState: "reconnecting" });
     expect(dropped.icon.classList).not.toContain(SUCCESS);
-    expect(dropped.strip.textContent).toContain('"build-box": Reconnecting.');
+    expect(dropped.strip.textContent).toContain("“build-box”: Reconnecting.");
   });
 
   // #7622: the bold heading and the tab mark follow the agent's live state too.

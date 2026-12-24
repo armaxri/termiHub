@@ -303,7 +303,7 @@ test("docker attach failures name the container or the runtime", async ({ page }
   // with the raw 404 text; it now reads like its two siblings below.
   await openTab(page, "missing-web", docker("missing-web"), "saved-missing-web");
   await expect(heading).toHaveText("Container not found");
-  await expect(page.locator(OVERLAY)).toContainText("No container named 'missing-web' exists.");
+  await expect(page.locator(OVERLAY)).toContainText("No container named “missing-web” exists.");
   await expect(page.locator(OVERLAY)).not.toContainText(
     /is running|Spawn failed|Session not found/
   );
@@ -604,7 +604,7 @@ test("a missing WSL distribution names itself", async ({ page }, testInfo) => {
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "WSL distribution not found"
   );
-  await expect(page.locator(OVERLAY)).toContainText("'Ubuntu-22.04' is not installed");
+  await expect(page.locator(OVERLAY)).toContainText("“Ubuntu-22.04” is not installed");
   await expect(page.locator(OVERLAY)).toContainText("wsl --install -d Ubuntu-22.04");
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await expect(

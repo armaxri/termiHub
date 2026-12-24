@@ -140,6 +140,7 @@ export function requestOtherTabGroupsCloseConfirm(
   useAppStore.getState().setPendingSessionCloseConfirm({
     kind: "groups",
     tabGroupIds: others.map((g) => g.id),
+    names: others.map((g) => g.name),
     keep: { tabGroupId: keep.id, name: keep.name },
     liveCount,
     runningCount,

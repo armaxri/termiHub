@@ -295,7 +295,7 @@ describe("connectionErrorHint — every kind for every family", () => {
     expect(
       connectionErrorHint("docker", "not-found", "linux", { containerName: "missing-web" })?.text
     ).toBe(
-      "No container named 'missing-web' exists. Check the name, or start its Compose project (for example with docker compose up -d)."
+      "No container named “missing-web” exists. Check the name, or start its Compose project (for example with docker compose up -d)."
     );
     // A blank name falls back to the unnamed copy.
     expect(
@@ -746,7 +746,7 @@ describe("missing WSL distribution (#6991)", () => {
     const hint = connectionErrorHint("wsl", "not-found", "windows", {
       distribution: "Ubuntu-22.04",
     });
-    expect(hint?.text).toContain("'Ubuntu-22.04' is not installed");
+    expect(hint?.text).toContain("“Ubuntu-22.04” is not installed");
     expect(hint?.text).toContain("Distribution setting");
     expect(hint?.command).toBe("wsl --install -d Ubuntu-22.04");
     expect(connectionErrorHint("wsl", "not-found")?.text).toContain(

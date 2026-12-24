@@ -344,7 +344,7 @@ describe("AgentUpdateBanner", () => {
       expect(mockedApi.requestAgentDeferredUpdate).not.toHaveBeenCalled();
       const dialog = byTestId(confirmId);
       expect(dialog).not.toBeNull();
-      expect(dialog?.textContent).toContain(`Update "${AGENT_NAME}"?`);
+      expect(dialog?.textContent).toContain(`Update “${AGENT_NAME}”?`);
       expect(dialog?.textContent).toContain("2 sessions (bash, bash 2) are open on this agent");
       expect(dialog?.textContent).toContain("not interrupted");
       await act(async () => {

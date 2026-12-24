@@ -220,7 +220,7 @@ class TestProductRunAgent(
             "The setup tab says the agent was installed and offers Connect and Close tab, "
             "in a strip above the output (#5865, #7249)",
             expect="the setup tab with a strip across its top: a green check, 'Agent installed', "
-            "'\"<agent>\" is ready to connect.', Connect (primary) and Close tab; "
+            "'“<agent>” is ready to connect.', Connect (primary) and Close tab; "
             "the install output ('Agent v… installed at …') fully readable below the strip",
         ):
             self.require("agent.deploy")

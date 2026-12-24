@@ -141,7 +141,7 @@ describe("Services, tunnels — stop/reconnect confirmation", () => {
       container.querySelector<HTMLButtonElement>('[data-testid="tunnel-stop-tun-1"]')!.click()
     );
     const dialog = document.querySelector('[data-testid="confirm-service-lifecycle-dialog"]')!;
-    expect(dialog.textContent).toContain('Stop "Busy"?');
+    expect(dialog.textContent).toContain("Stop “Busy”?");
     expect(dialog.textContent).toContain("2 are connected to it now. Stopping cuts them all off.");
   });
 

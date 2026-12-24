@@ -526,7 +526,7 @@ describe("its port", () => {
     await render({ serverType: "http" });
     type("port", "8080");
     expect(byTestId("server-dialog-port-taken")?.textContent).toBe(
-      'Port 8080 is used by "Docs". Use 8081'
+      "Port 8080 is used by “Docs”. Use 8081"
     );
     await press("use-port");
     expect((field("port") as HTMLInputElement).value).toBe("8081");
@@ -777,7 +777,7 @@ describe("Save and restart while it runs (#7873)", () => {
     await render({ serverId: "srv-1" });
     type("port", "8090");
     await press("save-start");
-    expect(dialog()?.textContent).toContain('Restart "Docs"?');
+    expect(dialog()?.textContent).toContain("Restart “Docs”?");
     expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
     expect(actions.restartEmbeddedServer).not.toHaveBeenCalled();
     await act(async () => byTestId("confirm-service-lifecycle-confirm")!.click());
@@ -830,7 +830,7 @@ describe("Save and restart while it runs (#7873)", () => {
     expect(disabled("save")).toBe("true");
     expect(field("save-start")?.textContent).toBe("Restart");
     await press("save-start");
-    expect(dialog()?.textContent).toContain('Restart "Docs"?');
+    expect(dialog()?.textContent).toContain("Restart “Docs”?");
     await act(async () => byTestId("confirm-service-lifecycle-confirm")!.click());
     await flushAsync();
     expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();

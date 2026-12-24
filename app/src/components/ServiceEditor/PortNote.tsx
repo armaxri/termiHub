@@ -49,7 +49,7 @@ interface PortTakenNoteProps {
 }
 
 /**
- * "Port 8080 is used by "Release builds". Use 8081", as a warning (#8418): two
+ * "Port 8080 is used by “Release builds”. Use 8081", as a warning (#8418): two
  * services set to one port cannot both run, so it looks like a problem to
  * solve, with the warning glyph every warning draws.
  */

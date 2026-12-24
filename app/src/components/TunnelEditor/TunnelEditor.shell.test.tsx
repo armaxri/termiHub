@@ -262,7 +262,7 @@ describe("its port", () => {
     await render({ tunnelType: "local" });
     expect(field("local-port").value).toBe("8081");
     type("local-port", "15432");
-    expect(text("port-taken")).toBe('Port 15432 is used by "Shop database". Use 15433');
+    expect(text("port-taken")).toBe("Port 15432 is used by “Shop database”. Use 15433");
     await press("use-port");
     expect(field("local-port").value).toBe("15433");
   });
@@ -395,7 +395,7 @@ describe("Save and restart while it runs (#7873)", () => {
     await render({ tunnelId: "db" });
     type("local-port", "15433");
     await press("save-start");
-    expect(dialog()?.textContent).toContain('Restart "Shop database"?');
+    expect(dialog()?.textContent).toContain("Restart “Shop database”?");
     expect(actions.saveTunnel).not.toHaveBeenCalled();
     expect(actions.reconnectTunnel).not.toHaveBeenCalled();
     await act(async () => byTestId("confirm-service-lifecycle-confirm")!.click());
@@ -448,7 +448,7 @@ describe("Save and restart while it runs (#7873)", () => {
     expect(disabled("save")).toBe("true");
     expect(text("save-start")).toBe("Restart");
     await press("save-start");
-    expect(dialog()?.textContent).toContain('Restart "Shop database"?');
+    expect(dialog()?.textContent).toContain("Restart “Shop database”?");
     await act(async () => byTestId("confirm-service-lifecycle-confirm")!.click());
     await flushAsync();
     expect(actions.saveTunnel).not.toHaveBeenCalled();

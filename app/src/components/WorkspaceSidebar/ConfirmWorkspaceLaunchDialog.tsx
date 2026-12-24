@@ -1,5 +1,6 @@
 import { ConfirmDialog } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * App-level confirmation shown before a workspace launch tears down live
@@ -26,7 +27,7 @@ export function ConfirmWorkspaceLaunchDialog() {
       variant="danger"
       title="Close live sessions?"
       message={
-        `Launching "${pending.name}" will close ${pending.count} open ` +
+        `Launching ${quoteName(pending.name)} will close ${pending.count} open ` +
         `session${pending.count === 1 ? "" : "s"} and replace your current layout. Continue?`
       }
       confirmLabel="Launch"

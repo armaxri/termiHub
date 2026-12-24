@@ -24,6 +24,7 @@ import { StopNowButton } from "./StopNowButton";
 import { WaitsForLine } from "./WaitsForLine";
 import { t, tf } from "@/i18n/catalog";
 import "./AgentUpdateBanner.css";
+import { quoteName } from "@/utils/joinWords";
 
 export { waitingForDetail } from "./useStopSessionsAndUpdate";
 
@@ -567,7 +568,7 @@ export function AgentUpdateBanner({
       {openSessions > 0 && <StopNowButton agentId={agentId} onClick={stopNow.request} />}
       <ConfirmDialog
         open={confirming}
-        title={`Update "${agentName}"?`}
+        title={`Update ${quoteName(agentName)}?`}
         message={
           `${namedSessions(sessionNames)} ${openSessions === 1 ? "is" : "are"} open on this ` +
           "agent. They are not interrupted: the agent restarts and updates when the last " +

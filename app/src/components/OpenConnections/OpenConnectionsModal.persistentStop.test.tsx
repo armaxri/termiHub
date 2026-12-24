@@ -126,7 +126,7 @@ describe("OpenConnectionsModal — confirm Stop on persistent sessions (#5375)",
     await click(rowKill("Build shell"));
     expect(closeTerminal).not.toHaveBeenCalled();
     expect(byTestId("confirm-stop-session-dialog")?.textContent).toContain(
-      'Stop "Build shell"? It is running in the background and will end.'
+      "Stop “Build shell”? It is running in the background and will end."
     );
 
     await click(byTestId("confirm-stop-session-confirm"));

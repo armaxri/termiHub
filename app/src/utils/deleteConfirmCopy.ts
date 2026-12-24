@@ -11,6 +11,7 @@
  */
 
 import { t } from "@/i18n/catalog";
+import { joinWordsCapped } from "@/utils/joinWords";
 import type { FileEntry } from "@/types/connection";
 
 /** The parts of an entry the wording needs. */
@@ -22,22 +23,13 @@ export interface DeleteConfirmCopy {
   message: string;
 }
 
-/** How many names a multi-item message lists before "and N more". */
-const LISTED_NAMES = 3;
-
 /**
  * The names of `entries` as a sentence fragment: `logs and notes.md`,
- * `a, b and c`, or `a, b and 3 more` once there are more than
- * {@link LISTED_NAMES}.
+ * `a, b and c`, or `a, b and 3 more` once there are more than three
+ * ({@link joinWordsCapped}).
  */
 export function listEntryNames(entries: DeleteConfirmEntry[]): string {
-  const names = entries.map((e) => e.name);
-  if (names.length <= 1) return names.join("");
-  if (names.length <= LISTED_NAMES) {
-    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-  }
-  const shown = names.slice(0, LISTED_NAMES - 1);
-  return `${shown.join(", ")} and ${names.length - shown.length} more`;
+  return joinWordsCapped(entries.map((e) => e.name));
 }
 
 /**

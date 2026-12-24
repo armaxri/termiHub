@@ -25,6 +25,7 @@ import {
   SETUP_OUTCOME_ICONS,
   SETUP_OUTCOME_TONES,
 } from "./agentSetupOutcomeIcons";
+import { quoteName } from "@/utils/joinWords";
 import "./TerminalDisconnectOverlay.css";
 
 /**
@@ -257,8 +258,8 @@ function subheadingFor(
       }
       // Nothing dropped here, so no "Scrollback is kept." (#7454).
       return link === "connected"
-        ? `"${agentName}" is connected.`
-        : `"${agentName}" is ready to connect.`;
+        ? `${quoteName(agentName)} is connected.`
+        : `${quoteName(agentName)} is ready to connect.`;
     case "failed":
       // The one next step the setup dialog would give (#7881).
       if (notice.failure) return `${notice.failure.nextStep} ${SCROLLBACK_KEPT}`;

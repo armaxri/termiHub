@@ -167,7 +167,7 @@ describe("AgentNode — Active sessions row menu (#7124)", () => {
 
   it("stops an ad-hoc session on the agent only after the confirm", async () => {
     await menu("s-adhoc", "stop");
-    expect(q("confirm-stop-session-dialog")?.textContent).toContain('Stop "scratch shell"?');
+    expect(q("confirm-stop-session-dialog")?.textContent).toContain("Stop “scratch shell”?");
     expect(mockClose).not.toHaveBeenCalled();
     await click("confirm-stop-session-confirm");
     expect(mockClose).toHaveBeenCalledWith(AGENT_ID, "s-adhoc");

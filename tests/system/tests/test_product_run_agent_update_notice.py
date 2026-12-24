@@ -281,7 +281,7 @@ class TestProductRunAgentUpdateNotice(
             "agent.update-notice.confirm",
             "With a shell open on the agent, 'Update when sessions close' asks first and "
             "names the open session (#5821, #7039)",
-            expect="a dialog 'Update \"pr-agent-update-…\"?' saying 1 session is open and is "
+            expect="a dialog 'Update “pr-agent-update-…”?' saying 1 session is open and is "
             "not interrupted, with Cancel and 'Update when they close'",
         ):
             self.require("agent.update-notice.narrow")

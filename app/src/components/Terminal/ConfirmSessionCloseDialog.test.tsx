@@ -331,5 +331,73 @@ describe("ConfirmSessionCloseDialog", () => {
       );
       expect(text()).toContain("Closing them will stop 2 running programs.");
     });
+
+    it("a panel close reads like a group close: one sentence, joined with “and” (#8440)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "panel",
+          panelId: "p",
+          liveCount: 2,
+          tabCount: 2,
+          dirtyCount: 0,
+          mergeInto: { panelId: "q", place: "Left" },
+        })
+      );
+      expect(text()).toContain(
+        "Closing this panel will close 2 tabs and end 2 live sessions. Merging them into the left panel instead keeps every session."
+      );
+    });
+
+    it("a group close with a way out ends in the same sentence shape (#8440)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "group",
+          tabGroupId: "g",
+          label: "Staging",
+          liveCount: 2,
+          dirtyCount: 0,
+          mergeInto: { tabGroupId: "m", name: "Main" },
+        })
+      );
+      expect(text()).toContain(
+        "Closing group “Staging” will end 2 live sessions. Moving the tabs into “Main” instead keeps every session."
+      );
+    });
+
+    it("close other groups names the one group it closes (#8440)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "groups",
+          tabGroupIds: ["a"],
+          names: ["Prod"],
+          keep: { tabGroupId: "k", name: "Main" },
+          liveCount: 1,
+          dirtyCount: 0,
+        })
+      );
+      expect(text()).toContain("Close 1 other group?");
+      expect(text()).toContain("Closing group “Prod” will end 1 live session.");
+    });
+
+    it("close other groups names up to three groups, then cuts with “and N more” (#8440)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingSessionCloseConfirm({
+          kind: "groups",
+          tabGroupIds: ["a", "b", "c", "d", "e"],
+          names: ["A", "B", "C", "D", "E"],
+          keep: { tabGroupId: "k", name: "Main" },
+          liveCount: 5,
+          dirtyCount: 0,
+        })
+      );
+      expect(text()).toContain("Close 5 other groups?");
+      expect(text()).toContain(
+        "Closing groups “A”, “B” and 3 more will end 5 live sessions. Moving the tabs into “Main” instead keeps every session."
+      );
+    });
   });
 });

@@ -120,7 +120,7 @@ for (const theme of ["dark", "light"]) {
 
     await page.locator(id("context-agent-session-stop-s-build")).click();
     const dialog = page.locator(id("confirm-stop-session-dialog"));
-    await expect(dialog).toContainText('Stop "nightly build · Bash"?');
+    await expect(dialog).toContainText("Stop “nightly build · Bash”?");
     await settle(page);
     await page.screenshot({ path: join(DIR, `row-stop-confirm-${theme}.png`) });
   });
