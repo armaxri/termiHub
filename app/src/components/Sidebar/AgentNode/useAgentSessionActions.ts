@@ -2,10 +2,9 @@ import { useCallback } from "react";
 import { useAppStore } from "@/store/appStore";
 import { RemoteAgentDefinition } from "@/types/connection";
 import { AgentSessionInfo, AgentDefinitionInfo } from "@/services/api";
-import { collectLiveTabs } from "@/store/layoutHelpers";
 import { focusTabAnywhere } from "../openAgentSessionTabs";
 import { markTerminalRefocusPending } from "@/components/Terminal/terminalRefocus";
-import { agentShellTabTitle, numberedTabTitle } from "@/utils/defaultTabTitle";
+import { openAgentShellSession } from "./openAgentShellSession";
 import { sessionBoundDefinition, type OpenableAgentSession } from "@/utils/sessionBoundDefinition";
 
 /**
@@ -20,25 +19,7 @@ export function useAgentSessionActions(
 ) {
   const addTab = useAppStore((s) => s.addTab);
   const refreshAgentSessions = useAppStore((s) => s.refreshAgentSessions);
-  const handleNewShellSession = useCallback(() => {
-    const defaultShell = agent.capabilities?.availableShells?.[0];
-    // `<agent> · bash`, numbered when taken (#5829). The session on the agent
-    // takes the same title, so its sidebar entry names the agent too.
-    const title = numberedTabTitle(
-      agentShellTabTitle(agent.name, defaultShell),
-      collectLiveTabs(useAppStore.getState()).map((t) => t.title)
-    );
-    addTab(title, "remote-session", {
-      type: "remote-session",
-      config: {
-        agentId: agent.id,
-        sessionType: "shell",
-        shell: defaultShell,
-        persistent: false,
-        title,
-      },
-    });
-  }, [agent, addTab]);
+  const handleNewShellSession = useCallback(() => openAgentShellSession(agent), [agent]);
 
   const handleNewSerialSession = useCallback(
     (port: string) => {

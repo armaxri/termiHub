@@ -8,7 +8,9 @@
 import { ArrowUpCircle, Plus, RefreshCw, Upload, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { connectionVerb } from "@/utils/connectionStateCopy";
-import type { AgentHeaderView } from "./agentHeaderTypes";
+import { resolveAgentUpdateState, type AgentUpdateState } from "@/utils/agentVersion";
+import type { RemoteAgentDefinition } from "@/types/connection";
+import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 
 /** Which action an agent header offers. */
 export type AgentRowActionKind =
@@ -107,4 +109,70 @@ export function agentMenuConnectKind(
   view: Pick<AgentHeaderView, "rowPresentation">
 ): "reconnect" | "connect" {
   return view.rowPresentation.action === "reconnect" ? "reconnect" : "connect";
+}
+
+/**
+ * What each header action does with the row's own handlers: the hover
+ * action's deed, and what the command palette asks the row to do (#8516).
+ */
+export function agentRowActionDeed(
+  kind: AgentRowActionKind,
+  actions: Pick<
+    AgentHeaderActions,
+    | "handleCancelConnect"
+    | "handleStopReconnecting"
+    | "handleNewConnection"
+    | "handleOpenUpdate"
+    | "handleConnect"
+    | "openSetupDialog"
+  >
+): () => void | Promise<void> {
+  switch (kind) {
+    case "cancel-connect":
+      return actions.handleCancelConnect;
+    case "stop-reconnecting":
+      return actions.handleStopReconnecting;
+    case "new-connection":
+      return () => actions.handleNewConnection(null);
+    case "update":
+      return actions.handleOpenUpdate;
+    case "reconnect":
+    case "connect":
+      return actions.handleConnect;
+    case "setup":
+      return () => actions.openSetupDialog();
+  }
+}
+
+/** Whether an agent offers or needs an update (#4038, #8268). */
+export interface AgentUpdateFlags {
+  /** Its version check; `unknown` while it is not connected. */
+  updateState: AgentUpdateState;
+  /** An outdated or incompatible agent offers Update agent… */
+  canUpdateAgent: boolean;
+  /** It does not work with this termiHub until it is updated. */
+  updateRequired: boolean;
+}
+
+/**
+ * An agent's update flags, checked against the desktop's version (#1347): the
+ * agent row and the command palette read them alike (#8516). While the desktop
+ * version is still loading, nothing is offered rather than a flash of
+ * "incompatible".
+ */
+export function agentUpdateFlags(
+  agent: Pick<RemoteAgentDefinition, "connectionState" | "capabilities">,
+  desktopVersion: string | null | undefined
+): AgentUpdateFlags {
+  const updateState: AgentUpdateState =
+    agent.connectionState === "connected"
+      ? resolveAgentUpdateState(agent.capabilities?.agentVersion, desktopVersion)
+      : "unknown";
+  const canUpdateAgent =
+    !!desktopVersion && (updateState === "update-available" || updateState === "incompatible");
+  return {
+    updateState,
+    canUpdateAgent,
+    updateRequired: canUpdateAgent && updateState === "incompatible",
+  };
 }
