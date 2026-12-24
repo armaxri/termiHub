@@ -74,9 +74,8 @@
   padding-left: var(--spacing-lg);
 }
 
-.restored-off__error {
-  margin: 0;
+/* Why an entry stays off, on its own row (#8366). */
+.restored-off__failure {
   overflow-wrap: break-word;
   font-size: var(--font-size-sm);
-  color: var(--color-error);
 }
