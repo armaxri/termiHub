@@ -49,10 +49,10 @@ vi.mock("@/components/ui", async () => {
 import {
   TransferQueue,
   TRANSFER_PANEL_AUTO_COLLAPSE_MS,
-  countRowsBelow,
   retryableFailedRows,
 } from "./TransferQueue";
 import { TransferQueueIndicator } from "./TransferQueueIndicator";
+import { countRowsBelow } from "@/hooks/useRowsBelow";
 import { resetTransferSummaries, showTransferSummary } from "./transferSummaryVisibility";
 import { TooltipProvider, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";

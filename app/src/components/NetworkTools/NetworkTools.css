@@ -300,10 +300,6 @@
   white-space: nowrap;
 }
 
-.network-panel__row--error td {
-  color: var(--color-error);
-}
-
 .network-panel__table-footer {
   padding: var(--spacing-xs) var(--spacing-sm);
   font-size: var(--font-size-sm);
@@ -361,19 +357,32 @@
   height: 8px;
 }
 
-/* The legend entry for the dashed drop marker (#8340): drawn like the marker
-   itself (a dashed vertical line in the error colour at half strength). */
-.latency-chart__drop-key {
+/* The legend entries under the plot: the failure octagon (#8437) and the
+   dashed drop marker (#8340), each drawn like its mark on the canvas. */
+.latency-chart__keys {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: var(--spacing-xs);
+  gap: var(--spacing-xs) var(--spacing-md);
   padding-bottom: var(--spacing-xxs);
+}
+
+.latency-chart__key {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
   font-size: var(--font-size-sm);
   font-family: var(--font-mono);
   color: var(--text-secondary);
 }
 
+.latency-chart__failed-swatch {
+  flex-shrink: 0;
+}
+
+/* The drop marker's swatch: a dashed vertical line in the error colour at
+   half strength, like the marker itself. */
 .latency-chart__drop-swatch {
   width: 0;
   height: var(--font-size-sm);

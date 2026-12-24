@@ -1285,13 +1285,14 @@ const en = {
   "service.state.reconnecting": "Reconnecting",
   "service.state.stopping": "Stopping",
   "service.state.error": "Error",
-  "service.state.needsConnection": "Needs a connection",
+  // Its SSH connection was deleted: the same word as the row's mark and the list's count (#8430).
+  "service.state.needsConnection": "Unlinked",
   // Its agent is not connected (or was removed): the same word as the row's mark (#8163).
   "service.state.notReachable": "Offline",
   // A waiting row under its offline agent's line (#6888): "Waiting for agent · until 14:32".
   "service.state.waitingForAgent": "Waiting for agent",
   // The one-word marks of a sidebar row (#8146); the full state is the mark's tooltip.
-  // A tunnel whose SSH connection was deleted ("Needs a connection").
+  // A tunnel whose SSH connection was deleted; its tooltip says why (#8430).
   "treeRow.mark.unlinked": "Unlinked",
   // It runs on an agent that is not connected: a service ("Offline") or a monitor
   // ("Agent offline"), the same word in both lists.
@@ -1377,8 +1378,8 @@ const en = {
   "service.counts.running": "{running} of {total} running",
   "service.counts.error": "{count} errors",
   "service.counts.error.one": "1 error",
-  "service.counts.needsConnection": "{count} need a connection",
-  "service.counts.needsConnection.one": "1 needs a connection",
+  // The word its rows show (#8430).
+  "service.counts.needsConnection": "{count} unlinked",
   "service.counts.notKnown": "{count} offline",
   "service.counts.reconnecting": "{count} reconnecting",
   "service.counts.waiting": "{count} waiting",
@@ -1386,6 +1387,8 @@ const en = {
   "service.counts.shown": "{shown} of {total} shown",
   "service.only.running": "Only running services.",
   "service.only.error": "Only errors.",
+  // Every errored one is unlinked: the word its count and rows show (#8430).
+  "service.only.needsConnection": "Only what is unlinked.",
   "service.only.notKnown": "Only what is offline.",
   "service.only.reconnecting": "Only what reconnects.",
   "service.only.waiting": "Only what waits.",
@@ -1432,7 +1435,23 @@ const en = {
   "monitor.repair.saveAndStart": "Save and start",
   "monitor.form.title": "New monitor",
   "monitor.form.saveAndStart": "Save and start",
-  "monitor.form.failed": "The monitor could not be changed",
+  // One heading per failed action (#8434), never one vague "could not be changed".
+  "monitor.failed.create": "The new monitor could not be saved",
+  "monitor.failed.save": "The changes could not be saved",
+  "monitor.failed.start": "The monitor could not be started",
+  "monitor.failed.stop": "The monitor could not be stopped",
+  "monitor.failed.pause": "The monitor could not be paused",
+  "monitor.failed.resume": "The monitor could not be resumed",
+  // One plain sentence per known failure kind; the raw text is behind Details.
+  "monitor.failed.dns": "The host name in the URL was not found. Check its spelling.",
+  "monitor.failed.timeout": "The host did not answer in time. Check that it is up, then try again.",
+  "monitor.failed.unreachable":
+    "The host could not be reached. Check the network connection, then try again.",
+  "monitor.failed.permission":
+    "The machine the monitor runs on did not allow it. Check that user's rights, then try again.",
+  "monitor.failed.retry": "Retry",
+  "monitor.failed.editUrl": "Edit URL",
+  "monitor.failed.details": "Details",
   "monitor.form.saved": "Saved and started “{name}”.",
   "monitor.form.repairKeeps": "{name} keeps its recorded checks.",
   "monitor.checks.title": "Checks of {name}",

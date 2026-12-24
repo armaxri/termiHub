@@ -180,6 +180,9 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // the small dot and the ringing bell, so neither means anything else.
   "newOutput",
   "terminalBell",
+  // An editor's unsaved changes drew a hand-rolled grey dot beside the
+  // new-output dot (#8442): it now takes its own glyph from the map.
+  "unsavedChanges",
   // Copy (the file), Copy name and Copy path drew one glyph side by side in a
   // file row's menu (#8394). The two text copies now take their own glyphs.
   "copyName",
@@ -212,6 +215,27 @@ describe("one action glyph, one meaning (#8177)", () => {
     ).map(({ file }) => file);
     // Draw it as MEANING_ICONS.<meaning>, and only for that meaning.
     expect(offenders).toEqual([]);
+  });
+});
+
+/**
+ * Unsaved changes and new output (#8442): an editor's unsaved mark was a plain
+ * grey CSS disc and a terminal's new output the small grey dot, so a strip with
+ * both showed two grey dots meaning different things.
+ */
+describe("unsaved changes and new output look apart (#8442)", () => {
+  const read = (file: string) => readFileSync(path.join(SRC, file), "utf8");
+  it("gives unsaved changes a glyph that is not a dot", () => {
+    expect(MEANING_ICONS.unsavedChanges).not.toBe(MEANING_ICONS.newOutput);
+    for (const dot of [LUCIDE.Circle, LUCIDE.CircleSmall, LUCIDE.Dot, LUCIDE.CircleDot])
+      expect(MEANING_ICONS.unsavedChanges).not.toBe(dot);
+  });
+
+  it("draws the tab's unsaved mark from the meaning map, not a CSS dot", () => {
+    const tab = read(path.join("components", "Terminal", "Tab.tsx"));
+    expect(tab).toContain("MEANING_ICONS.unsavedChanges");
+    const css = read(path.join("components", "Terminal", "TabBar.css"));
+    expect(css).not.toContain("tab__dirty-dot");
   });
 });
 
@@ -569,7 +593,7 @@ describe("a failure / warning glyph carries its meaning's tone everywhere (#8238
     expect(text("NetworkTools/NetworkRunDetailDialog.tsx")).not.toMatch(/network-panel__error/);
     for (const file of [
       "NetworkTools/NetworkToolError.tsx",
-      "NetworkTools/HttpMonitorPanel.tsx",
+      "NetworkTools/HttpMonitorFailure.tsx",
       "NetworkTools/NetworkDiagnosticPanel.tsx",
     ]) {
       expect(text(file)).toMatch(/<NetworkFailureNotice\b/);

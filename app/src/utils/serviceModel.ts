@@ -965,7 +965,16 @@ export interface ServiceCount {
 /** What needs a look, the most urgent first. */
 const COUNTED = ["error", "notKnown", "reconnecting", "waiting"] as const;
 
-/** "2 errors", "1 waiting"; that all of them only need a connection is said so. */
+/**
+ * Whether every errored service is only unlinked (its SSH connection was
+ * deleted): then the count and the filter note say "unlinked", the word their
+ * rows show (#8430), not "errors".
+ */
+function allUnlinked(own: readonly Pick<ServiceModel, "state">[]): boolean {
+  return own.every((model) => model.state === "needsConnection");
+}
+
+/** "2 errors", "1 waiting"; that all of them are unlinked is said by their rows' word. */
 export function serviceCountLabel(
   id: (typeof COUNTED)[number],
   models: readonly Pick<ServiceModel, "health" | "state">[]
@@ -975,11 +984,7 @@ export function serviceCountLabel(
   const one = own.length === 1;
   switch (id) {
     case "error":
-      if (own.every((model) => model.state === "needsConnection")) {
-        return one
-          ? t("service.counts.needsConnection.one")
-          : tf("service.counts.needsConnection", { count });
-      }
+      if (allUnlinked(own)) return tf("service.counts.needsConnection", { count });
       return one ? t("service.counts.error.one") : tf("service.counts.error", { count });
     case "notKnown":
       return tf("service.counts.notKnown", { count });
@@ -988,6 +993,25 @@ export function serviceCountLabel(
     case "waiting":
       return tf("service.counts.waiting", { count });
   }
+}
+
+const ONLY_LABEL: Record<Exclude<ServiceHealth, "quiet">, MessageId> = {
+  running: "service.only.running",
+  error: "service.only.error",
+  notKnown: "service.only.notKnown",
+  reconnecting: "service.only.reconnecting",
+  waiting: "service.only.waiting",
+};
+
+/** "Only errors.": what pressing a count shows, in the count's own word. */
+export function serviceOnlyLabel(
+  id: Exclude<ServiceHealth, "quiet">,
+  models: readonly Pick<ServiceModel, "health" | "state">[]
+): string {
+  if (id === "error" && allUnlinked(models.filter((model) => model.health === id))) {
+    return t("service.only.needsConnection");
+  }
+  return t(ONLY_LABEL[id]);
 }
 
 /** The numbers of a list that are not simply running or off. */

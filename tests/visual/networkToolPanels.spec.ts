@@ -77,7 +77,7 @@ const STATES = {
   "wol--results": "Wake-on-LAN after a send: the sent confirmation and two saved devices.",
   "wol--error": "Wake-on-LAN when the send failed.",
   "http-monitor--error":
-    "An HTTP monitor that could not be saved: the shared failure notice with the octagon (#8348).",
+    "A new HTTP monitor that could not be saved: the shared failure notice naming the action, a plain sentence, Details and Retry, in view above Save and start (#8434).",
 } as const;
 type State = keyof typeof STATES;
 
@@ -653,12 +653,25 @@ for (const viewport of WINDOWS) {
         });
         await page.locator(id("http-monitor-url")).fill("https://example.com");
         await page.locator(id("http-monitor-start")).click();
-        // The monitor's error is the same notice as every tool's failure (#8348).
+        // The monitor's error is the same notice as every tool's failure (#8348),
+        // naming the action that failed, in plain words, with Retry (#8434).
         const error = page.locator(id("http-monitor-error"));
-        await expect(error).toContainText("connection refused by host");
         await expect(error.locator(".network-error__heading")).toHaveText(
-          "The monitor could not be changed"
+          "The new monitor could not be saved"
         );
+        await expect(error.locator(".network-error__text")).toHaveText(
+          "The host could not be reached. Check the network connection, then try again."
+        );
+        await expect(error.locator(id("http-monitor-error-details"))).toBeVisible();
+        await expect(error.locator(id("http-monitor-error-retry"))).toBeVisible();
+        // Seen where the user looks: in the window even at 800x600 (#8434).
+        await expect(error).toBeInViewport();
+        // Run on is the editor's first row, under its heading, as in every tool.
+        const title = await page.locator(id("http-monitor-form-title")).boundingBox();
+        const runOn = await page.locator(id("http-monitor-runon")).boundingBox();
+        const url = await page.locator(id("http-monitor-url")).boundingBox();
+        expect(title!.y).toBeLessThan(runOn!.y);
+        expect(runOn!.y).toBeLessThan(url!.y);
         await expectFailureGlyph(page);
         await expect(page.locator(".network-panel__error")).toHaveCount(0);
         await shot(page, "http-monitor--error");

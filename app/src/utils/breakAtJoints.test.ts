@@ -28,6 +28,26 @@ describe("breakAtJoints (#6392)", () => {
     ]);
   });
 
+  it("keeps a port with its host (#8420)", () => {
+    expect(breakAtJoints("agent-lab.example.com:15432")).toEqual([
+      "agent-",
+      "lab.",
+      "example.",
+      "com:15432",
+    ]);
+    expect(breakAtJoints("http://localhost:8080/files")).toEqual([
+      "http://",
+      "localhost:8080/",
+      "files",
+    ]);
+    expect(breakAtJoints("Reach db:5432 through Build Box")).toEqual([
+      "Reach db:5432 through Build Box",
+    ]);
+    // Not a port: letters, or more than five digits, still break after the colon.
+    expect(breakAtJoints("a:b")).toEqual(["a:", "b"]);
+    expect(breakAtJoints("id:1234567")).toEqual(["id:", "1234567"]);
+  });
+
   it("keeps a Windows drive with its separator", () => {
     expect(breakAtJoints("C:\\Users\\admin")).toEqual(["C:\\", "Users\\", "admin"]);
   });

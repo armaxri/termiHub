@@ -36,12 +36,13 @@ import { useInlineRename } from "@/hooks/useInlineRename";
 import { useJustSavedRowOf } from "@/hooks/useJustSavedRow";
 import { serviceItemKey } from "@/store/savedRows";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
-import { t, tf, type MessageId } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import type { EmbeddedServerConfig } from "@/types/embeddedServer";
 import {
   offlineAgentOf,
   serviceCounts,
+  serviceOnlyLabel,
   serviceProblems,
   serviceRunningLabel,
   type ServiceHealth,
@@ -375,7 +376,7 @@ export function ServicesSidebar() {
           )}
           {(searching || filter !== null) && rows.length > 0 && (
             <div className="services-sidebar__shown" data-testid="services-shown">
-              {filter && <span>{t(ONLY_LABEL[filter])}</span>}
+              {filter && <span>{serviceOnlyLabel(filter, models)}</span>}
               {searching && (
                 <span>
                   {tf("service.counts.shown", {
@@ -596,14 +597,6 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
     />
   );
 }
-
-const ONLY_LABEL: Record<Exclude<ServiceHealth, "quiet">, MessageId> = {
-  running: "service.only.running",
-  error: "service.only.error",
-  notKnown: "service.only.notKnown",
-  reconnecting: "service.only.reconnecting",
-  waiting: "service.only.waiting",
-};
 
 /** "4 tunnels and 1 file server". */
 function servicesText(models: readonly ServiceModel[]): string {
