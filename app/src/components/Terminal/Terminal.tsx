@@ -63,7 +63,8 @@ import { currentEffectiveSettings, useEffectiveSettings } from "@/services/works
 import { getXtermTheme } from "@/themes";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 import { createSessionOutputFlow } from "@/utils/terminalFlowControl";
-import { writeAllSliced, writeAllSlicedAsync, writeSliced } from "@/utils/slicedWrite";
+import { writeAllSliced, writeAllSlicedAsync } from "@/utils/slicedWrite";
+import { TerminalOutputPump } from "@/utils/terminalOutputPump";
 import { parseBackendError } from "@/utils/backendErrorCode";
 import { connectionErrorKindFromCode } from "@/utils/connectionErrorHints";
 import {
@@ -1178,6 +1179,17 @@ export function Terminal({
         const outputFlow = createSessionOutputFlow(sessionId, (msg) =>
           frontendLog("terminal", `${msg} tab=${tabId}`)
         );
+        // One slice in xterm at a time, the next from its write callback, and the
+        // whole backlog at once while the page's timers are throttled (#6353).
+        const outputPump = new TerminalOutputPump({
+          flow: outputFlow,
+          target: xterm,
+          now: () => clock.monotonic(),
+          hidden: () => document.hidden,
+          next: () => flushOutput(),
+        });
+        // The pending post-write frame (scroll + refresh), one per frame.
+        let scrollFrame: number | null = null;
         let rafId: number | null = null;
         // Fallback timer paired with the RAF (#2136): when a plugin protocol
         // parser is active, transformed output is pushed to the buffer from a
@@ -1269,7 +1281,10 @@ export function Terminal({
           // to the bottom (#4851). Writes never move `viewportY` off `baseY` on
           // their own, so a gap here means the user left the bottom.
           const afterWrite = () => {
-            requestAnimationFrame(() => {
+            // Slices parsed within one frame share it.
+            if (scrollFrame !== null) return;
+            scrollFrame = requestAnimationFrame(() => {
+              scrollFrame = null;
               // Torn down before this frame: the xterm is disposed and its
               // renderer gone, so scrolling would throw (#5464).
               if (signal.aborted) return;
@@ -1283,23 +1298,15 @@ export function Terminal({
             });
           };
 
-          // All staged chunks as one write; `null` while xterm's backlog is at
-          // the high watermark — the pending write callback reschedules.
-          const batch = outputFlow.takeBatch();
-          if (batch === null) return;
-          const rest = writeSliced(xterm, batch, (bytes, last) => {
-            outputFlow.written(bytes);
-            if (last) afterWrite();
-            // After every slice: the last one never reports when xterm refuses it.
-            if (outputFlow.hasStaged) scheduleFlush();
-          });
-          if (rest) {
+          // The next slice; nothing while one is still in xterm — its write
+          // callback comes back here.
+          const result = outputPump.pump(afterWrite);
+          if (typeof result === "object") {
             // xterm refused the write (its own overflow guard): keep the bytes
             // and retry on the next tick instead of throwing every frame.
-            outputFlow.restore(rest.refused);
             frontendLog(
               "terminal",
-              `xterm write deferred tab=${tabId}: ${errorMessage(rest.error)}`
+              `xterm write deferred tab=${tabId}: ${errorMessage(result.error)}`
             );
             flushTimer = clock.setTimeout(flushOutput, 16);
           }
@@ -1638,8 +1645,10 @@ export function Terminal({
         // the terminal as it was: mark the gap with a divider (#7484), after
         // the output that came before it.
         const offReopenDivider = watchAgentInPlaceReopen(tabId, (line) => {
+          // Behind what xterm has not parsed yet: it gets the backlog a slice at
+          // a time (#6353).
+          outputFlow.whenShown(() => xterm.writeln(line));
           flushOutput();
-          xterm.writeln(line);
         });
 
         // #3368: while another window controls the session, its output is

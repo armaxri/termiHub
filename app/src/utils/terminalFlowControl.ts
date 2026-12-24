@@ -154,18 +154,28 @@ export class TerminalOutputFlow {
    * flight; only up to where somebody waits ({@link whenShown}). Returns `null` when
    * nothing is staged or xterm's backlog is at the high watermark (the next write
    * callback makes room); `force` ignores the backlog and who waits (final drain on
-   * teardown).
+   * teardown). At most `maxBytes` are taken (a staged chunk is split for that); the
+   * rest stays staged, in order.
    */
-  takeBatch(force = false): Uint8Array | null {
+  takeBatch(force = false, maxBytes = Infinity): Uint8Array | null {
     if (this.staged.length === 0 || (!force && this.inflight >= this.high)) return null;
     const start = this.received - this.stagedLen;
     const until = force ? undefined : this.waiting.find((w) => w.at > start);
-    const end = until?.at ?? this.received;
+    const end = Math.min(until?.at ?? this.received, force ? Infinity : start + maxBytes);
     let count = 0;
     let size = 0;
     while (count < this.staged.length && start + size < end) {
       size += this.staged[count].length;
       count += 1;
+    }
+    const over = start + size - end;
+    if (over > 0) {
+      // The last chunk reaches past the limit: its tail stays staged.
+      const last = this.staged[count - 1];
+      const keep = last.length - over;
+      this.staged[count - 1] = last.subarray(0, keep);
+      this.staged.splice(count, 0, last.subarray(keep));
+      size -= over;
     }
     const chunks = this.staged.splice(0, count);
     let batch = chunks[0];
