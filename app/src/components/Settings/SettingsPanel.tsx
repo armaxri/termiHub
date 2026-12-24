@@ -65,13 +65,15 @@ import { Button, toast } from "@/components/ui";
 import { applyEffectiveTheme } from "@/services/workspaceSettings";
 import { AppSettings } from "@/types/connection";
 import { SettingsCategory, CATEGORIES, CATEGORY_GROUPS } from "./settingsRegistry";
-import { filterSettings, isChangedFilterQuery, rankMatchingCategories } from "./settingsRegistry";
+import { isChangedFilterQuery, rankMatchingCategories, searchSettings } from "./settingsRegistry";
+import { namesSetting, SETTINGS_REGISTRY } from "./settingsRegistry";
 import { changedSettingIds, currentSettingDefaultContext } from "./settingDefaultRules";
 import { loadNativePluginsEnabled, useKnownNativePluginsEnabled } from "./nativePluginGateState";
 import { searchShortcutActions } from "./shortcutSearch";
 import { ShortcutSearchResults } from "./ShortcutSearchResults";
 import { SettingsNoResults } from "./SettingsNoResults";
 import { AboutSettingsLink } from "./AboutSettingsLink";
+import { KeyboardShortcutsLink } from "./KeyboardShortcutsLink";
 import { SettingsNav, settingsTabId } from "./SettingsNav";
 import { useSettingsNavAttention } from "./useSettingsNavAttention";
 import { SettingsSearch } from "./SettingsSearch";
@@ -194,6 +196,27 @@ function settingNameFor(
 interface SettingsPanelProps {
   tabId: string;
   isVisible: boolean;
+}
+
+/** The Plugins page's install controls, one block in search (#8451). */
+const PLUGIN_CATALOG_FIELDS = [
+  "pluginBrowse",
+  "pluginInstallFromFile",
+  "pluginInstallFromUrl",
+  "pluginIndexUrl",
+];
+
+/** Whether a block shows: always outside a search, else when one of `ids` matched. */
+function anyField(fields: Set<string> | undefined, ids: readonly string[]): boolean {
+  return !fields || ids.some((id) => fields.has(id));
+}
+
+/** `fields` less `id`; undefined (no search) stays undefined. */
+function withoutField(fields: Set<string> | undefined, id: string): Set<string> | undefined {
+  if (!fields) return undefined;
+  const next = new Set(fields);
+  next.delete(id);
+  return next;
 }
 
 /**
@@ -741,9 +764,16 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const openPalette = useCallback(() => setCommandPaletteOpen(true), [setCommandPaletteOpen]);
   const visibleFields = useMemo(() => {
     if (!isSearchActive) return undefined;
-    const matched = filterSettings(searchQuery, searchOptions);
+    // Rows found only in their description drop out while others match better (#8451).
+    const matched = searchSettings(searchQuery, searchOptions);
     return new Set(matched.map((s) => s.id));
   }, [isSearchActive, searchQuery, searchOptions]);
+  // The shortcut table shows in full only when the search names it (#8451);
+  // "reset" mentions it through "reset shortcuts" and gets a way there instead.
+  const shortcutTableNamed = useMemo(() => {
+    const keybindings = SETTINGS_REGISTRY.find((s) => s.id === "keybindings");
+    return !isSearchActive || (keybindings !== undefined && namesSetting(keybindings, searchQuery));
+  }, [isSearchActive, searchQuery]);
 
   // Announce how many settings and shortcuts match once typing rests (#7174):
   // the results replace the page silently otherwise.
@@ -803,13 +833,19 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       />
     ),
     "shell-integration": () => <ShellIntegrationSettings />,
-    keyboard: (fields) => (
-      <KeyboardSettings
-        visibleFields={fields}
-        requestedQuery={shortcutQueryRequest?.text ?? null}
-        onRequestedQueryApplied={clearShortcutQueryRequest}
-      />
-    ),
+    keyboard: (fields) => {
+      const tableLink = fields?.has("keybindings") === true && !shortcutTableNamed;
+      return (
+        <>
+          <KeyboardSettings
+            visibleFields={tableLink ? withoutField(fields, "keybindings") : fields}
+            requestedQuery={shortcutQueryRequest?.text ?? null}
+            onRequestedQueryApplied={clearShortcutQueryRequest}
+          />
+          {tableLink && <KeyboardShortcutsLink onOpen={() => handleCategoryChange("keyboard")} />}
+        </>
+      );
+    },
     sessions: (fields) => (
       <SessionSettings settings={settings} onChange={handleSettingsChange} visibleFields={fields} />
     ),
@@ -843,19 +879,25 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       </>
     ),
     // What is installed and what can be installed first, then the gates (#5860).
+    // A search shows only the blocks it matches (#8451): "update" is the update
+    // check, not the whole page.
     plugins: (fields) => (
       <>
-        <PluginSettingsSection focusPluginId={focusPluginId} />
+        {anyField(fields, ["pluginSettings"]) && (
+          <PluginSettingsSection focusPluginId={focusPluginId} />
+        )}
         {/* A search hit on a folded control opens it (#6678). */}
-        <PluginCatalogSettings
-          revealIndexUrl={fields?.has("pluginIndexUrl") ?? false}
-          revealUrlInstall={fields?.has("pluginInstallFromUrl") ?? false}
-        />
+        {anyField(fields, PLUGIN_CATALOG_FIELDS) && (
+          <PluginCatalogSettings
+            revealIndexUrl={fields?.has("pluginIndexUrl") ?? false}
+            revealUrlInstall={fields?.has("pluginInstallFromUrl") ?? false}
+          />
+        )}
         {/* A search shows a gate only when it matches, as the "changed" filter needs (#8402). */}
-        {(!fields || fields.has("frontendPluginsEnabled")) && <FrontendPluginGateSettings />}
-        {(!fields || fields.has("nativePluginsEnabled")) && <NativePluginGateSettings />}
-        <PluginUpdateCheckSettings />
-        <TrustedPublishersSettings />
+        {anyField(fields, ["frontendPluginsEnabled"]) && <FrontendPluginGateSettings />}
+        {anyField(fields, ["nativePluginsEnabled"]) && <NativePluginGateSettings />}
+        {anyField(fields, ["pluginUpdateCheckEnabled"]) && <PluginUpdateCheckSettings />}
+        {anyField(fields, ["trustedPublishers"]) && <TrustedPublishersSettings />}
       </>
     ),
     // Stored data and the settings reset sit beside backup (#6814): a page of

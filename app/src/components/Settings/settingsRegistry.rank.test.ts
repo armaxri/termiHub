@@ -21,7 +21,7 @@ describe("rankMatchingCategories (#8404)", () => {
   it("opens 'host key' on Trusted hosts, and the backup itself does not match", () => {
     expect(rankMatchingCategories("host key")[0]).toBe("trusted-hosts");
     const ids = filterSettings("host key").map((s) => s.id);
-    expect(ids).toContain("storedData");
+    expect(ids).toContain("storedDataSshHostKeys");
     expect(ids).not.toContain("backupRestore");
   });
 
