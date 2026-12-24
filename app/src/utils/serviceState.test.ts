@@ -29,7 +29,7 @@ const TABLE: [
   ["reconnecting", "Reconnecting", "warning", "pulse", "stop", true],
   ["stopping", "Stopping", "warning", "pulse", null, true],
   ["error", "Error", "error", "", "retry", false],
-  ["needsConnection", "Needs a connection", "error", "", null, false],
+  ["needsConnection", "Unlinked", "error", "", null, false],
   // A slashed ring: its own shape beside the amber Starting and Stopping (#6342).
   ["notReachable", "Offline", "warning", "slashed", "stop", true],
 ];
@@ -64,7 +64,7 @@ describe("the nine service states (#6028)", () => {
   it("no two states look alike but those that are in motion", () => {
     const still = TABLE.map(([state]) => serviceStateDot(state)).filter((dot) => !dot.pulse);
     const looks = still.map((dot) => `${dot.tone} ${dot.hollow} ${dot.slashed}`);
-    // Error and Needs a connection: both red, both need the user.
+    // Error and Unlinked: both red, both need the user.
     expect(new Set(looks).size).toBe(looks.length - 1);
   });
 

@@ -27,7 +27,7 @@ describe("serviceTabState (#6777)", () => {
     ["reconnecting", "connecting", "Reconnecting"],
     ["stopping", "connecting", "Stopping"],
     ["error", "failed", "Error"],
-    ["missingConnection", "failed", "Needs a connection"],
+    ["missingConnection", "failed", "Unlinked"],
     ["notReachable", "disconnected", "Offline"],
     ["waiting", undefined, "Waiting"],
     ["disconnected", undefined, "Stopped"],

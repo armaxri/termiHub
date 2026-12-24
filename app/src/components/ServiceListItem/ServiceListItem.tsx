@@ -196,7 +196,7 @@ function stateMark(
     case "reconnecting":
       return <OnItsWayMark model={model} said={says} testId={ids.statusTestId} />;
     // One word each at rest (#8146); the sentence ("Waiting for agent · until
-    // 14:32", "Needs a connection · …") is the mark's tooltip.
+    // 14:32", "Unlinked · Its SSH connection was deleted.") is the mark's tooltip.
     // Under its offline agent's line the line says "Offline" once (#8163).
     case "notReachable":
       return model.underOfflineAgent ? null : (

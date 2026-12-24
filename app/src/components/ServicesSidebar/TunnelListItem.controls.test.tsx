@@ -115,7 +115,7 @@ describe("TunnelListItem — run control and its one mark (#5852, #8114)", () =>
     expect(runLabels()).toEqual(["Choose connection"]);
     expect(q('[data-testid="tunnel-start-tun-1"]')).toBeNull();
     expect(q('[data-testid="tunnel-status-tun-1"]')!.getAttribute("aria-label")).toMatch(
-      /^Unlinked · Needs a connection/
+      /^Unlinked · Its SSH connection was deleted/
     );
   });
 });
