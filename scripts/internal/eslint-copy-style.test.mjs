@@ -359,6 +359,11 @@ describe("copy/copy-style curly-quotes check (#8457)", () => {
         errors: [curly('Saved "{…}" from VS Code')],
       },
       {
+        code: "<p>&quot;{title}&quot; moves</p>",
+        options,
+        errors: [curly('"'), curly('" moves')],
+      },
+      {
         code: '<p>Plugins install as "Verified".</p>',
         options,
         errors: [curly('Plugins install as "Verified".')],

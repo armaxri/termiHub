@@ -112,9 +112,7 @@ export function windowCloseActivitySentence(sessions: WindowCloseSessionRow[]): 
   if (programs.length === 0 && idle === 0) return null;
   const parts: string[] = [];
   if (programs.length > 0) {
-    const names = [
-      ...new Set(programs.flatMap((p) => (p.program ? [`${quoteName(p.program)}`] : []))),
-    ];
+    const names = [...new Set(programs.flatMap((p) => (p.program ? [quoteName(p.program)] : [])))];
     parts.push(
       `${programs.length} ${programs.length === 1 ? "program is" : "programs are"} still running` +
         (names.length > 0 ? ` (${joinWords(names)})` : "")

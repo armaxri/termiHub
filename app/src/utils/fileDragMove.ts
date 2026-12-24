@@ -232,7 +232,7 @@ export function isAlreadyExistsError(err: unknown): boolean {
 
 /** Human summary of the entries for toasts/dialogs ("a.txt" or "3 items"). */
 export function describeEntries(entries: FileEntry[]): string {
-  return entries.length === 1 ? `${quoteName(entries[0].name)}` : `${entries.length} items`;
+  return entries.length === 1 ? quoteName(entries[0].name) : `${entries.length} items`;
 }
 
 /**

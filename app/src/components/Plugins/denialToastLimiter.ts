@@ -49,7 +49,7 @@ export function denialDetail(denial: PluginDenial): string {
 
 /** The plain-language sentence for one denial. */
 export function describeDenial(pluginName: string, denial: PluginDenial): string {
-  const who = `${quoteName(pluginName)}`;
+  const who = quoteName(pluginName);
   const target = denial.target;
   if (denial.reason === "syscall") {
     const times = weight(denial) > 1 ? ` (×${weight(denial)})` : "";

@@ -33,10 +33,10 @@ interface FileMoveConflictDialogProps {
 
 /** Summarise the conflicting names ("a.txt", "a.txt, b.txt", "a.txt and 4 more"). */
 function conflictSummary(names: string[]): string {
-  if (names.length <= 3) return names.map((n) => `${quoteName(n)}`).join(", ");
+  if (names.length <= 3) return names.map((n) => quoteName(n)).join(", ");
   return `${names
     .slice(0, 3)
-    .map((n) => `${quoteName(n)}`)
+    .map((n) => quoteName(n))
     .join(", ")} and ${names.length - 3} more`;
 }
 

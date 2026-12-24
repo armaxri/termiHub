@@ -390,8 +390,8 @@ export function CloseWindowDecisionDialog() {
             "Save the recording to move the tabs."
           ) : (
             <>
-              {blockedEditors.map((editor) => `${quoteName(editor.title)}`).join(", ")} can&apos;t
-              be moved with unsaved changes. Save or discard{" "}
+              {blockedEditors.map((editor) => quoteName(editor.title)).join(", ")} can&apos;t be
+              moved with unsaved changes. Save or discard{" "}
               {blockedEditors.length === 1 ? "it" : "them"} to move the tabs.
             </>
           )}
@@ -592,7 +592,7 @@ function sessionCountPhrase(liveCount: number, startingCount: number): string {
 
 /** `"A"`, `"A" and "B"`, `"A", "B" and "C"`: quoted tab titles for prose. */
 function quotedTitles(tabs: ReadonlyArray<{ title: string }>): string {
-  return joinWords(tabs.map((tab) => `${quoteName(tab.title)}`));
+  return joinWords(tabs.map((tab) => quoteName(tab.title)));
 }
 
 /**
@@ -613,7 +613,7 @@ function SecretsNote({ editors }: { editors: ReadonlyArray<WindowCloseDirtyEdito
           const secrets = editor.clearedSecrets ?? [];
           return (
             <p key={editor.tabId} data-testid="close-window-decision-secrets-row">
-              &quot;{editor.title}&quot; moves without the {joinWords(secrets)} typed into it, since
+              {quoteName(editor.title)} moves without the {joinWords(secrets)} typed into it, since
               typed secrets are never copied to another window. Type{" "}
               {secrets.length === 1 ? "it" : "them"} again there.
             </p>

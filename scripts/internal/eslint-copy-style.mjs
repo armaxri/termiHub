@@ -182,8 +182,11 @@ export function staticTexts(node) {
   switch (node.type) {
     case "Literal":
       return typeof node.value === "string" && normalize(node.value) ? [normalize(node.value)] : [];
-    case "JSXText":
-      return normalize(node.value) ? [normalize(node.value)] : [];
+    case "JSXText": {
+      // `&quot;` renders as a straight quote, so check it as one (#8457).
+      const text = normalize(node.value.replace(/&quot;|&#34;/g, '"'));
+      return text ? [text] : [];
+    }
     case "TemplateLiteral": {
       const text = normalize(node.quasis.map((q) => q.value.cooked ?? q.value.raw).join(EXPR));
       return text && text !== EXPR ? [text] : [];
@@ -258,12 +261,13 @@ export function glossaryTerm(text) {
 }
 
 /**
- * A straight-quoted span in copy: `"…"`, or `'…'` whose quotes are not
+ * A straight-quoted span in copy: `"…"` (or a lone `"`), or `'…'` whose quotes are not
  * apostrophes (an opening `'` follows the start, a space or a bracket; a
  * closing `'` precedes the end, a space or punctuation). Returns the span or null.
  */
 export function straightQuoted(text) {
-  const double = /"[^"]*"/.exec(text);
+  // A lone `"` counts too: JSX splits `"{name}"` into two text pieces.
+  const double = /"[^"]*"/.exec(text) ?? /"/.exec(text);
   if (double) return double[0];
   const single =
     /(?:^|[\s([{\u2014\u2013/])('[^'\s][^']*')(?=$|[\s.,:;!?)\]}\u2026\u2014\u2013/])/u.exec(text);

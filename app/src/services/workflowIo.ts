@@ -138,8 +138,8 @@ function loopModeProblem(path: PropertyKey[]): string {
 function describeStepIssue(raw: unknown, at: string, path: PropertyKey[]): string {
   const [field, ...rest] = path;
   if (field === undefined || field === "kind" || !isRecord(raw)) return describeKind(raw, at);
-  if (field === "continueOnError") return `${at} has an invalid "continueOnError".`;
-  if (field === "retry") return `${at} has an invalid "retry" policy.`;
+  if (field === "continueOnError") return `${at} has an invalid “continueOnError”.`;
+  if (field === "retry") return `${at} has an invalid “retry” policy.`;
 
   const kind = raw.kind as WorkflowStepKind;
   const [index, ...inner] = rest;

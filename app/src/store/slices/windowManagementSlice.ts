@@ -679,7 +679,7 @@ export const createWindowManagementSlice: StateCreator<AppState, [], [], WindowM
     const stuck = dirty.filter((tab) => !canCarryEditorBuffer(tab));
     if (stuck.length > 0) {
       throw new Error(
-        `Save or discard ${stuck.map((tab) => `${quoteName(tab.title)}`).join(", ")} before moving tabs`
+        `Save or discard ${stuck.map((tab) => quoteName(tab.title)).join(", ")} before moving tabs`
       );
     }
     const tabs = windowMoveTabs(windowTabs);
