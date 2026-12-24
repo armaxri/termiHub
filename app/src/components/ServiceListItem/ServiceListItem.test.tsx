@@ -316,16 +316,67 @@ describe("what the row offers", () => {
   it("the steps that help come first in its menu, the fix first (#7874)", async () => {
     const onNextStep = vi.fn();
     const nextSteps = [
-      { id: "edit" as const, label: "Edit" },
+      { id: "edit" as const, label: "Change the port" },
       { id: "usePort" as const, label: "Use 8081", port: 8081, fix: true },
     ];
     const model = { ...serverIn("error"), nextSteps };
     render(model, { onNextStep });
     const items = await openMore(model);
-    expect(items.slice(0, 2)).toEqual(["Use 8081", "Edit"]);
+    // The fix carries the run key (#8415); Retry's hint moves to it.
+    expect(items.slice(0, 2)).toEqual(["Use 8081Space", "Change the port"]);
+    expect(items).toContain("Retry");
+    // Each remedy has the action's icon column (#8415).
+    for (const step of ["server-use-port-s", "server-edit-port-s"]) {
+      expect(q(step)!.querySelector("svg"), step).not.toBeNull();
+    }
     act(() => q("server-use-port-s")!.click());
     await flush();
     expect(onNextStep).toHaveBeenCalledWith(nextSteps[1]);
+  });
+
+  it("a failed row's hover action and Space are the fix, when one clears it (#8415)", async () => {
+    const onNextStep = vi.fn();
+    const fix = { id: "editConnection" as const, label: "Edit connection", fix: true };
+    const model = { ...tunnelIn("error"), nextSteps: [fix] };
+    render(model, { onNextStep });
+    expect(q("tunnel-retry-t")).toBeNull();
+    const button = q("tunnel-fix-t")!;
+    expect(button.getAttribute("aria-label")).toBe("Edit connection");
+    expect(button.className).toContain("connection-tree__connect");
+    await act(async () => button.click());
+    expect(onNextStep).toHaveBeenCalledWith(fix);
+    onNextStep.mockClear();
+    press(rowOf(model), " ");
+    expect(onNextStep).toHaveBeenCalledWith(fix);
+    expect(onAction).not.toHaveBeenCalled();
+    // Retry waits in its menu, without the run key.
+    expect(await openMore(model)).toContain("Retry");
+  });
+
+  it("Retry stays the hover action when nothing else helps (#8415)", () => {
+    const model = tunnelIn("error");
+    render(model, { onNextStep: vi.fn() });
+    expect(q("tunnel-fix-t")).toBeNull();
+    expect(q("tunnel-retry-t")!.getAttribute("aria-label")).toBe("Retry");
+  });
+
+  it("no service menu says both Edit and Edit… (#8415)", async () => {
+    const steps = [
+      tunnelModel(
+        TUNNEL,
+        { tunnelId: "t", status: "connected", stats: { ...STATS, refused: 2, lastRefusedMs: 0 } },
+        CONTEXT
+      ),
+      serverIn("error"),
+      tunnelIn("error"),
+    ];
+    for (const model of steps) {
+      render(model, { onNextStep: vi.fn() });
+      const items = (await openMore(model)).map((i) => i.replace(/(Space|Enter|Delete)$/, ""));
+      expect(items, model.name).not.toContain("Edit");
+      press(document.querySelector<HTMLElement>("[role=menu]")!, "Escape");
+      await flush();
+    }
   });
 
   it("a stop that waits for its agent offers Keep running in its menu (#6320)", async () => {

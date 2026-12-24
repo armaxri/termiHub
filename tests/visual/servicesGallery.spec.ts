@@ -1082,6 +1082,13 @@ const ON_ITS_WAY_WORDS: Partial<Record<State, string>> = {
   "servers--stopping": "Pending",
 };
 
+/** The failed rows whose hover action is their fix, and that fix's step (#8415). */
+const FIXED_ROWS: Partial<Record<State, Record<string, string>>> = {
+  "tunnels--why": { db: "editConnection", key: "reviewKey", web: "edit" },
+  "servers--why": { web: "chooseFolder", boot: "chooseFolder", scans: "edit" },
+  "servers--error": { web: "usePort" },
+};
+
 /** The running row that does not work, and draws the warning mark (#8414). */
 const WARNED_ROWS: Partial<Record<State, string>> = {
   "tunnels--why": "refusing",
@@ -1273,6 +1280,13 @@ for (const viewport of WINDOWS) {
             for (const row of rows[state]!) {
               await expect(page.locator(id(`tunnel-starts-by-${row.id}`))).toHaveText("Auto");
             }
+          }
+          // #8415: a failed row whose reason has a fix offers that fix as its hover
+          // action (and Space), not Retry.
+          for (const [row, step] of Object.entries(FIXED_ROWS[state] ?? {})) {
+            const fix = page.locator(id(`${kind}-fix-${row}`));
+            await expect(fix, row).toHaveAttribute("data-step", step);
+            await expect(page.locator(id(`${kind}-retry-${row}`)), row).toHaveCount(0);
           }
           const warned = WARNED_ROWS[state];
           if (warned) {

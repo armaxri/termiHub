@@ -1400,7 +1400,11 @@ const en = {
   "service.moreActions": "More actions for {name}",
   "service.next.chooseConnection": "Choose connection",
   "service.next.usePort": "Use {port}",
-  "service.next.edit": "Edit",
+  // Each remedy that opens the editor names what it changes (#8415): never a bare
+  // "Edit" beside the menu's "Edit…".
+  "service.next.changePort": "Change the port",
+  "service.next.editTarget": "Edit what to reach",
+  "service.next.editSettings": "Edit settings",
   "service.next.connectAgent": "Connect agent",
   "monitor.next.setUpAgain": "Set it up again",
   "monitor.next.edit": "Edit…",

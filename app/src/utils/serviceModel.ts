@@ -17,6 +17,7 @@ import {
 import type { ServiceCause } from "@/types/generated/ServiceCause";
 import type { TunnelConfig, TunnelState, TunnelStats } from "@/types/tunnel";
 import { formatTimeOfDay } from "@/utils/formatters";
+import { permanentFailureHint } from "@/utils/permanentFailureHint";
 import { hostChoice, type HostChoice } from "@/utils/hostChoice";
 import {
   serviceAddress,
@@ -386,7 +387,7 @@ function nextFreePort(port: number, context: ServiceContext): number | undefined
 
 /**
  * What helps with `cause` in `state`; `port` is the one it listens on here, `via`
- * the name of a tunnel's SSH connection.
+ * the name of a tunnel's SSH connection, `error` what the backend said.
  */
 function nextStepsFor(
   state: ServiceState,
@@ -394,7 +395,8 @@ function nextStepsFor(
   where: ServiceWhere,
   port: number | undefined,
   context: ServiceContext,
-  via?: string
+  via?: string,
+  error?: string
 ): ServiceNextStep[] {
   if (state === "needsConnection") {
     return [{ id: "chooseConnection", label: t("service.next.chooseConnection"), fix: true }];
@@ -405,7 +407,7 @@ function nextStepsFor(
   }
   switch (cause) {
     case "portInUse": {
-      const edit: ServiceNextStep = { id: "edit", label: t("service.next.edit") };
+      const edit: ServiceNextStep = { id: "edit", label: t("service.next.changePort") };
       const next = port === undefined ? undefined : nextFreePort(port, context);
       // The other port clears it; without one to offer, choosing one does.
       return next === undefined
@@ -450,11 +452,15 @@ function nextStepsFor(
     case "hostKeyRevoked":
       return [{ id: "editConnection", label: t("service.next.editConnection"), fix: true }];
     case "remotePortRefused":
-      return [{ id: "edit", label: t("service.next.edit"), fix: true }];
+      return [{ id: "edit", label: t("service.next.changePort"), fix: true }];
     case "folderMissing":
       return [{ id: "chooseFolder", label: t("service.next.chooseFolder"), fix: true }];
     default:
-      return [];
+      // A cause the backend did not name, but whose words say Retry cannot help
+      // (no permission, a missing path, no space, #8415): its settings can.
+      return state === "error" && error && permanentFailureHint(error)
+        ? [{ id: "edit", label: t("service.next.editSettings"), fix: true }]
+        : [];
   }
 }
 
@@ -513,7 +519,9 @@ function stateParts(
     health: pending ? "notKnown" : HEALTH[state],
     ...(pending ? { stopPending: true } : {}),
     reason,
-    nextSteps: reason ? nextStepsFor(state, reported?.cause, where, port, context, via) : [],
+    nextSteps: reason
+      ? nextStepsFor(state, reported?.cause, where, port, context, via, reported?.error)
+      : [],
   };
 }
 
@@ -543,6 +551,25 @@ function machineOf(where: ServiceWhere, host: HostChoice): string | undefined {
 export function serviceFix(model: ServiceModel): ServiceNextStep | undefined {
   if (model.actions.some((a) => a.id === "stop" || a.id === "stopWaiting")) return undefined;
   return model.nextSteps.find((step) => step.fix);
+}
+
+/** A row's run control: its hover action and its Space (#8114, #8415). */
+export type ServiceRunControl =
+  | { action: ServiceAction; step?: undefined }
+  | { step: ServiceNextStep; action?: undefined };
+
+/**
+ * The run control of `model` (#8415): the step that clears its reason when one
+ * does ("Edit connection", "Review key", "Use 8081"), since Retry fails again
+ * until it is done; else the action that carries the run key (Start, Stop,
+ * Retry, Don't start, or Restart while saved changes wait). Retry is the run
+ * control only when nothing else helps (a timeout, a target that refuses).
+ */
+export function serviceRunControl(model: ServiceModel): ServiceRunControl | undefined {
+  const fix = serviceFix(model);
+  if (fix) return { step: fix };
+  const action = model.actions.find((a) => a.shortcut === SERVICE_RUN_KEY);
+  return action && { action };
 }
 
 /** The offline agent that keeps `model` from working, if that is what does. */
@@ -814,7 +841,7 @@ export function tunnelModel(
     ...(refused
       ? {
           reason: refused,
-          nextSteps: [{ id: "edit", label: t("service.next.edit") }],
+          nextSteps: [{ id: "edit", label: t("service.next.editTarget") }],
           failing: "target" as const,
         }
       : {}),

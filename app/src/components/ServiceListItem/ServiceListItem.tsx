@@ -1,13 +1,20 @@
 import type React from "react";
 import {
+  ArrowRightLeft,
   Copy,
   CopyPlus,
   ExternalLink,
+  FolderOpen,
+  KeyRound,
+  Link,
+  LockOpen,
   type LucideIcon,
   Pencil,
   Play,
   RotateCcw,
   Trash2,
+  Undo2,
+  Users,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
@@ -48,10 +55,12 @@ import { t, tf } from "@/i18n/catalog";
 import {
   SERVICE_RUN_KEY,
   serviceFix,
+  serviceRunControl,
   type ServiceAction,
   type ServiceActionId,
   type ServiceModel,
   type ServiceNextStep,
+  type ServiceNextStepId,
 } from "@/utils/serviceModel";
 import { serviceRowTestIds } from "./serviceRowTestIds";
 import { serviceRowTooltip, type ServiceKindTooltip } from "./serviceRowTooltip";
@@ -109,6 +118,34 @@ const ICONS: Record<ServiceActionId, LucideIcon> = {
   delete: Trash2,
 };
 
+/**
+ * The icon of each next step (#8415): a remedy in the menu lines up with the
+ * actions below it, and the fix on the row's hover button says what it does.
+ */
+const STEP_ICONS: Record<ServiceNextStepId, LucideIcon> = {
+  chooseConnection: Link,
+  usePort: ArrowRightLeft,
+  edit: Pencil,
+  connectAgent: MEANING_ICONS.connect,
+  checkAgain: MEANING_ICONS.retry,
+  keepRunning: Undo2,
+  letReach: Users,
+  chooseMachine: MEANING_ICONS.host,
+  unlock: LockOpen,
+  editConnection: Pencil,
+  retryNow: MEANING_ICONS.retry,
+  openTerminal: MEANING_ICONS.terminal,
+  reviewKey: KeyRound,
+  chooseFolder: FolderOpen,
+  restart: RotateCcw,
+};
+
+/** The icon of a next step, as {@link ActionIcon} for an action. */
+function StepIcon({ id, size }: { id: ServiceNextStepId; size: number }) {
+  const Icon = STEP_ICONS[id];
+  return <Icon size={size} />;
+}
+
 /** The icon of `action`; Stop is the shared solid {@link StopIcon} (#6342, #8163). */
 export function ActionIcon({ id, size }: { id: ServiceActionId; size: number }) {
   const Icon = ICONS[id];
@@ -127,15 +164,6 @@ const RESTART_WORD = "treeRow.mark.restart" satisfies TreeRowMarkWord;
  */
 function waitsForRestart(model: ServiceModel): boolean {
   return model.state === "running" && !!model.restartPending;
-}
-
-/**
- * The run control (#8114): the row's one hover action and its Space, as Connect
- * is on a connection. Start, Stop, Retry after an error, or Restart while saved
- * changes wait for it (#8228): the action that carries the run key.
- */
-function runControl(model: ServiceModel): ServiceAction | undefined {
-  return model.actions.find((action) => action.shortcut === SERVICE_RUN_KEY);
 }
 
 /** The row's one mark for its state; none for a stopped one, as a closed connection. */
@@ -262,7 +290,8 @@ function OnItsWayMark({ model, said, testId }: OnItsWayMarkProps) {
  * The row of a service, an SSH tunnel or a file server (#6028), on the shared
  * tree row (#8114): its icon, its name on one line and at most one mark for
  * its state (running, starting, failed, its agent gone). Its run control
- * (Start, Stop, Retry) and "…" show on hover, focus and selection. What it is
+ * (Start, Stop, Retry, or the fix for why it failed, #8415) and "…" show on
+ * hover, focus and selection. What it is
  * for, where it runs, its address and why it does not run are its tooltip;
  * the fix for that reason, Copy address, Activity and the rest are its menu.
  * Everything it says and offers is in the {@link ServiceModel}.
@@ -286,7 +315,14 @@ export function ServiceListItem({
 }: ServiceListItemProps) {
   const ids = serviceRowTestIds(model.kind, model.id);
   const { address } = model;
-  const run = runControl(model);
+  // The run control (#8114, #8415): the row's hover action and its Space, as
+  // Connect is on a connection. The step that clears its reason when one does
+  // (Retry then waits in the menu), else Start, Stop, Retry or Restart.
+  const control = serviceRunControl(model);
+  const runStep = onNextStep ? control?.step : undefined;
+  const run = runStep
+    ? undefined
+    : model.actions.find((action) => action.shortcut === SERVICE_RUN_KEY);
 
   const copyAddress = async () => {
     if (!address?.copy) return;
@@ -328,6 +364,12 @@ export function ServiceListItem({
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === "Enter") return;
     const wanted = e.key === " " ? "Space" : e.key;
+    if (runStep && wanted === SERVICE_RUN_KEY) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) take(runStep);
+      return;
+    }
     const action = model.actions.find((a) => a.shortcut === wanted);
     if (!action) return;
     e.preventDefault();
@@ -336,29 +378,53 @@ export function ServiceListItem({
   };
 
   // The row's one hover action: its run control (Start, Stop, Retry, Cancel), or
-  // Restart while saved changes wait for it (#8228).
-  const runAction = run && (
-    <Tooltip content={run.help ?? run.label} side="top">
+  // Restart while saved changes wait for it (#8228), or the fix (#8415).
+  const runAction = runStep ? (
+    <Tooltip content={runStep.label} side="top">
       <Button
         variant="ghost"
         size={ROW_ACTION_BUTTON_SIZE}
         iconOnly
         className={`connection-tree__connect ${rowActionsClassName()}`}
-        aria-label={run.label}
+        aria-label={runStep.label}
         // Pointer-only, as the tree's "…": Space and the menu reach it.
         aria-hidden="true"
         tabIndex={-1}
-        {...ids.actionTestIds[run.id]}
-        icon={<ActionIcon id={run.id} size={ROW_ACTION_ICON_SIZE} />}
-        // Whoever acts shows its own failure.
+        data-testid={ids.fixTestId}
+        data-step={runStep.id}
+        icon={<StepIcon id={runStep.id} size={ROW_ACTION_ICON_SIZE} />}
         errorToast={false}
         onClick={(e) => {
           e.stopPropagation();
-          return perform(run.id);
+          take(runStep);
         }}
         onDoubleClick={(e) => e.stopPropagation()}
       />
     </Tooltip>
+  ) : (
+    run && (
+      <Tooltip content={run.help ?? run.label} side="top">
+        <Button
+          variant="ghost"
+          size={ROW_ACTION_BUTTON_SIZE}
+          iconOnly
+          className={`connection-tree__connect ${rowActionsClassName()}`}
+          aria-label={run.label}
+          // Pointer-only, as the tree's "…": Space and the menu reach it.
+          aria-hidden="true"
+          tabIndex={-1}
+          {...ids.actionTestIds[run.id]}
+          icon={<ActionIcon id={run.id} size={ROW_ACTION_ICON_SIZE} />}
+          // Whoever acts shows its own failure.
+          errorToast={false}
+          onClick={(e) => {
+            e.stopPropagation();
+            return perform(run.id);
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        />
+      </Tooltip>
+    )
   );
 
   // The steps that help with why it does not run, the fix first (#7874), and
@@ -408,7 +474,7 @@ export function ServiceListItem({
               <MenuItem
                 icon={<ActionIcon id={action.id} size={ICON_SIZE.sm} />}
                 shortcut={
-                  action.shortcut === SERVICE_RUN_KEY
+                  action.shortcut === SERVICE_RUN_KEY && !runStep
                     ? localKeyShortcut("serviceRow", "run")
                     : undefined
                 }
@@ -424,7 +490,13 @@ export function ServiceListItem({
     return (
       <>
         {steps.map((step) => (
-          <MenuItem key={step.id} onSelect={() => take(step)} {...ids.nextStepTestIds[step.id]}>
+          <MenuItem
+            key={step.id}
+            icon={<StepIcon id={step.id} size={ICON_SIZE.sm} />}
+            shortcut={step === runStep ? localKeyShortcut("serviceRow", "run") : undefined}
+            onSelect={() => take(step)}
+            {...ids.nextStepTestIds[step.id]}
+          >
             {step.label}
           </MenuItem>
         ))}

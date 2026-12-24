@@ -477,6 +477,10 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   by itself, and `warningMark()` for a running one that does not work (its target refuses, or its
   chained pair does not work on this computer). The green dot is only ever plain "Running"; the
   service's tab follows with the warning triangle (`degraded`).
+  A failed service row's hover action and Space are the step that clears its reason ("Edit
+  connection", "Review key", "Use 8081", `serviceRunControl()`, #8415); Retry is the hover action
+  only when nothing else helps, and otherwise waits in the menu. Remedies in the menu carry an icon
+  and name what they change ("Change the port", "Edit what to reach"), never a bare "Edit".
 - **A failed row says why under it, at rest** (#6160, #8333): one line with the reason and its
   next steps ("Connection refused: … · Edit… · Start"), drawn by `RowReasonLine`
   (`app/src/components/Sidebar/RowReasonLine.tsx`). A failed agent connect and a monitor that is
