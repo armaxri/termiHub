@@ -3,6 +3,7 @@ import { ExportIcon } from "@/components/ui/transferIcons";
 import { Button, Modal } from "@/components/ui";
 import type { NetworkToolRun } from "@/types/network";
 import { DiagnosticResultsTable } from "./DiagnosticResultsTable";
+import { NetworkFailureNotice } from "./NetworkFailureNotice";
 import { exportNetworkResults } from "./exportResults";
 import { CopyResultsButton } from "./CopyResultsButton";
 import { resultsToText } from "./copyResults";
@@ -123,7 +124,11 @@ export function NetworkRunDetailDialog({
           {run.summary}
         </div>
       )}
-      {run.error && <div className="network-panel__error">{run.error}</div>}
+      {run.error && (
+        <NetworkFailureNotice heading="The run failed" data-testid="network-run-detail-error">
+          <p className="network-error__text">{run.error}</p>
+        </NetworkFailureNotice>
+      )}
       <DiagnosticResultsTable
         columns={columns}
         rows={rows}

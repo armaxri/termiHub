@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, type RefObject } from "react";
-import { Button, Disclosure, PaneNotice } from "@/components/ui";
+import { Button, Disclosure } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useRunLocationStore } from "@/store/runLocationStore";
 import type { NetworkTool } from "@/types/terminal";
 import { isFocusUnclaimed } from "@/utils/focusGuard";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { NetworkFailureNotice } from "./NetworkFailureNotice";
 import { NETWORK_TOOL_ICON } from "./networkToolIcon";
 import { useTabRunLocation } from "./networkToolTab";
 import {
@@ -79,7 +79,7 @@ function useMarkInvalidField(
 }
 
 /**
- * A network tool's failure (#6836), on the shared notice (#8338): the failure
+ * A network tool's failure (#6836), on the shared notice (#8338, `NetworkFailureNotice`): the failure
  * glyph in a failure-toned frame (a permission limit is a warning), a
  * heading, one sentence, at most one next step (a sibling tool opened on the
  * same host, or the field a rejected value belongs to) and the raw text
@@ -127,40 +127,27 @@ export function NetworkToolError({ error, code, tool, host }: NetworkToolErrorPr
     ) : undefined;
 
   return (
-    <div
-      ref={anchor}
-      className="network-error"
-      role="alert"
+    <NetworkFailureNotice
+      rootRef={anchor}
+      warning={warning}
+      heading={copy.heading}
+      actions={actions}
       data-testid={`${tool}-error`}
       data-kind={kind}
       data-field={field?.id}
     >
-      <PaneNotice
-        placement="inline"
-        tone={warning ? "warning" : "error"}
-        icon={
-          warning ? (
-            <MEANING_ICONS.warning className={MEANING_TONE_CLASS.warning} data-icon="warning" />
-          ) : (
-            <MEANING_ICONS.failure className={MEANING_TONE_CLASS.failure} data-icon="failure" />
-          )
-        }
-        heading={<span className="network-error__heading">{copy.heading}</span>}
-        actions={actions}
-      >
-        <p id={textId} className="network-error__text">
-          {other ? error : copy.text}
-        </p>
-        {!inPlace && (
-          <Disclosure
-            className="network-error__details"
-            data-testid={`${tool}-error-details`}
-            summary="Details"
-          >
-            <code className="network-error__raw">{error}</code>
-          </Disclosure>
-        )}
-      </PaneNotice>
-    </div>
+      <p id={textId} className="network-error__text">
+        {other ? error : copy.text}
+      </p>
+      {!inPlace && (
+        <Disclosure
+          className="network-error__details"
+          data-testid={`${tool}-error-details`}
+          summary="Details"
+        >
+          <code className="network-error__raw">{error}</code>
+        </Disclosure>
+      )}
+    </NetworkFailureNotice>
   );
 }

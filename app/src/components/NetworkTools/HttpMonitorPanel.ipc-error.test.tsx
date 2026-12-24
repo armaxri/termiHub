@@ -61,8 +61,37 @@ describe("HttpMonitorPanel — structured IPC error (#4104)", () => {
       await Promise.resolve();
     });
 
-    const error = container.querySelector(".network-panel__error");
-    expect(error?.textContent).toBe("connection refused by host");
+    const error = container.querySelector('[data-testid="http-monitor-error"]');
+    expect(error?.querySelector(".network-error__text")?.textContent).toBe(
+      "connection refused by host"
+    );
     expect(container.textContent).not.toContain("[object Object]");
+  });
+
+  it("shows the failure on the shared network failure notice with the toned octagon (#8348)", async () => {
+    await act(async () => {
+      root.render(withTooltip(<HttpMonitorPanel />));
+    });
+    await act(async () => {
+      setInputValue(
+        container.querySelector<HTMLInputElement>('[data-testid="http-monitor-url"]')!,
+        "https://example.com"
+      );
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="http-monitor-start"]')!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const error = container.querySelector('[data-testid="http-monitor-error"]')!;
+    expect(error.getAttribute("role")).toBe("alert");
+    expect(error.querySelector(".ui-pane-notice--inline.ui-pane-notice--error")).not.toBeNull();
+    expect(error.querySelector('[data-icon="failure"]')).not.toBeNull();
+    expect(error.querySelector(".network-error__heading")?.textContent).toBe(
+      "The monitor could not be changed"
+    );
+    expect(container.querySelector(".network-panel__error")).toBeNull();
   });
 });

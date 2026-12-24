@@ -1418,6 +1418,7 @@ const en = {
   "monitor.repair.saveAndStart": "Save and start",
   "monitor.form.title": "New monitor",
   "monitor.form.saveAndStart": "Save and start",
+  "monitor.form.failed": "The monitor could not be changed",
   "monitor.form.saved": "Saved and started “{name}”.",
   "monitor.form.repairKeeps": "{name} keeps its recorded checks.",
   "monitor.checks.title": "Checks of {name}",
