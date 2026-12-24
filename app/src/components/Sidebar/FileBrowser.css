@@ -444,17 +444,6 @@
   display: inline-flex;
 }
 
-/* Tick slot of the "Sort by" radio rows: it sits in the icon column and keeps
-   its room when unchecked, so the labels align (#5671, #5832). On/off rows use
-   the shared check-box row of ui/Menu (#8044). */
-.file-browser__menu-tick {
-  display: inline-flex;
-  flex-shrink: 0;
-  /* The menu's icon size, so ticked and iconned labels start on one line. */
-  width: 14px;
-  color: var(--text-accent);
-}
-
 /* The current sort on the "Sort by" trigger ("Size ↓", #5832). */
 .file-sort-menu__current {
   display: inline-flex;

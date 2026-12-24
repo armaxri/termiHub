@@ -861,6 +861,17 @@ svg.ui-meaning-tone--warning {
   width: 14px;
 }
 
+/* The tick column of a single-choice row (MenuTick): it sits in the icon
+   column and keeps its room when unchecked, so the labels align (#5671,
+   #5832, #8477). On/off rows draw the check box of MenuCheckboxItem. */
+.ui-menu__tick {
+  display: inline-flex;
+  flex-shrink: 0;
+  /* The menu's icon size, so ticked and iconned labels start on one line. */
+  width: 14px;
+  color: var(--text-accent);
+}
+
 /* The check box of an on/off row (#6698, #8044), drawn only by MenuCheckboxItem:
    muted and empty while off, accent and ticked while on, so the off state still
    shows that the row can be ticked. It stands in the icon column, as wide as a

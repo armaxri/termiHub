@@ -54,6 +54,7 @@ export {
   MenuRadioGroup,
   MenuRadioItem,
   MenuItemIndicator,
+  MenuTick,
   MenuSeparator,
   MenuLabel,
   MenuGroup,

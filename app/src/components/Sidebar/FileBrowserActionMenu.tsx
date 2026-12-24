@@ -1,5 +1,5 @@
 import type React from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import {
   Button,
   DropdownMenuContent,
@@ -7,7 +7,6 @@ import {
   DropdownMenuTrigger,
   MenuCheckboxItem,
   MenuItem,
-  MenuItemIndicator,
   MenuSub,
   MenuSubContent,
   MenuSubTrigger,
@@ -41,17 +40,6 @@ export function keepFieldFocus(event: Event): void {
   if (!fieldOpening) return;
   fieldOpening = false;
   event.preventDefault();
-}
-
-/** The tick column of a radio entry ("Sort by"); it keeps its room when unchecked. */
-export function MenuTick(): React.ReactElement {
-  return (
-    <span className="file-browser__menu-tick">
-      <MenuItemIndicator>
-        <Check size={ICON_SIZE.sm} />
-      </MenuItemIndicator>
-    </span>
-  );
 }
 
 /**

@@ -106,14 +106,13 @@ function Strip({ combo }: { combo: Combo }) {
         resolution={{ width: combo.monitors ? 2560 : 1920, height: 1080 }}
         viewOnly={combo.viewOnly}
         scaleMode="fit"
-        nextScaleMode="pixel"
         captured={combo.captured}
         revealed
         commandKey={combo.commandKey}
         onSendWindowsKey={noop}
         onSendCtrlAltDel={noop}
         onToggleClipboard={noop}
-        onCycleScaleMode={noop}
+        onScaleModeChange={noop}
         onToggleFullscreen={noop}
         onDisconnect={noop}
         monitors={combo.monitors ? TWO_MONITORS : []}

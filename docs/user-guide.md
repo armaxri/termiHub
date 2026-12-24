@@ -235,12 +235,15 @@ session that ends and who holds it, asks first, then ends them and updates the a
 
 RDP and VNC sessions open in a tab of their own, in the same tab bar as terminals. A toolbar at
 the top of the session offers **Send Ctrl+Alt+Del**, **Send Windows key** (⌘ is sent as Ctrl),
-**Clipboard**, **Files**, the scale mode, the monitor view, **Fullscreen**, **More actions** and
-**Disconnect**.
+**Clipboard**, **Files**, the **Scaling** menu, the monitor view, **Full screen** (**Exit full
+screen** while the session fills the screen), **More actions** and **Disconnect**, which is always
+last. A view-only session shows **View only** next to the host name. When the Files route has a
+problem, the Files button carries a warning triangle.
 
-- **Scale mode** — **Fit to tab** (scale, keep the aspect ratio), **1:1 Pixel** (native size,
-  scroll when larger) or **Match window** (ask the server for the tab's size, and again when the
-  tab resizes, where the server supports it).
+- **Scaling** — the toolbar names the current mode; its menu lists **Fit to tab** (scale, keep
+  the aspect ratio), **1:1 pixel** (native size, scroll when larger) and **Match window** (ask
+  the server for the tab's size, and again when the tab resizes, where the server supports it),
+  with the current one ticked.
 - **Monitors** — **Single**, **All local displays** (one remote monitor per display of this
   computer) or **Custom count**. A multi-monitor session shows the whole desktop in one tab; the
   toolbar switches between all monitors and one monitor at a time.
