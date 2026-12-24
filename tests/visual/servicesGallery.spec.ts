@@ -1612,6 +1612,28 @@ for (const viewport of WINDOWS) {
               });
               await page.locator("[role=combobox]").fill("tunnel");
               await page.getByText("Show services").waitFor();
+              {
+                // #8419: a new tunnel draws its kind's glyph, not the command
+                // chevron, and "Stop all services" follows the ways to make one.
+                const rows = await page
+                  .locator('[data-testid^="command-palette-item-"]')
+                  .evaluateAll((items) =>
+                    items.map((item) => ({
+                      key: item.getAttribute("data-testid") ?? "",
+                      chevron: !!item.querySelector("svg.lucide-chevrons-right"),
+                    }))
+                  );
+                const fresh = rows.filter((row) => row.key.includes("command:new-service-"));
+                expect(fresh.length).toBeGreaterThan(0);
+                expect(fresh.filter((row) => row.chevron)).toEqual([]);
+                const keys = rows.map((row) => row.key);
+                const stopAll = keys.findIndex((key) => key.endsWith("command:stop-all-services"));
+                const lastNew = keys.reduce(
+                  (last, key, index) => (key.includes("command:new-service-") ? index : last),
+                  -1
+                );
+                if (stopAll >= 0) expect(stopAll).toBeGreaterThan(lastNew);
+              }
               over = true;
               break;
             case "services--kinds": {

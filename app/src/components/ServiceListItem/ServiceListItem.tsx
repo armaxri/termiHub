@@ -2,7 +2,6 @@ import type React from "react";
 import {
   ArrowRightLeft,
   Copy,
-  CopyPlus,
   ExternalLink,
   FolderOpen,
   KeyRound,
@@ -17,7 +16,6 @@ import {
   Users,
 } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { openExternalUrl } from "@/services/openExternalUrl";
 import {
   Button,
@@ -31,11 +29,11 @@ import {
   StatusDot,
   StopIcon,
   type InlineRenameInputProps,
-  toast,
   Tooltip,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { ServiceKindGlyph } from "./ServiceKindGlyph";
+import { copyServiceAddress } from "./copyServiceAddress";
 import {
   ROW_ACTION_BUTTON_SIZE,
   ROW_ACTION_ICON_SIZE,
@@ -115,7 +113,7 @@ const ICONS: Record<ServiceActionId, LucideIcon> = {
   activity: MEANING_ICONS.serviceActivity,
   edit: Pencil,
   restart: RotateCcw,
-  duplicate: CopyPlus,
+  duplicate: MEANING_ICONS.duplicate,
   delete: Trash2,
 };
 
@@ -325,26 +323,10 @@ export function ServiceListItem({
     ? undefined
     : model.actions.find((action) => action.shortcut === SERVICE_RUN_KEY);
 
-  const copyAddress = async () => {
-    if (!address?.copy) return;
-    await writeClipboard(address.copy);
-    // toast-policy: no-in-place-surface — the address is on the clipboard
-    toast.success(
-      address.on
-        ? tf("service.addressCopied.onlyOn", { machine: address.on })
-        : t("service.addressCopied")
-    );
-  };
-
   /** Do `action`; rejects when it fails, after the user was told. */
   const perform = async (id: ServiceActionId): Promise<void> => {
     if (id === "copyAddress") {
-      try {
-        await copyAddress();
-      } catch (err) {
-        toast.failure({ title: "Couldn't copy the address", reason: err });
-        throw err;
-      }
+      await copyServiceAddress(address);
     } else if (id === "openInBrowser") {
       const url = address?.copy;
       if (url) fireAndForget(openExternalUrl(url), `open ${url} in browser`);

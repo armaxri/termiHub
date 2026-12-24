@@ -35,7 +35,7 @@ export type PaletteEntry =
       aliases: string[];
       /** Its glyph; the generic command glyph when it has none (#6158). */
       icon?: LucideIcon;
-      /** Starts, stops or makes a service: listed under "Services" (#6676). */
+      /** A service's action, making one or stopping all: listed under "Services" (#6676, #8419). */
       service?: boolean;
       /** Opens this sub-picker instead of running (#7099). */
       picker?: PaletteMode;

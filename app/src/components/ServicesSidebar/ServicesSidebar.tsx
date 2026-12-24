@@ -12,7 +12,6 @@ import {
   MenuItem,
   SidebarEmptyState,
   SidebarSearch,
-  StatusDot,
   StopIcon,
   rowClassName,
   toast,
@@ -23,7 +22,7 @@ import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useFlatRovingNav } from "@/hooks/useFlatRovingNav";
 import { useSiblingNames } from "@/hooks/useSiblingNames";
 import { TreeListRow, TreeRowMark, type TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
-import { wordMark } from "@/components/Sidebar/wordMark";
+import { failureGlyph, wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import {
   ROW_ACTION_BUTTON_SIZE,
@@ -579,15 +578,8 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
                   <Fragment key={id}>
                     {index > 0 && " · "}
                     <span className={`services-sidebar__problem services-sidebar__problem--${id}`}>
-                      {/* The shared dot, decorative beside its words (#7905). */}
-                      {id === "error" && (
-                        <StatusDot
-                          tone="error"
-                          size="sm"
-                          ariaHidden
-                          className="services-sidebar__problem-dot"
-                        />
-                      )}
+                      {/* The failure glyph its rows draw, decorative beside its words (#8419). */}
+                      {id === "error" && failureGlyph("services-sidebar__problem-dot")}
                       {label}
                     </span>
                   </Fragment>

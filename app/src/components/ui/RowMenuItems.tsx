@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowUp, Copy, History, Pencil, TextCursorInput, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, History, Pencil, TextCursorInput, Trash2 } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { ICON_SIZE } from "./iconSize";
 import { MenuItem, MenuSeparator } from "./Menu";
 import { useRunAfterMenuClose } from "./RowMenu";
@@ -79,7 +80,7 @@ export function RenameMenuItem({ onSelect, testId, disabled }: RowMenuItemProps)
   );
 }
 
-/** "Duplicate": saves a copy of the item. */
+/** "Duplicate": saves a copy of the item, with the shared duplicate glyph (#8419). */
 export function DuplicateMenuItem({
   onSelect,
   testId,
@@ -92,7 +93,7 @@ export function DuplicateMenuItem({
 }) {
   return (
     <MenuItem
-      icon={<Copy size={ICON_SIZE.sm} />}
+      icon={<MEANING_ICONS.duplicate size={ICON_SIZE.sm} />}
       onSelect={onSelect}
       disabled={disabled}
       shortcut={shortcut}

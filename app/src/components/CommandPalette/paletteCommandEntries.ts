@@ -30,6 +30,9 @@ const COMMAND_ALIASES: Record<string, string[]> = {
   "play-macro": ["Play macro", "Run macro", "Run workflow"],
 };
 
+/** The app commands the palette lists under "Services", after each service's own (#8419). */
+const SERVICE_COMMANDS: ReadonlySet<string> = new Set(["stop-all-services"]);
+
 /** What the record command does now, not what it can do. */
 export function recordLabelOf(recording: boolean, runTarget: string | null): string {
   if (recording) return "Stop recording";
@@ -63,6 +66,8 @@ function appCommandEntries(recordLabel: string): PaletteEntry[] {
     icon: cmd.icon,
     // From the palette, "Go to tab…" is its sub-picker (#7930).
     ...(cmd.id === "go-to-tab" ? { picker: "tabs" as const } : {}),
+    // Listed under "Services", after the commands that make one (#8419).
+    ...(SERVICE_COMMANDS.has(cmd.id) ? { service: true } : {}),
     run: cmd.run,
   }));
 }

@@ -1561,6 +1561,11 @@ const en = {
   "service.palette.start": "Start service: {name}",
   "service.palette.stop": "Stop service: {name}",
   "service.palette.stop.open": "Stop service: {name} ({count} connected)",
+  // A service's other palette entries, the actions of its row's menu (#8419).
+  "service.palette.retry": "Retry service: {name}",
+  "service.palette.copyAddress": "Copy service address: {name}",
+  "service.palette.activity": "Show service activity: {name}",
+  "service.palette.edit": "Edit service: {name}",
   // ── The one sidebar search and no-results state (#7904) ──────────────
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",

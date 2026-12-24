@@ -7,6 +7,7 @@ import {
   CircleSmall,
   ClipboardType,
   Code,
+  CopyPlus,
   CopySlash,
   CornerLeftUp,
   FileClock,
@@ -118,6 +119,10 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   row's menu, a listing's "…" menu, the path bar's button, the folded
  *   breadcrumb's menu and Settings' data folder (#8394). The copy glyph with a
  *   slash, so it differs from Copy (the file) and from Copy name.
+ * - `duplicate`: making a copy of an item as a new item (#8419): Duplicate in
+ *   every row menu (`DuplicateMenuItem`), and a file's "Copy to…" (a copy in
+ *   another folder). The copy glyph with a plus, so it differs from Copy
+ *   (putting something on the clipboard, a service's Copy address beside it).
  * - `clearData`: clearing or forgetting data termiHub keeps (#8405): Clear
  *   session history, Clear network tool history, Forget all host keys, Forget
  *   host, revoking a remembered fingerprint, and every other Settings ▸ Stored
@@ -168,6 +173,7 @@ export const MEANING_ICONS = {
   copyName: ClipboardType,
   copyPath: CopySlash,
   clearData: Trash2,
+  duplicate: CopyPlus,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */
