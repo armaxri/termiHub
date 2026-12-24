@@ -158,7 +158,8 @@ describe("BackupRestoreDialog with credential storage off (#5631)", () => {
   it("says plainly that credentials will not be restored and why", async () => {
     await openPreview();
     const detail = query("backup-restore-credentials-detail")?.textContent ?? "";
-    expect(detail).toMatch(/credentials won't be restored/i);
+    expect(detail).toMatch(/^Passwords aren't saved — choose .+ to restore them\.$/);
+    expect(detail).not.toMatch(/Credential storage is off/);
     expect(detail).toMatch(/Secret Service keyring or Master password/);
     expect(detail).not.toMatch(/Master Password/);
     expect((query("backup-restore-include-credentials") as HTMLButtonElement).disabled).toBe(true);
