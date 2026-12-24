@@ -335,6 +335,11 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   goes once you show the tab. A bell in a tab that is not shown is announced to screen readers,
   at most once every 30 seconds per tab. **Settings ▸ Terminal ▸ Mark background tabs with new
   output** switches the output dot off; the bell mark always shows.
+- A bell in the tab you are looking at flashes the terminal's edge once (a still outline for a
+  second when motion is reduced). If termiHub's window is in the background, the dock or taskbar
+  marks it too. Repeated bells flash at most once a second and mark the window at most once every
+  30 seconds. **Settings ▸ Terminal ▸ Bell** chooses **Visual** (the default) or **Off**; Off
+  stops the flash and the window mark, and a tab that is not shown still gets its bell mark.
 - **Right-click** inside a terminal for Copy selection, Paste, Select all, Find…, Split right and
   Split down, then the same items as the tab menu, in the same order and words. Only the Move
   items and the bulk closes are left out.
