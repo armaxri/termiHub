@@ -47,8 +47,6 @@ export function MetricSparkline({
   ariaLabel,
 }: MetricSparklineProps) {
   const chart = useMemo(() => buildSparklineData(values), [values]);
-  // One reading has no line to draw (#8343): mark it as a dot instead of blank.
-  const lone = isLoneSample(values);
 
   const makeOptions = (container: HTMLDivElement): uPlot.Options => {
     const styles = getComputedStyle(container);
@@ -67,9 +65,15 @@ export function MetricSparkline({
           stroke: accent,
           width: 1.5,
           spanGaps: false,
-          points: lone
-            ? { show: true, size: LONE_POINT_SIZE, stroke: accent, fill: accent }
-            : { show: false },
+          // One reading has no line to draw (#8343): mark it as a dot instead of
+          // blank. Decided per draw from the data, so a data update that adds
+          // the second sample never rebuilds the chart.
+          points: {
+            show: (self, seriesIdx) => isLoneSample(self.data[seriesIdx]),
+            size: LONE_POINT_SIZE,
+            stroke: accent,
+            fill: accent,
+          },
         },
       ],
     };
@@ -79,8 +83,7 @@ export function MetricSparkline({
     data: chart.data,
     makeOptions,
     // Recreate on structural options (range / height); useUplot adds the theme.
-    // `lone` switches the dot on/off, which is an option, not data.
-    recreateDeps: [min, max, height, width, lone],
+    recreateDeps: [min, max, height, width],
   });
 
   return (

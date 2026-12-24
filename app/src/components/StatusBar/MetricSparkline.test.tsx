@@ -9,7 +9,8 @@ import { createRoot, Root } from "react-dom/client";
 import { MetricSparkline } from "./MetricSparkline";
 
 const ctorData: unknown[] = [];
-const ctorOpts: { series: { points?: { show?: boolean } }[] }[] = [];
+type ShowFn = (self: { data: unknown[] }, seriesIdx: number) => boolean;
+const ctorOpts: { series: { points?: { show?: ShowFn } }[] }[] = [];
 const setDataCalls: unknown[] = [];
 const setData = vi.fn((d: unknown) => setDataCalls.push(d));
 const destroy = vi.fn();
@@ -67,12 +68,16 @@ describe("MetricSparkline", () => {
     await act(async () => {
       root.render(<MetricSparkline values={[null, 42]} ariaLabel="Net history" />);
     });
-    expect(ctorOpts[0].series[1].points?.show).toBe(true);
+    const show = ctorOpts[0].series[1].points?.show;
+    expect(show?.({ data: ctorData[0] as unknown[] }, 1)).toBe(true);
     await act(async () => {
       root.render(<MetricSparkline values={[null, 42, 43]} ariaLabel="Net history" />);
     });
-    // The second sample draws the line: the chart is rebuilt without the dot.
-    expect(ctorOpts[ctorOpts.length - 1].series[1].points?.show).toBe(false);
+    // The second sample draws the line: the dot goes away on the same chart,
+    // decided per draw from the data, without rebuilding it.
+    expect(ctorOpts).toHaveLength(1);
+    const latest = setDataCalls[setDataCalls.length - 1] as unknown[];
+    expect(show?.({ data: latest }, 1)).toBe(false);
   });
 
   it("exposes an accessible label", async () => {
