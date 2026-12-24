@@ -3,7 +3,12 @@ import { memo, useCallback, useId, useLayoutEffect, useRef, useState } from "rea
 import { ArrowUp, ArrowDown, Clock } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { Progress, Tooltip, type ProgressTone } from "@/components/ui";
-import { formatThroughput, type TransferEntry, type TransferQueueState } from "@/types/transfer";
+import {
+  formatThroughput,
+  isTerminalTransferState,
+  type TransferEntry,
+  type TransferQueueState,
+} from "@/types/transfer";
 import { formatBytes, formatElapsed } from "@/utils/formatters";
 import { TransferControls } from "./TransferControls";
 import { revealDownload, revealDownloadLabel, revealableDownloadPath } from "./revealDownload";
@@ -71,6 +76,17 @@ export function failureReasonText(entry: TransferEntry): string | null {
   const reason = entry.error.trim();
   if (!reason) return null;
   return /[.!?]$/.test(reason) ? reason : `${reason}.`;
+}
+
+/**
+ * The "Retry won't help" hint of a failed row (#6522), or `null` when Retry may
+ * help: a failed row whose reason is transient, or that carries no reason. The
+ * row's hint line and the panel's "Retry failed" count share it (#8393), so the
+ * bulk action never retries a row that says Retry won't help.
+ */
+export function transferPermanentFailureHint(entry: TransferEntry): string | null {
+  const reason = failureReasonText(entry);
+  return reason ? permanentFailureHint(reason) : null;
 }
 
 /** Props for {@link FailureReason}. */
@@ -217,7 +233,9 @@ export const TRANSFER_BAR_TONE: Record<TransferQueueState, ProgressTone> = {
 /**
  * The glyph before a row's status text: the clock for a queued row, the failure
  * octagon in the failure tone for a failed one (#8316), the way failed services,
- * runs and agents draw it, so a failure differs by more than its colour.
+ * runs and agents draw it, so a failure differs by more than its colour. A
+ * cancelled row draws the stop square (#8393), the state a stop leaves, in the
+ * status's own neutral tone: the user stopped it, nothing failed.
  */
 function StatusGlyph({ state }: { state: TransferQueueState }) {
   if (state === "queued") return <Clock size={ICON_SIZE.xs} />;
@@ -228,6 +246,15 @@ function StatusGlyph({ state }: { state: TransferQueueState }) {
         className={MEANING_TONE_CLASS.failure}
         aria-hidden="true"
         data-testid="transfer-row-failed-glyph"
+      />
+    );
+  }
+  if (state === "cancelled") {
+    return (
+      <MEANING_ICONS.stop
+        size={ICON_SIZE.xs}
+        aria-hidden="true"
+        data-testid="transfer-row-cancelled-glyph"
       />
     );
   }
@@ -274,7 +301,10 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   const reasonId = useId();
   const hintId = useId();
   const reason = failureReasonText(entry);
-  const hint = reason ? permanentFailureHint(reason) : null;
+  const hint = transferPermanentFailureHint(entry);
+  // A finished row has no speed or time left (#8392): it drops those cells, so
+  // its name and its one-line status take the room.
+  const settled = isTerminalTransferState(state);
   const describedBy = reason ? (hint ? `${reasonId} ${hintId}` : reasonId) : undefined;
   const reasonLine = reason ? (
     <FailureDetails reasonId={reasonId} hintId={hintId} reason={reason} hint={hint} />
@@ -355,6 +385,8 @@ export const TransferEntryRow = memo(function TransferEntryRow({
     );
   }
 
+  const rowClass = settled ? "transfer-row transfer-row--settled" : "transfer-row";
+
   const cells = (
     <>
       <span className="transfer-row__dir" title={dirTitle} aria-label={dirTitle}>
@@ -391,11 +423,15 @@ export const TransferEntryRow = memo(function TransferEntryRow({
         {byteCountLabel(entry)}
       </span>
 
-      <span className="transfer-row__speed">{formatThroughput(entry.speedBytesPerSec)}</span>
+      {!settled && (
+        <span className="transfer-row__speed">{formatThroughput(entry.speedBytesPerSec)}</span>
+      )}
 
-      <span className="transfer-row__eta" data-testid="transfer-row-eta">
-        {entry.etaSeconds != null ? `~${formatElapsed(entry.etaSeconds)} left` : ""}
-      </span>
+      {!settled && (
+        <span className="transfer-row__eta" data-testid="transfer-row-eta">
+          {entry.etaSeconds != null ? `~${formatElapsed(entry.etaSeconds)} left` : ""}
+        </span>
+      )}
 
       <span
         className={`transfer-row__status transfer-row__status--${state}`}
@@ -416,7 +452,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
     // reason under it, starting below the name.
     return (
       <div
-        className="transfer-row transfer-row--with-reason"
+        className={`${rowClass} transfer-row--with-reason`}
         data-testid="transfer-row"
         aria-describedby={describedBy}
       >
@@ -427,7 +463,7 @@ export const TransferEntryRow = memo(function TransferEntryRow({
   }
 
   return (
-    <div className="transfer-row" data-testid="transfer-row">
+    <div className={rowClass} data-testid="transfer-row">
       {cells}
     </div>
   );

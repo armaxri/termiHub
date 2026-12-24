@@ -13,7 +13,7 @@ import {
   type TransferEntry,
 } from "@/types/transfer";
 import { formatElapsed } from "@/utils/formatters";
-import { TransferEntryRow } from "./TransferEntry";
+import { TransferEntryRow, transferPermanentFailureHint } from "./TransferEntry";
 import { panelSummaryParts } from "./transferSummary";
 import { TransferSummaryParts } from "./TransferSummaryParts";
 import { ICON_SIZE } from "@/components/ui/iconSize";
@@ -35,6 +35,15 @@ const ROW_ORDER: Record<TransferEntry["state"], number> = {
   cancelled: 2,
   completed: 3,
 };
+
+/**
+ * The failed rows a retry may fix (#8393): every failed row but those whose
+ * reason says "Retry won't help" (see {@link transferPermanentFailureHint}).
+ * "Retry failed" retries and counts only these.
+ */
+export function retryableFailedRows(entries: TransferEntry[]): TransferEntry[] {
+  return entries.filter((e) => e.state === "failed" && transferPermanentFailureHint(e) === null);
+}
 
 /** The rows in display order: by {@link ROW_ORDER}, otherwise in queue order. */
 export function sortTransferRows(entries: TransferEntry[]): TransferEntry[] {
@@ -145,7 +154,8 @@ function useAutoCollapse(
  * The connection-type-agnostic Transfer Queue panel (#1337), docked above the
  * status bar. Shows one {@link TransferEntryRow} per transfer with per-row
  * controls, a header summary + Minimize, and a footer with Retry failed (shown
- * once two or more transfers failed, #8312), Clear finished (drops done, failed
+ * once two or more transfers failed and a retry may fix one; it counts only
+ * those, #8312, #8393), Clear finished (drops done, failed
  * and cancelled rows, #8312) and Cancel All (shown only while something can be
  * cancelled, #5625). It is the
  * one place transfers are listed; the file browser only links here (#5625).
@@ -193,11 +203,12 @@ export function TransferQueue() {
     }
   };
 
-  // Retry every failed row in one click (#8312); a partial failure is one toast,
-  // like Cancel all. Cancelled rows were stopped on purpose: they keep their own
-  // Retry.
+  // Retry every failed row a retry may fix in one click (#8312, #8393); a
+  // partial failure is one toast, like Cancel all. A row that says Retry won't
+  // help is left alone, and cancelled rows were stopped on purpose: both keep
+  // their own Retry.
   const handleRetryFailed = async () => {
-    const failedRows = entries.filter((e) => e.state === "failed");
+    const failedRows = retryableFailedRows(entries);
     if (failedRows.length === 0) return;
     const results = await Promise.allSettled(failedRows.map((e) => transferRetry(e.id)));
     const rejected = results.filter((r) => r.status === "rejected").length;
@@ -217,6 +228,8 @@ export function TransferQueue() {
   if (entries.length === 0 || minimized) return null;
 
   const failedCount = entries.filter((e) => e.state === "failed").length;
+  const retryableCount = retryableFailedRows(entries).length;
+  const skippedCount = failedCount - retryableCount;
   const hasFinished = entries.some((e) => isTerminalTransferState(e.state));
   const hasPending = entries.some((e) => !isTerminalTransferState(e.state));
 
@@ -291,16 +304,25 @@ export function TransferQueue() {
             {throughput.etaSeconds != null && ` · ~${formatElapsed(throughput.etaSeconds)} left`}
           </span>
         )}
-        {failedCount >= 2 && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-            data-testid="transfer-retry-failed"
-            onClick={handleRetryFailed}
+        {failedCount >= 2 && retryableCount > 0 && (
+          <Tooltip
+            content={
+              skippedCount > 0
+                ? `Retry the failed transfers a retry may fix. ${skippedCount} more won't help until something changes.`
+                : "Retry every failed transfer"
+            }
+            side="top"
           >
-            Retry failed ({failedCount})
-          </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
+              data-testid="transfer-retry-failed"
+              onClick={handleRetryFailed}
+            >
+              Retry failed ({retryableCount})
+            </Button>
+          </Tooltip>
         )}
         <Tooltip content="Remove every transfer that is no longer running from the list" side="top">
           <Button
@@ -317,6 +339,7 @@ export function TransferQueue() {
           <Button
             variant="secondary"
             size="sm"
+            icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} />}
             data-testid="transfer-cancel-all"
             onClick={handleCancelAll}
           >
