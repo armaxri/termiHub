@@ -108,6 +108,22 @@ describe("buildLatencyChartData", () => {
     expect(drops).toEqual([1, 3]);
   });
 
+  it("reports failed samples that have a value at their chart coordinates (#8437)", () => {
+    const { failures, drops } = buildLatencyChartData([40, 120, null, 45], 30000, [
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(failures).toEqual([{ x: 30, y: 120 }]);
+    // The failed sample without a value stays a drop, not a failure mark.
+    expect(drops).toEqual([60]);
+  });
+
+  it("reports no failures without failure flags", () => {
+    expect(buildLatencyChartData([40, 41]).failures).toEqual([]);
+  });
+
   it("handles an all-drops series without throwing", () => {
     const { data, yMax, drops } = buildLatencyChartData([null, null]);
     expect(data[1]).toEqual([null, null]);

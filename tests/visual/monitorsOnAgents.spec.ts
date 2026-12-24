@@ -50,7 +50,7 @@ const STATES = {
   "delete--undo":
     "A monitor deleted from its row's menu: gone from the list, a toast naming its checks with Undo.",
   "panel--open-down":
-    "A Down monitor opened from the sidebar: its checks on top, the New monitor form folded.",
+    "A Down monitor opened from the sidebar: its checks on top, the New monitor form folded; its 503 checks marked failed on the chart and in Recent checks.",
   "panel--edit-saved":
     "An edit saved: the form folded behind New monitor, the edited monitor's checks in view.",
   "panel--new-saved":
@@ -509,6 +509,19 @@ for (const viewport of WINDOWS) {
         // #8340: HTTP checks fail; they are not "lost" like ping replies.
         await expect(page.locator(id("http-monitor-stats"))).toContainText("Failed: 3 (50%)");
         await expect(page.locator(id("http-monitor-stats"))).not.toContainText("Loss");
+        // #8437: the 503 checks are marked failed on the chart, named in its
+        // legend, and Recent checks draws the shared state cell's octagon.
+        const failedKey = page.locator(id("latency-chart-failed-key"));
+        await expect(failedKey).toHaveText("Failed check");
+        await expect(failedKey).toHaveAttribute("data-count", "3");
+        await expect(failedKey.locator("svg.lucide-octagon-x")).toHaveCount(1);
+        const history = page.locator(id("http-monitor-history"));
+        await expect(
+          history.locator('.network-result-state[data-state="failed"] svg.lucide-octagon-x')
+        ).toHaveCount(3);
+        await expect(
+          history.locator('.network-result-state[data-state="ok"] svg.lucide-circle-check')
+        ).toHaveCount(3);
         await page.locator(id("http-monitor-title")).scrollIntoViewIfNeeded();
         await shot(page, "panel--open-down", ".network-panel");
       });
