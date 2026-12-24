@@ -70,7 +70,8 @@ export interface InlineRenameInputProps {
 /**
  * The inline rename field of a saved-item row (#7908): F2 or the menu's
  * "Rename" turn the row's name into it. Enter saves, Escape cancels, and
- * leaving the field saves a changed valid name, as file trees do. It keeps
+ * leaving the field saves a changed valid name, as file trees do. Switching
+ * to another window or app is not leaving the field: the rename goes on. It keeps
  * its keys away from the list's own Enter, Escape, arrow and type-ahead keys.
  */
 export function InlineRenameInput({
@@ -94,6 +95,9 @@ export function InlineRenameInput({
   // Set once the field has saved or cancelled, so the blur that follows as it
   // unmounts never saves a second time.
   const doneRef = useRef(false);
+  // Set once the starting text was selected: focus that comes back when the
+  // window is activated again keeps what the user typed and where they were.
+  const selectedRef = useRef(false);
 
   const problemWith = (trimmed: string): string | null =>
     trimmed ? (validate?.(trimmed) ?? null) : "Enter a name.";
@@ -121,8 +125,12 @@ export function InlineRenameInput({
     finish(trimmed, "escape");
   };
 
-  const handleBlur = () => {
+  const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
     if (doneRef.current) return;
+    // The window lost focus (another window or app was activated), not the
+    // field: the field stays the page's focused element and gets focus back
+    // when the window is activated again, so the rename goes on (#6353).
+    if (e.currentTarget.ownerDocument.activeElement === e.currentTarget) return;
     const trimmed = typed();
     if (!trimmed || trimmed === initialName || trimmed === startValue) {
       finish(null, "blur");
@@ -160,6 +168,8 @@ export function InlineRenameInput({
           onKeyDown={handleKeyDown}
           onBlur={handleBlur}
           onFocus={(e) => {
+            if (selectedRef.current) return;
+            selectedRef.current = true;
             if (selectRange) e.currentTarget.setSelectionRange(selectRange[0], selectRange[1]);
             else e.currentTarget.select();
           }}
