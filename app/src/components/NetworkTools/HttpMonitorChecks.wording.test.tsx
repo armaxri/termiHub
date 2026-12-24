@@ -9,8 +9,11 @@ import type { HttpCheckResult } from "@/types/network";
 import { HttpMonitorChecks } from "./HttpMonitorChecks";
 
 vi.mock("./LatencyChart", () => ({
-  LatencyChart: ({ dropLabel }: { dropLabel?: string }) => (
-    <span data-testid="chart-drop-label">{dropLabel}</span>
+  LatencyChart: ({ dropLabel, failed }: { dropLabel?: string; failed?: boolean[] }) => (
+    <>
+      <span data-testid="chart-drop-label">{dropLabel}</span>
+      <span data-testid="chart-failed">{failed?.join(",")}</span>
+    </>
   ),
 }));
 
@@ -56,6 +59,33 @@ describe("HttpMonitorChecks wording", () => {
     await render([0, 1, 2].map((i) => check(i, i > 0)));
     const stats = container.querySelector('[data-testid="http-monitor-stats"]')!.textContent;
     expect(stats).toContain("Failed: 1 (33.3%)");
+  });
+
+  it("draws each check's Result with the shared state cell (#8437)", async () => {
+    await render([
+      check(0, true),
+      check(1, false),
+      { ...check(2, false), statusCode: null, latencyMs: null, error: "Timed out" },
+    ]);
+    // Newest first: the timeout, the 503, then the OK.
+    const result = (i: number) =>
+      container.querySelector(`[data-testid="http-monitor-entry-${i}"] .network-result-state`);
+    expect(result(0)?.textContent).toBe("Timed out");
+    expect(result(1)?.textContent).toBe("Failed: 503");
+    expect(result(1)?.getAttribute("data-state")).toBe("failed");
+    expect(result(1)?.querySelector("svg")?.classList.contains("lucide-octagon-x")).toBe(true);
+    expect(result(2)?.textContent).toBe("OK");
+    expect(result(2)?.getAttribute("data-state")).toBe("ok");
+    expect(result(2)?.querySelector("svg")?.classList.contains("lucide-circle-check")).toBe(true);
+    // The row is not painted red as a whole any more; the cell carries the tone.
+    expect(
+      container.querySelector('[data-testid="http-monitor-entry-1"]')?.className ?? ""
+    ).not.toContain("row--error");
+  });
+
+  it("passes each check's failure to the chart", async () => {
+    await render([check(0, true), check(1, false)]);
+    expect(container.querySelector('[data-testid="chart-failed"]')?.textContent).toBe("false,true");
   });
 
   it("names a check without a response in the chart's legend", async () => {
