@@ -54,6 +54,12 @@ export interface SettingsFieldProps {
   hintTestId?: string;
   /** `id` of the hint text, so the control can name it in `aria-describedby`. */
   hintId?: string;
+  /**
+   * Notes about this setting shown under its hint (#8408), e.g. the
+   * {@link import("./ConnectionOverrideNotice").ConnectionOverrideNotice}.
+   * They render inside the field, so they never read as the field above's text.
+   */
+  notes?: ReactNode;
   /** Hint styling — `"warning"` colors the hint as a caution. Defaults to `"default"`. */
   hintVariant?: SettingsHintVariant;
   /**
@@ -129,6 +135,7 @@ export function SettingsField({
   hintTestId,
   hintId,
   hintVariant = "default",
+  notes,
   error,
   children,
   actions,
@@ -178,7 +185,16 @@ export function SettingsField({
       }
       variant="settings"
       className={hasActions ? "settings-form__field--actions" : undefined}
-      details={hasActions ? children : undefined}
+      details={
+        hasActions ? (
+          <>
+            {children}
+            {notes}
+          </>
+        ) : (
+          notes
+        )
+      }
       layout={hasActions ? "inline" : (layout ?? settingsFieldLayout(children))}
       label={label}
       htmlFor={htmlFor}

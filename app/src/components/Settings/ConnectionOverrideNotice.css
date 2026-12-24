@@ -1,7 +1,8 @@
 /* #7894: a quiet line, not a warning — the global value still applies to every
-   other connection. The workspace notice beside it carries the warning tint. */
+   other connection. The workspace notice beside it carries the warning tint.
+   #8408: it sits in its field's notes, under the hint, so the field's own gap
+   spaces it. */
 .connection-override-notice {
-  margin-bottom: var(--spacing-xs);
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
 }

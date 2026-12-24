@@ -2643,6 +2643,12 @@ label[data-disabled] {
   gap: var(--spacing-xs);
 }
 
+/* A note that renders nothing (no connection overrides, #8408) adds no gap. */
+.settings-form__field-details:empty,
+.ui-field__details:empty {
+  display: none;
+}
+
 .ui-field--inline > .ui-field__details {
   flex-basis: 100%;
 }

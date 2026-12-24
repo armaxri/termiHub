@@ -25,7 +25,7 @@ function overrideName(o: ConnectionOverride): string {
 }
 
 /**
- * "N connections use their own font size and keep it" (#7894). Shown above a
+ * "N connections use their own font size and keep it" (#7894). Shown under a
  * global terminal setting while at least one saved connection, local or on a
  * remote agent, sets its own value; "Show" lists them, each opening its editor.
  * The sibling of {@link import("./WorkspaceOverrideNotice").WorkspaceOverrideNotice}.

@@ -326,14 +326,12 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
         />
       )}
       {show("fontFamily") && (
-        <>
-          <WorkspaceOverrideNotice settingKey="fontFamily" label="Font family" />
-          <ConnectionOverrideNotice optionKey="fontFamily" />
-        </>
+        <WorkspaceOverrideNotice settingKey="fontFamily" label="Font family" />
       )}
       {show("fontFamily") && (
         <SettingsField
           label="Font family"
+          notes={<ConnectionOverrideNotice optionKey="fontFamily" />}
           hint={
             <>
               {fontWarning && (
@@ -373,16 +371,12 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           />
         </SettingsField>
       )}
-      {show("fontSize") && (
-        <>
-          <WorkspaceOverrideNotice settingKey="fontSize" label="Font size" />
-          <ConnectionOverrideNotice optionKey="fontSize" />
-        </>
-      )}
+      {show("fontSize") && <WorkspaceOverrideNotice settingKey="fontSize" label="Font size" />}
       {show("fontSize") && (
         <SettingsField
           label="Font size"
-          hint={`Terminal font size (${MIN_FONT_SIZE}–${MAX_FONT_SIZE}).`}
+          notes={<ConnectionOverrideNotice optionKey="fontSize" />}
+          hint={`Terminal font size (${formatSettingNumber(MIN_FONT_SIZE)}–${formatSettingNumber(MAX_FONT_SIZE)}).`}
           hintTestId="settings-font-size-hint"
           error={fontSizeError}
           labelAccessory={
@@ -412,7 +406,7 @@ export function AppearanceSettings({ settings, onChange, visibleFields }: Appear
           label="Line height"
           hint={`Terminal line height (${formatSettingNumber(MIN_LINE_HEIGHT, 0.1)}–${formatSettingNumber(MAX_LINE_HEIGHT, 0.1)}).`}
           error={lineHeightError}
-          help="Use 1.0 for seamless box-drawing characters."
+          help={`Use ${formatSettingNumber(1, 0.1)} for seamless box-drawing characters.`}
           helpTestId="settings-line-height-help"
           hintTestId="settings-line-height-hint"
           labelAccessory={

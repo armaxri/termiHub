@@ -92,4 +92,29 @@ describe("connection override notices on the Settings pages (#7894)", () => {
       expect(q(`connection-override-${key}`), key).not.toBeNull();
     }
   });
+
+  /**
+   * #8408: each note sits inside its own setting's field, after the hint, so
+   * it never reads as part of the field above it.
+   */
+  it.each([
+    ["Appearance", "fontFamily", "Font family"],
+    ["Appearance", "fontSize", "Font size"],
+    ["Terminal", "horizontalScrolling", "Default horizontal scrolling"],
+    ["Terminal", "scrollbackBuffer", "Scrollback buffer"],
+    ["Terminal", "cursorStyle", "Cursor style"],
+    ["Terminal", "cursorBlink", "Cursor blink"],
+    ["Terminal", "lineEnding", "Line ending"],
+  ])("%s: the %s note follows its own field's hint", (page, key, label) => {
+    setConnectionsViewForTest({ folders: [], connections: [CUSTOM] });
+    const Page = page === "Appearance" ? AppearanceSettings : TerminalSettings;
+    act(() => root.render(<Page settings={BASE} onChange={vi.fn()} />));
+    const note = q(`connection-override-${key}`) as HTMLElement;
+    const field = note.closest(".settings-form__field") as HTMLElement;
+    expect(field, key).not.toBeNull();
+    expect(field.querySelector(".settings-form__label")?.textContent).toBe(label);
+    const hint = field.querySelector(".settings-form__hint") as HTMLElement;
+    expect(hint).not.toBeNull();
+    expect(hint.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

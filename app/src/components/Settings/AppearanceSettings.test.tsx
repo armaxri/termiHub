@@ -118,12 +118,14 @@ describe("AppearanceSettings — numeric fields", () => {
     container.remove();
   });
 
-  it("renders font size and line height through the shared NumberInput primitive (#1453)", () => {
+  it("renders font size and line height as shared numeric spinbuttons (#1453, #8408)", () => {
     renderWith(defaultSettings);
     expect(fieldInput("Font size").classList.contains("ui-input")).toBe(true);
-    expect(fieldInput("Font size").type).toBe("number");
+    expect(fieldInput("Font size").getAttribute("role")).toBe("spinbutton");
+    expect(fieldInput("Font size").inputMode).toBe("numeric");
     expect(fieldInput("Line height").classList.contains("ui-input")).toBe(true);
-    expect(fieldInput("Line height").type).toBe("number");
+    expect(fieldInput("Line height").getAttribute("role")).toBe("spinbutton");
+    expect(fieldInput("Line height").inputMode).toBe("decimal");
   });
 
   it("shows the effective default as full-contrast field text when unset (#5632)", () => {
@@ -229,7 +231,7 @@ describe("AppearanceSettings — numeric fields", () => {
 
   it("keeps the line height at xterm's minimum of 1.0 (#7136)", () => {
     const onChange = renderWith(defaultSettings);
-    expect(fieldInput("Line height").min).toBe("1");
+    expect(fieldInput("Line height").getAttribute("aria-valuemin")).toBe("1");
     commitValue(fieldInput("Line height"), "0.8");
     expect(onChange).not.toHaveBeenCalled();
   });

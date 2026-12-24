@@ -5,7 +5,9 @@
  * - an out-of-range font size shows a plain inline error and is not applied;
  * - leaving the field puts the last valid value back;
  * - the line height hint and minimum match what xterm accepts (1.0–2.0);
- * - an out-of-range interface size shows the error instead of being ignored.
+ * - an out-of-range interface size shows the error instead of being ignored;
+ * - the line height value and its hint use the same decimal separator, in a
+ *   comma locale too, and typing either "1,2" or "1.2" is accepted (#8408).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -76,7 +78,7 @@ test("an out-of-range font size shows an inline error and is not applied (#7136)
     "Terminal line height (1.0–2.0)."
   );
   await expect(page.locator("[data-testid=settings-line-height-input]")).toHaveAttribute(
-    "min",
+    "aria-valuemin",
     "1"
   );
 });
@@ -100,4 +102,32 @@ test("an out-of-range interface size shows the error (#7136)", async ({ page }) 
   await atDefault(page, "settings-interface-zoom");
   await settle(page);
   await page.screenshot({ path: join(SCREENS, "settings-number", "interface-size-error.png") });
+});
+
+test.describe("in a comma locale (#8408)", () => {
+  test.use({ locale: "de-DE" });
+
+  test("line height value, hint and typing agree on the decimal comma", async ({ page }) => {
+    await openSettings(page, "appearance");
+    const input = page.locator("[data-testid=settings-line-height-input]");
+    await expect(input).toHaveValue("1,0");
+    await expect(page.locator("[data-testid=settings-line-height-hint]")).toHaveText(
+      "Terminal line height (1,0–2,0)."
+    );
+    // The visual harness does not persist settings, so applying is covered by
+    // DefaultNumberInput.test.tsx; here both spellings must pass validation.
+    for (const typed of ["1,2", "1.2"]) {
+      await input.fill(typed);
+      await input.press("Enter");
+      await expect(page.locator(`${SETTINGS_PANEL} ${ERROR}`)).toHaveCount(0);
+      await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    }
+    await input.fill("1,25");
+    await input.press("Enter");
+    await expect(page.locator(`${SETTINGS_PANEL} ${ERROR}`)).toHaveText(
+      "Enter a number from 1,0 to 2,0 in steps of 0,1"
+    );
+    await settle(page);
+    await page.screenshot({ path: join(SCREENS, "settings-number", "line-height-de.png") });
+  });
 });
