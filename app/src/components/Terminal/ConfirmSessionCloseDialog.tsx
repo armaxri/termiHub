@@ -6,13 +6,15 @@ import { ConfirmDialog } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { showReopenToast } from "@/utils/reopenTab";
 import { closeConfirmWithout, resolveCloseConfirm } from "@/utils/closeConfirm";
-import { mergePanel } from "@/utils/panelMove";
+import { mergePanel, mergeTabGroups } from "@/utils/panelMove";
+import { closeTabGroupsNow } from "@/utils/tabGroupCloseGuard";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
 
 /**
  * Confirmation dialog shown before tearing down a live session by closing a tab
  * (via the tab X, middle-click, context menu or the close-tab shortcut — see
- * `tabCloseFlow.ts`), a split panel, or a whole tab group, while the
+ * `tabCloseFlow.ts`), a split panel, a whole tab group or every group but one,
+ * while the
  * `settings.closeLiveSessionConfirm` choice asks for that kind of close
  * (#5844). A panel or group close also
  * prompts when it would discard unsaved editors; the "Don't
@@ -45,12 +47,18 @@ export function ConfirmSessionCloseDialog() {
     setRequest(null);
   };
 
-  // A panel with a neighbour leads with "Merge into …" (#6750): it keeps every
-  // session, so the destructive close becomes the secondary choice.
-  const merge = request.kind === "panel" ? request.mergeInto : undefined;
+  // A panel with a neighbour leads with "Merge into …" (#6750), and a group
+  // close with "Move tabs to …" (#8363): either keeps every session, so the
+  // destructive close becomes the secondary choice.
+  const mergeLabelText = primaryMergeLabel(request);
 
   const handleMerge = () => {
     if (request.kind === "panel") mergePanel(request.panelId);
+    else if (request.kind === "group" && request.mergeInto) {
+      mergeTabGroups([request.tabGroupId], request.mergeInto.tabGroupId);
+    } else if (request.kind === "groups") {
+      mergeTabGroups(request.tabGroupIds, request.keep.tabGroupId);
+    }
     setDontAsk(false);
     setRequest(null);
   };
@@ -60,9 +68,9 @@ export function ConfirmSessionCloseDialog() {
       // Stop asking for the trigger that raised this prompt only (#5189,
       // #5844): Cmd/Ctrl+W keeps the pointer confirm and vice versa.
       const trigger =
-        request.kind === "panel" || request.kind === "tabs"
-          ? "pointer"
-          : (request.trigger ?? "pointer");
+        request.kind === "group" || request.kind === "tab"
+          ? (request.trigger ?? "pointer")
+          : "pointer";
       void updateSettingsWith((s) => ({
         ...s,
         closeLiveSessionConfirm: closeConfirmWithout(resolveCloseConfirm(s), trigger),
@@ -77,6 +85,8 @@ export function ConfirmSessionCloseDialog() {
       const ids = new Set(request.tabIds);
       const panel = getAllLeaves(getLayoutRenderTree()).find((l) => l.id === request.panelId);
       closeTabsNow(request.panelId, panel?.tabs.filter((t) => ids.has(t.id)) ?? []);
+    } else if (request.kind === "groups") {
+      closeTabGroupsNow(request.tabGroupIds, request.keep.tabGroupId);
     } else {
       closeTabGroup(request.tabGroupId);
     }
@@ -88,23 +98,23 @@ export function ConfirmSessionCloseDialog() {
   // The opt-out only suppresses live-session prompts, so it is not offered when
   // the close would also discard unsaved editors, nor beside a merge, whose
   // dialog is a choice between keeping and ending the sessions.
-  const offerDontAsk = !merge && (request.kind === "tab" || request.dirtyCount === 0);
+  const offerDontAsk = !mergeLabelText && (request.kind === "tab" || request.dirtyCount === 0);
 
   return (
     <ConfirmDialog
       open
       title={title}
       message={message}
-      confirmLabel={merge ? mergeLabel(merge.place) : confirmLabel}
-      confirmVariant={merge ? "primary" : undefined}
+      confirmLabel={mergeLabelText ?? confirmLabel}
+      confirmVariant={mergeLabelText ? "primary" : undefined}
       // Merge, the red close and Cancel do not fit one row of the default
       // width; the wide dialog keeps them on one line (#6750).
-      size={merge ? "lg" : undefined}
-      onConfirm={merge ? handleMerge : handleConfirm}
+      size={mergeLabelText ? "lg" : undefined}
+      onConfirm={mergeLabelText ? handleMerge : handleConfirm}
       alternateAction={
-        merge && request.kind === "panel"
+        mergeLabelText && request.kind !== "tab"
           ? {
-              label: closePanelLabel(request.liveCount, request.dirtyCount),
+              label: closeAndEndLabel(request.liveCount, request.dirtyCount, confirmLabel),
               variant: "danger",
               onClick: handleConfirm,
             }
@@ -153,10 +163,20 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
           request.label,
           request.liveCount,
           request.dirtyCount,
-          request.runningCount
+          request.runningCount,
+          request.mergeInto?.name
         ),
         confirmLabel: "Close group",
       };
+    case "groups": {
+      const n = request.tabGroupIds.length;
+      const loss = lossPhrase(request.liveCount, request.dirtyCount, request.runningCount);
+      return {
+        title: `Close ${n} other group${n === 1 ? "" : "s"}?`,
+        message: `Closing ${n === 1 ? "it" : "them"} will ${loss}.${moveKeeps(request.keep.name)}`,
+        confirmLabel: n === 1 ? "Close group" : "Close groups",
+      };
+    }
     case "tabs":
       return {
         title: `Close ${request.tabCount} tabs?`,
@@ -200,14 +220,42 @@ function lossPhrase(liveCount: number, dirtyCount: number, runningCount = 0): st
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
-/** Count-aware body for a group close: programs stopped, live sessions ending and unsaved editors lost. */
+/**
+ * Count-aware body for a group close: programs stopped, live sessions ending
+ * and unsaved editors lost, then, with a group to move into, the way out.
+ */
 function groupMessage(
   label: string,
   liveCount: number,
   dirtyCount: number,
-  runningCount?: number
+  runningCount?: number,
+  mergeName?: string
 ): string {
-  return `Closing group “${label}” will ${lossPhrase(liveCount, dirtyCount, runningCount)}.`;
+  const close = `Closing group “${label}” will ${lossPhrase(liveCount, dirtyCount, runningCount)}.`;
+  return mergeName ? `${close}${moveKeeps(mergeName)}` : close;
+}
+
+/** The group dialogs' way out (#8363): " Moving the tabs into “Main” instead keeps every session." */
+function moveKeeps(name: string): string {
+  return ` Moving the tabs into “${name}” instead keeps every session.`;
+}
+
+/**
+ * The primary label when the dialog can keep every session by moving the tabs
+ * (#6750, #8363): "Merge into left panel", "Move tabs to “Main”". `undefined`
+ * when there is nowhere to move them.
+ */
+function primaryMergeLabel(request: SessionCloseConfirmRequest): string | undefined {
+  switch (request.kind) {
+    case "panel":
+      return request.mergeInto ? mergeLabel(request.mergeInto.place) : undefined;
+    case "group":
+      return request.mergeInto ? `Move tabs to “${request.mergeInto.name}”` : undefined;
+    case "groups":
+      return `Move tabs to “${request.keep.name}”`;
+    default:
+      return undefined;
+  }
 }
 
 /** Count-aware body for a panel close: N tabs total, the programs, sessions and editors lost. */
@@ -235,10 +283,13 @@ function mergeLabel(place: string): string {
   return `Merge into ${panelName(place).replace(/^the /, "")}`;
 }
 
-/** The destructive secondary of a merge dialog: what closing ends (#6750). */
-function closePanelLabel(liveCount: number, dirtyCount: number): string {
+/**
+ * The destructive secondary of a merge dialog: what closing ends (#6750,
+ * #8363), else the plain close label ("Close panel", "Close group").
+ */
+function closeAndEndLabel(liveCount: number, dirtyCount: number, plain: string): string {
   if (liveCount > 0) {
     return `Close and end ${liveCount} session${liveCount === 1 ? "" : "s"}`;
   }
-  return dirtyCount > 0 ? "Close and discard edits" : "Close panel";
+  return dirtyCount > 0 ? "Close and discard edits" : plain;
 }

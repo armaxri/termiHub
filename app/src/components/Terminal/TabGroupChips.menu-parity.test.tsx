@@ -72,6 +72,7 @@ const ITEMS = [
   "tab-group-ctx-move-right",
   "tab-group-ctx-color",
   "tab-group-ctx-close",
+  "tab-group-ctx-close-others",
 ];
 
 describe("TabGroupChips — the chip menu matches the tab menu (#8362)", () => {
@@ -107,6 +108,8 @@ describe("TabGroupChips — the chip menu matches the tab menu (#8362)", () => {
     expect(hint("tab-group-ctx-move-left")).toBe(localKeyShortcut("tab", "reorder", 0));
     // Set color has no key and invents none.
     expect(hint("tab-group-ctx-color")).toBeUndefined();
+    // Close other groups has no binding, as the tab menu's Close others has none.
+    expect(hint("tab-group-ctx-close-others")).toBeUndefined();
   });
 
   it("New tab group opens a group and Close group goes through the guard", async () => {
@@ -121,6 +124,16 @@ describe("TabGroupChips — the chip menu matches the tab menu (#8362)", () => {
     await act(async () => q("tab-group-ctx-new")!.click());
     await flushAsync();
     expect(getLayoutTabGroups()).toHaveLength(3);
+  });
+
+  it("Close other groups goes through the bulk guard, keeping the chip's group (#8382)", async () => {
+    const spy = vi.spyOn(closeGuard, "closeOtherTabGroupsGuarded").mockImplementation(() => {});
+    const ids = seedGroups(3);
+    await render();
+    await openMenu(ids[1]);
+    await act(async () => q("tab-group-ctx-close-others")!.click());
+    expect(spy).toHaveBeenCalledOnce();
+    expect(spy).toHaveBeenCalledWith(ids[1]);
   });
 });
 
