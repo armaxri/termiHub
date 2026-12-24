@@ -338,14 +338,17 @@ describe("KeyboardSettings", () => {
       await Promise.resolve();
     });
 
-    // Binding cell now reads "(unbound)" and is marked as such.
+    // Binding cell now reads "Not set" and is marked as such.
     const bindingCell = container.querySelector(
       '[data-testid="keybinding-binding-toggle-sidebar"]'
     ) as HTMLElement;
     expect(
       bindingCell.querySelector('[data-testid="keybinding-keys-toggle-sidebar"]')?.textContent
-    ).toBe("(unbound)");
+    ).toBe("Not set");
     expect(bindingCell.getAttribute("data-unbound")).toBe("true");
+    // The overlay's own UnsetShortcut, in plain text, not a key (#8538).
+    expect(bindingCell.querySelector(".unset-shortcut")?.textContent).toBe("Not set");
+    expect(bindingCell.getAttribute("aria-label")).toContain("currently not set");
 
     // Unbind button disappears once there is nothing left to clear.
     expect(container.querySelector('[data-testid="keybinding-unbind-toggle-sidebar"]')).toBeNull();
@@ -368,7 +371,7 @@ describe("KeyboardSettings", () => {
     expect(
       (container.querySelector('[data-testid="keybinding-keys-toggle-sidebar"]') as HTMLElement)
         .textContent
-    ).toBe("(unbound)");
+    ).toBe("Not set");
 
     await act(async () => {
       (
@@ -379,7 +382,7 @@ describe("KeyboardSettings", () => {
     const bindingCell = container.querySelector(
       '[data-testid="keybinding-binding-toggle-sidebar"]'
     ) as HTMLElement;
-    expect(bindingCell.textContent).not.toBe("(unbound)");
+    expect(bindingCell.textContent).not.toBe("Not set");
     expect(bindingCell.getAttribute("data-unbound")).toBeNull();
     // Default is restored, so the unbind button is back.
     expect(
