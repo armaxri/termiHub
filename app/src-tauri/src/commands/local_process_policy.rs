@@ -44,6 +44,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use termihub_core::util::quote_name::quote_name;
 
 use serde::Serialize;
 
@@ -150,14 +151,16 @@ impl Judged {
             Standing::Own => self.listed.clone(),
             Standing::Confirmed => Ok(()),
             Standing::Unconfirmed { names } => Err(format!(
-                "\"{name}\" ({path}) was not started: {} came from a file or a backup, or was \
+                "{name} ({path}) was not started: {} came from a file or a backup, or was \
                  changed outside termiHub, and this command was not confirmed. Run it by hand \
                  once and confirm the command.",
-                quoted(names)
+                quoted(names),
+                name = quote_name(&name)
             )),
             Standing::Unknown => Err(format!(
-                "\"{name}\" ({path}) was not started: the command does not belong to a saved \
-                 automation, or the automation was changed while it ran. Run it by hand."
+                "{name} ({path}) was not started: the command does not belong to a saved \
+                 automation, or the automation was changed while it ran. Run it by hand.",
+                name = quote_name(&name)
             )),
         }
     }
@@ -185,18 +188,23 @@ pub fn judge(
         return Err(format!("The program was not started: {problem}."));
     }
     let settings = settings.ok_or_else(|| {
-        format!("\"{name}\" was not started: the settings that allow programs cannot be read.")
+        format!(
+            "{name} was not started: the settings that allow programs cannot be read.",
+            name = quote_name(&name)
+        )
     })?;
     if settings.experimental_features_enabled != Some(true) {
         return Err(format!(
-            "\"{name}\" was not started: running a local process is experimental. Turn on \
-             Settings ▸ General ▸ Allow experimental features."
+            "{name} was not started: running a local process is experimental. Turn on \
+             Settings ▸ General ▸ Allow experimental features.",
+            name = quote_name(&name)
         ));
     }
     if !settings.workflow_local_process_enabled {
         return Err(format!(
-            "\"{name}\" was not started: local programs are off. Turn on Settings ▸ Local programs ▸ \
-             Allow automations to run local programs."
+            "{name} was not started: local programs are off. Turn on Settings ▸ Local programs ▸ \
+             Allow automations to run local programs.",
+            name = quote_name(&name)
         ));
     }
     let program = resolve(name, env)?;
@@ -211,8 +219,9 @@ pub fn judge(
             Ok(())
         } else {
             Err(format!(
-                "\"{name}\" ({}) is not an allowed program. {WHERE_ALLOWED}",
-                program.path.display()
+                "{name} ({}) is not an allowed program. {WHERE_ALLOWED}",
+                program.path.display(),
+                name = quote_name(&name)
             ))
         },
         program,
@@ -237,9 +246,10 @@ pub fn authorize(
             Ok(judged.program)
         }
         (Err(_), Some(approved)) => Err(format!(
-            "\"{}\" was not started: \"{approved}\" was approved, but it is {} now.",
-            program.trim(),
-            judged.program.path.display()
+            "{} was not started: {approved} was approved, but it is {} now.",
+            quote_name(&program.trim()),
+            judged.program.path.display(),
+            approved = quote_name(&approved)
         )),
         (Err(reason), None) => Err(reason),
     }
@@ -347,7 +357,12 @@ fn resolve(name: &str, env: &SearchEnv) -> Result<Program, String> {
     } else {
         name.to_string()
     };
-    let not_found = || format!("\"{name}\" was not started: no such program was found.");
+    let not_found = || {
+        format!(
+            "{name} was not started: no such program was found.",
+            name = quote_name(&name)
+        )
+    };
     let path = if is_path {
         let path = Path::new(&file_name);
         if path.is_absolute() {

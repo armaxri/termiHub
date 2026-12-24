@@ -38,7 +38,7 @@ export const PUTTY_PREVIEW = {
       connectionType: "ssh",
       settings: { host: "203.0.113.5", port: 22, username: "deploy", authMethod: "password" },
       notes: [
-        'The remote command "tmux attach" was not imported: termiHub opens a login shell.',
+        "The remote command “tmux attach” was not imported: termiHub opens a login shell.",
         "Port forwardings were not imported; set them up as SSH tunnels in termiHub.",
       ],
     },

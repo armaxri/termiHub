@@ -145,7 +145,7 @@ describe("NetworkToolError", () => {
     act(() => {
       hostRoot.render(
         <NetworkToolError
-          error="Invalid parameter: invalid CIDR '192.168.1.0/33': invalid prefix"
+          error="Invalid parameter: invalid CIDR “192.168.1.0/33”: invalid prefix"
           code="invalid_params"
           tool="ping-sweep"
         />
@@ -153,7 +153,7 @@ describe("NetworkToolError", () => {
     });
     expect(container.querySelector(".network-error__heading")?.textContent).toBe("Check the input");
     const text = container.querySelector(".network-error__text");
-    expect(text?.textContent).toBe("Invalid CIDR '192.168.1.0/33': invalid prefix");
+    expect(text?.textContent).toBe("Invalid CIDR “192.168.1.0/33”: invalid prefix");
     // The reason is the text: nothing more hides behind Details.
     expect(byTestId("ping-sweep-error-details")).toBeNull();
     expect(field.getAttribute("aria-invalid")).toBe("true");

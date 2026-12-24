@@ -12,6 +12,7 @@
 //! readers (slice 12).
 
 use serde::{Deserialize, Serialize};
+use termihub_core::util::quote_name::quote_name;
 
 use crate::workflows::config::{
     WorkflowCondition, WorkflowDisconnectCause, WorkflowLoopMode, WorkflowParameter,
@@ -320,7 +321,8 @@ fn unknown_kind<'de, D: serde::Deserializer<'de>>(
     let map = serde_json::Map::deserialize(deserializer)?;
     match map.get("kind").and_then(serde_json::Value::as_str) {
         Some(kind) if known.contains(&kind) => Err(serde::de::Error::custom(format!(
-            "a \"{kind}\" entry has a missing or unreadable field"
+            "a {kind} entry has a missing or unreadable field",
+            kind = quote_name(&kind)
         ))),
         Some(_) => Ok(map),
         None => Err(serde::de::Error::missing_field("kind")),

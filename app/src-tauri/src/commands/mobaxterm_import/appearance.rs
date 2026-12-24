@@ -43,6 +43,7 @@
 //! they produce no note, so the preview is not filled with noise.
 
 use crate::connection::config::TerminalOptions;
+use termihub_core::util::quote_name::quote_name;
 
 use super::parser::decode_escapes;
 
@@ -181,7 +182,8 @@ fn mapped_options(block: &[String], notes: &mut Vec<String>) -> Option<TerminalO
                 opts.font_size = Some(clamped);
             }
             _ => notes.push(format!(
-                "The font size \"{raw}\" could not be read; termiHub's default is used."
+                "The font size {raw} could not be read; termiHub's default is used.",
+                raw = quote_name(&raw)
             )),
         }
     }
@@ -204,7 +206,7 @@ fn mapped_options(block: &[String], notes: &mut Vec<String>) -> Option<TerminalO
             let folder = if folder == "<>" {
                 "MobaXterm's program folder".to_string()
             } else {
-                format!("\"{folder}\"")
+                quote_name(&folder)
             };
             notes.push(format!(
                 "Session logging is kept, but not the MobaXterm log folder ({folder}): \
@@ -246,7 +248,8 @@ fn scrollback_lines(block: &[String], notes: &mut Vec<String>) -> Option<u32> {
         }
         Err(_) => {
             notes.push(format!(
-                "The scrollback size \"{raw}\" could not be read; termiHub's default is used."
+                "The scrollback size {raw} could not be read; termiHub's default is used.",
+                raw = quote_name(&raw)
             ));
             None
         }
@@ -316,14 +319,16 @@ fn terminal_type_mapping(block: &[String], connection_type: &str, out: &mut Appe
     match connection_type {
         "telnet" if is_terminfo => out.terminal_type = Some(term),
         "telnet" => out.notes.push(format!(
-            "Terminal type \"{term}\" is a MobaXterm keyboard mode, not a terminal name; \
-             termiHub's default (xterm-256color) is used."
+            "Terminal type {term} is a MobaXterm keyboard mode, not a terminal name; \
+             termiHub's default (xterm-256color) is used.",
+            term = quote_name(&term)
         )),
         "serial" => {}
         _ if term == "xterm" || term == "xterm-256color" => {}
         _ => out.notes.push(format!(
-            "Terminal type \"{term}\" was not imported: termiHub always uses xterm-256color \
-             for this connection type."
+            "Terminal type {term} was not imported: termiHub always uses xterm-256color \
+             for this connection type.",
+            term = quote_name(&term)
         )),
     }
 }

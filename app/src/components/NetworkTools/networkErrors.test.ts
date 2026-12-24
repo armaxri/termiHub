@@ -12,7 +12,7 @@ import {
 
 describe("classifyNetworkError", () => {
   it.each([
-    ["DNS resolution failed for 'nowhere.invalid': no such host", "dns"],
+    ["DNS resolution failed for “nowhere.invalid”: no such host", "dns"],
     ["Could not resolve host nowhere.invalid", "dns"],
     ["failed to lookup address information: nodename nor servname provided", "dns"],
     ["Permission denied reading the socket table", "permission"],
@@ -21,7 +21,7 @@ describe("classifyNetworkError", () => {
     ["Host unreachable: no route", "unreachable"],
     ["Network is unreachable (os error 51)", "unreachable"],
     ["connection refused by host", "unreachable"],
-    ["Invalid parameter: invalid port: 'x'", "invalid"],
+    ["Invalid parameter: invalid port: “x”", "invalid"],
     ["agent returned no result", "other"],
   ])("reads %j as %s", (message, kind) => {
     expect(classifyNetworkError(message)).toBe(kind);
@@ -115,10 +115,10 @@ describe("networkErrorCopy", () => {
 
   it("shows an invalid input's own reason, naming the value (#8338)", () => {
     const copy = networkErrorCopy("invalid", "ping-sweep", {
-      message: "Invalid parameter: invalid CIDR '192.168.1.0/33': invalid prefix",
+      message: "Invalid parameter: invalid CIDR “192.168.1.0/33”: invalid prefix",
     });
     expect(copy.heading).toBe("Check the input");
-    expect(copy.text).toBe("Invalid CIDR '192.168.1.0/33': invalid prefix");
+    expect(copy.text).toBe("Invalid CIDR “192.168.1.0/33”: invalid prefix");
   });
 
   it("keeps the generic sentence only for an empty reason", () => {
@@ -135,12 +135,17 @@ describe("networkErrorCopy", () => {
 
 describe("invalidInputReason (#8338)", () => {
   it.each([
-    ["Invalid parameter: invalid port: 'abc'", "Invalid port: 'abc'"],
+    ["Invalid parameter: invalid port: “abc”", "Invalid port: “abc”"],
+    [
+      "Invalid params for tool “port_scan”: Invalid parameter: invalid port: “0x”",
+      "Invalid port: “0x”",
+    ],
+    // An older agent still quotes straight (#8484).
     [
       "Invalid params for tool 'port_scan': Invalid parameter: invalid port: '0x'",
       "Invalid port: '0x'",
     ],
-    ["invalid MAC address 'zz'", "Invalid MAC address 'zz'"],
+    ["invalid MAC address “zz”", "Invalid MAC address “zz”"],
     ["  ", "One of the values is not valid."],
   ])("reads %j as %j", (message, reason) => {
     expect(invalidInputReason(message)).toBe(reason);
@@ -149,17 +154,17 @@ describe("invalidInputReason (#8338)", () => {
 
 describe("invalidInputField (#8338)", () => {
   it.each([
-    ["port-scanner", "Invalid parameter: invalid port: 'x'", "port-scanner-ports"],
-    ["port-scanner", "Invalid parameter: invalid CIDR '10.0.0.0/40': x", "port-scanner-host"],
+    ["port-scanner", "Invalid parameter: invalid port: “x”", "port-scanner-ports"],
+    ["port-scanner", "Invalid parameter: invalid CIDR “10.0.0.0/40”: x", "port-scanner-host"],
     [
       "port-scanner",
       "Invalid parameter: target spec expands to more than 65536 hosts",
       "port-scanner-host",
     ],
-    ["ping-sweep", "Invalid parameter: invalid CIDR '1.2.3.0/99': x", "ping-sweep-host"],
-    ["dns-lookup", "Invalid parameter: invalid DNS server: 'x' (expected an IP)", "dns-server"],
-    ["wol", "Invalid parameter: invalid MAC address 'zz'", "wol-mac"],
-    ["wol", "Invalid parameter: invalid broadcast address: 'x:9'", "wol-broadcast"],
+    ["ping-sweep", "Invalid parameter: invalid CIDR “1.2.3.0/99”: x", "ping-sweep-host"],
+    ["dns-lookup", "Invalid parameter: invalid DNS server: “x” (expected an IP)", "dns-server"],
+    ["wol", "Invalid parameter: invalid MAC address “zz”", "wol-mac"],
+    ["wol", "Invalid parameter: invalid broadcast address: “x:9”", "wol-broadcast"],
   ] as const)("maps a %s failure %j to #%s", (tool, message, id) => {
     expect(invalidInputField(tool, message)?.id).toBe(id);
   });

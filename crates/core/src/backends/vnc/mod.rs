@@ -27,6 +27,7 @@ mod tunnel;
 
 pub use config::{vnc_settings_schema, VncConfig, VNC_BASE_PORT};
 
+use crate::util::quote_name::quote_name;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
@@ -384,7 +385,8 @@ async fn build_vencrypt_config(cfg: &VncConfig) -> Result<VencryptConfig, Sessio
                 })?;
             let pem = tokio::fs::read(path).await.map_err(|e| {
                 SessionError::InvalidConfig(format!(
-                    "failed to read VNC TLS CA bundle '{path}': {e}"
+                    "failed to read VNC TLS CA bundle {path}: {e}",
+                    path = quote_name(&path)
                 ))
             })?;
             TlsVerify::CaPem(pem)

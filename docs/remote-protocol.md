@@ -645,7 +645,7 @@ A serial session whose port ModemManager may open adds `"serial_advisory": { "po
   "jsonrpc": "2.0",
   "error": {
     "code": -32003,
-    "message": "Spawn failed: Serial port '/dev/ttyUSB0' is already in use by another application",
+    "message": "Spawn failed: Serial port “/dev/ttyUSB0” is already in use by another application",
     "data": { "connect_failure": "busy" }
   },
   "id": 5
@@ -3900,7 +3900,7 @@ The desktop uses it for the one-shot tools (DNS lookup, Wake-on-LAN, open ports)
   "jsonrpc": "2.0",
   "error": {
     "code": -32603,
-    "message": "DNS resolution failed for 'nowhere.invalid': no such host",
+    "message": "DNS resolution failed for “nowhere.invalid”: no such host",
     "data": { "tool_failure": "dns" }
   },
   "id": 41

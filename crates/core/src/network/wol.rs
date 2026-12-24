@@ -3,6 +3,7 @@
 //! Builds the standard 102-byte magic packet (6×0xFF + 16×MAC address) and
 //! broadcasts it via UDP. WoL is fire-and-forget — there is no acknowledgement.
 
+use crate::util::quote_name::quote_name;
 use std::net::UdpSocket;
 
 use super::error::NetworkError;
@@ -20,7 +21,10 @@ pub fn send_magic_packet(mac: &str, broadcast: &str, port: u16) -> Result<(), Ne
     let packet = build_magic_packet(&mac_bytes);
 
     let target: std::net::SocketAddr = format!("{broadcast}:{port}").parse().map_err(|_| {
-        NetworkError::InvalidParameter(format!("invalid broadcast address: '{broadcast}:{port}'"))
+        NetworkError::InvalidParameter(format!(
+            "invalid broadcast address: {}",
+            quote_name(&format_args!("{broadcast}:{port}"))
+        ))
     })?;
 
     // Bind to 0.0.0.0:0, enable broadcast, send.
@@ -40,15 +44,20 @@ pub fn parse_mac(mac: &str) -> Result<[u8; 6], NetworkError> {
 
     if hex.len() != 12 {
         return Err(NetworkError::InvalidParameter(format!(
-            "invalid MAC address '{mac}': expected 12 hex digits, got {}",
-            hex.len()
+            "invalid MAC address {mac}: expected 12 hex digits, got {}",
+            hex.len(),
+            mac = quote_name(&mac)
         )));
     }
 
     let mut bytes = [0u8; 6];
     for (i, byte) in bytes.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16)
-            .map_err(|_| NetworkError::InvalidParameter(format!("invalid MAC address '{mac}'")))?;
+        *byte = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).map_err(|_| {
+            NetworkError::InvalidParameter(format!(
+                "invalid MAC address {mac}",
+                mac = quote_name(&mac)
+            ))
+        })?;
     }
     Ok(bytes)
 }

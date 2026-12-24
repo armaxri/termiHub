@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use termihub_core::util::quote_name::quote_name;
 
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -656,7 +657,9 @@ pub fn keyed_items(spec: &SectionSpec, doc: &Value) -> Result<Vec<(String, Value
         Shape::List { field } => {
             let items = match doc.get(field) {
                 Some(Value::Array(items)) => items,
-                Some(_) => return Err(format!("\"{field}\" is not a list")),
+                Some(_) => {
+                    return Err(format!("{field} is not a list", field = quote_name(&field)))
+                }
                 None => return Ok(Vec::new()),
             };
             items
@@ -664,7 +667,10 @@ pub fn keyed_items(spec: &SectionSpec, doc: &Value) -> Result<Vec<(String, Value
                 .enumerate()
                 .map(|(i, item)| match item.get("id").and_then(Value::as_str) {
                     Some(id) => Ok((id.to_string(), item.clone())),
-                    None => Err(format!("item {i} of \"{field}\" has no id")),
+                    None => Err(format!(
+                        "item {i} of {field} has no id",
+                        field = quote_name(&field)
+                    )),
                 })
                 .collect()
         }
@@ -773,12 +779,16 @@ pub fn merge(
             let mut doc = current;
             let current_list = match doc.get(field) {
                 Some(Value::Array(items)) => items.clone(),
-                Some(_) => return Err(format!("\"{field}\" is not a list")),
+                Some(_) => {
+                    return Err(format!("{field} is not a list", field = quote_name(&field)))
+                }
                 None => Vec::new(),
             };
             let backup_list = match backup.get(field) {
                 Some(Value::Array(items)) => items.clone(),
-                Some(_) => return Err(format!("\"{field}\" is not a list")),
+                Some(_) => {
+                    return Err(format!("{field} is not a list", field = quote_name(&field)))
+                }
                 None => Vec::new(),
             };
             let mut merged = current_list;

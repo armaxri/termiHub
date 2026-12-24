@@ -387,7 +387,7 @@ describe("RemoteDesktopOverlay", () => {
 
       it("a missing RDP helper asks for a reinstall, with no Retry or Edit", () => {
         const raw =
-          "failed to read RDP helper '/x/termihub-rdp-helper' for integrity verification: " +
+          "failed to read RDP helper “/x/termihub-rdp-helper” for integrity verification: " +
           "No such file or directory. Build it with scripts/build-rdp-sidecar.sh " +
           "(or set TERMIHUB_RDP_HELPER).";
         render("connectFailed", {

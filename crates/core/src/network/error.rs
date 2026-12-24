@@ -6,7 +6,7 @@ use thiserror::Error;
 #[derive(Error, Debug)]
 pub enum NetworkError {
     /// The target hostname could not be resolved.
-    #[error("DNS resolution failed for '{host}': {reason}")]
+    #[error("DNS resolution failed for {}: {reason}", crate::util::quote_name::quote_name(.host))]
     DnsResolution { host: String, reason: String },
 
     /// The operation requires privileges (e.g. raw sockets for ICMP) that are

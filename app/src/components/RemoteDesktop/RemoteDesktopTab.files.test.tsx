@@ -361,7 +361,7 @@ describe("RemoteDesktopTab — linked SSH route without a saved password (#4265)
     agentId: null,
     message:
       "File transfer to tiger-box is unavailable: no password is saved for the linked SSH " +
-      "connection 'Tiger'; enter it with Retry, or save it in that connection",
+      "connection “Tiger”; enter it with Retry, or save it in that connection",
     needsSecret: {
       connectionId: "Lab/Tiger",
       sourceFile: null,

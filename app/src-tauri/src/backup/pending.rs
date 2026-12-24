@@ -28,6 +28,7 @@
 //! imported once the credential store is available (see [`super::deferred`]).
 
 use std::path::Path;
+use termihub_core::util::quote_name::quote_name;
 
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
@@ -106,7 +107,8 @@ fn revert_credentials(config_dir: &Path, pending: &Path) -> CredentialRevert {
     // Only a plain file name directly in the config dir is accepted.
     if Path::new(&file).file_name().and_then(|n| n.to_str()) != Some(file.as_str()) {
         return CredentialRevert::Kept(format!(
-            "the record names an invalid credential file \"{file}\""
+            "the record names an invalid credential file {file}",
+            file = quote_name(&file)
         ));
     }
     let copy = match std::fs::read_to_string(pending.join(CREDENTIALS_COPY_FILE)) {
@@ -190,29 +192,43 @@ fn read_manifest(pending: &Path) -> Result<PendingManifest, String> {
             || (with_plugins && plugins::is_restorable_root_file(file));
         if !known {
             return Err(format!(
-                "the restore manifest names an unknown file \"{file}\""
+                "the restore manifest names an unknown file {file}",
+                file = quote_name(&file)
             ));
         }
         if !seen.insert(file.as_str()) {
-            return Err(format!("the restore manifest lists \"{file}\" twice"));
+            return Err(format!(
+                "the restore manifest lists {file} twice",
+                file = quote_name(&file)
+            ));
         }
         if !pending.join(file).is_file() {
-            return Err(format!("the staged file \"{file}\" is missing"));
+            return Err(format!(
+                "the staged file {file} is missing",
+                file = quote_name(&file)
+            ));
         }
     }
     for dir in &manifest.dirs {
         if !plugins::is_restorable_plugin_dir(dir) {
             return Err(format!(
-                "the restore manifest names an unknown directory \"{dir}\""
+                "the restore manifest names an unknown directory {dir}",
+                dir = quote_name(&dir)
             ));
         }
         if !seen.insert(dir.as_str()) {
-            return Err(format!("the restore manifest lists \"{dir}\" twice"));
+            return Err(format!(
+                "the restore manifest lists {dir} twice",
+                dir = quote_name(&dir)
+            ));
         }
         // A staged directory, when present, must be a real directory.
         if let Ok(meta) = std::fs::symlink_metadata(pending.join(dir)) {
             if !meta.is_dir() {
-                return Err(format!("the staged directory \"{dir}\" is not a directory"));
+                return Err(format!(
+                    "the staged directory {dir} is not a directory",
+                    dir = quote_name(&dir)
+                ));
             }
         }
     }

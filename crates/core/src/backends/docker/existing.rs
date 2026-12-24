@@ -13,6 +13,7 @@
 //! The runtime is reached through the [`ExistingContainerEngine`] seam, so the
 //! start-then-attach decision is testable without a live daemon.
 
+use crate::util::quote_name::quote_name;
 use tracing::{debug, info};
 
 use crate::errors::{ConnectFailureKind, SessionError};
@@ -109,7 +110,10 @@ pub(crate) async fn resolve_existing_container(
         Err(e) => container_start_failed(name, &e),
         Ok(()) => SessionError::classified(
             ConnectFailureKind::NotRunning,
-            format!("Container '{name}' started but stopped again right away"),
+            format!(
+                "Container {name} started but stopped again right away",
+                name = quote_name(&name)
+            ),
         ),
     })
 }
@@ -118,7 +122,10 @@ pub(crate) async fn resolve_existing_container(
 fn container_start_failed(name: &str, error: &str) -> SessionError {
     SessionError::classified(
         ConnectFailureKind::NotRunning,
-        format!("Could not start container '{name}': {error}"),
+        format!(
+            "Could not start container {name}: {error}",
+            name = quote_name(&name)
+        ),
     )
 }
 
@@ -209,7 +216,7 @@ mod tests {
             err.connect_failure_kind(),
             Some(ConnectFailureKind::NotRunning)
         );
-        assert_eq!(err.user_message(), "Container 'web' is not running");
+        assert_eq!(err.user_message(), "Container “web” is not running");
         assert!(engine.starts().is_empty(), "never starts without the user");
     }
 
@@ -238,7 +245,7 @@ mod tests {
         );
         assert_eq!(
             err.user_message(),
-            "Could not start container 'web': Docker responded with status code 500: \
+            "Could not start container “web”: Docker responded with status code 500: \
              port is already allocated"
         );
     }

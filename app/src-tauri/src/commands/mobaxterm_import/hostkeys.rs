@@ -35,6 +35,7 @@
 use num_bigint::BigUint;
 use russh::keys::ssh_key::PublicKey;
 use russh::keys::HashAlg;
+use termihub_core::util::quote_name::quote_name;
 
 /// One raw `[SSH_Hostkeys]` line, split but not yet validated.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,7 +125,7 @@ pub fn parse_target(id: &str) -> Result<HostKeyTarget, String> {
         .parse::<u16>()
         .ok()
         .filter(|p| *p != 0 && port.chars().all(|c| c.is_ascii_digit()))
-        .ok_or_else(|| format!("Invalid port \"{port}\"."))?;
+        .ok_or_else(|| format!("Invalid port {port}.", port = quote_name(&port)))?;
     validate_host(host)?;
     Ok(HostKeyTarget {
         type_token: type_token.to_string(),
@@ -150,7 +151,7 @@ fn validate_host(host: &str) -> Result<(), String> {
         let shown = if bad.is_whitespace() {
             "whitespace".to_string()
         } else {
-            format!("\"{bad}\"")
+            quote_name(&bad)
         };
         return Err(format!(
             "The host contains {shown}, which is not allowed in a trusted host."
@@ -244,7 +245,10 @@ impl KeyKind {
             "ecdsa-sha2-nistp521" => Ok(Self::Ecdsa(Curve::P521)),
             "dss" => Err("DSA host keys are obsolete and not supported.".to_string()),
             "ssh-ed448" => Err("Ed448 host keys are not supported.".to_string()),
-            other => Err(format!("Unknown host key type \"{other}\".")),
+            other => Err(format!(
+                "Unknown host key type {other}.",
+                other = quote_name(&other)
+            )),
         }
     }
 
@@ -278,8 +282,8 @@ fn parse_numbers(value: &str, count: usize, curve: Option<Curve>) -> Result<Vec<
         if fields.len() == count + 1 {
             if fields[0] != curve.name() {
                 return Err(format!(
-                    "The key's curve \"{}\" does not match its type ({}).",
-                    fields[0],
+                    "The key's curve {} does not match its type ({}).",
+                    quote_name(&fields[0]),
                     curve.name()
                 ));
             }

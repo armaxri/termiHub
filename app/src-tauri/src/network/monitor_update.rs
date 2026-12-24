@@ -9,6 +9,7 @@ use super::http_monitor::HttpMonitorConfig;
 use super::{host_of, NetworkManager};
 use crate::run_location::{Locality, RunLocation};
 use crate::utils::errors::TerminalError;
+use termihub_core::util::quote_name::quote_name;
 use termihub_core::util::service_host::HostChoice;
 
 impl NetworkManager {
@@ -30,7 +31,12 @@ impl NetworkManager {
             .list_http_monitors()
             .into_iter()
             .find(|state| state.config.id == monitor_id)
-            .ok_or_else(|| TerminalError::NotFound(format!("monitor '{monitor_id}'")))?;
+            .ok_or_else(|| {
+                TerminalError::NotFound(format!(
+                    "monitor {monitor_id}",
+                    monitor_id = quote_name(&monitor_id)
+                ))
+            })?;
         let was_running = current.running;
         if was_running {
             let other = self

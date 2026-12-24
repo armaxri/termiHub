@@ -16,6 +16,7 @@
 //!     clocks go 03:00 → 02:00) fires once, at the earlier occurrence.
 
 use chrono::{DateTime, Duration, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use termihub_core::util::quote_name::quote_name;
 
 use super::config::{ScheduleRule, ScheduleWeekday};
 
@@ -38,10 +39,17 @@ pub fn parse_time(time: &str) -> Result<NaiveTime, String> {
     let trimmed = time.trim();
     let valid_shape = trimmed.len() == 5 && trimmed.as_bytes().get(2) == Some(&b':');
     if !valid_shape {
-        return Err(format!("\"{time}\" is not a time in HH:MM format"));
+        return Err(format!(
+            "{time} is not a time in HH:MM format",
+            time = quote_name(&time)
+        ));
     }
-    NaiveTime::parse_from_str(trimmed, "%H:%M")
-        .map_err(|_| format!("\"{time}\" is not a valid time (00:00–23:59)"))
+    NaiveTime::parse_from_str(trimmed, "%H:%M").map_err(|_| {
+        format!(
+            "{time} is not a valid time (00:00–23:59)",
+            time = quote_name(&time)
+        )
+    })
 }
 
 /// Validate a rule, returning a user-facing error.

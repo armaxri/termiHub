@@ -14,6 +14,7 @@
 //! [`summarize_containers`], which carries all the ordering / naming logic and
 //! is unit-tested without a live daemon.
 
+use crate::util::quote_name::quote_name;
 use std::collections::HashMap;
 
 use bollard::container::ListContainersOptions;
@@ -113,7 +114,10 @@ pub fn pick_compose_container(
     if members.is_empty() {
         return Err(SessionError::classified(
             ConnectFailureKind::NotFound,
-            format!("No container belongs to Compose service '{target}'"),
+            format!(
+                "No container belongs to Compose service {target}",
+                target = quote_name(&target)
+            ),
         ));
     }
     let replica = |c: &bollard::models::ContainerSummary| -> u64 {
@@ -148,8 +152,9 @@ pub fn pick_compose_container(
             SessionError::classified(
                 ConnectFailureKind::NotFound,
                 format!(
-                    "Compose service '{target}' has no running container ({} stopped)",
-                    members.len()
+                    "Compose service {target} has no running container ({} stopped)",
+                    members.len(),
+                    target = quote_name(&target)
                 ),
             )
         })
@@ -659,7 +664,7 @@ mod tests {
         ];
         let msg = not_found(pick_compose_container(&raw, &target("shop", "web")).unwrap_err());
         assert!(
-            msg.contains("No container belongs to Compose service 'shop/web'"),
+            msg.contains("No container belongs to Compose service “shop/web”"),
             "{msg}"
         );
         let msg = not_found(pick_compose_container(&[], &target("shop", "web")).unwrap_err());

@@ -2334,7 +2334,7 @@ fn agent_hosted_connect_failure_kind_reaches_the_ipc_code() {
             "id": 7,
             "error": {
                 "code": termihub_core::protocol::errors::SESSION_CREATION_FAILED,
-                "message": "Spawn failed: Serial port '/dev/ttyUSB0' is busy",
+                "message": "Spawn failed: Serial port “/dev/ttyUSB0” is busy",
                 "data": { "connect_failure": kind.code() },
             },
         })
@@ -2357,7 +2357,7 @@ fn agent_hosted_connect_failure_kind_reaches_the_ipc_code() {
         // failure (#5183); the agent's own text is kept.
         assert_eq!(
             envelope["message"],
-            "Spawn failed: Serial port '/dev/ttyUSB0' is busy"
+            "Spawn failed: Serial port “/dev/ttyUSB0” is busy"
         );
     }
 }
@@ -2424,7 +2424,7 @@ fn agent_tool_failure_slug_reaches_the_envelope_code() {
     let internal = Some(termihub_core::protocol::errors::INTERNAL_ERROR);
     let typed = AgentRpcFailure::from_error_response(
         internal,
-        "DNS resolution failed for 'x': no such host".into(),
+        "DNS resolution failed for “x”: no such host".into(),
         Some(&json!({ "tool_failure": "dns" })),
     )
     .into_terminal_error();

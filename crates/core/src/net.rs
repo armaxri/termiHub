@@ -66,6 +66,7 @@
 //! later). On an older Windows that option is refused, and the bound becomes
 //! 15 + 10 × 5 = 65 s.
 
+use crate::util::quote_name::quote_name;
 use std::io;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
@@ -201,7 +202,10 @@ pub fn connect_timeout_resolved_reporting(
         .map_err(|e| {
             io::Error::new(
                 io::ErrorKind::NotFound,
-                DnsResolveError(format!("Failed to resolve host '{host}': {e}")),
+                DnsResolveError(format!(
+                    "Failed to resolve host {host}: {e}",
+                    host = quote_name(&host)
+                )),
             )
         })?
         .collect();
@@ -209,7 +213,10 @@ pub fn connect_timeout_resolved_reporting(
     if addrs.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
-            DnsResolveError(format!("Host '{host}' resolved to no addresses")),
+            DnsResolveError(format!(
+                "Host {host} resolved to no addresses",
+                host = quote_name(&host)
+            )),
         ));
     }
 
@@ -224,7 +231,8 @@ pub fn connect_timeout_resolved_reporting(
 
     Err(last_err.unwrap_or_else(|| {
         io::Error::other(format!(
-            "Could not connect to any address for host '{host}'"
+            "Could not connect to any address for host {host}",
+            host = quote_name(&host)
         ))
     }))
 }

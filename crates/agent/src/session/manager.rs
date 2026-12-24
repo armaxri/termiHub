@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
+use termihub_core::util::quote_name::quote_name;
 
 use chrono::Utc;
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -1805,8 +1806,8 @@ impl SessionManager {
         }
         let unsupported = || {
             format!(
-                "Process management is not supported for '{}' sessions",
-                info.type_id
+                "Process management is not supported for {} sessions",
+                quote_name(&info.type_id)
             )
         };
         match &info.backend {
@@ -1860,8 +1861,8 @@ impl SessionManager {
         };
         line.ok_or_else(|| {
             SessionProcessError::Unsupported(format!(
-                "Serial line control is not available for this '{}' session",
-                info.type_id
+                "Serial line control is not available for this {} session",
+                quote_name(&info.type_id)
             ))
         })
     }
@@ -1879,8 +1880,8 @@ impl SessionManager {
         let info = held_session(&mut sessions, session_id)?;
         let unsupported = || {
             format!(
-                "Monitoring is not supported for '{}' sessions",
-                info.type_id
+                "Monitoring is not supported for {} sessions",
+                quote_name(&info.type_id)
             )
         };
         match &info.backend {
@@ -1917,8 +1918,8 @@ impl SessionManager {
         }
         let unsupported = || {
             format!(
-                "File browsing is not supported for '{}' sessions",
-                info.type_id
+                "File browsing is not supported for {} sessions",
+                quote_name(&info.type_id)
             )
         };
         match &info.backend {

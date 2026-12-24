@@ -50,6 +50,7 @@
 //! When the check is skipped (override / no embedded digest) no handle is
 //! pinned and the helper is spawned by path exactly as before.
 
+use crate::util::quote_name::quote_name;
 use std::fs::File;
 use std::io::{Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -166,17 +167,17 @@ impl PinnedHelper {
         self.check_path_still_names_handle(file)?;
         let actual = sha256_hex_of_handle(file).map_err(|e| {
             format!(
-                "failed to re-read RDP helper '{}' after spawn: {e}",
-                self.path.display()
+                "failed to re-read RDP helper {} after spawn: {e}",
+                quote_name(&self.path.display())
             )
         })?;
         if actual == *expected {
             Ok(())
         } else {
             Err(format!(
-                "RDP helper '{}' changed between its integrity check and launch \
+                "RDP helper {} changed between its integrity check and launch \
                  (expected SHA-256 {expected}, now {actual}); refusing to use it.",
-                self.path.display()
+                quote_name(&self.path.display())
             ))
         }
     }
@@ -193,9 +194,9 @@ impl PinnedHelper {
             match (pinned, current) {
                 (Ok(p), Ok(c)) if p.dev() == c.dev() && p.ino() == c.ino() => Ok(()),
                 _ => Err(format!(
-                    "RDP helper '{}' was replaced after its integrity check; \
+                    "RDP helper {} was replaced after its integrity check; \
                      refusing to launch it.",
-                    self.path.display()
+                    quote_name(&self.path.display())
                 )),
             }
         }
@@ -256,9 +257,9 @@ pub fn verify_helper_integrity(
     // message carries the same build/override hint as the spawn failure (#4004).
     let read_err = |e: std::io::Error| {
         format!(
-            "failed to read RDP helper '{}' for integrity verification: {e}. Build it \
+            "failed to read RDP helper {} for integrity verification: {e}. Build it \
              with scripts/build-rdp-sidecar.sh (or set {env}).",
-            path.display(),
+            quote_name(&path.display()),
             env = super::HELPER_PATH_ENV,
         )
     };
@@ -273,11 +274,11 @@ pub fn verify_helper_integrity(
         })
     } else {
         Err(format!(
-            "RDP helper integrity check failed for '{}': expected SHA-256 {expected}, \
+            "RDP helper integrity check failed for {}: expected SHA-256 {expected}, \
              computed {actual}. Refusing to spawn a sidecar that does not match the digest \
              embedded at build time. Rebuild it with scripts/build-rdp-sidecar.sh, or point \
              {env} at a trusted binary.",
-            path.display(),
+            quote_name(&path.display()),
             env = super::HELPER_PATH_ENV,
         ))
     }
