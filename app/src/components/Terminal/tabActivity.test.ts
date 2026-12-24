@@ -175,6 +175,23 @@ describe("tab activity (#8360)", () => {
   });
 
   describe("watchTabActivity", () => {
+    it("hands every bell to onBell with whether its tab is shown (#8495)", () => {
+      let onScreen = true;
+      const onBell = vi.fn();
+      const t = fakeTerminal();
+      watchTabActivity(t.terminal, {
+        tabId: "t1",
+        isOnScreen: () => onScreen,
+        title: () => "build",
+        onBell,
+      });
+      t.ring();
+      onScreen = false;
+      t.ring();
+      expect(onBell.mock.calls).toEqual([[true], [false]]);
+      expect(activityOf("t1")).toBe("bell");
+    });
+
     it("reports output and the bell while the tab is not shown", () => {
       let onScreen = false;
       const t = fakeTerminal();
