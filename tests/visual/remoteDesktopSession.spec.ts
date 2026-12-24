@@ -156,7 +156,8 @@ async function openDesktop(
   theme: string,
   s: VisualScenario,
   type: "rdp" | "vnc" = "rdp",
-  settings: Record<string, unknown> = {}
+  settings: Record<string, unknown> = {},
+  tabOptions: Record<string, unknown> = {}
 ): Promise<void> {
   await boot(page, s, theme);
   await store(
@@ -168,7 +169,7 @@ async function openDesktop(
       type,
       config: { host: HOST, port: type === "rdp" ? 3389 : 5900, username: "ana", ...settings },
     },
-    { contentType: "remote-desktop" }
+    { contentType: "remote-desktop", ...tabOptions }
   );
   await page.waitForFunction(() =>
     (window.__VISUAL_INVOKED__ ?? []).includes("remote_desktop_connect")
@@ -465,6 +466,14 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(hero).toHaveClass(/\brd-overlay__icon--warning\b/);
         await expect(hero).not.toHaveClass(/\blucide-octagon-x\b/);
         await expect(mark).toHaveClass(/\blucide-wifi-off\b/);
+        // #8478: the same circled hero and type and host chips as every other
+        // state, so it says which desktop ended.
+        const ended = page.locator(id("remote-desktop-overlay-error"));
+        await expect(ended.locator(".ui-connect-progress__badge svg.rd-overlay__icon")).toHaveCount(
+          1
+        );
+        await expect(ended.locator(".ui-chip")).toHaveText(["RDP", HOST]);
+        await expectTypeGlyph(page, "rdp", `${id("remote-desktop-overlay-error")} .ui-chip__icon`);
         await shoot(page, "session-ended");
 
         // One heading for every ended state; the cause line says who ended it.
@@ -473,7 +482,7 @@ for (const win of CAPTURE_WINDOWS) {
         // closing under a session, which draws wifi-off (#8279).
         await state(page, { state: "serverClosed" });
         await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
-          "The server ended the session."
+          `${HOST} ended the session.`
         );
         await expect(page.locator(id("remote-desktop-overlay-error"))).not.toContainText(
           "Session ended by the server"
@@ -486,8 +495,9 @@ for (const win of CAPTURE_WINDOWS) {
 
         await state(page, { state: "closed" });
         await expect(page.locator(id("remote-desktop-ended-cause"))).toHaveText(
-          "You disconnected this session."
+          `You disconnected from ${HOST}.`
         );
+        await expect(ended.locator(".ui-chip")).toHaveText(["RDP", HOST]);
         await expect(hero).toHaveClass(/\blucide-unplug\b/);
         await expect(mark).toHaveClass(/\blucide-unplug\b/);
         await shoot(page, "session-ended-by-user");
@@ -528,8 +538,9 @@ for (const win of CAPTURE_WINDOWS) {
 
       test("first-frame wait and its timeout", async ({ page }) => {
         await page.clock.install();
-        // No desktop: the session is up, but no frame ever arrives.
-        await openDesktop(page, theme, scenario({}));
+        // No desktop: the session is up, but no frame ever arrives. Opened
+        // from a saved connection, so the timeout offers Edit connection (#8478).
+        await openDesktop(page, theme, scenario({}), "rdp", {}, { connectionId: "conn-desk" });
         await state(page, { state: "active" });
         await page.locator(id("remote-desktop-overlay-first-frame")).waitFor();
         const mark = page.locator("[role=tab]", { hasText: HOST }).locator(".tab__state-dot");
@@ -562,6 +573,13 @@ for (const win of CAPTURE_WINDOWS) {
         // connected dot.
         await expect(mark).toHaveClass(/tab__state-dot--failed/);
         await expect(mark).toHaveAttribute("aria-label", "Connection failed");
+        // #8478: the advice is the plain hint, not the red raw-error box, and
+        // the display settings it points at are one click away.
+        await expect(noFrame.locator(".ui-connect-progress__error")).toHaveCount(0);
+        await expect(noFrame.locator(".terminal-connection-overlay__hint-text")).toContainText(
+          "display settings"
+        );
+        await expect(page.locator(id("remote-desktop-first-frame-edit"))).toBeVisible();
         await restPointer(page);
         await shoot(page, "first-frame-timed-out");
       });

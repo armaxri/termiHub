@@ -333,7 +333,10 @@ One outcome has one tone on the connect overlay (#8260). `ConnectProgress` maps 
 to a tone in one table (`RESTING_LOOK`): a failed and a timed-out connect are failures (the connect
 did not complete and offers Retry), so both draw the red octagon badge, the red failed stage and the
 red error box; the heading ("Timed out") and the time line ("Gave up after …") give the reason. An
-aborted connect is neutral: the grey stop square, no error box. `ui.css` tones the badge, the
+aborted connect is neutral: the grey stop square, no error box. A remote desktop session that was
+up and has ended rests on the same overlay (`ended`, #8478): the neutral circled badge holds its
+session-end glyph, toned by cause as the terminal's notice is, with the type and host chips of every
+other state, and no error box. `ui.css` tones the badge, the
 stage and the box from the root's `data-tone` alone, and `ConnectProgress.tone.guard.test.ts`
 fails when the three diverge or a phase is toned on its own.
 

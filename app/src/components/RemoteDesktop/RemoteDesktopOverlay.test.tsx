@@ -486,9 +486,10 @@ describe("RemoteDesktopOverlay", () => {
     it.each([
       // A server's deliberate end is not a terminal's "The server closed the
       // connection." (a link closing, wifi-off): one sentence, one icon (#8279).
-      ["serverClosed", "The server ended the session."],
-      ["closed", "You disconnected this session."],
-      ["disconnected", "The connection was lost."],
+      // Each names the host, so several desktop tabs stay apart (#8478).
+      ["serverClosed", "rd-host ended the session."],
+      ["closed", "You disconnected from rd-host."],
+      ["disconnected", "The connection to rd-host was lost."],
     ] as const)("%s without a reason says what ended it", (state, cause) => {
       render(state, { message: null });
       const el = query("remote-desktop-overlay-error");
@@ -524,6 +525,27 @@ describe("RemoteDesktopOverlay", () => {
       expect(container.querySelector("svg.lucide-power")).toBeNull();
       expect(container.querySelector("svg.lucide-octagon-x")).toBeNull();
     });
+
+    it.each(["serverClosed", "closed", "disconnected"] as const)(
+      "%s has the circled hero and type and host chips of every other state (#8478)",
+      (state) => {
+        render(state, { protocol: "vnc", via: "arne@bastion" });
+        const el = query("remote-desktop-overlay-error");
+        const progress = el?.querySelector(".ui-connect-progress");
+        expect(progress?.getAttribute("data-phase")).toBe("ended");
+        // The session-end glyph sits in the same circled badge a failure's does.
+        expect(
+          el?.querySelector(".ui-connect-progress__badge svg.rd-overlay__icon")
+        ).not.toBeNull();
+        const chips = [...(el?.querySelectorAll(".ui-chip") ?? [])].map((c) => c.textContent);
+        expect(chips).toEqual(["VNC", "rd-host", "via SSH arne@bastion"]);
+        expect(el?.querySelector(".ui-chip__icon svg.lucide-screen-share")).not.toBeNull();
+        // A resting hero: no stepper, no ticking time line, no error box.
+        expect(el?.querySelector(".ui-connect-progress__steps")).toBeNull();
+        expect(query("connect-progress-time")).toBeNull();
+        expect(el?.querySelector(".ui-connect-progress__error")).toBeNull();
+      }
+    );
 
     it("styles the cause line as body text, not an error dump", () => {
       render("disconnected", { message: "The connection to desk.example was lost." });

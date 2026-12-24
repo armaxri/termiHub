@@ -536,6 +536,8 @@ export function TerminalConnectionOverlay({
         connectionStateHeading("failed")),
     timeout: "Timed out",
     aborted: "Connection aborted",
+    // A terminal's ended session rests on its own notice, never this overlay.
+    ended: connectionStateHeading("ended"),
     connecting: "",
     retrying: "",
   };

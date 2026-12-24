@@ -141,15 +141,28 @@ const ENDED_CAUSE_IDS = {
   lost: "drop.cause.lost",
 } as const satisfies Record<SessionEndedBy, string>;
 
+/** The same causes naming the host they ended on (#8478). */
+const ENDED_CAUSE_HOST_IDS = {
+  user: "drop.cause.userHost",
+  server: "drop.cause.serverEndedHost",
+  lost: "drop.cause.lostHost",
+} as const satisfies Record<SessionEndedBy, string>;
+
 /**
  * The cause line under a "Session ended" heading (#7113): the one heading for
  * every ended state, with the reason in the line below it. A reason the
  * server or backend gave (such as "The user logged off.") wins; without one,
- * the cause says who ended it.
+ * the cause says who ended it, naming `host` when given.
  */
-export function sessionEndedCause(by: SessionEndedBy, reason?: string | null): string {
+export function sessionEndedCause(
+  by: SessionEndedBy,
+  reason?: string | null,
+  host?: string
+): string {
   const given = reason?.trim();
-  return given ? given : t(ENDED_CAUSE_IDS[by]);
+  if (given) return given;
+  // Named, the cause says which session ended when several tabs show one (#8478).
+  return host ? tf(ENDED_CAUSE_HOST_IDS[by], { host }) : t(ENDED_CAUSE_IDS[by]);
 }
 
 /**

@@ -990,6 +990,10 @@ const en = {
   "drop.cause.device": "The device {device} was disconnected.",
   "drop.cause.deviceUnknown": "The device was disconnected.",
   "drop.cause.lost": "The connection was lost.",
+  // The same causes naming the host (#8478), for a remote desktop's ended hero.
+  "drop.cause.userHost": "You disconnected from {host}.",
+  "drop.cause.serverEndedHost": "{host} ended the session.",
+  "drop.cause.lostHost": "The connection to {host} was lost.",
   // ── Session-end notice headings and actions (#5910) ────────────────────
   // A process that exits is not a lost connection, and a local process is
   // restarted, not reconnected. An ended session's heading and its Reconnect

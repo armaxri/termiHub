@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { RemoteDesktopFirstFrameOverlay } from "./RemoteDesktopFirstFrameOverlay";
+import { NO_FRAME_HINT, RemoteDesktopFirstFrameOverlay } from "./RemoteDesktopFirstFrameOverlay";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -111,6 +111,30 @@ describe("RemoteDesktopFirstFrameOverlay", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(onEditConnection).toHaveBeenCalledTimes(1);
     expect(onCloseTab).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the no-picture advice as the plain hint, not a raw error (#8478)", () => {
+    render(true);
+    const overlay = q("remote-desktop-overlay-no-frame");
+    // Advice is body text, like every failure's hint; the red monospace box
+    // is for a backend's raw words, and there are none here.
+    expect(overlay?.querySelector(".ui-connect-progress__error")).toBeNull();
+    const hint = overlay?.querySelector(".terminal-connection-overlay__hint-text");
+    expect(hint?.textContent).toBe(NO_FRAME_HINT);
+    expect(q("terminal-connection-error-details")).toBeNull();
+  });
+
+  it("offers Edit connection right after Retry, in the shared failure row (#8478)", () => {
+    render(true);
+    const order = [
+      ...(q("remote-desktop-overlay-no-frame")?.querySelectorAll("button[data-testid]") ?? []),
+    ].map((b) => b.getAttribute("data-testid"));
+    expect(order).toEqual([
+      "remote-desktop-first-frame-retry",
+      "remote-desktop-first-frame-edit",
+      "remote-desktop-first-frame-close-tab",
+    ]);
+    expect(q("remote-desktop-first-frame-edit")?.textContent).toContain("Edit connection");
   });
 
   it("offers no Edit for a tab not opened from a saved connection", () => {

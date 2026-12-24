@@ -3,7 +3,7 @@ import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { ConnectProgress } from "@/components/ui/ConnectProgress";
 import { connectTypeLabel } from "@/utils/connectStages";
-import { ConnectFailureActions } from "@/components/Terminal/ConnectFailure";
+import { ConnectFailureActions, ConnectFailureHint } from "@/components/Terminal/ConnectFailure";
 import { ConnectTypeIcon } from "@/components/Terminal/ConnectTypeIcon";
 import { graphicalStages } from "./graphicalStages";
 import { clock } from "@/utils/clock";
@@ -38,7 +38,12 @@ interface RemoteDesktopFirstFrameOverlayProps {
  */
 export const FIRST_FRAME_HEADING = "Waiting for the desktop…";
 
-const NO_FRAME_HINT =
+/**
+ * What to try when no picture came (#8478): advice, so it is the failure
+ * screen's plain hint, never the red raw-error box. There is no raw detail to
+ * keep behind "Details": the backend reported no error, the frame never came.
+ */
+export const NO_FRAME_HINT =
   "The session is connected, but the server has sent no picture. The server may be " +
   "stuck or showing nothing — retry, or check the connection's display settings.";
 
@@ -48,7 +53,9 @@ const NO_FRAME_HINT =
  * never a blank pane. The headline follows the stepper — connect and sign-in
  * are done, so it says "Waiting for the desktop…", never "Connecting to …" —
  * and Abort stops the wait (#5836). After the timeout it rests on a "No picture" state
- * with Retry, Edit connection and Close tab.
+ * with its advice as the plain hint and Retry, Edit connection (for a saved
+ * connection, whose display settings the advice points at) and Close tab — the
+ * shared failure row (#8478).
  */
 export function RemoteDesktopFirstFrameOverlay({
   host,
@@ -79,7 +86,6 @@ export function RemoteDesktopFirstFrameOverlay({
           phase="timeout"
           heading={heading}
           stages={graphicalStages("firstFrame", via !== null, true)}
-          error={NO_FRAME_HINT}
           announcement={`${heading}. ${host}: ${NO_FRAME_HINT}`}
           autoFocusPrimaryAction={isActive}
           timeText=""
@@ -95,7 +101,9 @@ export function RemoteDesktopFirstFrameOverlay({
               }}
             />
           }
-        />
+        >
+          <ConnectFailureHint hint={{ text: NO_FRAME_HINT }} />
+        </ConnectProgress>
       </div>
     );
   }
