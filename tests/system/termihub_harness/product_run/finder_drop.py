@@ -159,6 +159,47 @@ def pick_item(nodes: Iterable[AxNode], file_name: str, window: Frame) -> Optiona
     return min(candidates, key=rank, default=None)
 
 
+def item_containers(nodes: Iterable[AxNode]) -> list[str]:
+    """The file-item containers (:data:`ITEM_CONTAINERS`) the nodes lie in, sorted.
+
+    ``AXOutline`` means list view; icon view shows ``AXList`` / ``AXCollection``.
+    """
+    return sorted({role for n in nodes for role in n.path if role in ITEM_CONTAINERS})
+
+
+def shows_as_row(nodes: Iterable[AxNode], file_name: str) -> bool:
+    """Whether the file shows as a list-view row (an element naming it in an ``AXOutline``).
+
+    The sidebar is an ``AXOutline`` too, so the outline alone does not say list view.
+    """
+    return any("AXOutline" in n.path and name_matches(n.names, file_name) for n in nodes)
+
+
+def describe_miss(nodes: Sequence[AxNode], file_name: str, window: Frame, limit: int = 8) -> str:
+    """Why :func:`pick_item` found nothing, for the step's failure message (#8121).
+
+    Names the containers seen (so which view Finder showed) and either where the
+    elements naming the file lie (no frame, or outside the window: an icon
+    Finder kept off the shrunk window) or, when none names it, a few names seen.
+    """
+    containers = ", ".join(item_containers(nodes)) or "none"
+    head = f"{len(nodes)} named elements, item containers: {containers}"
+    matches = [n for n in nodes if name_matches(n.names, file_name)]
+    if not matches:
+        seen = list(dict.fromkeys(name for n in nodes for name in n.names))[:limit]
+        return f"{head}; none names {file_name!r} (names seen: {seen})"
+
+    def where(node: AxNode) -> str:
+        if node.frame is None:
+            return "no frame"
+        return "inside" if _inside(node.frame, window) else f"outside the window {window}"
+
+    found = "; ".join(
+        f"{n.role} in {'/'.join(n.path[-3:])} at {n.frame} ({where(n)})" for n in matches[:limit]
+    )
+    return f"{head}; naming it: {found}"
+
+
 #: Points left of a list row's name where its file icon sits.
 ROW_ICON_OFFSET = 11
 
@@ -476,8 +517,15 @@ class FinderReveal:
             if found is not None:
                 return found
             if time.monotonic() >= deadline:
+                frame = self.frame()
+                why = (
+                    describe_miss(ax_nodes(self.window), self.file.name, frame)
+                    if frame is not None
+                    else "the window has no frame"
+                )
                 raise RuntimeError(
-                    f"no element naming {self.file.name!r} in the Finder window {self.folder!r}"
+                    f"no element naming {self.file.name!r} in the Finder window "
+                    f"{self.folder!r}: {why}"
                 )
             time.sleep(0.3)
 
@@ -498,15 +546,37 @@ class FinderReveal:
         """Cmd+W to Finder's PID only (closes its front tab)."""
         self._cmd_key("w")
 
-    def list_view(self) -> None:
-        """Show the folder as a list (Cmd+2 to Finder's PID).
+    def list_view(self, attempts: int = 2, timeout: float = 2.0) -> None:
+        """Show the folder as a list (Cmd+2 to Finder's PID), and check it did.
 
         In icon view Finder keeps where it put the icon in the window it
         opened; shrunk beside the test window, the icon fell outside it and no
         item was found (#5093). In list view the file is the first row.
+
+        Cmd+2 acts on Finder's main window, which is not ours once the user has
+        a Finder window of their own open (#8121): ours is raised and made main
+        first, and the switch is confirmed by :func:`shows_as_row`.
         """
-        self._cmd_key("2")
-        time.sleep(0.5)
+        for attempt in range(1, attempts + 1):
+            self._make_main()
+            self._cmd_key("2")
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                time.sleep(0.25)
+                if shows_as_row(ax_nodes(self.window), self.file.name):
+                    self.notes.append(f"Finder list view after {attempt} Cmd+2")
+                    return
+        self.notes.append(f"the Finder window stayed out of list view after {attempts} Cmd+2")
+
+    def _make_main(self) -> None:
+        """Raise our window and make it Finder's main window (Accessibility)."""
+        from ApplicationServices import (  # noqa: PLC0415
+            AXUIElementPerformAction,
+            AXUIElementSetAttributeValue,
+        )
+
+        AXUIElementPerformAction(self.window, "AXRaise")
+        AXUIElementSetAttributeValue(self.window, "AXMain", True)
 
     def _cmd_key(self, key: str) -> None:
         import Quartz  # noqa: PLC0415
