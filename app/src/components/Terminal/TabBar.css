@@ -468,15 +468,19 @@
   flex-shrink: 0;
 }
 
-.tab__dirty-dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-circle);
-  background-color: var(--text-secondary);
-  margin-right: var(--spacing-xs);
+/* An editor tab's unsaved changes (#8442): the asterisk from the meaning
+   map, after the title where a terminal tab draws its activity mark. Never a
+   dot: the new-output mark is the dot. */
+.tab__unsaved {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  vertical-align: middle;
+  color: var(--text-secondary);
+}
+
+.tab__unsaved svg {
+  display: block;
 }
 
 /* Connection-status indicator. Each state renders a distinct lucide

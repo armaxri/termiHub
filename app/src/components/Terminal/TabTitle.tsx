@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Tooltip } from "@/components/ui";
 import { useCloseEllipsisGap } from "@/hooks/useCloseEllipsisGap";
 import { hasDottedNumber } from "@/utils/networkToolTabTitle";
 import { textMeasurer } from "@/utils/textMeasure";
@@ -21,8 +20,6 @@ export interface TabTitleProps {
   title: string;
   /** The tab's id, for test hooks. */
   tabId: string;
-  /** Show the unsaved-changes dot before the title. */
-  isDirty?: boolean;
   /**
    * The other tabs' titles in the panel: the shortest tail that tells this
    * one apart is what a narrow tab keeps (#6403 review). Joined with "\n".
@@ -58,13 +55,7 @@ function sameParts(a: TabTitleParts, b: TabTitleParts): boolean {
  * first word — and the tab is asked to stay wide enough for that much. A
  * start every other tab shares is dropped instead (#6410): `…central 8`.
  */
-export function TabTitle({
-  title: shown,
-  tabId,
-  isDirty,
-  otherTitles = "",
-  onFloorChange,
-}: TabTitleProps) {
+export function TabTitle({ title: shown, tabId, otherTitles = "", onFloorChange }: TabTitleProps) {
   const { name: title, counter } = splitTabCounter(shown);
   const titleRef = useRef<HTMLSpanElement | null>(null);
   const counterRef = useRef<HTMLSpanElement | null>(null);
@@ -90,7 +81,7 @@ export function TabTitle({
       // and the tab is that much wider than its twin.
       const counterWidth = counterRef.current?.getBoundingClientRect().width ?? 0;
       const reserve = counterWidth > 0 ? Math.ceil(counterWidth) : 0;
-      // The room after the dirty dot, up to the counter (or the title's end).
+      // The room from the title's start, up to the counter (or the title's end).
       const available = box.right - head.getBoundingClientRect().left - counterWidth;
       // Twins compare names alone, so both cut the name the same way (#6736).
       const others = otherNames(otherTitles);
@@ -131,16 +122,6 @@ export function TabTitle({
       className={hasDottedNumber(title) ? "tab__title tab__title--figures" : "tab__title"}
       ref={titleRef}
     >
-      {isDirty && (
-        <Tooltip content="Unsaved changes" side="bottom">
-          <span
-            className="tab__dirty-dot"
-            role="img"
-            aria-label="Unsaved changes"
-            data-testid={`tab-dirty-dot-${tabId}`}
-          />
-        </Tooltip>
-      )}
       <span className="tab__title-head" ref={headRef} data-testid={`tab-title-head-${tabId}`}>
         {parts.elided ? (
           <>
