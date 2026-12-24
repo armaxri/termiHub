@@ -58,6 +58,7 @@ import {
 } from "@/store/appStore";
 import { currentBroadcastView } from "@/store/broadcastBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
+import { forgetTabActivity, markTabActivitySeen, watchTabActivity } from "./tabActivity";
 import { currentEffectiveSettings, useEffectiveSettings } from "@/services/workspaceSettings";
 import { getXtermTheme } from "@/themes";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
@@ -2048,6 +2049,12 @@ export function Terminal({
     // data-testid={`terminal-input-${tabId}`} so split panes stay addressable.
     xtermTextarea?.setAttribute("data-testid", `terminal-input-${tabId}`);
     labelTerminalInput(xterm, titleRef.current);
+    // Mark the tab while it is not shown and prints output or rings (#8360).
+    const activityWatch = watchTabActivity(xterm, {
+      tabId,
+      isOnScreen: () => isOnScreenRef.current,
+      title: () => titleRef.current,
+    });
 
     // GPU-accelerated rendering (#2078). The WebGL addon replaces xterm's DOM
     // renderer with a WebGL2 canvas renderer — the single biggest render-
@@ -2499,6 +2506,7 @@ export function Terminal({
 
     return () => {
       stopDprWatch();
+      activityWatch.dispose();
       if (typeof document !== "undefined") {
         document.fonts?.removeEventListener?.("loadingdone", onFontsLoaded);
       }
@@ -2622,6 +2630,9 @@ export function Terminal({
     };
   }, []);
 
+  // A closed tab leaves no activity mark or bell history behind (#8360).
+  useEffect(() => () => forgetTabActivity(tabId), [tabId]);
+
   // Lease or release the WebGL context as the terminal enters or leaves the
   // screen (#4308). On mount the controller does not exist yet; the creation
   // effect reads isOnScreenRef instead.
@@ -2629,6 +2640,8 @@ export function Terminal({
     isOnScreenRef.current = isOnScreen;
     webglRendererRef.current?.setVisible(isOnScreen);
     if (!isOnScreen) return;
+    // Shown: its new output and bell are in view, so the tab's mark goes (#8360).
+    markTabActivitySeen(tabId);
     // Run the fit deferred while off screen (#4863) once the renderer leased
     // above has measured (next frame), so it lands on the grid the terminal is
     // shown with: one PTY resize. Fitting twice to the same grid is a no-op, so

@@ -21,7 +21,14 @@ import type { SessionEndKind } from "./dropCopy";
 import { STATUS_LABELS } from "./Tab";
 import { TabKindGlyph } from "./TabKindGlyph";
 import { TabStatusMark } from "./TabStatusMark";
-import { overflowEndKind, overflowStatusSummary, worstOverflowStatus } from "./tabOverflowStatus";
+import {
+  hiddenActivitySummary,
+  overflowEndKind,
+  overflowStatusSummary,
+  worstOverflowStatus,
+} from "./tabOverflowStatus";
+import { TabActivityMark } from "./TabActivityMark";
+import type { TabActivity } from "./tabActivity";
 import { CutName } from "@/components/ui/TruncatedText";
 import { isPinned } from "@/utils/pinnedTabs";
 
@@ -49,6 +56,8 @@ export interface TabListMenuProps {
    * tunnel's "Error" (#6784). `undefined` falls back to the terminal label.
    */
   statusLabelOf?: (tab: TerminalTab) => string | undefined;
+  /** Output or a bell a tab got while not shown (#8360), if any. */
+  activityOf?: (tabId: string) => TabActivity | undefined;
   /** Switch to the picked tab. */
   onSelect: (tab: TerminalTab) => void;
   /** Called as the list opens: the strip brings the ticked (active) tab into view. */
@@ -110,6 +119,7 @@ export function TabListMenu({
   statusOf,
   endKindOf,
   statusLabelOf,
+  activityOf,
   onSelect,
   onOpen,
 }: TabListMenuProps) {
@@ -148,6 +158,8 @@ export function TabListMenu({
   const row = (tab: TerminalTab) => {
     const title = titleOf(tab);
     const status = statusOf(tab);
+    // The shown tab's output is in view (#8360).
+    const activity = tab.id === activeTabId ? undefined : activityOf?.(tab.id);
     return (
       <MenuRadioItem
         key={tab.id}
@@ -161,8 +173,23 @@ export function TabListMenu({
           </span>
         }
         hint={
-          status ? (
-            <StatusHint status={status} endKind={endKindOf?.(tab)} label={statusLabelOf?.(tab)} />
+          status || activity ? (
+            <>
+              {activity && (
+                <TabActivityMark
+                  activity={activity}
+                  testId={`tab-bar-more-activity-${tab.id}`}
+                  className="tab-list-menu__activity"
+                />
+              )}
+              {status && (
+                <StatusHint
+                  status={status}
+                  endKind={endKindOf?.(tab)}
+                  label={statusLabelOf?.(tab)}
+                />
+              )}
+            </>
           ) : undefined
         }
       >
@@ -190,7 +217,14 @@ export function TabListMenu({
         hiddenTabs.filter((t) => statusOf(t) === worstHidden).map((t) => endKindOf?.(t))
       )
     : undefined;
-  const moreLabel = overflowStatusSummary(hiddenCount, hiddenStatuses);
+  // Output or a bell in a hidden tab shows on the button too (#8360).
+  const hiddenActivity = useMemo(
+    () => hiddenActivitySummary(hiddenTabs.map((t) => activityOf?.(t.id))),
+    [hiddenTabs, activityOf]
+  );
+  const moreLabel = [overflowStatusSummary(hiddenCount, hiddenStatuses), hiddenActivity.words]
+    .filter(Boolean)
+    .join(", ");
 
   const grouped = hiddenIds !== undefined;
   // While filtering, the heading counts the matches not in view (#6443).
@@ -223,6 +257,14 @@ export function TabListMenu({
               decorative
               className="tab-bar__more-state"
               testId="tab-bar-more-state"
+            />
+          )}
+          {hiddenActivity.mark && (
+            <TabActivityMark
+              activity={hiddenActivity.mark}
+              decorative
+              className="tab-bar__more-activity"
+              testId="tab-bar-more-activity"
             />
           )}
           {/* A narrow strip shows "+N" (#6443): its tabs keep the room. */}

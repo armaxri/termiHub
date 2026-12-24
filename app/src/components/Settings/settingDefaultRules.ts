@@ -167,6 +167,7 @@ export const SETTING_DEFAULT_RULES = {
   defaultShellIntegration: valueRule("defaultShellIntegration", false),
   terminalInlineImages: valueRule("terminalInlineImages", true),
   combineEmoji: valueRule("combineEmoji", false),
+  backgroundTabOutputMark: valueRule("backgroundTabOutputMark", true),
   // Editor
   askOpenSavedFileInTab: valueRule("askOpenSavedFileInTab", true),
   syntaxHighlighting: {

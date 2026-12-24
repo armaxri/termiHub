@@ -410,6 +410,13 @@ terminalInlineImages?: boolean,
  */
 combineEmoji?: boolean, 
 /**
+ * Mark a terminal tab that is not shown when it prints new output (#8360).
+ * `None` → the frontend default (on). A bell always marks its tab. Owned
+ * by the frontend `AppSettings.backgroundTabOutputMark`; the backend only
+ * persists it.
+ */
+backgroundTabOutputMark?: boolean, 
+/**
  * Row order of Network Tools host lists (Ping Sweep, Port Scanner, #5067):
  * `"address"` (numeric address order) or `"response"` (the order hosts
  * answered). `None` → the frontend default (`"address"`). Owned by the

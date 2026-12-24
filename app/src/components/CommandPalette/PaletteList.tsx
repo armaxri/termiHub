@@ -1,5 +1,6 @@
 import { collectLiveTabs, useAppStore } from "@/store/appStore";
 import type { ComboboxListNav } from "@/hooks/useComboboxListNav";
+import { useTabActivityOf } from "@/components/Terminal/useTabActivity";
 import { useOpenTabStatus } from "./useOpenTabStatus";
 import { PaletteOption, type PaletteActivate } from "./PaletteOption";
 import type { PaletteTrailContext } from "./PaletteOptionTrail";
@@ -33,12 +34,15 @@ export function PaletteList({
     collectLiveTabs(s).some((tab) => tab.contentType === "terminal")
   );
   const tabStatusOf = useOpenTabStatus();
+  const activityOf = useTabActivityOf();
   const context: PaletteTrailContext = {
     mode,
     runTarget,
     anyTerminal,
     connectionTypes,
     tabStatusOf,
+    // A shown tab's output is in view, so only a tab not shown has a mark (#8360).
+    tabActivityOf: (tab) => (tab.isActive ? undefined : activityOf(tab.id)),
   };
   const renderOption = (entry: PaletteEntry, index: number) => (
     <PaletteOption

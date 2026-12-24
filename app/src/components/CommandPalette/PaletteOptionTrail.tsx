@@ -2,6 +2,7 @@ import type { ConnectionTypeInfo } from "@/services/api";
 import { formatComboForDisplay } from "@/services/keybindings";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabMark } from "@/utils/tabStatus";
+import type { TabActivity } from "@/components/Terminal/tabActivity";
 import { favoriteToggleLabel } from "@/utils/connectionFavorites";
 import { OpenTabTrail } from "./OpenTabTrail";
 import { PALETTE_TRAIL_SEPARATOR, PaletteTrail } from "./PaletteTrail";
@@ -20,6 +21,8 @@ export interface PaletteTrailContext {
   anyTerminal: boolean;
   connectionTypes: readonly ConnectionTypeInfo[];
   tabStatusOf: (tab: TerminalTab) => TabMark | undefined;
+  /** Output or a bell an open tab got while not shown (#8360). Omitted: none. */
+  tabActivityOf?: (tab: TerminalTab) => TabActivity | undefined;
 }
 
 /** Props of {@link PaletteOptionTrail}. */
@@ -104,6 +107,7 @@ export function PaletteOptionTrail({
         <OpenTabTrail
           place={entry.place}
           mark={context.tabStatusOf(entry.place.tab)}
+          activity={context.tabActivityOf?.(entry.place.tab)}
           text={tabPlaceText(entry.place)}
         />
       );

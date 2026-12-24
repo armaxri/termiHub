@@ -1,5 +1,6 @@
 import type { TabStatus } from "@/utils/tabStatus";
 import type { SessionEndKind } from "./dropCopy";
+import type { TabActivity } from "./tabActivity";
 import { SESSION_END_TONES } from "./sessionEndIcons";
 
 /**
@@ -68,4 +69,24 @@ export function overflowEndKind(
 ): SessionEndKind | undefined {
   const ended = kinds.filter((k): k is SessionEndKind => k !== undefined);
   return ended.find((k) => SESSION_END_TONES[k] === "warning") ?? ended[0];
+}
+
+/**
+ * What the "N more" button says and draws of its hidden tabs' unseen activity
+ * (#8360): "1 bell, 2 with new output" in its name, and the bell mark when one
+ * rang (it outranks output), else the output dot. Empty when none has any.
+ */
+export function hiddenActivitySummary(activities: ReadonlyArray<TabActivity | undefined>): {
+  words: string;
+  mark: TabActivity | undefined;
+} {
+  const bells = activities.filter((a) => a === "bell").length;
+  const outputs = activities.filter((a) => a === "output").length;
+  const words = [
+    bells > 0 ? `${bells} ${bells === 1 ? "bell" : "bells"}` : "",
+    outputs > 0 ? `${outputs} with new output` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return { words, mark: bells > 0 ? "bell" : outputs > 0 ? "output" : undefined };
 }
