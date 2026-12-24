@@ -655,6 +655,15 @@ describe("stopping has one glyph, apart from Blocked (#8245)", () => {
         path.join("components", "TransferQueue", "TransferControls.tsx"),
         /data-testid="transfer-cancel"\s*icon=\{<MEANING_ICONS\.stop\b/,
       ],
+      // A cancelled row's status and the panel's Cancel all (#8393).
+      [
+        path.join("components", "TransferQueue", "TransferEntry.tsx"),
+        /state === "cancelled"\) \{\s*return \(\s*<MEANING_ICONS\.stop\b/,
+      ],
+      [
+        path.join("components", "TransferQueue", "TransferQueue.tsx"),
+        /icon=\{<MEANING_ICONS\.stop size=\{ICON_SIZE\.sm\} \/>\}\s*data-testid="transfer-cancel-all"/,
+      ],
       [
         path.join("components", "WorkflowSidebar", "WorkflowRunOutput.tsx"),
         /Icon:\s*MEANING_ICONS\.stop\b/,

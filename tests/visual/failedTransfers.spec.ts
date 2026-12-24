@@ -224,6 +224,19 @@ test.describe("failed transfer rows gallery", () => {
             )
               ? true
               : false,
+            // #8393: a cancelled status draws the stop square in its own neutral tone.
+            cancelledStop: (() => {
+              const row = byState("cancelled")[0];
+              const svg = row?.querySelector<SVGElement>(
+                "[data-testid=transfer-row-cancelled-glyph]"
+              );
+              const status = row?.querySelector<HTMLElement>(".transfer-row__status");
+              if (!svg || !status) return null;
+              return {
+                square: svg.classList.contains("lucide-square"),
+                neutral: getComputedStyle(svg).color === getComputedStyle(status).color,
+              };
+            })(),
           };
         });
         const where = `${theme} / ${cell}`;
@@ -237,6 +250,9 @@ test.describe("failed transfer rows gallery", () => {
         expect.soft(marks.cancelledBarNeutral, `${where}: a cancelled bar is neutral`).toBe(true);
         expect.soft(marks.cancelledFillIsError, `${where}: a cancelled bar is not red`).toBe(false);
         expect.soft(marks.cancelledGlyph, `${where}: no failure glyph when cancelled`).toBe(false);
+        expect
+          .soft(marks.cancelledStop, `${where}: a cancelled status shows the neutral stop square`)
+          .toEqual({ square: true, neutral: true });
       }
 
       const issues = await page.evaluate(auditLayout, {
@@ -323,6 +339,42 @@ for (const viewport of [
         const path = join(SCREENS, "failed-transfers", `panel--${size}--${theme}.png`);
         await page.screenshot({ path });
         await test.info().attach(`panel (${size}, ${theme})`, { path, contentType: "image/png" });
+
+        // #8393: Retry failed counts only what a retry may fix: the permission
+        // failure says Retry won't help, so it is skipped. Cancel all draws the stop square.
+        await expect(panel.locator("[data-testid=transfer-retry-failed]")).toHaveText(
+          "Retry failed (1)"
+        );
+        await expect(
+          panel.locator("[data-testid=transfer-cancel-all] svg.lucide-square")
+        ).toHaveCount(1);
+
+        // #8392: a failed row's status is one line beside its glyph, even at the
+        // minimum window, and a finished row has no empty speed or ETA cells.
+        const statuses = await panel.locator(".transfer-row__status--failed").evaluateAll((els) =>
+          els.map((el) => {
+            const box = el.getBoundingClientRect();
+            // One line of text is under two font sizes tall; two lines are over it.
+            const fontSize = parseFloat(getComputedStyle(el).fontSize);
+            const glyph = el.querySelector("svg")!.getBoundingClientRect();
+            return {
+              text: el.textContent ?? "",
+              oneLine: box.height < fontSize * 2,
+              glyphBeside:
+                glyph.right <= box.left + glyph.width + 2 &&
+                glyph.top >= box.top - 1 &&
+                glyph.bottom <= box.bottom + 1,
+            };
+          })
+        );
+        expect(statuses.map((s) => s.text)).toContain("failed after 3 tries");
+        for (const st of statuses) {
+          expect.soft(st.oneLine, `"${st.text}" is on one line`).toBe(true);
+          expect.soft(st.glyphBeside, `"${st.text}" has its glyph beside it`).toBe(true);
+        }
+        const settled = panel.locator(".transfer-row--settled");
+        await expect(settled).toHaveCount(2);
+        await expect(settled.locator(".transfer-row__speed, .transfer-row__eta")).toHaveCount(0);
 
         // #6599: the running transfer sorts first, so the failed rows never push
         // it, or its Pause and Cancel, out of the capped list.
