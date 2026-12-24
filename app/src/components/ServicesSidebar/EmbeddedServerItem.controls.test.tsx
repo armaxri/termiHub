@@ -74,7 +74,7 @@ describe("EmbeddedServerItem — run control and its one mark (#5852, #8114)", (
   it.each<[ServerStatus | undefined, string, string | undefined]>([
     [undefined, "Start", undefined],
     ["stopped", "Start", undefined],
-    ["starting", "Cancel start", "Starting"],
+    ["starting", "Don't start", "Starting"],
     ["running", "Stop", "Running"],
     ["error", "Retry", "Error"],
     ["waiting", "Don't start", "Waiting"],

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import { Play, Plus, Server } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
@@ -565,30 +565,64 @@ function GroupHeader({ row, onToggle, countsAbove = false, rowRef, rowProps }: G
       treeItem={{ ref: rowRef, props: rowProps }}
       className={`${rowClassName()} services-sidebar__group`}
       actions={
-        <span className="services-sidebar__group-count">
-          {row.shown !== undefined
-            ? tf("service.counts.shown", {
-                shown: String(row.shown),
-                total: String(row.models.length),
-              })
-            : problems.length === 0 || countsAbove
-              ? // The counts above say it all, once (#6320, #6326).
-                !countsAbove && running
-              : problems.slice(0, NAMED_PROBLEMS).map(({ id, label }, index) => (
-                  <Fragment key={id}>
-                    {index > 0 && " · "}
-                    <span className={`services-sidebar__problem services-sidebar__problem--${id}`}>
-                      {/* The failure glyph its rows draw, decorative beside its words (#8419). */}
-                      {id === "error" && failureGlyph("services-sidebar__problem-dot")}
-                      {/* Its rows' warning triangle, for one that runs but fails (#8499). */}
-                      {id === "failing" && failingGlyph("services-sidebar__problem-dot")}
-                      {label}
-                    </span>
-                  </Fragment>
-                ))}
-        </span>
+        row.shown !== undefined ? (
+          <GroupCounts
+            parts={[
+              {
+                id: "shown",
+                label: tf("service.counts.shown", {
+                  shown: String(row.shown),
+                  total: String(row.models.length),
+                }),
+              },
+            ]}
+          />
+        ) : problems.length === 0 || countsAbove ? (
+          // The counts above say it all, once (#6320, #6326).
+          <GroupCounts parts={countsAbove ? [] : [{ id: "running", label: running }]} />
+        ) : (
+          <GroupCounts parts={problems.slice(0, NAMED_PROBLEMS)} problem />
+        )
       }
     />
+  );
+}
+
+interface GroupCountsProps {
+  parts: readonly { id: string; label: string }[];
+  /** The parts are problems ("1 error"), not how many run or are shown. */
+  problem?: boolean;
+}
+
+/**
+ * The counts on a group's line (#8501): whole parts only. Where the line is
+ * too narrow, the parts that do not fit drop out whole, from the end (the chips
+ * above and the line's tooltip still say them); none is ever cut mid-word.
+ */
+function GroupCounts({ parts, problem = false }: GroupCountsProps) {
+  return (
+    <span className="services-sidebar__group-count">
+      {/* An empty first item: a part that does not fit wraps out of sight. */}
+      <span className="services-sidebar__count-lead" aria-hidden="true" />
+      {parts.map(({ id, label }, index) => (
+        <span
+          key={id}
+          className={[
+            "services-sidebar__count-part",
+            problem && `services-sidebar__problem services-sidebar__problem--${id}`,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          {index > 0 && <span className="services-sidebar__count-sep">{" · "}</span>}
+          {/* The failure glyph its rows draw, decorative beside its words (#8419). */}
+          {id === "error" && failureGlyph("services-sidebar__problem-dot")}
+          {/* Its rows' warning triangle, for one that runs but fails (#8499). */}
+          {id === "failing" && failingGlyph("services-sidebar__problem-dot")}
+          {label}
+        </span>
+      ))}
+    </span>
   );
 }
 

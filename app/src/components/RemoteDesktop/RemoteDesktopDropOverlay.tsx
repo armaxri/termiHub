@@ -1,5 +1,6 @@
 import { Upload } from "lucide-react";
 import { Spinner } from "@/components/ui";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import type { RemoteDesktopFilesStatus } from "@/hooks/useRemoteDesktopFiles";
 import { routeVia, unavailableCopy } from "./fileTransfer";
 
@@ -15,7 +16,8 @@ interface RemoteDesktopDropOverlayProps {
 
 /**
  * The dashed drop target shown while OS files are dragged over a graphical
- * session. It names the exact
+ * session. Its words sit on a solid card (the popover surface, #8479), so
+ * they read on any remote picture, bright or dark. It names the exact
  * destination — folder, the host the bytes land on, and the carrier — before
  * anything moves; without a usable route it explains why and how to enable
  * file transfer, and the drop is ignored.
@@ -29,19 +31,26 @@ export function RemoteDesktopDropOverlay({
     const { channel } = files;
     return (
       <div className="rd-drop" data-testid="remote-desktop-drop-overlay" data-state="ready">
-        <Upload className="rd-drop__icon" size={ICON_SIZE.xl} aria-hidden />
-        <span className="rd-drop__title">Drop to upload {subject}</span>
-        <span className="rd-drop__sub">
-          to <code>{destDir ?? files.defaultDir}</code> on <code>{channel.host}</code>
-        </span>
-        <span className="rd-drop__sub" data-testid="remote-desktop-drop-route">
-          {routeVia(channel)}
-        </span>
-        {!channel.sameHost && (
-          <span className="rd-drop__sub rd-drop__sub--warn">
-            {channel.host} is not the desktop host
+        <div className="rd-drop__card">
+          <Upload className="rd-drop__icon" size={ICON_SIZE.xl} aria-hidden />
+          <span className="rd-drop__title">Drop to upload {subject}</span>
+          <span className="rd-drop__sub">
+            to <code>{destDir ?? files.defaultDir}</code> on <code>{channel.host}</code>
           </span>
-        )}
+          <span className="rd-drop__sub" data-testid="remote-desktop-drop-route">
+            {routeVia(channel)}
+          </span>
+          {!channel.sameHost && (
+            <span className="rd-drop__sub rd-drop__sub--warn">
+              <MEANING_ICONS.warning
+                className={MEANING_TONE_CLASS.warning}
+                size={ICON_SIZE.sm}
+                aria-hidden
+              />
+              {channel.host} is not the desktop host
+            </span>
+          )}
+        </div>
       </div>
     );
   }
@@ -53,8 +62,10 @@ export function RemoteDesktopDropOverlay({
         data-testid="remote-desktop-drop-overlay"
         data-state="resolving"
       >
-        <Spinner size="md" label={null} />
-        <span className="rd-drop__title">Checking the file route…</span>
+        <div className="rd-drop__card">
+          <Spinner size="md" label={null} />
+          <span className="rd-drop__title">Checking the file route…</span>
+        </div>
       </div>
     );
   }
@@ -65,15 +76,17 @@ export function RemoteDesktopDropOverlay({
     const secret = files.needsSecret.kind === "key_passphrase" ? "key passphrase" : "password";
     return (
       <div className="rd-drop" data-testid="remote-desktop-drop-overlay" data-state="needsSecret">
-        <Upload className="rd-drop__icon" size={ICON_SIZE.xl} aria-hidden />
-        <span className="rd-drop__title">Drop to upload {subject}</span>
-        <span className="rd-drop__sub">
-          to <code>{files.channel.host}</code> — you'll be asked for the {secret} of{" "}
-          <code>
-            {files.needsSecret.username}@{files.needsSecret.host}
-          </code>{" "}
-          first
-        </span>
+        <div className="rd-drop__card">
+          <Upload className="rd-drop__icon" size={ICON_SIZE.xl} aria-hidden />
+          <span className="rd-drop__title">Drop to upload {subject}</span>
+          <span className="rd-drop__sub">
+            to <code>{files.channel.host}</code> — you'll be asked for the {secret} of{" "}
+            <code>
+              {files.needsSecret.username}@{files.needsSecret.host}
+            </code>{" "}
+            first
+          </span>
+        </div>
       </div>
     );
   }
@@ -88,9 +101,11 @@ export function RemoteDesktopDropOverlay({
       data-testid="remote-desktop-drop-overlay"
       data-state={files.status === "unavailable" ? files.reason : files.status}
     >
-      <Upload className="rd-drop__icon" size={ICON_SIZE.xl} aria-hidden />
-      <span className="rd-drop__title">{copy.title}</span>
-      <span className="rd-drop__sub">{copy.hint}</span>
+      <div className="rd-drop__card">
+        <Upload className="rd-drop__icon" size={ICON_SIZE.xl} aria-hidden />
+        <span className="rd-drop__title">{copy.title}</span>
+        <span className="rd-drop__sub">{copy.hint}</span>
+      </div>
     </div>
   );
 }

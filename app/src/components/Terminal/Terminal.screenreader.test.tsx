@@ -11,6 +11,7 @@ import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { Terminal } from "./Terminal";
 import { TerminalPortalProvider } from "./TerminalRegistry";
+import { terminalLeaveDescription } from "./terminalLeaveKeys";
 import { useAppStore } from "@/store/appStore";
 // The shared mock records every constructed instance in `mockXtermInstances`,
 // each seeding `options` from its constructor args so the ctor-provided
@@ -90,7 +91,8 @@ vi.mock("@/services/events", () => ({
   },
 }));
 
-vi.mock("@/services/keybindings", () => ({
+vi.mock("@/services/keybindings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/keybindings")>()),
   processKeyEvent: vi.fn(() => null),
   isAppShortcut: vi.fn(() => false),
   isChordPending: vi.fn(() => false),
@@ -246,5 +248,21 @@ describe("Terminal — the input is named after its session (#6594)", () => {
     });
 
     expect(terminalInput().hasAttribute("aria-label")).toBe(false);
+  });
+});
+
+describe("Terminal — the input names the keys that leave it (#8497)", () => {
+  it("describes the input with the leave keys", async () => {
+    renderTerminal("prod-db");
+    await act(async () => {
+      await wait(20);
+    });
+
+    const input = terminalInput();
+    const id = input.getAttribute("aria-describedby");
+    expect(id).toBeTruthy();
+    const description = xtermInstances[0].element.querySelector(`[id="${id}"]`);
+    expect(description?.textContent).toBe(terminalLeaveDescription());
+    expect(description?.textContent).toMatch(/^Press (Cmd|Ctrl)\+F6 to move to the next area/);
   });
 });

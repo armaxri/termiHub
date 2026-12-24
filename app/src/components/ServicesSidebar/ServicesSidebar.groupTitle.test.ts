@@ -1,7 +1,8 @@
 /**
  * A group's name keeps its room at the narrowest sidebar (#8420): the counts
- * beside it give way and cut at their end ("1 error · 1 wai…"), never the name
- * ("SSH tunne…"). jsdom lays nothing out, so the rules themselves are checked.
+ * beside it give way, never the name ("SSH tunne…"), and drop out in whole parts,
+ * never cut mid-word ("1 error · 1 wai…", #8501). jsdom lays nothing out, so the
+ * rules themselves are checked; the gallery checks the layout.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
@@ -32,13 +33,25 @@ describe("Services group line at the minimum width (#8420)", () => {
     expect(title.get("max-width")).toBe("100%");
   });
 
-  it("lets the counts give way, cut at their end", () => {
+  it("lets the counts give way", () => {
     const actions = rule(".services-sidebar__group > .sidebar-section-header__actions");
     expect(actions.get("flex")).toBe("0 1 auto");
     expect(actions.get("min-width")).toBe("0");
     const count = rule(".services-sidebar__group-count");
     expect(count.get("min-width")).toBe("0");
-    expect(count.get("text-overflow")).toBe("ellipsis");
     expect(count.has("flex-shrink")).toBe(false);
+  });
+
+  it("drops whole count parts, never cuts one mid-word (#8501)", () => {
+    const count = rule(".services-sidebar__group-count");
+    expect(count.has("text-overflow")).toBe(false);
+    expect(count.get("flex-wrap")).toBe("wrap");
+    expect(count.get("height")).toBe("1lh");
+    expect(count.get("overflow")).toBe("hidden");
+    // The empty lead item: even the first part wraps out of sight, whole.
+    expect(rule(".services-sidebar__count-lead").get("width")).toBe("0");
+    const part = rule(".services-sidebar__count-part");
+    expect(part.get("flex")).toBe("none");
+    expect(part.get("white-space")).toBe("nowrap");
   });
 });

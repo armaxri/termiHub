@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Folder, Upload } from "lucide-react";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { Upload } from "lucide-react";
 import { Modal, Button, Field, Input, Spinner } from "@/components/ui";
+import { FileListingError } from "@/components/Sidebar/FileListingError";
 import { isImeComposing } from "@/utils/imeComposition";
-import { errorMessage } from "@/utils/errorMessage";
+import { listingFailureMessage } from "@/utils/fileOpError";
 import type { RemoteFolderListing } from "./browseRemoteFiles";
-import { parentDir } from "@/utils/paths";
-
+import { RemoteDesktopFolderRows } from "./RemoteDesktopFolderRows";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+
 interface RemoteDesktopUploadFolderDialogProps {
   /** Whether the dialog is open (controlled). */
   open: boolean;
@@ -17,23 +17,25 @@ interface RemoteDesktopUploadFolderDialogProps {
   defaultDir: string;
   /** List a folder's sub-folders on the side channel (resolving `~`). */
   listFolders: (dir: string) => Promise<RemoteFolderListing>;
-  /** Confirm with the chosen (trimmed, non-empty) folder. */
+  /** Confirm with the chosen (resolved, listed) folder. */
   onSubmit: (dir: string) => void;
   /** Dismiss without uploading. */
   onCancel: () => void;
 }
 
 type ListState =
-  | { status: "loading" }
+  | { status: "loading"; target: string }
   | { status: "ready"; listing: RemoteFolderListing }
-  | { status: "error"; message: string };
+  | { status: "error"; target: string; message: string };
 
 /**
  * "Upload to folder…" of the remote-desktop Files popover (#4192, picker
  * #4204): browse the side-channel host's folders (or type one; `~/…` is the
- * account's home), then pick the local files. The backend checks the folder
- * exists before anything moves; the choice is remembered for the session once
- * an upload into it starts.
+ * account's home), then pick the local files. The rows are the file list's
+ * rows and cells, Up is the file browser's `upFolder`, and a failed listing is
+ * the file browser's failure block with Retry (#8479). **Choose files…** only
+ * confirms a folder that listed: a typed folder is listed first, and a folder
+ * that could not be read is never offered.
  */
 export function RemoteDesktopUploadFolderDialog({
   open,
@@ -44,39 +46,51 @@ export function RemoteDesktopUploadFolderDialog({
   onCancel,
 }: RemoteDesktopUploadFolderDialogProps) {
   const [dir, setDir] = useState(defaultDir);
-  const [list, setList] = useState<ListState>({ status: "loading" });
+  const [list, setList] = useState<ListState>({ status: "loading", target: defaultDir });
   const request = useRef(0);
   // The parent passes a fresh function each render; listing must not re-run.
   const listRef = useRef(listFolders);
   listRef.current = listFolders;
+  const submitRef = useRef(onSubmit);
+  submitRef.current = onSubmit;
 
-  const load = useCallback((target: string) => {
+  /** List `target`; with `thenSubmit`, confirm it once it lists. */
+  const load = useCallback((target: string, thenSubmit = false) => {
     const id = ++request.current;
-    setList({ status: "loading" });
+    setDir(target);
+    setList({ status: "loading", target });
     listRef
       .current(target)
       .then((listing) => {
         if (id !== request.current) return;
         setDir(listing.path);
         setList({ status: "ready", listing });
+        if (thenSubmit) submitRef.current(listing.path);
       })
       .catch((err: unknown) => {
-        if (id === request.current) setList({ status: "error", message: errorMessage(err) });
+        if (id === request.current) {
+          setList({ status: "error", target, message: listingFailureMessage(err) });
+        }
       });
   }, []);
 
   useEffect(() => {
     if (!open) return;
-    setDir(defaultDir);
     load(defaultDir);
   }, [open, defaultDir, load]);
 
   const trimmed = dir.trim();
   const current = list.status === "ready" ? list.listing.path : null;
+  // Nothing to confirm while listing, nor a folder that could not be read.
+  const cannotSubmit =
+    !trimmed || list.status === "loading" || (list.status === "error" && trimmed === list.target);
 
   const handleSubmit = useCallback(() => {
-    if (trimmed) onSubmit(trimmed);
-  }, [trimmed, onSubmit]);
+    if (!trimmed) return;
+    // A typed folder that is not listed yet is checked first.
+    if (trimmed === current) onSubmit(trimmed);
+    else load(trimmed, true);
+  }, [trimmed, current, onSubmit, load]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -84,9 +98,9 @@ export function RemoteDesktopUploadFolderDialog({
       e.preventDefault();
       // Enter on a typed folder that is not listed yet opens it first.
       if (trimmed && trimmed !== current) load(trimmed);
-      else handleSubmit();
+      else if (!cannotSubmit) handleSubmit();
     },
-    [trimmed, current, load, handleSubmit]
+    [trimmed, current, cannotSubmit, load, handleSubmit]
   );
 
   return (
@@ -111,7 +125,7 @@ export function RemoteDesktopUploadFolderDialog({
             variant="primary"
             icon={<Upload size={ICON_SIZE.sm} />}
             onClick={handleSubmit}
-            disabled={!trimmed}
+            disabled={cannotSubmit}
             data-testid="remote-desktop-upload-folder-submit"
           >
             Choose files…
@@ -142,49 +156,15 @@ export function RemoteDesktopUploadFolderDialog({
           </div>
         )}
         {list.status === "error" && (
-          <div className="rd-folder-picker__status rd-folder-picker__status--error" role="alert">
-            <MEANING_ICONS.failure
-              className={MEANING_TONE_CLASS.failure}
-              size={ICON_SIZE.sm}
-              aria-hidden
-            />
-            <span>{list.message}</span>
-          </div>
+          <FileListingError
+            error={list.message}
+            onRetry={() => load(list.target)}
+            testIdPrefix="remote-desktop-folder-picker-error"
+            data-testid="remote-desktop-folder-picker-error"
+          />
         )}
         {list.status === "ready" && (
-          <ul className="rd-folder-picker__list">
-            {list.listing.path !== "/" && (
-              <li>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  fullWidth
-                  icon={<ArrowUp size={ICON_SIZE.sm} />}
-                  onClick={() => load(parentDir(list.listing.path))}
-                  data-testid="remote-desktop-folder-picker-up"
-                >
-                  ..
-                </Button>
-              </li>
-            )}
-            {list.listing.folders.map((folder) => (
-              <li key={folder.path}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  fullWidth
-                  icon={<Folder size={ICON_SIZE.sm} />}
-                  onClick={() => load(folder.path)}
-                  data-testid="remote-desktop-folder-picker-entry"
-                >
-                  {folder.name}
-                </Button>
-              </li>
-            ))}
-            {list.listing.folders.length === 0 && (
-              <li className="rd-folder-picker__status">No sub-folders</li>
-            )}
-          </ul>
+          <RemoteDesktopFolderRows listing={list.listing} onOpen={(path) => load(path)} />
         )}
       </div>
     </Modal>

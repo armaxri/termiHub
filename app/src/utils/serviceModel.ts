@@ -346,13 +346,15 @@ function serviceActions(
   offered: ReadonlySet<ServiceActionId>
 ): ServiceAction[] {
   return SERVICE_ACTION_ORDER.filter((id) => offered.has(id)).map((id) => {
+    // Ending a start that has not happened yet is one deed, one word: "Don't
+    // start" on a Starting row as on a Waiting one (#6117 F-015, #8501).
     const cancels = id === "stop" && state === "starting";
     // Its agent cannot be reached: the stop waits for it (#6888), and says so
     // in its label, not a bare square (services-1, #7524).
     const queues = id === "stop" && state === "notReachable";
     const label = t(
       cancels
-        ? "service.action.cancelStart"
+        ? ACTION_LABELS.stopWaiting
         : queues
           ? "service.action.stop.whenBack"
           : ACTION_LABELS[id]
@@ -592,6 +594,29 @@ export function serviceRunControl(model: ServiceModel): ServiceRunControl | unde
   if (fix) return { step: fix };
   const action = model.actions.find((a) => a.shortcut === SERVICE_RUN_KEY);
   return action && { action };
+}
+
+/** A next step that is the same deed as one of the row's actions (#8501). */
+const STEP_ACTIONS: Partial<Record<ServiceNextStepId, ServiceActionId>> = {
+  restart: "restart",
+};
+
+/** The action that `step` is, when it is one: Restart to apply is Restart. */
+export function stepAction(step: ServiceNextStep): ServiceActionId | undefined {
+  return STEP_ACTIONS[step.id];
+}
+
+/**
+ * The actions a menu lists below `steps` (#8501): none that a step already is.
+ * A row whose saved changes wait lists Restart once, first, as its fix, with
+ * the run key the action carried.
+ */
+export function actionsBesideSteps(
+  actions: readonly ServiceAction[],
+  steps: readonly ServiceNextStep[]
+): ServiceAction[] {
+  const listed = new Set(steps.map(stepAction));
+  return actions.filter((action) => !listed.has(action.id));
 }
 
 /** The offline agent that keeps `model` from working, if that is what does. */

@@ -13,7 +13,7 @@ import { NO_CONTEXT } from "@/test/serviceContext";
 import { withTooltip } from "@/test/tooltip";
 import type { TunnelConfig, TunnelState } from "@/types/tunnel";
 import type { EmbeddedServerConfig, ServerState } from "@/types/embeddedServer";
-import { chooseInRowMore, rowMark, rowTip } from "@/test/sharedRow";
+import { chooseInRowMore, openRowMore, rowMark, rowTip } from "@/test/sharedRow";
 
 const STATS = { bytesSent: 0, bytesReceived: 0, activeConnections: 0, totalConnections: 0 };
 
@@ -87,6 +87,13 @@ function renderServer(state: ServerState) {
       )
     );
   });
+}
+
+/** The menu lists Restart once, first, as its fix, with the run key (#8501). */
+function expectOneRestartFirst(items: string[]) {
+  expect(items.filter((item) => item.startsWith("Restart"))).toEqual([items[0]]);
+  expect(items[0]).toBe("RestartSpace");
+  expect(items).toContain("Stop");
 }
 
 const q = (testId: string) => container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
@@ -163,6 +170,18 @@ describe("a running tunnel with saved changes (#6774)", () => {
     expect(onReconnect).toHaveBeenCalledWith("tun-1");
   });
 
+  it("lists Restart once in its menu, first, with Space (#8501)", async () => {
+    renderTunnel({
+      tunnelId: "tun-1",
+      status: "connected",
+      stats: STATS,
+      boundAddress: "127.0.0.1:15432",
+      restartPending: true,
+    });
+    expectOneRestartFirst(await openRowMore("tunnel-more-tun-1"));
+    expect(document.querySelector(`[data-testid="tunnel-restart-to-apply-tun-1"]`)).not.toBeNull();
+  });
+
   it("is a plain running row once restarted", () => {
     renderTunnel({
       tunnelId: "tun-1",
@@ -215,6 +234,18 @@ describe("a running file server with saved changes (#6774)", () => {
     onRestart.mockClear();
     await act(async () => action!.click());
     expect(onRestart).toHaveBeenCalledWith("srv-1");
+  });
+
+  it("lists Restart once in its menu, first, with Space (#8501)", async () => {
+    renderServer({
+      serverId: "srv-1",
+      status: "running",
+      stats: STATS,
+      boundAddress: "127.0.0.1:8080",
+      restartPending: true,
+    });
+    expectOneRestartFirst(await openRowMore("server-more-srv-1"));
+    expect(document.querySelector(`[data-testid="server-restart-to-apply-srv-1"]`)).not.toBeNull();
   });
 
   it("is a plain running row once restarted (#8228)", () => {

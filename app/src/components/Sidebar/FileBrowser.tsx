@@ -17,11 +17,10 @@ import {
   Copy,
   Scissors,
   ClipboardPaste,
-  X,
   ExternalLink,
   FolderInput,
 } from "lucide-react";
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useAppStore, getActiveTab } from "@/store/appStore";
 import { FileBrowserEmptyActions } from "./FileBrowserEmptyActions";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
@@ -129,7 +128,7 @@ import { isImeComposing } from "@/utils/imeComposition";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { errorMessage } from "@/utils/errorMessage";
-import { permanentFailureHint } from "@/utils/permanentFailureHint";
+import { FileBrowserErrorActions, FileListingError } from "./FileListingError";
 import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
 import {
   agentChangesUnavailableReason,
@@ -983,104 +982,6 @@ function useFileBrowserSync() {
   ]);
 
   return { navigateToCwd, hasCwd: !!cwd, cdToCurrentPath, canCd, placeholder };
-}
-
-/** Props for {@link FileBrowserErrorActions}. */
-interface FileBrowserErrorActionsProps {
-  /** Re-invoke the directory listing. Returns a promise so Retry shows a pending state. */
-  onRetry: () => void | Promise<void>;
-  /** Dismiss the error and return the browser to a usable state. */
-  onDismiss: () => void;
-  /** Root for the two controls' `data-testid`s (`<prefix>-retry` / `<prefix>-dismiss`). */
-  testIdPrefix: string;
-}
-
-/**
- * Recovery controls shown on a failed directory listing: a **Retry**
- * that re-invokes the listing (driving the Button's async pending state) and a
- * **Close** that clears the error so the placeholder/banner is no longer a
- * dead-end. Composed from the shared `Button` primitive.
- */
-function FileBrowserErrorActions({
-  onRetry,
-  onDismiss,
-  testIdPrefix,
-}: FileBrowserErrorActionsProps) {
-  return (
-    <div className="file-browser__error-actions">
-      <Button
-        variant="secondary"
-        size="sm"
-        icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-        onClick={onRetry}
-        data-testid={`${testIdPrefix}-retry`}
-      >
-        Retry
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        icon={<X size={ICON_SIZE.sm} />}
-        onClick={onDismiss}
-        data-testid={`${testIdPrefix}-dismiss`}
-      >
-        Close
-      </Button>
-    </div>
-  );
-}
-
-/** Props for {@link FileListingError}. */
-export interface FileListingErrorProps {
-  /** Why the folder could not be listed. */
-  error: string;
-  /** List the folder again. Returns a promise so Retry shows a pending state. */
-  onRetry: () => void | Promise<void>;
-  /** Dismiss the error. */
-  onDismiss: () => void;
-  /** Root of the controls' test ids (`<prefix>-retry` / `<prefix>-dismiss`). */
-  testIdPrefix: string;
-  /** The block's own test id, when it needs one. */
-  "data-testid"?: string;
-}
-
-/**
- * A file listing's failure block: the failure glyph in the failure tone, the
- * reason, the "Retry won't help…" hint when the cause is permanent (#6522),
- * then Retry and Close. The sidebar file browser and each transfer-view pane
- * render this one block (#8389), so a failed listing looks the same in both.
- */
-export function FileListingError({
-  error,
-  onRetry,
-  onDismiss,
-  testIdPrefix,
-  "data-testid": testId,
-}: FileListingErrorProps) {
-  const hint = permanentFailureHint(error);
-  return (
-    <div className="file-browser__error" role="alert" data-testid={testId}>
-      <div className="file-browser__error-message">
-        <MEANING_ICONS.failure
-          size={ICON_SIZE.sm}
-          className={MEANING_TONE_CLASS.failure}
-          aria-hidden="true"
-          data-icon="failure"
-        />
-        <span>{error}</span>
-      </div>
-      {hint && (
-        <p className="file-browser__error-hint" data-testid={`${testIdPrefix}-hint`}>
-          {hint}
-        </p>
-      )}
-      <FileBrowserErrorActions
-        onRetry={onRetry}
-        onDismiss={onDismiss}
-        testIdPrefix={testIdPrefix}
-      />
-    </div>
-  );
 }
 
 export function FileBrowser() {

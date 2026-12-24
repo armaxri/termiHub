@@ -1,0 +1,216 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { DEFAULT_AGENT_SETTINGS, type RemoteAgentDefinition } from "@/types/connection";
+import type { AgentFavoriteCandidate } from "@/utils/connectionFavorites";
+import { useAppStore } from "@/store/appStore";
+import { searchSections, emptyQuerySections } from "./paletteRanking";
+import type { PaletteEntry } from "./paletteEntry";
+
+const requestAgentRowAction = vi.fn();
+vi.mock("@/components/Sidebar/AgentNode/agentRowRequest", () => ({
+  requestAgentRowAction: (...args: unknown[]) => requestAgentRowAction(...args),
+}));
+const openAgentShellSession = vi.fn();
+vi.mock("@/components/Sidebar/AgentNode/openAgentShellSession", () => ({
+  openAgentShellSession: (...args: unknown[]) => openAgentShellSession(...args),
+}));
+
+import {
+  agentConnectionEntries,
+  agentPaletteState,
+  remoteAgentEntries,
+  runAgentRowEntry,
+  type AgentPaletteSources,
+} from "./paletteAgentEntries";
+
+const NOT_INSTALLED = "[thub-code:agent_missing] termihub-agent: not found";
+
+function agent(overrides: Partial<RemoteAgentDefinition> = {}): RemoteAgentDefinition {
+  return {
+    id: "pi",
+    name: "Raspberry",
+    description: "Lab bench",
+    config: { host: "pi.lan", port: 22, username: "me", authMethod: "key" },
+    connectionState: "disconnected",
+    isExpanded: false,
+    agentSettings: DEFAULT_AGENT_SETTINGS,
+    ...overrides,
+  } as RemoteAgentDefinition;
+}
+
+function sources(
+  remoteAgents: RemoteAgentDefinition[],
+  extra: Partial<AgentPaletteSources> = {}
+): AgentPaletteSources {
+  return {
+    remoteAgents,
+    agentCandidates: [],
+    setupPhases: {},
+    desktopVersion: "1.2.0",
+    ...extra,
+  };
+}
+
+const agentEntry = (entries: PaletteEntry[]) =>
+  entries.find((e) => e.kind === "agent") as Extract<PaletteEntry, { kind: "agent" }>;
+const keys = (entries: PaletteEntry[]) => entries.map((e) => e.key);
+
+beforeEach(() => {
+  requestAgentRowAction.mockClear();
+  openAgentShellSession.mockClear();
+});
+
+describe("agentPaletteState (#8516)", () => {
+  it("offers the row's action in each state, in the row's words", () => {
+    expect(agentPaletteState(agent(), undefined, "1.2.0")).toMatchObject({
+      state: "Offline",
+      action: "connect",
+    });
+    expect(agentPaletteState(agent({ lastError: "boom" }), undefined, "1.2.0")).toMatchObject({
+      state: "Connection failed",
+      action: "reconnect",
+    });
+    expect(
+      agentPaletteState(agent({ lastError: NOT_INSTALLED }), undefined, "1.2.0")
+    ).toMatchObject({ action: "setup" });
+    expect(
+      agentPaletteState(agent({ connectionState: "connecting" }), undefined, "1.2.0")
+    ).toMatchObject({ action: "cancel-connect" });
+    expect(
+      agentPaletteState(agent({ connectionState: "reconnecting" }), undefined, "1.2.0")
+    ).toMatchObject({ action: "stop-reconnecting" });
+    expect(
+      agentPaletteState(agent({ connectionState: "connected" }), undefined, "1.2.0")
+    ).toMatchObject({ state: "Connected", action: "new-connection", updateRequired: false });
+  });
+
+  it("offers Update agent… on a connected agent that must be updated", () => {
+    const old = agent({
+      connectionState: "connected",
+      capabilities: { agentVersion: "0.1.0" } as never,
+    });
+    expect(agentPaletteState(old, undefined, "1.2.0")).toMatchObject({
+      state: "Update required",
+      action: "update",
+      updateRequired: true,
+    });
+  });
+
+  it("offers nothing while a setup installs the agent", () => {
+    expect(agentPaletteState(agent(), "installing", "1.2.0").action).toBeNull();
+  });
+});
+
+describe("remoteAgentEntries (#8516)", () => {
+  it("lists an offline agent with Edit, then New remote agent", () => {
+    expect(keys(remoteAgentEntries(sources([agent()])))).toEqual([
+      "agent:pi",
+      "command:edit-agent-pi",
+      "command:new-remote-agent",
+    ]);
+  });
+
+  it("adds Disconnect and New shell session while the agent is connected", () => {
+    const entries = remoteAgentEntries(sources([agent({ connectionState: "connected" })]));
+    expect(entries.map((e) => e.label)).toEqual([
+      "Raspberry",
+      "Disconnect remote agent: Raspberry",
+      "New shell session: Raspberry",
+      "Edit remote agent: Raspberry",
+      "New remote agent",
+    ]);
+  });
+
+  it("keeps New shell session away while the agent must be updated", () => {
+    const old = agent({
+      connectionState: "connected",
+      capabilities: { agentVersion: "0.1.0" } as never,
+    });
+    expect(keys(remoteAgentEntries(sources([old])))).not.toContain("command:new-shell-agent-pi");
+  });
+
+  it("shows an agent with no action as unavailable, saying its state", async () => {
+    const { isDisabled, disabledReason } = await import("./paletteEntry");
+    const entry = agentEntry(
+      remoteAgentEntries(sources([agent()], { setupPhases: { pi: "installing" } }))
+    );
+    expect(isDisabled(entry)).toBe(true);
+    expect(disabledReason(entry)).toBe("Installing…");
+  });
+
+  it("is found by the agent's name, host, description and kind words", () => {
+    const entries = remoteAgentEntries(sources([agent()]));
+    for (const query of ["Raspb", "pi.lan", "bench", "remote agent"]) {
+      const hits = searchSections(entries, query).flatMap((s) => s.entries);
+      expect(keys(hits)).toContain("agent:pi");
+    }
+  });
+
+  it("lists agents and their actions under Remote agents on the empty list", () => {
+    const sections = emptyQuerySections(remoteAgentEntries(sources([agent()])), []);
+    expect(sections.map((s) => s.label)).toEqual(["Remote agents"]);
+  });
+
+  it("runs the row's own action on the agent's row; New connection opens the editor", () => {
+    runAgentRowEntry(agentEntry(remoteAgentEntries(sources([agent()]))));
+    expect(requestAgentRowAction).toHaveBeenCalledWith("pi", "connect");
+
+    const openAgentDefinitionEditorTab = vi.fn();
+    useAppStore.setState({ openAgentDefinitionEditorTab } as never);
+    runAgentRowEntry(
+      agentEntry(remoteAgentEntries(sources([agent({ connectionState: "connected" })])))
+    );
+    expect(openAgentDefinitionEditorTab).toHaveBeenCalledWith("pi", "new", null);
+  });
+
+  it("disconnects on the agent's row and opens a shell session on the agent", () => {
+    const connected = agent({ connectionState: "connected" });
+    const entries = remoteAgentEntries(sources([connected]));
+    const run = (key: string) =>
+      (entries.find((e) => e.key === key) as Extract<PaletteEntry, { kind: "command" }>).run();
+    run("command:disconnect-agent-pi");
+    expect(requestAgentRowAction).toHaveBeenCalledWith("pi", "disconnect");
+    run("command:new-shell-agent-pi");
+    expect(openAgentShellSession).toHaveBeenCalledWith(connected);
+  });
+
+  it("opens the agent's editor and the new agent editor", () => {
+    const openConnectionEditorTab = vi.fn();
+    useAppStore.setState({ openConnectionEditorTab } as never);
+    const entries = remoteAgentEntries(sources([agent()]));
+    for (const e of entries.filter((x) => x.kind === "command")) {
+      (e as Extract<PaletteEntry, { kind: "command" }>).run();
+    }
+    expect(openConnectionEditorTab.mock.calls).toEqual([["pi"], ["new-remote-agent"]]);
+  });
+});
+
+describe("agentConnectionEntries (#8516)", () => {
+  const candidate: AgentFavoriteCandidate = {
+    key: "agent:pi:d1",
+    agent: agent(),
+    definitionId: "d1",
+    details: { name: "Build shell", sessionType: "shell" } as never,
+    starred: false,
+  };
+
+  it("lists a connection saved on an agent under its own name", () => {
+    expect(agentConnectionEntries([candidate])).toEqual([
+      expect.objectContaining({
+        kind: "agent-connection",
+        key: "agent-connection:pi:d1",
+        label: "Build shell",
+        agentName: "Raspberry",
+        definitionId: "d1",
+      }),
+    ]);
+  });
+
+  it("is found by its name and by its agent's name", () => {
+    const entries = agentConnectionEntries([candidate]);
+    for (const query of ["Build", "Raspberry"]) {
+      expect(keys(searchSections(entries, query).flatMap((s) => s.entries))).toEqual([
+        "agent-connection:pi:d1",
+      ]);
+    }
+  });
+});

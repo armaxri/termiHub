@@ -4,17 +4,21 @@ import type { EmbeddedServerConfig, ServerState, ServerStatus } from "@/types/em
 import type { ServiceCause } from "@/types/generated/ServiceCause";
 import type { TunnelConfig, TunnelState, TunnelStatus, TunnelType } from "@/types/tunnel";
 import {
+  actionsBesideSteps,
   fileServerModel,
   SERVICE_ACTION_ORDER,
   serviceCounts,
   serviceFails,
   serviceLeadStep,
   serviceOnlyLabel,
+  stepAction,
   tunnelModel,
   withoutAgent,
+  type ServiceAction,
   type ServiceActionId,
   type ServiceContext,
   type ServiceModel,
+  type ServiceNextStep,
 } from "./serviceModel";
 import type { PairStatus } from "./tunnelChain";
 
@@ -152,7 +156,8 @@ describe("actions are the same for both kinds", () => {
     const run = (status: TunnelStatus) =>
       tunnelModel(tunnel(), tunnelIn(status), CONTEXT).actions[0].label;
     expect(run("connected")).toBe("Stop");
-    expect(run("connecting")).toBe("Cancel start");
+    // A start that has not happened yet: one deed, one word (#8501).
+    expect(run("connecting")).toBe("Don't start");
     expect(run("waiting")).toBe("Don't start");
     expect(run("disconnected")).toBe("Start");
     expect(run("error")).toBe("Retry");
@@ -754,5 +759,27 @@ describe("the address, only while it runs", () => {
     expect(at({ host: EDGE })).toBe("http://localhost:8080 on Edge box");
     expect(at({ host: EDGE, bindHost: "0.0.0.0" })).toBe("http://edge.example:8080");
     expect(at({ host: { kind: "agent", agentId: "nohost" }, bindHost: "0.0.0.0" })).toBeUndefined();
+  });
+});
+
+describe("a step that is one of the row's actions (#8501)", () => {
+  const action = (id: ServiceActionId): ServiceAction => ({ id, label: id });
+  it("is listed once: as the step, not again among the actions", () => {
+    const steps: ServiceNextStep[] = [{ id: "restart", label: "Restart" }];
+    expect(stepAction(steps[0])).toBe("restart");
+    expect(
+      actionsBesideSteps([action("stop"), action("restart"), action("edit")], steps).map(
+        (a) => a.id
+      )
+    ).toEqual(["stop", "edit"]);
+  });
+
+  it("keeps every action when no step is one", () => {
+    const steps: ServiceNextStep[] = [{ id: "edit", label: "Edit what to reach" }];
+    expect(stepAction(steps[0])).toBeUndefined();
+    expect(actionsBesideSteps([action("stop"), action("edit")], steps).map((a) => a.id)).toEqual([
+      "stop",
+      "edit",
+    ]);
   });
 });

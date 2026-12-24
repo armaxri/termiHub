@@ -128,7 +128,8 @@ vi.mock("@/services/events", () => ({
   },
 }));
 
-vi.mock("@/services/keybindings", () => ({
+vi.mock("@/services/keybindings", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/keybindings")>()),
   processKeyEvent: vi.fn(() => null),
   isAppShortcut: vi.fn(() => false),
   isChordPending: vi.fn(() => false),

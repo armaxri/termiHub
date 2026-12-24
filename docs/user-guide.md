@@ -301,7 +301,9 @@ exact folder and host the files go to before you drop. Or use the toolbar's **Fi
 (**Upload files…**, or **Upload to folder…** to pick another folder for this session). Uploads
 appear in the Transfers queue with progress and can be cancelled; closing the session cancels
 them. Folders upload recursively, symbolic links are skipped, and a name clash keeps both files
-(`notes (1).md`) — nothing is overwritten. If the SSH host is not the desktop host (for example a
+(`notes (1).md`) — nothing is overwritten. Unlike the File Browser, a remote desktop upload does not
+ask about clashes: a drop never puts a question over the desktop, and the **Files** popover says
+"Name clashes keep both files". If the SSH host is not the desktop host (for example a
 bastion, or a linked SSH connection on another machine), every label names the SSH host, because
 that is where the files go. When the SSH server
 refuses SFTP, the Files button shows a warning dot and VNC keeps running.
@@ -310,7 +312,8 @@ To fetch files back, use **Files → Browse remote files**: the regular File Bro
 same SSH or agent host, at the upload folder, with a line at the top naming the account, host and
 carrier. Download works as in any File Browser: you pick the local folder, the file runs in the
 Transfers queue, and remote names are sanitised before they touch your disk. **Upload to folder…**
-lets you browse that host's folders instead of typing a path, and the upload summary's **Reveal**
+lets you browse that host's folders instead of typing a path (a typed folder is checked before you
+pick files, and a folder that cannot be listed says why and offers **Retry**), and the upload summary's **Reveal**
 opens the browser at the destination. The browser closes with the session; view-only sessions
 have no entry point.
 

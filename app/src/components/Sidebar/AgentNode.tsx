@@ -20,7 +20,6 @@ import { AgentSetupStallLine } from "./AgentSetupStallLine";
 import { AgentReasonLine } from "./AgentReasonLine";
 import { agentUpdateRequiredReason } from "./agentFailureReason";
 import "@/components/ServiceListItem/ServiceListItem.css";
-import { resolveAgentUpdateState } from "@/utils/agentVersion";
 import { useDesktopVersion } from "@/hooks/useDesktopVersion";
 import { AgentUpdateBanner } from "@/components/AgentUpdateBanner";
 import { AgentLegacyServiceStrip } from "@/components/AgentLegacyServiceStrip";
@@ -52,6 +51,9 @@ import { AgentNodeDialogs } from "./AgentNode/AgentNodeDialogs";
 import { AgentNodeTree } from "./AgentNode/AgentNodeTree";
 import { AgentNodeIdleHint } from "./AgentNode/AgentNodeIdleHint";
 import { useAgentNodeData } from "./AgentNode/useAgentNodeData";
+import type { AgentHeaderActions } from "./AgentNode/agentHeaderTypes";
+import { agentRowActionDeed, agentUpdateFlags } from "./AgentNode/agentRowAction";
+import { useAgentRowRequest, type AgentRowRequestKind } from "./AgentNode/agentRowRequest";
 
 export {
   agentRowPresentation,
@@ -166,15 +168,13 @@ export function AgentNode({
   // loading, the badge stays hidden ("unknown") rather than flashing incompatible.
   const desktopVersion = useDesktopVersion();
   const agentVersion = agent.capabilities?.agentVersion;
-  const agentUpdateState = isConnected
-    ? resolveAgentUpdateState(agentVersion, desktopVersion)
-    : "unknown";
-  const canUpdateAgent =
-    !!desktopVersion &&
-    (agentUpdateState === "update-available" || agentUpdateState === "incompatible");
   // It does not work with this termiHub until it is updated: the update is the
   // row's one action, its menu's first item and its reason line's step (#8268).
-  const updateRequired = canUpdateAgent && agentUpdateState === "incompatible";
+  const {
+    updateState: agentUpdateState,
+    canUpdateAgent,
+    updateRequired,
+  } = agentUpdateFlags(agent, desktopVersion);
   const updateReason = useMemo(
     () => (updateRequired ? agentUpdateRequiredReason(agent.config.host) : null),
     [updateRequired, agent.config.host]
@@ -257,6 +257,53 @@ export function AgentNode({
     [onMoveBy, agent.id, startRename]
   );
 
+  // The header's actions: its hover action, its menu, and what the command
+  // palette asks the row to do (#8516).
+  const headerActions: AgentHeaderActions = {
+    toggleRemoteAgent,
+    handleConnect,
+    handleCancelConnect,
+    handleStopReconnecting,
+    openSetupDialog,
+    handleNewConnection,
+    newFolderMenu,
+    handleRefresh,
+    setRunningSessionsOpen,
+    handleOpenUpdate,
+    handleDisconnectFromMenu,
+    requestShutdown: shutdown.requestShutdown,
+    handleNewShellSession,
+    handleNewSerialSession,
+    onMoveBy,
+    openConnectionEditorTab,
+    startRename: () => startRename(agent.id),
+    setConfirmingDelete,
+    setAllFoldersExpanded: tree.setAllFoldersExpanded,
+  };
+  const runRequest = useCallback(
+    (kind: AgentRowRequestKind) => {
+      if (kind === "disconnect") return handleDisconnectFromMenu();
+      void agentRowActionDeed(kind, {
+        handleConnect,
+        handleCancelConnect,
+        handleStopReconnecting,
+        handleNewConnection,
+        handleOpenUpdate,
+        openSetupDialog,
+      })();
+    },
+    [
+      handleDisconnectFromMenu,
+      handleConnect,
+      handleCancelConnect,
+      handleStopReconnecting,
+      handleNewConnection,
+      handleOpenUpdate,
+      openSetupDialog,
+    ]
+  );
+  useAgentRowRequest(agent.id, runRequest);
+
   const combinedRef = useCallback(
     (el: HTMLDivElement | null) => {
       setSortableRef(el);
@@ -297,27 +344,7 @@ export function AgentNode({
           canMoveDown,
           hasFolders: agentFolders.length > 0,
         }}
-        actions={{
-          toggleRemoteAgent,
-          handleConnect,
-          handleCancelConnect,
-          handleStopReconnecting,
-          openSetupDialog,
-          handleNewConnection,
-          newFolderMenu,
-          handleRefresh,
-          setRunningSessionsOpen,
-          handleOpenUpdate,
-          handleDisconnectFromMenu,
-          requestShutdown: shutdown.requestShutdown,
-          handleNewShellSession,
-          handleNewSerialSession,
-          onMoveBy,
-          openConnectionEditorTab,
-          startRename: () => startRename(agent.id),
-          setConfirmingDelete,
-          setAllFoldersExpanded: tree.setAllFoldersExpanded,
-        }}
+        actions={headerActions}
       />
 
       {failureReason && (

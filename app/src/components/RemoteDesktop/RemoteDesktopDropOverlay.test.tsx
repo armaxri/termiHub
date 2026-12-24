@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { RemoteDesktopFilesStatus } from "@/hooks/useRemoteDesktopFiles";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { RemoteDesktopDropOverlay } from "./RemoteDesktopDropOverlay";
 
 let container: HTMLDivElement;
@@ -126,5 +127,31 @@ describe("RemoteDesktopDropOverlay (#4192)", () => {
     expect(overlay.textContent).toContain("Drop to upload 2 files");
     expect(overlay.textContent).toContain("asked for the password of arne@tiger-box");
     expect(overlay.classList.contains("rd-drop--off")).toBe(false);
+  });
+
+  describe("readable on any remote picture (#8479)", () => {
+    const states: [string, RemoteDesktopFilesStatus][] = [
+      ["ready", sshReady],
+      ["resolving", { status: "resolving" }],
+      ["unavailable", { status: "unavailable", reason: "noRoute" }],
+    ];
+
+    it.each(states)("puts the %s words on the solid card", (_state, files) => {
+      const overlay = render(files);
+      const card = overlay.querySelector(":scope > .rd-drop__card");
+      expect(card).not.toBeNull();
+      // Every word of the overlay sits on the card, none on the bare scrim.
+      expect(card?.textContent).toBe(overlay.textContent);
+    });
+
+    it("marks a different file host with the toned warning triangle", () => {
+      const overlay = render({
+        ...sshReady,
+        channel: { kind: "ssh", host: "jump", user: "arne", sameHost: false },
+      });
+      const warn = overlay.querySelector(".rd-drop__sub--warn");
+      expect(warn?.textContent).toBe("jump is not the desktop host");
+      expect(warn?.querySelector("svg")?.classList.contains(MEANING_TONE_CLASS.warning)).toBe(true);
+    });
   });
 });

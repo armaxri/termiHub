@@ -60,6 +60,7 @@ import { currentBroadcastView } from "@/store/broadcastBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
 import { forgetTabActivity, markTabActivitySeen, watchTabActivity } from "./tabActivity";
 import { createBellFlash, resolveTerminalBell, ringTerminalBell } from "./terminalBell";
+import { wireTerminalLeaveHint } from "./terminalLeaveKeys";
 import { currentEffectiveSettings, useEffectiveSettings } from "@/services/workspaceSettings";
 import { getXtermTheme } from "@/themes";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
@@ -109,6 +110,7 @@ import { applyAgentSpawnFailure } from "./agentStateHandlers";
 import { closeAgentTabSession } from "./agentTabClose";
 import { parseOsc7Cwd, parseOsc9Cwd, routeTerminalKeyEvent } from "./terminalInputRouting";
 import { watchDevicePixelRatio } from "./devicePixelRatioWatch";
+import { keepScrollAreaAligned } from "./scrollAreaAlign";
 import { fitIfSafe, isFitReady, isGridSettled, isProposedFitSafe, MIN_FIT_PX } from "./safeFit";
 import { createWebglRenderer, type WebglRendererController } from "./webglRenderer";
 import { createOrderedResize } from "./orderedResize";
@@ -2061,6 +2063,12 @@ export function Terminal({
     // data-testid={`terminal-input-${tabId}`} so split panes stay addressable.
     xtermTextarea?.setAttribute("data-testid", `terminal-input-${tabId}`);
     labelTerminalInput(xterm, titleRef.current);
+    // A row height change (text size, font, pixel ratio) re-aligns xterm's
+    // scroll area, so the next wheel tick or scroll call moves from the right
+    // row (#8515).
+    const scrollAreaAlign = keepScrollAreaAligned(xterm);
+    // Name the way out (Cmd/Ctrl+F6) on every focus, and show it once (#8497).
+    const stopLeaveHint = wireTerminalLeaveHint(xterm, tabId);
     // Mark the tab while it is not shown and prints output or rings (#8360);
     // a bell also flashes the shown terminal and asks an unfocused window for
     // attention, per Settings ▸ Terminal ▸ Bell (#8495).
@@ -2527,8 +2535,10 @@ export function Terminal({
 
     return () => {
       stopDprWatch();
+      scrollAreaAlign.dispose();
       activityWatch.dispose();
       bellFlash.dispose();
+      stopLeaveHint();
       if (typeof document !== "undefined") {
         document.fonts?.removeEventListener?.("loadingdone", onFontsLoaded);
       }

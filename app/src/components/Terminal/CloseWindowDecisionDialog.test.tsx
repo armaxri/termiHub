@@ -4,6 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
 import { collectWindowTabs } from "@/store/layoutHelpers";
 import type { WindowCloseRequest } from "@/types/window";
+import { serviceKindIconId } from "@/utils/serviceKindIcons";
 import { CloseWindowDecisionDialog } from "./CloseWindowDecisionDialog";
 
 const destroy = vi.fn(() => Promise.resolve());
@@ -91,16 +92,67 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
         .setPendingWindowClose(request({ sessions: [], mode: "quit", services }))
     );
     expect(q("close-window-decision-services").textContent).toBe(
-      "2 services stop, 2 connections are open."
+      "2 services will be stopped, and 2 connections to them will be cut off."
     );
-    expect(q("close-window-decision-service-db").textContent).toContain(
-      "“Shop database” · 2 open connections"
-    );
-    expect(q("close-window-decision-service-web").textContent).toContain(
-      "“Release builds” on agent Edge box"
-    );
-    expect(q("close-window-decision-service-web").textContent).not.toContain("open connection");
+    expect(q("close-window-decision-service-db").textContent).toContain("2 connections open");
+    expect(q("close-window-decision-service-web").textContent).toContain("agent Edge box");
+    expect(q("close-window-decision-service-web").textContent).not.toContain("open");
     expect(q("close-window-decision-end").textContent).toContain("Quit & stop services");
+  });
+
+  it("draws each service in its Open connections row, saying once that they stop (#8502)", () => {
+    useAppStore.setState({
+      tunnels: [
+        {
+          id: "db",
+          name: "Shop database",
+          sshConnectionId: "ssh-1",
+          tunnelType: {
+            type: "local",
+            config: {
+              localHost: "127.0.0.1",
+              localPort: 15432,
+              remoteHost: "db",
+              remotePort: 5432,
+            },
+          },
+          autoStart: false,
+          reconnectOnDisconnect: false,
+        },
+      ],
+      tunnelStates: {
+        db: {
+          tunnelId: "db",
+          status: "connected",
+          stats: { bytesSent: 0, bytesReceived: 0, activeConnections: 1, totalConnections: 1 },
+        },
+      },
+    } as never);
+    render();
+    const services = [
+      { key: "db", name: "Shop database", type: "local" as const, open: 1 },
+      { key: "docs", name: "Docs", type: "http" as const, open: 0 },
+    ];
+    act(() =>
+      useAppStore
+        .getState()
+        .setPendingWindowClose(request({ sessions: [], mode: "quit", services }))
+    );
+    const db = q("close-window-decision-service-db");
+    // The row Open connections draws: its kind's glyph, not the generic one.
+    expect(db.classList.contains("oc-row")).toBe(true);
+    const glyph = (row: HTMLElement) =>
+      row.querySelector(".oc-row__icon svg")?.getAttribute("data-icon");
+    expect(glyph(db)).toBe(serviceKindIconId("local"));
+    expect(glyph(q("close-window-decision-service-docs"))).toBe(serviceKindIconId("http"));
+    // Its plain name, its address and its state, as in Open connections.
+    expect(db.querySelector(".oc-row__name")?.textContent).toBe("Shop database");
+    expect(db.textContent).toContain("localhost:15432");
+    expect(db.querySelector(".oc-row__badge")?.textContent).toBeTruthy();
+    // "Will be stopped" is the header's, said once, never per row.
+    const dialog = q("close-window-decision-dialog");
+    expect(dialog.textContent).not.toContain("Will be stopped");
+    expect(dialog.textContent).not.toContain("“Shop database”");
   });
 
   it("says how many services are out of view when the list is cut (#8420)", () => {

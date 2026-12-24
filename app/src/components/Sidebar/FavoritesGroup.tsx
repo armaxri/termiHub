@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { toast } from "@/components/ui";
 import { ReorderList } from "@/components/ui/ReorderList";
 import { useInlineRename } from "@/hooks/useInlineRename";
 import { reorderShortcutDelta, useListMoves } from "@/hooks/useListReorder";
@@ -10,15 +9,17 @@ import { useAppStore } from "@/store/appStore";
 import { currentAgentsView } from "@/store/agentsBridge";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
 import { connectionFolderPath } from "@/utils/jumpHost";
-import type { AgentDefinitionInfo } from "@/types/generated/AgentDefinitionInfo";
-import { listAgentConnections } from "@/services/api";
 import {
   reorderFavoriteEntries,
   toggleAgentDefinitionFavorite,
   toggleConnectionFavorite,
   type FavoriteEntry,
 } from "@/utils/connectionFavorites";
-import { openAgentDefinition } from "@/utils/openAgentDefinition";
+import {
+  openAgentConnection,
+  resolveAgentConnection,
+  type ConnectAgent,
+} from "@/utils/openAgentConnection";
 import { handleTreeRowActionKey } from "@/utils/treeRowKeys";
 import { FAVORITE_REORDER_TYPE, FavoriteRow, type FavoriteRowMoves } from "./FavoriteRow";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
@@ -43,58 +44,9 @@ const FAVORITES_PURPOSE = "Your starred connections, pinned above the tree.";
 
 type AgentFavorite = Extract<FavoriteEntry, { kind: "agent" }>;
 
-/** "Connect agent" as {@link useConnectAgent} gives it: `false` when it did not connect. */
-type ConnectAgent = (agentId: string) => Promise<boolean>;
-
-/**
- * The entry's definition, connecting its agent first when needed (#7237): a
- * favorite listed while its agent is offline has only its kept look. The
- * agent connects the way every "Connect agent" does (#7307): it unlocks the
- * credential store, asks for the password, and says why it failed. `null`
- * when the agent did not connect, or no longer has the definition (said in a
- * toast; the star is dropped once the agent's definitions arrive).
- */
-async function resolveAgentFavorite(
-  entry: AgentFavorite,
-  connectAgent: ConnectAgent
-): Promise<AgentDefinitionInfo | null> {
-  const agentId = entry.agent.id;
-  const connected =
-    currentAgentsView().remoteAgents.find((a) => a.id === agentId)?.connectionState === "connected";
-  if (!connected && !(await connectAgent(agentId))) return null;
-  const known =
-    entry.definition ??
-    currentAgentsView().agentDefinitions[agentId]?.find((d) => d.id === entry.definitionId);
-  if (known) return known;
-  // Just connected: its definitions may still be on their way, so ask.
-  try {
-    const { connections } = await listAgentConnections(agentId);
-    const definition = connections.find((d) => d.id === entry.definitionId);
-    if (definition) return definition;
-  } catch {
-    // The connect's own refresh reports a failure to list.
-    return null;
-  }
-  // toast-policy: explains-outcome — nothing opens, so the row says nothing
-  toast.info(`${entry.details.name} is no longer saved on ${entry.agent.name}.`);
-  return null;
-}
-
-/** Open an agent's starred definition, connecting the agent first when needed. */
-async function openAgentFavorite(entry: AgentFavorite, connectAgent: ConnectAgent) {
-  const definition = await resolveAgentFavorite(entry, connectAgent);
-  if (!definition) return;
-  const store = useAppStore.getState();
-  if (definition.persistent) {
-    void store.startAndAttachAgentPersistentSession(entry.agent.id, definition);
-  } else {
-    openAgentDefinition(entry.agent.id, definition);
-  }
-}
-
 /** Open the editor of an agent's starred definition, connecting the agent first. */
 async function editAgentFavorite(entry: AgentFavorite, connectAgent: ConnectAgent) {
-  const definition = await resolveAgentFavorite(entry, connectAgent);
+  const definition = await resolveAgentConnection(entry, connectAgent);
   if (!definition) return;
   useAppStore.getState().openAgentDefinitionEditorTab(entry.agent.id, definition.id);
 }
@@ -163,7 +115,7 @@ export function FavoritesGroup({ entries, onConnect, onEdit, folders = [] }: Fav
   const open = useCallback(
     (entry: FavoriteEntry) => {
       if (entry.kind === "saved") onConnect(entry.connection);
-      else void openAgentFavorite(entry, connectAgent);
+      else void openAgentConnection(entry, connectAgent);
     },
     [onConnect, connectAgent]
   );

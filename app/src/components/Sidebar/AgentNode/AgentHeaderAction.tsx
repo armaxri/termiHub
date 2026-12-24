@@ -10,8 +10,8 @@ import type { AgentHeaderActions, AgentHeaderView } from "./agentHeaderTypes";
 import {
   AGENT_ROW_ACTIONS,
   UPDATE_REQUIRED_REASON,
+  agentRowActionDeed,
   agentRowActionKind,
-  type AgentRowActionKind,
 } from "./agentRowAction";
 
 /** What the agent header's one hover action is: its words, glyph, hook and deed. */
@@ -23,28 +23,6 @@ interface AgentAction {
   icon: React.ReactNode;
   testId: string;
   run: () => void | Promise<void>;
-}
-
-/** What each action does. */
-function actionDeed(
-  kind: AgentRowActionKind,
-  actions: AgentHeaderActions
-): () => void | Promise<void> {
-  switch (kind) {
-    case "cancel-connect":
-      return actions.handleCancelConnect;
-    case "stop-reconnecting":
-      return actions.handleStopReconnecting;
-    case "new-connection":
-      return () => actions.handleNewConnection(null);
-    case "update":
-      return actions.handleOpenUpdate;
-    case "reconnect":
-    case "connect":
-      return actions.handleConnect;
-    case "setup":
-      return () => actions.openSetupDialog();
-  }
 }
 
 /**
@@ -78,7 +56,7 @@ function agentAction(
     tooltip,
     icon: <Icon size={ROW_ACTION_ICON_SIZE} />,
     testId: testId(agent.id),
-    run: actionDeed(kind, actions),
+    run: agentRowActionDeed(kind, actions),
   };
 }
 

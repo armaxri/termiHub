@@ -4,6 +4,7 @@ import {
   FolderSync,
   Globe,
   HardDriveDownload,
+  Link2,
   Waypoints,
   type LucideIcon,
 } from "lucide-react";
@@ -51,4 +52,28 @@ export function serviceKindIcon(type: ServiceKindType | undefined | null): Lucid
  */
 export function serviceKindIconId(type: ServiceKindType | undefined | null): string {
   return type ? `${serviceKindFamily(type)}-${type}` : "service";
+}
+
+/** The glyph of a chained hop (#2597): the link, not its kind. */
+export const SERVICE_HOP_ICON: LucideIcon = Link2;
+
+/** What a service's glyph is drawn from: its kind, and whether it is a hop. */
+export interface ServiceGlyphOf {
+  type: ServiceKindType | undefined | null;
+  /** A chained hop (#2597) draws the link instead of its kind. */
+  hop?: boolean;
+}
+
+/**
+ * The glyph a service draws wherever it shows (#8198, #8500): its row in
+ * Services and in Open connections, and its palette entries. A hop draws the
+ * link, any other service its kind's glyph.
+ */
+export function serviceGlyph({ type, hop = false }: ServiceGlyphOf): LucideIcon {
+  return hop ? SERVICE_HOP_ICON : serviceKindIcon(type);
+}
+
+/** The `data-icon` id of {@link serviceGlyph}: `hop`, else its kind's id. */
+export function serviceGlyphId({ type, hop = false }: ServiceGlyphOf): string {
+  return hop ? "hop" : serviceKindIconId(type);
 }

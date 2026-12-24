@@ -17,8 +17,8 @@
    tree; only the count beside it is Services' own. */
 
 /* The group's name keeps its room (#8420): at the narrowest sidebar the counts
-   beside it give way and cut at their end, never "SSH tunne…"; the line's
-   tooltip names every count in full. */
+   beside it give way, never "SSH tunne…"; the line's tooltip names every count
+   in full. */
 .services-sidebar__group > .sidebar-section-header__title {
   flex: 1 0 auto;
   max-width: 100%;
@@ -30,11 +30,31 @@
   overflow: hidden;
 }
 
+/* The counts drop out in whole parts, from the end (#8501): never "1 wai…".
+   One line high, the parts wrap; the empty lead item keeps even the first part
+   from staying on that line cut, so a part that does not fit wraps out of sight. */
 .services-sidebar__group-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   min-width: 0;
+  height: 1lh;
   overflow: hidden;
-  text-overflow: ellipsis;
   font-size: var(--font-size-xs);
+}
+
+.services-sidebar__count-lead {
+  width: 0;
+  height: 1lh;
+}
+
+.services-sidebar__count-part {
+  flex: none;
+  white-space: nowrap;
+}
+
+.services-sidebar__count-sep {
+  white-space: pre;
 }
 
 .services-sidebar__problem--error {

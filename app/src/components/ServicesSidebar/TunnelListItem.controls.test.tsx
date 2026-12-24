@@ -72,7 +72,7 @@ describe("TunnelListItem — run control and its one mark (#5852, #8114)", () =>
   it.each<[TunnelStatus | undefined, string, string | undefined]>([
     [undefined, "Start", undefined],
     ["disconnected", "Start", undefined],
-    ["connecting", "Cancel start", "Starting"],
+    ["connecting", "Don't start", "Starting"],
     ["connected", "Stop", "Running"],
     ["reconnecting", "Stop", "Reconnecting"],
     ["error", "Retry", "Error"],

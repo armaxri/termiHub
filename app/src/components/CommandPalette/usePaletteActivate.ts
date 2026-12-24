@@ -4,6 +4,8 @@ import { showTerminal } from "@/utils/showTerminal";
 import { openRunPicker } from "@/services/contextCommands";
 import { useConnectSavedConnection } from "@/hooks/useConnectSavedConnection";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
+import { useConnectAgent } from "@/hooks/useConnectAgent";
+import { openAgentConnection, type ConnectAgent } from "@/utils/openAgentConnection";
 import { browseFilesOf, openTabOfConnection } from "@/utils/connectionFileActions";
 import {
   toggleAgentDefinitionFavorite,
@@ -11,6 +13,7 @@ import {
 } from "@/utils/connectionFavorites";
 import type { SavedConnection } from "@/types/connection";
 import { rememberPaletteEntry } from "./paletteRecents";
+import { runAgentRowEntry } from "./paletteAgentEntries";
 import { isGoneTarget } from "./paletteRanking";
 import { isDisabled, type PaletteEntry, type PaletteMode } from "./paletteEntry";
 import type { PaletteActivate } from "./PaletteOption";
@@ -38,6 +41,7 @@ interface PaletteRunners {
   openSettingsTab: AppState["openSettingsTab"];
   connect: (connection: SavedConnection) => unknown;
   guardedConnect: ReturnType<typeof useGuardedConnect>["connect"];
+  connectAgent: ConnectAgent;
 }
 
 /** Run an entry that is not a sub-picker, the palette already closed. */
@@ -66,6 +70,18 @@ function runPaletteEntry(
     run.requestLaunchWorkspace(entry.workspaceId);
   } else if (entry.kind === "setting") {
     run.openSettingsTab({ category: entry.category });
+  } else if (entry.kind === "agent") {
+    runAgentRowEntry(entry);
+  } else if (entry.kind === "agent-connection") {
+    // On its agent, connecting the agent first, as its favorite does (#8516).
+    void openAgentConnection(
+      {
+        agent: { id: entry.agentId, name: entry.agentName },
+        definitionId: entry.definitionId,
+        details: entry.details,
+      },
+      run.connectAgent
+    );
   } else if (entry.kind === "agent-favorite") {
     toggleAgentDefinitionFavorite(entry.agentId, entry.definitionId);
   } else if (run.mode === "favorite") {
@@ -99,6 +115,7 @@ export function usePaletteActivate({
   const openSettingsTab = useAppStore((s) => s.openSettingsTab);
   const getBroadcastTargetTabIds = useAppStore((s) => s.getBroadcastTargetTabIds);
   const { connect } = useConnectSavedConnection();
+  const connectAgent = useConnectAgent();
   // "Browse files on…" connects like the sidebar: plain FTP asks first (#7099).
   const { connect: guardedConnect, dialog: insecureFtpDialog } = useGuardedConnect();
 
@@ -133,11 +150,13 @@ export function usePaletteActivate({
         openSettingsTab,
         connect,
         guardedConnect,
+        connectAgent,
       });
     },
     [
       connect,
       guardedConnect,
+      connectAgent,
       mode,
       entries,
       runAutomation,
