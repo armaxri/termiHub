@@ -208,7 +208,7 @@ describe("AgentRunningSessionsDialog (#3369)", () => {
       await renderDialog({ supported: true, sessions: [session("a", "none", "nightly build")] });
       await click(q("running-session-stop-a"));
       const dialog = q("confirm-stop-session-dialog");
-      expect(dialog?.textContent).toContain('Stop "nightly build"?');
+      expect(dialog?.textContent).toContain("Stop “nightly build”?");
       expect(mockedClose).not.toHaveBeenCalled();
 
       await click(q("confirm-stop-session-confirm"));

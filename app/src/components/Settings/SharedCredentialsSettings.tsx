@@ -18,6 +18,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { CutName } from "@/components/ui/TruncatedText";
+import { quoteName } from "@/utils/joinWords";
 /** "Used by 2 connections" / "Not used". */
 export function usageSummary(usages: NamedCredentialUsage[]): string {
   if (usages.length === 0) return "Not used";
@@ -165,7 +166,7 @@ export function SharedCredentialsSettings() {
       <ConfirmDialog
         open={pendingDelete !== null}
         variant="danger"
-        title={`Delete "${pendingDelete?.name ?? ""}"?`}
+        title={`Delete ${quoteName(pendingDelete?.name ?? "")}?`}
         message="The secret is removed from the credential store. This cannot be undone."
         confirmLabel="Delete"
         confirmErrorToast={false}

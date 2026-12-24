@@ -199,7 +199,7 @@ describe("ConnectionList — desktop-local persistent controls", () => {
     // Stop asks first: the session runs in the background (#5375).
     await stopFromMenu();
     expect(stopPersistentSession).not.toHaveBeenCalled();
-    expect(dialogText()).toContain('Stop "My SSH"? It is running in the background and will end.');
+    expect(dialogText()).toContain("Stop “My SSH”? It is running in the background and will end.");
     clickInDocument("confirm-stop-session-confirm");
     expect(stopPersistentSession).toHaveBeenCalledWith("ssh-1");
   });

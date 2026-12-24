@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/itemDescription";
 import { Modal, Button, Input, RadioGroup } from "@/components/ui";
+import { quoteName } from "@/utils/joinWords";
 
 /** id linking the footer submit Button to the body <form> (they render in separate Modal regions). */
 const FORM_ID = "save-workspace-form";
@@ -100,7 +101,7 @@ export function SaveWorkspaceDialog({
               errorToast={false}
               data-testid="save-workspace-update"
             >
-              {`Update "${updateName}"`}
+              {`Update ${quoteName(updateName)}`}
             </Button>
           )}
           <Button

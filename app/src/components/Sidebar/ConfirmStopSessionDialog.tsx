@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "@/components/ui";
+import { quoteName } from "@/utils/joinWords";
 
 interface ConfirmStopSessionDialogProps {
   /** Name of the persistent session pending a stop, or null when idle. */
@@ -9,7 +10,7 @@ interface ConfirmStopSessionDialogProps {
 
 /** The confirmation text for stopping the persistent session `name` (#5375). */
 export function stopSessionMessage(name: string): string {
-  return `Stop "${name}"? It is running in the background and will end.`;
+  return `Stop ${quoteName(name)}? It is running in the background and will end.`;
 }
 
 /**

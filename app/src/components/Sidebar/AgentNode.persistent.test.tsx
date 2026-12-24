@@ -296,7 +296,7 @@ describe("AgentNode — persistent-session row actions (#5322)", () => {
     // Stop asks first: the shell runs in the background on the agent (#5375).
     expect(stopPersistentSession).not.toHaveBeenCalled();
     expect(q("confirm-stop-session-dialog").textContent).toContain(
-      'Stop "Build Shell"? It is running in the background and will end.'
+      "Stop “Build Shell”? It is running in the background and will end."
     );
     await click(q("confirm-stop-session-confirm"));
 

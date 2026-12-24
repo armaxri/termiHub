@@ -41,7 +41,7 @@ describe("stopAllText", () => {
   });
 
   it("names the one service when only one stops", () => {
-    expect(stopAllText([svc("Shop database", 2)]).title).toBe('Stop "Shop database"?');
+    expect(stopAllText([svc("Shop database", 2)]).title).toBe("Stop “Shop database”?");
   });
 
   it("lists only the services in use, one per line, with how many are connected", () => {
