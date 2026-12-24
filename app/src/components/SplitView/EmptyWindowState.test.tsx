@@ -20,7 +20,7 @@ import {
   emptyPanelClose,
   PALETTE_HINT,
   PRIVACY_LINE,
-  WELCOME_PURPOSE,
+  welcomePurpose,
   WELCOME_TITLE,
 } from "./EmptyWindowState";
 
@@ -238,7 +238,7 @@ describe("EmptyWindowState (#1902)", () => {
       await renderSettled();
       expect(container.textContent).toContain(WELCOME_TITLE);
       expect(container.textContent).not.toContain("This window is empty");
-      expect(container.textContent).toContain(WELCOME_PURPOSE);
+      expect(container.textContent).toContain(welcomePurpose(""));
       expect(primaries()).toEqual(["New connection"]);
       expect(buttonLabels().slice(0, 3)).toEqual([
         "New connection",
