@@ -4,6 +4,7 @@
  * keep that order on every move and tell the bulk-close items what they keep.
  */
 import type { TerminalTab } from "@/types/terminal";
+import { splitTabCounter } from "@/utils/tabTitleTruncation";
 
 /** Whether `tab` is pinned. */
 export function isPinned(tab: Pick<TerminalTab, "pinned">): boolean {
@@ -141,4 +142,95 @@ export function tabsOutOfView(
   unpinnedHidden: readonly string[]
 ): readonly string[] {
   return pinnedHidden.length === 0 ? unpinnedHidden : [...pinnedHidden, ...unpinnedHidden];
+}
+
+/** How many leading characters a compact pinned tab's stem keeps (#8364). */
+export const PINNED_STEM_LEAD_CHARS = 3;
+
+/** How many characters of a name's last part a stem adds at most (#8364). */
+const PINNED_STEM_TAIL_CHARS = 3;
+
+/** How many leading characters a single-word stem grows to before it takes the end. */
+const PINNED_STEM_LONG_LEAD_CHARS = 5;
+
+const STEM_ELLIPSIS = "\u2026";
+/** What splits a name into parts: spaces and the usual host/path separators. */
+const STEM_SEPARATOR = /[\s\-_.:/@·]+/u;
+const STEM_DIGITS = /\p{N}+$/u;
+
+/** Case-insensitive `startsWith`. */
+function startsWithCi(text: string, prefix: string): boolean {
+  return text.toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase());
+}
+
+/** A name's parts, without empty ones. */
+function stemParts(name: string): string[] {
+  return name.split(STEM_SEPARATOR).filter((part) => part.length > 0);
+}
+
+/** The first `n` code points of `text`. */
+function leadOf(text: string, n: number): string {
+  return Array.from(text).slice(0, n).join("");
+}
+
+/**
+ * The short label a compact pinned tab shows beside its icon (#8364), so a
+ * crowded strip's pinned tabs are not all the same `>_`. It is cut the way a
+ * narrow tab cuts its title: the start of the name (up to
+ * {@link PINNED_STEM_LEAD_CHARS} characters of its first part, `api`, `bui`),
+ * and when another tab starts the same way, the shortest end that tells it
+ * apart after a "…" (`db…pr` beside `db…re`, `node…3`, `pin…12`). A trailing
+ * number is kept whole. Twin titles keep their duplicate counter (`bas 2`).
+ * `others` are the panel's other tab titles.
+ */
+export function pinnedTabStem(title: string, others: readonly string[]): string {
+  const { name: rawName, counter } = splitTabCounter(title);
+  const name = rawName.trim();
+  const otherNames = others.map((other) => splitTabCounter(other).name.trim());
+  const parts = stemParts(name);
+  const first = parts[0] ?? name;
+  const lead = leadOf(first, PINNED_STEM_LEAD_CHARS) || leadOf(name, PINNED_STEM_LEAD_CHARS);
+  const withCounter = (stem: string) => {
+    const twin = otherNames.some((other) => other.toLocaleLowerCase() === name.toLocaleLowerCase());
+    const number = counter.trim().replace(/[()]/gu, "");
+    return twin && number ? `${stem} ${number}` : stem;
+  };
+  const rivals = otherNames.filter(
+    (other) => other.toLocaleLowerCase() !== name.toLocaleLowerCase() && startsWithCi(other, lead)
+  );
+  if (rivals.length === 0) return withCounter(lead);
+
+  const last = parts.length > 1 ? parts[parts.length - 1] : "";
+  const digits = STEM_DIGITS.exec(name)?.[0];
+  // A trailing number tells numbered tabs apart, kept whole (`pin…12`).
+  if (digits && !rivals.some((other) => STEM_DIGITS.exec(other)?.[0] === digits)) {
+    // One word keeps its start up to the number (`node…3`).
+    const wordLength = Array.from(name).length - Array.from(digits).length;
+    const head =
+      parts.length > 1
+        ? lead
+        : leadOf(name, Math.min(PINNED_STEM_LONG_LEAD_CHARS, Math.max(wordLength, 1)));
+    return withCounter(`${head}${STEM_ELLIPSIS}${digits}`);
+  }
+  // A name of several parts: the start of its last part (`db…pr`).
+  if (last) {
+    const lastChars = Array.from(last);
+    for (
+      let n = Math.min(2, lastChars.length);
+      n <= Math.min(PINNED_STEM_TAIL_CHARS, lastChars.length);
+      n++
+    ) {
+      const tail = lastChars.slice(0, n).join("");
+      const clash = rivals.some((other) => {
+        const otherParts = stemParts(other);
+        return otherParts.length > 1 && startsWithCi(otherParts[otherParts.length - 1], tail);
+      });
+      if (!clash) return withCounter(`${lead}${STEM_ELLIPSIS}${tail}`);
+    }
+  }
+  // One word: a longer start, if that tells it apart (`monit`), else its end.
+  const longLead = leadOf(name, PINNED_STEM_LONG_LEAD_CHARS);
+  if (!rivals.some((other) => startsWithCi(other, longLead))) return withCounter(longLead);
+  const end = Array.from(name).slice(-2).join("");
+  return withCounter(`${lead}${STEM_ELLIPSIS}${end}`);
 }

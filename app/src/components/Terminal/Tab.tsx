@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TerminalTab } from "@/types/terminal";
-import { isPinned } from "@/utils/pinnedTabs";
+import { isPinned, pinnedTabStem } from "@/utils/pinnedTabs";
+import { withActionAccelerator } from "@/services/keybindings";
 import { networkToolIcon } from "@/components/NetworkTools/networkToolIcon";
 import { serviceKindIcon, type ServiceKindType } from "@/utils/serviceKindIcons";
 import { TabStatus } from "@/utils/tabStatus";
@@ -231,6 +232,23 @@ interface TabProps {
   rename?: InlineRenameInputProps;
 }
 
+/**
+ * What a pinned tab's pin says (#8364): that it is pinned and how to unpin
+ * it, with the pin shortcut as the user has bound it.
+ */
+export function pinnedTabHint(): string {
+  return withActionAccelerator("Pinned. Unpin from the tab menu", "toggle-pin-tab");
+}
+
+/**
+ * A pinned tab's tooltip (#8364): its full name, its state and how to unpin
+ * it, one per line, so a compact pinned tab that shows only a stem still says
+ * all of it.
+ */
+export function pinnedTabTooltip(name: string, stateLabel: string | undefined): string {
+  return [name, stateLabel, pinnedTabHint()].filter(Boolean).join("\n");
+}
+
 export function Tab({
   tab,
   tabPanelId,
@@ -337,6 +355,10 @@ export function Tab({
   const statusLabel =
     shownStatus && (statusLabelProp ?? serviceState?.word ?? STATUS_LABELS[shownStatus]);
   const pinned = isPinned(tab);
+  const pinHint = pinned ? pinnedTabHint() : "";
+  // A compact pinned tab's short label (#8364): only shown while the pinned
+  // group is icon-only (TabBar.css), so crowded pinned tabs differ.
+  const stem = pinned ? pinnedTabStem(shownTitle, otherTitles ? otherTitles.split("\n") : []) : "";
   const tabLabel = serviceState
     ? serviceTabLabel(shownTitle, serviceState) +
       (isDirty ? ", unsaved changes" : "") +
@@ -411,7 +433,7 @@ export function Tab({
       }}
       // Double-click renames, as in the menu (#6161).
       onDoubleClick={onRename ? () => onRename() : undefined}
-      title={tabTooltip}
+      title={pinned ? pinnedTabTooltip(tabTooltip, statusLabel || undefined) : tabTooltip}
       data-testid={`tab-${tab.id}`}
       data-title-floor={titleFloor > 0 ? titleFloor : undefined}
       data-title-reserve={titleReserve > 0 ? titleReserve : undefined}
@@ -451,6 +473,11 @@ export function Tab({
       {shownStatus === "connecting" && reducedMotion && (
         <span className="tab__state-label" aria-hidden data-testid={`tab-state-label-${tab.id}`}>
           {statusLabelProp ?? serviceState?.word ?? connectionStateHeading("connecting")}
+        </span>
+      )}
+      {stem && !rename && (
+        <span className="tab__stem" aria-hidden data-testid={`tab-stem-${tab.id}`}>
+          {stem}
         </span>
       )}
       {rename ? (
@@ -544,7 +571,7 @@ export function Tab({
           image, so the tab's name says it is pinned. */}
       {/* Being renamed, the field's own Save and Cancel take the close's place. */}
       {rename ? null : pinned ? (
-        <Tooltip content="Pinned" side="bottom">
+        <Tooltip content={pinHint} side="bottom">
           <span
             className="tab__pin"
             role="img"

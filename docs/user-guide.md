@@ -316,6 +316,10 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
 - **Right-click** a tab for its menu: Rename, Pin tab, Run automation…, End session (or
   Disconnect), the Move items, Save to file…, Open in editor, Copy all, Clear terminal, Horizontal
   scrolling, Set color… and the Close items.
+- **Pinned tabs** stay at the start of the strip with a pin instead of the close X. When the strip
+  is crowded, they shrink to their icon and a short part of their name (`api`, `db…pr`) that tells
+  them apart. Hover a pinned tab for its full name, its state and how to unpin it: **Unpin tab** in
+  its menu or the pin shortcut.
 - **Right-click** inside a terminal for Copy selection, Paste, Select all, Find…, Split right and
   Split down, then the same items as the tab menu, in the same order and words. Only the Move
   items and the bulk closes are left out.
