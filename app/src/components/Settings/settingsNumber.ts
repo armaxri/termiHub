@@ -3,19 +3,72 @@
  * {@link DefaultNumberInput} and {@link SettingsNumberInput}.
  */
 
+import { resolveUiLocale } from "@/utils/locale";
+
 /** Number of digits after the decimal point in `n`'s plain string form. */
 function decimals(n: number): number {
   return String(n).split(".")[1]?.length ?? 0;
 }
 
+const formatters = new Map<string, Intl.NumberFormat>();
+
+/** A cached plain-number formatter (no grouping, Latin digits) for `locale` and `places`. */
+function settingFormatter(locale: string, places: number): Intl.NumberFormat {
+  const key = `${locale}|${places}`;
+  let f = formatters.get(key);
+  if (!f) {
+    f = new Intl.NumberFormat(locale, {
+      useGrouping: false,
+      numberingSystem: "latn",
+      minimumFractionDigits: places,
+      maximumFractionDigits: Math.min(Math.max(places, 0), 20),
+    });
+    formatters.set(key, f);
+  }
+  return f;
+}
+
+/**
+ * The decimal separator numeric settings use in `locale` (#8408): "." in
+ * en-US, "," in de-DE. Defaults to the UI locale ({@link resolveUiLocale}).
+ */
+export function settingDecimalSeparator(locale: string = resolveUiLocale()): string {
+  return (
+    settingFormatter(locale, 1)
+      .formatToParts(1.5)
+      .find((p) => p.type === "decimal")?.value ?? "."
+  );
+}
+
 /**
  * Format a numeric setting for display: padded to the step's precision (a
  * line height of `1` with step `0.1` reads "1.0", like its hint) but never
- * rounding away the value's own decimals.
+ * rounding away the value's own decimals. Uses the UI locale's decimal
+ * separator (#8408), so an input's value, its hint, its "Default" text and its
+ * validation message always agree ("1,0" and "1,0–2,0" in de-DE). Never groups
+ * digits, so the text is also valid input for {@link parseSettingNumber}.
  */
-export function formatSettingNumber(n: number, step?: number): string {
-  const places = step === undefined ? 0 : decimals(step);
-  return decimals(n) >= places ? String(n) : n.toFixed(places);
+export function formatSettingNumber(
+  n: number,
+  step?: number,
+  locale: string = resolveUiLocale()
+): string {
+  const places = Math.max(step === undefined ? 0 : decimals(step), decimals(n));
+  return settingFormatter(locale, places).format(n);
+}
+
+/**
+ * Parse the text typed into a numeric setting (#8408). Accepts a plain number
+ * with "." as the decimal point, or with the locale's own decimal separator
+ * (so "1,2" works in de-DE, where the field shows "1,0"). Digit grouping,
+ * exponents and other text are rejected: returns `NaN` for anything else.
+ */
+export function parseSettingNumber(text: string, locale: string = resolveUiLocale()): number {
+  const trimmed = text.trim().replace(/^\u2212/, "-");
+  const sep = settingDecimalSeparator(locale);
+  const normalised = sep === "." ? trimmed : trimmed.split(sep).join(".");
+  if (normalised.split(".").length > 2) return NaN;
+  return /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(normalised) ? Number(normalised) : NaN;
 }
 
 /** Whether a stored numeric setting follows its default. */
@@ -81,8 +134,7 @@ export function settingNumberRule({ min, max, step }: SettingNumberRules): strin
  * the caller treats it as "follow the default".
  */
 export function settingNumberError(text: string, rules: SettingNumberRules): string | null {
-  const trimmed = text.trim();
-  const value = trimmed === "" ? NaN : Number(trimmed);
+  const value = parseSettingNumber(text);
   const { min, max, step } = rules;
   const unit = step ?? 1;
   const base = min ?? 0;

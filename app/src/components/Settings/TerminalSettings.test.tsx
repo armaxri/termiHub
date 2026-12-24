@@ -147,7 +147,7 @@ describe("TerminalSettings", () => {
     expect(label).toBeDefined();
 
     const field = label?.closest(".settings-form__field");
-    const input = field?.querySelector("input[type='number']") as HTMLInputElement | null;
+    const input = field?.querySelector("input[role='spinbutton']") as HTMLInputElement | null;
     expect(input).not.toBeNull();
   });
 
@@ -207,7 +207,7 @@ describe("TerminalSettings", () => {
     const field = labels
       .find((el) => el.textContent === "Scrollback buffer")
       ?.closest(".settings-form__field");
-    const input = field?.querySelector("input[type='number']") as HTMLInputElement;
+    const input = field?.querySelector("input[role='spinbutton']") as HTMLInputElement;
     expect(input.value).toBe("25000");
   });
 

@@ -4,6 +4,7 @@ import { clock, type TimerHandle } from "@/utils/clock";
 import {
   formatSettingNumber,
   joinIds,
+  parseSettingNumber,
   settingNumberError,
   settingsNumberChars,
 } from "./settingsNumber";
@@ -69,6 +70,13 @@ export interface DefaultNumberInputProps {
  * blur, or after typing pauses for {@link NUMBER_COMMIT_DELAY_MS}. An invalid
  * draft reports a plain message through `onErrorChange`; leaving the field puts
  * the last valid value back.
+ *
+ * It is a text field with a numeric keyboard hint and the `spinbutton` role,
+ * not a native `type="number"` input (#8408): WebKit renders a native number
+ * input with the OS region's decimal separator ("1,0" on a German Mac) while
+ * the hint said "1.0–2.0". Here {@link formatSettingNumber} formats the value,
+ * the hint and the validation message in one locale, typing accepts "." or the
+ * locale's own separator, and ArrowUp / ArrowDown still step by `step`.
  */
 export function DefaultNumberInput({
   value,
@@ -90,6 +98,7 @@ export function DefaultNumberInput({
   const unitId = useId();
   const timer = useRef<TimerHandle | undefined>(undefined);
   const shown = draft ?? formatSettingNumber(value ?? defaultValue, step);
+  const shownNumber = parseSettingNumber(shown);
   const rules = { min, max, step: validStep ?? step };
 
   // Report the message to the field (SettingsField renders it below the hint).
@@ -117,7 +126,7 @@ export function DefaultNumberInput({
         setError(problem);
         return false;
       }
-      const parsed = Number(text);
+      const parsed = parseSettingNumber(text);
       next = parsed === defaultValue ? undefined : parsed;
     }
     setError(undefined);
@@ -144,6 +153,18 @@ export function DefaultNumberInput({
     timer.current = clock.setTimeout(() => commitRef.current(text), NUMBER_COMMIT_DELAY_MS);
   };
 
+  /** ArrowUp / ArrowDown: move the shown value one step, clamped to the range. */
+  const stepBy = (direction: 1 | -1) => {
+    const unitStep = step ?? 1;
+    const current = parseSettingNumber(draft ?? shown);
+    const from = Number.isFinite(current) ? current : (value ?? defaultValue);
+    const places = String(unitStep).split(".")[1]?.length ?? 0;
+    let next = Number((from + direction * unitStep).toFixed(places));
+    if (min !== undefined) next = Math.max(min, next);
+    if (max !== undefined) next = Math.min(max, next);
+    handleChange(formatSettingNumber(next, step));
+  };
+
   const handleBlur = () => {
     if (draft !== null) commit(draft);
     setDraft(null);
@@ -158,16 +179,25 @@ export function DefaultNumberInput({
     >
       <Input
         className="settings-number__input"
-        type="number"
-        min={min}
-        max={max}
-        step={step}
+        type="text"
+        role="spinbutton"
+        inputMode={step !== undefined && !Number.isInteger(step) ? "decimal" : "numeric"}
+        autoComplete="off"
+        spellCheck={false}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={Number.isFinite(shownNumber) ? shownNumber : undefined}
+        aria-valuetext={shown}
         value={shown}
         error={error !== undefined}
         onFocus={() => setDraft(shown)}
         onBlur={handleBlur}
         onKeyDown={(e) => {
           if (e.key === "Enter" && draft !== null) commit(draft);
+          else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            stepBy(e.key === "ArrowUp" ? 1 : -1);
+          }
         }}
         onChange={(e) => handleChange(e.target.value)}
         aria-label={ariaLabel}

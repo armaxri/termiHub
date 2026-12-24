@@ -85,8 +85,8 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("defaultHorizontalScrolling") && (
           <>
-            <ConnectionOverrideNotice optionKey="horizontalScrolling" />
             <SettingsField
+              notes={<ConnectionOverrideNotice optionKey="horizontalScrolling" />}
               label="Default horizontal scrolling"
               hint="Enable horizontal scrolling for new terminals by default."
               defaultState={registeredDefaultState(
@@ -107,10 +107,10 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("scrollbackBuffer") && (
           <>
-            <ConnectionOverrideNotice optionKey="scrollbackBuffer" />
             <SettingsField
+              notes={<ConnectionOverrideNotice optionKey="scrollbackBuffer" />}
               label="Scrollback buffer"
-              hint={`Lines kept in the terminal scrollback (${MIN_SCROLLBACK}–${MAX_SCROLLBACK}).`}
+              hint={`Lines kept in the terminal scrollback (${formatSettingNumber(MIN_SCROLLBACK)}–${formatSettingNumber(MAX_SCROLLBACK)}).`}
               error={scrollbackError}
               help="Larger values use more memory: roughly 1–2 MB per 10000 lines of typical output."
               helpTestId="settings-scrollback-buffer-help"
@@ -140,8 +140,8 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("cursorStyle") && (
           <>
-            <ConnectionOverrideNotice optionKey="cursorStyle" />
             <SettingsField
+              notes={<ConnectionOverrideNotice optionKey="cursorStyle" />}
               label="Cursor style"
               hint="Terminal cursor shape."
               defaultState={registeredDefaultState("cursorStyle", settings, unset("cursorStyle"), {
@@ -164,8 +164,8 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("cursorBlink") && (
           <>
-            <ConnectionOverrideNotice optionKey="cursorBlink" />
             <SettingsField
+              notes={<ConnectionOverrideNotice optionKey="cursorBlink" />}
               label="Cursor blink"
               hint="Whether the terminal cursor blinks."
               defaultState={registeredDefaultState("cursorBlink", settings, unset("cursorBlink"))}
@@ -180,8 +180,8 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
         )}
         {show("defaultLineEnding") && (
           <>
-            <ConnectionOverrideNotice optionKey="lineEnding" />
             <SettingsField
+              notes={<ConnectionOverrideNotice optionKey="lineEnding" />}
               label="Line ending"
               hint="What Enter sends. Each connection can override it."
               help="Pasted text is converted to the same line ending, so Windows CRLF does not insert blank lines on Unix shells and serial devices."
@@ -457,7 +457,7 @@ function SessionTranscriptSettings({ settings, onChange, show }: SessionTranscri
       {show("sessionLogRetentionDays") && (
         <SettingsField
           label="Delete transcripts after"
-          hint={`Days a transcript is kept (${MIN_SESSION_LOG_RETENTION_DAYS}–${MAX_SESSION_LOG_RETENTION_DAYS}).`}
+          hint={`Days a transcript is kept (${formatSettingNumber(MIN_SESSION_LOG_RETENTION_DAYS)}–${formatSettingNumber(MAX_SESSION_LOG_RETENTION_DAYS)}).`}
           error={daysError}
           labelAccessory={
             <SettingDefaultMarker
