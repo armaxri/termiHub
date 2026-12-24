@@ -11,7 +11,9 @@
  *
  * A bell outranks output: a tab that rang keeps its bell mark until shown,
  * whatever it prints after. The output mark can be switched off in Settings ▸
- * Terminal (`backgroundTabOutputMark`); the bell mark is always on.
+ * Terminal (`backgroundTabOutputMark`); the bell mark is always on. A bell on
+ * the shown tab, and the OS attention request of an unfocused window, are
+ * `terminalBell.ts`'s (#8495), fed from the same listener.
  */
 
 import { create } from "zustand";
@@ -114,6 +116,11 @@ export interface ActivityTab {
   isOnScreen: () => boolean;
   /** The tab's name, for the bell's announcement. */
   title: () => string | undefined;
+  /**
+   * Called on every bell, shown or not, after the tab's mark is reported: the
+   * terminal's own visual bell and OS attention request (#8495, terminalBell.ts).
+   */
+  onBell?: (onScreen: boolean) => void;
 }
 
 /**
@@ -123,7 +130,7 @@ export interface ActivityTab {
  */
 export function watchTabActivity(
   terminal: ActivityTerminal,
-  { tabId, isOnScreen, title }: ActivityTab
+  { tabId, isOnScreen, title, onBell }: ActivityTab
 ): { dispose(): void } {
   const settledAt = clock.monotonic() + OUTPUT_SETTLE_MS;
   const output = terminal.onWriteParsed(() => {
@@ -131,7 +138,9 @@ export function watchTabActivity(
     reportTabActivity(tabId, "output", { onScreen: false });
   });
   const bell = terminal.onBell(() => {
-    reportTabActivity(tabId, "bell", { onScreen: isOnScreen(), title: title() });
+    const onScreen = isOnScreen();
+    reportTabActivity(tabId, "bell", { onScreen, title: title() });
+    onBell?.(onScreen);
   });
   return {
     dispose() {

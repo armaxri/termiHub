@@ -22,6 +22,7 @@ import {
   DEFAULT_SESSION_LOG_MAX_SIZE_MB,
   DEFAULT_SESSION_LOG_RETENTION_DAYS,
 } from "@/components/Terminal/terminalDefaults";
+import { DEFAULT_TERMINAL_BELL } from "@/components/Terminal/terminalBell";
 import { DEFAULT_STATUS_BAR_METRICS } from "@/components/StatusBar/statusBarMetrics";
 import {
   DEFAULT_HIGHLIGHTING_ENABLED,
@@ -168,6 +169,7 @@ export const SETTING_DEFAULT_RULES = {
   terminalInlineImages: valueRule("terminalInlineImages", true),
   combineEmoji: valueRule("combineEmoji", false),
   backgroundTabOutputMark: valueRule("backgroundTabOutputMark", true),
+  terminalBell: valueRule("terminalBell", DEFAULT_TERMINAL_BELL),
   // Editor
   askOpenSavedFileInTab: valueRule("askOpenSavedFileInTab", true),
   syntaxHighlighting: {

@@ -24,6 +24,7 @@ import { ConnectionOverrideNotice } from "./ConnectionOverrideNotice";
 import { SyntaxHighlightingSettings } from "./SyntaxHighlightingSettings";
 import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { getPlatform } from "@/utils/platform";
+import { resolveTerminalBell, type TerminalBellMode } from "@/components/Terminal/terminalBell";
 import {
   copyOnSelectEnabled,
   middleClickPasteEnabled,
@@ -44,6 +45,12 @@ const LINE_ENDING_SELECT_OPTIONS: SelectOption[] = LINE_ENDING_OPTIONS.map((opt)
   value: opt.value,
   label: opt.label,
 }));
+
+/** The bell choices (#8495); "Visual" is the default. */
+const TERMINAL_BELL_OPTIONS: SelectOption[] = [
+  { value: "visual", label: "Visual" },
+  { value: "off", label: "Off" },
+];
 
 const RIGHT_CLICK_OPTIONS: SelectOption[] = [
   { value: RIGHT_CLICK_PLATFORM_DEFAULT, label: RIGHT_CLICK_DEFAULT_LABEL },
@@ -333,6 +340,27 @@ export function TerminalSettings({ settings, onChange, visibleFields }: Terminal
               onCheckedChange={(checked) =>
                 onChange({ ...settings, backgroundTabOutputMark: checked })
               }
+            />
+          </SettingsField>
+        )}
+        {show("terminalBell") && (
+          <SettingsField
+            label="Bell"
+            hint="What a terminal bell does in the tab you are looking at."
+            help="Visual: the terminal's edge flashes once (a still outline when motion is reduced), and if termiHub's window is in the background the dock or taskbar marks it. Repeated bells flash at most once a second and mark the window at most once every 30 seconds. Off: nothing happens there. A bell in a tab that is not shown always marks that tab."
+            hintTestId="settings-terminal-bell-hint"
+            helpTestId="settings-terminal-bell-help"
+            defaultState={registeredDefaultState("terminalBell", settings, unset("terminalBell"), {
+              options: TERMINAL_BELL_OPTIONS,
+            })}
+          >
+            <Select
+              data-testid="settings-terminal-bell"
+              value={resolveTerminalBell(settings)}
+              onChange={(value) =>
+                onChange({ ...settings, terminalBell: value as TerminalBellMode })
+              }
+              options={TERMINAL_BELL_OPTIONS}
             />
           </SettingsField>
         )}

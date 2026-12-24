@@ -417,6 +417,14 @@ combineEmoji?: boolean,
  */
 backgroundTabOutputMark?: boolean, 
 /**
+ * What a terminal bell (BEL) does beyond its background tab's mark
+ * (#8495): `"visual"` (the shown terminal flashes its edge and an
+ * unfocused window asks the OS for attention) or `"off"`. `None` → the
+ * frontend default (`"visual"`). Owned by the frontend
+ * `AppSettings.terminalBell`; the backend only persists it.
+ */
+terminalBell?: "visual" | "off", 
+/**
  * Row order of Network Tools host lists (Ping Sweep, Port Scanner, #5067):
  * `"address"` (numeric address order) or `"response"` (the order hosts
  * answered). `None` → the frontend default (`"address"`). Owned by the
