@@ -27,7 +27,14 @@ declare global {
 const STYLED_CLASSES = styledPrimitiveClasses();
 
 interface XtermLike {
-  buffer: { active: { viewportY: number; baseY: number; length: number } };
+  buffer: {
+    active: {
+      viewportY: number;
+      baseY: number;
+      length: number;
+      getLine(y: number): { translateToString(trimRight?: boolean): string } | undefined;
+    };
+  };
   scrollLines(n: number): void;
 }
 
@@ -61,6 +68,35 @@ function viewport(page: Page, tabId: string): Promise<{ viewportY: number; baseY
     const buf = el!._xtermInstance!.buffer.active;
     return { viewportY: buf.viewportY, baseY: buf.baseY };
   }, `[data-testid="terminal-renderer-${tabId}"]`);
+}
+
+/**
+ * Wait until xterm has parsed `text` into the buffer. An emit only stages the
+ * output: it reaches xterm in a later frame, one slice at a time
+ * (TerminalOutputPump), and xterm parses it in its own timer turns, so a fixed
+ * number of frames is not enough on a loaded machine (#8443).
+ */
+async function waitForBufferText(page: Page, tabId: string, text: string): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ([sel, needle]) => {
+            const el = document.querySelector(sel) as
+              | (Element & { _xtermInstance?: XtermLike })
+              | null;
+            const buf = el?._xtermInstance?.buffer.active;
+            if (!buf) return false;
+            for (let y = buf.length - 1; y >= 0; y--) {
+              if (buf.getLine(y)?.translateToString(true).includes(needle)) return true;
+            }
+            return false;
+          },
+          [`[data-testid="terminal-renderer-${tabId}"]`, text] as const
+        ),
+      { message: `the terminal to show "${text}"`, timeout: 15_000 }
+    )
+    .toBe(true);
 }
 
 /** Boot the app in `theme` with a terminal tab holding a long scrollback. */
@@ -111,8 +147,10 @@ test.describe("latest output pill", () => {
       const pill = page.locator(`[data-testid="terminal-latest-output-${tabId}"]`);
       const renderer = `[data-testid="terminal-renderer-${tabId}"]`;
 
-      // At the bottom, new output shows no pill.
+      // At the bottom, new output shows no pill. Wait until these lines are in
+      // the buffer: scrolling up before they land would count them as new.
       await emit(page, numberedLines(201, 5, "build"));
+      await waitForBufferText(page, tabId, "build line 205");
       await settle(page);
       await expect(pill).toHaveCount(0);
 
@@ -126,6 +164,7 @@ test.describe("latest output pill", () => {
       const before = await viewport(page, tabId);
       expect(before.viewportY).toBeLessThan(before.baseY);
       await emit(page, numberedLines(206, 30, "deploy"));
+      await waitForBufferText(page, tabId, "deploy line 235");
 
       await expect(pill).toBeVisible();
       await expect(pill).toContainText("Latest output");
