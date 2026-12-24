@@ -126,6 +126,7 @@ function Gallery(): React.ReactElement {
             host: HOST,
           })}
           onRetry={noop}
+          onReconnect={noop}
           onSaveLocalCopy={noop}
           onDismiss={noop}
         />

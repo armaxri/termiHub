@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
@@ -66,5 +67,71 @@ describe("SaveErrorBanner tone (#8238)", () => {
     expect(ruleBody(editorCss, ".file-editor__save-error")).toMatch(
       /color:\s*var\(--text-primary\)/
     );
+  });
+});
+
+describe("SaveErrorBanner reconnect (#8391)", () => {
+  const lost = {
+    verb: "save",
+    title: "Couldn't save notes.txt",
+    reason: "The connection to the server was lost.",
+    permission: false,
+    connectionLost: true,
+    hint: null,
+  };
+
+  it("offers Reconnect and retry in place of Retry for a lost connection", () => {
+    const onReconnect = vi.fn();
+    const onRetry = vi.fn();
+    act(() => {
+      root.render(
+        <SaveErrorBanner
+          failure={lost}
+          onRetry={onRetry}
+          onReconnect={onReconnect}
+          onDismiss={() => {}}
+        />
+      );
+    });
+    expect(container.querySelector('[data-testid="file-editor-save-error-retry"]')).toBeNull();
+    const btn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="file-editor-save-error-reconnect"]'
+    )!;
+    expect(btn.textContent).toBe("Reconnect and retry");
+    act(() => btn.click());
+    expect(onReconnect).toHaveBeenCalledTimes(1);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it("falls back to Retry when the session cannot be reconnected", () => {
+    act(() => {
+      root.render(<SaveErrorBanner failure={lost} onRetry={() => {}} onDismiss={() => {}} />);
+    });
+    expect(container.querySelector('[data-testid="file-editor-save-error-reconnect"]')).toBeNull();
+    expect(container.querySelector('[data-testid="file-editor-save-error-retry"]')).not.toBeNull();
+  });
+
+  it("keeps Retry and shows the won't-help hint for a cause that is not the link", () => {
+    act(() => {
+      root.render(
+        <SaveErrorBanner
+          failure={{
+            ...lost,
+            reason: "Permission denied: you don't have write access to this file.",
+            permission: true,
+            connectionLost: false,
+            hint: "Retry won't help until the permissions allow it.",
+          }}
+          onRetry={() => {}}
+          onReconnect={() => {}}
+          onDismiss={() => {}}
+        />
+      );
+    });
+    expect(container.querySelector('[data-testid="file-editor-save-error-reconnect"]')).toBeNull();
+    expect(container.querySelector('[data-testid="file-editor-save-error-retry"]')).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="file-editor-save-error-hint"]')?.textContent
+    ).toBe("Retry won't help until the permissions allow it.");
   });
 });

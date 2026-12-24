@@ -311,10 +311,26 @@ export function FileEditor({
     retryLoadOnLinkUpRef.current = true;
     reconnectLink();
   }, [reconnectLink]);
+  // "Reconnect and retry" on a save error for a lost link (#8391): the same
+  // reconnect, then the buffer is saved again once the link is back up. The
+  // buffer is never touched; a reconnect that gives up leaves the banner up.
+  const retrySaveOnLinkUpRef = useRef(false);
+  const handleReconnectAndSave = useCallback(() => {
+    if (!reconnectLink) return;
+    retrySaveOnLinkUpRef.current = true;
+    reconnectLink();
+  }, [reconnectLink]);
   useEffect(() => {
-    if (link !== "up" || !retryLoadOnLinkUpRef.current) return;
-    retryLoadOnLinkUpRef.current = false;
-    setLoadNonce((n) => n + 1);
+    if (link !== "up") return;
+    if (retryLoadOnLinkUpRef.current) {
+      retryLoadOnLinkUpRef.current = false;
+      setLoadNonce((n) => n + 1);
+    }
+    if (retrySaveOnLinkUpRef.current) {
+      retrySaveOnLinkUpRef.current = false;
+      // saveRef holds this render's handleSave, which sees the link as up.
+      saveRef.current();
+    }
   }, [link]);
   const [saving, setSaving] = useState(false);
   // Surfaced when a save fails (e.g. permission denied on a remote file). Unlike
@@ -2090,6 +2106,9 @@ export function FileEditor({
         <SaveErrorBanner
           failure={saveError}
           onRetry={saveError.verb === "save" ? () => void handleSave() : undefined}
+          onReconnect={
+            saveError.verb === "save" && reconnectLink ? handleReconnectAndSave : undefined
+          }
           onRetryWithSudo={
             canRetryWithSudo && !saveError.connectionLost
               ? () => {
@@ -2099,7 +2118,10 @@ export function FileEditor({
               : undefined
           }
           onSaveLocalCopy={() => void handleSaveLocalCopy()}
-          onDismiss={() => setSaveError(null)}
+          onDismiss={() => {
+            retrySaveOnLinkUpRef.current = false;
+            setSaveError(null);
+          }}
         />
       )}
       <SudoPromptDialog
