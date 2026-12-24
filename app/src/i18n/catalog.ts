@@ -2062,6 +2062,8 @@ const en = {
     "A background session on a remote agent. It kept running, and the tab reattaches to it.",
   "restore.prompt.confirm": "Reopen",
   "restore.prompt.confirmSelected": "Reopen {count} selected",
+  "restore.prompt.confirmNone": "Reopen selected",
+  "restore.prompt.nothingChosen": "Tick at least one tab to reopen it.",
   "restore.prompt.cancel": "Start fresh",
   "restore.prompt.tabCheckbox": "Reopen {title}",
   "restore.setting.label": "Reopen last tabs on startup",

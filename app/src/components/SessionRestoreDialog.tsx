@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Checkbox, ConfirmDialog } from "@/components/ui";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { ConfirmDialog, PickList, PickRow } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import type { RestoreTabInfo } from "@/utils/restoreMode";
 import { KEEPS_IN_BACKGROUND } from "@/utils/windowClose";
@@ -43,6 +43,11 @@ function isTabChecked(tab: RestoreTabInfo, override: boolean | undefined): boole
  * connection target is unavailable (device offline / host unreachable) show a
  * warning icon and start unchecked.
  *
+ * Each tab is a shared {@link PickRow} (#8439), the same row the restored-off
+ * dialog uses: the kind at the end of the name line, the offline warning on
+ * its own line below the name. At zero ticked the primary reads "Reopen
+ * selected", disabled with its reason in the footer.
+ *
  * Composes the shared {@link ConfirmDialog}: "Reopen" is the primary confirm,
  * "Start fresh" is the cancel, and the opt-out rides the `dontAskAgain` slot.
  *
@@ -66,7 +71,9 @@ export function SessionRestoreDialog(): React.ReactElement | null {
   const confirmLabel =
     selectedCount === tabCount
       ? t("restore.prompt.confirm")
-      : tf("restore.prompt.confirmSelected", { count: selectedCount });
+      : selectedCount === 0
+        ? t("restore.prompt.confirmNone")
+        : tf("restore.prompt.confirmSelected", { count: selectedCount });
   const message =
     tabCount === 1
       ? t("restore.prompt.message.one")
@@ -82,7 +89,7 @@ export function SessionRestoreDialog(): React.ReactElement | null {
       cancelLabel={t("restore.prompt.cancel")}
       confirmVariant="primary"
       confirmErrorToast={false}
-      confirmDisabled={selectedCount === 0}
+      confirmDisabledReason={selectedCount === 0 ? t("restore.prompt.nothingChosen") : undefined}
       dontAskAgain={{
         checked: remember,
         onChange: setRemember,
@@ -95,41 +102,20 @@ export function SessionRestoreDialog(): React.ReactElement | null {
       onDismiss={deferRestorePrompt}
       data-testid="session-restore-dialog"
     >
-      <ul className="session-restore__tabs" data-testid="session-restore-tabs">
-        {tabs.map((tab, index) => {
-          const checked = isTabChecked(tab, overrides[index]);
-          const unreachable = tab.reachability === "unreachable";
-          return (
-            <li
-              key={index}
-              className="session-restore__tab"
-              data-testid={`session-restore-tab-${index}`}
-            >
-              <Checkbox
-                checked={checked}
-                onCheckedChange={(next) => setOverrides((prev) => ({ ...prev, [index]: next }))}
-                aria-label={tf("restore.prompt.tabCheckbox", { title: tab.title })}
-                data-testid={`session-restore-tab-checkbox-${index}`}
-              />
-              <span className="session-restore__tab-title">
-                <CutName text={tab.title} tooltip />
-              </span>
-              {unreachable && (
-                <span
-                  className="session-restore__tab-warning"
-                  data-testid={`session-restore-tab-warning-${index}`}
-                >
-                  <MEANING_ICONS.warning
-                    className={MEANING_TONE_CLASS.warning}
-                    size={ICON_SIZE.sm}
-                    aria-hidden="true"
-                  />
-                  <span className="session-restore__tab-warning-text">
-                    {tab.unreachableReason ?? "unavailable"}
-                  </span>
-                </span>
-              )}
-              {tab.reattaches && (
+      <PickList className="session-restore__tabs" data-testid="session-restore-tabs">
+        {tabs.map((tab, index) => (
+          <PickRow
+            key={index}
+            id={`session-restore-tab-${index}-check`}
+            checked={isTabChecked(tab, overrides[index])}
+            onCheckedChange={(next) => setOverrides((prev) => ({ ...prev, [index]: next }))}
+            checkboxLabel={tf("restore.prompt.tabCheckbox", { title: tab.title })}
+            checkboxTestId={`session-restore-tab-checkbox-${index}`}
+            data-testid={`session-restore-tab-${index}`}
+            name={<CutName text={tab.title} tooltip />}
+            kind={tab.typeLabel}
+            badges={
+              tab.reattaches && (
                 <span
                   className="session-restore__tab-background"
                   title={t("restore.prompt.reattachesHint")}
@@ -138,12 +124,20 @@ export function SessionRestoreDialog(): React.ReactElement | null {
                   <MEANING_ICONS.keepsRunning size={ICON_SIZE.sm} aria-hidden="true" />
                   {KEEPS_IN_BACKGROUND}
                 </span>
-              )}
-              <span className="session-restore__tab-type">{tab.typeLabel}</span>
-            </li>
-          );
-        })}
-      </ul>
+              )
+            }
+            status={
+              tab.reachability === "unreachable"
+                ? {
+                    kind: "warning",
+                    message: tab.unreachableReason ?? "unavailable",
+                    testId: `session-restore-tab-warning-${index}`,
+                  }
+                : undefined
+            }
+          />
+        ))}
+      </PickList>
       <p className="session-restore__note" data-testid="session-restore-note">
         {t("restore.prompt.note")}
       </p>

@@ -1,5 +1,13 @@
 import { useEffect, useId, useState } from "react";
-import { BreakableToken, Button, Checkbox, Disclosure, InlineStatus, Modal } from "@/components/ui";
+import {
+  BreakableToken,
+  Button,
+  Disclosure,
+  Modal,
+  PickList,
+  PickRow,
+  pickActionLabel,
+} from "@/components/ui";
 import { runPreview } from "@/components/Automations/runPreview";
 import { useScheduleLabels } from "@/components/Schedules/useScheduleLabels";
 import { dismissRestoredOff } from "@/services/api";
@@ -139,8 +147,9 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
             pendingLabel="Turning on…"
             data-testid="restored-off-turn-on"
           >
-            {/* Counts what it acts on, like the startup prompt's "Reopen 4 selected". */}
-            {`Turn on ${chosen.size} selected`}
+            {/* Counts what it acts on, like the startup prompt's "Reopen 4 selected";
+                uncounted at zero, where the note says why it is off (#8439). */}
+            {pickActionLabel("Turn on", chosen.size)}
           </Button>
         </>
       }
@@ -150,22 +159,20 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
           These would start by themselves, so the restore switched them off on this computer. Tick
           what you want to run here; the rest stays off.
         </p>
-        <ul className="restored-off__list">
+        <PickList>
           {rows.map(({ entry, key, hosts, gone, connects, steps }) => {
             const reason = errors.get(key);
             return (
-              <li key={key} className="restored-off__row" data-testid={`restored-off-row-${key}`}>
-                <Checkbox
-                  id={`restored-off-${key}`}
-                  checked={chosen.has(key)}
-                  onCheckedChange={(on) => toggle(key, on)}
-                  data-testid={`restored-off-check-${key}`}
-                />
-                <div className="restored-off__body">
-                  <label htmlFor={`restored-off-${key}`} className="restored-off__name">
-                    <BreakableToken text={showExactly(entry.name)} />
-                    <span className="restored-off__kind">{startKind(entry)}</span>
-                  </label>
+              <PickRow
+                key={key}
+                id={`restored-off-${key}`}
+                checked={chosen.has(key)}
+                onCheckedChange={(on) => toggle(key, on)}
+                checkboxTestId={`restored-off-check-${key}`}
+                data-testid={`restored-off-row-${key}`}
+                name={<BreakableToken text={showExactly(entry.name)} />}
+                kind={startKind(entry)}
+                details={
                   <ul className="restored-off__starts">
                     {startLines(entry).map((line) => (
                       <li key={line}>
@@ -179,47 +186,48 @@ export function RestoredOffDialog({ open, entries, onLater, onDone }: RestoredOf
                     )}
                     {connects && <li>Connects to hosts that are not connected</li>}
                   </ul>
-                  {(steps.length > 0 || hosts.length > 1) && (
-                    <Disclosure
-                      className="restored-off__steps"
-                      summary="What it does"
-                      summaryProps={{ "data-testid": `restored-off-steps-${key}` }}
-                    >
-                      {hosts.length > 1 && (
-                        <p>
-                          <BreakableToken text={`On ${hosts.map(showExactly).join(", ")}`} />
-                        </p>
-                      )}
-                      <ol>
-                        {steps.map((line, i) => (
-                          <li key={i}>
-                            <BreakableToken text={showExactly(line)} />
-                          </li>
-                        ))}
-                      </ol>
-                    </Disclosure>
-                  )}
-                  {reason !== undefined && (
-                    // The failure on its own row, glyph and tone included (#8366).
-                    <div className="restored-off__failure">
-                      <InlineStatus
-                        kind="error"
-                        role="alert"
-                        testId={`restored-off-error-${key}`}
-                        message={
+                }
+                status={
+                  reason === undefined
+                    ? undefined
+                    : {
+                        // The failure on its own row, glyph and tone included (#8366).
+                        kind: "error",
+                        role: "alert",
+                        testId: `restored-off-error-${key}`,
+                        message: (
                           <>
                             <span className="sr-only">{`“${showExactly(entry.name)}”: `}</span>
                             <BreakableToken text={`Stays off: ${reason}`} />
                           </>
-                        }
-                      />
-                    </div>
-                  )}
-                </div>
-              </li>
+                        ),
+                      }
+                }
+              >
+                {(steps.length > 0 || hosts.length > 1) && (
+                  <Disclosure
+                    className="restored-off__steps"
+                    summary="What it does"
+                    summaryProps={{ "data-testid": `restored-off-steps-${key}` }}
+                  >
+                    {hosts.length > 1 && (
+                      <p>
+                        <BreakableToken text={`On ${hosts.map(showExactly).join(", ")}`} />
+                      </p>
+                    )}
+                    <ol>
+                      {steps.map((line, i) => (
+                        <li key={i}>
+                          <BreakableToken text={showExactly(line)} />
+                        </li>
+                      ))}
+                    </ol>
+                  </Disclosure>
+                )}
+              </PickRow>
             );
           })}
-        </ul>
+        </PickList>
       </div>
     </Modal>
   );
