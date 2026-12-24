@@ -48,6 +48,7 @@ vi.mock("./BackupExportDialog", () => ({
 import { useAppStore } from "@/store/appStore";
 import { useNetworkToolHistoryStore } from "@/store/networkToolHistoryStore";
 import { StoredDataSettings } from "./StoredDataSettings";
+import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
 import { emit } from "@tauri-apps/api/event";
 import { DEFAULT_LAYOUT, LAYOUT_PRESETS } from "@/types/connection";
 import { getOverrides, setOverrides } from "@/services/keybindings";
@@ -354,6 +355,22 @@ describe("StoredDataSettings (#6814)", () => {
     ]) {
       expect((q(id) as HTMLButtonElement).disabled, id).toBe(true);
     }
+  });
+
+  it("labels each action like the page that owns it (#8405)", async () => {
+    await render();
+    expect(q("stored-data-session-history")?.textContent).toBe(CLEAR_ACTION_LABELS.sessionHistory);
+    expect(q("stored-data-network-history")?.textContent).toBe(
+      CLEAR_ACTION_LABELS.networkToolHistory
+    );
+    expect(q("stored-data-ssh-host-keys")?.textContent).toBe(CLEAR_ACTION_LABELS.sshHostKeys);
+    expect(q("stored-data-imported-confirmations")?.textContent).toBe(
+      CLEAR_ACTION_LABELS.importedConfirmations
+    );
+    expect(q("stored-data-skipped-update")?.textContent).toBe(CLEAR_ACTION_LABELS.skippedUpdate);
+    // Every removal draws the shared clear glyph; Reset is not a removal.
+    expect(q("stored-data-session-history")?.querySelector("svg")).not.toBeNull();
+    expect(q("stored-data-reset-settings")?.querySelector("svg")).toBeNull();
   });
 
   describe("reset all settings", () => {

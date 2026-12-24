@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Trash2 } from "lucide-react";
 import { BreakableToken, Button, ConfirmDialog } from "@/components/ui";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { CLEAR_ACTION_LABELS } from "./clearActionLabels";
+import { ClearDataButton } from "./ClearDataButton";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { loadWorkspace } from "@/services/workspaceApi";
@@ -176,15 +178,12 @@ export function ImportedWorkspaceConfirmations() {
         <SettingsSectionHeading>Imported workspace confirmations</SettingsSectionHeading>
         {hasEntries && (
           <div className="settings-panel__section-actions">
-            <Button
-              variant="danger"
-              size="sm"
-              icon={<Trash2 size={ICON_SIZE.sm} />}
+            <ClearDataButton
               onClick={() => setPending({ scope: "all" })}
               data-testid="imported-confirmations-revoke-all"
             >
-              Revoke all
-            </Button>
+              {CLEAR_ACTION_LABELS.importedConfirmations}
+            </ClearDataButton>
           </div>
         )}
       </div>
@@ -228,7 +227,7 @@ export function ImportedWorkspaceConfirmations() {
                     variant="ghost"
                     size="sm"
                     iconOnly
-                    icon={<Trash2 size={ICON_SIZE.sm} />}
+                    icon={<MEANING_ICONS.clearData size={ICON_SIZE.sm} />}
                     aria-label={`Revoke confirmation for ${label}`}
                     onClick={() => setPending({ scope: "one", key: row.key, label })}
                     data-testid={`imported-confirmation-revoke-${row.key}`}
@@ -257,7 +256,9 @@ export function ImportedWorkspaceConfirmations() {
                 "launches. Every workspace holding the same item is affected."
               : undefined
         }
-        confirmLabel={pending?.scope === "all" ? "Revoke all" : "Revoke"}
+        confirmLabel={
+          pending?.scope === "all" ? CLEAR_ACTION_LABELS.importedConfirmations : "Revoke"
+        }
         onConfirm={revoke}
         onCancel={() => setPending(null)}
         testIdBase="imported-confirmations-dialog"

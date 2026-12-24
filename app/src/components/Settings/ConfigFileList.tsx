@@ -1,6 +1,7 @@
 import { CheckCircle2, Circle } from "lucide-react";
 import type { ConfigFileStatus } from "@/types/connection";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { configFileLabel } from "./configFileLabels";
 import "./PortableModeSettings.css";
 
 interface ConfigFileListProps {
@@ -9,8 +10,9 @@ interface ConfigFileListProps {
 }
 
 /**
- * The config files in termiHub's data folder, each "present" or "not created
- * yet". Shared by Settings ▸ Portable mode and Settings ▸ Stored data (#7140)
+ * The config files in termiHub's data folder, each led by what it holds
+ * ("Connections") with its filename muted, and "present" or "not created
+ * yet" (#8405). Shared by Settings ▸ Portable mode and Settings ▸ Stored data (#7140)
  * so both pages list the same files the same way.
  */
 export function ConfigFileList({ files, testId }: ConfigFileListProps) {
@@ -25,6 +27,7 @@ export function ConfigFileList({ files, testId }: ConfigFileListProps) {
             // check, as a password requirement not met yet (#8221).
             <Circle size={ICON_SIZE.xs} className="portable-mode__file-icon--absent" />
           )}
+          <span className="portable-mode__file-label">{configFileLabel(f.name)}</span>
           <span className="portable-mode__file-name">{f.name}</span>
           <span className="portable-mode__file-status">
             {f.present ? "present" : "not created yet"}

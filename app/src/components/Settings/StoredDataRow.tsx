@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { Button, InlineStatus } from "@/components/ui";
+import { ClearDataButton } from "./ClearDataButton";
 import { SettingsField } from "./SettingsField";
 
 /**
@@ -24,8 +25,13 @@ export interface StoredDataRowProps {
   label: string;
   /** What is stored now, e.g. "42 recorded sessions, 3 pinned". */
   hint: string;
-  /** The button label, e.g. "Clear". */
+  /** The button label, from `CLEAR_ACTION_LABELS`, e.g. "Clear session history". */
   actionLabel: string;
+  /**
+   * The action is not a removal (Reset all settings): a plain button without
+   * the clear glyph. Every other row draws the shared {@link ClearDataButton}.
+   */
+  notRemoval?: boolean;
   /** Disable the action (nothing stored, or not reachable right now). */
   disabled?: boolean;
   /** Shown beside the button once the data has been removed. */
@@ -39,13 +45,16 @@ export interface StoredDataRowProps {
 }
 
 /**
- * One row of Settings ▸ Stored data (#6814): the kind of data, what is stored
- * now, and one action that asks first and reports its result in place.
+ * One clear/forget row (#6814, #8405): the kind of data, what is stored now,
+ * and one action that asks first and reports its result in place. Settings ▸
+ * Stored data lists every kind with it, and Settings ▸ Sessions renders the
+ * same rows for its histories, so a clear looks and behaves the same on both.
  */
 export function StoredDataRow({
   label,
   hint,
   actionLabel,
+  notRemoval,
   disabled,
   successMessage,
   onCleared,
@@ -65,6 +74,15 @@ export function StoredDataRow({
     []
   );
 
+  const buttonProps = {
+    disabled,
+    "data-testid": testId,
+    onClick: () => {
+      setResult(null);
+      setOpen(true);
+    },
+  };
+
   return (
     <SettingsField
       label={label}
@@ -72,18 +90,13 @@ export function StoredDataRow({
       hintTestId={`${testId}-hint`}
       actions={
         <>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={disabled}
-            data-testid={testId}
-            onClick={() => {
-              setResult(null);
-              setOpen(true);
-            }}
-          >
-            {actionLabel}
-          </Button>
+          {notRemoval ? (
+            <Button variant="secondary" size="sm" {...buttonProps}>
+              {actionLabel}
+            </Button>
+          ) : (
+            <ClearDataButton {...buttonProps}>{actionLabel}</ClearDataButton>
+          )}
           <InlineStatus
             kind={result?.kind ?? "success"}
             message={result?.message ?? null}

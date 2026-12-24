@@ -185,7 +185,7 @@ could add. To remove the agent, stop it and delete these files on the server.
 
 ## Deleting it all
 
-You can clear history from the app: **Settings → Sessions → Clear all history**, and
+You can clear history from the app: **Settings → Sessions → Clear session history**, and
 **Clear history** in the Automations and network tool views. To remove everything, quit and
 uninstall termiHub, then delete what you want to remove:
 

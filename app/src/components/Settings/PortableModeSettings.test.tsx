@@ -33,6 +33,7 @@ vi.mock("@/services/api", () => ({
   vscodeAvailable: vi.fn(() => Promise.resolve(false)),
   listConfigFiles: vi.fn(() => Promise.resolve([])),
   getConfigDir: vi.fn(() => Promise.resolve("/home/me/.config/termihub")),
+  localOpenFolder: vi.fn(() => Promise.resolve()),
   exportConfigToPortable: vi.fn(() =>
     Promise.resolve({ filesCopied: ["connections.json"], warnings: [] })
   ),
@@ -40,6 +41,17 @@ vi.mock("@/services/api", () => ({
     Promise.resolve({ filesCopied: ["connections.json"], warnings: [] })
   ),
 }));
+
+// The shared data-location row reads its folder through this hook; mocking it
+// keeps the migration tests' one-shot listConfigFiles mocks for the pickers.
+const location = vi.hoisted(() => ({
+  value: {
+    dir: "/home/me/.config/termihub" as string | null,
+    files: [] as { name: string; present: boolean }[],
+    error: null as string | null,
+  },
+}));
+vi.mock("./useConfigLocation", () => ({ useConfigLocation: () => location.value }));
 
 import { PortableModeSettings } from "./PortableModeSettings";
 
@@ -49,6 +61,7 @@ describe("PortableModeSettings", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    location.value = { dir: "/home/me/.config/termihub", files: [], error: null };
     useAppStore.setState(useAppStore.getInitialState());
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -77,7 +90,7 @@ describe("PortableModeSettings", () => {
     expect(status!.textContent).toContain("Inactive");
   });
 
-  it("shows the data path in installed mode too (#7140)", async () => {
+  it("shows the shared data-location row in installed mode (#7140, #8405)", async () => {
     useAppStore.setState({ isPortableMode: false, portableDataDir: null });
     await act(async () => {
       root.render(<PortableModeSettings />);
@@ -85,8 +98,10 @@ describe("PortableModeSettings", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    const path = container.querySelector('[data-testid="installed-data-dir"]');
+    const path = container.querySelector('[data-testid="stored-data-location-path"]');
     expect(path?.textContent).toBe("/home/me/.config/termihub");
+    expect(container.querySelector('[data-testid="stored-data-location-copy"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="stored-data-location-reveal"]')).not.toBeNull();
   });
 
   it("shows Active status in portable mode", async () => {
@@ -99,22 +114,21 @@ describe("PortableModeSettings", () => {
     expect(status!.textContent).toContain("Active");
   });
 
-  it("shows the data directory path in portable mode", async () => {
+  it("shows the portable data folder in the shared data-location row (#8405)", async () => {
+    location.value = { dir: "/tmp/portable/data", files: [], error: null };
     useAppStore.setState({ isPortableMode: true, portableDataDir: "/tmp/portable/data" });
     await act(async () => {
       root.render(<PortableModeSettings />);
     });
-    const dataDir = container.querySelector('[data-testid="portable-data-dir"]');
-    expect(dataDir).not.toBeNull();
-    expect(dataDir!.textContent).toBe("/tmp/portable/data");
-  });
-
-  it("hides data directory path in installed mode", async () => {
-    useAppStore.setState({ isPortableMode: false, portableDataDir: null });
     await act(async () => {
-      root.render(<PortableModeSettings />);
+      await Promise.resolve();
     });
+    const path = container.querySelector('[data-testid="stored-data-location-path"]');
+    expect(path?.textContent).toBe("/tmp/portable/data");
+    expect(container.querySelector('[data-testid="stored-data-location-copy"]')).not.toBeNull();
+    // The bespoke, truncated "Data path" line is gone.
     expect(container.querySelector('[data-testid="portable-data-dir"]')).toBeNull();
+    expect(container.querySelector('[data-testid="installed-data-dir"]')).toBeNull();
   });
 
   it("shows info box about enabling portable mode in installed mode", async () => {
@@ -135,52 +149,40 @@ describe("PortableModeSettings", () => {
     expect(container.querySelector('[data-testid="import-config-btn"]')).not.toBeNull();
   });
 
-  it("loads config file list when in portable mode", async () => {
-    const { listConfigFiles } = await import("@/services/api");
-    const mockListConfigFiles = vi.mocked(listConfigFiles);
-    mockListConfigFiles.mockResolvedValue([
-      { name: "connections.json", present: true },
-      { name: "settings.json", present: false },
-    ]);
-
+  it("lists the data folder's files by name, with the filename muted (#8405)", async () => {
+    location.value = {
+      dir: "/data",
+      files: [
+        { name: "connections.json", present: true },
+        { name: "embedded_servers.json", present: false },
+      ],
+      error: null,
+    };
     useAppStore.setState({ isPortableMode: true, portableDataDir: "/data" });
 
     await act(async () => {
       root.render(<PortableModeSettings />);
     });
+    await act(async () => {
+      await Promise.resolve();
+    });
 
-    expect(mockListConfigFiles).toHaveBeenCalledWith("/data");
+    const files = container.querySelector('[data-testid="stored-data-location-files"]');
+    const labels = [...(files?.querySelectorAll(".portable-mode__file-label") ?? [])];
+    expect(labels.map((l) => l.textContent)).toEqual(["Connections", "File servers"]);
+    expect(files?.textContent).toContain("embedded_servers.json");
   });
 
-  it("shows a persistent error toast when the config file list cannot be loaded (#4333)", async () => {
-    const { listConfigFiles } = await import("@/services/api");
-    const { toast } = await import("@/components/ui");
-    const errorSpy = vi.spyOn(toast, "error");
-    vi.mocked(listConfigFiles).mockRejectedValueOnce({ code: "io", message: "data dir gone" });
-    useAppStore.setState({ isPortableMode: true, portableDataDir: "/data" });
-
+  it("ends both picker buttons in an ellipsis (#8405)", async () => {
     await act(async () => {
       root.render(<PortableModeSettings />);
     });
-
-    expect(errorSpy).toHaveBeenCalledWith(
-      "Couldn't list portable config files",
-      expect.objectContaining({ description: "data dir gone" })
+    expect(container.querySelector('[data-testid="export-config-btn"]')?.textContent).toBe(
+      "Export to directory…"
     );
-    errorSpy.mockRestore();
-  });
-
-  it("does not load config files in installed mode", async () => {
-    const { listConfigFiles } = await import("@/services/api");
-    const mockListConfigFiles = vi.mocked(listConfigFiles);
-
-    useAppStore.setState({ isPortableMode: false, portableDataDir: null });
-
-    await act(async () => {
-      root.render(<PortableModeSettings />);
-    });
-
-    expect(mockListConfigFiles).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="import-config-btn"]')?.textContent).toBe(
+      "Import from directory…"
+    );
   });
 
   it("renders a structured IPC error's message when export fails (#4104)", async () => {

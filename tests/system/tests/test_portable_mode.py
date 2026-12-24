@@ -90,11 +90,14 @@ class _PortableChecks(SettingsUi, SidebarUi, ConnectionsUi, SystemTest):
             what="the portable-mode status row",
         )
         assert "Active" in self.driver.get_text("portable-mode-status")
+        # The shared data-location row (#8405), the same one Stored data shows.
         self.wait(
-            lambda: self.driver.exists("portable-data-dir"),
-            what="the portable data-path row",
+            lambda: self.driver.exists("stored-data-location-path")
+            and _same_path(
+                self.driver.get_text("stored-data-location-path").strip(), self.data_dir
+            ),
+            what="the data-location row to show the portable data dir",
         )
-        assert _same_path(self.driver.get_text("portable-data-dir").strip(), self.data_dir)
 
     # ── MT-PORT-01/02: config lands in data/, never in the profile ───────────
     def test_config_is_written_only_under_the_portable_dir(self):

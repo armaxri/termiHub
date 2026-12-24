@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Signal,
   Stethoscope,
+  Trash2,
   TriangleAlert,
   Unplug,
   Zap,
@@ -116,6 +117,11 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   row's menu, a listing's "…" menu, the path bar's button, the folded
  *   breadcrumb's menu and Settings' data folder (#8394). The copy glyph with a
  *   slash, so it differs from Copy (the file) and from Copy name.
+ * - `clearData`: clearing or forgetting data termiHub keeps (#8405): Clear
+ *   session history, Clear network tool history, Forget all host keys, Forget
+ *   host, revoking a remembered fingerprint, and every other Settings ▸ Stored
+ *   data action. Settings draws it through `ClearDataButton`, so the same
+ *   action has one look on every page that offers it.
  *
  * - `newOutput`: a tab that is not shown printed output since it was last
  *   shown (#8360): the small dot beside its title, in a neutral tone, on the
@@ -155,6 +161,7 @@ export const MEANING_ICONS = {
   terminalBell: BellRing,
   copyName: ClipboardType,
   copyPath: CopySlash,
+  clearData: Trash2,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */
