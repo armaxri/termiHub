@@ -25,6 +25,8 @@ const SIDEBAR_AREAS = [
   // The Monitors section of the Network tools sidebar.
   "components/NetworkTools/MonitorsSection.tsx",
   "components/RecentSessionsSidebar/RecentSessionsSidebar.tsx",
+  // The File browser while no tab is open (#8539).
+  "components/Sidebar/FileBrowser.tsx",
 ];
 
 function collectTsx(dir: string): string[] {
