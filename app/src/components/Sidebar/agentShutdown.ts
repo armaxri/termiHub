@@ -143,8 +143,8 @@ export function agentShutdownTitle(agentName: string): string {
 }
 
 /**
- * The confirm's body, with counts: which tabs end, what stops, and which
- * background sessions keep running. Parts with nothing to count are left out.
+ * The confirm's body, with counts: that the agent stops on the host (#8522),
+ * then which tabs end, what stops, and which background sessions keep running. Parts with nothing to count are left out.
  */
 export function agentShutdownMessage(impact: AgentShutdownImpact): string {
   const parts: string[] = [];
@@ -177,8 +177,10 @@ export function agentShutdownMessage(impact: AgentShutdownImpact): string {
       )
     );
   }
-  if (parts.length === 0) return t("agent.shutdown.nothing");
-  return parts.join(" ");
+  // What Shut down does beyond Disconnect leads (#8522): the agent stops.
+  const stops = t("agent.shutdown.stopsAgent");
+  if (parts.length === 0) return `${stops} ${t("agent.shutdown.nothing")}`;
+  return [stops, ...parts].join(" ");
 }
 
 /**

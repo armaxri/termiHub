@@ -2168,8 +2168,12 @@ const en = {
     "Unverified: installed from a file termiHub could not check. Replace it with a verified agent from the row menu.",
   "agent.replaceUnverified.label": "Replace with verified agent…",
   "agent.disconnect.label": "Disconnect",
-  "agent.disconnect.description": "Background sessions keep running.",
+  // Disconnect and Shut down say how they differ (#8522): Disconnect leaves the
+  // agent running; Shut down stops it on the host.
+  "agent.disconnect.description": "Only this termiHub disconnects; the agent keeps running.",
   "agent.shutdown.label": "Shut down agent…",
+  "agent.shutdown.description": "Stops the agent on the host.",
+  "agent.shutdown.stopsAgent": "This stops the agent on the host.",
   "agent.shutdown.confirm.title": "Shut down the agent on “{agent}”?",
   "agent.shutdown.confirm.label": "Shut down",
   "agent.shutdown.ariaLabel": "Shut down the agent on “{agent}”",
