@@ -1,5 +1,4 @@
 import React from "react";
-import { ArrowUp } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { ConfirmDialog, toast } from "@/components/ui";
 import { formatRelativeTime } from "@/utils/formatters";
@@ -18,9 +17,13 @@ import { agentUpdateProgressToastId } from "@/hooks/useAgentUpdateOutcome";
 import { useAppStore } from "@/store/appStore";
 import { updatingMessage } from "@/components/AgentUpdateBanner/AgentUpdateBanner";
 import {
-  reportAgentUpdateError,
+  agentUpdateFailureKind,
   reportAgentUpdateFailure,
+  updateAgainRepeats,
+  type AgentUpdateFailureContext,
+  type AgentUpdateFailureKind,
 } from "@/components/AgentUpdateBanner/agentUpdateError";
+import { backendErrorMessage } from "@/utils/backendErrorCode";
 import { t, tf } from "@/i18n/catalog";
 import "./UpdateAgentDialog.css";
 
@@ -60,7 +63,9 @@ export interface UpdateAgentDialogProps {
   onUpdated?: (result: AgentDeployResult) => void;
   /**
    * Open the Set up agent dialog for this agent: the leftover root service
-   * note offers it as its action, since setup removes the service (#7821).
+   * note offers it as its action, since setup removes the service (#7821),
+   * and so does a failed update whose next step is setting the agent up
+   * again (#8521).
    */
   onSetupAgent?: () => void;
 }
@@ -104,14 +109,36 @@ export function UpdateAgentDialog({
   const keepOpen = (): Error => new Error("agent update did not happen");
   const failureTestId = `update-agent-error-${agentId}`;
 
-  const runUpdate = async (): Promise<AgentDeployResult> => {
+  /**
+   * Report an update that did not happen (#8521). When updating again would
+   * end the same way (a refused version, a new version that does not start or
+   * reports another version), the dialog closes rather than offer an Update
+   * that repeats the failure, and the toast, raised once it has closed, offers
+   * the step that helps ("Set up agent…"). Otherwise the dialog stays open, so
+   * Update tries again (an unexplained failure, or a full disk once space is
+   * freed). Returns whether the dialog closed.
+   */
+  const fail = (kind: AgentUpdateFailureKind, context: AgentUpdateFailureContext): boolean => {
+    const report = () =>
+      reportAgentUpdateFailure(kind, context, { testId: failureTestId, onSetupAgent });
+    if (!updateAgainRepeats(kind)) {
+      report();
+      return false;
+    }
+    afterClose(report);
+    onOpenChange(false);
+    return true;
+  };
+
+  const runUpdate = async (): Promise<AgentDeployResult | null> => {
     const effectiveDeployConfig = deployConfig ?? {};
     try {
       return hasOtherHosts
         ? await updateAgentForce(agentId, config, effectiveDeployConfig)
         : await updateAgent(agentId, config, effectiveDeployConfig);
     } catch (err) {
-      reportAgentUpdateError(err, { agentName }, { testId: failureTestId });
+      const kind = agentUpdateFailureKind(err);
+      if (fail(kind, { agentName, reason: backendErrorMessage(err) })) return null;
       throw keepOpen();
     }
   };
@@ -150,6 +177,7 @@ export function UpdateAgentDialog({
       `update ${agentId} (force=${hasOtherHosts}, otherHosts=${otherHosts.length})`
     );
     const result = await runUpdate();
+    if (result === null) return;
     reportLegacyService(result);
 
     // The plain path can still report other hosts if any connected after the
@@ -199,24 +227,20 @@ export function UpdateAgentDialog({
     }
 
     // The new binary refused to start, so the previous one was restored and
-    // proven to run (#5207). The update did not happen: keep the dialog open and
-    // say so, rather than reporting success.
+    // proven to run (#5207). The update did not happen: say so, rather than
+    // reporting success. Updating again would install the same binary.
     if (result.kind === "rolledBack") {
       onUpdated?.(result);
-      reportAgentUpdateFailure(
-        "rolledBack",
-        { agentName, restoredVersion: result.restoredVersion },
-        { testId: failureTestId }
-      );
-      throw keepOpen();
+      fail("rolledBack", { agentName, restoredVersion: result.restoredVersion });
+      return;
     }
 
     // The binary was installed but does not run, and there was no working
     // previous agent to restore.
     if (result.kind === "deployed" && !result.success) {
       onUpdated?.(result);
-      reportAgentUpdateFailure("notStarting", { agentName }, { testId: failureTestId });
-      throw keepOpen();
+      fail("notStarting", { agentName });
+      return;
     }
 
     // Success only when the host now runs the version the update installs
@@ -227,16 +251,12 @@ export function UpdateAgentDialog({
       !isVersion(result.installedVersion, availableVersion)
     ) {
       onUpdated?.(result);
-      reportAgentUpdateFailure(
-        "versionMismatch",
-        {
-          agentName,
-          installedVersion: result.installedVersion ?? undefined,
-          expectedVersion: availableVersion,
-        },
-        { testId: failureTestId }
-      );
-      throw keepOpen();
+      fail("versionMismatch", {
+        agentName,
+        installedVersion: result.installedVersion ?? undefined,
+        expectedVersion: availableVersion,
+      });
+      return;
     }
 
     // toast-policy: background — the update runs on after the dialog closes
@@ -253,7 +273,7 @@ export function UpdateAgentDialog({
       data-testid="update-agent-dialog"
       testIdBase="update-agent"
       confirmVariant="primary"
-      confirmIcon={<ArrowUp size={ICON_SIZE.xs} aria-hidden="true" />}
+      confirmIcon={<MEANING_ICONS.update size={ICON_SIZE.xs} aria-hidden="true" />}
       confirmLabel={notifiesOthers ? t("agent.update.notifyOthers") : "Update"}
       onConfirm={handleConfirm}
       confirmErrorToast={false}

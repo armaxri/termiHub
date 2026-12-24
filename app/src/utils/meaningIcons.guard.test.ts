@@ -193,6 +193,9 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Send Ctrl+Alt+Del drew the keyboard beside the remote desktop toolbar's
   // keyboard chip, which says where the keystrokes go (#8477).
   "ctrlAltDel",
+  // Update drew the circled up arrow on the agent row, badge and strip and the
+  // straight up arrow on the Update agent dialog's button (#8521).
+  "update",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {

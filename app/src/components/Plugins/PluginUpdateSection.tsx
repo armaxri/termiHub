@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { openExternalUrl } from "@/services/openExternalUrl";
-import { CircleArrowUp, CircleCheck, Download, ExternalLink, RefreshCw } from "lucide-react";
+import { CircleCheck, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { downloadPluginFromIndex, downloadPluginUpdate } from "@/services/api";
 import type { InstalledPlugin } from "@/types/plugin";
@@ -146,7 +146,7 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
           className="plugin-update__line plugin-update__line--available"
           data-testid="plugin-update-index-available"
         >
-          <CircleArrowUp
+          <MEANING_ICONS.update
             className="plugin-update__icon plugin-update__icon--accent"
             aria-hidden="true"
           />
@@ -159,7 +159,7 @@ export function PluginUpdateSection({ plugin }: PluginUpdateSectionProps) {
           className="plugin-update__line plugin-update__line--available"
           data-testid="plugin-update-available"
         >
-          <CircleArrowUp
+          <MEANING_ICONS.update
             className="plugin-update__icon plugin-update__icon--accent"
             aria-hidden="true"
           />

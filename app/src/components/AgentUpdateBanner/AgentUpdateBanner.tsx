@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpCircle, Clock } from "lucide-react";
+import { Clock } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import type { AgentUpdateRefused, AgentUpdateWaiting } from "@/store/slices/agentsSlice";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -19,6 +19,7 @@ import {
   reportAgentUpdateError,
 } from "./agentUpdateError";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { useHostSessions, useStopSessionsAndUpdate } from "./useStopSessionsAndUpdate";
 import { StopNowButton } from "./StopNowButton";
 import { WaitsForLine } from "./WaitsForLine";
@@ -285,7 +286,12 @@ export function AgentUpdateBanner({
       const kind = reportAgentUpdateError(
         err,
         { agentName, currentVersion: fromVersion, targetVersion },
-        { testId: `agent-update-error-${agentId}`, onRetry: () => void handleApply() }
+        {
+          testId: `agent-update-error-${agentId}`,
+          onRetry: () => void handleApply(),
+          // The toast offers the strip's own "Set up agent…" (#8521).
+          onSetupAgent,
+        }
       );
       // Applying this version again cannot work: stop offering it (#7882).
       if (isRefusedKind(kind)) setRefused(agentId, { version: targetVersion, kind });
@@ -297,6 +303,7 @@ export function AgentUpdateBanner({
     fromVersion,
     isCoordinated,
     markApplying,
+    onSetupAgent,
     setRefused,
     setWaiting,
     targetVersion,
@@ -504,7 +511,7 @@ export function AgentUpdateBanner({
       data-testid={`agent-update-banner-${agentId}`}
     >
       <div className="agent-update-banner__head">
-        <ArrowUpCircle
+        <MEANING_ICONS.update
           size={ICON_SIZE.sm}
           className="agent-update-banner__icon"
           aria-hidden="true"

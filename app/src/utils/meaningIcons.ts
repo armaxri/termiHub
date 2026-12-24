@@ -4,6 +4,7 @@ import {
   BellRing,
   ChartColumn,
   ChevronsRight,
+  CircleArrowUp,
   CircleSmall,
   ClipboardType,
   Code,
@@ -148,6 +149,12 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   dots, so it is not the keyboard, which the toolbar's keyboard chip draws
  *   for where the keystrokes go.
  *
+ * - `update`: updating something to a newer version, and an update that is
+ *   available (#8521): an agent row's "Update agent…" action, its version
+ *   badge, the agent update strip, the Update agent dialog's Update button,
+ *   and a plugin's update notice and Update button. The circled up arrow, so
+ *   it is not the straight up arrow, which means an upload or "Move up".
+ *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
  * glyph, or when a file other than this map imports one of the action glyphs
@@ -182,6 +189,7 @@ export const MEANING_ICONS = {
   clearData: Trash2,
   duplicate: CopyPlus,
   ctrlAltDel: ShieldEllipsis,
+  update: CircleArrowUp,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

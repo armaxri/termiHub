@@ -146,7 +146,7 @@ export interface ConfirmDialogProps {
   /**
    * Optional leading icon rendered inside the confirm {@link Button} (before its
    * label), forwarded to the Button's `icon` prop. Lets a confirm-shaped dialog
-   * that carries an action glyph (e.g. `<ArrowUp />` on the agent-update
+   * that carries an action glyph (e.g. `<MEANING_ICONS.update />` on the agent-update
    * confirm) compose the primitive instead of a hand-rolled {@link Modal}. This
    * is the confirm *button*'s icon — distinct from
    * {@link ConfirmDialogProps.icon | icon}, which tints the title.
