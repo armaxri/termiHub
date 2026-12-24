@@ -3,6 +3,7 @@ import type { OpenTabPlace } from "@/store/openTabPlaces";
 import type { Automation } from "@/types/generated/Automation";
 import type { FavoriteConnectionDetails, SavedConnection } from "@/types/connection";
 import type { SettingsCategory } from "@/components/Settings/settingsRegistry";
+import type { AgentRowActionKind } from "@/components/Sidebar/AgentNode/agentRowAction";
 
 /**
  * DOM id of the results listbox the combobox input controls. Option ids are
@@ -37,6 +38,8 @@ export type PaletteEntry =
       icon?: LucideIcon;
       /** A service's action, making one or stopping all: listed under "Services" (#6676, #8419). */
       service?: boolean;
+      /** A remote agent's action, or making one: listed under "Remote agents" (#8516). */
+      agent?: boolean;
       /** Opens this sub-picker instead of running (#7099). */
       picker?: PaletteMode;
       /** Activate the entry. */
@@ -78,6 +81,35 @@ export type PaletteEntry =
       /** Its look: from the agent, or kept while the agent is offline. */
       details: FavoriteConnectionDetails;
       starred: boolean;
+    }
+  | {
+      /** A remote agent, found like a saved connection (#8516). */
+      kind: "agent";
+      key: string;
+      /** The agent's name, as its row shows it. */
+      label: string;
+      /** Its host, description and kind words; never shown. */
+      aliases: string[];
+      agentId: string;
+      /** Its state, in its row's words ("Offline", "Connection failed"). */
+      state: string;
+      /** What Enter does: its row's hover action; `null` while it offers none. */
+      action: AgentRowActionKind | null;
+    }
+  | {
+      /** A connection saved on a remote agent, in the root list (#8516). */
+      kind: "agent-connection";
+      key: string;
+      /** The connection's name. */
+      label: string;
+      /** The agent it is saved on: shown on the row ("On <agent>"). */
+      agentName: string;
+      agentId: string;
+      definitionId: string;
+      /** Its look: from the agent, or kept while the agent is offline. */
+      details: FavoriteConnectionDetails;
+      /** The agent's name and host; never shown. */
+      aliases: string[];
     }
   | {
       kind: "automation";
@@ -184,6 +216,7 @@ const GENERIC_UNAVAILABLE = "Not available here";
 /** Whether an entry is shown but inert in the current context. */
 export function isDisabled(entry: PaletteEntry): boolean {
   if (entry.kind === "automation") return entry.blocked !== null;
+  if (entry.kind === "agent") return entry.action === null;
   return (entry.kind === "command" || entry.kind === "broadcast") && !entry.available;
 }
 
@@ -192,6 +225,7 @@ export function disabledReason(entry: PaletteEntry): string | undefined {
   if (!isDisabled(entry)) return undefined;
   if (entry.kind === "broadcast") return entry.unavailableReason;
   if (entry.kind === "automation") return entry.blocked ?? undefined;
+  if (entry.kind === "agent") return entry.state;
   if (entry.kind === "command") return entry.unavailableReason ?? GENERIC_UNAVAILABLE;
   return GENERIC_UNAVAILABLE;
 }

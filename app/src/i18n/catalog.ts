@@ -1844,6 +1844,16 @@ const en = {
   // An agent lost while the Connections view did not show it (#7128).
   "agent.lost.title": "Lost the connection to “{name}”",
   "agent.lost.show": "Show agent",
+  // A remote agent in the command palette (#8516): its row, its actions and
+  // the connections saved on it.
+  "agent.palette.kind": "Remote agent",
+  "agent.palette.words": "remote agent server",
+  "agent.palette.updateRequired": "Update required",
+  "agent.palette.disconnect": "Disconnect remote agent: {name}",
+  "agent.palette.newShell": "New shell session: {name}",
+  "agent.palette.edit": "Edit remote agent: {name}",
+  "agent.palette.new": "New remote agent",
+  "agent.palette.on": "On {agent}",
   "recent.marker.pinned": "Pinned",
   "recent.tooltip.lastUsed": "Last used {when}",
   "recent.tooltip.uses": "Used {count} times",

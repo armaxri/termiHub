@@ -14,7 +14,10 @@ function availableFirst(entries: PaletteEntry[]): PaletteEntry[] {
 
 /** The part of the empty list an entry belongs to, outside "Recent". */
 function sectionOf(entry: PaletteEntry): string {
-  if (entry.kind === "command") return entry.service ? "services" : "commands";
+  if (entry.kind === "command") {
+    return entry.service ? "services" : entry.agent ? "agents" : "commands";
+  }
+  if (entry.kind === "agent") return "agents";
   if (entry.kind === "broadcast") return "commands";
   if (entry.kind === "automation") return "automations";
   if (entry.kind === "workspace") return "workspaces";
@@ -33,6 +36,7 @@ const EMPTY_QUERY_SECTIONS = [
   // The sessions already open come right after Recent (#7930).
   { id: "tabs", label: "Open tabs" },
   { id: "connections", label: "Connections" },
+  { id: "agents", label: "Remote agents" },
   { id: "workspaces", label: "Workspaces" },
   { id: "automations", label: "Automations" },
   { id: "commands", label: "Commands" },
@@ -79,7 +83,9 @@ function availableFirstBaseSort(a: RankedItem<PaletteEntry>, b: RankedItem<Palet
 
 /** Whether a recent key points at something that was deleted (#6676). */
 export function isGoneTarget(key: string, liveKeys: ReadonlySet<string>): boolean {
-  const stable = ["connection:", "workspace:", "automation:"].some((p) => key.startsWith(p));
+  const stable = ["connection:", "workspace:", "automation:", "agent:"].some((p) =>
+    key.startsWith(p)
+  );
   return stable && !liveKeys.has(key);
 }
 
@@ -95,6 +101,8 @@ function secondaryMatchKeys(entry: PaletteEntry): string | string[] {
     case "agent-favorite":
       return entry.agentName;
     case "command":
+    case "agent":
+    case "agent-connection":
     case "automation":
     case "broadcast":
     case "setting":

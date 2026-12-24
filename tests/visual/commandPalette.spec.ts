@@ -15,7 +15,10 @@
  *   and a key that is not set reads "Not set" as plain text, not as a key cap;
  * - it finds a shortcut by its key as typed, names a search that finds nothing
  *   and offers to clear it, and says nothing under actions that work
- *   everywhere (#6905).
+ *   everywhere (#6905);
+ * - a remote agent is found by its name with its state and what Enter does,
+ *   a connection saved on it names the agent, and "New remote agent" is a
+ *   command (#8516).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -49,11 +52,11 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-/** Boot the seeded app in `theme`. */
-async function boot(page: Page, theme: string): Promise<void> {
-  await page.addInitScript(() => {
-    window.__VISUAL_SCENARIO__ = { populated: true };
-  });
+/** Boot the seeded app in `theme`, with more of the scenario when given. */
+async function boot(page: Page, theme: string, extra: Record<string, unknown> = {}): Promise<void> {
+  await page.addInitScript((more) => {
+    window.__VISUAL_SCENARIO__ = { populated: true, ...more };
+  }, extra);
   await page.goto("/tests/visual/harness/index.html");
   await page.waitForFunction(() => window.__visual !== undefined);
   await page.locator(id("sidebar")).waitFor();
@@ -184,6 +187,47 @@ for (const viewport of [
           await audit(page, PALETTE, `joint-${kind}`);
           await shoot(page, `row-joint-${kind.toLowerCase()}`);
         }
+      });
+
+      test("remote agents and what is saved on them are found by name", async ({ page }) => {
+        // #8516: typing an agent's name found only unrelated settings.
+        await boot(page, theme, {
+          agentDefinitions: {
+            "agent-lab": [
+              {
+                id: "def-bench",
+                name: "Bench board",
+                sessionType: "serial",
+                config: {},
+                persistent: false,
+                folderId: null,
+              },
+            ],
+          },
+        });
+        await openWith(page, "setCommandPaletteOpen");
+        const input = page.locator(id("command-palette-input"));
+        await input.fill("edge gateway");
+        const edge = page.locator(id("command-palette-item-agent:agent-edge"));
+        await expect(edge).toBeVisible();
+        await expect(edge.locator(".command-palette__target")).toHaveText("Offline · Connect");
+        await expect(edge.locator(".command-palette__type")).toHaveText("Remote agent");
+        await audit(page, PALETTE, "agent");
+        await shoot(page, "agent");
+
+        await input.fill("bench board");
+        const saved = page.locator(id("command-palette-item-agent-connection:agent-lab:def-bench"));
+        await expect(saved).toBeVisible();
+        await expect(saved.locator(".command-palette__target")).toHaveText(
+          /^On Raspberry Pi in the lab/
+        );
+        await audit(page, PALETTE, "agent-connection");
+        await shoot(page, "agent-connection");
+
+        await input.fill("new remote agent");
+        await expect(
+          page.locator(id("command-palette-item-command:new-remote-agent"))
+        ).toBeVisible();
       });
 
       test("a miss that reads as a host offers a new connection to it", async ({ page }) => {
