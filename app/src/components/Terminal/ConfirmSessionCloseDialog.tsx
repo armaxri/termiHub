@@ -9,6 +9,7 @@ import { closeConfirmWithout, resolveCloseConfirm } from "@/utils/closeConfirm";
 import { mergePanel, mergeTabGroups } from "@/utils/panelMove";
 import { closeTabGroupsNow } from "@/utils/tabGroupCloseGuard";
 import type { SessionCloseConfirmRequest } from "@/types/terminal";
+import { joinWords, joinWordsCapped, quoteName } from "@/utils/joinWords";
 
 /**
  * Confirmation dialog shown before tearing down a live session by closing a tab
@@ -170,17 +171,23 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
       };
     case "groups": {
       const n = request.tabGroupIds.length;
-      const loss = lossPhrase(request.liveCount, request.dirtyCount, request.runningCount);
       return {
         title: `Close ${n} other group${n === 1 ? "" : "s"}?`,
-        message: `Closing ${n === 1 ? "it" : "them"} will ${loss}.${moveKeeps(request.keep.name)}`,
+        message: closeMessage(
+          groupsSubject(request.names),
+          lossParts(request.liveCount, request.dirtyCount, request.runningCount),
+          moveKeeps(request.keep.name)
+        ),
         confirmLabel: n === 1 ? "Close group" : "Close groups",
       };
     }
     case "tabs":
       return {
         title: `Close ${request.tabCount} tabs?`,
-        message: `Closing them will ${lossPhrase(request.liveCount, request.dirtyCount, request.runningCount)}.`,
+        message: closeMessage(
+          "them",
+          lossParts(request.liveCount, request.dirtyCount, request.runningCount)
+        ),
         confirmLabel: "Close tabs",
       };
   }
@@ -191,18 +198,19 @@ function dialogCopy(request: SessionCloseConfirmRequest): {
  * reported one, else says a program runs, else the plain live-session copy.
  */
 function tabMessage(label: string, running?: { program: string | null }): string {
-  if (!running) return `Closing “${label}” will end its live session.`;
-  const what = running.program ? `“${running.program}”` : "A program";
-  return `${what} is still running in “${label}”. Closing the tab ends it.`;
+  if (!running) return `Closing ${quoteName(label)} will end its live session.`;
+  const what = running.program ? quoteName(running.program) : "A program";
+  return `${what} is still running in ${quoteName(label)}. Closing the tab ends it.`;
 }
 
 /**
- * "stop N running programs, end M other live sessions and discard K unsaved
- * editors", omitting a zero count. Running programs are counted apart from the
+ * The losses of a close, for {@link closeMessage}: "stop N running programs",
+ * "end M other live sessions", "discard K unsaved editors", omitting a zero
+ * count. Running programs are counted apart from the
  * idle sessions (#6751), so a close that stops a build reads differently from
  * one that only ends idle prompts.
  */
-function lossPhrase(liveCount: number, dirtyCount: number, runningCount = 0): string {
+function lossParts(liveCount: number, dirtyCount: number, runningCount = 0): string[] {
   const parts: string[] = [];
   const running = Math.min(runningCount, liveCount);
   const otherLive = liveCount - running;
@@ -216,8 +224,25 @@ function lossPhrase(liveCount: number, dirtyCount: number, runningCount = 0): st
   if (dirtyCount > 0) {
     parts.push(`discard ${dirtyCount} unsaved editor${dirtyCount === 1 ? "" : "s"}`);
   }
-  if (parts.length <= 1) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return parts;
+}
+
+/**
+ * The one sentence pattern of every multi-tab close dialog (#8440): "Closing
+ * <subject> will <close N tabs, end M live sessions and discard K unsaved
+ * editors>." then, when the tabs can go elsewhere, "<Moving them into …>
+ * instead keeps every session." The panel, group and other-groups dialogs all
+ * build their body here, so they read alike.
+ */
+function closeMessage(subject: string, losses: readonly string[], wayOut?: string): string {
+  const close = `Closing ${subject} will ${joinWords(losses)}.`;
+  return wayOut ? `${close} ${wayOut} instead keeps every session.` : close;
+}
+
+/** "group “Main”", "groups “Main” and “Prod”", "groups “A”, “B” and 3 more". */
+function groupsSubject(names: readonly string[]): string {
+  const quoted = joinWordsCapped(names.map(quoteName));
+  return `${names.length === 1 ? "group" : "groups"} ${quoted}`;
 }
 
 /**
@@ -231,13 +256,16 @@ function groupMessage(
   runningCount?: number,
   mergeName?: string
 ): string {
-  const close = `Closing group “${label}” will ${lossPhrase(liveCount, dirtyCount, runningCount)}.`;
-  return mergeName ? `${close}${moveKeeps(mergeName)}` : close;
+  return closeMessage(
+    `group ${quoteName(label)}`,
+    lossParts(liveCount, dirtyCount, runningCount),
+    mergeName ? moveKeeps(mergeName) : undefined
+  );
 }
 
-/** The group dialogs' way out (#8363): " Moving the tabs into “Main” instead keeps every session." */
+/** The group dialogs' way out (#8363): "Moving the tabs into “Main”". */
 function moveKeeps(name: string): string {
-  return ` Moving the tabs into “${name}” instead keeps every session.`;
+  return `Moving the tabs into ${quoteName(name)}`;
 }
 
 /**
@@ -250,9 +278,9 @@ function primaryMergeLabel(request: SessionCloseConfirmRequest): string | undefi
     case "panel":
       return request.mergeInto ? mergeLabel(request.mergeInto.place) : undefined;
     case "group":
-      return request.mergeInto ? `Move tabs to “${request.mergeInto.name}”` : undefined;
+      return request.mergeInto ? `Move tabs to ${quoteName(request.mergeInto.name)}` : undefined;
     case "groups":
-      return `Move tabs to “${request.keep.name}”`;
+      return `Move tabs to ${quoteName(request.keep.name)}`;
     default:
       return undefined;
   }
@@ -266,11 +294,15 @@ function panelMessage(
   runningCount?: number,
   mergePlace?: string
 ): string {
-  const tabs = `${tabCount} tab${tabCount === 1 ? "" : "s"}`;
-  const loss = lossPhrase(liveCount, dirtyCount, runningCount);
-  const close = `Closing this panel will close ${tabs}${loss ? `, ${loss}` : ""}.`;
-  if (!mergePlace) return close;
-  return `${close} Merging moves ${tabCount === 1 ? "it" : "them"} into ${panelName(mergePlace)} instead, and keeps every session.`;
+  const tabs = `close ${tabCount} tab${tabCount === 1 ? "" : "s"}`;
+  const wayOut = mergePlace
+    ? `Merging ${tabCount === 1 ? "it" : "them"} into ${panelName(mergePlace)}`
+    : undefined;
+  return closeMessage(
+    "this panel",
+    [tabs, ...lossParts(liveCount, dirtyCount, runningCount)],
+    wayOut
+  );
 }
 
 /** "the left panel", "the top right panel", "pane 2". */

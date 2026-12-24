@@ -175,13 +175,16 @@ describe("Close other groups asks once for all of them (#8382)", () => {
     expect(useAppStore.getState().pendingSessionCloseConfirm).toMatchObject({
       kind: "groups",
       tabGroupIds: [main, prod],
+      names: ["Main", "Prod"],
       keep: { tabGroupId: staging, name: "Staging" },
       liveCount: 2,
       dirtyCount: 0,
     });
     const dialog = q("confirm-session-close-dialog");
     expect(dialog?.textContent).toContain("Close 2 other groups?");
-    expect(dialog?.textContent).toContain("Closing them will end 2 live sessions.");
+    expect(dialog?.textContent).toContain(
+      "Closing groups “Main” and “Prod” will end 2 live sessions. Moving the tabs into “Staging” instead keeps every session."
+    );
     expect(q("confirm-dialog-confirm")?.textContent).toContain("Move tabs to “Staging”");
     expect(q("confirm-dialog-alternate")?.textContent).toContain("Close and end 2 sessions");
     expect(groupIds()).toEqual([main, staging, prod]);

@@ -93,7 +93,9 @@ for (const [width, height] of [
       await dialog.waitFor();
       await settle(page);
 
-      await expect(dialog).toContainText("Merging moves them into the left panel instead");
+      await expect(dialog).toContainText(
+        "Merging them into the left panel instead keeps every session"
+      );
       const cancel = page.locator("[data-testid=confirm-dialog-cancel]");
       const merge = page.locator("[data-testid=confirm-dialog-confirm]");
       const close = page.locator("[data-testid=confirm-dialog-alternate]");

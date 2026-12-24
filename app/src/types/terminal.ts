@@ -620,6 +620,8 @@ export type SessionCloseConfirmRequest =
       /** Every group but one: the chip menu's "Close other groups" (#8382). */
       kind: "groups";
       tabGroupIds: string[];
+      /** The closing groups' names, in `tabGroupIds` order; the dialog names them (#8440). */
+      names: string[];
       /** The group that stays; "Move tabs to …" moves the others' tabs into it. */
       keep: { tabGroupId: string; name: string };
       /** Tabs in those groups whose live session would end. */

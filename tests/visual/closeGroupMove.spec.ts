@@ -122,6 +122,7 @@ for (const [width, height] of [
       await settle(page);
 
       await expect(dialog).toContainText("Close 2 other groups?");
+      await expect(dialog).toContainText("Closing groups “Main” and “Prod” will end");
       await expect(page.locator("[data-testid=confirm-dialog-confirm]")).toHaveText(
         /Move tabs to “Staging”/
       );

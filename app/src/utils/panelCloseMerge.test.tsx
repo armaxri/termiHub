@@ -77,7 +77,9 @@ describe("closing a split offers a merge (#6750)", () => {
       mergeInto: { panelId: leftId, place: "Left" },
     });
     const dialog = q("confirm-session-close-dialog");
-    expect(dialog?.textContent).toContain("Merging moves them into the left panel instead");
+    expect(dialog?.textContent).toContain(
+      "Closing this panel will close 2 tabs and end 2 live sessions. Merging them into the left panel instead keeps every session."
+    );
     expect(q("confirm-dialog-confirm")?.textContent).toContain("Merge into left panel");
     expect(q("confirm-dialog-alternate")?.textContent).toContain("Close and end 2 sessions");
     // Merge or close is the choice; the opt-out would hide it.
