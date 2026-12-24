@@ -604,7 +604,7 @@ test("a missing WSL distribution names itself", async ({ page }, testInfo) => {
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "WSL distribution not found"
   );
-  await expect(page.locator(OVERLAY)).toContainText("'Ubuntu-22.04' is not installed");
+  await expect(page.locator(OVERLAY)).toContainText("“Ubuntu-22.04” is not installed");
   await expect(page.locator(OVERLAY)).toContainText("wsl --install -d Ubuntu-22.04");
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await expect(

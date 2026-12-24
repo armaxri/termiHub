@@ -746,7 +746,7 @@ describe("missing WSL distribution (#6991)", () => {
     const hint = connectionErrorHint("wsl", "not-found", "windows", {
       distribution: "Ubuntu-22.04",
     });
-    expect(hint?.text).toContain("'Ubuntu-22.04' is not installed");
+    expect(hint?.text).toContain("“Ubuntu-22.04” is not installed");
     expect(hint?.text).toContain("Distribution setting");
     expect(hint?.command).toBe("wsl --install -d Ubuntu-22.04");
     expect(connectionErrorHint("wsl", "not-found")?.text).toContain(
