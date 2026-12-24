@@ -21,6 +21,8 @@ import { useCarriedFormDraft, useFormDraftProvider } from "@/hooks/useFormDraftH
 import { useRevealOnSave } from "@/hooks/useRevealedErrors";
 import { useServiceContext } from "@/hooks/useServiceContext";
 import { useZodEditorForm } from "@/hooks/useZodEditorForm";
+import { StillNeededMessage } from "@/components/ui/StillNeededMessage";
+import { saveUnlessRefused, useRefusedSave } from "@/components/ui/useRefusedSave";
 import { t, tf } from "@/i18n/catalog";
 import { open as openFolderDialog } from "@/services/nativeDialog";
 import { newId } from "@/services/transport/ids";
@@ -47,7 +49,7 @@ import {
   formOf,
   hasSignIn,
   hasUploads,
-  missingText,
+  missingFields,
   newForm,
   serverName,
   shareForm,
@@ -58,12 +60,14 @@ import {
 } from "./fileServerForm";
 import {
   editorSubtitle,
+  footerNote,
+  goToServiceField,
   runningFooter,
   ServiceEditorShell,
   ServiceEditorWarning,
   startModeNote,
 } from "./ServiceEditorShell";
-import { freePort, portTaken, PortTakenNote, tftpPortNote } from "./PortNote";
+import { freePort, portTaken, PortTakenNote, portTakenShort, tftpPortNote } from "./PortNote";
 import { WhoCanOpen } from "./WhoCanOpen";
 import { useAgentAddresses } from "./useAgentAddresses";
 import { useEditorTab } from "./useEditorTab";
@@ -73,6 +77,16 @@ interface FileServerEditorProps {
   meta: ServerEditorMeta;
   isVisible: boolean;
 }
+
+/** Where a "Still needed" link goes, by the error's key (#8418). */
+const FIELD_SELECTORS: Readonly<Record<string, string>> = {
+  rootDirectory: '[data-testid="server-dialog-root"]',
+  port: '[data-testid="server-dialog-port"]',
+  bindHost: '[data-testid="server-dialog-bind-host"]',
+  username: '[data-testid="server-dialog-username"]',
+  password: '[data-testid="server-dialog-password"]',
+  name: '[data-testid="server-dialog-name"]',
+};
 
 /** The server of which a preview tells the address. */
 const PREVIEW = {
@@ -232,6 +246,18 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
     [ownContext, hostAgent, agentAddresses]
   );
   const taken = onAgent ? undefined : portTaken(form.port, existing?.id, context);
+  // One address was chosen before it is known which: the footer asks for it (#8418).
+  const [wantsAddress, setWantsAddress] = useState(false);
+  const stillNeeded = canSave ? [] : missingFields(allErrors, wantsAddress);
+  /** A "Still needed" link: show the errors, then go to that field. */
+  const goToField = (key: string) =>
+    goToServiceField(
+      rootProps.ref.current,
+      key === "bindHost" && wantsAddress
+        ? '[data-testid="server-dialog-address"]'
+        : FIELD_SELECTORS[key],
+      revealAndFocus
+    );
   const preview =
     form.bindHost.trim() !== "" && form.port !== ""
       ? fileServerModel(configOf(form, "", existing, true), PREVIEW, context).address
@@ -240,12 +266,20 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
   // ── Save ───────────────────────────────────────────────────────────────────
   // A restart cuts off who is connected: asked as the row's Restart asks (#7873).
   const lifecycle = useServiceLifecycleConfirm();
-  const save = async (then: "close" | "run") => {
-    if (!canSave) {
-      revealAndFocus();
-      return;
-    }
-    if (whileRunning && !(then === "run" ? whileRunning.canRun : whileRunning.canSave)) return;
+  // A refused Save says "Not saved." before the line, as in every editor (#8327).
+  const refusedSave = useRefusedSave(canSave);
+  const refuse = () => {
+    refusedSave.markRefused();
+    revealAndFocus();
+  };
+  // A refused click returns no promise: no success flash (#8325). Nor does a
+  // click while it runs unchanged, which never restarts it (#7873, #8418).
+  const save = (then: "close" | "run") => {
+    if (canSave && whileRunning && !(then === "run" ? whileRunning.canRun : whileRunning.canSave))
+      return undefined;
+    return saveUnlessRefused(canSave, refuse, () => saveNow(then));
+  };
+  const saveNow = async (then: "close" | "run") => {
     if (then === "run" && existing && active) {
       const model = fileServerModel(existing, states[existing.id], context);
       return lifecycle.request("restart", model, () =>
@@ -392,11 +426,20 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
       onChangeType={choosing ? undefined : () => setChoosing(true)}
       rootProps={rootProps}
       onKeyDown={onKeyDown}
-      note={
-        !canSave
-          ? missingText(allErrors)
-          : (whileRunning?.note ?? startModeNote(form.autoStart && !form.temporary))
-      }
+      note={footerNote([
+        stillNeeded.length > 0 ? (
+          <StillNeededMessage
+            lead={refusedSave.lead}
+            fields={stillNeeded}
+            onGoToField={goToField}
+            testIdPrefix="server-editor-still-needed-"
+          />
+        ) : (
+          (whileRunning?.note ?? startModeNote(form.autoStart && !form.temporary))
+        ),
+        // Not a blocker, but not to be missed beside Save either (#8418).
+        portTakenShort(taken),
+      ])}
       actions={
         <>
           <Button variant="secondary" onClick={tab.cancel} data-testid="server-dialog-cancel">
@@ -528,6 +571,7 @@ export function FileServerEditor({ tabId, meta, isVisible }: FileServerEditorPro
         onThisComputer={!onAgent}
         there={onAgent ? there : undefined}
         error={errors.bindHost}
+        onWantsAddress={setWantsAddress}
       />
       {warning.length > 0 && (
         <ServiceEditorWarning testId="server-dialog-warning">

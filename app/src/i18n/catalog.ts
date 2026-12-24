@@ -675,7 +675,9 @@ const en = {
   "tunnel.editor.startWithConnection": "Start when a session to {server} opens",
   "tunnel.editor.reconnect": "Reconnect when the connection drops",
   "tunnel.editor.start": "Start",
-  "tunnel.editor.missing.host": "a host",
+  "tunnel.editor.missing.target.local": "what to reach",
+  "tunnel.editor.missing.target.remote": "what runs here",
+  "tunnel.editor.missing.target.remote.there": "what runs there",
   "tunnel.editor.missing.server": "an SSH connection",
   "tunnel.warn.local": "{whom} can reach {target} with it. Nobody is asked for a password.",
   "tunnel.warn.remote":
@@ -1668,6 +1670,7 @@ const en = {
   // Beside Save of a running service whose editor holds no change (#7873).
   "service.editor.noChanges": "No changes yet.",
   "service.editor.portTaken": 'Port {port} is used by "{name}".',
+  "service.editor.portTakenShort": "Port {port} is taken",
   "service.editor.save": "Save",
   // While it runs, Save keeps it running as it is (#6117).
   "service.editor.saveLater": "Save, apply later",
@@ -1756,6 +1759,7 @@ const en = {
   "server.editor.missing.who": "who can open it",
   "server.editor.missing.name": "a name",
   "server.editor.missing.port": "the port",
+  "server.editor.missing.address": "the address",
   "workspace.tooltip.tab": "Opens {count} tab",
   "workspace.tooltip.tabs": "Opens {count} tabs",
   "workspace.tooltip.tabsInGroups": "Opens {count} tabs in {groups} groups",
