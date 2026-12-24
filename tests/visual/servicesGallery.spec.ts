@@ -1169,6 +1169,19 @@ for (const viewport of WINDOWS) {
             }, min);
           } else if (state.endsWith("--hover")) {
             await page.locator(id(`${kind}-item-${first}`)).hover();
+            // #8416: a running row shows Copy address, then Stop, then "…".
+            const order = [`${kind}-copy-address-${first}`, `${kind}-stop-${first}`];
+            const lefts: number[] = [];
+            for (const testId of [...order, `${kind}-more-${first}`]) {
+              const box = await page.locator(id(testId)).boundingBox();
+              expect(box, testId).not.toBeNull();
+              lefts.push(box!.x);
+            }
+            expect(
+              [...lefts].sort((a, b) => a - b),
+              state
+            ).toEqual(lefts);
+            await expect(page.locator(id(order[0]))).toHaveAttribute("aria-label", "Copy address");
           } else if (state.endsWith("--menu")) {
             await page.locator(id(`${kind}-item-${first}`)).hover();
             await page.locator(id(`${kind}-more-${first}`)).click();

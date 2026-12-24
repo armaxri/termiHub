@@ -428,6 +428,22 @@ describe("what the row offers", () => {
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 
+  it("a running row's second hover action copies its address (#8416)", async () => {
+    const model = tunnelIn("connected");
+    render(model);
+    const copy = q("tunnel-copy-address-t")!;
+    expect(copy.getAttribute("aria-label")).toBe("Copy address");
+    expect(copy.className).toContain("ui-row-actions");
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledWith(model.address!.copy);
+    expect(toastSuccess).toHaveBeenCalled();
+    // Not on a row that does not run, nor where the menu offers no Copy.
+    render(tunnelIn("disconnected"));
+    expect(q("tunnel-copy-address-t")).toBeNull();
+    render({ ...model, actions: model.actions.filter((a) => a.id !== "copyAddress") });
+    expect(q("tunnel-copy-address-t")).toBeNull();
+  });
+
   it("no Copy while nobody knows its address", async () => {
     const model = serverIn("running", { bindHost: "0.0.0.0" });
     render(model);

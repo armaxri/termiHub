@@ -457,7 +457,9 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   Workspaces, Recent sessions, Plugins) and the Remote agents headers in Connections use `TreeListRow`
   (`app/src/components/Sidebar/TreeListRow.tsx`, #8114, #8147): the Connections tree row with an
   icon, a one-line name, at most one mark (`TreeRowMark`) after the name, one hover action and
-  the "…". A status is that mark, never a dot before the icon; a row that connects reveals the
+  the "…". A row may show a second hover action only where Connections shows its star, in that
+  slot (`secondAction`, `TREE_ROW_SECOND_ACTION_CLASS`): a running service's Copy address
+  (#8416), left of its Stop. A status is that mark, never a dot before the icon; a row that connects reveals the
   Connections ▷ as its hover action. `tests/visual/sharedRowAudit.ts` (`busyRestRows`) checks
   every one of them at rest. There is no second row implementation. A mark that shows a word
   ("Off", "Offline") takes its word and its tooltip from one `wordMark()` call

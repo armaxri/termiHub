@@ -127,9 +127,22 @@ describe("EmbeddedServerItem — copy address feedback (#1342)", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it("has no Copy on the row: its address is its tooltip, Copy its menu's (#8114)", () => {
+  it("copies the address in one click from a running row's hover action (#8416)", async () => {
     render(<EmbeddedServerItem {...baseProps()} state={RUNNING} />);
-    expect(container.querySelector('[data-testid="server-copy-address-srv-1"]')).toBeNull();
+    const copy = container.querySelector<HTMLElement>('[data-testid="server-copy-address-srv-1"]')!;
+    // The second hover action, in the star's slot, left of Stop.
+    expect(copy.className).toContain("connection-tree__favorite-toggle");
+    expect(copy.className).toContain("ui-row-actions");
+    expect(copy.getAttribute("aria-label")).toBe("Copy address");
+    expect(copy.getAttribute("tabindex")).toBe("-1");
+    const actions = Array.from(copy.parentElement!.children);
+    const stop = container.querySelector('[data-testid="server-stop-srv-1"]')!;
+    expect(actions.indexOf(copy)).toBeLessThan(actions.indexOf(stop));
+    await act(async () => copy.click());
+    expect(writeText).toHaveBeenCalledWith("http://localhost:8080");
+    // The copied-toast as from the menu.
+    expect(toastSuccess).toHaveBeenCalledTimes(1);
+    // Its address stays the tooltip's fact.
     expect(rowTip("server-item-srv-1").join("\n")).toContain("http://localhost:8080");
   });
 

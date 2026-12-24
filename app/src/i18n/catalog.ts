@@ -1487,6 +1487,8 @@ const en = {
   // Its accessible name in Open connections, where rows of many services meet (#7874).
   "service.action.retry.named": "Retry {name}",
   "service.action.copyAddress": "Copy address",
+  // A running service's second hover action (#8416): what it copies, and who reaches it.
+  "service.action.copyAddress.tip": "Copy {address}",
   "service.action.copyAddress.onlyOn": "Copy address (works only on {machine})",
   "service.action.openInBrowser": "Open in browser",
   "service.action.activity": "Activity",

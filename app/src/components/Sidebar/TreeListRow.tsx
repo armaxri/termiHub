@@ -196,6 +196,13 @@ export interface TreeListRowProps {
    */
   action?: React.ReactNode;
   /**
+   * A second hover action, left of `action`, in the slot a connection row's
+   * star takes (#8416): a running service's Copy address. It carries
+   * `TREE_ROW_SECOND_ACTION_CLASS` and `rowActionsClassName()`, and stays out
+   * of the Tab order. Only where Connections has two: never a third.
+   */
+  secondAction?: React.ReactNode;
+  /**
    * Everything else the row knows, one line each: its tooltip under the name and
    * its accessible description, the same text. Built with the shared
    * `rowTooltip()` recipe (`utils/rowTooltip.ts`, #8199): the state once, at most
@@ -271,6 +278,7 @@ export function TreeListRow({
   nameHighlight,
   mark,
   action,
+  secondAction,
   details,
   ariaLabel,
   rowProps = LONE_ROW,
@@ -377,7 +385,7 @@ export function TreeListRow({
             {mark}
           </TreeItemRow>
           {/* Beside the row button, not in it: a button holds no other. */}
-          <TreeRowActions action={action} more={more} />
+          <TreeRowActions star={secondAction} action={action} more={more} />
         </div>
       )}
     </TreeRowMenu>

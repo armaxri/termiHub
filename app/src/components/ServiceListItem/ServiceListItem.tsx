@@ -48,6 +48,7 @@ import {
   type TreeRowMarkWord,
 } from "@/components/Sidebar/TreeListRow";
 import { failureMark, warningMark, wordMark } from "@/components/Sidebar/wordMark";
+import { TREE_ROW_SECOND_ACTION_CLASS } from "@/components/Sidebar/TreeRowActions";
 import { treeItemPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { localKeyShortcut } from "@/services/localKeys";
 import { fireAndForget } from "@/utils/frontendLog";
@@ -427,6 +428,43 @@ export function ServiceListItem({
     )
   );
 
+  // A running row's second hover action (#8416, maintainer decision 2026-11-25):
+  // Copy its address in one click, left of its run control, where a connection
+  // shows its star. Only where the menu offers Copy: never where the address
+  // would mislead (an agent-only localhost, a chained pair that fails here).
+  const copyOffered =
+    model.state === "running" && model.actions.some((a) => a.id === "copyAddress");
+  const copyAction = copyOffered && address?.copy && (
+    <Tooltip
+      content={[
+        tf("service.action.copyAddress.tip", { address: address.copy }),
+        address.on ? tf("service.reach.onlyOn", { machine: address.on }) : address.reach,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      side="top"
+    >
+      <Button
+        variant="ghost"
+        size={ROW_ACTION_BUTTON_SIZE}
+        iconOnly
+        className={`${TREE_ROW_SECOND_ACTION_CLASS} ${rowActionsClassName()}`}
+        aria-label={t("service.action.copyAddress")}
+        // Pointer-only, as the run control: the menu reaches it.
+        aria-hidden="true"
+        tabIndex={-1}
+        {...ids.actionTestIds.copyAddress}
+        icon={<ActionIcon id="copyAddress" size={ROW_ACTION_ICON_SIZE} />}
+        errorToast={false}
+        onClick={(e) => {
+          e.stopPropagation();
+          return perform("copyAddress");
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      />
+    </Tooltip>
+  );
+
   // The steps that help with why it does not run, the fix first (#7874), and
   // what helps when nobody reaches its address: the menu's first items.
   const fix = onNextStep ? serviceFix(model) : undefined;
@@ -523,6 +561,7 @@ export function ServiceListItem({
       icon={icon}
       mark={stateMark(model, ids, extra)}
       action={runAction}
+      secondAction={copyAction || undefined}
       details={serviceRowTooltip(model, tooltip, extra)}
       ariaLabel={[model.name, model.stateLabel].join(", ")}
       rowProps={{ ...rowProps, "aria-keyshortcuts": shortcuts || rowProps["aria-keyshortcuts"] }}
