@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ServiceActionId, ServiceModel } from "@/utils/serviceModel";
-import { SERVICE_KIND_ICONS } from "@/utils/serviceKindIcons";
+import type { ServiceEntry } from "@/utils/serviceRows";
+import { SERVICE_HOP_ICON, SERVICE_KIND_ICONS } from "@/utils/serviceKindIcons";
+import { kindWords } from "@/components/ServicesSidebar/useServiceEntries";
 import { searchSections } from "./paletteRanking";
 import type { PaletteEntry } from "./paletteEntry";
 
@@ -13,7 +15,15 @@ vi.mock("@/components/ServiceListItem/copyServiceAddress", () => ({
   copyServiceAddress: (...args: unknown[]) => copyServiceAddress(...(args as [])),
 }));
 
-import { serviceEntries } from "./paletteServiceEntries";
+import { serviceEntries as entriesOf } from "./paletteServiceEntries";
+
+const takeStep = vi.fn();
+
+/** The palette's service entries for `models`, each listed as the sidebar lists it. */
+function serviceEntries(models: (ServiceModel | ServiceEntry)[]): PaletteEntry[] {
+  const listed = models.map((m) => ("model" in m ? m : { model: m, texts: kindWords(m) }));
+  return entriesOf(listed, takeStep);
+}
 
 function model(
   id: string,
@@ -29,22 +39,29 @@ function model(
     technical: "Local",
     what: "Forward a port",
     state: "stopped",
-    actions: actions.map((action) => ({ id: action, label: action })),
+    nextSteps: [],
+    actions: actions.map((action) => ({
+      id: action,
+      label: action,
+      shortcut: ["start", "stop", "stopWaiting", "retry"].includes(action) ? "Space" : undefined,
+    })),
     counters: active === undefined ? undefined : { sent: 0, received: 0, active, total: active },
     ...rest,
   } as unknown as ServiceModel;
 }
 
-const ownEntries = (models: ServiceModel[]) =>
+const ownEntries = (models: (ServiceModel | ServiceEntry)[]) =>
   serviceEntries(models).filter(
     (e) => e.key.includes("-service-") && !e.key.includes("new-service")
   );
-const labelsOf = (models: ServiceModel[]) => ownEntries(models).map((e) => [e.key, e.label]);
+const labelsOf = (models: (ServiceModel | ServiceEntry)[]) =>
+  ownEntries(models).map((e) => [e.key, e.label]);
 const commandOf = (entry: PaletteEntry) => entry as Extract<PaletteEntry, { kind: "command" }>;
 
 beforeEach(() => {
   openServiceEditor.mockClear();
   copyServiceAddress.mockClear();
+  takeStep.mockClear();
 });
 
 describe("serviceEntries (#6028, #6676)", () => {
@@ -165,5 +182,116 @@ describe("new-service entries (#8419)", () => {
     );
     expect(lastNew).toBeGreaterThan(0);
     expect(keys.indexOf("command:stop-all-services")).toBeGreaterThan(lastNew);
+  });
+});
+
+describe("the palette matches the user's view of services (#8500)", () => {
+  const portTaken = model("docs", ["retry", "activity", "edit"], {
+    kind: "fileServer",
+    type: "http",
+    name: "Docs",
+    state: "error",
+    reason: "Port 8080 is already in use",
+    nextSteps: [
+      { id: "usePort", label: "Use 8081", port: 8081, fix: true },
+      { id: "edit", label: "Change port" },
+    ],
+  });
+
+  it("finds a user's tunnels and file servers by their kind", () => {
+    const tunnel = model("t", ["start"], { name: "Shop database" });
+    const server = model("s", ["start"], { kind: "fileServer", type: "ftp", name: "Drop box" });
+    const find = (query: string) =>
+      searchSections(serviceEntries([tunnel, server]), query)
+        .flatMap((section) => section.entries)
+        .map((e) => e.key);
+    expect(find("tunnel")).toContain("command:start-service-t");
+    expect(find("tunnel")).not.toContain("command:start-service-s");
+    expect(find("file server")).toContain("command:start-service-s");
+    expect(find("file server")).not.toContain("command:start-service-t");
+  });
+
+  it("offers the step that clears the reason, as the row's hover action, not Retry", () => {
+    const entries = ownEntries([portTaken]).map(commandOf);
+    expect(entries[0].key).toBe("command:fix-service-docs");
+    expect(entries[0].label).toBe("Use 8081: Docs");
+    expect(entries.map((e) => e.key)).not.toContain("command:retry-service-docs");
+    entries[0].run();
+    expect(takeStep).toHaveBeenCalledWith(portTaken, portTaken.nextSteps[0]);
+  });
+
+  it("names a fix that edits its connection as the row does", () => {
+    const refused = model("db", ["retry", "edit"], {
+      name: "Shop database",
+      state: "error",
+      reason: "Sign-in refused",
+      nextSteps: [{ id: "editConnection", label: "Edit connection", fix: true }],
+    });
+    expect(labelsOf([refused])[0]).toEqual([
+      "command:fix-service-db",
+      "Edit connection: Shop database",
+    ]);
+  });
+
+  it("keeps Retry where nothing else helps, as the row does", () => {
+    const timedOut = model("x", ["retry", "edit"], { state: "error", reason: "Timed out" });
+    expect(labelsOf([timedOut])[0]).toEqual(["command:retry-service-x", "Retry service: svc-x"]);
+  });
+
+  it("offers Stop and the step that makes a failing one work", () => {
+    const failing = model("f", ["stop", "edit"], {
+      state: "running",
+      health: "failing",
+      reason: "Nothing answers at db:5432",
+      nextSteps: [{ id: "edit", label: "Edit what to reach" }],
+    } as Partial<ServiceModel>);
+    expect(labelsOf([failing]).slice(0, 2)).toEqual([
+      ["command:stop-service-f", "Stop service: svc-f"],
+      ["command:fix-service-f", "Edit what to reach: svc-f"],
+    ]);
+  });
+
+  it("offers Restart while saved changes wait, and still Stop", () => {
+    const pending = model("p", ["stop", "restart", "edit"], {
+      state: "running",
+      restartPending: true,
+      actions: [
+        { id: "stop", label: "Stop" },
+        { id: "restart", label: "Restart", shortcut: "Space" },
+        { id: "edit", label: "Edit", shortcut: "Enter" },
+      ],
+    } as Partial<ServiceModel>);
+    expect(labelsOf([pending]).slice(0, 2)).toEqual([
+      ["command:restart-service-p", "Restart service: svc-p"],
+      ["command:stop-service-p", "Stop service: svc-p"],
+    ]);
+  });
+
+  it("names a hop after its parent and draws the link its row draws", () => {
+    const parent = model("shop", ["stop"], { name: "Shop database", type: "remote" });
+    const hop = model("hop", ["stop", "copyAddress"], {
+      name: "On this computer",
+      state: "running",
+      address: { copy: "localhost:5432", open: false, reach: "" },
+    } as Partial<ServiceModel>);
+    const entries = ownEntries([
+      { model: parent, texts: [] },
+      { model: hop, parentId: "shop", texts: [] },
+    ]).filter((e) => e.key.endsWith("-hop"));
+    expect(entries.map((e) => e.label)).toEqual([
+      "Stop service: Shop database (hop on this computer)",
+      "Copy service address: Shop database (hop on this computer)",
+    ]);
+    for (const entry of entries) expect(commandOf(entry).icon).toBe(SERVICE_HOP_ICON);
+  });
+
+  it("keeps a hop's own name when the user gave it one", () => {
+    const parent = model("shop", ["stop"], { name: "Shop database" });
+    const hop = model("hop", ["stop"], { name: "Laptop end" });
+    const [entry] = ownEntries([
+      { model: parent, texts: [] },
+      { model: hop, parentId: "shop", texts: [] },
+    ]).filter((e) => e.key.endsWith("-hop"));
+    expect(entry.label).toBe("Stop service: Laptop end");
   });
 });

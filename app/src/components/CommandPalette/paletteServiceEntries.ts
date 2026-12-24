@@ -2,11 +2,18 @@ import { useAppStore } from "@/store/appStore";
 import { newServiceGroups } from "@/components/ServicesSidebar/newServiceEntries";
 import { openServiceEditor } from "@/components/ServiceEditor/openServiceEditor";
 import { copyServiceAddress } from "@/components/ServiceListItem/copyServiceAddress";
-import type { ServiceModel } from "@/utils/serviceModel";
-import { serviceKindIcon } from "@/utils/serviceKindIcons";
+import {
+  serviceLeadStep,
+  serviceRunControl,
+  type ServiceActionId,
+  type ServiceModel,
+  type ServiceNextStep,
+} from "@/utils/serviceModel";
+import type { ServiceEntry } from "@/utils/serviceRows";
+import { serviceGlyph } from "@/utils/serviceKindIcons";
 import { fireAndForget } from "@/utils/frontendLog";
 import { toast } from "@/components/ui";
-import { tf, type MessageId } from "@/i18n/catalog";
+import { t, tf, type MessageId } from "@/i18n/catalog";
 import type { PaletteEntry } from "./paletteEntry";
 
 /** Start a service from the palette. A failure is said, and stays on its row. */
@@ -15,6 +22,15 @@ function startService({ kind, id, name }: ServiceModel): Promise<void> {
   const start = kind === "tunnel" ? store.startTunnel(id) : store.startEmbeddedServer(id);
   return start.catch(
     (err: unknown) => void toast.failure({ title: `Couldn't start ${name}`, reason: err })
+  );
+}
+
+/** Restart a service from the palette, to apply its saved changes (#6774). */
+function restartService({ kind, id, name }: ServiceModel): Promise<void> {
+  const store = useAppStore.getState();
+  const restart = kind === "tunnel" ? store.reconnectTunnel(id) : store.restartEmbeddedServer(id);
+  return restart.catch(
+    (err: unknown) => void toast.failure({ title: `Couldn't restart ${name}`, reason: err })
   );
 }
 
@@ -28,54 +44,113 @@ function stopService({ kind, id, name }: ServiceModel): Promise<void> {
 }
 
 /** What a service's palette entry does, as the verb of its key. */
-type ServiceVerb = "start" | "retry" | "stop" | "copy-address" | "activity" | "edit";
+type ServiceVerb =
+  | "start"
+  | "retry"
+  | "stop"
+  | "restart"
+  | "fix"
+  | "copy-address"
+  | "activity"
+  | "edit";
 
-/** A service's run entry (Start, Retry or Stop), or none when it can do neither. */
-function runEntry(
-  model: ServiceModel,
-  can: (id: string) => boolean
-): [ServiceVerb, string, () => void] | null {
+/** Take a next step of a service, as its row does (`useServiceStepRunner`). */
+export type PaletteServiceStep = (model: ServiceModel, step: ServiceNextStep) => unknown;
+
+/** One run entry: its verb, its label and what it does. */
+type RunEntry = [ServiceVerb, string, () => void];
+
+/** A run action's entry (Start, Retry, Stop or Restart), or none for another. */
+function actionEntry(model: ServiceModel, id: ServiceActionId): RunEntry | null {
   const name = model.name;
-  if (can("start")) {
-    return ["start", tf("service.palette.start", { name }), () => void startService(model)];
+  switch (id) {
+    case "start":
+      return ["start", tf("service.palette.start", { name }), () => void startService(model)];
+    case "retry":
+      return ["retry", tf("service.palette.retry", { name }), () => void startService(model)];
+    case "restart":
+      return ["restart", tf("service.palette.restart", { name }), () => void restartService(model)];
+    case "stop":
+    case "stopWaiting": {
+      const open = model.counters?.active ?? 0;
+      const label =
+        open > 0
+          ? tf("service.palette.stop.open", { name, count: String(open) })
+          : tf("service.palette.stop", { name });
+      return ["stop", label, () => void stopService(model)];
+    }
+    default:
+      return null;
   }
-  if (can("retry")) {
-    return ["retry", tf("service.palette.retry", { name }), () => void startService(model)];
-  }
-  if (can("stop") || can("stopWaiting")) {
-    const open = model.counters?.active ?? 0;
-    const label =
-      open > 0
-        ? tf("service.palette.stop.open", { name, count: String(open) })
-        : tf("service.palette.stop", { name });
-    return ["stop", label, () => void stopService(model)];
-  }
-  return null;
 }
 
 /**
- * A service's entries, each with its kind's glyph (#8419): its run action
- * (Start, Retry or Stop), Copy address while it runs, Activity and Edit, the
- * actions its row's menu offers, so typing its name finds them.
+ * A service's run entries (#8500): its row's run control, the hover action and
+ * Space (`serviceRunControl`): the step that clears its reason ("Use 8081:
+ * Docs", "Edit connection: Shop database"), else Start, Stop, Retry or Restart.
+ * Retry only where its row offers it. The step its row lists first while it
+ * runs but fails, and Stop while Restart is the run control, follow.
  */
-function serviceModelEntries(model: ServiceModel): PaletteEntry[] {
+function runEntries(model: ServiceModel, takeStep: PaletteServiceStep): RunEntry[] {
+  const stepEntry = (step: ServiceNextStep): RunEntry => [
+    "fix",
+    tf("service.palette.step", { step: step.label, name: model.name }),
+    // As its row takes it: a failure was already told (`told`).
+    () => fireAndForget(Promise.resolve(takeStep(model, step)), `${step.id} service ${model.id}`),
+  ];
+  const control = serviceRunControl(model);
+  const entries: RunEntry[] = [];
+  if (control?.step) entries.push(stepEntry(control.step));
+  const run = control?.action && actionEntry(model, control.action.id);
+  if (run) entries.push(run);
+  const lead = serviceLeadStep(model);
+  if (lead && lead !== control?.step) entries.push(stepEntry(lead));
+  if (control?.action?.id === "restart") {
+    const stop = model.actions.find((a) => a.id === "stop" || a.id === "stopWaiting");
+    const entry = stop && actionEntry(model, stop.id);
+    if (entry) entries.push(entry);
+  }
+  return entries;
+}
+
+/**
+ * How the palette names a service: as its row does, and a hop, which its row
+ * shows under its parent, after that parent (#8500), as Open connections does.
+ */
+function paletteName(model: ServiceModel, parent: ServiceModel | undefined): string {
+  return parent && model.name === t("service.chain.hopName")
+    ? tf("service.palette.hopName", { parent: parent.name })
+    : model.name;
+}
+
+/**
+ * A service's entries, each with the glyph its row draws (#8419, #8500): its
+ * run control, Copy address while it runs, Activity and Edit, the actions its
+ * row's menu offers. Typing its name, or what kind it is ("tunnel", "file
+ * server"), finds them, as the sidebar's search does.
+ */
+function serviceModelEntries(
+  { model: own, texts }: ServiceEntry,
+  parent: ServiceModel | undefined,
+  takeStep: PaletteServiceStep
+): PaletteEntry[] {
+  const model = { ...own, name: paletteName(own, parent) };
   const can = (id: string) => model.actions.some((action) => action.id === id);
-  const icon = serviceKindIcon(model.type);
+  const icon = serviceGlyph({ type: model.type, hop: parent !== undefined });
+  const words = texts.filter((text): text is string => !!text);
   const entry = (verb: ServiceVerb, label: string, run: () => void): PaletteEntry => ({
     kind: "command",
     key: `command:${verb}-service-${model.id}`,
     label,
     accelerator: null,
     available: true,
-    aliases: [label, model.technical, model.what],
+    aliases: [label, model.technical, model.what, ...words],
     icon,
     service: true,
     run,
   });
   const named = (id: MessageId) => tf(id, { name: model.name });
-  const entries: PaletteEntry[] = [];
-  const run = runEntry(model, can);
-  if (run) entries.push(entry(...run));
+  const entries: PaletteEntry[] = runEntries(model, takeStep).map((run) => entry(...run));
   if (model.state === "running" && can("copyAddress") && model.address?.copy) {
     const address = model.address;
     entries.push(
@@ -133,6 +208,19 @@ function newServiceEntries(): PaletteEntry[] {
  * The palette's "Services" part (#6676): each service's actions, then make a
  * new one. "Stop all services" follows them (`usePaletteEntries`).
  */
-export function serviceEntries(serviceModels: ServiceModel[]): PaletteEntry[] {
-  return [...serviceModels.flatMap(serviceModelEntries), ...newServiceEntries()];
+export function serviceEntries(
+  services: readonly ServiceEntry[],
+  takeStep: PaletteServiceStep
+): PaletteEntry[] {
+  const byId = new Map(services.map(({ model }) => [model.id, model]));
+  return [
+    ...services.flatMap((service) =>
+      serviceModelEntries(
+        service,
+        service.parentId === undefined ? undefined : byId.get(service.parentId),
+        takeStep
+      )
+    ),
+    ...newServiceEntries(),
+  ];
 }
