@@ -1,4 +1,4 @@
-import { useState, type Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { Play, RotateCcw, Save } from "lucide-react";
 import { Button, InlineStatus } from "@/components/ui";
 import type { HttpMonitorState } from "@/types/network";
@@ -43,6 +43,8 @@ interface HttpMonitorEditorProps {
   onSave: () => Promise<void>;
   /** Leave editing / setting up again: the form is a new monitor's again. */
   onCancel: () => void;
+  /** A failed save or start (#8434), shown right above the actions that ran it. */
+  failure?: ReactNode;
 }
 
 /** A monitor's name for headings, without a bare URL's trailing slash. */
@@ -52,9 +54,10 @@ export function monitorTitle(monitor: HttpMonitorState): string {
 
 /**
  * The HTTP monitor form, in the one style of the service editors: what it is
- * for on top ("New monitor" or "Edit <name>"), the fields, and its actions at
- * its foot: Cancel, Save and Save and start, or Save and restart while the
- * edited monitor runs (#6343).
+ * for on top ("New monitor" or "Edit <name>"), Run on, the fields, a failed
+ * save right above its actions (#8434), and its actions at its foot: Cancel,
+ * Save and Save and start, or Save and restart while the edited monitor runs
+ * (#6343).
  */
 export function HttpMonitorEditor({
   mode,
@@ -66,6 +69,7 @@ export function HttpMonitorEditor({
   onSaveAndRun,
   onSave,
   onCancel,
+  failure,
 }: HttpMonitorEditorProps) {
   // The URL says it is wrong once it was left, not before it was typed.
   const [urlLeft, setUrlLeft] = useState(false);
@@ -98,6 +102,7 @@ export function HttpMonitorEditor({
         urlRef={urlRef}
         onUrlLeft={() => setUrlLeft(true)}
       />
+      {failure}
       <div className="network-panel__editor-actions">
         {mode.kind === "repair" ? (
           <span className="network-panel__editor-note" data-testid="http-monitor-repair-note">

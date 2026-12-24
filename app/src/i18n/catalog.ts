@@ -1432,7 +1432,23 @@ const en = {
   "monitor.repair.saveAndStart": "Save and start",
   "monitor.form.title": "New monitor",
   "monitor.form.saveAndStart": "Save and start",
-  "monitor.form.failed": "The monitor could not be changed",
+  // One heading per failed action (#8434), never one vague "could not be changed".
+  "monitor.failed.create": "The new monitor could not be saved",
+  "monitor.failed.save": "The changes could not be saved",
+  "monitor.failed.start": "The monitor could not be started",
+  "monitor.failed.stop": "The monitor could not be stopped",
+  "monitor.failed.pause": "The monitor could not be paused",
+  "monitor.failed.resume": "The monitor could not be resumed",
+  // One plain sentence per known failure kind; the raw text is behind Details.
+  "monitor.failed.dns": "The host name in the URL was not found. Check its spelling.",
+  "monitor.failed.timeout": "The host did not answer in time. Check that it is up, then try again.",
+  "monitor.failed.unreachable":
+    "The host could not be reached. Check the network connection, then try again.",
+  "monitor.failed.permission":
+    "The machine the monitor runs on did not allow it. Check that user's rights, then try again.",
+  "monitor.failed.retry": "Retry",
+  "monitor.failed.editUrl": "Edit URL",
+  "monitor.failed.details": "Details",
   "monitor.form.saved": "Saved and started “{name}”.",
   "monitor.form.repairKeeps": "{name} keeps its recorded checks.",
   "monitor.checks.title": "Checks of {name}",
