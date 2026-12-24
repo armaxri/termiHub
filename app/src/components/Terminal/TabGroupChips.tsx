@@ -31,6 +31,9 @@ import { chipsInView } from "@/utils/chipOverflow";
 import { TabGroupOverflowMenu } from "./TabGroupOverflowMenu";
 import { MoveLeftRightItems, TabManagementColor } from "./TabManagementMenu";
 import { TabMenuEntries, type TabMenuEntry } from "./terminalTabMenuItems";
+import { TabActivityMark } from "./TabActivityMark";
+import { tabGroupActivity, type TabGroupActivity } from "./tabGroupActivity";
+import { useTabActivityOf } from "./useTabActivity";
 
 /** The "N more" button's width before it was ever measured (CSS pixels). */
 const MORE_WIDTH_ESTIMATE = 64;
@@ -62,6 +65,12 @@ export function TabGroupChips() {
   const setTabGroupColor = useAppStore((s) => s.setTabGroupColor);
   const reorderTabGroups = useAppStore((s) => s.reorderTabGroups);
   const draggingTabId = useAppStore((s) => s.draggingTabId);
+  // A bell or output in a group's tabs shows on its chip (#8436).
+  const activityOf = useTabActivityOf();
+  const activityByGroup = useMemo(
+    () => new Map(tabGroups.map((g) => [g.id, tabGroupActivity(g, activityOf)])),
+    [tabGroups, activityOf]
+  );
 
   // F2, double-click and "Rename" rename a chip in place (#7929), with the
   // one inline-rename hook of every named item.
@@ -76,7 +85,12 @@ export function TabGroupChips() {
   const showChips = tabGroups.length > 1;
   // Chips past the strip's edge fade out there, never a clipped "Product…c" (#6452).
   const overflowRef = useEdgeOverflowMarks<HTMLDivElement>();
-  const { hiddenIds, stripRef } = useChipOverflow(tabGroups, activeTabGroupId, showChips);
+  const { hiddenIds, stripRef } = useChipOverflow(
+    tabGroups,
+    activeTabGroupId,
+    showChips,
+    activityByGroup
+  );
   const setStrip = useCallback(
     (el: HTMLDivElement | null) => {
       stripRef.current = el;
@@ -126,6 +140,7 @@ export function TabGroupChips() {
                   key={group.id}
                   group={group}
                   siblingNames={tabGroups.map((g) => g.name)}
+                  activity={activityByGroup.get(group.id)}
                   isActive={group.id === activeTabGroupId}
                   canClose={tabGroups.length > 1}
                   isDropTarget={!!draggingTabId && group.id !== activeTabGroupId}
@@ -154,6 +169,7 @@ export function TabGroupChips() {
           groups={tabGroups}
           activeGroupId={activeTabGroupId}
           hiddenIds={hiddenIds}
+          activityByGroup={activityByGroup}
           onSelect={setActiveTabGroup}
         />
       )}
@@ -196,10 +212,12 @@ export function TabGroupChips() {
 function useChipOverflow(
   tabGroups: readonly TabGroup[],
   activeId: string | null,
-  showChips: boolean
+  showChips: boolean,
+  activityByGroup: ReadonlyMap<string, TabGroupActivity>
 ): { hiddenIds: readonly string[]; stripRef: React.MutableRefObject<HTMLDivElement | null> } {
   const stripRef = useRef<HTMLDivElement | null>(null);
-  const widths = useRef(new Map<string, { name: string; width: number }>());
+  // A chip's width holds for its name and its activity mark (#8436).
+  const widths = useRef(new Map<string, { name: string; mark: string; width: number }>());
   const moreWidth = useRef(MORE_WIDTH_ESTIMATE);
   const [hiddenIds, setHiddenIds] = useState<readonly string[]>([]);
 
@@ -214,13 +232,18 @@ function useChipOverflow(
       const id = chip.dataset.tabGroupId ?? "";
       const min = parseFloat(chip.style.minWidth);
       const width = min > 0 ? min : chip.getBoundingClientRect().width;
-      widths.current.set(id, { name: chip.dataset.tabGroupName ?? "", width });
+      widths.current.set(id, {
+        name: chip.dataset.tabGroupName ?? "",
+        mark: chip.dataset.tabGroupActivity ?? "",
+        width,
+      });
     }
     const more = strip.querySelector<HTMLElement>(".tab-group-chips__more");
     if (more) moreWidth.current = more.getBoundingClientRect().width || moreWidth.current;
     const known = tabGroups.map((g) => {
       const w = widths.current.get(g.id);
-      return w && w.name === g.name ? w.width : undefined;
+      const mark = activityByGroup.get(g.id)?.mark ?? "";
+      return w && w.name === g.name && w.mark === mark ? w.width : undefined;
     });
     if (known.some((w) => w === undefined)) return update([]);
     const style = getComputedStyle(strip);
@@ -240,7 +263,7 @@ function useChipOverflow(
       moreWidth: moreWidth.current,
     });
     update(tabGroups.filter((_, i) => !inView[i]).map((g) => g.id));
-  }, [tabGroups, activeId, showChips]);
+  }, [tabGroups, activeId, showChips, activityByGroup]);
 
   // Re-fit after every render that changed the chips or which are shown.
   useLayoutEffect(() => fit(), [fit, hiddenIds]);
@@ -376,6 +399,8 @@ interface TabGroupChipProps {
   group: TabGroup;
   /** Every chip's name: a name sharing their start keeps where it differs (#6452). */
   siblingNames: readonly string[];
+  /** The unseen activity of the group's tabs, drawn after its name (#8436). */
+  activity?: TabGroupActivity;
   isActive: boolean;
   canClose: boolean;
   isDropTarget: boolean;
@@ -403,6 +428,7 @@ interface TabGroupChipProps {
 function TabGroupChip({
   group,
   siblingNames,
+  activity,
   isActive,
   canClose,
   isDropTarget,
@@ -481,8 +507,9 @@ function TabGroupChip({
     return () => {
       live = false;
     };
-    // A chip back from renaming is a new button: measure it again.
-  }, [group.name, siblingKey, renaming]);
+    // A chip back from renaming is a new button, and a mark that came or went
+    // (#8436) changes its chrome: measure it again.
+  }, [group.name, siblingKey, renaming, activity?.mark]);
 
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -528,6 +555,7 @@ function TabGroupChip({
             data-testid={`tab-group-chip-${group.id}`}
             data-tab-group-id={group.id}
             data-tab-group-name={group.name}
+            data-tab-group-activity={activity?.mark}
           >
             {group.color && (
               <span className="tab-group-chip__dot" style={{ backgroundColor: group.color }} />
@@ -536,6 +564,16 @@ function TabGroupChip({
               {/* Above the chip: beside it, it would lie on the next chips. */}
               <CutName text={group.name} siblings={siblingNames} tooltip side="top" />
             </span>
+            {/* The group's tabs rang or printed (#8436): the strip's mark, named
+              for them, so the chip reads "Staging, 1 bell". */}
+            {activity?.mark && (
+              <TabActivityMark
+                activity={activity.mark}
+                label={activity.words}
+                className="tab-group-chip__activity"
+                testId={`tab-group-chip-activity-${group.id}`}
+              />
+            )}
             {/* Pointer-only close glyph, hidden from assistive tech:
               keyboard users press Delete on the chip or use "Close group". */}
             {canClose && (
