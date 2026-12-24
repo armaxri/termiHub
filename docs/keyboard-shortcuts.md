@@ -84,7 +84,9 @@ terminal**; the same keys with <kbd>Shift</kbd> change the **interface size**
 - The terminal text size changes in steps of 1 px, for that tab and this session
   only; other tabs and the saved font size stay as they are. Reset returns to the
   effective setting (the connection's font size, else Settings → Appearance).
-  The new size shows briefly in the terminal's bottom-right corner.
+  The new size shows briefly in the terminal's bottom-right corner, above the
+  **Latest output** pill when that is shown. While the size differs from the
+  setting, it also names the reset key ("Text 15 px · Ctrl+0 resets").
 - The interface size is saved as Settings → Accessibility → Interface size. While
   it is not 100 %, the status bar shows it ("Interface 120 %"); click it to reset.
 - **German and other layouts**: <kbd>Ctrl</kbd>+<kbd>+</kbd> (the unshifted "+"
@@ -302,6 +304,16 @@ refused with the reason. After a move, an **Undo** toast moves it back.
 In the Remote Agents section, an agent's context menu also offers **Move up**
 and **Move down**. A saved connection on an agent has **Move to folder** in its
 context menu, listing that agent's folders and its top level.
+
+## Links in terminal output
+
+| Action                        | macOS                | Windows / Linux      |
+| ----------------------------- | -------------------- | -------------------- |
+| Open a link                   | `Cmd`+click          | `Ctrl`+click         |
+| Open link / Copy link address | Right-click the link | Right-click the link |
+
+A plain click on a link does not open it. Hovering a link shows its address and
+the key that opens it.
 
 ## Paste, and right-click in apps that use the mouse
 

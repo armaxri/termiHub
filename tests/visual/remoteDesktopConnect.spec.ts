@@ -262,7 +262,7 @@ test("a missing RDP helper asks for a reinstall, not a build", async ({ page }) 
     state: "connectFailed",
     code: "helper_unavailable",
     message:
-      "failed to launch RDP helper '/Applications/termiHub.app/Contents/MacOS/termihub-rdp-helper': " +
+      "failed to launch RDP helper “/Applications/termiHub.app/Contents/MacOS/termihub-rdp-helper”: " +
       "No such file or directory (os error 2). Build it with scripts/build-rdp-sidecar.sh " +
       "(or set TERMIHUB_RDP_HELPER).",
   });

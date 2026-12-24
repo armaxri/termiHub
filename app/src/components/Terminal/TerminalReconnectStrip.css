@@ -6,14 +6,3 @@
 .terminal-reconnect-note__input--typed {
   font-weight: var(--font-weight-semibold);
 }
-
-/* Why the last attempt failed (#5395) and the reconnect-trigger error. */
-.terminal-reconnect-reason,
-.terminal-reconnect-error {
-  margin: 0;
-  word-break: break-word;
-}
-
-.terminal-reconnect-error {
-  white-space: pre-wrap;
-}

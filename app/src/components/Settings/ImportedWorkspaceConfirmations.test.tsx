@@ -127,7 +127,7 @@ describe("ImportedWorkspaceConfirmations (#4445)", () => {
     expect(group.textContent).toContain("Workspace “Imported”");
     expect(group.textContent).toContain("make deploy");
     expect(group.textContent).toContain("Build (Main) · runs");
-    expect(group.textContent).toContain("ssh ci@build.example.com");
+    expect(group.textContent).toContain("SSH ci@build.example.com");
     expect(group.textContent).toContain("Remote (Main) · opens");
 
     const unused = byTestId("imported-confirmations-group-unused")!;

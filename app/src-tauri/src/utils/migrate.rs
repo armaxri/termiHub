@@ -36,6 +36,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
@@ -240,7 +241,10 @@ where
                     .unwrap_or("unknown");
                 warnings.push(RecoveryWarning {
                     file_name: file_name.to_string(),
-                    message: format!("Removed corrupt entry at index {index} (\"{label}\")."),
+                    message: format!(
+                        "Removed corrupt entry at index {index} ({label}).",
+                        label = quote_name(&label)
+                    ),
                     details: Some(e.to_string()),
                 });
                 tracing::warn!(

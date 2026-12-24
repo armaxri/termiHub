@@ -462,7 +462,7 @@ describe("Docker attach and runtime failures (#6588)", () => {
   it("classify the Docker attach envelopes by their code", () => {
     const missing = parseBackendError({
       code: "not_found",
-      message: "Container 'web' was not found or is not accessible: No such container: web",
+      message: "Container “web” was not found or is not accessible: No such container: web",
       details: null,
     });
     expect(connectionErrorKindFromCode(missing.code)).toBe("not-found");

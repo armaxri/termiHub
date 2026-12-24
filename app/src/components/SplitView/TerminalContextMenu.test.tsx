@@ -39,6 +39,11 @@ vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
   writeText: vi.fn(() => Promise.resolve()),
 }));
 
+const { openExternalUrl } = vi.hoisted(() => ({
+  openExternalUrl: vi.fn((_url: string) => Promise.resolve()),
+}));
+vi.mock("@/services/openExternalUrl", () => ({ openExternalUrl }));
+
 const store = {
   setTabPinned: vi.fn(),
   disconnectTerminal: vi.fn(),
@@ -77,6 +82,13 @@ vi.mock("@/utils/platform", async (importOriginal) => ({
 import { clearOverrides, getActionAccelerator, setOverride } from "@/services/keybindings";
 import type { TerminalTab } from "@/types/terminal";
 import { TerminalContextMenu, useTerminalQuickActionMode } from "./TerminalContextMenu";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import {
+  answerTerminalLinkConfirm,
+  clearHoveredTerminalLink,
+  rememberHoveredTerminalLink,
+  useTerminalLinkConfirmStore,
+} from "@/components/Terminal/terminalLinks";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -302,5 +314,87 @@ describe("TerminalContextMenu", () => {
     expect(q("terminal-context-find")).not.toBeNull();
     expect(q("terminal-context-split-right")).toBeNull();
     expect(q("terminal-context-split-down")).toBeNull();
+  });
+});
+
+describe("TerminalContextMenu on a link (#8494)", () => {
+  const select = (testId: string) => {
+    act(() => {
+      q(testId)!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+  };
+  const flush = async () => {
+    await act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+  };
+
+  afterEach(() => {
+    clearHoveredTerminalLink("t1");
+    answerTerminalLinkConfirm(false);
+  });
+
+  it("offers no link items when the right-click is not on a link", () => {
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+
+    expect(q("terminal-context-paste")).not.toBeNull();
+    expect(q("terminal-context-open-link")).toBeNull();
+    expect(q("terminal-context-copy-link")).toBeNull();
+  });
+
+  it("puts Open link and Copy link address at the top", () => {
+    rememberHoveredTerminalLink("t1", {
+      uri: "https://example.com/x",
+      text: "https://example.com/x",
+    });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+
+    const items = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-testid^='terminal-context-']")
+    );
+    expect(items[0].dataset.testid).toBe("terminal-context-open-link");
+    expect(items[0].textContent).toContain("Open link");
+    expect(items[1].dataset.testid).toBe("terminal-context-copy-link");
+    expect(items[1].textContent).toContain("Copy link address");
+  });
+
+  it("copies the whole address of a link that wraps over several rows", async () => {
+    const url = "https://example.com/a/very/long/path/that/wraps/over/several/rows";
+    rememberHoveredTerminalLink("t1", { uri: url, text: url });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+    select("terminal-context-copy-link");
+    await flush();
+
+    expect(writeText).toHaveBeenCalledWith(url);
+  });
+
+  it("opens a plain URL through safeOpenExternal", async () => {
+    rememberHoveredTerminalLink("t1", {
+      uri: "https://example.com/x",
+      text: "https://example.com/x",
+    });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+    select("terminal-context-open-link");
+    await flush();
+
+    expect(openExternalUrl).toHaveBeenCalledWith("https://example.com/x");
+  });
+
+  it("keeps the OSC 8 confirmation when the link text is not its target", async () => {
+    rememberHoveredTerminalLink("t1", { uri: "https://evil.example/x", text: "docs" });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+    select("terminal-context-open-link");
+    await flush();
+
+    expect(useTerminalLinkConfirmStore.getState().pending).toEqual({
+      uri: "https://evil.example/x",
+      text: "docs",
+    });
+    expect(openExternalUrl).not.toHaveBeenCalled();
   });
 });

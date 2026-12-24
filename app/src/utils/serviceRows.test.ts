@@ -85,6 +85,12 @@ describe("the order", () => {
     expect(rows(all)).toEqual(["tunnel 6", "bad", "doubt", "locked", "again", "ok", "wait"]);
   });
 
+  it("puts one that runs but fails after the problems, before the rest (#8499)", () => {
+    const all = [...entries, entry("fails", { health: "failing" })];
+    expect(rows(all)).toEqual(["tunnel 6", "bad", "doubt", "fails", "again", "ok", "wait"]);
+    expect(rows(all, { only: "failing" })).toEqual(["tunnel 1 of 6", "fails"]);
+  });
+
   it("sorts numbers in names as numbers", () => {
     const some = ["Build 10", "build 2"].map((name) => entry(name, { model: { name } }));
     expect(rows(some)).toEqual(["tunnel 2", "build 2", "Build 10"]);

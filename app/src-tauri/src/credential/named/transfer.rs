@@ -44,6 +44,7 @@
 //! Secrets are never logged; only ids, names and counts are.
 
 use std::collections::{BTreeMap, HashMap};
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -204,8 +205,8 @@ pub fn add_to_export(
                 .get(&secret_key(&credential.id, credential.kind))
                 .with_context(|| {
                     format!(
-                        "Could not read the secret of shared credential \"{}\"",
-                        credential.name
+                        "Could not read the secret of shared credential {}",
+                        quote_name(&credential.name)
                     )
                 })?;
             if let Some(secret) = secret {
@@ -463,9 +464,9 @@ impl Apply<'_> {
     ) -> Option<String> {
         let not_imported = |e: &dyn std::fmt::Display| {
             format!(
-                "Shared credential \"{}\" was not imported: {e} Connections that used it will \
+                "Shared credential {} was not imported: {e} Connections that used it will \
                  ask for their secret.",
-                entry.name
+                quote_name(&entry.name)
             )
         };
         if let Some(e) = self.writable {
@@ -489,17 +490,18 @@ impl Apply<'_> {
         };
         if created.name != entry.name.trim() {
             prepared.warnings.push(format!(
-                "Shared credential \"{}\" was imported as \"{}\" because a different credential \
+                "Shared credential {} was imported as {} because a different credential \
                  already uses that name.",
-                entry.name, created.name
+                quote_name(&entry.name),
+                quote_name(&created.name)
             ));
         }
         if secret.is_none() {
             prepared.warnings.push(format!(
-                "Shared credential \"{}\" was imported without its secret. Set it under Settings \
+                "Shared credential {} was imported without its secret. Set it under Settings \
                  → Security → Shared credentials; until then, connections using it will ask for \
                  it.",
-                created.name
+                quote_name(&created.name)
             ));
         }
         prepared.imported_count += 1;

@@ -118,7 +118,7 @@ describe("start container and connect (#6993)", () => {
   it("retries the connect with the one-shot start flag armed", () => {
     useAppStore
       .getState()
-      .setTerminalSpawnError("t1", "Container 'web' is not running", "not-running");
+      .setTerminalSpawnError("t1", "Container “web” is not running", "not-running");
     useAppStore.getState().startContainerAndConnect("t1");
     const state = useAppStore.getState();
     expect(state.terminalStartContainerOnConnect.t1).toBe(true);

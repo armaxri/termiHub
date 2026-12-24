@@ -53,6 +53,7 @@ import { fireAndForget } from "@/utils/frontendLog";
 import { t, tf } from "@/i18n/catalog";
 import {
   SERVICE_RUN_KEY,
+  serviceFails,
   serviceFix,
   serviceRunControl,
   type ServiceAction,
@@ -221,8 +222,9 @@ function stateMark(
         return <TreeRowMark {...warningMark(said.text)} testId={ids.reasonTestId} />;
       }
       // It runs, but using it fails (#8414): what it reaches refuses, or a chained
-      // pair does not work on this computer. The warning mark, never a dot.
-      if (model.reason) {
+      // pair does not work on this computer. The warning mark, never a dot; the
+      // model's one `failing` state, as Activity, Open connections and counts (#8499).
+      if (serviceFails(model)) {
         const warns = [model.reason, model.risk ?? extra?.text].filter(Boolean).join(" · ");
         return <TreeRowMark {...warningMark(warns)} testId={ids.reasonTestId} />;
       }

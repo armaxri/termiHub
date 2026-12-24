@@ -17,7 +17,7 @@ import { useAppStore } from "@/store/appStore";
 
 const TAB_ID = "tab-wsl";
 const PANEL_ID = "panel-wsl";
-const RAW = 'The WSL distribution "Ubuntu-22.04" is not installed.';
+const RAW = "The WSL distribution “Ubuntu-22.04” is not installed.";
 
 let container: HTMLDivElement;
 let root: Root;

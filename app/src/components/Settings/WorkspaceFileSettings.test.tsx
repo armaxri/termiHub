@@ -169,9 +169,9 @@ describe("WorkspaceFileSettings", () => {
     dialogOpen.mockResolvedValue("/tmp/workspaces.json");
     fsReadTextFile.mockResolvedValue("{}");
     const warnings = [
-      'Workspace "Broken Setup" references connection "Deleted Server", which no longer exists. ' +
+      "Workspace “Broken Setup” references connection “Deleted Server”, which no longer exists. " +
         "The tab was kept but will not connect until the connection is restored.",
-      'Workspace "Broken Setup" references connection "Old Router", which no longer exists. ' +
+      "Workspace “Broken Setup” references connection “Old Router”, which no longer exists. " +
         "The tab was kept but will not connect until the connection is restored.",
     ];
     apiImportWorkspaces.mockResolvedValue({ importedCount: 1, warnings, untrustedTabs: [] });
@@ -238,7 +238,7 @@ describe("WorkspaceFileSettings", () => {
     expect(options.duration).toBe(Infinity);
     expect(options.description).toContain("untrusted");
     expect(options.description).toContain("runs “curl x | sh”");
-    expect(options.description).toContain("opens ssh root@evil.example:22");
+    expect(options.description).toContain("opens SSH root@evil.example:22");
   });
 
   it("surfaces an error toast when import fails", async () => {
@@ -298,7 +298,7 @@ describe("WorkspaceFileSettings", () => {
     useAppStore.setState({ workspaces: WORKSPACES });
     apiExportWorkspaces.mockResolvedValue({
       json: "{}",
-      warnings: ['Workspace "Team": connection "Web" exists in two files'],
+      warnings: ["Workspace “Team”: connection “Web” exists in two files"],
     });
     dialogSave.mockResolvedValue("/tmp/out.json");
     apiSaveExportFile.mockResolvedValue(undefined);
@@ -312,7 +312,7 @@ describe("WorkspaceFileSettings", () => {
     expect(apiSaveExportFile).toHaveBeenCalledWith("/tmp/out.json", "{}", { private: false });
     expect(toastSuccess).toHaveBeenCalledTimes(1);
     expect(toastError).toHaveBeenCalledWith("Exported workspace needs attention", {
-      description: 'Workspace "Team": connection "Web" exists in two files',
+      description: "Workspace “Team”: connection “Web” exists in two files",
     });
   });
 

@@ -99,7 +99,7 @@ fn a_log_folder_is_noted_never_used() {
     let json = serde_json::to_value(&a.options).expect("serialize");
     assert_eq!(json, serde_json::json!({ "logToFile": true }));
     assert_eq!(a.notes.len(), 1, "{:?}", a.notes);
-    assert!(a.notes[0].contains("\"_MyDocuments_\\MobaLogs\""));
+    assert!(a.notes[0].contains("“_MyDocuments_\\MobaLogs”"));
     assert!(a.notes[0].contains("termiHub writes session logs to its own log folder"));
 
     let a = map_appearance(&block(&[(11, "-1"), (12, "<>")], None), 0, "ssh");
@@ -138,7 +138,7 @@ fn scrollback_maps_and_clamps_to_termihub_range() {
 fn unreadable_scrollback_is_noted() {
     let a = map_appearance(&block(&[], Some(&expert("lots"))), 0, "ssh");
     assert!(a.options.is_none());
-    assert!(a.notes.iter().any(|n| n.contains("\"lots\"")));
+    assert!(a.notes.iter().any(|n| n.contains("“lots”")));
 }
 
 #[test]

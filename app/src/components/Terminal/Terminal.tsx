@@ -84,8 +84,11 @@ import {
   registerLocalEchoTarget,
   seedLocalEcho,
 } from "@/services/serialLocalEcho";
-import { safeOpenExternal } from "@/utils/safeOpenExternal";
-import { createTerminalLinkHandler } from "./terminalLinks";
+import {
+  clearHoveredTerminalLink,
+  createTerminalLinkHandler,
+  createWebLinkCallbacks,
+} from "./terminalLinks";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { findSerialPortHolderTab } from "@/store/tabQueries";
 import {
@@ -1972,7 +1975,7 @@ export function Terminal({
     // native confirm() and window.open(), skipping the scheme allowlist below.
     // This handler routes them through safeOpenExternal and, when the link text
     // is not its target, asks first with the real target.
-    xterm.options.linkHandler = createTerminalLinkHandler(xterm);
+    xterm.options.linkHandler = createTerminalLinkHandler(xterm, tabId);
 
     const fitAddon = new FitAddon();
     xterm.loadAddon(fitAddon);
@@ -1990,14 +1993,13 @@ export function Terminal({
     const serializeAddon = new SerializeAddon();
     xterm.loadAddon(serializeAddon);
 
-    // Clickable web links. URLs in terminal output become clickable
-    // and are opened through the app's scheme-allowlisted external-open path
+    // Clickable web links. URLs in terminal output open on Cmd/Ctrl+click
+    // (#8494) through the app's scheme-allowlisted external-open path
     // (safeOpenExternal) — never a raw OS opener — so a link can only
     // ever hand an http/https/mailto URL to the OS handler. The addon never
     // opens anything itself; it only surfaces the clicked URI to this handler.
-    const webLinksAddon = new WebLinksAddon((_event, uri) => {
-      fireAndForget(safeOpenExternal(uri), "open terminal web link");
-    });
+    const webLinks = createWebLinkCallbacks(xterm, tabId);
+    const webLinksAddon = new WebLinksAddon(webLinks.activate, webLinks.options);
     xterm.loadAddon(webLinksAddon);
 
     xterm.open(scrollViewport);
@@ -2600,6 +2602,7 @@ export function Terminal({
       // Dispose the web-links addon alongside the other addons so its link
       // provider is removed deterministically before the terminal.
       webLinksAddon.dispose();
+      clearHoveredTerminalLink(tabId);
       // Remove the native-paste suppressor before disposing xterm so the listener
       // never outlives its textarea (StrictMode double-invoke teardown, #2595).
       xtermTextarea?.removeEventListener("paste", suppressNativePaste, true);

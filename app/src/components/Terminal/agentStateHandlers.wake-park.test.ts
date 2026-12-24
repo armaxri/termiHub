@@ -340,7 +340,7 @@ describe("agent tab wake / park (#3686)", () => {
     it("stops on a missing serial port with the classified error (#6956)", () => {
       seedAgent("connected");
       const tabId = openAgentTab();
-      const err = { code: "not_found", message: "Serial port '/dev/ttyUSB0' not found" };
+      const err = { code: "not_found", message: "Serial port “/dev/ttyUSB0” not found" };
 
       const action = applyAgentSpawnFailure({
         tabId,

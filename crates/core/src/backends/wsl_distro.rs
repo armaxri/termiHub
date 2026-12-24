@@ -19,6 +19,7 @@
 //! macOS/Linux CI legs too.
 
 use crate::errors::{ConnectFailureKind, SessionError};
+use crate::util::quote_name::quote_name;
 
 /// The code `wsl.exe` prints when `-d <name>` names no installed distribution.
 /// It is not localized, unlike the sentence around it.
@@ -41,7 +42,10 @@ pub(crate) fn is_installed(name: &str, installed: &[String]) -> bool {
 pub(crate) fn not_found_error(name: &str) -> SessionError {
     SessionError::classified(
         ConnectFailureKind::NotFound,
-        format!("The WSL distribution \"{name}\" is not installed."),
+        format!(
+            "The WSL distribution {name} is not installed.",
+            name = quote_name(&name)
+        ),
     )
 }
 
@@ -64,8 +68,9 @@ pub(crate) fn check_distribution(
 /// distribution and where to fix it.
 pub(crate) fn not_found_notice(name: &str) -> Vec<u8> {
     format!(
-        "\r\n\x1b[2mtermiHub: the WSL distribution \"{name}\" is not installed. \
-         Edit the connection and pick an installed distribution.\x1b[0m\r\n"
+        "\r\n\x1b[2mtermiHub: the WSL distribution {name} is not installed. \
+         Edit the connection and pick an installed distribution.\x1b[0m\r\n",
+        name = quote_name(&name)
     )
     .into_bytes()
 }
@@ -132,7 +137,7 @@ mod tests {
             err.connect_failure_kind(),
             Some(ConnectFailureKind::NotFound)
         );
-        assert!(err.user_message().contains("\"Ubuntu-22.04\""));
+        assert!(err.user_message().contains("“Ubuntu-22.04”"));
         assert!(err.user_message().contains("not installed"));
     }
 
@@ -186,7 +191,7 @@ mod tests {
     #[test]
     fn the_notice_names_the_distribution() {
         let notice = String::from_utf8(not_found_notice("Ubuntu-22.04")).unwrap();
-        assert!(notice.contains("\"Ubuntu-22.04\" is not installed"));
+        assert!(notice.contains("“Ubuntu-22.04” is not installed"));
         assert!(notice.contains("Edit the connection"));
     }
 }

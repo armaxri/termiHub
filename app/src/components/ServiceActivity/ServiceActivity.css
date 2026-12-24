@@ -121,3 +121,9 @@
   margin-left: var(--spacing-xs);
   vertical-align: middle;
 }
+
+/* It runs but fails (#8499): the warning triangle in the dot's place. */
+.service-activity__failing {
+  display: inline-flex;
+  align-items: center;
+}

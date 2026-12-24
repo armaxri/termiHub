@@ -111,7 +111,7 @@ describe("TerminalConnectionOverlay — network failures (#5183)", () => {
     expect(heading()).toBe("Host unreachable");
     expect(container.textContent).toMatch(/network or VPN/i);
 
-    renderFailure("dns", "Could not resolve host 'db.internal': not known");
+    renderFailure("dns", "Could not resolve host “db.internal”: not known");
     expect(heading()).toBe("Host not found");
     expect(container.textContent).toMatch(/host name could not be resolved/i);
   });
@@ -146,7 +146,7 @@ describe("TerminalConnectionOverlay — network failures (#5183)", () => {
   });
 
   it("opens the connection editor on the host for an unresolvable host", () => {
-    renderFailure("dns", "Could not resolve host 'db.internal'", { connectionId: "conn-1" });
+    renderFailure("dns", "Could not resolve host “db.internal”", { connectionId: "conn-1" });
     act(() => query("terminal-connection-edit-btn")!.click());
     expect(openConnectionEditorTab).toHaveBeenCalledWith(
       "conn-1",
@@ -184,7 +184,7 @@ describe("TerminalConnectionOverlay — network failures (#5183)", () => {
   });
 
   it("looks up a host that does not resolve", () => {
-    renderFailure("dns", "Could not resolve host 'db.internal'");
+    renderFailure("dns", "Could not resolve host “db.internal”");
     const step = query("terminal-connection-network-step-btn");
     expect(step?.textContent).toBe("Look up host");
     act(() => step!.click());

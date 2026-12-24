@@ -159,7 +159,7 @@ describe("Terminal — OSC 8 link handler (#7759)", () => {
     const handler = xtermInstances[0].options.linkHandler as ILinkHandler;
     const range = { start: { x: 1, y: 1 }, end: { x: 4, y: 1 } };
     await act(async () => {
-      handler.activate(new MouseEvent("click"), "https://evil.example/x", range);
+      handler.activate(new MouseEvent("click", { ctrlKey: true }), "https://evil.example/x", range);
       await wait(0);
     });
 

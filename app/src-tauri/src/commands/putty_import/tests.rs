@@ -380,7 +380,7 @@ fn unsupported_protocols_are_skipped_with_a_reason() {
         ("raw", "termiHub has no Raw connection type."),
         ("rlogin", "termiHub has no Rlogin connection type."),
         ("supdup", "termiHub has no SUPDUP connection type."),
-        ("pigeon", "Unknown PuTTY protocol \"pigeon\"."),
+        ("pigeon", "Unknown PuTTY protocol “pigeon”."),
     ] {
         let s = session(
             "x",

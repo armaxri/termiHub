@@ -39,7 +39,8 @@ let container: HTMLDivElement;
 let root: Root;
 
 function buttonByLabel(label: string): HTMLButtonElement {
-  const el = container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+  // Prefix match: an off Previous/Next appends its reason to the name (#8493).
+  const el = container.querySelector<HTMLButtonElement>(`[aria-label^="${label}"]`);
   if (!el) throw new Error(`No button with aria-label "${label}"`);
   return el;
 }
@@ -80,6 +81,7 @@ describe("TerminalSearchBar (Button migration)", () => {
 
   it("names the Enter / Shift+Enter keys in the Previous and Next tooltips (#6561)", async () => {
     await render();
+    await typeInto("foo");
     const previous = buttonByLabel("Previous match");
     const next = buttonByLabel("Next match");
     expect(previous.getAttribute("aria-keyshortcuts")).toBe("Shift+Enter");
@@ -143,6 +145,19 @@ describe("TerminalSearchBar (Button migration)", () => {
     expect(clearSearchDecorations).toHaveBeenCalledWith(TAB_ID);
     expect(focusTerminal).toHaveBeenCalledWith(TAB_ID);
   });
+
+  async function typeInto(text: string) {
+    const input = container.querySelector<HTMLInputElement>(".terminal-search-bar__input")!;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    )!.set!;
+    await act(async () => {
+      setter.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await flush();
+  }
 
   it("finds next/previous through the migrated nav buttons", async () => {
     await render();
@@ -232,10 +247,12 @@ describe("TerminalSearchBar match count + whole word", () => {
     });
     await flush();
 
+    // From the current match, not past it, so match 1/8 stays 1/8 (#8493).
     expect(findNext).toHaveBeenLastCalledWith(
       TAB_ID,
       "foo",
-      expect.objectContaining({ wholeWord: true })
+      expect.objectContaining({ wholeWord: true }),
+      { fromCurrentMatch: true }
     );
 
     // And reflects its pressed state through the Button variant.
@@ -344,5 +361,105 @@ describe("TerminalSearchBar accessible name + query memory (#6527)", () => {
     getTerminalSelection.mockReturnValue("line one\nline two");
     await setVisibleFor(id, true);
     expect(field().value).toBe("needle");
+  });
+});
+
+describe("TerminalSearchBar Previous/Next with nothing to go to (#8493)", () => {
+  let emit: ((r: { resultIndex: number; resultCount: number }) => void) | null = null;
+
+  beforeEach(() => {
+    emit = null;
+    onSearchResults.mockImplementation(
+      (_tabId: string, listener: (r: { resultIndex: number; resultCount: number }) => void) => {
+        emit = listener;
+        return vi.fn();
+      }
+    );
+  });
+
+  async function typeQuery(text: string) {
+    const input = container.querySelector<HTMLInputElement>(".terminal-search-bar__input")!;
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value"
+    )!.set!;
+    await act(async () => {
+      setter.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await flush();
+  }
+
+  it("turns both off and names why when there are no results", async () => {
+    await render();
+    await typeQuery("nothing");
+    await act(async () => emit!({ resultIndex: -1, resultCount: 0 }));
+    await flush();
+
+    const previous = buttonByLabel("Previous match");
+    const next = buttonByLabel("Next match");
+    expect(previous.disabled).toBe(true);
+    expect(next.disabled).toBe(true);
+    expect(next.getAttribute("aria-label")).toBe("Next match: No matches to go to");
+    expect(previous.getAttribute("aria-label")).toBe("Previous match: No matches to go to");
+
+    // Enter in the field does not search on either.
+    findNext.mockClear();
+    findPrevious.mockClear();
+    const input = container.querySelector<HTMLInputElement>(".terminal-search-bar__input")!;
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true })
+      );
+    });
+    expect(findNext).not.toHaveBeenCalled();
+    expect(findPrevious).not.toHaveBeenCalled();
+  });
+
+  it("turns both off for an invalid pattern and for an empty field", async () => {
+    await render();
+    // The bar remembers the last query per tab; start from an empty field.
+    await typeQuery("");
+    expect(buttonByLabel("Next match").disabled).toBe(true);
+    expect(buttonByLabel("Next match").getAttribute("aria-label")).toBe(
+      "Next match: Type something to find"
+    );
+
+    await act(async () => {
+      buttonByLabel("Use regular expression").click();
+    });
+    await typeQuery("foo(");
+    expect(buttonByLabel("Previous match").disabled).toBe(true);
+    expect(buttonByLabel("Previous match").getAttribute("aria-label")).toBe(
+      "Previous match: Fix the pattern to search"
+    );
+  });
+
+  it("turns both back on once there are matches", async () => {
+    await render();
+    await typeQuery("foo");
+    await act(async () => emit!({ resultIndex: -1, resultCount: 0 }));
+    await act(async () => emit!({ resultIndex: 0, resultCount: 2 }));
+    await flush();
+    const next = buttonByLabel("Next match");
+    expect(next.disabled).toBe(false);
+    expect(next.getAttribute("aria-label")).toBe("Next match");
+  });
+
+  it("searches from the current match when Match case is toggled", async () => {
+    await render();
+    await typeQuery("foo");
+    findNext.mockClear();
+    await act(async () => {
+      buttonByLabel("Match case").click();
+    });
+    await flush();
+    expect(findNext).toHaveBeenLastCalledWith(
+      TAB_ID,
+      "foo",
+      expect.objectContaining({ caseSensitive: true }),
+      { fromCurrentMatch: true }
+    );
   });
 });

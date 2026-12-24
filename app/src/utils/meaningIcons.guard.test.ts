@@ -971,7 +971,7 @@ const RETRY_SURFACES: string[] = [
   path.join("components", "Sidebar", "FileBrowser.tsx"),
   path.join("components", "Terminal", "ConnectFailure.tsx"),
   path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"),
-  path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
+  // The session-end strips' Retry is the shared ConnectFailureActions row (#8496).
   path.join("components", "Plugins", "PluginDetailPanel.tsx"),
   path.join("components", "Plugins", "PluginRow.tsx"),
 ];

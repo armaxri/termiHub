@@ -20,6 +20,7 @@
 //! stays reachable as `backends::ssh::proxy` for the SSH backend.
 
 use crate::connection::connect_progress::{report, ConnectStage};
+use crate::util::quote_name::quote_name;
 use std::net::{IpAddr, Ipv4Addr};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -63,7 +64,10 @@ pub async fn connect_tcp(
             .map_err(|e| {
                 SessionError::classified(
                     ConnectFailureKind::Dns,
-                    format!("Could not resolve host '{host}': {e}"),
+                    format!(
+                        "Could not resolve host {host}: {e}",
+                        host = quote_name(&host)
+                    ),
                 )
             })?
             .collect();

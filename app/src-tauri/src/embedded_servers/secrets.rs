@@ -42,6 +42,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
+use termihub_core::util::quote_name::quote_name;
 
 use zeroize::{Zeroize, Zeroizing};
 
@@ -345,8 +346,8 @@ impl ServerSecrets {
                 TerminalError::EmbeddedServerError(if status == CredentialStoreStatus::Locked {
                     format!(
                         "The credential store is locked. Unlock it to save the password for \
-                         embedded server \"{}\".",
-                        config.name
+                         embedded server {}.",
+                        quote_name(&config.name)
                     )
                 } else {
                     format!("Could not save the server password to the credential store: {e}")
@@ -409,9 +410,10 @@ impl ServerSecrets {
             Ok(Some(value)) if !value.is_empty() => Ok(Zeroizing::new(value)),
             Ok(_) => {
                 let mut message = format!(
-                    "No saved password for the {} of embedded server \"{server_name}\". Edit \
+                    "No saved password for the {} of embedded server {server_name}. Edit \
                      the server and enter the password again.",
-                    slot.label()
+                    slot.label(),
+                    server_name = quote_name(&server_name)
                 );
                 if !self.store.keeps_secrets() {
                     message.push_str(
@@ -426,7 +428,8 @@ impl ServerSecrets {
                 if self.store.status() == CredentialStoreStatus::Locked {
                     format!(
                         "The credential store is locked. Unlock it to start embedded server \
-                         \"{server_name}\"."
+                         {server_name}.",
+                        server_name = quote_name(&server_name)
                     )
                 } else {
                     format!("Could not read the server password from the credential store: {e}")

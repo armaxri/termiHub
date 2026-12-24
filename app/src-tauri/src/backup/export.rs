@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use termihub_core::util::quote_name::quote_name;
 
 use serde_json::Value;
 use zeroize::Zeroizing;
@@ -168,7 +169,8 @@ fn resolve_sections(options: &BackupExportOptions) -> Result<Resolved, VaultErro
         if id == plugins::SECTION_ID {
             if !seen.insert(plugins::SECTION_ID) {
                 return Err(other(format!(
-                    "Backup section \"{id}\" was requested twice."
+                    "Backup section {id} was requested twice.",
+                    id = quote_name(&id)
                 )));
             }
             if !options.encrypt {
@@ -177,11 +179,16 @@ fn resolve_sections(options: &BackupExportOptions) -> Result<Resolved, VaultErro
             with_plugins = true;
             continue;
         }
-        let spec =
-            sections::spec(id).ok_or_else(|| other(format!("Unknown backup section \"{id}\".")))?;
+        let spec = sections::spec(id).ok_or_else(|| {
+            other(format!(
+                "Unknown backup section {id}.",
+                id = quote_name(&id)
+            ))
+        })?;
         if !seen.insert(spec.id) {
             return Err(other(format!(
-                "Backup section \"{id}\" was requested twice."
+                "Backup section {id} was requested twice.",
+                id = quote_name(&id)
             )));
         }
         if spec.requires_encryption() && !options.encrypt {

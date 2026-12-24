@@ -24,6 +24,7 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{Context, Result};
 use termihub_core::backends::ssh::auth::connect_and_authenticate;
@@ -171,7 +172,10 @@ impl AgentTunnelRegistry {
         {
             let tunnels = self.tunnels.lock().await;
             if tunnels.contains_key(tunnel_id) {
-                anyhow::bail!("tunnel '{tunnel_id}' is already running on this agent");
+                anyhow::bail!(
+                    "tunnel {tunnel_id} is already running on this agent",
+                    tunnel_id = quote_name(&tunnel_id)
+                );
             }
         }
 
@@ -184,7 +188,10 @@ impl AgentTunnelRegistry {
         let mut tunnels = self.tunnels.lock().await;
         // Re-check under the write lock in case a concurrent start raced us.
         if tunnels.contains_key(tunnel_id) {
-            anyhow::bail!("tunnel '{tunnel_id}' is already running on this agent");
+            anyhow::bail!(
+                "tunnel {tunnel_id} is already running on this agent",
+                tunnel_id = quote_name(&tunnel_id)
+            );
         }
         tunnels.insert(
             tunnel_id.to_string(),

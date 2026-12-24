@@ -11,6 +11,7 @@
 //! The runtime is reached through the [`ImageEngine`] seam so the decision and
 //! the progress reporting are testable without a live daemon.
 
+use crate::util::quote_name::quote_name;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
@@ -146,7 +147,10 @@ async fn ensure_image_throttled(
 
 /// A failed pull, worded as before so existing hints and logs still match.
 fn pull_failed(image: &str, error: &str) -> SessionError {
-    SessionError::SpawnFailed(format!("Failed to pull image '{image}': {error}"))
+    SessionError::SpawnFailed(format!(
+        "Failed to pull image {image}: {error}",
+        image = quote_name(&image)
+    ))
 }
 
 /// Running totals of a pull, folded from the engine's per-layer messages.
@@ -412,7 +416,7 @@ mod tests {
         let (result, _) = run(&engine).await;
         let msg = result.unwrap_err().to_string();
         assert!(
-            msg.contains("Failed to pull image 'ubuntu:22.04': connection refused"),
+            msg.contains("Failed to pull image “ubuntu:22.04”: connection refused"),
             "{msg}"
         );
     }
@@ -430,7 +434,7 @@ mod tests {
         assert!(result
             .unwrap_err()
             .to_string()
-            .contains("Failed to pull image 'ubuntu:22.04': manifest unknown"));
+            .contains("Failed to pull image “ubuntu:22.04”: manifest unknown"));
     }
 
     #[test]

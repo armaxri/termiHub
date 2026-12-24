@@ -2,7 +2,9 @@
   margin: 0;
 }
 
-/* Read-only preview of the first pasted lines (#6748). */
+/* Read-only preview of the first pasted lines (#6748). Long lines wrap
+   (#8498), as the app's other monospace blocks do, so the end of every line
+   stays in view. */
 .large-paste__preview {
   margin: var(--spacing-md) 0 0;
   padding: var(--spacing-sm) var(--spacing-md);
@@ -15,7 +17,17 @@
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   line-height: 1.5;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* One pasted line. The rows a long line wraps onto hang indented under its
+   first row, so a wrapped line visibly continues instead of reading as a new
+   line (#8498). */
+.large-paste__line {
+  display: block;
+  padding-left: var(--spacing-lg);
+  text-indent: calc(-1 * var(--spacing-lg));
 }
 
 .large-paste__more {

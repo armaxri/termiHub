@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -403,9 +404,9 @@ fn unreadable_warning(entry: &UnreadableAutomation) -> RecoveryWarning {
     RecoveryWarning {
         file_name: AutomationStore::FILE_NAME.to_string(),
         message: format!(
-            "The automation \"{}\" cannot be read by this version of termiHub. It is kept \
+            "The automation {} cannot be read by this version of termiHub. It is kept \
              unchanged, but is not shown and does not run. It may come from a newer version.",
-            entry.name()
+            quote_name(&entry.name())
         ),
         details: Some(entry.error.clone()),
     }

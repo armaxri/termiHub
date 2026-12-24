@@ -208,18 +208,18 @@ async fn dropping_the_relay_removes_its_endpoint() {
 fn classified_failures() -> Vec<SessionError> {
     use termihub_core::errors::ConnectFailureKind as K;
     vec![
-        SessionError::classified(K::NotFound, "Serial port '/dev/ttyX' not found"),
-        SessionError::classified(K::PermissionDenied, "Permission denied on '/dev/ttyX'"),
+        SessionError::classified(K::NotFound, "Serial port “/dev/ttyX” not found"),
+        SessionError::classified(K::PermissionDenied, "Permission denied on “/dev/ttyX”"),
         SessionError::classified(
             K::Busy,
-            "Serial port '/dev/ttyX' is already in use by another application",
+            "Serial port “/dev/ttyX” is already in use by another application",
         ),
         SessionError::classified(K::Timeout, "Connection timed out"),
         SessionError::classified(K::AgentAuthFailed, "SSH agent not reachable"),
         // TCP connect categories (#5183).
         SessionError::classified(K::Refused, "db:22: Connection refused (os error 61)"),
         SessionError::classified(K::Unreachable, "db:22: No route to host (os error 65)"),
-        SessionError::classified(K::Dns, "Could not resolve host 'db': not known"),
+        SessionError::classified(K::Dns, "Could not resolve host “db”: not known"),
     ]
 }
 

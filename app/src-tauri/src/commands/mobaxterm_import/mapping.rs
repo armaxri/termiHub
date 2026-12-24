@@ -33,6 +33,7 @@
 //! read: MobaXterm keeps them in its own vault, not in these fields.
 
 use serde_json::{json, Map, Value};
+use termihub_core::util::quote_name::quote_name;
 
 use crate::connection::config::TerminalOptions;
 use termihub_core::connection::proxy_settings::{
@@ -129,8 +130,10 @@ impl<'a> Builder<'a> {
             Some(v) => match v.parse::<u16>() {
                 Ok(p) if p > 0 => p,
                 _ => {
-                    self.notes
-                        .push(format!("Invalid port \"{v}\"; using {default}."));
+                    self.notes.push(format!(
+                        "Invalid port {v}; using {default}.",
+                        v = quote_name(&v)
+                    ));
                     default
                 }
             },

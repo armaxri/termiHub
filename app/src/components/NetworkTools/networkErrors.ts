@@ -100,17 +100,18 @@ export function classifyNetworkError(message: string, code?: string | null): Net
 
 /**
  * The reason an input was rejected, in the backend's own words (#8338): the
- * wrapper prefixes ("Invalid params for tool 'port_scan': ", "Invalid
+ * wrapper prefixes ("Invalid params for tool “port_scan”: ", "Invalid
  * parameter: ") dropped and the first letter capitalised, so
- * "Invalid parameter: invalid CIDR '10.0.0.0/33': …" reads "Invalid CIDR
- * '10.0.0.0/33': …". It names the bad value; the generic sentence is only the
- * fallback for an empty message.
+ * "Invalid parameter: invalid CIDR “10.0.0.0/33”: …" reads "Invalid CIDR
+ * “10.0.0.0/33”: …". It names the bad value; the generic sentence is only the
+ * fallback for an empty message. The tool prefix is also stripped in the
+ * straight-quoted form an older agent still sends (#8484).
  */
 export function invalidInputReason(message: string): string {
   let reason = message.trim();
   for (;;) {
     const next = reason
-      .replace(/^Invalid params for tool '[^']*':\s*/i, "")
+      .replace(/^Invalid params for tool (?:“[^”]*”|'[^']*'):\s*/i, "")
       .replace(/^Invalid parameter:\s*/i, "");
     if (next === reason) break;
     reason = next;

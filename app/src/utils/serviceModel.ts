@@ -95,8 +95,20 @@ export interface ServiceNextStep {
   fix?: boolean;
 }
 
-/** How a service counts in a list; `quiet` ones are off, starting or stopping. */
-export type ServiceHealth = "running" | "error" | "notKnown" | "reconnecting" | "waiting" | "quiet";
+/**
+ * How a service counts in a list; `quiet` ones are off, starting or stopping.
+ * `failing` runs, but using it does not work (#8499): what it reaches refuses,
+ * or its chained pair does not work on this computer. Every surface reads it:
+ * its row's warning mark, Activity, Open connections and every count.
+ */
+export type ServiceHealth =
+  | "running"
+  | "failing"
+  | "error"
+  | "notKnown"
+  | "reconnecting"
+  | "waiting"
+  | "quiet";
 
 /** Traffic of a running service. */
 export interface ServiceCounters {
@@ -553,6 +565,16 @@ export function serviceFix(model: ServiceModel): ServiceNextStep | undefined {
   return model.nextSteps.find((step) => step.fix);
 }
 
+/**
+ * The step its Activity and Open connections lead with, as their button
+ * (#8499): the {@link serviceFix}, or, while it runs but does not work, the
+ * step that makes it work ("Edit what to reach"). Its row keeps Stop as its
+ * run control and lists that step first in its menu.
+ */
+export function serviceLeadStep(model: ServiceModel): ServiceNextStep | undefined {
+  return serviceFix(model) ?? (serviceFails(model) ? model.nextSteps[0] : undefined);
+}
+
 /** A row's run control: its hover action and its Space (#8114, #8415). */
 export type ServiceRunControl =
   | { action: ServiceAction; step?: undefined }
@@ -808,6 +830,26 @@ function waitsUntilOf(
   return state === "waiting" && at !== undefined ? { waitsUntil: at } : {};
 }
 
+/**
+ * The state of a running service that does not work (#8499): health
+ * `failing`, its word "Failing" and an amber dot, never the green "Running".
+ */
+function failingParts(
+  dot: ServiceModel["dot"]
+): Pick<ServiceModel, "health" | "stateLabel" | "dot"> {
+  const stateLabel = t("service.state.failing");
+  return {
+    health: "failing",
+    stateLabel,
+    dot: { ...dot, tone: "warning", pulse: false, label: stateLabel, title: stateLabel },
+  };
+}
+
+/** Whether `model` runs but does not work (#8499): its row draws the warning mark. */
+export function serviceFails(model: Pick<ServiceModel, "health">): boolean {
+  return model.health === "failing";
+}
+
 /** The model of a tunnel; `chain` when it is one half of a chained pair. */
 export function tunnelModel(
   config: TunnelConfig,
@@ -838,6 +880,8 @@ export function tunnelModel(
   const refused = stats && targetRefused(config, stats);
   const model: ServiceModel = {
     ...parts,
+    // It runs, but using it does not work (#8499): one state for every surface.
+    ...(running && (refused || halfWay) ? failingParts(parts.dot) : {}),
     ...(refused
       ? {
           reason: refused,
@@ -963,7 +1007,7 @@ export interface ServiceCount {
 }
 
 /** What needs a look, the most urgent first. */
-const COUNTED = ["error", "notKnown", "reconnecting", "waiting"] as const;
+const COUNTED = ["error", "failing", "notKnown", "reconnecting", "waiting"] as const;
 
 /**
  * Whether every errored service is only unlinked (its SSH connection was
@@ -986,6 +1030,8 @@ export function serviceCountLabel(
     case "error":
       if (allUnlinked(own)) return tf("service.counts.needsConnection", { count });
       return one ? t("service.counts.error.one") : tf("service.counts.error", { count });
+    case "failing":
+      return tf("service.counts.failing", { count });
     case "notKnown":
       return tf("service.counts.notKnown", { count });
     case "reconnecting":
@@ -998,6 +1044,7 @@ export function serviceCountLabel(
 const ONLY_LABEL: Record<Exclude<ServiceHealth, "quiet">, MessageId> = {
   running: "service.only.running",
   error: "service.only.error",
+  failing: "service.only.failing",
   notKnown: "service.only.notKnown",
   reconnecting: "service.only.reconnecting",
   waiting: "service.only.waiting",

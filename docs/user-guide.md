@@ -368,13 +368,19 @@ replayed but earlier images are gone. The Kitty graphics protocol is not support
 
 ## Links in Terminal Output
 
-URLs in terminal output are clickable, and so are hyperlinks a program prints with OSC 8 (for
-example `ls --hyperlink`, `gcc` diagnostics or `systemctl`). A link opens in your default browser
-or mail program. Only `http`, `https` and `mailto` links open (OSC 8 hyperlinks: `http` and
-`https` only); anything else (`file:`, `javascript:`, custom schemes) is ignored. Hovering an OSC 8 hyperlink shows where it goes. When
-its visible text is not its target (text such as "docs", or a URL that names another site),
-termiHub asks first and shows both the text and the real target. Links never open inside
-termiHub.
+URLs in terminal output are links, and so are hyperlinks a program prints with OSC 8 (for
+example `ls --hyperlink`, `gcc` diagnostics or `systemctl`). To open one, hold `Cmd` (macOS) or
+`Ctrl` (Windows, Linux) and click it; a plain click only focuses the terminal or starts a
+selection. Hovering a link underlines it and shows where it goes and which key opens it, for
+example `https://example.com · Cmd+click to open`. Right-click a link for **Open link** and
+**Copy link address**, which copies the whole address even when the link wraps over several
+lines.
+
+A link opens in your default browser or mail program. Only `http`, `https` and `mailto` links
+open (OSC 8 hyperlinks: `http` and `https` only); anything else (`file:`, `javascript:`, custom
+schemes) is ignored. When an OSC 8 hyperlink's visible text is not its target (text such as
+"docs", or a URL that names another site), termiHub asks first and shows both the text and the
+real target. Links never open inside termiHub.
 
 ## Syntax Highlighting
 

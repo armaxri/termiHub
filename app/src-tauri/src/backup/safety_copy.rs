@@ -39,6 +39,7 @@
 //! notice is read, and so are their keys.
 
 use std::path::{Path, PathBuf};
+use termihub_core::util::quote_name::quote_name;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -356,7 +357,7 @@ fn current_sections(
             continue;
         }
         let spec = sections::spec(&choice.id)
-            .ok_or_else(|| not_saved(format!("\"{}\" is not known", choice.id)))?;
+            .ok_or_else(|| not_saved(format!("{} is not known", quote_name(&choice.id))))?;
         let mut warnings = Vec::new();
         let section = export::read_section(spec, config_dir, &mut warnings)
             .map_err(|e| not_saved(e.to_string()))?;

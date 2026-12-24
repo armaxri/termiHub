@@ -37,6 +37,7 @@
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::path::{Component, Path};
+use termihub_core::util::quote_name::quote_name;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
@@ -325,8 +326,9 @@ pub fn export_section(config_dir: &Path) -> Result<Option<(BackupSection, Vec<St
         };
         if let Some(reason) = reason {
             warnings.push(format!(
-                "Plugin \"{id}\" was not included because {reason}. Reinstall it from its \
-                 package after restoring."
+                "Plugin {id} was not included because {reason}. Reinstall it from its \
+                 package after restoring.",
+                id = quote_name(&id)
             ));
             continue;
         }

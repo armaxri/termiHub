@@ -116,6 +116,21 @@ describe("LargePasteDialog", () => {
       expect(byId("large-paste-more").textContent).toBe("…and 7 lines more");
     });
 
+    it("wraps each preview line as its own block so a long line visibly continues (#8498)", () => {
+      const long = " description uplink to core-switch-2 (rack B4, patch panel 12, port 7)";
+      render(
+        <LargePasteDialog
+          {...props}
+          details={{ ...props.details, text: `interface Gi0/1\n${long}\nexit` }}
+        />
+      );
+      const lines = [...document.querySelectorAll('[data-testid="large-paste-preview-line"]')].map(
+        (el) => el.textContent
+      );
+      expect(lines).toEqual(["interface Gi0/1\n", `${long}\n`, "exit"]);
+      expect(byId("large-paste-preview").textContent).toBe(`interface Gi0/1\n${long}\nexit`);
+    });
+
     it("pastes as one line", () => {
       const onConfirmOneLine = vi.fn();
       render(<LargePasteDialog {...props} onConfirmOneLine={onConfirmOneLine} />);

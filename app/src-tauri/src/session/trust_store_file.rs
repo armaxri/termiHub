@@ -54,6 +54,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use termihub_core::util::quote_name::quote_name;
 
 use serde_json::Value;
 use tracing::{error, warn};
@@ -327,7 +328,10 @@ fn salvage(value: &Value) -> (TrustEntries, Vec<String>) {
             continue;
         }
         let Some(list) = fps.as_array() else {
-            dropped.push(format!("dropped host \"{host}\": its keys are not a list"));
+            dropped.push(format!(
+                "dropped host {host}: its keys are not a list",
+                host = quote_name(&host)
+            ));
             continue;
         };
         let mut kept: Vec<String> = Vec::new();
@@ -338,11 +342,17 @@ fn salvage(value: &Value) -> (TrustEntries, Vec<String>) {
                         kept.push(s.to_string());
                     }
                 }
-                _ => dropped.push(format!("dropped invalid key #{i} of host \"{host}\"")),
+                _ => dropped.push(format!(
+                    "dropped invalid key #{i} of host {host}",
+                    host = quote_name(&host)
+                )),
             }
         }
         if kept.is_empty() {
-            dropped.push(format!("dropped host \"{host}\": no valid keys left"));
+            dropped.push(format!(
+                "dropped host {host}: no valid keys left",
+                host = quote_name(&host)
+            ));
         } else {
             entries.insert(host.clone(), kept);
         }

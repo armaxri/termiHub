@@ -115,6 +115,17 @@ async function expectOnePaneNotice(page: Page, notice: string): Promise<void> {
   expect(look.heading?.[1], "a semibold heading").toBe("600");
 }
 
+/**
+ * #8496: a failure's cause reads one way in every strip, as on the connect
+ * screen: the shared cause block (a one-line hint, the backend's words behind
+ * "Details"), never a bordered error box or a bare error line.
+ */
+async function expectOneCausePresentation(page: Page, cause: string): Promise<void> {
+  await expect(page.locator(cause)).toHaveClass(/terminal-failure-cause/);
+  await expect(page.locator(`${NOTICE} .terminal-disconnect-overlay__error-box`)).toHaveCount(0);
+  await expect(page.locator(NOTICE)).not.toContainText("thub-code");
+}
+
 /** The lucide glyph name an icon draws (`lucide-wifi-off`), from its classes. */
 async function glyphOf(page: Page, selector: string): Promise<string | undefined> {
   const classes = (await page.locator(selector).first().getAttribute("class")) ?? "";
@@ -277,7 +288,8 @@ for (const win of CAPTURE_WINDOWS) {
             status: "reconnecting",
             reconnect: { phase: "waiting", attempt: 2, delayMs: 30_000 },
             endCause: "io_error",
-            lastAttemptError: "build.example.com:22: Connection refused (os error 61)",
+            lastAttemptError:
+              "[thub-code:refused] build.example.com:22: Connection refused (os error 61)",
           },
         });
         const strip = page.locator(NOTICE);
@@ -288,6 +300,10 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(page.locator(id("terminal-auto-reconnect-retry-now-btn"))).toBeVisible();
         await expect(page.locator(id("terminal-auto-reconnect-cancel-btn"))).toBeVisible();
         await expect(page.locator(id("terminal-reconnect-last-attempt-reason"))).toBeVisible();
+        await expectOneCausePresentation(page, id("terminal-reconnect-last-attempt-reason"));
+        await expect(page.locator(id("terminal-connection-error-details"))).toBeVisible();
+        // A refused attempt offers the connect screen's Edit connection (#8496).
+        await expect(page.locator(id("terminal-reconnect-edit-btn"))).toBeVisible();
         // Retry now resolves the wait: primary, first (#8040).
         await expect(page.locator(id("terminal-auto-reconnect-retry-now-btn"))).toHaveClass(
           /ui-btn--primary/
@@ -308,12 +324,16 @@ for (const win of CAPTURE_WINDOWS) {
             reconnect: { phase: "gaveup", attempt: 10, delayMs: 0 },
             endReason: "error",
             endCause: "io_error",
-            error: "build.example.com:22: Connection refused (os error 61)",
+            error: "[thub-code:refused] build.example.com:22: Connection refused (os error 61)",
           },
         });
         const notice = page.locator(NOTICE);
         await expect(notice).toHaveAttribute("data-variant", "failed");
         await expect(notice).toContainText("All reconnect attempts were exhausted.");
+        await expect(notice).toContainText("Press Enter to retry.");
+        await expectOneCausePresentation(page, id("terminal-disconnect-error-box"));
+        await expect(page.locator(id("terminal-connection-error-details"))).toBeVisible();
+        await expect(page.locator(id("terminal-disconnect-edit-btn"))).toBeVisible();
         await expect(page.locator(id("terminal-disconnect-reconnect-btn"))).toHaveClass(
           /ui-btn--primary/
         );
@@ -411,6 +431,7 @@ for (const win of CAPTURE_WINDOWS) {
         const notice = page.locator(NOTICE);
         await expect(notice).toContainText("Sign-in rejected");
         await expect(page.locator(id("terminal-credential-reentry-open-btn"))).toBeVisible();
+        await expectOneCausePresentation(page, id("terminal-disconnect-error-box"));
         await restPointer(page);
         await CAPTURES.shoot(page, "auth-failed", win, theme, NOTICE);
       });
@@ -427,6 +448,7 @@ for (const win of CAPTURE_WINDOWS) {
         });
         await expect(page.locator(id("terminal-session-lost"))).toBeVisible();
         await expect(page.locator(id("terminal-session-lost-new-shell-btn"))).toBeVisible();
+        await expectOneCausePresentation(page, id("terminal-session-lost-error-box"));
         // A lost session draws the dropped-link icon, never Disconnect's unplug.
         await expect(
           page.locator(`${id("terminal-session-lost-icon")}.lucide-wifi-off`)

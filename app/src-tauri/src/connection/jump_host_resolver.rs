@@ -13,6 +13,7 @@
 //! resolution path rejects circular references (`A → B → A`).
 
 use std::collections::{HashMap, HashSet};
+use termihub_core::util::quote_name::quote_name;
 
 use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
@@ -129,11 +130,12 @@ impl<'a> JumpHostScope<'a> {
             UniqueMatch::One(conn) => Ok(conn),
             UniqueMatch::None => bail!("{}", self.not_found_message(id, role)),
             UniqueMatch::Ambiguous(all) => bail!(
-                "Referenced {} '{id}' is ambiguous: a connection with this id exists in {}. \
+                "Referenced {} {id} is ambiguous: a connection with this id exists in {}. \
                  Rename or move one of them, or {}.",
                 role.noun(),
                 source_labels(&all),
-                role.ambiguous_remedy()
+                role.ambiguous_remedy(),
+                id = quote_name(&id)
             ),
         }
     }
@@ -151,19 +153,25 @@ impl<'a> JumpHostScope<'a> {
     }
 
     fn not_found_message(&self, id: &str, role: ReferenceRole) -> String {
-        let mut msg = format!("Referenced {} '{id}' not found.", role.noun());
+        let mut msg = format!(
+            "Referenced {} {id} not found.",
+            role.noun(),
+            id = quote_name(&id)
+        );
         for file in &self.unavailable {
             match file {
                 UnavailableFile::Disabled { path, ids } if ids.contains(id) => {
                     msg.push_str(&format!(
-                        " It is in the disabled external connection file '{path}'; enable \
+                        " It is in the disabled external connection file {path}; enable \
                          that file to {}.",
-                        role.use_phrase()
+                        role.use_phrase(),
+                        path = quote_name(&path)
                     ));
                 }
                 UnavailableFile::FailedToLoad { path, error } => {
                     msg.push_str(&format!(
-                        " The external connection file '{path}' failed to load ({error})."
+                        " The external connection file {path} failed to load ({error}).",
+                        path = quote_name(&path)
                     ));
                 }
                 UnavailableFile::Disabled { .. } => {}
@@ -206,7 +214,7 @@ pub(crate) fn match_unique<'a>(
 }
 
 /// The connection files `connections` live in, as one human-readable phrase
-/// (`the main connection store and the external connection file '…'`).
+/// (`the main connection store and the external connection file “…”`).
 pub(crate) fn source_labels(connections: &[&SavedConnection]) -> String {
     connections
         .iter()
@@ -272,7 +280,10 @@ impl ReferenceRole {
 fn source_label(source_file: Option<&str>) -> String {
     match source_file {
         None => "the main connection store".to_string(),
-        Some(path) => format!("the external connection file '{path}'"),
+        Some(path) => format!(
+            "the external connection file {path}",
+            path = quote_name(&path)
+        ),
     }
 }
 
@@ -363,15 +374,16 @@ fn resolve_hops(
             Some(ref_id) => {
                 if visited.contains(ref_id) {
                     bail!(
-                        "Circular jump host chain detected: connection '{ref_id}' \
-                         references itself through the chain"
+                        "Circular jump host chain detected: connection {ref_id} \
+                         references itself through the chain",
+                        ref_id = quote_name(&ref_id)
                     );
                 }
                 let conn = scope.find(ref_id)?;
                 if conn.config.type_id != "ssh" {
                     bail!(
-                        "Referenced jump host connection '{}' is not an SSH connection",
-                        conn.name
+                        "Referenced jump host connection {} is not an SSH connection",
+                        quote_name(&conn.name)
                     );
                 }
 
@@ -482,8 +494,8 @@ fn build_inline_hop(
         .filter(|h| !h.is_empty())
         .with_context(|| {
             format!(
-                "Referenced jump host connection '{}' has no host configured",
-                conn.name
+                "Referenced jump host connection {} has no host configured",
+                quote_name(&conn.name)
             )
         })?;
     let port = s.get("port").and_then(Value::as_u64).unwrap_or(22);
@@ -519,9 +531,9 @@ fn build_inline_hop(
         obj.insert("password".into(), json!(secret));
     } else if auth_method == "password" {
         bail!(
-            "No saved password for referenced jump host connection '{}'. Save its \
+            "No saved password for referenced jump host connection {}. Save its \
              password, or configure the hop inline.",
-            conn.name
+            quote_name(&conn.name)
         );
     }
 
@@ -560,7 +572,12 @@ pub(crate) fn resolve_credential(
     };
     creds
         .get(&CredentialKey::new(&owner, cred_type))
-        .with_context(|| format!("Failed to read saved credential for connection '{ref_id}'"))
+        .with_context(|| {
+            format!(
+                "Failed to read saved credential for connection {ref_id}",
+                ref_id = quote_name(&ref_id)
+            )
+        })
 }
 
 #[cfg(test)]

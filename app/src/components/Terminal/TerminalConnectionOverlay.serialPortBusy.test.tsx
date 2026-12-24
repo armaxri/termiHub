@@ -71,7 +71,7 @@ describe("TerminalConnectionOverlay — busy serial port (#7109)", () => {
   const byTestId = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
   it("heads a port another program holds with the port and names the program", async () => {
-    await renderBusy("Serial port '/dev/ttyUSB0' is in use by screen (PID 4211)");
+    await renderBusy("Serial port “/dev/ttyUSB0” is in use by screen (PID 4211)");
     expect(container.textContent).toContain("/dev/ttyUSB0 is in use");
     expect(container.textContent).toContain("Another program is using this port");
     expect(container.textContent).toContain("screen (PID 4211)");

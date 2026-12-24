@@ -10,6 +10,8 @@ import {
   type ConnectionErrorKind,
 } from "@/utils/connectionErrorHints";
 import type { ConnectionEditorFocusRequest } from "@/types/terminal";
+import type { RunLocation } from "@/types/tunnel";
+import { failureStepRunLocation } from "@/utils/networkToolActions";
 import { findLeafByTab } from "@/utils/panelTree";
 import { clock } from "@/utils/clock";
 
@@ -48,4 +50,37 @@ export function editConnectionForFailure(
   useAppStore
     .getState()
     .openConnectionEditorTab(connectionId, undefined, focusRequestForFailure(kind, family));
+}
+
+/** The session types whose host a failure screen pings or looks up (#6833). */
+export const NETWORK_HOST_TYPES: ReadonlySet<string> = new Set(["ssh", "telnet"]);
+
+/** What a terminal tab's failure screens offer besides Retry (#8496). */
+export interface TerminalFailureSteps {
+  /** **Edit connection** shows: a saved connection not run through an agent. */
+  canEdit: boolean;
+  /**
+   * Where **Ping host** / **Look up host** runs (#6878), for a kind that has
+   * one (`NetworkStepButton`); `null`: no network step can run.
+   */
+  networkStepRunLocation: RunLocation | undefined | null;
+}
+
+/**
+ * The secondary actions of a terminal tab's failure, the same on the connect
+ * screen and on the session-end and reconnect strips (#8496): Edit connection
+ * for a saved connection, and the network step for a host a tab reaches over
+ * the network, from the agent an agent session runs on.
+ */
+export function terminalFailureSteps(target: {
+  sessionType: string;
+  viaAgent: boolean;
+  agentId?: string;
+  connectionId?: string;
+}): TerminalFailureSteps {
+  const runLocation = failureStepRunLocation(target.viaAgent, target.agentId);
+  return {
+    canEdit: !!target.connectionId && !target.viaAgent,
+    networkStepRunLocation: NETWORK_HOST_TYPES.has(target.sessionType) ? runLocation : null,
+  };
 }

@@ -580,7 +580,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
   // #6631: a missing serial port names itself and leads with the hint; the
   // OS text stays behind Details.
   it("names a missing serial port and keeps the raw text behind Details", async () => {
-    const raw = "Serial port '/dev/ttyUSB0' not found";
+    const raw = "Serial port “/dev/ttyUSB0” not found";
     const text = await renderFailure(raw, "not-found", "serial");
     expect(text).toContain("Serial port not found");
     expect(text).not.toContain("Connection failed");
@@ -594,7 +594,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
   // is the stopped-container screen's fact.
   it("names a missing container and keeps the raw text behind Details", async () => {
     const raw =
-      "Container 'missing-web' was not found or is not accessible: Docker responded with status code 404: No such container: missing-web";
+      "Container “missing-web” was not found or is not accessible: Docker responded with status code 404: No such container: missing-web";
     const text = await renderFailure(raw, "not-found", "docker", "missing-web");
     expect(text).toContain("Container not found");
     expect(text).not.toContain("Connection failed");
@@ -607,7 +607,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
 
   it("gives a Compose service's missing container the unnamed hint (#3784)", async () => {
     const text = await renderFailure(
-      "Compose service 'shop/web' has no running container (1 stopped)",
+      "Compose service “shop/web” has no running container (1 stopped)",
       "not-found",
       "docker"
     );
@@ -721,13 +721,13 @@ describe("TerminalConnectionOverlay — failed state", () => {
   });
 
   it("says a stopped container is not running and how to start it (#6588)", async () => {
-    const text = await renderFailure("Container 'web' is not running", "not-running", "docker");
+    const text = await renderFailure("Container “web” is not running", "not-running", "docker");
     expect(text).toContain("Container not running");
     expect(text).toContain("termiHub can start it");
     // The raw text stays reachable behind Details.
     expect(
       container.querySelector("[data-testid='terminal-connection-error-details']")?.textContent
-    ).toContain("Container 'web' is not running");
+    ).toContain("Container “web” is not running");
   });
 
   it("says Docker is not running when the runtime is unreachable (#6588)", async () => {
@@ -753,7 +753,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
 
     it("makes starting the container the primary action, Retry secondary", async () => {
       const text = await renderFailure(
-        "Container 'web' is not running",
+        "Container “web” is not running",
         "not-running",
         "docker",
         "web"
@@ -774,13 +774,13 @@ describe("TerminalConnectionOverlay — failed state", () => {
     it("starts the container and connects on click", async () => {
       const startFn = vi.fn();
       act(() => useAppStore.setState({ startContainerAndConnect: startFn }));
-      await renderFailure("Container 'web' is not running", "not-running", "docker", "web");
+      await renderFailure("Container “web” is not running", "not-running", "docker", "web");
       act(() => startBtn()?.click());
       expect(startFn).toHaveBeenCalledWith(TAB_ID);
     });
 
     it("says the start failed and shows the engine's reply inline", async () => {
-      const raw = "Could not start container 'web': port 8080 is already allocated";
+      const raw = "Could not start container “web”: port 8080 is already allocated";
       act(() => useAppStore.setState({ terminalStartContainerOnConnect: { [TAB_ID]: true } }));
       const text = await renderFailure(raw, "not-running", "docker", "web");
       expect(text).toContain("Couldn't start the container");
@@ -793,7 +793,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
   });
 
   it("shows serial permission hint for serial sessionType", async () => {
-    const text = await renderFailure("Permission denied on '/dev/ttyUSB0'", "permission", "serial");
+    const text = await renderFailure("Permission denied on “/dev/ttyUSB0”", "permission", "serial");
     expect(text).toContain("Permission denied");
     expect(text).toContain("dialout");
   });
@@ -803,15 +803,15 @@ describe("TerminalConnectionOverlay — failed state", () => {
   // the raw error box is shown verbatim — no em-dash split.
   it("does not duplicate the serial permission remediation command", async () => {
     const command = "sudo usermod -aG dialout $USER";
-    const text = await renderFailure("Permission denied on 'COM7'", "permission", "serial");
+    const text = await renderFailure("Permission denied on “COM7”", "permission", "serial");
     expect(text.split(command).length - 1).toBe(1);
-    expect(text).toContain("Permission denied on 'COM7'");
+    expect(text).toContain("Permission denied on “COM7”");
     expect(text.split("dialout group").length - 1).toBe(1);
   });
 
   it("shows serial busy hint for serial sessionType", async () => {
     expect(
-      await renderFailure("Serial port '/dev/ttyUSB0' is already in use", "busy", "serial")
+      await renderFailure("Serial port “/dev/ttyUSB0” is already in use", "busy", "serial")
     ).toContain("Another program is using this port");
   });
 
@@ -851,14 +851,14 @@ describe("TerminalConnectionOverlay — failed state", () => {
   // split off at an em dash.
   it("shows no hint for hint-like English text without a kind", async () => {
     const serial = await renderFailure(
-      "Permission denied on 'COM7' — something busy not found timed out",
+      "Permission denied on “COM7” — something busy not found timed out",
       undefined,
       "serial"
     );
     expect(serial).not.toContain("dialout");
     expect(serial).not.toContain("Serial port not found");
     expect(serial).not.toContain("Another program is using this port");
-    expect(serial).toContain("Permission denied on 'COM7' — something busy not found timed out");
+    expect(serial).toContain("Permission denied on “COM7” — something busy not found timed out");
     const ssh = await renderFailure("Agent auth failed: connection timed out", undefined, "ssh");
     expect(ssh).not.toContain("SSH agent not ready");
     expect(ssh).not.toContain("before the SSH session was established");
@@ -873,7 +873,7 @@ describe("TerminalConnectionOverlay — failed state", () => {
     const failure = (code: string) =>
       parseBackendError({
         code,
-        message: "Remote agent error: Spawn failed: Serial port '/dev/ttyUSB0' failed",
+        message: "Remote agent error: Spawn failed: Serial port “/dev/ttyUSB0” failed",
         details: null,
       });
     const busy = failure("busy");

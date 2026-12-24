@@ -49,6 +49,7 @@ mod tunnel;
 
 pub use config::{host_supports_clipboard_delayed_render, rdp_settings_schema};
 
+use crate::util::quote_name::quote_name;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -213,9 +214,9 @@ fn spawn_helper(
     command.creation_flags(CREATE_NO_WINDOW);
     let child = command.spawn().map_err(|e| {
         helper_unavailable(format!(
-            "failed to launch RDP helper '{}': {e}. Build it with \
+            "failed to launch RDP helper {}: {e}. Build it with \
              scripts/build-rdp-sidecar.sh (or set {HELPER_PATH_ENV}).",
-            helper.display()
+            quote_name(&helper.display())
         ))
     })?;
     Ok((child, pinned))

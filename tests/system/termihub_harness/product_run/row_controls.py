@@ -33,6 +33,8 @@ EXPECTED_CONTROL: dict[str, dict[str, Optional[str]]] = {
         "Stopped": "Start",
         "Starting": "Cancel start",
         "Running": "Stop",
+        # Runs, but what it reaches refuses or its pair does not work here (#8499).
+        "Failing": "Stop",
         "Reconnecting": "Stop",
         "Waiting": "Don't start",
         "Stopping": None,

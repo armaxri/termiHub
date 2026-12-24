@@ -39,6 +39,7 @@
 //! values and the frontend applies them only on the user's explicit opt-in.
 
 use serde::Serialize;
+use termihub_core::util::quote_name::quote_name;
 
 use crate::connection::settings::CursorStyle;
 
@@ -246,7 +247,8 @@ fn parse_font(text: &str, out: &mut MobaxtermGlobalAppearance, notes: &mut Vec<S
                 out.font_size = Some(clamped);
             }
             _ => notes.push(format!(
-                "MobaXterm's font size \"{raw}\" could not be read and is not offered."
+                "MobaXterm's font size {raw} could not be read and is not offered.",
+                raw = quote_name(&raw)
             )),
         }
     }

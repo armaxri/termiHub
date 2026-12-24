@@ -206,7 +206,7 @@ describe("TerminalConnectionOverlay — SSH failures (#6589)", () => {
   it("edits the serial port for a missing, denied or busy port", () => {
     for (const kind of ["not-found", "permission", "busy"] as const) {
       openConnectionEditorTab.mockClear();
-      renderFailure(kind, "Serial port '/dev/ttyUSB0'", {
+      renderFailure(kind, "Serial port “/dev/ttyUSB0”", {
         connectionId: "conn-1",
         sessionType: "serial",
       });
@@ -215,7 +215,7 @@ describe("TerminalConnectionOverlay — SSH failures (#6589)", () => {
   });
 
   it("edits the container for a missing Docker container", () => {
-    renderFailure("not-found", "Container 'web' was not found", {
+    renderFailure("not-found", "Container “web” was not found", {
       connectionId: "conn-1",
       sessionType: "docker",
     });

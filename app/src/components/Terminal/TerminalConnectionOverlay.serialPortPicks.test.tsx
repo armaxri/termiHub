@@ -58,7 +58,7 @@ describe("TerminalConnectionOverlay — serial port quick picks (#6932)", () => 
   ): Promise<HTMLElement | null> {
     act(() => {
       useAppStore.setState({
-        terminalSpawnErrors: { [TAB_ID]: "Serial port '/dev/ttyUSB0' not found" },
+        terminalSpawnErrors: { [TAB_ID]: "Serial port “/dev/ttyUSB0” not found" },
         terminalSpawnErrorKinds: { [TAB_ID]: kind },
       });
       root.render(
