@@ -534,38 +534,30 @@
   padding: 0;
 }
 
+/* A run's row (#8435): the status cell, the summary (or a failed run's
+   reason) and the row actions on the first line; when and where it ran,
+   quieter, under the summary. The summary is what gives way, the actions never,
+   so View, Re-run and Delete stay reachable in a narrow panel. */
 .network-history__row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(88px, max-content) minmax(0, 1fr) auto;
+  grid-template-areas:
+    "status summary actions"
+    ". meta actions";
   align-items: center;
-  gap: var(--spacing-sm);
+  column-gap: var(--spacing-sm);
   padding: var(--spacing-xxs) 0;
   font-size: var(--font-size-sm);
   border-bottom: 1px solid var(--border-secondary);
 }
 
 .network-history__status {
-  flex: 0 0 auto;
-  min-width: 72px;
+  grid-area: status;
   font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-}
-
-.network-history__status--completed {
-  color: var(--color-success);
-}
-
-.network-history__status--error {
-  color: var(--color-error);
-}
-
-.network-history__time {
-  flex: 0 0 auto;
-  font-family: var(--font-mono);
-  color: var(--text-secondary);
 }
 
 .network-history__summary {
-  flex: 1;
+  grid-area: summary;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -573,10 +565,33 @@
   color: var(--text-primary);
 }
 
-.network-history__location {
-  flex: 0 0 auto;
+.network-history__meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--spacing-sm);
+  min-width: 0;
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
+}
+
+.network-history__time {
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+
+.network-history__location {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.network-history__actions {
+  grid-area: actions;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xxs);
 }
 
 .network-run-detail__meta {
@@ -627,6 +642,10 @@
 
 .network-result-state--warning {
   color: var(--color-warning);
+}
+
+.network-result-state--failure {
+  color: var(--color-error);
 }
 
 /* A host's later rows repeat the host quietly; its first row carries the count. */
