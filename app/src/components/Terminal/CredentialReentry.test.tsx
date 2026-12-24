@@ -554,6 +554,73 @@ describe("rejected sign-in — re-entry is the primary action (#6485)", () => {
   });
 });
 
+// #8465: a rejected sign-in names itself like every other cause, and lays out
+// its actions in the one shared row, led by "Update credentials".
+describe("rejected sign-in — own heading, one action row (#8465)", () => {
+  function renderConnectFailure(tabId: string, raw: string) {
+    useAppStore.getState().setTerminalSpawnError(tabId, raw, "auth");
+    act(() => {
+      root.render(
+        withTooltip(
+          <TerminalConnectionOverlay
+            tabId={tabId}
+            panelId="p"
+            tabTitle="Server"
+            sessionType="ssh"
+            connectionId="conn-1"
+            isVisible
+          />
+        )
+      );
+    });
+  }
+
+  const overlay = () => q("terminal-connection-overlay") as HTMLElement;
+  const heading = () => overlay().querySelector(".ui-content-overlay__heading")?.textContent;
+  const actionIds = () =>
+    Array.from(overlay().querySelectorAll(".ui-content-overlay__actions button")).map((el) =>
+      el.getAttribute("data-testid")
+    );
+
+  it("heads a rejected password 'Sign-in rejected'", async () => {
+    renderConnectFailure(sshTab(PASSWORD, { connectionId: "conn-1" }), "Permission denied.");
+    await flushSessionRegion();
+    expect(heading()).toBe("Sign-in rejected");
+    expect(overlay().textContent).not.toContain("Connection failed");
+  });
+
+  it("heads a refused key 'Key not accepted'", async () => {
+    renderConnectFailure(sshTab(KEY, { connectionId: "conn-1" }), "Permission denied (publickey).");
+    await flushSessionRegion();
+    expect(heading()).toBe("Key not accepted");
+  });
+
+  it("leads the shared action row with Update credentials, Details above it", async () => {
+    renderConnectFailure(sshTab(PASSWORD, { connectionId: "conn-1" }), "Permission denied.");
+    await flushSessionRegion();
+    const ids = actionIds();
+    expect(ids[0]).toBe("terminal-credential-reentry-open-btn");
+    expect(ids).toContain("terminal-connection-retry-btn");
+    expect(ids[ids.length - 1]).toBe("terminal-connection-cancel-btn");
+    const row = overlay().querySelector(".ui-content-overlay__actions");
+    expect(row?.contains(q("terminal-connection-error-details"))).toBe(false);
+  });
+
+  it("shows one retry while the form is open: its Reconnect; Close tab stays", async () => {
+    renderConnectFailure(sshTab(PASSWORD, { connectionId: "conn-1" }), "Permission denied.");
+    await flushSessionRegion();
+    click("terminal-credential-reentry-open-btn");
+    const row = overlay().querySelector(".ui-content-overlay__actions");
+    expect(row?.contains(q("terminal-credential-reentry-form"))).toBe(false);
+    expect(q("terminal-connection-retry-btn")).toBeNull();
+    expect(q("terminal-credential-reentry-submit")).not.toBeNull();
+    expect(q("terminal-connection-cancel-btn")).not.toBeNull();
+    click("terminal-credential-reentry-cancel");
+    expect(actionIds()[0]).toBe("terminal-credential-reentry-open-btn");
+    expect(q("terminal-connection-retry-btn")).not.toBeNull();
+  });
+});
+
 describe("auth-failed strip — one action row like every session-end strip (#7934)", () => {
   async function renderStrip(tabId: string) {
     harness.transport.setSession(tabId, authFailed("Permission denied (password)."));
@@ -589,7 +656,8 @@ describe("auth-failed strip — one action row like every session-end strip (#79
     expect(form?.parentElement).toBe(
       q("terminal-disconnect-overlay")?.querySelector(".ui-pane-notice__body")
     );
-    expect(actionIds()).toEqual(["terminal-disconnect-reconnect-btn"]);
+    // The form's Reconnect is the one retry (#8465).
+    expect(actionIds()).toEqual([]);
     click("terminal-credential-reentry-cancel");
     expect(actionIds()[0]).toBe("terminal-credential-reentry-open-btn");
   });

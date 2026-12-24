@@ -35,6 +35,9 @@ const en = {
     "The connection timed out. Check that the host is reachable, the address and port are correct, and that no firewall is blocking the connection.",
   // A rejected sign-in names only what that protocol signs in with (#6481,
   // #6485): SSH may use a key, Telnet and FTP never do.
+  // A rejected sign-in names itself like every other cause (#8465).
+  "connection.heading.auth": "Sign-in rejected",
+  "connection.heading.auth.key": "Key not accepted",
   "connection.hint.auth.remote":
     "The server rejected the sign-in. Check the user name, password or key.",
   // A rejected key-auth sign-in names the likely cause (#7075): a new key is

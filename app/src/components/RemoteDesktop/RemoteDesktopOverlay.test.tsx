@@ -37,7 +37,8 @@ function render(
     via: string | null;
     protocol: string;
     securityMode: string;
-    reentry: boolean;
+    /** `false`: nothing to re-enter; `"form"`: the re-entry form is open. */
+    reentry: boolean | "form";
   }> = {}
 ) {
   const onCancel = vi.fn();
@@ -64,11 +65,18 @@ function render(
         securityMode={overrides.securityMode}
         isActive
         credentialReentry={
-          overrides.reentry === false ? null : (
-            <button type="button" data-primary-action data-testid="fake-credential-reentry">
-              Update credentials
-            </button>
-          )
+          overrides.reentry === false
+            ? { openButton: null, form: null }
+            : overrides.reentry === "form"
+              ? { openButton: null, form: <form data-testid="fake-credential-reentry-form" /> }
+              : {
+                  openButton: (
+                    <button type="button" data-primary-action data-testid="fake-credential-reentry">
+                      Update credentials
+                    </button>
+                  ),
+                  form: null,
+                }
         }
       />
     );
@@ -188,7 +196,8 @@ describe("RemoteDesktopOverlay", () => {
       });
       const el = query("remote-desktop-overlay-error");
       expect(el?.querySelector(".ui-connect-progress")?.getAttribute("data-phase")).toBe("failed");
-      expect(el?.textContent).toContain("Connection failed");
+      expect(el?.textContent).toContain("Sign-in rejected");
+      expect(el?.textContent).not.toContain("Connection failed");
       expect(el?.textContent).toContain("Check the user name, domain and password");
       expect(query("fake-credential-reentry")).not.toBeNull();
       // No Reconnect loop: Retry sits beside Close tab.
@@ -210,6 +219,27 @@ describe("RemoteDesktopOverlay", () => {
         expect(document.activeElement).toBe(query("fake-credential-reentry"));
         expect(query("remote-desktop-retry")?.className).toContain("ui-btn--secondary");
         expect(query("remote-desktop-retry")?.className).not.toContain("ui-btn--primary");
+      });
+
+      // #8465: one action row, as for every other cause.
+      it("leads the shared action row with Update credentials", () => {
+        render("authFailed", { message: "rejected" });
+        const row = query("remote-desktop-overlay-error")?.querySelector(
+          ".ui-content-overlay__actions"
+        );
+        const ids = Array.from(row?.querySelectorAll("button") ?? []).map((b) =>
+          b.getAttribute("data-testid")
+        );
+        expect(ids[0]).toBe("fake-credential-reentry");
+        expect(ids).toContain("remote-desktop-retry");
+        expect(ids[ids.length - 1]).toBe("remote-desktop-close-tab");
+      });
+
+      it("shows one retry while the re-entry form is open: its own Reconnect", () => {
+        render("authFailed", { message: "rejected", reentry: "form" });
+        expect(query("fake-credential-reentry-form")).not.toBeNull();
+        expect(query("remote-desktop-retry")).toBeNull();
+        expect(query("remote-desktop-close-tab")).not.toBeNull();
       });
 
       it("keeps Retry primary when there is nothing to re-enter", () => {

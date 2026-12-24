@@ -445,9 +445,10 @@ class TestRdpReconnect(_RdpSuite):
 @pytest.mark.usefixtures("rdp_fixtures")
 class TestRdpConnectErrors(_RdpSuite):
     """RDP-UI-06: failed connects rest on the terminal's failure screen with
-    Retry and Close tab (#5377) — "Connection failed" for an unreachable host,
-    and for a wrong password rejected by an NLA server (#3612) the credentials
-    hint plus inline credential re-entry instead of a Reconnect loop."""
+    Retry and Close tab (#5377) — "Connection refused" for an unreachable host,
+    and for a wrong password rejected by an NLA server (#3612) "Sign-in
+    rejected" (#8465), the credentials hint plus inline credential re-entry
+    instead of a Reconnect loop."""
 
     def test_unreachable_host_shows_connection_refused(self):
         self.open_rdp_tab(
@@ -477,7 +478,7 @@ class TestRdpConnectErrors(_RdpSuite):
             wait_active=False,
         )
         text = self.wait_for_error(
-            "Connection failed", "the authentication-failed overlay", action=self.RETRY
+            "Sign-in rejected", "the authentication-failed overlay", action=self.RETRY
         )
         assert "rejected the sign-in" in text, text
         assert self.driver.exists("terminal-credential-reentry-open-btn")

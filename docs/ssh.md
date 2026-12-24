@@ -139,7 +139,8 @@ With a proxy set, the host key is still checked against the SSH host, not the pr
 ## SSH Troubleshooting
 
 - **"Connection refused"** — Verify the SSH server is running (`systemctl status sshd`), check the port, test with `ssh -p 22 user@host`
-- **"Authentication failed"** — Verify credentials; for key auth, ensure the public key is in `~/.ssh/authorized_keys` and the private key has `600` permissions
+- **"Sign-in rejected"** — Verify the user name and password, then choose **Update credentials** to enter new ones
+- **"Key not accepted"** — Ensure the public key is in `~/.ssh/authorized_keys` on the server (**Copy public key** copies its line) and the private key has `600` permissions
 - **"Host key changed"** — termiHub found a different key than the one you trusted for this server. Do not accept it until the server administrator confirms the new fingerprint; then choose **Replace trusted key**, or remove the old entry under **Settings → Trusted hosts → Remembered SSH host keys** and reconnect. If the old key is in `~/.ssh/known_hosts`, **Replace trusted key…** asks before it rewrites that entry; if termiHub cannot change the file, run the `ssh-keygen -R` command the confirmation shows and reconnect.
 - **X11 not working** — Ensure the local X server is installed (XQuartz on macOS, `xauth` on Linux, VcXsrv on Windows) and the SSH server has `X11Forwarding yes`
 - **SFTP fails** — Ensure `Subsystem sftp` is configured in `/etc/ssh/sshd_config`

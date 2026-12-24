@@ -30,7 +30,7 @@ describe("classifyAgentError", () => {
       {
         code: "auth_failed",
         category: "auth-failure",
-        title: "Connection failed",
+        title: "Sign-in rejected",
         localized: "認証に失敗しました",
       },
       {
@@ -81,7 +81,7 @@ describe("classifyAgentError", () => {
       {
         code: "auth_failed",
         category: "auth-failure",
-        title: "Connection failed",
+        title: "Sign-in rejected",
         localized: "認証に失敗しました",
       },
       {
@@ -129,7 +129,7 @@ describe("classifyAgentError", () => {
   it("classifies a typed auth-failure code regardless of message language", () => {
     const result = classifyAgentError("[thub-code:auth_failed] Authentifizierung fehlgeschlagen");
     expect(result.category).toBe("auth-failure");
-    expect(result.title).toBe("Connection failed");
+    expect(result.title).toBe("Sign-in rejected");
     // The machine marker is stripped from the raw error shown in the dialog.
     expect(result.rawError).toBe("Authentifizierung fehlgeschlagen");
     expect(result.rawError).not.toContain("thub-code");
@@ -221,7 +221,7 @@ describe("classifyAgentError", () => {
         kind: "unreachable",
         title: "Host unreachable",
       },
-      { code: "auth_failed", category: "auth-failure", kind: "auth", title: "Connection failed" },
+      { code: "auth_failed", category: "auth-failure", kind: "auth", title: "Sign-in rejected" },
       {
         code: "agent_auth_failed",
         category: "agent-auth",
