@@ -3,6 +3,8 @@ import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import { cssVar, useUplot } from "@/components/charts/uplot";
 import { formatLatencyMs } from "@/utils/formatters";
+import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import {
   buildLatencyChartData,
   computeLatencyTicks,
@@ -25,6 +27,14 @@ interface LatencyChartProps {
    * drop (default `Lost reply`; the HTTP monitor says `Failed check`, #8340).
    */
   dropLabel?: string;
+  /**
+   * Per-sample failure flags, aligned with `points` (#8437). A failed sample
+   * that still has a value (an HTTP check that answered 503) is marked with the
+   * failure octagon instead of looking like a good one.
+   */
+  failed?: readonly boolean[];
+  /** What the failure octagon means, named in the legend once there is one. */
+  failedLabel?: string;
 }
 
 const CHART_HEIGHT = 120;
@@ -54,6 +64,69 @@ function dropMarkersPlugin(getDrops: () => number[], color: string): uPlot.Plugi
           ctx.beginPath();
           ctx.moveTo(cx, top);
           ctx.lineTo(cx, bottom);
+          ctx.stroke();
+        }
+        ctx.restore();
+      },
+    },
+  };
+}
+
+/** Radius (CSS px) of the failure octagon drawn on a failed sample. */
+const FAILURE_MARK_RADIUS = 5;
+
+/**
+ * Trace an octagon centred on (cx, cy) with circumradius r, flat side up, like
+ * the failure glyph (`MEANING_ICONS.failure`, the crossed octagon).
+ */
+function traceOctagon(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  ctx.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const angle = Math.PI / 8 + (k * Math.PI) / 4;
+    const px = cx + r * Math.cos(angle);
+    const py = cy + r * Math.sin(angle);
+    if (k === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+/**
+ * uPlot plugin that draws the failure octagon with its cross on every sample
+ * that has a value but failed (#8437), so a down monitor's chart does not look
+ * healthy. The shape, not only the colour, sets it apart from a good point
+ * (WCAG 1.4.1); the knockout fill hides the good point underneath.
+ */
+function failureMarkersPlugin(
+  getFailures: () => { x: number; y: number }[],
+  color: string,
+  knockout: string
+): uPlot.Plugin {
+  return {
+    hooks: {
+      draw: (u) => {
+        const failures = getFailures();
+        if (failures.length === 0) return;
+        const { ctx } = u;
+        const ratio = uPlot.pxRatio ?? 1;
+        const r = FAILURE_MARK_RADIUS * ratio;
+        const arm = r * 0.4;
+        ctx.save();
+        ctx.lineWidth = 1.5 * ratio;
+        ctx.strokeStyle = color;
+        ctx.fillStyle = knockout;
+        ctx.setLineDash([]);
+        for (const { x, y } of failures) {
+          const cx = Math.round(u.valToPos(x, "x", true));
+          const cy = Math.round(u.valToPos(y, "y", true));
+          traceOctagon(ctx, cx, cy, r);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(cx - arm, cy - arm);
+          ctx.lineTo(cx + arm, cy + arm);
+          ctx.moveTo(cx + arm, cy - arm);
+          ctx.lineTo(cx - arm, cy + arm);
           ctx.stroke();
         }
         ctx.restore();
@@ -92,14 +165,21 @@ export function LatencyChart({
   height = CHART_HEIGHT,
   valueLabel = "Latency",
   dropLabel = "Lost reply",
+  failed,
+  failedLabel = "Failed",
 }: LatencyChartProps) {
-  // Latest drops, read by the plugin closure without recreating the chart.
+  // Latest drops and failures, read by the plugin closures without recreating
+  // the chart: they change with every sample, so they stay out of recreateDeps.
   const dropsRef = useRef<number[]>([]);
+  const failuresRef = useRef<{ x: number; y: number }[]>([]);
   // Y bound currently on screen, so the axis shrinks with hysteresis instead of
   // flapping between two nice bounds as values jitter (#4734).
   const yMaxRef = useRef<number | undefined>(undefined);
 
-  const chart = useMemo(() => buildLatencyChartData(points, intervalMs), [points, intervalMs]);
+  const chart = useMemo(
+    () => buildLatencyChartData(points, intervalMs, failed),
+    [points, intervalMs, failed]
+  );
 
   const makeOptions = (container: HTMLDivElement): uPlot.Options => {
     const styles = getComputedStyle(container);
@@ -109,6 +189,8 @@ export function LatencyChart({
     const fontFamily = cssVar(styles, "--font-mono", "monospace");
     const grid = cssVar(styles, "--border-primary");
     const dropColor = cssVar(styles, "--color-error");
+    // The chart box's own background, so a failure mark covers its good point.
+    const chartBg = cssVar(styles, "--bg-tertiary");
 
     const timeAxis = intervalMs != null;
     const legend = latencyLegend(timeAxis, valueLabel);
@@ -155,7 +237,11 @@ export function LatencyChart({
           value: (_u, v) => formatLatencyMs(v),
         },
       ],
-      plugins: [dropMarkersPlugin(() => dropsRef.current, dropColor), latestValuePlugin()],
+      plugins: [
+        dropMarkersPlugin(() => dropsRef.current, dropColor),
+        failureMarkersPlugin(() => failuresRef.current, dropColor, chartBg),
+        latestValuePlugin(),
+      ],
     };
   };
 
@@ -168,22 +254,47 @@ export function LatencyChart({
     onUpdate: (plot) => {
       // Refresh drop positions before setData triggers the plugin's redraw.
       dropsRef.current = chart.drops;
+      failuresRef.current = chart.failures;
       const yMax = computeYMax(chart.peak, yMaxRef.current);
       yMaxRef.current = yMax;
       plot.setScale("y", { min: chart.yMin, max: yMax });
     },
   });
 
-  // The chart box holds the uPlot host and, once there is a drop, the legend
-  // entry that explains the dashed marker (#8340). uPlot owns its host's DOM,
-  // so the entry sits beside it rather than inside uPlot's own legend.
+  // The chart box holds the uPlot host and, once there is a drop or a failed
+  // sample, the legend entries that explain the dashed marker (#8340) and the
+  // failure octagon (#8437). uPlot owns its host's DOM, so the entries sit
+  // beside it rather than inside uPlot's own legend.
+  const hasDrops = chart.drops.length > 0;
+  const failedCount = chart.failures.length;
   return (
     <div className="latency-chart">
       <div ref={containerRef} className="latency-chart__plot" />
-      {chart.drops.length > 0 && (
-        <div className="latency-chart__drop-key" data-testid="latency-chart-drop-key">
-          <span className="latency-chart__drop-swatch" aria-hidden="true" />
-          {dropLabel}
+      {(hasDrops || failedCount > 0) && (
+        <div className="latency-chart__keys">
+          {failedCount > 0 && (
+            <div
+              className="latency-chart__key latency-chart__failed-key"
+              data-testid="latency-chart-failed-key"
+              data-count={failedCount}
+            >
+              <MEANING_ICONS.failure
+                size={ICON_SIZE.sm}
+                aria-hidden="true"
+                className={`latency-chart__failed-swatch ${MEANING_TONE_CLASS.failure}`}
+              />
+              {failedLabel}
+            </div>
+          )}
+          {hasDrops && (
+            <div
+              className="latency-chart__key latency-chart__drop-key"
+              data-testid="latency-chart-drop-key"
+            >
+              <span className="latency-chart__drop-swatch" aria-hidden="true" />
+              {dropLabel}
+            </div>
+          )}
         </div>
       )}
     </div>

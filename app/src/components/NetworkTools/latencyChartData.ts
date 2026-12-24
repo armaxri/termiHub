@@ -123,6 +123,12 @@ export interface LatencyChartData {
   peak: number;
   /** X positions (in x-axis units) of dropped/timed-out samples, for drop markers. */
   drops: number[];
+  /**
+   * Samples that have a value but failed (an HTTP check answered with the wrong
+   * status, #8437), as chart coordinates, for the failure markers. A failed
+   * sample without a value is a drop instead.
+   */
+  failures: { x: number; y: number }[];
 }
 
 /**
@@ -138,10 +144,12 @@ export interface LatencyChartData {
  *
  * @param points Latency values in ms; `null` marks a timeout/drop.
  * @param intervalMs Sampling interval; when set, x values become elapsed seconds.
+ * @param failed Per-sample failure flags, aligned with `points` (optional).
  */
 export function buildLatencyChartData(
   points: (number | null)[],
-  intervalMs?: number
+  intervalMs?: number,
+  failed?: readonly boolean[]
 ): LatencyChartData {
   const xStep = intervalMs != null ? intervalMs / 1000 : 1;
   const xs: number[] = points.map((_, i) => i * xStep);
@@ -155,7 +163,12 @@ export function buildLatencyChartData(
     .map((p, i) => (p == null ? i * xStep : null))
     .filter((x): x is number => x != null);
 
-  return { data: [xs, ys], yMin: 0, yMax, peak, drops };
+  const failures: { x: number; y: number }[] = [];
+  points.forEach((p, i) => {
+    if (p != null && failed?.[i]) failures.push({ x: i * xStep, y: p });
+  });
+
+  return { data: [xs, ys], yMin: 0, yMax, peak, drops, failures };
 }
 
 /** The labels and read-outs of a latency chart's legend (#6895). */
