@@ -1,5 +1,5 @@
 import type { GraphicalSessionState } from "@/types/remoteDesktop";
-import { graphicalConnectionState } from "@/utils/connectionStateCopy";
+import { connectionStateWord, graphicalConnectionState } from "@/utils/connectionStateCopy";
 import {
   graphicalEndCause,
   sessionEndKindOf,
@@ -168,13 +168,22 @@ export function deriveTabStatus(maps: TabStatusMaps, tabId: string): TabStatus {
 
 /**
  * The name of a terminal tab's mark when its status word would not say it
- * (#8288): a tab whose plugin process failed reads its crash strip's heading
+ * (#8288): a reconnecting tab reads "Reconnecting" (#8496); a tab whose plugin process failed reads its crash strip's heading
  * ("The plugin stopped unexpectedly"), not "Connection failed", whenever its
  * pane shows that strip. A restart that failed to start is a failed
  * connection again, so it keeps the status's word. `undefined` keeps the
  * status's own word.
  */
 export function deriveTabStatusLabel(maps: TabStatusMaps, tabId: string): string | undefined {
+  // A reconnecting tab says "Reconnecting", as its strip does (#8496) and as
+  // a reconnecting remote desktop's tab does; a connect stays "Connecting".
+  if (
+    maps.terminalReconnectingTabs[tabId] &&
+    !maps.terminalConnecting[tabId] &&
+    deriveTabStatus(maps, tabId) === "connecting"
+  ) {
+    return connectionStateWord("reconnecting");
+  }
   const kind = maps.terminalPluginExits?.[tabId];
   if (!kind || deriveTabStatus(maps, tabId) !== "failed") return undefined;
   if (maps.terminalSpawnErrors[tabId]) return undefined;

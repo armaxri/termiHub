@@ -289,6 +289,30 @@ describe("deriveTabStatusLabel (#8288)", () => {
 
   it("does not name a reconnecting tab by a stale plugin exit", () => {
     const maps = crashed("crashed", { terminalReconnectingTabs: { a: true } });
+    // It reads as reconnecting, as its strip does (#8496).
+    expect(deriveTabStatusLabel(maps, "a")).toBe("Reconnecting");
+  });
+});
+
+describe("deriveTabStatusLabel — reconnecting (#8496)", () => {
+  it("names a reconnecting tab Reconnecting, as its strip does", () => {
+    const maps = makeMaps({ terminalReconnectingTabs: { a: true } });
+    expect(deriveTabStatus(maps, "a")).toBe("connecting");
+    expect(deriveTabStatusLabel(maps, "a")).toBe("Reconnecting");
+    expect(deriveTabMark(maps, "a").label).toBe("Reconnecting");
+  });
+
+  it("keeps Connecting for a first connect", () => {
+    expect(deriveTabStatusLabel(makeMaps({ terminalConnecting: { a: true } }), "a")).toBe(
+      undefined
+    );
+  });
+
+  it("keeps a lost session's own word over a lingering reconnect flag", () => {
+    const maps = makeMaps({
+      terminalReconnectingTabs: { a: true },
+      terminalSessionLost: { a: true },
+    });
     expect(deriveTabStatusLabel(maps, "a")).toBeUndefined();
   });
 });

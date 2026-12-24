@@ -1005,6 +1005,8 @@ const en = {
   // One Enter hint for the strip and the view-mode banner (#5955).
   "drop.end.enterReconnect": "Press Enter to reconnect.",
   "drop.end.enterRestart": "Press Enter to restart.",
+  // A failed reconnect's strip retries on Enter, as its Retry button does (#8496).
+  "drop.end.enterRetry": "Press Enter to retry.",
   "drop.heading.server": "Server closed the connection — reconnecting…",
   "drop.heading.timeout": "Connection timed out — reconnecting…",
   "drop.autoReconnectOff":

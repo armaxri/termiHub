@@ -12,18 +12,16 @@ import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import type { TerminalExitInfo } from "@/types/terminal";
 import type { SessionEndCause } from "@/types/generated/SessionEndCause";
 import { t } from "@/i18n/catalog";
-import {
-  backendFamilyFromSessionType,
-  connectionErrorHeading,
-  connectionErrorHint,
-} from "@/utils/connectionErrorHints";
+import { backendFamilyFromSessionType, connectionErrorHeading } from "@/utils/connectionErrorHints";
 import { useCredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
-import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
+import { ConnectFailureCause, connectFailureCauseOf } from "./ConnectFailure";
+import { TerminalFailureActions } from "./TerminalFailureActions";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
 import {
   disconnectCauseLine,
   disconnectCauseOf,
   dropTransportOf,
+  ENTER_TO_RETRY_HINT,
   isLinkDrop,
   sessionEndActionLabel,
   sessionEndEnterHint,
@@ -40,7 +38,7 @@ import { SESSION_END_ICONS, SESSION_END_TONES } from "./sessionEndIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { clock } from "@/utils/clock";
 import "./TerminalDisconnectOverlay.css";
-import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import { connectionStateHeading } from "@/utils/connectionStateCopy";
 
 interface TerminalDisconnectOverlayProps {
   tabId: string;
@@ -146,7 +144,10 @@ export function sessionEndNoticeForTab(
  *   - "reconnecting"   — non-blocking top strip, not an overlay (#5179): the
  *                        agentless countdown + attempt n/N + Cancel (#1962), or
  *                        a spinner + Stop ({@link TerminalReconnectStrip})
- *   - "error"          — error box, "Connection failed" heading, Retry button
+ *   - "error"          — "Connection failed" heading, the cause as the connect
+ *                        screen says it (hint + Details), Retry with the connect
+ *                        screen's Edit connection / Ping host (#8496), and
+ *                        "Press Enter to retry" (not after a rejected sign-in)
  *   - "disconnected"   — the session ended: "Process exited (code N)" + Restart
  *                        for a process, "Session disconnected" + Reconnect for
  *                        a dropped link (#5910), with a "Press Enter to …" hint
@@ -194,6 +195,8 @@ export function TerminalDisconnectOverlay({
   // end cause outlives the exit (a reconnect loop clears the exit), so the
   // give-up overlay can still say why the session dropped.
   const { transport, cause, device } = disconnectCauseForTab(tabId, exitInfo, lifecycle.endCause);
+  // The connection's backend family, which picks a failure's hint (#8496).
+  const family = backendFamilyFromSessionType(connectionIdentityForTabId(tabId)?.sessionType ?? "");
   // A dropped link on a connection with auto-reconnect off says so and where to
   // turn it on (#5831), so the manual overlay is never a surprise.
   const autoReconnectOff = isLinkDrop(cause) && isAutoReconnectOffTabId(tabId);
@@ -275,7 +278,11 @@ export function TerminalDisconnectOverlay({
         subheading={`The connection was restored, but the live session could not be recovered. Its process has ended. ${SCROLLBACK_KEPT}`}
         announce="assertive"
         // Without a backend cause, the heading + subheading are announced.
-        announcement={sessionLostError ? `Session lost. ${sessionLostError}` : undefined}
+        announcement={
+          sessionLostError
+            ? `Session lost. ${connectFailureCauseOf(sessionLostError, family).message}`
+            : undefined
+        }
         describedBy={sessionLostError ? errorTextId : undefined}
         autoFocusPrimaryAction={isActive}
         actions={
@@ -291,14 +298,11 @@ export function TerminalDisconnectOverlay({
         }
       >
         {sessionLostError && (
-          <div
-            className="terminal-disconnect-overlay__error-box"
-            data-testid="terminal-session-lost-error-box"
-          >
-            <span id={errorTextId} className="terminal-disconnect-overlay__error-text">
-              {sessionLostError}
-            </span>
-          </div>
+          <ConnectFailureCause
+            cause={connectFailureCauseOf(sessionLostError, family)}
+            testId="terminal-session-lost-error-box"
+            textId={errorTextId}
+          />
         )}
       </TerminalPaneNotice>
     );
@@ -324,32 +328,25 @@ export function TerminalDisconnectOverlay({
 
   if (disconnectError) {
     // Every reconnect attempt failed (#6159): the connection failed, and
-    // Retry tries it again.
-    // A rejected sign-in is headed like on the connect screen (#8465).
-    const authFamily = backendFamilyFromSessionType(
-      connectionIdentityForTabId(tabId)?.sessionType ?? ""
-    );
+    // Retry tries it again. A rejected sign-in is headed like on the connect
+    // screen (#8465).
     const errorHeading = isAuthFailed
       ? (connectionErrorHeading(
           "auth",
-          authFamily,
+          family,
           false,
           undefined,
           undefined,
           reentryTarget?.authMethod
         ) ?? connectionStateHeading("failed"))
       : connectionStateHeading("failed");
-    // A rejected sign-in says its reason once, in the protocol's hint, with the
-    // server's own words behind "Details" (#6485, as #6481 for remote desktops).
-    const authHint = isAuthFailed
-      ? connectionErrorHint(
-          authFamily,
-          "auth",
-          undefined,
-          // A rejected key gets its own hint (#7075).
-          { authMethod: reentryTarget?.authMethod }
-        )
-      : null;
+    // The cause reads as on the connect screen (#8496): the hint, with the
+    // backend's words behind "Details". A rejected sign-in's hint follows its
+    // method (#6485, #7075).
+    const failure = connectFailureCauseOf(disconnectError, family, {
+      kind: isAuthFailed ? "auth" : undefined,
+      context: { authMethod: reentryTarget?.authMethod },
+    });
     return (
       <TerminalPaneNotice
         variant="failed"
@@ -367,8 +364,8 @@ export function TerminalDisconnectOverlay({
         }
         heading={errorHeading}
         announce="assertive"
-        announcement={`${errorHeading}. ${authHint ? authHint.text : disconnectError}`}
-        describedBy={authHint ? undefined : errorTextId}
+        announcement={`${errorHeading}. ${failure.hint?.text ?? failure.message}`}
+        describedBy={errorTextId}
         autoFocusPrimaryAction={isActive}
         subheading={
           isAuthFailed
@@ -377,46 +374,38 @@ export function TerminalDisconnectOverlay({
                 isLinkDrop(cause) && cause ? disconnectCauseLine(cause, { device }) : null,
                 "All reconnect attempts were exhausted.",
                 SCROLLBACK_KEPT,
+                // Enter in the terminal retries, as the Retry button does (#8496).
+                ENTER_TO_RETRY_HINT,
               ]
                 .filter(Boolean)
                 .join(" ")
         }
         actions={
-          <>
-            {/* Primary first (#7934). */}
-            {reentry.openButton}
-            {/* The open re-entry form's Reconnect is the one retry (#8465). */}
-            {reentry.form === null && (
-              <Button
-                variant={reentryPrimary ? "secondary" : "primary"}
-                size="sm"
-                icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-                onClick={handleReconnect}
-                data-testid="terminal-disconnect-reconnect-btn"
-              >
-                {connectionVerb("retry")}
-              </Button>
-            )}
-          </>
+          <TerminalFailureActions
+            tabId={tabId}
+            kind={failure.kind}
+            // Primary first (#7934): "Update credentials" after a rejected
+            // sign-in; the open re-entry form's Reconnect is the one retry (#8465).
+            lead={reentry.openButton}
+            onRetry={reentry.form === null ? handleReconnect : undefined}
+            retrySecondary={reentryPrimary}
+            testIds={{
+              retry: "terminal-disconnect-reconnect-btn",
+              edit: "terminal-disconnect-edit-btn",
+              networkStep: "terminal-disconnect-network-step-btn",
+            }}
+          />
         }
       >
-        {authHint ? (
-          <ConnectFailureHint hint={authHint} />
-        ) : (
-          <div
-            className="terminal-disconnect-overlay__error-box"
-            data-testid="terminal-disconnect-error-box"
-          >
-            <span id={errorTextId} className="terminal-disconnect-overlay__error-text">
-              {disconnectError}
-            </span>
-          </div>
-        )}
+        <ConnectFailureCause
+          cause={failure}
+          testId="terminal-disconnect-error-box"
+          textId={errorTextId}
+        />
         {/* A rejected credential: offer to enter a new one inline
                 rather than only re-sending the rejected one (#3089), as the
                 primary action (#6485); the opened form sits in the body. */}
         {reentry.form}
-        {authHint && <ConnectErrorDetails error={disconnectError} />}
       </TerminalPaneNotice>
     );
   }

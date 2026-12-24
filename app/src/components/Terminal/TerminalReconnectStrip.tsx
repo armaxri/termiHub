@@ -15,6 +15,9 @@ import {
 } from "./dropCopy";
 import { serialDeviceName } from "@/utils/serialDeviceName";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
+import { ConnectFailureCause, connectFailureCauseOf } from "./ConnectFailure";
+import { TerminalFailureActions } from "./TerminalFailureActions";
+import { backendFamilyFromSessionType } from "@/utils/connectionErrorHints";
 import "./TerminalReconnectStrip.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
@@ -178,8 +181,15 @@ export function TerminalReconnectStrip({
       speak: !!lastAttemptError && lastAttemptError !== reasonNews.reason,
     });
   }
+  // The failures shown, classified as on the connect screen (#8496).
+  const family = backendFamilyFromSessionType(identity?.sessionType ?? "");
+  const lastAttempt =
+    lastAttemptError && !waitingForDevice ? connectFailureCauseOf(lastAttemptError, family) : null;
+  // Announced in the words it is shown in.
   const reasonNote =
-    reasonNews.speak && lastAttemptError ? `${LAST_ATTEMPT_PREFIX} ${lastAttemptError}` : null;
+    reasonNews.speak && lastAttempt
+      ? `${LAST_ATTEMPT_PREFIX} ${lastAttempt.hint?.text ?? lastAttempt.message}`
+      : null;
 
   const cause = disconnectCauseOf({ transport, endCause });
   // Waiting for a device leads with the device and why (#7454): the heading
@@ -228,6 +238,10 @@ export function TerminalReconnectStrip({
       : waiting && secondsLeft > 0
         ? `Retrying in ${secondsLeft}s · ${attemptLabel}`
         : `${RECONNECTING} · ${attemptLabel}`;
+
+  // Why it reconnects, said like the last attempt's failure (#8496).
+  const trigger = shownTriggerError ? connectFailureCauseOf(shownTriggerError, family) : null;
+  const failure = lastAttempt ?? trigger;
 
   // Announce the state and each attempt change — never the per-second countdown.
   // A plain reconnect has no ticking text, so its status line is announced too.
@@ -299,52 +313,64 @@ export function TerminalReconnectStrip({
       actions={
         // Literal testids per control, so the static testid scan (and the
         // system-test harness) sees each. Retry now resolves the wait, so it is
-        // the primary action (#8040); Stop reconnecting ends it.
-        <>
-          {canRetryNow && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleRetryNow}
-              data-testid="terminal-auto-reconnect-retry-now-btn"
-            >
-              {t("drop.retryNow")}
-            </Button>
-          )}
-          {waiting ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleCancel}
-              data-testid="terminal-auto-reconnect-cancel-btn"
-            >
-              {STOP_RECONNECTING}
-            </Button>
-          ) : (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleCancel}
-              data-testid="terminal-disconnect-stop-btn"
-            >
-              {STOP_RECONNECTING}
-            </Button>
-          )}
-        </>
+        // the primary action (#8040); Stop reconnecting ends it. After a failed
+        // attempt the connect screen's Edit connection / Ping host follow, for
+        // the same failure kind (#8496).
+        <TerminalFailureActions
+          tabId={tabId}
+          kind={failure?.kind ?? "other"}
+          offerEdit={failure !== null}
+          lead={
+            <>
+              {canRetryNow && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleRetryNow}
+                  data-testid="terminal-auto-reconnect-retry-now-btn"
+                >
+                  {t("drop.retryNow")}
+                </Button>
+              )}
+              {waiting ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleCancel}
+                  data-testid="terminal-auto-reconnect-cancel-btn"
+                >
+                  {STOP_RECONNECTING}
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleCancel}
+                  data-testid="terminal-disconnect-stop-btn"
+                >
+                  {STOP_RECONNECTING}
+                </Button>
+              )}
+            </>
+          }
+          testIds={{
+            edit: "terminal-reconnect-edit-btn",
+            networkStep: "terminal-reconnect-network-step-btn",
+          }}
+        />
       }
     >
-      {lastAttemptError && !waitingForDevice && (
-        <p
-          className="terminal-reconnect-reason"
-          data-testid="terminal-reconnect-last-attempt-reason"
-        >
-          {LAST_ATTEMPT_PREFIX} {lastAttemptError}
-        </p>
+      {/* Why the last attempt failed (#5395) and why it is reconnecting
+          (#2442), said as the connect screen says a failure (#8496). */}
+      {lastAttempt && (
+        <ConnectFailureCause
+          cause={lastAttempt}
+          lead={LAST_ATTEMPT_PREFIX}
+          testId="terminal-reconnect-last-attempt-reason"
+        />
       )}
-      {shownTriggerError && (
-        <p className="terminal-reconnect-error" data-testid="terminal-disconnect-trigger-error-box">
-          {shownTriggerError}
-        </p>
+      {trigger && (
+        <ConnectFailureCause cause={trigger} testId="terminal-disconnect-trigger-error-box" />
       )}
     </TerminalPaneNotice>
   );

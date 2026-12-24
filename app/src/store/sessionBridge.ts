@@ -1163,17 +1163,23 @@ export function regionExited(projected: ProjectedSessionLifecycle | undefined): 
 }
 
 /**
- * Whether a projected session shows the plain session-end strip (#5955): it
- * ended with a recorded exit, and no reconnect runs, failed or loops, it was
- * not lost or taken over and its plugin did not crash. Enter in its terminal
- * then runs the strip's Restart / Reconnect, as the strip's hint says.
+ * Whether a projected session shows a session-end strip whose primary action
+ * Enter runs (#5955): it ended with a recorded exit, or every reconnect
+ * attempt failed (#8496), and no reconnect runs or loops, it was not lost or
+ * taken over, its sign-in was not rejected and its plugin did not crash.
+ * Enter in its terminal then runs the strip's Restart / Reconnect / Retry, as
+ * the strip's hint says.
  */
 export function sessionEndStripUp(projected: ProjectedSessionLifecycle | undefined): boolean {
-  if (!projected || projected.exit === undefined) return false;
+  if (!projected) return false;
+  // The give-up strip retries on Enter (#8496); a rejected sign-in's strip
+  // leads with Update credentials, so Enter does nothing there.
+  const failed = projected.status === "failed" && projected.error !== undefined;
+  if (projected.exit === undefined && !failed) return false;
   return (
     !effectiveConnecting(projected) &&
     !effectiveReconnecting(projected) &&
-    effectiveDisconnectError(projected) === undefined &&
+    (failed || effectiveDisconnectError(projected) === undefined) &&
     projected.status !== "sessionLost" &&
     !effectiveEvicted(projected) &&
     effectivePluginExit(projected) === undefined &&
