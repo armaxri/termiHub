@@ -838,7 +838,7 @@ everything you can open or run. With nothing typed, it lists what you picked lat
 then **Open tabs**, **Connections**, **Workspaces**, **Automations**, **Commands** and
 **Services**. While no connection is saved, **Get started** comes first: **New connection…**,
 **New terminal**, **New service…**, **Import from another tool…**, **Restore from backup…** and,
-with experimental features on, **New remote agent**. The list without a search shows only what can
+with experimental features on, **New remote agent…**. The list without a search shows only what can
 run here; a search also finds the rest and says why it cannot run.
 
 A search ranks all of these and the settings together by how well each matches: a name that equals
@@ -855,8 +855,13 @@ and its row says where; `Alt+Enter` (or `Alt`+click) opens another session. **Go
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry
-or stop it, copy its address while it runs, show its Activity or edit it. The ways to make a new
-service follow **New service…**, then **Stop all services**.
+or stop it, copy its address while it runs, show its Activity or edit it. Each row leads with the
+service's name and ends with what it does ("Shop · Start · Service"). Without a search, a service
+shows one row, its start, stop or retry; typing its name lists its other actions, and typing the verb
+("stop shop") finds the action. **Remote agents** work the same way: one row per agent, whose
+Enter does what its row in the sidebar offers, and a search for its name lists **New shell
+session**, **Disconnect** and **Edit**. The ways to make a new service follow **New service…**,
+then **Stop all services**.
 
 Some commands ask a second question in the palette:
 
