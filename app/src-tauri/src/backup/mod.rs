@@ -98,6 +98,8 @@ mod tests_permissions;
 #[cfg(test)]
 mod tests_plugins;
 #[cfg(test)]
+mod tests_rdp_cert_details;
+#[cfg(test)]
 mod tests_real_keychain;
 #[cfg(test)]
 mod tests_restart;
@@ -186,8 +188,10 @@ pub struct BackupSection {
     pub data: serde_json::Value,
     /// Display-only companion data of the store, kept best-effort: the SSH key
     /// details (`ssh_known_hosts.meta.json`) of the trusted-host-keys section
-    /// (#6976, see [`key_details`]). Absent in older backups and in every
-    /// other section; an older build ignores it.
+    /// (#6976) and the RDP certificate details (`rdp_known_hosts.meta.json`)
+    /// of the trusted-certificates section (#8656), see [`key_details`].
+    /// Absent in older backups and in every other section; an older build
+    /// ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub details: Option<serde_json::Value>,
 }

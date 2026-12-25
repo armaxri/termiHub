@@ -1,3 +1,4 @@
+import "@/utils/monacoEnvironment";
 import type * as monaco from "monaco-editor";
 
 /**

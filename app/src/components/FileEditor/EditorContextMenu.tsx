@@ -9,6 +9,7 @@ import {
   Search,
   TextSelect,
 } from "lucide-react";
+import "@/utils/monacoEnvironment";
 import type * as monaco from "monaco-editor";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import {

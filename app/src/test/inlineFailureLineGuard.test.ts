@@ -92,12 +92,16 @@ describe("one failure line (#8616)", () => {
       "components/Settings/ConfirmedCommands.tsx",
       "components/Settings/SerialPortSettings.tsx",
       "components/Settings/PluginCatalogSettings.tsx",
-      "components/FileEditor/SudoPromptDialog.tsx",
       "components/ExportImport/ExportDialog.tsx",
       "components/ExportImport/ImportDialog.tsx",
       "components/Sidebar/OwnerDialog.tsx",
     ]) {
       expect(readFileSync(`${SRC}${file}`, "utf8"), file).toMatch(/<InlineStatus\s+kind="error"/);
     }
+  });
+
+  it("the sudo prompt shows its failure as the password field's own error", () => {
+    const source = readFileSync(`${SRC}components/FileEditor/SudoPromptDialog.tsx`, "utf8");
+    expect(source).toMatch(/<SecretField[\s\S]*?\berror=\{/);
   });
 });

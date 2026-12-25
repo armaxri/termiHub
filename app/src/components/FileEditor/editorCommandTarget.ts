@@ -1,3 +1,4 @@
+import "@/utils/monacoEnvironment";
 import * as monaco from "monaco-editor";
 import { MONACO_COMMAND_OF, type EditorCommandTarget } from "@/services/editorCommands";
 

@@ -633,6 +633,47 @@ describe("UnlockDialog", () => {
       expect(mockedBiometric).toHaveBeenCalledTimes(2);
     });
 
+    /**
+     * Open the dialog with the OS prompt still running, drop focus out of the
+     * dialog the way a disabled biometric button does (#8649), then settle the
+     * prompt with `rejection`.
+     */
+    async function rejectPromptWithFocusLost(rejection: { kind: string; message: string }) {
+      mockedOsAuth.mockResolvedValue(OS_AUTH_BIOMETRIC_ENABLED);
+      let reject: (err: unknown) => void = () => {};
+      mockedBiometric.mockReturnValue(
+        new Promise<void>((_resolve, rej) => {
+          reject = rej;
+        })
+      );
+      await renderOpen();
+      expect(mockedBiometric).toHaveBeenCalledTimes(1);
+      (document.activeElement as HTMLElement | null)?.blur();
+      expect(document.activeElement).toBe(document.body);
+      await act(async () => {
+        reject(rejection);
+      });
+    }
+
+    it("focuses the master-password field after a cancelled prompt (#8649)", async () => {
+      await rejectPromptWithFocusLost({ kind: "cancelled", message: "cancelled" });
+      expect(document.activeElement).toBe(query("unlock-dialog-input"));
+      expect(query("unlock-dialog-error")).toBeNull();
+    });
+
+    it("focuses the master-password field after a failed attempt and keeps the error announced (#8649)", async () => {
+      await rejectPromptWithFocusLost({
+        kind: "authFailed",
+        message: "Touch ID did not recognise you. Enter your master password.",
+      });
+      const input = query("unlock-dialog-input") as HTMLInputElement;
+      expect(document.activeElement).toBe(input);
+      const error = query("unlock-dialog-error")!;
+      expect(error.textContent).toMatch(/did not recognise/);
+      expect(error.getAttribute("role")).toBe("alert");
+      expect(input.getAttribute("aria-describedby") ?? "").toContain(error.id);
+    });
+
     it("explains an invalidated enrollment and keeps the password path", async () => {
       mockedOsAuth.mockResolvedValue(OS_AUTH_BIOMETRIC_ENABLED);
       mockedBiometric.mockRejectedValue({

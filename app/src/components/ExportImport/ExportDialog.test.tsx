@@ -212,8 +212,8 @@ describe("ExportDialog", () => {
     it("requires the master password before exporting", () => {
       openWith("master_password");
       chooseEncrypted();
-      setInput("export-password", "export-pass");
-      setInput("export-confirm-password", "export-pass");
+      setInput("export-password", "export-passphrase");
+      setInput("export-confirm-password", "export-passphrase");
       expect((query("export-submit") as HTMLButtonElement).disabled).toBe(true);
       setInput("export-master-password", "master-pw");
       expect((query("export-submit") as HTMLButtonElement).disabled).toBe(false);
@@ -226,14 +226,14 @@ describe("ExportDialog", () => {
       openWith("master_password");
       chooseEncrypted();
       setInput("export-master-password", "master-pw");
-      setInput("export-password", "export-pass");
-      setInput("export-confirm-password", "export-pass");
+      setInput("export-password", "export-passphrase");
+      setInput("export-confirm-password", "export-passphrase");
 
       await act(async () => {
         (query("export-submit") as HTMLButtonElement).click();
       });
 
-      expect(mockedExport).toHaveBeenCalledWith("export-pass", null, "master-pw");
+      expect(mockedExport).toHaveBeenCalledWith("export-passphrase", null, "master-pw");
       expect(mockedWrite).toHaveBeenCalledWith("/tmp/out.json", "{}", { private: true });
     });
 
@@ -242,8 +242,8 @@ describe("ExportDialog", () => {
       openWith("master_password");
       chooseEncrypted();
       setInput("export-master-password", "wrong");
-      setInput("export-password", "export-pass");
-      setInput("export-confirm-password", "export-pass");
+      setInput("export-password", "export-passphrase");
+      setInput("export-confirm-password", "export-passphrase");
 
       await act(async () => {
         (query("export-submit") as HTMLButtonElement).click();
@@ -255,20 +255,106 @@ describe("ExportDialog", () => {
       expect((query("export-master-password") as HTMLInputElement).value).toBe("");
     });
 
+    // #8646: the export passphrase follows the backup's rules.
+    it("asks for at least 12 characters, live under the first field", () => {
+      openWith("os_keychain");
+      chooseEncrypted();
+      setInput("export-password", "elevenchars");
+      setInput("export-confirm-password", "elevenchars");
+      const hint = query("export-password-hint")!;
+      expect(hint.textContent).toBe("1 more character needed (at least 12).");
+      expect(query("export-password-field")!.contains(hint)).toBe(true);
+      expect(query("export-password-confirm-field")?.contains(hint)).toBeFalsy();
+      expect((query("export-submit") as HTMLButtonElement).disabled).toBe(true);
+      setInput("export-password", "twelve-chars");
+      setInput("export-confirm-password", "twelve-chars");
+      expect((query("export-submit") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("shows the strength meter once the minimum is met", () => {
+      openWith("none");
+      chooseEncrypted();
+      setInput("export-password", "correct horse battery staple");
+      expect(query("export-password-strength")).not.toBeNull();
+    });
+
+    it("refuses the master password, on the field it is about", () => {
+      openWith("master_password");
+      chooseEncrypted();
+      setInput("export-master-password", "master-password-1");
+      setInput("export-password", "master-password-1");
+      setInput("export-confirm-password", "master-password-1");
+      const error = query("export-password-same-as-master")!;
+      expect(error.textContent).toBe(
+        "The export passphrase must be different from your master password."
+      );
+      expect(query("export-password-field")!.contains(error)).toBe(true);
+      expect((query("export-submit") as HTMLButtonElement).disabled).toBe(true);
+      setInput("export-password", "another-passphrase");
+      setInput("export-confirm-password", "another-passphrase");
+      expect(query("export-password-same-as-master")).toBeNull();
+      expect((query("export-submit") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("shows the mismatch under the confirmation field", () => {
+      openWith("none");
+      chooseEncrypted();
+      setInput("export-password", "export-passphrase");
+      setInput("export-confirm-password", "different");
+      const mismatch = query("export-password-error")!;
+      expect(mismatch.textContent).toBe("Passphrases do not match.");
+      expect(query("export-password-confirm-field")!.contains(mismatch)).toBe(true);
+    });
+
+    it("names the secret the export passphrase, as the import does", () => {
+      openWith("none");
+      chooseEncrypted();
+      const labels = [...document.querySelectorAll(".ui-modal label")].map((l) => l.textContent);
+      expect(labels).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining("New export passphrase"),
+          expect.stringContaining("Confirm export passphrase"),
+        ])
+      );
+      expect(query("export-warning")?.textContent).toContain("export passphrase");
+    });
+
+    it("shows a busy Export button while the export runs", async () => {
+      let finish: (json: string) => void = () => {};
+      mockedExport.mockReturnValueOnce(new Promise<string>((resolve) => (finish = resolve)));
+      mockedSave.mockResolvedValueOnce(null);
+      openWith("none");
+
+      const submit = query("export-submit") as HTMLButtonElement;
+      await act(async () => {
+        submit.click();
+      });
+      expect(submit.getAttribute("aria-busy")).toBe("true");
+      expect(submit.textContent).toContain("Exporting…");
+      expect(submit.disabled).toBe(true);
+
+      await act(async () => {
+        finish("{}");
+      });
+      expect(submit.getAttribute("aria-busy")).toBeNull();
+      expect(submit.textContent).toContain("Export");
+      expect(submit.textContent).not.toContain("Exporting…");
+    });
+
     it("sends no master password in OS-keychain mode", async () => {
       mockedExport.mockResolvedValueOnce("{}");
       mockedSave.mockResolvedValueOnce("/tmp/out.json");
       mockedWrite.mockResolvedValueOnce(undefined);
       openWith("os_keychain");
       chooseEncrypted();
-      setInput("export-password", "export-pass");
-      setInput("export-confirm-password", "export-pass");
+      setInput("export-password", "export-passphrase");
+      setInput("export-confirm-password", "export-passphrase");
 
       await act(async () => {
         (query("export-submit") as HTMLButtonElement).click();
       });
 
-      expect(mockedExport).toHaveBeenCalledWith("export-pass", null, null);
+      expect(mockedExport).toHaveBeenCalledWith("export-passphrase", null, null);
     });
   });
 });

@@ -856,6 +856,24 @@ pub struct RdpTrustedHost {
     pub host: String,
     /// SHA-256 public-key fingerprints trusted for this host.
     pub fingerprints: Vec<String>,
+    /// The same certificates, in the same order, with the subject and the
+    /// date each was trusted when termiHub recorded them (#8656).
+    pub keys: Vec<RdpTrustedCert>,
+}
+
+/// One trusted RDP certificate with its details (#8656).
+#[derive(Debug, Clone, serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
+pub struct RdpTrustedCert {
+    /// SHA-256 public-key fingerprint.
+    pub fingerprint: String,
+    /// The certificate subject; `null` when the server sent none or the
+    /// certificate was remembered before termiHub recorded it.
+    pub subject: Option<String>,
+    /// When the certificate was trusted (RFC 3339 UTC); `null` for a
+    /// certificate remembered before termiHub recorded it.
+    pub added_at: Option<String>,
 }
 
 /// List every remembered RDP host and its trusted certificate fingerprints
@@ -866,9 +884,20 @@ pub async fn rdp_trust_list(
 ) -> Result<Vec<RdpTrustedHost>, TerminalError> {
     Ok(manager
         .trust_store()
-        .entries()
+        .trusted_certs()
         .into_iter()
-        .map(|(host, fingerprints)| RdpTrustedHost { host, fingerprints })
+        .map(|(host, certs)| RdpTrustedHost {
+            host,
+            fingerprints: certs.iter().map(|c| c.fingerprint.clone()).collect(),
+            keys: certs
+                .into_iter()
+                .map(|c| RdpTrustedCert {
+                    fingerprint: c.fingerprint,
+                    subject: c.subject,
+                    added_at: c.added_at,
+                })
+                .collect(),
+        })
         .collect())
 }
 

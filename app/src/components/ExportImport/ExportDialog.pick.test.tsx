@@ -111,10 +111,14 @@ describe("ExportDialog picker (#8203)", () => {
         setter.call(input, value);
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
-    type("export-password", "longenough");
-    type("export-confirm-password", "longenough");
+    type("export-password", "long-enough-passphrase");
+    type("export-confirm-password", "long-enough-passphrase");
     await submit();
-    expect(exportConnectionsEncrypted).toHaveBeenCalledWith("longenough", ["sw1", "sw2"], null);
+    expect(exportConnectionsEncrypted).toHaveBeenCalledWith(
+      "long-enough-passphrase",
+      ["sw1", "sw2"],
+      null
+    );
   });
 
   it("cannot export with nothing ticked", () => {

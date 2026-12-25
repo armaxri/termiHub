@@ -231,7 +231,7 @@ const en = {
   "connection.hint.shellFix.default": "Check the default shell in Settings ▸ General.",
   "connection.hint.shellFix.named": "Check the path, or choose another shell.",
   // A session another termiHub took over (#7168): the tab's status
-  // mark and the overlay over the terminal. "another termiHub", never
+  // mark and the notice above the terminal. "another termiHub", never
   // "another desktop" (#7127).
   "terminal.evicted.status": "Taken over by another termiHub",
   "terminal.evicted.heading": "Taken over by another termiHub",
@@ -244,6 +244,17 @@ const en = {
   "terminal.restoring.status": "Restoring session",
   "terminal.evicted.detail":
     "This session is still running, but another termiHub now controls it. Input is paused here until you take it back.",
+  // The same notice when another window of this app took the session over
+  // (#3368, #8644): `{window}` is that window's name.
+  "terminal.windowEvicted.heading": "Taken over by another window",
+  "terminal.windowEvicted.detail":
+    "This session is still running, but {window} is now controlling it. Input and resize are paused here until you reclaim it.",
+  // The taken-over notice's actions (#8644).
+  "terminal.evicted.reclaim": "Reclaim",
+  "terminal.evicted.closeTab": "Close tab",
+  // The dismiss "x" of every session notice (#8644): the notice goes, the
+  // scrollback stays.
+  "terminal.notice.dismiss": "Dismiss and view scrollback",
   // A local shell that started in home because its starting directory is
   // missing (#6757): the strip above the terminal.
   "terminal.directoryFallback.heading": "Starting directory not found",
@@ -670,6 +681,50 @@ const en = {
   "biometricUnlock.note.conditions":
     "Your master password keeps working. You need it again after you change it or your " +
     "{method} enrollment changes.",
+
+  // ── A new secret typed twice (#8645): one wording for every dialog ─────
+  // {noun} is what the secret is ("master password", "backup passphrase").
+  "newSecret.label.new": "New {noun}",
+  "newSecret.label.confirm": "Confirm {noun}",
+  "newSecret.label.optional": "{label} (optional)",
+  "newSecret.mismatch.password": "Passwords do not match.",
+  "newSecret.mismatch.passphrase": "Passphrases do not match.",
+  "newSecret.required.password": "Enter a password.",
+  "newSecret.required.passphrase": "Enter a passphrase.",
+  "newSecret.tooShort.password": "The password must be at least {min} characters.",
+  "newSecret.tooShort.passphrase": "The passphrase must be at least {min} characters.",
+  "newSecret.hint.empty": "Use at least {min} characters. A longer passphrase is stronger.",
+  "newSecret.hint.short.one": "1 more character needed (at least {min}).",
+  "newSecret.hint.short": "{count} more characters needed (at least {min}).",
+  "newSecret.hint.met": "Meets the {min}-character minimum. A longer passphrase is stronger.",
+  // The strength meter's lines; it never claims a minimum the dialog does not
+  // enforce (#8645): below an enforced minimum the requirement hint shows.
+  "newSecret.strength.repeated": "Avoid repeated characters — use several words.",
+  "newSecret.strength.strong": "Strong passphrase.",
+  "newSecret.strength.fair": "Fair — a longer passphrase (4+ words) is stronger.",
+  "newSecret.strength.weak": "Weak — add more words or mix in digits and symbols.",
+
+  // ── The secret that locks an export file (#8646) ─────────────────────
+  // One name on the export, the import and the vault import side, so the
+  // file's secret can be matched months later.
+  "exportPassphrase.label": "Export passphrase",
+  "exportPassphrase.noun": "export passphrase",
+  "exportPassphrase.sameAsMaster":
+    "The export passphrase must be different from your master password.",
+  "exportPassphrase.wrong": "Wrong export passphrase. Please try again.",
+
+  // ── Change master password (#8645) ──────────────────────────────────────
+  "changeMasterPassword.current": "Current master password",
+  "changeMasterPassword.currentRequired": "Enter your current master password.",
+  // Said before the change while unlock with Touch ID / Windows Hello is on.
+  "changeMasterPassword.biometric.note":
+    "Changing the master password turns off unlock with {method}. Right after, " +
+    "termiHub asks for {method} to turn it back on.",
+  "changeMasterPassword.done": "Master password changed",
+  "changeMasterPassword.done.biometricKept":
+    "Master password changed. Unlock with {method} is still on.",
+  "changeMasterPassword.done.biometricOff":
+    "Master password changed. Unlock with {method} was turned off. Turn it on again in Passwords.",
 
   // ── Tunnels whose SSH connection was deleted (#2850) ────────────────────
   "tunnel.editor.missingConnection":

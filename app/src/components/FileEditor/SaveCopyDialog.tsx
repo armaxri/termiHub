@@ -67,7 +67,6 @@ export function SaveCopyDialog({
       }}
       title="Save a copy"
       description="This file is read-only. Write the current contents to a writable path on the remote host."
-      onKeyDown={handleKeyDown}
       data-testid="save-copy-dialog"
       footer={
         <>
@@ -91,6 +90,7 @@ export function SaveCopyDialog({
           id="save-copy-path"
           value={path}
           onChange={(e) => setPath(e.target.value)}
+          // Enter is handled here only, never also on the Modal (#8651).
           onKeyDown={handleKeyDown}
           placeholder="/writable/path/to/copy"
           autoFocus

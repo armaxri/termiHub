@@ -1,0 +1,135 @@
+/**
+ * #8644: "Taken over" is the shared session strip (#8040), not a centred hero
+ * over dimmed scrollback. Both take-over variants render the one pane notice,
+ * with Reclaim primary, Close tab secondary and the same dismiss "x" as every
+ * other session notice.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { TerminalEvictedOverlay, TerminalWindowEvictedOverlay } from "./TerminalEvictedOverlay";
+import { withTooltip } from "@/test/tooltip";
+import { layoutState } from "@/test/layoutState";
+import { useAppStore } from "@/store/appStore";
+import { setSessionTransportForTest, stopSessionSubscription } from "@/store/sessionBridge";
+import { evicted, FakeSessionTransport } from "@/test/sessionLifecycleRegionTestHarness";
+import { getAllLeaves } from "@/utils/panelTree";
+import { t } from "@/i18n/catalog";
+
+const TAB = "tab-1";
+
+async function flush(): Promise<void> {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+describe("taken over is the shared session strip (#8644)", () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  let transport: FakeSessionTransport;
+  const originalCloseTab = useAppStore.getState().closeTab;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    transport = new FakeSessionTransport();
+    setSessionTransportForTest(transport);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    stopSessionSubscription();
+    setSessionTransportForTest(null);
+    useAppStore.setState({ closeTab: originalCloseTab });
+  });
+
+  const q = (id: string) => container.querySelector<HTMLElement>(`[data-testid='${id}']`);
+
+  async function renderDesktop(isActive = true): Promise<void> {
+    act(() => root.render(withTooltip(<TerminalEvictedOverlay tabId={TAB} isActive={isActive} />)));
+    await flush();
+  }
+
+  function renderWindow(tabId = TAB, isActive = true): void {
+    act(() =>
+      root.render(
+        withTooltip(
+          <TerminalWindowEvictedOverlay
+            tabId={tabId}
+            sessionId="sess-1"
+            controllingWindowName="Window 2"
+            isActive={isActive}
+          />
+        )
+      )
+    );
+  }
+
+  it.each([
+    ["desktop", "Taken over by another termiHub"],
+    ["window", "Taken over by another window"],
+  ])("the %s take-over is a pane notice with no scrim", async (variant, heading) => {
+    transport.setSession(TAB, evicted());
+    if (variant === "desktop") await renderDesktop();
+    else renderWindow();
+
+    const strip = q("terminal-evicted-overlay");
+    expect(strip?.classList.contains("ui-pane-notice")).toBe(true);
+    expect(strip?.getAttribute("data-variant")).toBe("evicted");
+    expect(strip?.getAttribute("data-cause")).toBe(variant);
+    expect(strip?.querySelector(".ui-pane-notice__heading")?.textContent).toContain(heading);
+    // The old hero drew a dimming overlay over the scrollback.
+    expect(container.querySelector(".terminal-disconnect-overlay")).toBeNull();
+    expect(container.querySelector(".content-overlay")).toBeNull();
+    expect(q("terminal-evicted-reclaim-btn")?.textContent).toBe("Reclaim");
+    expect(q("terminal-evicted-close-btn")?.textContent).toBe("Close tab");
+  });
+
+  it("the window variant's copy comes from the catalog", () => {
+    renderWindow();
+    expect(q("terminal-evicted-overlay")?.textContent).toContain(
+      t("terminal.windowEvicted.detail").replace("{window}", "Window 2")
+    );
+  });
+
+  it.each(["desktop", "window"])(
+    "the %s take-over dismisses with the shared session-notice label",
+    async (variant) => {
+      transport.setSession(TAB, evicted());
+      if (variant === "desktop") await renderDesktop();
+      else renderWindow();
+
+      const dismiss = q("terminal-evicted-dismiss-btn");
+      expect(dismiss?.getAttribute("aria-label")).toBe("Dismiss and view scrollback");
+      act(() => dismiss!.click());
+      expect(q("terminal-evicted-overlay")).toBeNull();
+    }
+  );
+
+  it("a dismissed strip comes back when the tab is shown again", () => {
+    renderWindow(TAB, true);
+    act(() => q("terminal-evicted-dismiss-btn")!.click());
+    expect(q("terminal-evicted-overlay")).toBeNull();
+
+    renderWindow(TAB, false);
+    renderWindow(TAB, true);
+    expect(q("terminal-evicted-overlay")).not.toBeNull();
+  });
+
+  it("Close tab closes the tab in its panel", () => {
+    useAppStore.getState().addTab("Build Box", "local");
+    const panel = getAllLeaves(layoutState().rootPanel)[0];
+    const tabId = panel.tabs[0].id;
+    const closeTab = vi.fn();
+    useAppStore.setState({ closeTab });
+
+    renderWindow(tabId);
+    act(() => q("terminal-evicted-close-btn")!.click());
+
+    expect(closeTab).toHaveBeenCalledWith(tabId, panel.id);
+  });
+});

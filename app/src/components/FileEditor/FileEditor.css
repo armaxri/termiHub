@@ -78,6 +78,15 @@
 }
 
 .file-editor__loading,
+/* A full-pane state built from the shared EmptyState, centred like the error view (#8661). */
+.file-editor__state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: var(--spacing-lg);
+}
+
 .file-editor__error {
   display: flex;
   flex-direction: column;

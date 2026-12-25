@@ -940,7 +940,7 @@ pub async fn session_list_files_page(
 /// output hot path (#2072). Byte-for-byte faithful for all values 0x00–0xFF;
 /// empty input encodes to the empty string. Paired with `base64ToBytes` in
 /// `app/src/services/events.ts`.
-fn encode_file_bytes(bytes: &[u8]) -> String {
+pub(crate) fn encode_file_bytes(bytes: &[u8]) -> String {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }

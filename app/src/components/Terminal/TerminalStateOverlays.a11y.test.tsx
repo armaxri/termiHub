@@ -114,7 +114,12 @@ describe("TerminalEvictedOverlay announcement (#4514)", () => {
 describe("TerminalWindowEvictedOverlay announcement (#4514)", () => {
   it("announces the window takeover politely and focuses Reclaim when active", async () => {
     await renderUi(
-      <TerminalWindowEvictedOverlay sessionId="s-1" controllingWindowName="Window 2" isActive />
+      <TerminalWindowEvictedOverlay
+        tabId="tab-1"
+        sessionId="s-1"
+        controllingWindowName="Window 2"
+        isActive
+      />
     );
     const region = liveRegion();
     expect(region.getAttribute("role")).toBe("status");
@@ -126,7 +131,11 @@ describe("TerminalWindowEvictedOverlay announcement (#4514)", () => {
 
   it("does not take focus in a background tab", async () => {
     await renderUi(
-      <TerminalWindowEvictedOverlay sessionId="s-1" controllingWindowName="Window 2" />
+      <TerminalWindowEvictedOverlay
+        tabId="tab-1"
+        sessionId="s-1"
+        controllingWindowName="Window 2"
+      />
     );
     expect(document.activeElement).not.toBe(byTestId("terminal-evicted-reclaim-btn"));
   });

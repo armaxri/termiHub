@@ -145,6 +145,8 @@ import {
   useAgentChangesBlocked,
 } from "./AgentReconnectingMenuNote";
 import { parentDir } from "@/utils/paths";
+import { hasBinaryExtension } from "@/utils/fileTextProbe";
+import { showFileInFolder } from "@/utils/showFileInFolder";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { SERVICE_KIND_ICONS } from "@/utils/serviceKindIcons";
@@ -634,10 +636,15 @@ function FileRow({
       onClick={onClick}
       onContextMenu={onContextMenu}
       onDoubleClick={() => {
-        // Directories and symlinks are followed; other files open for edit.
+        // Directories and symlinks are followed; other files open for edit,
+        // except a file whose name says it is binary (#8661): that goes to the
+        // system (shown in its folder, or offered as a download), never into
+        // the text editor.
         if (refuseUndecodable([entry], "open")) return;
         if (entry.isDirectory || entry.isSymlink) {
           onNavigate(entry);
+        } else if (hasBinaryExtension(entry.name)) {
+          onContextAction(entry, "openBinary");
         } else {
           onContextAction(entry, "edit");
         }
@@ -1371,6 +1378,16 @@ export function FileBrowser() {
               sessionId: sessionFileBrowserId,
               connectionType: activeTabConnectionType ?? "remote-session",
             });
+          }
+          break;
+        case "openBinary":
+          // A double-clicked binary file (#8661), the same ways on as the
+          // editor's binary-file pane: a local one is shown in its folder, a
+          // remote one is offered as a download.
+          if (mode === "local") {
+            void showFileInFolder(entry.path, entry.name);
+          } else {
+            void downloadFile(entryAddress(entry), entry.name);
           }
           break;
         case "download":

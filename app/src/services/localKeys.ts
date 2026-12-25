@@ -25,6 +25,11 @@ export interface LocalKey {
   id: string;
   /** Alternative keys that do it, e.g. `["Delete", "Backspace"]`. */
   keys: string[];
+  /**
+   * The keys on macOS, when they differ by more than `Mod` (the toast hotkey,
+   * #8590). Without it, macOS uses {@link keys}.
+   */
+  macKeys?: string[];
   /** What happens, in plain words. */
   action: string;
 }
@@ -53,7 +58,8 @@ export type LocalKeyContextId =
   | "terminalSearch"
   | "settings"
   | "sidebarSearch"
-  | "workspaceGroupTab";
+  | "workspaceGroupTab"
+  | "notifications";
 
 /** Shift+F10 or the Menu key: open the focused item's context menu. */
 function menuKey(action: string): LocalKey {
@@ -420,6 +426,25 @@ export const LOCAL_KEY_CONTEXTS: readonly LocalKeyContext[] = [
       { id: "delete", keys: ["Delete"], action: "Remove the group, when there is more than one" },
     ],
   },
+  {
+    id: "notifications",
+    label: "Notifications",
+    docsSection: "Notification keys",
+    // sonner's hotkey (`toastHotkey.ts`); a test keeps the two the same.
+    keys: [
+      {
+        id: "focus",
+        keys: ["Ctrl+Shift+F8"],
+        macKeys: ["Mod+Alt+T"],
+        action: "While a notification shows: move focus into the notifications",
+      },
+      {
+        id: "leave",
+        keys: ["Escape"],
+        action: "In a notification: go back to where you were",
+      },
+    ],
+  },
 ];
 
 /** The context with this id. */
@@ -469,6 +494,11 @@ function keyGroups(keys: readonly string[], name: (part: string) => string): str
   return groups;
 }
 
+/** The combos of `key` on macOS (`mac`) or elsewhere: its `macKeys` when it has them. */
+export function localKeyKeys(key: LocalKey, mac: boolean = isMac()): string[] {
+  return mac && key.macKeys ? key.macKeys : key.keys;
+}
+
 /**
  * A row's keys as the overlay shows them on the running platform, one entry
  * per key cap: `["←", "→", "Home", "End"]`, `["Cmd+Shift+← / →"]` on macOS.
@@ -489,9 +519,14 @@ function markdownPart(part: string): string {
  * them. A test keeps `docs/keyboard-shortcuts.md` containing each one.
  */
 export function localKeysMarkdownRows(context: LocalKeyContext): string[] {
-  return context.keys.map(
-    (key) => `| ${keyGroups(key.keys, markdownPart).join(" / ")} | ${key.action} |`
-  );
+  return context.keys.map((key) => {
+    const keys = keyGroups(key.keys, markdownPart).join(" / ");
+    // Keys that differ on macOS by more than Mod name the macOS ones after.
+    const mac = key.macKeys
+      ? ` (macOS: ${keyGroups(key.macKeys, (part) => `<kbd>${keyPartName(part, true)}</kbd>`).join(" / ")})`
+      : "";
+    return `| ${keys}${mac} | ${key.action} |`;
+  });
 }
 
 /**
@@ -501,7 +536,7 @@ export function localKeysMarkdownRows(context: LocalKeyContext): string[] {
 export function localKeyAriaTokens(context: LocalKeyContext): Set<string> {
   const tokens = new Set<string>();
   for (const key of context.keys) {
-    for (const combo of key.keys) {
+    for (const combo of [...key.keys, ...(key.macKeys ?? [])]) {
       if (combo.includes("Mod+")) {
         tokens.add(combo.replace("Mod+", "Control+"));
         tokens.add(combo.replace("Mod+", "Meta+"));
@@ -528,7 +563,7 @@ export function localKeyShortcut(
   mac: boolean = isMac()
 ): string {
   const key = localKeyContext(contextId).keys.find((k) => k.id === keyId);
-  const combo = key?.keys[index];
+  const combo = key ? localKeyKeys(key, mac)[index] : undefined;
   if (!combo) throw new Error(`Unknown local key: ${contextId}.${keyId}[${index}]`);
   return formatLocalKeys([combo], mac)[0];
 }

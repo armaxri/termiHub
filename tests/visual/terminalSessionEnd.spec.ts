@@ -493,6 +493,11 @@ for (const win of CAPTURE_WINDOWS) {
           "data-action",
           "restart"
         );
+        // #8644: an exit is no disconnect; one dismiss label for every end.
+        await expect(page.locator(id("terminal-disconnect-dismiss-btn"))).toHaveAttribute(
+          "aria-label",
+          "Dismiss and view scrollback"
+        );
         await restPointer(page);
         await CAPTURES.shoot(page, "exited", win, theme, NOTICE);
       });
@@ -538,8 +543,31 @@ for (const win of CAPTURE_WINDOWS) {
         });
         const overlay = page.locator(id("terminal-evicted-overlay"));
         await expect(overlay).toBeVisible();
+        // #8644: taken over is the same session strip as every other state,
+        // above readable scrollback, with Reclaim, Close tab and the dismiss "x".
+        await expect(overlay).toHaveAttribute("data-variant", "evicted");
+        await expectOnePaneNotice(page, id("terminal-evicted-overlay"));
+        await expect(page.locator(id("terminal-evicted-reclaim-btn"))).toBeVisible();
+        await expect(page.locator(id("terminal-evicted-close-btn"))).toBeVisible();
+        await expect(page.locator(id("terminal-evicted-dismiss-btn"))).toHaveAttribute(
+          "aria-label",
+          "Dismiss and view scrollback"
+        );
         await restPointer(page);
         await CAPTURES.shoot(page, "evicted", win, theme, id("terminal-evicted-overlay"));
+      });
+
+      test("evicted strip dismisses", async ({ page }) => {
+        const tab = await bootTab(page, theme, "Build Box", SSH, { connectionId: BUILD_BOX });
+        await setSessions(page, {
+          [tab]: {
+            status: "evicted",
+            reconnect: { phase: "idle", attempt: 0, delayMs: 0 },
+            error: "Taken over by the desktop on studio-mac.",
+          },
+        });
+        await page.locator(id("terminal-evicted-dismiss-btn")).click();
+        await expect(page.locator(id("terminal-evicted-overlay"))).toHaveCount(0);
       });
 
       // #8641: a take-over by another window of this app draws the same

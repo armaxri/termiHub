@@ -140,7 +140,7 @@ describe("RemoteDesktopTab — window takeover (#3388)", () => {
     render("active");
     const overlay = q("terminal-evicted-overlay");
     expect(overlay).not.toBeNull();
-    expect(overlay?.getAttribute("data-evicted-by")).toBe("window");
+    expect(overlay?.getAttribute("data-cause")).toBe("window");
     expect(overlay?.textContent).toContain("Taken over by another window");
     expect(overlay?.textContent).toContain("Window 2");
     // The canvas stays mounted (frozen last frame) but suppresses input.

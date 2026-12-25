@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { utf8Base64 } from "@/test/fileBytes";
 import { act } from "react";
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -146,7 +147,16 @@ describe("FileEditor — editor commands (#8666)", () => {
     useAppStore.setState({ ...useAppStore.getInitialState() });
     clearOverrides();
     mockedInvoke.mockImplementation((cmd) => {
-      if (cmd === "local_read_file") return Promise.resolve("line one\n");
+      if (cmd === "local_read_file_bytes") return Promise.resolve(utf8Base64("line one\n"));
+      if (cmd === "local_stat")
+        return Promise.resolve({
+          name: "notes.txt",
+          path: "/tmp/notes.txt",
+          isDirectory: false,
+          size: 9,
+          modified: "",
+          permissions: null,
+        });
       return Promise.resolve(undefined);
     });
     window.addEventListener("keydown", capture, { capture: true });
