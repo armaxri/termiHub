@@ -22,7 +22,7 @@ pub(super) fn check_format_version(version: u32) -> Result<(), VaultError> {
     if version > VAULT_FORMAT_VERSION {
         return Err(VaultError::UnsupportedVersion {
             message: format!(
-                "This vault export was created by a newer version of termiHub (format version \
+                "This password export was created by a newer version of termiHub (format version \
                  {version}; this build reads up to {VAULT_FORMAT_VERSION}). Update termiHub to \
                  import it."
             ),
@@ -31,7 +31,7 @@ pub(super) fn check_format_version(version: u32) -> Result<(), VaultError> {
     if version < MIN_SUPPORTED_VAULT_FORMAT_VERSION {
         return Err(VaultError::UnsupportedVersion {
             message: format!(
-                "This vault export uses format version {version}, which is no longer supported."
+                "This password export uses format version {version}, which is no longer supported."
             ),
         });
     }
@@ -42,14 +42,14 @@ pub(super) fn check_format_version(version: u32) -> Result<(), VaultError> {
 pub fn parse(json: &str) -> Result<VaultExportFile, VaultError> {
     if json.len() > MAX_VAULT_FILE_BYTES {
         return Err(VaultError::invalid(
-            "The file is too large to be a termiHub credential vault export.",
+            "The file is too large to be a termiHub password export.",
         ));
     }
     let file: VaultExportFile = serde_json::from_str(json)
-        .map_err(|_| VaultError::invalid("The file is not a termiHub credential vault export."))?;
+        .map_err(|_| VaultError::invalid("The file is not a termiHub password export."))?;
     if file.format != VAULT_FORMAT_ID {
         return Err(VaultError::invalid(
-            "The file is not a termiHub credential vault export.",
+            "The file is not a termiHub password export.",
         ));
     }
     check_format_version(file.format_version)?;
@@ -65,7 +65,7 @@ pub fn parse(json: &str) -> Result<VaultExportFile, VaultError> {
 pub fn open(file: &VaultExportFile, passphrase: &str) -> Result<OpenedVault, VaultError> {
     if file.format != VAULT_FORMAT_ID {
         return Err(VaultError::invalid(
-            "The file is not a termiHub credential vault export.",
+            "The file is not a termiHub password export.",
         ));
     }
     check_format_version(file.format_version)?;
@@ -74,7 +74,7 @@ pub fn open(file: &VaultExportFile, passphrase: &str) -> Result<OpenedVault, Vau
         VersionSupport::Newer => {
             return Err(VaultError::UnsupportedVersion {
                 message: format!(
-                    "This vault export was encrypted by a newer version of termiHub (envelope \
+                    "This password export was encrypted by a newer version of termiHub (envelope \
                      version {}). Update termiHub to import it.",
                     file.envelope.version
                 ),
@@ -83,7 +83,7 @@ pub fn open(file: &VaultExportFile, passphrase: &str) -> Result<OpenedVault, Vau
         VersionSupport::TooOld => {
             return Err(VaultError::UnsupportedVersion {
                 message: format!(
-                    "This vault export uses envelope version {}, which is no longer supported.",
+                    "This password export uses envelope version {}, which is no longer supported.",
                     file.envelope.version
                 ),
             })
@@ -95,12 +95,12 @@ pub fn open(file: &VaultExportFile, passphrase: &str) -> Result<OpenedVault, Vau
             message: "Wrong passphrase, or the file has been modified or corrupted.".to_string(),
         },
         DecryptError::Other(inner) => {
-            VaultError::invalid(format!("The vault export is damaged: {inner}"))
+            VaultError::invalid(format!("The password export is damaged: {inner}"))
         }
     })?;
 
     let payload: VaultPayload = serde_json::from_slice(&plaintext)
-        .map_err(|_| VaultError::invalid("The decrypted vault contents are malformed."))?;
+        .map_err(|_| VaultError::invalid("The decrypted export is malformed."))?;
     drop(plaintext);
 
     if payload.format != file.format || payload.format_version != file.format_version {
@@ -114,14 +114,14 @@ pub fn open(file: &VaultExportFile, passphrase: &str) -> Result<OpenedVault, Vau
     for entry in &payload.entries {
         if entry.connection_id.is_empty() {
             return Err(VaultError::invalid(
-                "The vault export contains a credential without a connection id.",
+                "The password export contains a credential without a connection id.",
             ));
         }
         let credential_type =
             CredentialType::from_type_str(&entry.credential_type).ok_or_else(|| {
                 VaultError::UnsupportedVersion {
                     message: format!(
-                        "The vault export contains a credential type this version of termiHub \
+                        "The password export contains a credential type this version of termiHub \
                          does not support ({}). Update termiHub to import it.",
                         quote_name(&entry.credential_type)
                     ),
@@ -130,7 +130,7 @@ pub fn open(file: &VaultExportFile, passphrase: &str) -> Result<OpenedVault, Vau
         let key = CredentialKey::new(&entry.connection_id, credential_type);
         if !seen.insert(key.to_string()) {
             return Err(VaultError::invalid(format!(
-                "The vault export lists credential {key} more than once."
+                "The password export lists credential {key} more than once."
             )));
         }
         entries.push((key, Zeroizing::new(entry.value.clone())));
@@ -168,7 +168,7 @@ fn classify(
             let existing = store
                 .get(key)
                 .map_err(|e| {
-                    VaultError::other(format!("Could not read the current credential store: {e}"))
+                    VaultError::other(format!("Could not read your saved passwords: {e}"))
                 })?
                 .map(Zeroizing::new);
             Ok(match existing {

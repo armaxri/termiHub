@@ -414,8 +414,8 @@ fn preview_section(
     if legacy > 0 {
         preview.notes.push(format!(
             "This backup was made by an older termiHub and keeps {legacy} password(s) in plain \
-             text. Restoring moves them into your credential store (unlock it first); with \
-             credential storage turned off they are not restored."
+             text. Restoring moves them into saved passwords (unlock them first); with \
+             saving passwords turned off they are not restored."
         ));
     }
     let backup_doc = match spec.normalize_section(section) {

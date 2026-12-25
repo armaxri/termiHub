@@ -272,7 +272,7 @@ pub fn proxy_fields(
         SettingsField {
             help_text: Some(
                 concat!(
-                    "Stored in termiHub's credential store, never in the ",
+                    "Kept in saved passwords, never in the ",
                     "connection file. Used for SOCKS5 and HTTP proxies.",
                 )
                 .to_string(),

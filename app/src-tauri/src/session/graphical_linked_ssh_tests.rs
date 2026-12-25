@@ -137,7 +137,7 @@ fn a_locked_store_is_unusable_until_it_is_unlocked() {
     else {
         panic!("expected unusable");
     };
-    assert!(message.contains("credential store is locked"), "{message}");
+    assert!(message.contains("saved passwords are locked"), "{message}");
 }
 
 #[test]

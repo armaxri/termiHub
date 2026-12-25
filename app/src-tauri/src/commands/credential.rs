@@ -113,8 +113,8 @@ struct MigrationOutcome {
 /// left untouched and the user can recover it.
 fn unreadable_source_error(current_mode: &StorageMode, detail: &str) -> String {
     format!(
-        "Cannot switch credential store: the current store ({}) could not be read ({detail}). \
-         Your saved credentials are still intact — unlock or repair the current store, \
+        "Cannot switch where passwords are saved: the current option ({}) could not be read ({detail}). \
+         Your saved passwords are still intact — unlock or repair them, \
          then try switching again.",
         current_mode.to_settings_str()
     )
@@ -415,7 +415,7 @@ fn unlock_store_classified(store: &MasterPasswordStore, password: &str) -> Resul
 /// User-facing message shown when the master-password store cannot be unlocked
 /// because the auto-lock timer is unavailable.
 const AUTO_LOCK_UNAVAILABLE_MSG: &str =
-    "Auto-lock is unavailable, so the credential store cannot be unlocked safely. \
+    "Auto-lock is unavailable, so saved passwords cannot be unlocked safely. \
      Restart the application and try again.";
 
 /// Fail-safe gate: the master-password store must not be unlocked
@@ -448,7 +448,7 @@ pub(crate) fn guarded_unlock(
     let result = manager
         .with_master_password_store(|store| unlock_store_classified(store, password))
         .ok_or_else(|| UnlockError {
-            message: "Credential store is not in master password mode".to_string(),
+            message: "Passwords are not saved in termiHub (Master password)".to_string(),
             corrupted: false,
             unreadable: false,
         })?;
@@ -565,7 +565,7 @@ pub fn lock_credential_store(
         .with_master_password_store(|store| {
             store.lock();
         })
-        .ok_or_else(|| "Credential store is not in master password mode".to_string())?;
+        .ok_or_else(|| "Passwords are not saved in termiHub (Master password)".to_string())?;
 
     manager.notify_auto_lock_locked();
 
@@ -712,8 +712,8 @@ pub fn mark_credential_storage_chosen(
         Ok::<(), std::convert::Infallible>(())
     }) {
         Some(Ok(())) => {}
-        Some(Err(e)) => return Err(format!("Failed to save the credential storage choice: {e}")),
-        None => return Err("Failed to save the credential storage choice".to_string()),
+        Some(Err(e)) => return Err(format!("Failed to save where passwords are saved: {e}")),
+        None => return Err("Failed to save where passwords are saved".to_string()),
     }
     manager.set_storage_choice_recorded(true);
     emit_status_changed(&app_handle, &manager);

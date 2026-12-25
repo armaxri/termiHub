@@ -148,11 +148,7 @@ pub(super) fn seal(
     for key in removals {
         let previous = store
             .get(key)
-            .map_err(|e| {
-                other(format!(
-                    "Could not read the current credential store: {e:#}"
-                ))
-            })?
+            .map_err(|e| other(format!("Could not read your saved passwords: {e:#}")))?
             .map(Zeroizing::new);
         // Nothing stored under the key: nothing to remove.
         let Some(previous) = previous else { continue };
@@ -166,11 +162,7 @@ pub(super) fn seal(
     for (key, value) in entries {
         let previous = store
             .get(key)
-            .map_err(|e| {
-                other(format!(
-                    "Could not read the current credential store: {e:#}"
-                ))
-            })?
+            .map_err(|e| other(format!("Could not read your saved passwords: {e:#}")))?
             .map(Zeroizing::new);
         payload.entries.push(DeferredEntry {
             key: key.to_string(),
@@ -476,7 +468,7 @@ fn unseal_and_write(
     }
     let id = sealed.key_id.as_str();
     let slot = store.restore_seal_slot(id).ok_or_else(|| {
-        ApplyError::Retry("the credential store cannot hold the import's key".to_string())
+        ApplyError::Retry("saved passwords cannot hold the import's key".to_string())
     })?;
     let lost = |reason: String| {
         queue_key_cleanup_logged(Some(config_dir), id);
@@ -529,7 +521,7 @@ fn unseal_and_write(
             Ok(current) => current.map(Zeroizing::new),
             Err(e) => {
                 outcome = Err(ApplyError::Retry(format!(
-                    "the credential store could not be read: {e:#}"
+                    "saved passwords could not be read: {e:#}"
                 )));
                 break;
             }

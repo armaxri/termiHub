@@ -345,12 +345,12 @@ impl ServerSecrets {
             result.map_err(|e| {
                 TerminalError::EmbeddedServerError(if status == CredentialStoreStatus::Locked {
                     format!(
-                        "The credential store is locked. Unlock it to save the password for \
+                        "Saved passwords are locked. Unlock them to save the password for \
                          embedded server {}.",
                         quote_name(&config.name)
                     )
                 } else {
-                    format!("Could not save the server password to the credential store: {e}")
+                    format!("Could not save the server password in saved passwords: {e}")
                 })
             })?;
             for (slot, _) in &passwords {
@@ -417,9 +417,9 @@ impl ServerSecrets {
                 );
                 if !self.store.keeps_secrets() {
                     message.push_str(
-                        " Credential storage is off, so embedded server passwords are only kept \
-                         until termiHub restarts; enable a credential store in Settings to keep \
-                         them.",
+                        " Saving passwords is off, so embedded server passwords are only kept \
+                         until termiHub restarts; turn on saving passwords in Settings ▸ \
+                         Passwords to keep them.",
                     );
                 }
                 Err(TerminalError::EmbeddedServerError(message))
@@ -427,12 +427,12 @@ impl ServerSecrets {
             Err(e) => Err(TerminalError::EmbeddedServerError(
                 if self.store.status() == CredentialStoreStatus::Locked {
                     format!(
-                        "The credential store is locked. Unlock it to start embedded server \
+                        "Saved passwords are locked. Unlock them to start embedded server \
                          {server_name}.",
                         server_name = quote_name(&server_name)
                     )
                 } else {
-                    format!("Could not read the server password from the credential store: {e}")
+                    format!("Could not read the server password from saved passwords: {e}")
                 },
             )),
         }
@@ -746,7 +746,7 @@ pub(crate) mod tests {
         let err = secrets.capture(&mut ftp("srv-1", "new")).unwrap_err();
         assert!(err.to_string().contains("locked"), "{err}");
         let err = secrets.resolve(&mut ftp("srv-1", "")).unwrap_err();
-        assert!(err.to_string().contains("Unlock it to start"), "{err}");
+        assert!(err.to_string().contains("Unlock them to start"), "{err}");
         assert!(!err.to_string().contains("hunter2"));
 
         store.set_status(UNLOCKED);
@@ -774,10 +774,7 @@ pub(crate) mod tests {
         // A restart (fresh memory) has lost it and says why.
         let restarted = ServerSecrets::new(store);
         let err = restarted.resolve(&mut ftp("srv-1", "")).unwrap_err();
-        assert!(
-            err.to_string().contains("Credential storage is off"),
-            "{err}"
-        );
+        assert!(err.to_string().contains("Saving passwords is off"), "{err}");
     }
 
     #[test]
