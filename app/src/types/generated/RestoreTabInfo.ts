@@ -33,4 +33,9 @@ unreachableReason?: string,
  * The tab reattaches to a background session that kept running (#7081),
  * so the dialog marks it "Keeps in background". Only present when true.
  */
-reattaches?: boolean, };
+reattaches?: boolean, 
+/**
+ * Logical id of the window the tab was in (#8684), so the dialog groups
+ * tabs by window. Absent for the main window and legacy sessions.
+ */
+windowId?: string, };
