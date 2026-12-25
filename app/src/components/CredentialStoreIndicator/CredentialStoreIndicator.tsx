@@ -8,6 +8,7 @@ import { openPasswordsSettings } from "@/utils/credentialSaveFailure";
 import "./CredentialStoreIndicator.css";
 import { t, tf } from "@/i18n/catalog";
 import { credentialStoreName } from "@/utils/platform";
+import { StatusBarTip } from "@/components/StatusBar/StatusBarTip";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /**
@@ -44,38 +45,40 @@ export function CredentialStoreIndicator() {
     if (attention) {
       const title = tf("statusBar.keychain.unavailableTitle", { store: store.place });
       return (
-        <button
-          type="button"
-          className="status-bar__item status-bar__item--interactive credential-indicator"
-          onClick={openPasswordsSettings}
-          aria-label={title}
-          title={title}
-          data-state="unavailable"
-          data-testid="credential-store-indicator"
-        >
-          <KeyRound size={ICON_SIZE.xs} data-icon="key-round" aria-hidden />
-          {attention.label}
-          <StatusDot
-            tone={attention.tone}
-            size="sm"
-            className="status-bar__attention-dot"
-            testId="credential-store-indicator-dot"
-            ariaHidden
-          />
-        </button>
+        <StatusBarTip content={title}>
+          <button
+            type="button"
+            className="status-bar__item status-bar__item--interactive credential-indicator"
+            onClick={openPasswordsSettings}
+            aria-label={title}
+            data-state="unavailable"
+            data-testid="credential-store-indicator"
+          >
+            <KeyRound size={ICON_SIZE.xs} data-icon="key-round" aria-hidden />
+            {attention.label}
+            <StatusDot
+              tone={attention.tone}
+              size="sm"
+              className="status-bar__attention-dot"
+              testId="credential-store-indicator-dot"
+              ariaHidden
+            />
+          </button>
+        </StatusBarTip>
       );
     }
     return (
-      <span
-        className="status-bar__item credential-indicator"
-        title={tf("statusBar.keychain.title", { store: store.place })}
-        data-state="available"
-        data-testid="credential-store-indicator"
-      >
-        {/* The key glyph means saved credentials; no connection type uses it (#5850). */}
-        <KeyRound size={ICON_SIZE.xs} data-icon="key-round" />
-        {tf("statusBar.keychain.label", { name: store.short })}
-      </span>
+      <StatusBarTip content={tf("statusBar.keychain.title", { store: store.place })}>
+        <span
+          className="status-bar__item credential-indicator"
+          data-state="available"
+          data-testid="credential-store-indicator"
+        >
+          {/* The key glyph means saved credentials; no connection type uses it (#5850). */}
+          <KeyRound size={ICON_SIZE.xs} data-icon="key-round" />
+          {tf("statusBar.keychain.label", { name: store.short })}
+        </span>
+      </StatusBarTip>
     );
   }
 
@@ -87,23 +90,24 @@ export function CredentialStoreIndicator() {
   const actionLabel = isLocked ? t("statusBar.lock.unlock") : t("statusBar.lock.lockNow");
 
   return (
-    <button
-      type="button"
-      className={`status-bar__item status-bar__item--interactive credential-indicator credential-indicator--button credential-indicator--${
-        isLocked ? "locked" : "unlocked"
-      }`}
-      onClick={handleClick}
-      aria-label={actionLabel}
-      title={actionLabel}
-      data-state={isLocked ? "locked" : "unlocked"}
-      data-testid="credential-store-indicator"
-    >
-      {isLocked ? (
-        <Lock size={ICON_SIZE.xs} aria-hidden />
-      ) : (
-        <LockOpen size={ICON_SIZE.xs} aria-hidden />
-      )}
-      {isLocked ? t("statusBar.lock.locked") : t("statusBar.lock.unlocked")}
-    </button>
+    <StatusBarTip content={actionLabel}>
+      <button
+        type="button"
+        className={`status-bar__item status-bar__item--interactive credential-indicator credential-indicator--button credential-indicator--${
+          isLocked ? "locked" : "unlocked"
+        }`}
+        onClick={handleClick}
+        aria-label={actionLabel}
+        data-state={isLocked ? "locked" : "unlocked"}
+        data-testid="credential-store-indicator"
+      >
+        {isLocked ? (
+          <Lock size={ICON_SIZE.xs} aria-hidden />
+        ) : (
+          <LockOpen size={ICON_SIZE.xs} aria-hidden />
+        )}
+        {isLocked ? t("statusBar.lock.locked") : t("statusBar.lock.unlocked")}
+      </button>
+    </StatusBarTip>
   );
 }

@@ -1,16 +1,18 @@
 /**
- * Tests for the terminal syntax-highlighting status-bar indicator + quick
- * toggle (#1704).
+ * Tests for the terminal syntax-highlighting status-bar indicator and menu
+ * (#1704, #8716).
  *
- * For the active terminal session the status bar shows "Highlighting: ON/OFF"
+ * For the active terminal session the status bar shows "Highlighting: On/Off"
  * reflecting the resolved state (global config folded with the per-connection
- * override) plus the runtime per-session toggle. Clicking flips the
- * non-persisted per-session toggle (`setSessionHighlighting`). The indicator
+ * override) plus the runtime per-session toggle. Clicking opens a menu with the
+ * current value ticked; choosing sets the non-persisted per-session toggle
+ * (`setSessionHighlighting`). A click alone changes nothing. The indicator
  * stays hidden until the feature is globally enabled or already effectively on
  * for the session.
  */
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { openMenu } from "@/test/automationRowMenu";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAppStore } from "@/store/appStore";
@@ -69,6 +71,8 @@ describe("StatusBar — syntax-highlighting indicator", () => {
     container.remove();
   });
 
+  const menuRow = (testId: string) =>
+    document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
   const query = () => container.querySelector('[data-testid="status-bar-highlighting"]');
   const render = async () => {
     await act(async () => {
@@ -85,16 +89,16 @@ describe("StatusBar — syntax-highlighting indicator", () => {
     expect(query()).toBeNull();
   });
 
-  it("shows 'Highlighting: ON' for an active terminal session when the feature is on", async () => {
+  it("shows 'Highlighting: On' for an active terminal session when the feature is on", async () => {
     setActiveTab({ config: sshConfig });
     setGlobalHighlighting({ enabled: true });
     await render();
     const item = query();
     expect(item).not.toBeNull();
-    expect(item!.textContent).toContain("Highlighting: ON");
+    expect(item!.textContent).toContain("Highlighting: On");
   });
 
-  it("shows 'Highlighting: OFF' when a per-connection override forces it off (global on)", async () => {
+  it("shows 'Highlighting: Off' when a per-connection override forces it off (global on)", async () => {
     setActiveTab({ config: sshConfig });
     setGlobalHighlighting({ enabled: true });
     setPerConnection("tab-1", {
@@ -103,7 +107,7 @@ describe("StatusBar — syntax-highlighting indicator", () => {
     await render();
     const item = query();
     expect(item).not.toBeNull();
-    expect(item!.textContent).toContain("Highlighting: OFF");
+    expect(item!.textContent).toContain("Highlighting: Off");
   });
 
   it("shows the indicator when a per-connection override forces it on while global is off", async () => {
@@ -114,26 +118,49 @@ describe("StatusBar — syntax-highlighting indicator", () => {
     await render();
     const item = query();
     expect(item).not.toBeNull();
-    expect(item!.textContent).toContain("Highlighting: ON");
+    expect(item!.textContent).toContain("Highlighting: On");
   });
 
-  it("clicking flips the per-session toggle without persisting", async () => {
+  it("opens a menu on click and changes nothing by itself (#8716)", async () => {
+    setActiveTab({ config: sshConfig });
+    setGlobalHighlighting({ enabled: true });
+    await render();
+    act(() => (query() as HTMLButtonElement).click());
+    openMenu("status-bar-highlighting");
+    expect(useAppStore.getState().sessionHighlighting["s1"]).toBeUndefined();
+    const menu = document.querySelector('[data-testid="status-bar-highlighting-menu"]')!;
+    expect(menu).not.toBeNull();
+    const checked = menu.querySelector('[role="menuitemradio"][aria-checked="true"]');
+    expect(checked?.textContent).toBe("On");
+    expect(menu.textContent).toContain("Highlighting settings…");
+  });
+
+  it("choosing Off, then On, sets the per-session toggle without persisting", async () => {
     setActiveTab({ config: sshConfig });
     setGlobalHighlighting({ enabled: true });
     await render();
 
-    act(() => {
-      (query() as HTMLButtonElement).click();
-    });
-
+    openMenu("status-bar-highlighting");
+    act(() => menuRow("status-bar-highlighting-off").click());
     expect(useAppStore.getState().sessionHighlighting["s1"]).toBe(false);
-    expect(query()!.textContent).toContain("Highlighting: OFF");
+    expect(query()!.textContent).toContain("Highlighting: Off");
 
-    act(() => {
-      (query() as HTMLButtonElement).click();
-    });
+    openMenu("status-bar-highlighting");
+    expect(menuRow("status-bar-highlighting-off").getAttribute("aria-checked")).toBe("true");
+    act(() => menuRow("status-bar-highlighting-on").click());
     expect(useAppStore.getState().sessionHighlighting["s1"]).toBe(true);
-    expect(query()!.textContent).toContain("Highlighting: ON");
+    expect(query()!.textContent).toContain("Highlighting: On");
+  });
+
+  it("opens the terminal settings from its menu", async () => {
+    const openSettingsTab = vi.fn();
+    setActiveTab({ config: sshConfig });
+    setGlobalHighlighting({ enabled: true });
+    useAppStore.setState({ openSettingsTab });
+    await render();
+    openMenu("status-bar-highlighting");
+    act(() => menuRow("status-bar-highlighting-settings").click());
+    expect(openSettingsTab).toHaveBeenCalledWith({ category: "terminal" });
   });
 
   it("is hidden for a non-terminal (editor) tab", async () => {

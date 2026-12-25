@@ -6,6 +6,7 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { HiddenStatusItem, ShownGroupedItem } from "./StatusBarLayout";
 import { StatusBarName } from "./StatusBarLabel";
 import { overflowPanelPosition } from "./overflowPanelPosition";
+import { StatusBarTip } from "./StatusBarTip";
 
 /** Props for {@link StatusBarOverflowButton}. */
 export interface StatusBarOverflowButtonProps {
@@ -235,15 +236,16 @@ export function StatusBarOverflowPanel({
         data-testid="status-bar-overflow-host"
         hidden={!heading}
       >
-        <div
-          id={headingId}
-          className="status-bar__overflow-heading"
-          data-testid="status-bar-overflow-host-heading"
-          title={heading ?? undefined}
-        >
-          <MEANING_ICONS.hostStats size={ICON_SIZE.xs} aria-hidden />
-          <StatusBarName text={heading ?? ""} host />
-        </div>
+        <StatusBarTip content={heading ?? undefined}>
+          <div
+            id={headingId}
+            className="status-bar__overflow-heading"
+            data-testid="status-bar-overflow-host-heading"
+          >
+            <MEANING_ICONS.hostStats size={ICON_SIZE.xs} aria-hidden />
+            <StatusBarName text={heading ?? ""} host />
+          </div>
+        </StatusBarTip>
         <div className="status-bar__overflow-list">
           {shownHere.map((item) => (
             <ShownInBarRow key={item.id} home={item.home} />

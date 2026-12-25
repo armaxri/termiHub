@@ -182,7 +182,7 @@ test("the chip and popup follow an in-app update to Restart to update", async ({
   await expect(page.locator(POPUP)).toHaveCount(0);
   await expect(chip).toHaveText("Restart to update");
   await expect(chip).toHaveAttribute(
-    "title",
+    "data-tooltip",
     "termiHub v0.2.0 is downloaded and verified — click to review and restart"
   );
   await chip.click();
@@ -217,7 +217,7 @@ test("a skipped version shows a neutral chip that opens Settings ▸ Updates", a
   });
   const chip = page.locator(CHIP);
   await expect(chip).toHaveText("Skipped v0.2.0");
-  await expect(chip).toHaveAttribute("title", "v0.2.0 skipped — click to review");
+  await expect(chip).toHaveAttribute("data-tooltip", "v0.2.0 skipped — click to review");
   await expect(chip.locator("[data-testid=update-indicator-dot]")).toHaveCount(0);
   await expect(page.locator(POPUP)).toHaveCount(0);
   await shoot(page, chipArea(page), "chip-skipped", testInfo);

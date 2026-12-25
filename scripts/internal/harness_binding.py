@@ -67,8 +67,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Iterator, Optional
 
-#: Attributes whose value is user-facing copy.
-TEXT_ATTRIBUTES = frozenset({"aria-label", "title", "placeholder", "aria-description", "alt"})
+#: Attributes whose value is user-facing copy. `data-tooltip` holds a status-bar
+#: item's shared-Tooltip text (#8716), which replaced its native `title`.
+TEXT_ATTRIBUTES = frozenset(
+    {"aria-label", "title", "data-tooltip", "placeholder", "aria-description", "alt"}
+)
 
 #: ``# unbound: <reason>`` on the line of a literal.
 MARKER = re.compile(r"#\s*unbound:\s*(.*)$")

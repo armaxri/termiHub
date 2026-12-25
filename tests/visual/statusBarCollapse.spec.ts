@@ -167,7 +167,7 @@ async function measureBar(page: Page) {
 /**
  * The host's visible text (#6390): when cut, an element inside draws an
  * ellipsis (a flex box never does) and the end of the name stays visible, as in
- * tabs; the user@ is left to the SSH chip; the full host is in the title.
+ * tabs; the user@ is left to the SSH chip; the full host is in the tooltip.
  */
 async function hostCut(page: Page) {
   return page.evaluate((host) => {
@@ -186,9 +186,9 @@ async function hostCut(page: Page) {
     );
     const style = cutter ? getComputedStyle(cutter) : null;
     const names = [
-      button.getAttribute("title"),
+      button.getAttribute("data-tooltip"),
       button.getAttribute("aria-label"),
-      ...parts.map((e) => e.getAttribute("title")),
+      ...parts.map((e) => e.getAttribute("data-tooltip")),
     ];
     const text = (button.innerText ?? "").trim();
     return {
@@ -297,7 +297,7 @@ async function iconOnlyNames(page: Page) {
           // A Radix tooltip names it in aria-describedby only while open; the
           // trigger's aria-label carries the same words.
           aria: el.getAttribute("aria-label") ?? el.textContent ?? "",
-          title: el.getAttribute("title") ?? el.getAttribute("aria-label") ?? "",
+          title: el.getAttribute("data-tooltip") ?? el.getAttribute("aria-label") ?? "",
         }))
     );
   });
@@ -370,20 +370,17 @@ for (const viewport of WINDOWS) {
       // The shield after :22 is explained by the chip's tooltip and name.
       const ssh = page.locator("[data-testid=status-bar] [data-testid=status-bar-ssh]");
       if ((await ssh.count()) > 0) {
-        await expect.soft(ssh).toHaveAttribute("title", /Encrypted \(SSH\), host key/u);
+        await expect.soft(ssh).toHaveAttribute("data-tooltip", /Encrypted \(SSH\), host key/u);
         await expect.soft(ssh).toHaveAttribute("aria-label", /encrypted, host key/u);
-        // Hovering the shield itself names what it means (#6421): the title
-        // under the pointer is the shield's own, not the whole chip's.
-        const shieldTip = await ssh.evaluate((chip) => {
-          const shield = chip.querySelector("[data-testid=status-bar-ssh-trust]");
-          if (!shield) return null;
-          const r = shield.getBoundingClientRect();
-          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return hit?.closest("[title]")?.getAttribute("title") ?? null;
-        });
-        expect
-          .soft(shieldTip, "the shield has its own tooltip")
-          .toMatch(/^Encrypted \(SSH\), host key/u);
+        // The chip's tooltip ends with what the shield means (#6421, #8716):
+        // the shared tooltip, never a native title nested on the shield.
+        const nativeTitles = await ssh.evaluate(
+          (chip) =>
+            [chip, ...Array.from(chip.querySelectorAll("*"))].filter((el) =>
+              el.hasAttribute("title")
+            ).length
+        );
+        expect.soft(nativeTitles, "the SSH chip carries no native title").toBe(0);
       }
       // A metric names the host it measures (#6421): beside an icon-only host
       // chip, "Disk 91%" alone does not say whose disk.
@@ -397,7 +394,7 @@ for (const viewport of WINDOWS) {
           .filter((el): el is HTMLElement => el !== null)
           .map((el) => ({
             testId: el.dataset.testid ?? "?",
-            title: el.getAttribute("title") ?? "",
+            title: el.getAttribute("data-tooltip") ?? "",
             aria: el.getAttribute("aria-label") ?? "",
           }))
       );

@@ -1,3 +1,4 @@
+import { tooltipOf, withTooltip } from "@/test/tooltip";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -54,7 +55,7 @@ describe("PortableBadge", () => {
   it("renders nothing when not in portable mode", () => {
     useAppStore.setState({ isPortableMode: false });
     act(() => {
-      root.render(<PortableBadge />);
+      root.render(withTooltip(<PortableBadge />));
     });
     expect(container.querySelector('[data-testid="portable-badge"]')).toBeNull();
   });
@@ -62,7 +63,7 @@ describe("PortableBadge", () => {
   it("renders the badge when in portable mode", () => {
     useAppStore.setState({ isPortableMode: true, portableDataDir: "/data" });
     act(() => {
-      root.render(<PortableBadge />);
+      root.render(withTooltip(<PortableBadge />));
     });
     const badge = container.querySelector('[data-testid="portable-badge"]');
     expect(badge).not.toBeNull();
@@ -72,26 +73,26 @@ describe("PortableBadge", () => {
   it("includes the data directory path in the tooltip when portableDataDir is set", () => {
     useAppStore.setState({ isPortableMode: true, portableDataDir: "/opt/termihub/data" });
     act(() => {
-      root.render(<PortableBadge />);
+      root.render(withTooltip(<PortableBadge />));
     });
     const badge = container.querySelector('[data-testid="portable-badge"]') as HTMLElement;
-    expect(badge.title).toContain("/opt/termihub/data");
-    expect(badge.title).toContain("Portable mode");
+    expect(tooltipOf(badge)).toContain("/opt/termihub/data");
+    expect(tooltipOf(badge)).toContain("Portable mode");
   });
 
   it("shows generic tooltip when portableDataDir is null", () => {
     useAppStore.setState({ isPortableMode: true, portableDataDir: null });
     act(() => {
-      root.render(<PortableBadge />);
+      root.render(withTooltip(<PortableBadge />));
     });
     const badge = container.querySelector('[data-testid="portable-badge"]') as HTMLElement;
-    expect(badge.title).toBe("Portable mode");
+    expect(tooltipOf(badge)).toBe("Portable mode");
   });
 
   it("badge disappears after switching from portable to installed mode", () => {
     useAppStore.setState({ isPortableMode: true, portableDataDir: "/data" });
     act(() => {
-      root.render(<PortableBadge />);
+      root.render(withTooltip(<PortableBadge />));
     });
     expect(container.querySelector('[data-testid="portable-badge"]')).not.toBeNull();
 

@@ -8,6 +8,7 @@
  * - The menu is headed by the host as configured; the resolved hostname is a
  *   muted detail.
  */
+import { tooltipOf } from "@/test/tooltip";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
@@ -198,7 +199,7 @@ describe("StatusBar — monitoring states and host menu (#5840)", () => {
 
     const chip = q("monitoring-unavailable")!;
     expect(chip.textContent).toContain("Monitoring unavailable");
-    expect(chip.getAttribute("title")).toContain("remote output unreadable");
+    expect(tooltipOf(chip)).toContain("remote output unreadable");
     expect(chip.className).not.toContain("monitoring-status__error");
     expect(q("monitoring-waiting")).toBeNull();
     // Something went wrong: a warning icon, unlike a host without stats or a

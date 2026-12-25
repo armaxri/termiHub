@@ -415,7 +415,7 @@ class TestProductRunMonitoring(
         return tab_id
 
     def _numbers(self) -> dict[str, Optional[str]]:
-        return {k: self.driver.get_attribute(f"monitoring-{k}", "title") for k in ("cpu", "mem", "disk")}
+        return {k: self.driver.get_attribute(f"monitoring-{k}", "data-tooltip") for k in ("cpu", "mem", "disk")}
 
     def test_01_stats(self):
         with self.step(
@@ -494,7 +494,7 @@ class TestProductRunMonitoring(
                 timeout=90.0, what="the unsupported-host state",
             )
             label = self.driver.get_text("monitoring-unsupported")
-            reason = self.driver.get_attribute("monitoring-unsupported", "title") or ""
+            reason = self.driver.get_attribute("monitoring-unsupported", "data-tooltip") or ""
             self.evidence(f"status bar: {label!r}; tooltip {reason!r}")
             assert "Monitoring unavailable" in label, label
             assert "sh" in reason, reason

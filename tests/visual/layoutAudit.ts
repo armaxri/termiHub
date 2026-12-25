@@ -80,6 +80,7 @@ export function auditLayout({ root, styledClasses }: AuditArgs): LayoutIssue[] {
     const label =
       el.getAttribute("aria-label") ??
       el.getAttribute("title") ??
+      el.getAttribute("data-tooltip") ??
       (el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
     const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/)[0] : "";
     const id = testId
