@@ -42,7 +42,6 @@ import {
   MenuItem,
   MenuSeparator,
   useMenuAfterClose,
-  PaneNotice,
 } from "@/components/ui";
 import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
@@ -158,11 +157,8 @@ import {
 } from "./AgentReconnectingMenuNote";
 import { useSessionLink } from "@/hooks/useSessionLink";
 import {
-  SessionLinkIcon,
-  SessionReconnectButton,
+  SessionLinkLine,
   sessionLinkChangesUnavailable,
-  sessionLinkHeading,
-  sessionLinkTone,
 } from "@/components/SessionLink/sessionLinkNotice";
 import { parentDir } from "@/utils/paths";
 import { hasBinaryExtension } from "@/utils/fileTextProbe";
@@ -2158,29 +2154,11 @@ export function FileBrowser() {
             )}
 
             {sessionLink !== "up" ? (
-              <PaneNotice
-                placement="stacked"
-                {...sessionLinkTone(sessionLink)}
-                data-testid="file-browser-link-banner"
-                icon={<SessionLinkIcon testId="file-browser-link-banner-icon" />}
-                heading={sessionLinkHeading(sessionLink, linkHost)}
-                subheading={
-                  sessionLink === "reconnecting"
-                    ? "Changes wait until it is back."
-                    : "The list shows the last known contents. Reconnect to browse and make changes."
-                }
-                announce="polite"
-                liveTestId="file-browser-link-banner-live"
-                autoFocusPrimaryAction={false}
-                actions={
-                  reconnectSession && (
-                    <SessionReconnectButton
-                      onClick={reconnectSession}
-                      title="Reconnect the session so you can browse and make changes"
-                      testId="file-browser-link-reconnect"
-                    />
-                  )
-                }
+              <SessionLinkLine
+                link={sessionLink}
+                host={linkHost}
+                reconnect={reconnectSession}
+                testIdPrefix="file-browser"
               />
             ) : (
               agentReconnecting && (
