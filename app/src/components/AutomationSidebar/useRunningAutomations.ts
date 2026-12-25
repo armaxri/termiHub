@@ -4,6 +4,7 @@ import { useAppStore } from "@/store/appStore";
 import { macroTargetLabel } from "@/store/slices/macroRunHistory";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
 import { currentStep, typedPercent } from "@/utils/runProgress";
+import { stopRunningAutomation } from "@/utils/automationTabBadge";
 import { showTerminal } from "@/utils/showTerminal";
 import type { AutomationRunTarget } from "./AutomationRow";
 
@@ -20,8 +21,11 @@ export function useRunningAutomations(): Map<string, AutomationRunTarget[]> {
   const waits = useAppStore((s) => s.automationWaits);
   const cancelWorkflowRun = useAppStore((s) => s.cancelWorkflowRun);
   const cancelMacroPlaybackOnTab = useAppStore((s) => s.cancelMacroPlaybackOnTab);
+  const cancelMacroPlayback = useAppStore((s) => s.cancelMacroPlayback);
 
   return useMemo(() => {
+    // Every Stop takes the one shared path (#8581).
+    const actions = { cancelWorkflowRun, cancelMacroPlayback, cancelMacroPlaybackOnTab };
     const byId = new Map<string, AutomationRunTarget[]>();
     const add = (automationId: string, target: AutomationRunTarget) => {
       const list = byId.get(automationId) ?? [];
@@ -41,7 +45,7 @@ export function useRunningAutomations(): Map<string, AutomationRunTarget[]> {
           total: run.total,
         }),
         onShow: () => showTerminal(run.tabId),
-        onStop: () => cancelWorkflowRun(run.runId),
+        onStop: () => stopRunningAutomation(actions, { kind: "workflow", runId: run.runId }),
       });
     }
     if (playback) {
@@ -57,10 +61,17 @@ export function useRunningAutomations(): Map<string, AutomationRunTarget[]> {
             percent: typedPercent(typed, playback.total),
           }),
           onShow: () => showTerminal(tabId),
-          onStop: () => cancelMacroPlaybackOnTab(tabId),
+          onStop: () => stopRunningAutomation(actions, { kind: "macro" }, tabId),
         });
       }
     }
     return byId;
-  }, [workflowRuns, playback, waits, cancelWorkflowRun, cancelMacroPlaybackOnTab]);
+  }, [
+    workflowRuns,
+    playback,
+    waits,
+    cancelWorkflowRun,
+    cancelMacroPlayback,
+    cancelMacroPlaybackOnTab,
+  ]);
 }

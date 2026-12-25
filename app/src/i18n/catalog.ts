@@ -1066,6 +1066,8 @@ const en = {
   "automation.stop.allLabel": "Stop {name} on every terminal",
   "automation.stop.all": "Stop all ({count})",
   "automation.stop.target": "Stop on {target}",
+  "automation.toast.stop": "Stop",
+  "automation.toast.hide": "Hide",
   "automation.triggers.on": "Triggers on · {triggers}",
   "automation.triggers.off": "Triggers off · {triggers}",
   "automation.triggers.blocked": "Triggers are on but cannot start it · {triggers}",
@@ -1151,6 +1153,7 @@ const en = {
   "automation.running.typed": "in {tab}, {percent} % typed",
   "automation.running.waiting": "in {tab}, step {step} of {total} waits for you",
   "automation.running.show": "Show {tab}",
+  "automation.finished.ranIn": "Ran “{name}” in {tab}",
   "automation.running.onTerminals": "On {count} terminals",
   "automation.marker.running": "Running",
   "automation.marker.runningCount": "Running {count}",
@@ -1982,6 +1985,7 @@ const en = {
   "terminalToolbar.record.stop": "Stop recording",
   "terminalToolbar.play.start": "Run automation…",
   "terminalToolbar.play.stop": "Stop automation ({percent} % typed)",
+  "terminalToolbar.play.stopRun": "Stop automation ({progress})",
   "terminalToolbar.chip.broadcast": "Broadcasting",
   "terminalToolbar.chip.logging": "Logging",
   "terminalToolbar.chip.recording": "Stop recording",
@@ -1999,6 +2003,7 @@ const en = {
   "terminalToolbar.chip.recordingStopping": "Stopping…",
   "terminalToolbar.chip.playback": "Stop “{name}” ({percent} % typed)",
   "terminalToolbar.chip.playbackSeveral": "Stop “{name}” in {count} terminals",
+  "terminalToolbar.chip.run": "Stop “{name}” ({progress})",
   // ── What a bare-word choice means (choiceHelp.ts, #6036) ────────────────
   // Same shape as the tunnel types: a summary for the line under the choice,
   // then what it is, how it works and when to pick it.

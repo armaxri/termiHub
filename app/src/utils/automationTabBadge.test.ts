@@ -1,5 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { runningAutomationLabel, runningAutomationOnTab } from "./automationTabBadge";
+import { describe, it, expect, vi } from "vitest";
+import {
+  activeTerminalRun,
+  runningAutomationLabel,
+  runningAutomationOnTab,
+  stopRunningAutomation,
+} from "./automationTabBadge";
 import type { MacroPlaybackState, WorkflowRunState } from "@/store/appStore";
 
 const playback = (over: Partial<MacroPlaybackState> = {}): MacroPlaybackState => ({
@@ -68,5 +73,55 @@ describe("runningAutomationOnTab (#5818 slice 5)", () => {
         stop: { kind: "macro" },
       })
     ).toBe("Running automation “Deploy” (step 3 of 5)");
+  });
+});
+
+describe("activeTerminalRun (#8581)", () => {
+  it("names a step-by-step run in the active terminal for the chip and the row", () => {
+    expect(activeTerminalRun(null, [run], "b")).toEqual({
+      chipLabel: "Stop “Health” (step 2 of 2)",
+      menuLabel: "Stop automation (step 2 of 2)",
+      stop: { kind: "workflow", runId: "r1" },
+    });
+  });
+
+  it("ignores a step-by-step run in another terminal", () => {
+    expect(activeTerminalRun(null, [run], "a")).toBeNull();
+    expect(activeTerminalRun(null, [run], null)).toBeNull();
+  });
+
+  it("names a playback that types keys wherever it types, stopping all of it", () => {
+    expect(activeTerminalRun(playback(), [run], "b")).toEqual({
+      chipLabel: "Stop “Deploy” (75 % typed)",
+      menuLabel: "Stop automation (75 % typed)",
+      stop: { kind: "macro" },
+    });
+    expect(activeTerminalRun(playback({ targetTabIds: ["a", "c"] }), [], "a")?.chipLabel).toBe(
+      "Stop “Deploy” in 2 terminals"
+    );
+  });
+});
+
+describe("stopRunningAutomation (#8581)", () => {
+  const actions = () => ({
+    cancelWorkflowRun: vi.fn(),
+    cancelMacroPlayback: vi.fn(),
+    cancelMacroPlaybackOnTab: vi.fn(),
+  });
+
+  it("stops a step-by-step run by its id", () => {
+    const a = actions();
+    stopRunningAutomation(a, { kind: "workflow", runId: "r1" }, "b");
+    expect(a.cancelWorkflowRun).toHaveBeenCalledWith("r1");
+    expect(a.cancelMacroPlayback).not.toHaveBeenCalled();
+  });
+
+  it("stops a playback on one terminal, or on all of them when none is named", () => {
+    const a = actions();
+    stopRunningAutomation(a, { kind: "macro" }, "a");
+    expect(a.cancelMacroPlaybackOnTab).toHaveBeenCalledWith("a");
+    stopRunningAutomation(a, { kind: "macro" });
+    expect(a.cancelMacroPlayback).toHaveBeenCalledTimes(1);
+    expect(a.cancelWorkflowRun).not.toHaveBeenCalled();
   });
 });

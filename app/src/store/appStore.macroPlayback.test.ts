@@ -87,6 +87,8 @@ describe("appStore — macro playback slice (#1675)", () => {
   installSessionLifecycleHarness();
 
   beforeEach(() => {
+    // The user is at the window: a finished run in its shown terminal stays quiet (#8582).
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     useAppStore.setState(useAppStore.getInitialState());
     injected = [];
     registerTerminalInputInjector(async (_tabId, data) => {

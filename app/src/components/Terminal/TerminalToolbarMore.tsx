@@ -11,8 +11,7 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { StopIcon } from "@/components/ui/StopIcon";
-import { typedPercent } from "@/utils/runProgress";
-import { t, tf } from "@/i18n/catalog";
+import { t } from "@/i18n/catalog";
 import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
 import { SerialLineMenuItems } from "./SerialLineMenuItems";
 
@@ -20,14 +19,15 @@ import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Keeps the open menu this far from every window edge (same as the file browser menu, #5624). */
 export const TERMINAL_MENU_EDGE_PADDING = 8;
 
-/** Progress of a running automation, as the store reports it. */
-export interface PlaybackProgress {
-  /** The automation's name. */
-  macroName: string;
-  played: number;
-  total: number;
-  /** The terminals it still runs in, when there were several. */
-  targetTabIds?: readonly string[];
+/**
+ * The automation the toolbar stops, in words (#8581): the playback that types
+ * keys, or the step-by-step run in the active terminal (`activeTerminalRun`).
+ */
+export interface ToolbarRun {
+  /** The chip: `Stop “Deploy” (50 % typed)`, `Stop “Health check” (step 2 of 3)`. */
+  chipLabel: string;
+  /** The "…" row: `Stop automation (step 2 of 3)`. */
+  menuLabel: string;
 }
 
 /** State and callbacks of the actions that live in the "…" menu. */
@@ -44,9 +44,11 @@ export interface TerminalToolbarMoreProps {
   /** Something is recorded, with or without a chip. */
   recording: boolean;
   onToggleRecording: () => void;
-  playback: PlaybackProgress | null;
+  /** The running automation, whichever kind; `null` while none runs here. */
+  run: ToolbarRun | null;
   onRunAutomation: () => void;
-  onStopPlayback: () => void;
+  /** Stop `run`, the same way every other Stop does (`stopRunningAutomation`). */
+  onStopRun: () => void;
   /**
    * Merge the active split into its neighbour, keeping its sessions (#6750).
    * Omitted with one panel, which hides the row.
@@ -88,25 +90,15 @@ export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
     onToggleLogging,
     recordingLabel,
     onToggleRecording,
-    playback,
-    onStopPlayback,
+    run,
+    onStopRun,
   } = props;
   const moreLabel = t("terminalToolbar.more");
-  const terminals = playback?.targetTabIds?.length ?? 1;
-  // It stops the run in every terminal, so it says in how many.
-  const playbackLabel = !playback
-    ? ""
-    : terminals > 1
-      ? tf("terminalToolbar.chip.playbackSeveral", { name: playback.macroName, count: terminals })
-      : tf("terminalToolbar.chip.playback", {
-          name: playback.macroName,
-          percent: typedPercent(playback.played, playback.total),
-        });
   const activeCount =
     Number(broadcastActive) +
     Number(loggingActive) +
     Number(recordingLabel !== null) +
-    Number(playback !== null);
+    Number(run !== null);
 
   return (
     <>
@@ -140,13 +132,13 @@ export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
               testId="terminal-view-active-recording"
             />
           )}
-          {playback && (
+          {run && (
             <ActiveChip
-              label={playbackLabel}
-              tooltip={withActionAccelerator(playbackLabel, "play-macro")}
+              label={run.chipLabel}
+              tooltip={withActionAccelerator(run.chipLabel, "play-macro")}
               icon={<StopIcon size={ICON_SIZE.xs} />}
               tone="run"
-              onClick={onStopPlayback}
+              onClick={onStopRun}
               testId="terminal-view-active-playback"
             />
           )}
@@ -204,9 +196,9 @@ function MoreMenuItems({
   onToggleLogging,
   recording,
   onToggleRecording,
-  playback,
+  run,
   onRunAutomation,
-  onStopPlayback,
+  onStopRun,
   onMergePanel,
   onEvenOutPanels,
   serialTab,
@@ -268,17 +260,13 @@ function MoreMenuItems({
         {recording ? t("terminalToolbar.record.stop") : t("terminalToolbar.record.start")}
       </MenuItem>
       <MenuItem
-        icon={playback ? <StopIcon size={ICON_SIZE.xs} /> : <Play size={ICON_SIZE.sm} />}
+        icon={run ? <StopIcon size={ICON_SIZE.xs} /> : <Play size={ICON_SIZE.sm} />}
         shortcut={getActionAccelerator("play-macro")}
-        onSelect={playback ? onStopPlayback : onRunAutomation}
-        data-active={playback !== null}
+        onSelect={run ? onStopRun : onRunAutomation}
+        data-active={run !== null}
         data-testid="terminal-view-run-automation"
       >
-        {playback
-          ? tf("terminalToolbar.play.stop", {
-              percent: typedPercent(playback.played, playback.total),
-            })
-          : t("terminalToolbar.play.start")}
+        {run ? run.menuLabel : t("terminalToolbar.play.start")}
       </MenuItem>
       {serialTab && <SerialLineMenuItems tab={serialTab} testIdPrefix="terminal-view" />}
     </>

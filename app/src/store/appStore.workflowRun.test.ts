@@ -473,6 +473,8 @@ describe("appStore — workflow run slice (#1852)", () => {
   const regionView = (): RegionView => transport.onlyRegionView();
 
   beforeEach(() => {
+    // The user is at the window: a finished run in its shown terminal stays quiet (#8582).
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     useAppStore.setState(useAppStore.getInitialState());
     resetOnConnectDispatchState();
     savedWorkflows.length = 0;
