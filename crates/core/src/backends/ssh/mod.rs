@@ -241,6 +241,30 @@ impl Default for Ssh {
     }
 }
 
+/// When the "Save credentials" switch is shown: only for the auth methods
+/// that have a secret to store (#8887). Password auth saves the password, key
+/// auth saves the key's passphrase. SSH agent auth has nothing to save (the
+/// keys live in ssh-agent), and keyboard-interactive answers are asked fresh
+/// every time, so the switch is hidden there.
+///
+/// [`Condition`] has no "one of" test, so this reads "`authMethod` is not
+/// `agent`, and it is `password` or `key`": the negated primary test always
+/// holds for the two secret methods, and the `any_of` list picks them. A
+/// connection saved earlier with agent or keyboard-interactive auth and the
+/// flag on loads unchanged; the hidden flag has nothing to save.
+fn save_credentials_visible_when() -> Condition {
+    let auth_is = |method: &str| Condition {
+        field: "authMethod".to_string(),
+        equals: serde_json::json!(method),
+        ..Default::default()
+    };
+    Condition {
+        negate: true,
+        any_of: vec![auth_is("password"), auth_is("key")],
+        ..auth_is("agent")
+    }
+}
+
 /// Parse the `port` setting into a `u16`, defaulting to `22`.
 ///
 /// Accepts either a JSON number or a numeric string. An out-of-range value is
@@ -517,7 +541,7 @@ impl ConnectionType for Ssh {
                             placeholder: None,
                             supports_env_expansion: false,
                             supports_tilde_expansion: false,
-                            visible_when: None,
+                            visible_when: Some(save_credentials_visible_when()),
                         },
                     ],
                 },
@@ -1674,6 +1698,34 @@ mod tests {
             keys,
             vec!["authMethod", "password", "keyPath", "savePassword"]
         );
+    }
+
+    /// #8887: "Save credentials" shows only for the auth methods with a secret
+    /// to store (password, key passphrase), never for SSH agent or
+    /// keyboard-interactive auth.
+    #[test]
+    fn save_credentials_visible_only_for_secret_auth_methods() {
+        use crate::connection::schema_defaults::is_field_visible;
+        let ssh = Ssh::new();
+        let schema = ssh.settings_schema();
+        let field = schema
+            .groups
+            .iter()
+            .flat_map(|g| g.fields.iter())
+            .find(|f| f.key == crate::connection::SAVE_PASSWORD_KEY)
+            .expect("savePassword field");
+        let shown = |method: &str| {
+            let mut settings = serde_json::Map::new();
+            settings.insert("authMethod".to_string(), serde_json::json!(method));
+            settings.insert("savePassword".to_string(), serde_json::json!(true));
+            is_field_visible(field, &settings)
+        };
+        assert!(shown("password"));
+        assert!(shown("key"));
+        assert!(!shown("agent"));
+        assert!(!shown(
+            keyboard_interactive::AUTH_METHOD_KEYBOARD_INTERACTIVE
+        ));
     }
 
     /// #5186: the save-credentials help is mode-neutral — the frontend appends

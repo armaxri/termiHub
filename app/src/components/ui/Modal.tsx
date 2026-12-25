@@ -4,6 +4,7 @@ import { CheckCircle2, Info, X } from "lucide-react";
 import { isImeComposing } from "@/utils/imeComposition";
 import { useRowsBelow } from "@/hooks/useRowsBelow";
 import { Button } from "./Button";
+import { InlineStatus as InlineStatusLine } from "./InlineStatus";
 import { MoreBelow } from "./MoreBelow";
 import { closeOpenTooltips } from "./Tooltip";
 import { registerInlineStatusSink, toast, type InlineStatus } from "./Toast/toast";
@@ -552,6 +553,14 @@ export interface UnsavedChangesDialogProps {
    * the {@link Modal} dismiss guard), only Cancel and "Discard changes" are offered.
    */
   onSaveAndClose?: () => void | Promise<void>;
+  /**
+   * Why the editor cannot save yet (#8886): the editor's own "Still needed"
+   * line, links included. When set, the dialog says it and "Save and close"
+   * shows as unavailable, described by that line; a click on it still calls
+   * {@link onSaveAndClose}, which should close the dialog and take the user to
+   * the first blocking field instead of doing nothing behind the scrim.
+   */
+  saveBlocked?: React.ReactNode;
   /** A sentence after the question, e.g. that a running service keeps running unchanged. */
   note?: string;
 }
@@ -582,9 +591,12 @@ export function UnsavedChangesDialog({
   onCancel,
   onJustClose,
   onSaveAndClose,
+  saveBlocked,
   note,
 }: UnsavedChangesDialogProps): React.ReactElement {
   const message = [unsavedChangesMessage(subject, name), note].filter(Boolean).join(" ");
+  const blockedId = React.useId();
+  const blocked = Boolean(onSaveAndClose && saveBlocked);
   return (
     <Modal
       open={open}
@@ -606,6 +618,9 @@ export function UnsavedChangesDialog({
             <Button
               variant="primary"
               onClick={onSaveAndClose}
+              aria-disabled={blocked || undefined}
+              aria-describedby={blocked ? blockedId : undefined}
+              data-invalid={blocked || undefined}
               data-testid="unsaved-changes-save-and-close"
             >
               Save and close
@@ -617,6 +632,14 @@ export function UnsavedChangesDialog({
       <p aria-hidden="true" data-testid="unsaved-changes-message">
         {message}
       </p>
+      {blocked ? (
+        <InlineStatusLine
+          kind="info"
+          id={blockedId}
+          message={saveBlocked}
+          testId="unsaved-changes-save-blocked"
+        />
+      ) : null}
     </Modal>
   );
 }
