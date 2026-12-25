@@ -101,6 +101,21 @@ pub const QUIT_MENU_ID: &str = "termihub-quit";
 #[cfg(target_os = "macos")]
 pub const CLOSE_WINDOW_MENU_ID: &str = "termihub-close-window";
 
+/// Id of the "New Window" item added at the top of the macOS File menu
+/// (#8681). It opens an empty window, the same as the app's `new-window`
+/// action. It has **no accelerator**: Cmd+Shift+N stays the app's own
+/// (configurable) `new-window` shortcut, so a rebound key is not shadowed by a
+/// fixed native one.
+#[cfg(target_os = "macos")]
+pub const NEW_WINDOW_MENU_ID: &str = "termihub-new-window";
+
+/// Whether a top-level menu labelled `label` is the File menu, where New
+/// Window goes (#8681). Labels may carry muda's `&` mnemonic markers.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn is_file_menu(label: &str) -> bool {
+    label.replace('&', "") == "File"
+}
+
 /// How a stock (predefined) item of Tauri's default macOS menu is replaced.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -759,6 +774,11 @@ pub fn install_quit_menu(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<
                     }
                     None => tracing::debug!("Close Window chosen with no focused window"),
                 }
+            } else if event.id() == NEW_WINDOW_MENU_ID {
+                tracing::info!("New Window chosen from the app menu (#8681)");
+                if let Err(err) = crate::commands::window::open_blank_window(app) {
+                    tracing::warn!("New Window from the app menu failed: {err}");
+                }
             }
         })
     }
@@ -769,19 +789,28 @@ pub fn install_quit_menu(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<
 }
 
 /// Tauri's default macOS menu with the predefined Quit replaced by
-/// [`QUIT_MENU_ID`] and every predefined Close Window replaced by
-/// [`CLOSE_WINDOW_MENU_ID`] (no Cmd+W). Items that cannot be found are kept
-/// as they are.
+/// [`QUIT_MENU_ID`], every predefined Close Window replaced by
+/// [`CLOSE_WINDOW_MENU_ID`] (no Cmd+W), and [`NEW_WINDOW_MENU_ID`] added at
+/// the top of the File menu (#8681). Items that cannot be found are kept as
+/// they are.
 #[cfg(target_os = "macos")]
 fn build_macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+    use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
 
     let menu = Menu::default(app)?;
     let mut replaced_quit = false;
+    let mut added_new_window = false;
     for top in menu.items()? {
         let MenuItemKind::Submenu(submenu) = top else {
             continue;
         };
+        if !added_new_window && submenu.text().is_ok_and(|t| is_file_menu(&t)) {
+            let new_window =
+                MenuItem::with_id(app, NEW_WINDOW_MENU_ID, "New Window", true, None::<&str>)?;
+            submenu.insert(&new_window, 0)?;
+            submenu.insert(&PredefinedMenuItem::separator(app)?, 1)?;
+            added_new_window = true;
+        }
         // Walk back to front so removing an item never shifts one not yet visited.
         let items = submenu.items()?;
         for (position, item) in items.iter().enumerate().rev() {
@@ -811,6 +840,9 @@ fn build_macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<t
     }
     if !replaced_quit {
         tracing::warn!("Predefined Quit item not found; keeping the stock Quit (#4296)");
+    }
+    if !added_new_window {
+        tracing::warn!("File menu not found; the menu has no New Window (#8681)");
     }
     Ok(menu)
 }
@@ -1294,6 +1326,17 @@ mod tests {
         let q = QuitCoordinator::new();
         assert!(q.take_teardown());
         assert!(!q.wait_teardown_finished(Duration::from_millis(20)));
+    }
+
+    // ── is_file_menu (#8681) ─────────────────────────────────────────────
+
+    #[test]
+    fn new_window_goes_into_the_file_menu_only() {
+        assert!(is_file_menu("File"));
+        assert!(is_file_menu("&File"));
+        for label in ["Edit", "View", "Window", "Help", "termiHub", "Files"] {
+            assert!(!is_file_menu(label), "{label}");
+        }
     }
 
     // ── stock_replacement (#5316) ────────────────────────────────────────

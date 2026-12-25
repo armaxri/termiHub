@@ -275,12 +275,18 @@ fn a_tab_count_report_is_recorded_then_nudges() {
     let wm = WindowManager::new();
     let sink = RecordingSink::new(&wm);
 
-    report_window_tab_count_for(&wm, &sink, "win-1", 3).unwrap();
+    report_window_tab_count_for(&wm, &sink, "win-2", 3, Some("build-server")).unwrap();
 
-    assert_eq!(wm.tab_count_of("win-1"), Some(3));
+    assert_eq!(wm.tab_count_of("win-2"), Some(3));
+    assert_eq!(
+        wm.active_tab_title_of("win-2").as_deref(),
+        Some("build-server")
+    );
     assert_eq!(sink.names(), vec!["windows-changed"]);
-    assert!(report_window_tab_count_for(&wm, &RecordingSink::failing(&wm), "win-1", 4).is_err());
-    assert_eq!(wm.tab_count_of("win-1"), Some(4));
+    let failing = RecordingSink::failing(&wm);
+    assert!(report_window_tab_count_for(&wm, &failing, "win-2", 4, None).is_err());
+    assert_eq!(wm.tab_count_of("win-2"), Some(4));
+    assert_eq!(wm.active_tab_title_of("win-2"), None);
 }
 
 #[test]
