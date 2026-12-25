@@ -109,6 +109,7 @@ export class MockXTerm {
   parser = {
     registerOscHandler: vi.fn(() => ({ dispose: vi.fn() })),
     registerEscHandler: vi.fn(() => ({ dispose: vi.fn() })),
+    registerCsiHandler: vi.fn(() => ({ dispose: vi.fn() })),
   };
   options: MockXtermOptions;
   /**

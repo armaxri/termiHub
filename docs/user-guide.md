@@ -354,6 +354,12 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
 - When a session has ended, dropped or failed, both menus offer **Reconnect** (or **Restart** for a
   local shell) at the top of the tab's items, the same action as the button in the terminal.
 - Each item shows its keyboard shortcut, including any you rebound.
+- **Selecting while a program uses the mouse.** When the program in a terminal turns on mouse
+  reporting (tmux with `mouse on`, vim with `mouse=a`, htop, mc), a plain click, drag or
+  right-click goes to that program. To select text anyway, hold `Alt` (the Option key, labelled
+  "alt" on a German keyboard) on macOS, or `Shift` on Windows and Linux, while you drag.
+  **Shift+right-click** opens the terminal menu. The first time a program in a tab turns mouse
+  reporting on, a small note in the terminal's corner says so; it does not come back in that tab.
 
 Each connection also has terminal options: **horizontal scrolling** and **tab color**, configurable in the editor or via the tab context menu.
 

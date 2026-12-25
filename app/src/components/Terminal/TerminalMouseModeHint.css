@@ -1,0 +1,28 @@
+/* The one-time "this program uses the mouse" chip (#8831): the text size
+   chip's surface (TerminalTextSizeIndicator.css), in the terminal's corner
+   stack (TerminalCornerStack, #8498). It never takes pointer events, so it
+   cannot get in the way of a selection or of the program's own clicks. */
+.terminal-mouse-mode-hint {
+  pointer-events: none;
+  max-width: 100%;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  animation: terminal-mouse-mode-hint-in var(--transition-fast);
+}
+
+@keyframes terminal-mouse-mode-hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-mouse-mode-hint {
+    animation: none;
+  }
+}

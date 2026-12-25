@@ -60,6 +60,7 @@ import { LatestOutputPill } from "@/components/Terminal/LatestOutputPill";
 import { TerminalCornerStack } from "@/components/Terminal/TerminalCornerStack";
 import { TerminalTextSizeIndicator } from "@/components/Terminal/TerminalTextSizeIndicator";
 import { TerminalLeaveHint } from "@/components/Terminal/TerminalLeaveHint";
+import { TerminalMouseModeHint } from "@/components/Terminal/TerminalMouseModeHint";
 import { TerminalConnectionOverlay } from "@/components/Terminal/TerminalConnectionOverlay";
 import {
   sessionEndNoticeForTab,
@@ -1419,9 +1420,12 @@ export function TerminalSlot({ tabId, isVisible }: { tabId: string; isVisible: b
       {isImportedConnectionHeld && <ImportedConnectionPrompt tabId={tabId} isVisible />}
       {!isEvicted && !isImportedConnectionHeld && <ImportedCommandBanner tabId={tabId} />}
       {/* #8498: the corner chips share one placement and never overlap — the
-          text size level (#6754) above the latest-output pill (#6752). */}
+          text size level (#6754) above the mouse-mode chip (#8831) above the
+          latest-output pill (#6752). */}
       <TerminalCornerStack>
         <TerminalTextSizeIndicator tabId={tabId} />
+        {/* #8831: a program turned mouse reporting on — how to select anyway. */}
+        <TerminalMouseModeHint tabId={tabId} />
         {!overlayOwnsFocus && <LatestOutputPill tabId={tabId} />}
       </TerminalCornerStack>
       {/* #5509: the shell never announced its prompt — offer Send now. */}
