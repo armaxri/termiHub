@@ -8,6 +8,7 @@ import { ICON_SIZE } from "./iconSize";
 import "./ui.css";
 import { connectionStateHeading, connectionStateWord } from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
+import { t } from "@/i18n/catalog";
 
 /** Where one connect stage stands. */
 export type ConnectStageState = "pending" | "active" | "done" | "failed";
@@ -137,8 +138,8 @@ type RestingTone = "failure" | "neutral";
 /** Resting phase → its look: one row per outcome, the single source of its tone. */
 const RESTING_LOOK: Record<RestingPhase, { tone: RestingTone; heading: string }> = {
   failed: { tone: "failure", heading: connectionStateHeading("failed") },
-  timeout: { tone: "failure", heading: "Timed out" },
-  aborted: { tone: "neutral", heading: "Connection aborted" },
+  timeout: { tone: "failure", heading: t("connection.heading.timeout") },
+  aborted: { tone: "neutral", heading: t("connection.heading.aborted") },
   ended: { tone: "neutral", heading: connectionStateHeading("ended") },
 };
 

@@ -91,6 +91,21 @@ const en = {
   "connection.hint.busy.serialTab":
     "A serial port serves one session at a time. Switch to that tab, or close it and select “Retry”.",
   "connection.action.switchToTab": "Switch to tab",
+  // The resting connect screen's last action (#8642), the same on every type.
+  "connection.action.closeTab": "Close tab",
+  // A connect that ran out of time, and one the user stopped (#8642).
+  "connection.heading.timeout": "Timed out",
+  "connection.heading.aborted": "Connection aborted",
+  // A connect still pending after a while, worded for what it waits on
+  // (#8642): a host, the container runtime, or a starting WSL distribution.
+  // A local shell and a serial port get none, and none shows while a stage
+  // still reports progress (an image pull) or while reconnecting.
+  "connection.slow.host":
+    "Taking longer than usual — the host may be slow to respond or unreachable.",
+  "connection.slow.containerRuntime":
+    "Taking longer than usual — the container runtime may be slow to respond.",
+  "connection.slow.wsl":
+    "Taking longer than usual — the distribution is starting. A first start can take a minute.",
   // TCP connect categories (#5183): the host / port is usually what is wrong.
   "connection.heading.refused": "Connection refused",
   "connection.heading.unreachable": "Host unreachable",

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { ArrowRightLeft, X, Pencil, KeyRound, Settings, Play } from "lucide-react";
+import { ArrowRightLeft, Pencil, KeyRound, Settings, Play } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui/Button";
 import {
@@ -34,7 +34,12 @@ import {
 import { t } from "@/i18n/catalog";
 import { formatElapsed } from "@/utils/formatters";
 import { useCredentialReentry, useCredentialReentryTarget } from "./CredentialReentry";
-import { ConnectErrorDetails, ConnectFailureHint } from "./ConnectFailure";
+import {
+  ConnectErrorDetails,
+  ConnectFailureActions,
+  ConnectFailureHint,
+  restingConnectHeading,
+} from "./ConnectFailure";
 import { RefusedHostKeyFacts } from "./RefusedHostKeyFacts";
 import { CopyPublicKeyAction } from "./CopyPublicKeyAction";
 import { SerialPortQuickPicks } from "./SerialPortQuickPicks";
@@ -49,6 +54,7 @@ import "./TerminalConnectionOverlay.css";
 import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
 import { focusRequestForFailure, terminalFailureSteps } from "@/utils/connectFailureActions";
+import { slowConnectHint } from "@/utils/slowConnectHint";
 
 interface TerminalConnectionOverlayProps {
   tabId: string;
@@ -91,9 +97,6 @@ interface TerminalConnectionOverlayProps {
   serialAgentId?: string;
 }
 
-/** Seconds after which a still-pending connect is flagged as unusually slow. */
-const SLOW_CONNECT_THRESHOLD_SECONDS = 20;
-
 /**
  * A busy screen's announcement: heading plus one steady detail, joined like
  * {@link ContentOverlay}'s default (no second stop after "…"). Stage changes
@@ -111,7 +114,9 @@ function busyAnnouncement(heading: string, detail: string): string {
  * States (highest priority first):
  *   reattaching       — fetching cached scrollback after persistent session reattach
  *   waiting-for-agent — parent agent transport still connecting (stage "Agent")
- *   auto-retrying     — agent session failed, retrying in background
+ *   auto-retrying     — agent session failed, retrying in background; the
+ *                       one stop action is Stop reconnecting, as on every
+ *                       reconnecting surface (#8642)
  *   connecting        — createTerminal() is in-flight; backend stage reports
  *                       (`connect-progress`) drive the stepper
  *   failed            — spawn failed, timed out or was aborted; Retry or Close tab
@@ -174,7 +179,6 @@ export function TerminalConnectionOverlay({
   // overlay can flag an unusually slow connect (#1127).
   const isActivelyConnecting = isConnecting || autoRetryCount > 0 || !!waitingForAgent;
   const elapsedSeconds = useElapsed(isActivelyConnecting);
-  const isSlowConnect = elapsedSeconds >= SLOW_CONNECT_THRESHOLD_SECONDS;
 
   // Client-side timeout: bound the WaitingForAgent and Connecting waits so a tab
   // can never park on an indefinite spinner (#1129). The deadline lives in the
@@ -340,9 +344,21 @@ export function TerminalConnectionOverlay({
   const steps = stepsFor(sessionType, viaAgent, progress?.stage);
   const reported: StepId | undefined =
     progress && steps.includes(progress.stage) ? progress.stage : undefined;
-  const slowHint = isSlowConnect ? (
-    <p className="terminal-connection-overlay__hint-text">
-      Taking longer than usual — the host may be slow to respond or unreachable.
+  // Worded for what the connect waits on, and none while a stage still
+  // reports progress such as an image pull (#8642).
+  const slowText = slowConnectHint({
+    phase: "connecting",
+    sessionType,
+    viaAgent,
+    elapsedSeconds,
+    msSinceLastReport: progress ? clock.now() - progress.receivedAt : undefined,
+  });
+  const slowHint = slowText ? (
+    <p
+      className="terminal-connection-overlay__hint-text"
+      data-testid="terminal-connection-slow-hint"
+    >
+      {slowText}
     </p>
   ) : null;
   const common = {
@@ -355,7 +371,9 @@ export function TerminalConnectionOverlay({
     // The live grade reads the phase (`data-phase`) off this (#6268).
     "data-testid": "terminal-connection-progress",
   };
-  const abortBtn = (
+  // Abort stops a first connect; the retry loop's same button says Stop
+  // reconnecting, like the reconnect strip and the remote desktop (#8642).
+  const stopBtn = (verb: "abort" | "stopReconnecting") => (
     <Button
       size="sm"
       variant="secondary"
@@ -363,9 +381,10 @@ export function TerminalConnectionOverlay({
       onClick={handleAbort}
       data-testid="terminal-connection-abort-btn"
     >
-      {connectionVerb("abort")}
+      {connectionVerb(verb)}
     </Button>
   );
+  const abortBtn = stopBtn("abort");
   const retryNowBtn = (onClick: () => void) => (
     <Button
       size="sm"
@@ -374,7 +393,7 @@ export function TerminalConnectionOverlay({
       onClick={onClick}
       data-testid="terminal-connection-retry-now-btn"
     >
-      Retry now
+      {t("drop.retryNow")}
     </Button>
   );
 
@@ -449,12 +468,10 @@ export function TerminalConnectionOverlay({
           actions={
             <>
               {retryNowBtn(handleRetryNowAutoRetry)}
-              {abortBtn}
+              {stopBtn("stopReconnecting")}
             </>
           }
-        >
-          {slowHint}
-        </ConnectProgress>
+        />
       </div>
     );
   }
@@ -535,13 +552,99 @@ export function TerminalConnectionOverlay({
           reentryTarget?.authMethod
         ) ??
         connectionStateHeading("failed")),
-    timeout: "Timed out",
-    aborted: "Connection aborted",
+    timeout: restingConnectHeading("timeout", errorKind),
+    aborted: restingConnectHeading("aborted", errorKind),
     // A terminal's ended session rests on its own notice, never this overlay.
     ended: connectionStateHeading("ended"),
     connecting: "",
     retrying: "",
   };
+  // The actions before Retry: the fix, when it is not a retry.
+  const failureLead = hostKeyRejected ? (
+    // A deliberate reject is not a failure a retry fixes: offer to review the
+    // key again — reconnecting re-opens the trust prompt — instead of a Retry
+    // that would loop on it (#5185).
+    <Button
+      size="sm"
+      variant="primary"
+      icon={<KeyRound size={ICON_SIZE.sm} />}
+      onClick={handleRetry}
+      data-testid="terminal-connection-review-key-btn"
+    >
+      {t("connection.action.reviewKey")}
+    </Button>
+  ) : hostKeyRevoked ? null : (
+    <>
+      {/* "Update credentials" leads after a rejected sign-in (#8465). */}
+      {reentry.openButton}
+      {editPrimary ? (
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<Pencil size={ICON_SIZE.sm} />}
+          onClick={handleEdit}
+          data-testid="terminal-connection-edit-btn"
+        >
+          {t("connection.action.edit")}
+        </Button>
+      ) : serialHolder && phase !== "aborted" ? (
+        // The port is open in another tab: going there is the fix, so it is
+        // the primary, focused action (#7109).
+        <Button
+          size="sm"
+          variant="primary"
+          icon={<ArrowRightLeft size={ICON_SIZE.sm} />}
+          onClick={() => switchToHolder(serialHolder)}
+          data-testid="terminal-connection-switch-tab-btn"
+        >
+          {t("connection.action.switchToTab")}
+        </Button>
+      ) : (
+        offerStart && (
+          // The fix for a stopped container is starting it, so that is the
+          // primary, focused action; Retry stays for a container started
+          // elsewhere (#6993).
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Play size={ICON_SIZE.sm} />}
+            onClick={handleStartContainer}
+            data-testid="terminal-connection-start-container-btn"
+          >
+            {t("connection.action.startContainer")}
+          </Button>
+        )
+      )}
+    </>
+  );
+  // The actions after Retry: a host that is not there is pinged or looked up
+  // (#6833), from this computer or for an agent session from its agent
+  // (#6878); a default shell that cannot start is fixed in Settings (#6757).
+  const failureAfterRetry =
+    phase === "aborted" ? null : (
+      <>
+        {stepRunLocation !== null && (
+          <NetworkStepButton
+            errorKind={errorKind}
+            host={target}
+            connectionId={connectionId}
+            runLocation={stepRunLocation}
+            testId="terminal-connection-network-step-btn"
+          />
+        )}
+        {showOpenSettings && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<Settings size={ICON_SIZE.sm} />}
+            onClick={() => openSettingsTab({ category: "general", section: DEFAULT_SHELL_ANCHOR })}
+            data-testid="terminal-connection-open-settings-btn"
+          >
+            {t("connection.action.openSettings")}
+          </Button>
+        )}
+      </>
+    );
   return (
     <div className={cls} data-testid="terminal-connection-overlay">
       <ConnectProgress
@@ -578,126 +681,21 @@ export function TerminalConnectionOverlay({
             : ""
         }
         actions={
-          <>
-            {hostKeyRejected ? (
-              // A deliberate reject is not a failure a retry fixes: offer to
-              // review the key again — reconnecting re-opens the trust prompt —
-              // instead of a Retry that would loop on it (#5185).
-              <Button
-                size="sm"
-                variant="primary"
-                icon={<KeyRound size={ICON_SIZE.sm} />}
-                onClick={handleRetry}
-                data-testid="terminal-connection-review-key-btn"
-              >
-                {t("connection.action.reviewKey")}
-              </Button>
-            ) : hostKeyRevoked ? null : (
-              <>
-                {/* "Update credentials" leads after a rejected sign-in (#8465). */}
-                {reentry.openButton}
-                {editPrimary ? (
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon={<Pencil size={ICON_SIZE.sm} />}
-                    onClick={handleEdit}
-                    data-testid="terminal-connection-edit-btn"
-                  >
-                    {t("connection.action.edit")}
-                  </Button>
-                ) : serialHolder && phase !== "aborted" ? (
-                  // The port is open in another tab: going there is the fix,
-                  // so it is the primary, focused action (#7109).
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon={<ArrowRightLeft size={ICON_SIZE.sm} />}
-                    onClick={() => switchToHolder(serialHolder)}
-                    data-testid="terminal-connection-switch-tab-btn"
-                  >
-                    {t("connection.action.switchToTab")}
-                  </Button>
-                ) : (
-                  offerStart && (
-                    // The fix for a stopped container is starting it, so that is
-                    // the primary, focused action; Retry stays for a container
-                    // started elsewhere (#6993).
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      icon={<Play size={ICON_SIZE.sm} />}
-                      onClick={handleStartContainer}
-                      data-testid="terminal-connection-start-container-btn"
-                    >
-                      {t("connection.action.startContainer")}
-                    </Button>
-                  )
-                )}
-                {/* The open re-entry form's Reconnect is the one retry. */}
-                {!reentryFormOpen && (
-                  <Button
-                    size="sm"
-                    variant={
-                      reentryPrimary || offerStart || serialHolder || editPrimary
-                        ? "secondary"
-                        : "primary"
-                    }
-                    icon={<MEANING_ICONS.retry size={ICON_SIZE.sm} />}
-                    onClick={handleRetry}
-                    data-testid="terminal-connection-retry-btn"
-                  >
-                    Retry
-                  </Button>
-                )}
-              </>
-            )}
-            {/* A host that is not there is pinged or looked up (#6833): from
-                this computer, or for an agent session from its agent (#6878),
-                the network path the session took. */}
-            {stepRunLocation !== null && phase !== "aborted" && (
-              <NetworkStepButton
-                errorKind={errorKind}
-                host={target}
-                connectionId={connectionId}
-                runLocation={stepRunLocation}
-                testId="terminal-connection-network-step-btn"
-              />
-            )}
-            {showOpenSettings && phase !== "aborted" && (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<Settings size={ICON_SIZE.sm} />}
-                onClick={() =>
-                  openSettingsTab({ category: "general", section: DEFAULT_SHELL_ANCHOR })
-                }
-                data-testid="terminal-connection-open-settings-btn"
-              >
-                {t("connection.action.openSettings")}
-              </Button>
-            )}
-            {canEdit && !editPrimary && phase !== "aborted" && (
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<Pencil size={ICON_SIZE.sm} />}
-                onClick={handleEdit}
-                data-testid="terminal-connection-edit-btn"
-              >
-                {t("connection.action.edit")}
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<X size={ICON_SIZE.sm} />}
-              onClick={handleCancel}
-              data-testid="terminal-connection-cancel-btn"
-            >
-              Close tab
-            </Button>
-          </>
+          <ConnectFailureActions
+            lead={failureLead}
+            // The open re-entry form's Reconnect is the one retry; a rejected
+            // or revoked host key is not a failure a retry fixes (#5185, #7818).
+            onRetry={hostKeyRejected || hostKeyRevoked || reentryFormOpen ? undefined : handleRetry}
+            retrySecondary={Boolean(reentryPrimary || offerStart || serialHolder || editPrimary)}
+            afterRetry={failureAfterRetry}
+            onEdit={canEdit && !editPrimary && phase !== "aborted" ? handleEdit : undefined}
+            onClose={handleCancel}
+            testIds={{
+              retry: "terminal-connection-retry-btn",
+              edit: "terminal-connection-edit-btn",
+              close: "terminal-connection-cancel-btn",
+            }}
+          />
         }
       >
         <ConnectFailureHint hint={hint} copyTestId={hintCopyTestId} />

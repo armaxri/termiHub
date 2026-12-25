@@ -4,6 +4,7 @@ import type { ConnectStage } from "@/types/generated/ConnectStage";
 import { tabIdFromConnectId } from "@/utils/connectStages";
 import { frontendLog } from "@/utils/frontendLog";
 import { errorMessage } from "@/utils/errorMessage";
+import { clock } from "@/utils/clock";
 
 /** The latest connect-stage report for one tab (#5068). */
 export interface TabConnectProgress {
@@ -13,6 +14,11 @@ export interface TabConnectProgress {
   stage: ConnectStage;
   /** The backend's status line for it, if any. */
   status: string | null;
+  /**
+   * When the report arrived ({@link clock} ms): a recent one means the connect
+   * is still advancing, so the card shows no slow hint (#8642).
+   */
+  receivedAt: number;
 }
 
 interface ConnectProgressState {
@@ -42,7 +48,12 @@ export function recordConnectProgress(event: ConnectProgressEvent): void {
   useConnectProgressStore.setState((s) => ({
     byTab: {
       ...s.byTab,
-      [tabId]: { connectId: event.connectId, stage: event.stage, status: event.status },
+      [tabId]: {
+        connectId: event.connectId,
+        stage: event.stage,
+        status: event.status,
+        receivedAt: clock.now(),
+      },
     },
   }));
 }
