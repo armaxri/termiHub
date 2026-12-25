@@ -278,7 +278,8 @@ export function cutNames({ rows, name }: CutNameArgs): CutName[] {
     const text = (nameEl.textContent ?? "").trim();
     let titled = false;
     for (let n: Element | null = nameEl; n; n = n.parentElement) {
-      if ((n.getAttribute("title") ?? "").includes(text)) titled = true;
+      const tip = n.getAttribute("title") ?? n.getAttribute("data-tooltip") ?? "";
+      if (tip.includes(text)) titled = true;
       if (n === rowEl || titled) break;
     }
     out.push({ index, text, titled, cut, folded });

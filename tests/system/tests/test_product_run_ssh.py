@@ -235,7 +235,7 @@ class TestProductRunSsh(
             assert not self.password_prompt_open(), "key auth asked for a password"
             # Every SSH tab shows the SSH chip with host:port + auth method (#5628).
             chip = self.driver.get_text("status-bar-ssh") if self.driver.exists("status-bar-ssh") else ""
-            title = self.driver.get_attribute("status-bar-ssh", "title") or ""
+            title = self.driver.get_attribute("status-bar-ssh", "data-tooltip") or ""
             self.evidence(f"SSH chip: {chip!r}; tooltip {title!r}")
             assert f":{port}" in chip, f"no SSH host:port chip on a key-auth tab: {chip!r}"
             assert "Auth: key" in title, title  # unbound: the chip joins "Auth:" with the method label
@@ -465,7 +465,7 @@ class TestProductRunSsh(
             self.wait_connected(tab_id)
             assert not self.password_prompt_open(), "agent auth asked for a password"
             self.evidence(self.echo_round_trip(tab_id, "PR_SSH_AGENT_OK"))
-            title = self.driver.get_attribute("status-bar-ssh", "title") or ""
+            title = self.driver.get_attribute("status-bar-ssh", "data-tooltip") or ""
             self.evidence(f"SSH chip tooltip: {title!r}")
             assert "Auth: SSH agent" in title, f"no SSH chip on an agent-auth tab: {title!r}"  # unbound: the chip joins "Auth:" with the method label
         self.close_all_tabs()
@@ -866,7 +866,7 @@ class TestProductRunSsh(
             self.switch_to_tab(tab_id)
             title = self.wait(
                 lambda: (lambda t: t if "Host key:" in t else None)(
-                    self.driver.get_attribute("status-bar-ssh", "title") or ""
+                    self.driver.get_attribute("status-bar-ssh", "data-tooltip") or ""
                 ),
                 timeout=10.0, what="the host-key line in the SSH chip tooltip",
             )
