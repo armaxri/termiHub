@@ -167,6 +167,7 @@ export function PickGroup({
         <label
           htmlFor={boxId}
           className="ui-pick-group__label"
+          data-disabled={total === 0 || undefined}
           data-testid={`${testIdPrefix}-label`}
         >
           {label}

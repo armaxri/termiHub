@@ -286,7 +286,7 @@ describe("restoreWindowedLayout focus (#8684)", () => {
     // win-4 was saved focused and reopened as win-1, before win-7 (win-2).
     expect(api.focusWindow).toHaveBeenCalledTimes(1);
     expect(api.focusWindow).toHaveBeenCalledWith("win-1");
-    const lastOpen = api.openWindow.mock.invocationCallOrder.at(-1) ?? 0;
+    const lastOpen = Math.max(...api.openWindow.mock.invocationCallOrder);
     expect(api.focusWindow.mock.invocationCallOrder[0]).toBeGreaterThan(lastOpen);
   });
 
