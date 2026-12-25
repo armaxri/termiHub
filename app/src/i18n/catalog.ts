@@ -2320,7 +2320,7 @@ const en = {
   "agent.update.stopNow.lead.other": "These sessions end, then the agent restarts into v{version}:",
   "agent.update.stopNow.item": "{name} · {holder}",
   "agent.update.stopNow.confirm": "Stop sessions and update",
-  "agent.update.stopNow.listFailed": "Couldn't list the sessions on {agent}",
+  "agent.update.stopNow.listFailed": "Couldn't list the sessions on “{agent}”",
   "agent.update.stopNow.unsupported":
     "This agent is too old to list its sessions. Stop them from their tabs, then update.",
   // What a waiting update waits for (#7883): "Waits for 2 sessions (1

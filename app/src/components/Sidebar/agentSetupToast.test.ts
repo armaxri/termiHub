@@ -41,9 +41,9 @@ describe("agentSetupToast — one surface for a setup whose dialog closed (#6721
   });
 
   it.each([
-    ["error", "Couldn't set up the agent on box"],
-    ["failed", "Couldn't set up the agent on box"],
-    ["cancelled", "Agent setup on box was canceled"],
+    ["error", "Couldn't set up the agent on “box”"],
+    ["failed", "Couldn't set up the agent on “box”"],
+    ["cancelled", "Agent setup on “box” was canceled"],
   ] as const)("resolves '%s' into one failure toast, the message as its reason", (step, title) => {
     showBackgroundSetupToast("a", "box");
     expect(settleBackgroundSetupToast("a", step, "why")).toBe(true);
@@ -73,7 +73,7 @@ describe("agentSetupToast — plain failure copy (#7881)", () => {
       true
     );
     const shown = toastMock.failure.mock.calls[0][0];
-    expect(shown.title).toBe("Couldn't set up the agent on box");
+    expect(shown.title).toBe("Couldn't set up the agent on “box”");
     expect(shown.reason).toBe("No agent build is published for this version");
     expect(shown.next).toMatch(/local file/i);
     expect(shown.details).toEqual(["HTTP 404 for https://x"]);

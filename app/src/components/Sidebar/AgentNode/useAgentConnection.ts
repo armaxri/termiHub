@@ -10,6 +10,8 @@ import { agentFailureReason, isAgentNotInstalledError } from "../agentFailureRea
 import { useAgentSetupElapsed } from "@/hooks/useAgentSetupElapsed";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
 import { errorMessage } from "@/utils/errorMessage";
+import { connectFailureTitle } from "@/utils/failureTitles";
+import { quoteName } from "@/utils/joinWords";
 import type { AgentSetupDialogMode, AgentSetupSource } from "../AgentSetupDialog";
 import {
   agentRowPresentation,
@@ -120,7 +122,7 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
         // its row offers Set up agent.
         if (!notInstalled) {
           toast.failure({
-            title: `Couldn't connect to ${agent.name}`,
+            title: connectFailureTitle(agent.name),
             reason: agentFailureReason(classified, agent.config.host).text,
             action: {
               label: "Show error",
@@ -193,7 +195,10 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
       await cancelConnectAgent(agent.id);
     } catch (err) {
       frontendLog("agent_node", `Failed to abort agent connect: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't abort the connect to ${agent.name}`, reason: err });
+      toast.failure({
+        title: `Couldn't abort the connect to ${quoteName(agent.name)}`,
+        reason: err,
+      });
     }
   }, [agent.id, agent.name, markUserEnded]);
 
@@ -206,7 +211,10 @@ export function useAgentConnection(agent: RemoteAgentDefinition) {
       await disconnectRemoteAgent(agent.id);
     } catch (err) {
       clearUserEnded();
-      toast.failure({ title: `Couldn't stop reconnecting to ${agent.name}`, reason: err });
+      toast.failure({
+        title: `Couldn't stop reconnecting to ${quoteName(agent.name)}`,
+        reason: err,
+      });
     }
   }, [agent.id, agent.name, disconnectRemoteAgent, markUserEnded, clearUserEnded]);
 
