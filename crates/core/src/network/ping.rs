@@ -2,10 +2,16 @@
 //!
 //! On platforms where ICMP raw sockets require elevated privileges, the
 //! implementation transparently falls back to measuring a TCP connection
-//! to port 80 (or 443 if 80 is filtered). The caller is informed via the
+//! to port [`TCP_FALLBACK_PORT`] (80). The caller is informed via the
 //! `tcp_fallback` flag on each [`PingResult`].
+//!
+//! Over the fallback only a completed handshake or a refused connection
+//! (the host answered with a reset) counts as a reply; every other connect
+//! error — unreachable, timed out, and the rest — is a lost reply (#8814).
 
-use std::net::IpAddr;
+use std::future::Future;
+use std::io;
+use std::net::{IpAddr, SocketAddr};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
@@ -185,21 +191,63 @@ async fn icmp_ping(ip: IpAddr, seq: u32, timeout_ms: u64) -> Result<PingResult, 
     }
 }
 
-/// TCP-connect fallback: measures the time to establish a TCP connection to
-/// port 80. Used when ICMP raw sockets are unavailable.
-async fn tcp_ping(ip: IpAddr, seq: u32, timeout_ms: u64) -> Result<PingResult, NetworkError> {
-    let addr = std::net::SocketAddr::new(ip, 80);
-    let connect_start = Instant::now();
-    let result =
-        tokio::time::timeout(Duration::from_millis(timeout_ms), TcpStream::connect(addr)).await;
+/// The TCP port the ICMP fallback times a connection to.
+pub const TCP_FALLBACK_PORT: u16 = 80;
 
-    let (latency_ms, timed_out) = match result {
-        Ok(Ok(_)) => (Some(rtt_ms(connect_start.elapsed())), false),
-        Ok(Err(_)) => {
-            // Port refused — connection still proves the host is up; use latency.
-            (Some(rtt_ms(connect_start.elapsed())), false)
-        }
-        Err(_) => (None, true),
+/// What one TCP-connect probe says about the host.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TcpProbeOutcome {
+    /// The handshake completed or the host refused it: the host answered.
+    Reachable,
+    /// No answer came back: timed out, unreachable, or another connect error.
+    Lost,
+}
+
+/// Classify the result of a TCP connect attempt.
+///
+/// Only a completed connect, or `ConnectionRefused` (the host sent a reset),
+/// proves the host is there. Host/network unreachable, timeouts, resets
+/// from elsewhere and every other error kind come back without the host
+/// answering, so they count as a lost reply (#8814).
+fn classify_tcp_connect(result: &io::Result<()>) -> TcpProbeOutcome {
+    match result {
+        Ok(()) => TcpProbeOutcome::Reachable,
+        Err(e) if e.kind() == io::ErrorKind::ConnectionRefused => TcpProbeOutcome::Reachable,
+        Err(_) => TcpProbeOutcome::Lost,
+    }
+}
+
+/// TCP-connect fallback: measures the time to establish a TCP connection to
+/// port [`TCP_FALLBACK_PORT`]. Used when ICMP raw sockets are unavailable.
+async fn tcp_ping(ip: IpAddr, seq: u32, timeout_ms: u64) -> Result<PingResult, NetworkError> {
+    let addr = SocketAddr::new(ip, TCP_FALLBACK_PORT);
+    tcp_probe(seq, timeout_ms, || async move {
+        TcpStream::connect(addr).await.map(|_| ())
+    })
+    .await
+}
+
+/// Time one connect attempt made by `connect` and turn it into a
+/// [`PingResult`]. `connect` is the seam the tests use to supply each kind
+/// of connect result without a network.
+async fn tcp_probe<F, Fut>(
+    seq: u32,
+    timeout_ms: u64,
+    connect: F,
+) -> Result<PingResult, NetworkError>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = io::Result<()>>,
+{
+    let connect_start = Instant::now();
+    let result = tokio::time::timeout(Duration::from_millis(timeout_ms), connect()).await;
+
+    let latency_ms = match result {
+        Ok(outcome) => match classify_tcp_connect(&outcome) {
+            TcpProbeOutcome::Reachable => Some(rtt_ms(connect_start.elapsed())),
+            TcpProbeOutcome::Lost => None,
+        },
+        Err(_) => None,
     };
 
     Ok(PingResult {
@@ -208,7 +256,9 @@ async fn tcp_ping(ip: IpAddr, seq: u32, timeout_ms: u64) -> Result<PingResult, N
         // A TCP handshake exposes no IP TTL to user space; report it as unknown
         // rather than inventing a value.
         ttl: None,
-        timed_out,
+        // Any probe without a reply is lost, whether it ran out the clock or
+        // failed fast with an unreachable error.
+        timed_out: latency_ms.is_none(),
         tcp_fallback: true,
     })
 }
@@ -483,10 +533,117 @@ mod tests {
     #[tokio::test]
     async fn tcp_probe_of_an_unreachable_host_times_out_without_error() {
         // A lost probe is a `timed_out` result, never an `Err` — an `Err` would
-        // end a running ping stream (#6362). 192.0.2.1 is TEST-NET-1 (RFC 5737).
+        // end a running ping stream (#6362). 192.0.2.1 is TEST-NET-1 (RFC 5737),
+        // which never answers, so it must not count as a reply (#8814).
         let r = tcp_ping(IpAddr::from_str("192.0.2.1").unwrap(), 1, 100)
             .await
             .expect("an unreachable host is a result, not an error");
-        assert!(r.latency_ms.is_some() || r.timed_out, "{r:?}");
+        assert!(r.timed_out, "{r:?}");
+        assert_eq!(r.latency_ms, None, "{r:?}");
+    }
+
+    fn connect_error(kind: io::ErrorKind) -> io::Result<()> {
+        Err(io::Error::from(kind))
+    }
+
+    #[test]
+    fn connect_success_counts_as_reachable() {
+        assert_eq!(classify_tcp_connect(&Ok(())), TcpProbeOutcome::Reachable);
+    }
+
+    #[test]
+    fn connection_refused_counts_as_reachable() {
+        // A reset means the host itself answered on the port.
+        assert_eq!(
+            classify_tcp_connect(&connect_error(io::ErrorKind::ConnectionRefused)),
+            TcpProbeOutcome::Reachable
+        );
+    }
+
+    #[test]
+    fn host_unreachable_counts_as_lost() {
+        assert_eq!(
+            classify_tcp_connect(&connect_error(io::ErrorKind::HostUnreachable)),
+            TcpProbeOutcome::Lost
+        );
+    }
+
+    #[test]
+    fn network_unreachable_counts_as_lost() {
+        assert_eq!(
+            classify_tcp_connect(&connect_error(io::ErrorKind::NetworkUnreachable)),
+            TcpProbeOutcome::Lost
+        );
+    }
+
+    #[test]
+    fn connect_timeout_error_counts_as_lost() {
+        assert_eq!(
+            classify_tcp_connect(&connect_error(io::ErrorKind::TimedOut)),
+            TcpProbeOutcome::Lost
+        );
+    }
+
+    #[test]
+    fn other_connect_errors_count_as_lost() {
+        for kind in [
+            io::ErrorKind::ConnectionReset,
+            io::ErrorKind::ConnectionAborted,
+            io::ErrorKind::AddrNotAvailable,
+            io::ErrorKind::PermissionDenied,
+            io::ErrorKind::Other,
+        ] {
+            assert_eq!(
+                classify_tcp_connect(&connect_error(kind)),
+                TcpProbeOutcome::Lost,
+                "{kind:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn tcp_probe_reports_a_reply_on_connect_success() {
+        let r = tcp_probe(3, 1000, || async { Ok(()) }).await.unwrap();
+        assert_eq!(r.seq, 3);
+        assert!(r.latency_ms.is_some(), "{r:?}");
+        assert!(!r.timed_out);
+        assert!(r.tcp_fallback);
+    }
+
+    #[tokio::test]
+    async fn tcp_probe_reports_a_reply_on_connection_refused() {
+        let r = tcp_probe(1, 1000, || async {
+            connect_error(io::ErrorKind::ConnectionRefused)
+        })
+        .await
+        .unwrap();
+        assert!(r.latency_ms.is_some(), "{r:?}");
+        assert!(!r.timed_out);
+    }
+
+    #[tokio::test]
+    async fn tcp_probe_reports_lost_on_unreachable() {
+        // Regression for #8814: a fast "host unreachable" used to show a reply.
+        for kind in [
+            io::ErrorKind::HostUnreachable,
+            io::ErrorKind::NetworkUnreachable,
+        ] {
+            let r = tcp_probe(1, 1000, || async move { connect_error(kind) })
+                .await
+                .unwrap();
+            assert_eq!(r.latency_ms, None, "{kind:?}: {r:?}");
+            assert!(r.timed_out, "{kind:?}: {r:?}");
+            assert!(r.tcp_fallback);
+        }
+    }
+
+    #[tokio::test]
+    async fn tcp_probe_reports_lost_when_the_connect_times_out() {
+        let r = tcp_probe(1, 20, std::future::pending::<io::Result<()>>)
+            .await
+            .unwrap();
+        assert_eq!(r.latency_ms, None, "{r:?}");
+        assert!(r.timed_out);
+        assert!(r.tcp_fallback);
     }
 }

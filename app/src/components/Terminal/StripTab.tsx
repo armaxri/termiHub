@@ -8,6 +8,7 @@ import type { RunningAutomationInfo } from "@/utils/automationTabBadge";
 import type { ControllingWindow } from "@/utils/tabOwnership";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { sessionTabPanelId } from "@/components/SplitView/paneA11y";
+import type { SessionLogInfo } from "@/store/sessionLoggingState";
 import { Tab } from "./Tab";
 import { tabMenuCapabilities } from "./tabMenuCapabilities";
 import type { SessionMenuAction } from "./terminalTabMenuItems";
@@ -48,6 +49,8 @@ export interface StripTabActions {
   moveToNewPanel: (tabId: string) => void;
   moveToPanel: (tabId: string, panelId: string) => void;
   stopRecording: () => void;
+  /** Stop logging the tab's session output (#8817). */
+  stopLogging: (tabId: string) => void;
   stopAutomation: (tabId: string) => void;
   runAutomation: (tabId: string) => void;
   focusOwningWindow: (label: string) => void;
@@ -81,6 +84,8 @@ interface StripTabProps {
   otherTitles: string;
   isBroadcast: boolean;
   isRecording: boolean;
+  /** The tab's transcript while its output is logged (#8817); omitted while not. */
+  logging?: SessionLogInfo | null;
   runningAutomation: RunningAutomationInfo | null;
   controlledByWindow: ControllingWindow | null;
   status?: TabStatus;
@@ -164,6 +169,7 @@ export const StripTab = memo(function StripTab({
       onMoveToNewPanel={alone ? undefined : () => actions.moveToNewPanel(id)}
       onMoveToPanel={(panelId) => actions.moveToPanel(id, panelId)}
       onStopRecording={actions.stopRecording}
+      onStopLogging={() => actions.stopLogging(id)}
       onStopAutomation={() => actions.stopAutomation(id)}
       onRunAutomation={() => actions.runAutomation(id)}
       onFocusOwningWindow={actions.focusOwningWindow}

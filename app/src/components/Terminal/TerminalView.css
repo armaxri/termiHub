@@ -72,8 +72,8 @@
   border-radius: var(--radius-full);
 }
 
-.ui-btn.terminal-view__state-chip--active,
-.ui-btn.terminal-view__state-chip--active:hover {
+.ui-btn.terminal-view__state-chip--logging,
+.ui-btn.terminal-view__state-chip--logging:hover {
   color: var(--text-primary);
 }
 
@@ -85,7 +85,9 @@
 }
 
 .ui-btn.terminal-view__state-chip--recording,
-.ui-btn.terminal-view__state-chip--recording:hover {
+.ui-btn.terminal-view__state-chip--recording:hover,
+.ui-btn.terminal-view__state-chip--error,
+.ui-btn.terminal-view__state-chip--error:hover {
   color: var(--color-error);
 }
 

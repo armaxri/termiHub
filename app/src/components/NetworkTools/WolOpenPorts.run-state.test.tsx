@@ -85,7 +85,7 @@ describe("WolPanel run state (#8438)", () => {
     expect(runState()).toBeUndefined();
   });
 
-  it("marks the tab running while sending, then done with a success line", async () => {
+  it("marks the tab running while sending, then done with a neutral sent line (#8818)", async () => {
     let resolveSend: () => void = () => {};
     vi.mocked(networkWolSend).mockImplementationOnce(
       () => new Promise<void>((resolve) => (resolveSend = resolve))
@@ -100,9 +100,11 @@ describe("WolPanel run state (#8438)", () => {
     expect(runState()).toBe("done");
     const sent = q("wol-sent")!;
     expect(sent.classList.contains("ui-inline-status")).toBe(true);
-    expect(sent.getAttribute("data-kind")).toBe("success");
+    expect(sent.getAttribute("data-kind")).toBe("info");
     expect(sent.querySelector("svg.ui-inline-status__icon")).not.toBeNull();
-    expect(sent.textContent).toBe("Magic packet sent to AA:BB:CC:DD:EE:FF");
+    expect(sent.textContent).toBe(
+      "Packet sent to AA:BB:CC:DD:EE:FF. Wake-on-LAN gets no reply, so the device may take a minute to start."
+    );
     expect(container.querySelector(".network-panel__info")).toBeNull();
   });
 

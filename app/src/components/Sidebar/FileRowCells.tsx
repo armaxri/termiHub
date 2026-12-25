@@ -32,10 +32,11 @@ function baseRowAccessibleName(entry: FileEntry): string {
 }
 
 /**
- * The leading folder / file glyph of a file row and its rename field, in the
- * sidebar file browser and the transfer view's panes alike (#8315).
+ * The leading folder / file glyph of a file row, its rename field and a new
+ * entry's name field, in the sidebar file browser and the transfer view's
+ * panes alike (#8315, #8803).
  */
-export function FileEntryIcon({ entry }: { entry: FileEntry }) {
+export function FileEntryIcon({ entry }: { entry: Pick<FileEntry, "isDirectory" | "isSymlink"> }) {
   // Symbolic links get a distinct badge-arrow glyph so they read differently
   // from a plain file/folder; a symlink-to-directory keeps the folder variant.
   if (entry.isSymlink) {

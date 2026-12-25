@@ -267,7 +267,7 @@ describe("TerminalToolbarMore (#5756)", () => {
       "Broadcasting",
       "Stop recording",
       "Stop “Deploy” (50 % typed)",
-      "Logging",
+      "Stop logging",
     ]);
     expect(q("terminal-view-more-actions")!.getAttribute("data-active-count")).toBe("4");
   });
@@ -351,5 +351,31 @@ describe("serial local echo and line ending (#7110)", () => {
     render(props({ serialTab: { id: "t1", sessionId: "s1" } }));
     await openMenu();
     expect(q("terminal-view-serial-line-ending")!.textContent).toContain("Line ending: CR+LF");
+  });
+});
+
+describe("logging chip (#8816, #8817)", () => {
+  it("reads as the control it is, naming the transcript, like the recording chip", () => {
+    setOverride("toggle-session-logging", { key: "L", alt: true, shift: true });
+    render(props({ loggingActive: true, loggingTranscript: { path: "/logs/sessions/web-1.log" } }));
+    const chip = q("terminal-view-active-logging")!;
+    expect(chip.textContent).toBe("Stop logging");
+    expect(chip.className).toContain("terminal-view__state-chip--logging");
+    expect(chip.getAttribute("aria-label")).toBe(
+      "Logging this session to “web-1.log”. Click to stop. (Shift+Alt+L)"
+    );
+  });
+
+  it("shows a transcript that can no longer be written in the error tone", () => {
+    render(
+      props({
+        loggingActive: true,
+        loggingTranscript: { path: "/logs/sessions/web-1.log", writeError: "disk full" },
+      })
+    );
+    const chip = q("terminal-view-active-logging")!;
+    expect(chip.textContent).toBe("Stop logging (writes failing)");
+    expect(chip.className).toContain("terminal-view__state-chip--error");
+    expect(chip.getAttribute("aria-label")).toContain("Couldn't write to “web-1.log”: disk full");
   });
 });

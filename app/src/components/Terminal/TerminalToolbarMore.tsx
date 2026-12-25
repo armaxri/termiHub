@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CircleDot, Merge, Columns3, MoreHorizontal, Play, Radio, ScrollText } from "lucide-react";
+import { CircleDot, Merge, Columns3, MoreHorizontal, Play, Radio } from "lucide-react";
 import {
   Button,
   DropdownMenuContent,
@@ -11,7 +11,9 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { StopIcon } from "@/components/ui/StopIcon";
-import { t } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
+import { transcriptName, type SessionLogInfo } from "@/store/sessionLoggingState";
+import { quoteName } from "@/utils/joinWords";
 import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
 import { actionLabel, actionTitle } from "@/services/actionLabel";
 import { useAppStore } from "@/store/appStore";
@@ -36,6 +38,11 @@ export interface TerminalToolbarMoreProps {
   broadcastActive: boolean;
   onToggleBroadcast: () => void;
   loggingActive: boolean;
+  /**
+   * The active session's transcript, once known (#8816, #8817): the logging
+   * chip names its file, and says so when writing to it fails.
+   */
+  loggingTranscript?: SessionLogInfo | null;
   onToggleLogging: () => void;
   /**
    * What the recording chip says; `null` while nothing is recorded, or while the
@@ -142,10 +149,8 @@ export function TerminalToolbarMore(props: TerminalToolbarMoreProps) {
           )}
           {loggingActive && (
             <ActiveChip
-              label={t("terminalToolbar.chip.logging")}
-              tooltip={actionTitle("toggle-session-logging", { logging: true })}
-              icon={<ScrollText size={ICON_SIZE.sm} />}
-              tone="active"
+              {...loggingChip(props.loggingTranscript ?? null)}
+              icon={<StopIcon size={ICON_SIZE.xs} />}
               onClick={onToggleLogging}
               testId="terminal-view-active-logging"
             />
@@ -270,6 +275,37 @@ function MoreMenuItems({
   );
 }
 
+/**
+ * The logging chip's words and tone (#8817). Like the recording chip it is a
+ * control that says what a click does ("Stop logging"); the tooltip names the
+ * transcript, and a transcript that can no longer be written turns it to the
+ * error tone with the reason, so the chip never claims output is kept when it
+ * is not.
+ */
+export function loggingChip(transcript: SessionLogInfo | null): {
+  label: string;
+  tooltip: string;
+  tone: "logging" | "error";
+} {
+  if (transcript?.writeError) {
+    return {
+      label: t("terminalToolbar.chip.loggingFailing"),
+      tooltip: tf("terminalToolbar.chip.loggingFailed", {
+        file: quoteName(transcriptName(transcript.path)),
+        error: transcript.writeError,
+      }),
+      tone: "error",
+    };
+  }
+  const tooltip = transcript
+    ? withActionAccelerator(
+        tf("terminalToolbar.chip.loggingTo", { file: quoteName(transcriptName(transcript.path)) }),
+        "toggle-session-logging"
+      )
+    : actionTitle("toggle-session-logging", { logging: true });
+  return { label: t("terminalToolbar.chip.logging"), tooltip, tone: "logging" };
+}
+
 /** A running action, named, that stops it on click. */
 function ActiveChip({
   label,
@@ -282,7 +318,7 @@ function ActiveChip({
   label: string;
   tooltip: string;
   icon: ReactNode;
-  tone: "broadcast" | "recording" | "run" | "active";
+  tone: "broadcast" | "recording" | "run" | "logging" | "error";
   onClick: () => void;
   testId: string;
 }) {

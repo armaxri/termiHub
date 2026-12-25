@@ -426,6 +426,19 @@
   color: var(--text-secondary);
 }
 
+.wol-device-row__host {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+/* The sent line and its "Ping <host>" next step (#8818). */
+.wol-sent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
 /* ===================================================================
    The open HTTP monitor's header (#7955)
    =================================================================== */

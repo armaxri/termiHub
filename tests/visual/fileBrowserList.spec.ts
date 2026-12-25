@@ -58,6 +58,10 @@ const STATES = {
   "transfer-delete-remote":
     "Delete a folder on a server from the transfer view: which host, and is it permanent?",
   "path-bar-min": "In the narrowest sidebar, deep in a long path: which folder am I in?",
+  "new-folder-clash":
+    "Name a new folder after one that exists: is it clear why it is refused, and where?",
+  "transfer-new-folder-invalid":
+    "Name a new folder with a slash in the transfer view: does it look like the sidebar's field?",
 } as const;
 type State = keyof typeof STATES;
 
@@ -464,6 +468,45 @@ for (const win of CAPTURE_WINDOWS) {
         await expect(dialog).toContainText("has no Trash, so this cannot be undone.");
         await restPointer(page);
         await CAPTURES.shoot(page, "transfer-delete-remote", win, theme, CONFIRM);
+      });
+
+      test("new folder names are checked in an inline row (#8803)", async ({ page }) => {
+        await openFiles(page, theme);
+        // The list's own menu (its empty space), opened on the list itself:
+        // a full listing leaves no empty space to right-click.
+        const list = page.locator(id("file-browser-list"));
+        const box = (await list.boundingBox())!;
+        await list.dispatchEvent("contextmenu", {
+          bubbles: true,
+          clientX: box.x + box.width / 2,
+          clientY: box.y + box.height - 8,
+        });
+        await page.locator(id("context-bg-new-folder")).click();
+        const field = page.locator(id("file-browser-new-folder-input"));
+        await expect(field).toBeFocused();
+        await expect(field).toHaveAccessibleName("New folder name");
+        await field.fill("projects");
+        await field.press("Enter");
+        await expect(page.locator(id("inline-rename-error"))).toHaveText(
+          "“projects” already exists here."
+        );
+        await expect(field).toHaveValue("projects");
+        await restPointer(page);
+        await CAPTURES.shoot(page, "new-folder-clash", win, theme, SIDEBAR, [LINK_TARGET_CUT]);
+
+        await openTransferView(page, theme);
+        await page.locator(id("transfer-pane-remote-row-projects")).click({ button: "right" });
+        await page.locator(id("transfer-pane-remote-menu-new-folder")).click();
+        const paneField = page.locator(id("transfer-pane-remote-new-folder-input"));
+        await expect(paneField).toBeFocused();
+        await expect(page.locator(DIALOG)).toHaveCount(0);
+        await paneField.fill("a/b");
+        await paneField.press("Enter");
+        await expect(page.locator(id("inline-rename-error"))).toHaveText(
+          "A name cannot contain / or \\."
+        );
+        await restPointer(page);
+        await CAPTURES.shoot(page, "transfer-new-folder-invalid", win, theme, TRANSFER_VIEW);
       });
 
       test("a drag shows the shared move-into look (#7993)", async ({ page }) => {

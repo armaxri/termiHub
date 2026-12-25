@@ -55,23 +55,3 @@ export function paneFileOps(side: PaneSide, sessionId: string | null): PaneFileO
     remove: (entry) => sessionDeleteFile(sessionId, entry.path),
   };
 }
-
-/**
- * Why `name` cannot name an entry in a folder holding `existing` (names), or
- * `null` when it can. `current` is the entry's own name on a rename: keeping it
- * is not a clash.
- */
-export function entryNameError(
-  name: string,
-  existing: readonly string[],
-  current?: string
-): string | null {
-  const trimmed = name.trim();
-  if (!trimmed) return "Enter a name.";
-  if (trimmed === "." || trimmed === "..") return `“${trimmed}” is not a valid name.`;
-  if (/[/\\]/.test(trimmed)) return "A name cannot contain / or \\.";
-  if (trimmed !== current && existing.includes(trimmed)) {
-    return `“${trimmed}” already exists here.`;
-  }
-  return null;
-}

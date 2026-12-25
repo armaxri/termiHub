@@ -300,6 +300,11 @@ const en = {
   "terminal.leaveKeys.descriptionNext": "Press {next} to move to the next area.",
   "terminal.leaveKeys.descriptionPrev": "Press {prev} to move to the previous area.",
   "terminal.leaveKeys.hint": "{key} leaves the terminal",
+  // A program in the terminal turned mouse reporting on (#8831): the one-time
+  // chip naming the selection modifier and the menu. {select} is "Alt+drag" on
+  // macOS (the Option key; German Macs print "alt" on it), "Shift+drag" elsewhere.
+  "terminal.mouseMode.hint":
+    "This program uses the mouse. {select} selects text, Shift+right-click opens the menu.",
   // SSH agent forwarding on, but no local agent runs (#6966): the strip above
   // the terminal.
   "terminal.agentForwarding.heading": "Agent forwarding is on, but no SSH agent is running",
@@ -2224,7 +2229,12 @@ const en = {
   "terminalToolbar.logging.description": "Saves everything the session prints to a file",
   "terminalToolbar.play.start": "Run automation…",
   "terminalToolbar.chip.broadcast": "Broadcasting",
-  "terminalToolbar.chip.logging": "Logging",
+  // A control like the recording chip: it says what a click does (#8817).
+  "terminalToolbar.chip.logging": "Stop logging",
+  "terminalToolbar.chip.loggingFailing": "Stop logging (writes failing)",
+  "terminalToolbar.chip.loggingTo": "Logging this session to {file}. Click to stop.",
+  "terminalToolbar.chip.loggingFailed":
+    "Couldn't write to {file}: {error}. Output since then is missing. Click to stop logging.",
   "terminalToolbar.chip.recording": "Stop recording",
   "terminalToolbar.chip.recordingIn": "Stop recording in {tab}",
   "recording.leaveOut":

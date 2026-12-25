@@ -1,4 +1,4 @@
-/** The transfer-view panes' file operations and name checks (#6643). */
+/** The transfer-view panes' file operations (#6643). */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { FileEntry } from "@/types/connection";
 
@@ -14,7 +14,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("@/services/api", () => api);
 
-import { entryNameError, paneFileOps } from "./paneFileOps";
+import { paneFileOps } from "./paneFileOps";
 
 const dir = { name: "d", path: "/x/d", isDirectory: true } as FileEntry;
 
@@ -48,22 +48,5 @@ describe("paneFileOps", () => {
   it("refuses without a remote session", async () => {
     await expect(paneFileOps("remote", null).list("/x")).rejects.toThrow("No remote connection");
     expect(api.sessionListFiles).not.toHaveBeenCalled();
-  });
-});
-
-describe("entryNameError", () => {
-  const existing = ["a.txt", "docs"];
-
-  it("accepts a fresh name and the entry's own name", () => {
-    expect(entryNameError("b.txt", existing)).toBeNull();
-    expect(entryNameError("a.txt", existing, "a.txt")).toBeNull();
-  });
-
-  it("rejects empty, dot, separator and clashing names", () => {
-    expect(entryNameError("  ", existing)).toBe("Enter a name.");
-    expect(entryNameError("..", existing)).toMatch(/not a valid name/);
-    expect(entryNameError("a/b", existing)).toMatch(/cannot contain/);
-    expect(entryNameError("a\\b", existing)).toMatch(/cannot contain/);
-    expect(entryNameError("docs", existing, "a.txt")).toMatch(/already exists/);
   });
 });

@@ -368,6 +368,12 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
 - When a session has ended, dropped or failed, both menus offer **Reconnect** (or **Restart** for a
   local shell) at the top of the tab's items, the same action as the button in the terminal.
 - Each item shows its keyboard shortcut, including any you rebound.
+- **Selecting while a program uses the mouse.** When the program in a terminal turns on mouse
+  reporting (tmux with `mouse on`, vim with `mouse=a`, htop, mc), a plain click, drag or
+  right-click goes to that program. To select text anyway, hold `Alt` (the Option key, labelled
+  "alt" on a German keyboard) on macOS, or `Shift` on Windows and Linux, while you drag.
+  **Shift+right-click** opens the terminal menu. The first time a program in a tab turns mouse
+  reporting on, a small note in the terminal's corner says so; it does not come back in that tab.
 
 Each connection also has terminal options: **horizontal scrolling** and **tab color**, configurable in the editor or via the tab context menu.
 
@@ -549,11 +555,23 @@ the tab closes. The file holds whatever the session showed, including passwords,
 that a command printed, so treat it like the session itself.
 
 - **Log one session** — choose **Log session output** from the toolbar's **More terminal actions**
-  menu (or bind a shortcut to **Log session output**). While it runs, the toolbar shows a
-  **Logging** chip; click it to stop. The toolbar-started log prefixes each line with a timestamp.
+  menu (or bind a shortcut to **Log session output**). A notice names the transcript and offers
+  **Show in folder** (worded **Reveal in Finder** or **Show in File Explorer** on those systems).
+  While it runs, the toolbar shows a **Stop logging** chip, whose tooltip names the file; click it
+  to stop. The toolbar-started log prefixes each line with a timestamp.
+- **See which terminals log** — every logging terminal carries a scroll mark on its tab, also
+  while another tab is shown. Click the mark, or choose **Stop logging output** in the tab's
+  context menu, to stop.
+- **Stop and find the file** — when logging stops, a notice names the saved transcript with
+  **Open** (in termiHub's editor) and **Show in folder**. **Open transcripts folder** under
+  **Settings → Terminal → Session transcripts** opens the `sessions` folder at any time.
+- **When writing fails** — if the transcript can no longer be written (the disk is full, the file
+  was deleted), termiHub says so within a couple of seconds, on whichever tab you are. The chip
+  reads **Stop logging (writes failing)** and the tab's mark turns red until writes succeed again;
+  output printed meanwhile is missing from the file.
 - **Log a connection every time** — turn on **Log session output** in the connection's terminal
-  settings. Each connect then starts a new transcript; **Timestamp each line** adds the time to
-  each line.
+  settings. Each connect then starts a new transcript, and the tab is marked as for a manual log;
+  **Timestamp each line** adds the time to each line.
 - **Where it goes** — new transcripts are named `<connection>-<YYYYMMDD-HHMMSS>.log` and saved in
   the `sessions` folder of the log folder (see
   [Logs and troubleshooting](logs-and-troubleshooting.md#the-persistent-log-file)). A transcript
@@ -650,6 +668,7 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **From a saved connection:** right-click it and choose **Browse files**, which connects if it is not open yet and shows the File browser on it. In the command palette, **Browse files on…** lets you pick the connection.
 - **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette. Each side looks and works like the File browser: the same rows, the same Back, Forward, Up and Refresh buttons, and the same ⋯ menu with **Bookmarks** and **Show hidden files**.
 - **Names that already exist:** copying, moving, pasting or uploading onto a name the folder already holds asks first, the same way everywhere: **Skip**, **Keep both** (the copy gets a free name like `report (1).txt`) or replace it. For several files one question covers them all, or **Choose for each item**.
+- **Naming files and folders:** **New file**, **New folder** and **Rename** open a name field in the list, in the File browser and in the transfer view alike. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels. A name with `/` or `\`, `.` or `..`, or a name the folder already holds is refused under the field. On Windows, a folder on this computer also refuses the names Windows can't hold: `< > : " | ? *`, a name ending with a dot or a space, and the device names CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 (with or without an extension). When the folder can't take the new file or folder (for example, you don't have permission), the field stays open on what you typed and says why.
 - **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
@@ -781,8 +800,11 @@ Below each tool's heading, **Run on** picks where it runs: this computer or a co
 What each tool adds:
 
 - **Ping** draws a live latency chart; a dashed line marks a reply that was lost, and the legend
-  names it. Without the privileges ICMP needs, it pings over TCP instead and says so (TTL is then
-  not available).
+  names it. Without the privileges ICMP needs, it times a TCP connection to port 80 instead and
+  says so (TTL is then not available).
+- **Ping sweep** does the same and says so when it fell back to TCP. On the TCP fallback a host
+  counts as up when it accepts or refuses the connection; a host that blocks port 80 looks down.
+  To ping it properly, run the tool from a remote agent that may send ICMP.
 - **Port check** sorts ports into open, closed and filtered (no answer, usually a firewall).
   **Ping sweep** and **Port check** ask first when a run would take a while.
 - **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records.
@@ -792,7 +814,11 @@ What each tool adds:
   **Stop** and **Delete** above them, its response-time chart (a dashed line marks a check that
   got no response) and how many checks failed. A monitor whose last check failed says why on its
   row, with **Edit…** and **Start**.
-- **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**.
+- **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**. Wake-on-LAN gets
+  no reply, so a send only says the packet was sent: the device may take a minute to start. A
+  saved device can hold an optional **Host** (name or address). After a send to that device,
+  a **Ping** button named after the host (**Ping nas.local**) opens Ping on it, so you can check
+  that it woke.
 
 A result list exports as CSV; a tool's **History** exports as JSON.
 
