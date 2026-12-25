@@ -10,7 +10,7 @@ To attach logs to a bug report, use the gear menu at the bottom of the Activity 
 
 Click the **Log viewer** icon (the text-file icon at the bottom of the Activity Bar) to open a live log tab. From there you can:
 
-- **Filter** by level (Error / Warning / Info / Debug) and **search** the messages.
+- **Filter** by level (Error / Warning / Info / Debug) and **search** the messages (<kbd>Cmd</kbd>+<kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>F</kbd> focuses the search). The matched part of each entry is highlighted. When the search matches nothing, the Log Viewer names the query and offers **Clear search**; **Show all levels** turns every level back on and keeps the search.
 - **Copy** a single entry or all visible entries to the clipboard.
 - **Save to file** to export the visible entries. Copied and saved entries have passwords, tokens and keys masked, but unlike the diagnostics bundle they keep host names, usernames and paths.
 

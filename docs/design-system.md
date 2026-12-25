@@ -798,3 +798,8 @@ confirmation of its own.
   agents, All automations, Monitors, Services' groups); a section it does not search (Quick
   actions, Schedules, History) stays. `sidebarHeaderGuard.test.ts` and
   `tests/visual/sidebarNoResults.spec.ts` check it.
+- The **Log Viewer** search uses the same pieces (#8574): `MatchText` with `findMatchRange` marks
+  each entry's match, and a search that hides every entry shows the same `SidebarNoResults`
+  (`No log entries match “<query>”.` with Clear search). "Show all levels" sits before Clear
+  search while the level chips also narrow the list; with no search, the level chips alone
+  hiding everything show "N entries hidden by the current filters" with Show all levels.
