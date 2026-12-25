@@ -40,7 +40,6 @@ import {
 import { localKeyShortcut } from "@/services/localKeys";
 import {
   TreeItemRow,
-  TreeLabel,
   treeItemPaddingLeft,
   treeItemRowClassName,
   treeRowPaddingLeft,
@@ -55,7 +54,7 @@ import { favoriteToggleLabel, toggleAgentDefinitionFavorite } from "@/utils/conn
 import { useAgentDefinitionStarred } from "@/hooks/useAgentDefinitionStarred";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { agentDefinitionHighlight, type AgentItemNavProps } from "./agentTreeModel";
-import { MarkedText } from "./MarkedText";
+import { TreeMatchLabel } from "../TreeMatchLabel";
 import { BackgroundSessionMark } from "./BackgroundSessionMark";
 import { useAgentItemDelete } from "./useAgentItemDelete";
 import { AgentDefMoveToFolder } from "./AgentDefMoveToFolder";
@@ -384,23 +383,14 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
               {icon}
               {/* The user's description (#5769), muted under the name — the same
               two-line row a local saved connection uses (#5757). */}
-              {definition.description ? (
-                <span className="connection-tree__text">
-                  <TreeLabel siblings={siblingNames} highlight={hit.name}>
-                    {definition.name}
-                  </TreeLabel>
-                  <span
-                    className="connection-tree__description"
-                    data-testid={`agent-definition-description-${definition.id}`}
-                  >
-                    <MarkedText text={definition.description} match={hit.description} />
-                  </span>
-                </span>
-              ) : (
-                <TreeLabel siblings={siblingNames} highlight={hit.name}>
-                  {definition.name}
-                </TreeLabel>
-              )}
+              <TreeMatchLabel
+                name={definition.name}
+                siblings={siblingNames}
+                nameMatch={hit.name}
+                line={definition.description}
+                lineMatch={hit.description}
+                lineTestId={`agent-definition-description-${definition.id}`}
+              />
               {/* The row's one mark after its name (#8148): a background session
               (#2086) and its run state, as every list shows its state. */}
               {definition.persistent && (

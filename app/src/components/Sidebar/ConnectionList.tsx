@@ -63,6 +63,7 @@ import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useSectionResize } from "@/hooks/useSectionResize";
 import { useTreeSelection } from "@/hooks/useTreeSelection";
 import { SelectionCountLine } from "./SelectionCountLine";
+import { TreeMatchLabel } from "./TreeMatchLabel";
 import { useConnectionClipboard } from "./useConnectionClipboard";
 import {
   bulkCountFor,
@@ -84,10 +85,9 @@ import { pluginConnectionIssue } from "@/utils/pluginConnectionTypes";
 import {
   connectionMatchField,
   filterConnectionTree,
-  findMatchRange,
-  matchCountLabel,
   type ConnectionTreeFilter,
 } from "@/utils/connectionSearch";
+import { findMatchRange, matchCountLabel } from "@/utils/searchHighlight";
 import { connectionConfigHost } from "@/utils/connectionConfigFields";
 import { connectionConfigFields } from "@/utils/connectionConfigFields";
 import {
@@ -136,7 +136,6 @@ import { useFolderRename, type FolderRenameActions } from "@/hooks/useFolderRena
 import {
   TreeFolderRow,
   TreeItemRow,
-  TreeLabel,
   treeItemPaddingLeft,
   treeItemRowClassName,
   treeRowPaddingLeft,
@@ -895,40 +894,18 @@ const ConnectionItem = memo(function ConnectionItem({
                   size={ICON_SIZE.md}
                   testId={`connection-icon-${connection.id}`}
                 />
-                {filterHit.subline ? (
-                  <span className="connection-tree__text">
-                    <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
-                      {connection.name}
-                    </TreeLabel>
-                    <span
-                      className="connection-tree__description"
-                      data-testid={
-                        filterHit.onHost
-                          ? `connection-host-match-${connection.id}`
-                          : `connection-description-${connection.id}`
-                      }
-                    >
-                      {filterHit.sublineMatch ? (
-                        <>
-                          {filterHit.subline.slice(0, filterHit.sublineMatch.start)}
-                          <mark className="connection-tree__match">
-                            {filterHit.subline.slice(
-                              filterHit.sublineMatch.start,
-                              filterHit.sublineMatch.end
-                            )}
-                          </mark>
-                          {filterHit.subline.slice(filterHit.sublineMatch.end)}
-                        </>
-                      ) : (
-                        filterHit.subline
-                      )}
-                    </span>
-                  </span>
-                ) : (
-                  <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
-                    {connection.name}
-                  </TreeLabel>
-                )}
+                <TreeMatchLabel
+                  name={connection.name}
+                  siblings={siblingNames}
+                  nameMatch={filterHit.nameMatch}
+                  line={filterHit.subline}
+                  lineMatch={filterHit.sublineMatch}
+                  lineTestId={
+                    filterHit.onHost
+                      ? `connection-host-match-${connection.id}`
+                      : `connection-description-${connection.id}`
+                  }
+                />
                 {pluginIssue && (
                   <Tooltip content={pluginIssue.message} side="top">
                     <span

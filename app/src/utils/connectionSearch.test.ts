@@ -3,8 +3,6 @@ import {
   filterConnectionTree,
   connectionMatchesQuery,
   connectionMatchField,
-  findMatchRange,
-  matchCountLabel,
 } from "./connectionSearch";
 import type { SavedConnection, ConnectionFolder } from "@/types/connection";
 
@@ -169,24 +167,6 @@ describe("filterConnectionTree: folder names (#6840)", () => {
   });
 });
 
-describe("findMatchRange (#6840)", () => {
-  it("finds the match ignoring case", () => {
-    expect(findMatchRange("Production DB", "db")).toEqual({ start: 11, end: 13 });
-  });
-
-  it("maps a diacritic-insensitive match back to the original text", () => {
-    expect(findMatchRange("Café Server", "cafe")).toEqual({ start: 0, end: 4 });
-    // Decomposed input: "e" + combining acute is two code units, one letter.
-    expect(findMatchRange("Cafe\u0301 X", "cafe x")).toEqual({ start: 0, end: 7 });
-  });
-
-  it("returns null when there is no match or no query", () => {
-    expect(findMatchRange("web", "db")).toBeNull();
-    expect(findMatchRange("web", "  ")).toBeNull();
-    expect(findMatchRange("", "web")).toBeNull();
-  });
-});
-
 describe("connectionMatchField (#6840)", () => {
   it("prefers the name, then the description, then the host", () => {
     const c = { ...conn("c", "Shop", { host: "shop.example.com" }), description: "Shop front" };
@@ -195,13 +175,5 @@ describe("connectionMatchField (#6840)", () => {
     expect(connectionMatchField(c, "example")).toBe("host");
     expect(connectionMatchField(c, "zzz")).toBeNull();
     expect(connectionMatchField(c, "")).toBeNull();
-  });
-});
-
-describe("matchCountLabel (#6840)", () => {
-  it("names the count", () => {
-    expect(matchCountLabel(0)).toBe("No matches");
-    expect(matchCountLabel(1)).toBe("1 match");
-    expect(matchCountLabel(12)).toBe("12 matches");
   });
 });
