@@ -971,14 +971,41 @@ function useFileBrowserSync() {
   // "session") like every other remote type, and the legacy `sftpSessionId` store
   // model has been retired.
 
+  // The folder "Go to the terminal's folder" opens in the current pane, or
+  // `null` when the terminal's folder is not known there (#8929): a local or
+  // WSL pane takes the shell's OSC 7 folder (a WSL one in Windows form); a
+  // session pane (SSH, Docker, FTP, agent) takes it as is, like the auto-follow
+  // effect above.
+  const cwdTarget =
+    !cwd || activeTabContentType === "editor" || activeTabContentType === "remote-desktop"
+      ? null
+      : fileBrowserMode === "local"
+        ? wslDistro
+          ? wslToWindowsPath(cwd, wslDistro)
+          : cwd
+        : fileBrowserMode === "session" && sessionFileBrowserId
+          ? cwd
+          : null;
+
+  // Why the terminal's folder is unknown, shown beside the disabled entry.
+  const cwdUnavailable =
+    cwdTarget !== null
+      ? null
+      : activeTabContentType === "editor" ||
+          activeTabContentType === "remote-desktop" ||
+          !activeTab?.sessionId
+        ? "no active terminal"
+        : "the terminal hasn't reported its folder";
+
   // Callback to jump the file browser back to the terminal's current CWD.
   const navigateToCwd = useCallback(() => {
-    if (!cwd) return;
-    const currentMode = currentFileBrowsersView().mode;
-    if (currentMode === "local") {
-      navigateLocal(wslDistro ? wslToWindowsPath(cwd, wslDistro) : cwd);
+    if (cwdTarget === null) return;
+    if (fileBrowserMode === "local") {
+      navigateLocal(cwdTarget);
+    } else if (fileBrowserMode === "session" && sessionFileBrowserId) {
+      navigateSession(sessionFileBrowserId, cwdTarget);
     }
-  }, [cwd, wslDistro, navigateLocal]);
+  }, [cwdTarget, fileBrowserMode, sessionFileBrowserId, navigateLocal, navigateSession]);
 
   // Callback to send "cd <current-file-browser-path>" to the active terminal.
   const cdToCurrentPath = useCallback(async () => {
@@ -1040,11 +1067,19 @@ function useFileBrowserSync() {
     connectionTypes,
   ]);
 
-  return { navigateToCwd, hasCwd: !!cwd, cdToCurrentPath, canCd, placeholder };
+  return {
+    navigateToCwd,
+    cwdTarget,
+    cwdUnavailable,
+    cdToCurrentPath,
+    canCd,
+    placeholder,
+  };
 }
 
 export function FileBrowser() {
-  const { navigateToCwd, hasCwd, cdToCurrentPath, canCd, placeholder } = useFileBrowserSync();
+  const { navigateToCwd, cwdTarget, cwdUnavailable, cdToCurrentPath, canCd, placeholder } =
+    useFileBrowserSync();
   // The refresh spinner is static under reduced motion (#4039); the refresh
   // button then carries a steady "Refreshing…" label instead.
   const reducedMotion = usePrefersReducedMotion();
@@ -1289,9 +1324,11 @@ export function FileBrowser() {
   );
 
   const handleNavigateToCwd = useCallback(() => {
-    rememberCurrentFolder();
+    // Back returns to the folder left behind; already there, there is none
+    // (#8929).
+    if (cwdTarget !== null && cwdTarget !== currentPath) rememberCurrentFolder();
     navigateToCwd();
-  }, [rememberCurrentFolder, navigateToCwd]);
+  }, [rememberCurrentFolder, navigateToCwd, cwdTarget, currentPath]);
 
   const toggleSort = useCallback((key: FileSortKey) => {
     setSort((prev) => nextFileSort(prev, key));
@@ -1846,7 +1883,8 @@ export function FileBrowser() {
     currentPath,
     isLoading,
     reducedMotion,
-    hasCwd,
+    hasCwd: cwdTarget !== null,
+    cwdUnavailable,
     canCd,
     showHiddenFiles,
     vscodeAvailable,

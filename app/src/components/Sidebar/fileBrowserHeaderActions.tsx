@@ -30,6 +30,11 @@ export interface FileBrowserActionsInput {
   /** Reduced motion: Refresh shows "Refreshing…" instead of a spinning icon. */
   reducedMotion: boolean;
   hasCwd: boolean;
+  /**
+   * Why the terminal's folder is unknown while `hasCwd` is false (#8929), e.g.
+   * "the terminal hasn't reported its folder". The disabled entry names it.
+   */
+  cwdUnavailable?: string | null;
   canCd: boolean;
   showHiddenFiles: boolean;
   vscodeAvailable: boolean;
@@ -368,7 +373,9 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
       // It sits beside the cd-here entry under the menu's "Terminal" label,
       // and each label names its own direction (#6698, #7622): this one moves
       // the browser, cd-here moves the terminal.
-      label: "Go to the terminal's folder",
+      label: input.hasCwd
+        ? "Go to the terminal's folder"
+        : `Go to the terminal's folder (${input.cwdUnavailable ?? "folder not known"})`,
       tooltip: "Go to the terminal's working directory",
       icon: <LocateFixed size={ICON_SIZE.sm} />,
       onClick: input.onNavigateToCwd,
