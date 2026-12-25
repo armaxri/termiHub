@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { PickAllHeader, PickList, PickRow, pickActionLabel } from "./PickList";
+import { PickAllHeader, PickList, PickRow, pickActionLabel, pickCountLabel } from "./PickList";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -153,6 +153,26 @@ describe("PickAllHeader (#8547)", () => {
     expect(box().getAttribute("aria-checked")).toBe("true");
     act(() => box().click());
     expect(onChange).toHaveBeenCalledWith(false);
+  });
+
+  it("takes a count line, an accessible name and a description from the list (#8564)", () => {
+    render(
+      <PickAllHeader
+        total={2}
+        ticked={2}
+        onCheckedChange={vi.fn()}
+        noun={noun}
+        label={pickCountLabel(3, 4, noun)}
+        aria-label="Select all tabs without a proxy"
+        aria-describedby="why"
+        testIdPrefix="p"
+      />
+    );
+    expect(q('[data-testid="p-count"]')!.textContent).toBe("3 of 4 tabs selected");
+    // The box follows `ticked`/`total`, not the count line.
+    expect(box().getAttribute("aria-checked")).toBe("true");
+    expect(box().getAttribute("aria-label")).toBe("Select all tabs without a proxy");
+    expect(box().getAttribute("aria-describedby")).toBe("why");
   });
 
   it("the count is the box's label, and an empty list disables it", () => {
