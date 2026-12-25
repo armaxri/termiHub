@@ -142,6 +142,10 @@ const NOT_DISPATCHED: Record<string, string> = {
   "edit-file-browser-path": "matched by the focused file browser / transfer pane (#5540)",
   "file-browser-back": "matched by the focused file browser / transfer pane (#7101)",
   "file-browser-forward": "matched by the focused file browser / transfer pane (#7101)",
+  "editor-save": "matched by the focused file editor (#8666)",
+  "editor-find": "matched by the focused file editor (#8666)",
+  "editor-replace": "matched by the focused file editor (#8666)",
+  "editor-go-to-line": "matched by the focused file editor (#8666)",
 };
 
 /**
