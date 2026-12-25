@@ -19,6 +19,7 @@ import {
   tabContentFromGroups,
 } from "../layoutHelpers";
 import { TerminalTab, TabGroup } from "@/types/terminal";
+import { placeInMovedGroup, type HandoffLayout } from "../movedGroupHandoff";
 import type { DropEdge } from "@/types/terminal";
 import { toast } from "@/components/ui";
 import { moveTabAcrossGroups } from "../crossGroupMove";
@@ -165,6 +166,40 @@ export interface TabGroupsSlice {
    * main window rebuilds its own in {@link restoreLastSession}.
    */
   receivePendingWindowRestore: () => Promise<void>;
+}
+
+/**
+ * Where a hydrated hand-off tab goes: into the group its whole-group move
+ * built (#8697), or else last in the shown group's panel `leafId` (a pinned
+ * tab after the strip's pinned tabs, #7060).
+ */
+function placeHandoffTab(
+  state: HandoffLayout,
+  h: HandoffTab,
+  newTab: TerminalTab,
+  leafId: string
+): { layout: HandoffLayout; tab: TerminalTab } {
+  if (h.moveGroup) {
+    const { tab, ...layout } = placeInMovedGroup(state, h.moveGroup, h, newTab);
+    return { layout, tab };
+  }
+  const rootPanel = updateLeaf(state.rootPanel, leafId, (leaf) => {
+    const tabs = leaf.tabs.map((t) => ({ ...t, isActive: false }));
+    tabs.splice(clampToPinGroup(tabs, isPinned(newTab), tabs.length), 0, newTab);
+    return { ...leaf, tabs, activeTabId: newTab.id };
+  });
+  const tabGroups = state.tabGroups.map((g) =>
+    g.id === state.activeTabGroupId ? { ...g, rootPanel } : g
+  );
+  return {
+    layout: {
+      tabGroups,
+      activeTabGroupId: state.activeTabGroupId,
+      rootPanel,
+      activePanelId: leafId,
+    },
+    tab: newTab,
+  };
 }
 
 export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice> = (set, get) => {
@@ -698,15 +733,10 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
           ...(h.sessionId ? { pendingScrollbackReplay: true } : {}),
         };
 
-        const newRootPanel = updateLeaf(state.rootPanel, targetLeaf.id, (leaf) => {
-          const tabs = leaf.tabs.map((t) => ({ ...t, isActive: false }));
-          // A pinned tab lands after the strip's pinned tabs (#7060), others last.
-          tabs.splice(clampToPinGroup(tabs, isPinned(newTab), tabs.length), 0, newTab);
-          return { ...leaf, tabs, activeTabId: newTab.id };
-        });
-        const tabGroups = state.tabGroups.map((g) =>
-          g.id === state.activeTabGroupId ? { ...g, rootPanel: newRootPanel } : g
-        );
+        // A tab of a whole-group move joins the group that move built here,
+        // with its name, color and split layout (#8697); any other tab lands
+        // in the shown group's first panel.
+        const placement = placeHandoffTab(state, h, newTab, targetLeaf.id);
 
         // Un-release the moved tab's session so this window resumes folding its
         // live `transfer-progress` events into the transient `transfers` map
@@ -717,12 +747,10 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
           : state.releasedTransferSessions;
 
         return {
-          rootPanel: newRootPanel,
-          tabGroups,
-          activePanelId: targetLeaf.id,
+          ...placement.layout,
           releasedTransferSessions,
           // Track the hydrated tab's content in the by-id map (part of #2283).
-          tabContent: setTabContentEntry(state.tabContent, newTab),
+          tabContent: setTabContentEntry(state.tabContent, placement.tab),
           // The moved tab keeps its terminal options (#7132).
           ...(h.terminalOptions
             ? {

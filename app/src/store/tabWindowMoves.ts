@@ -16,7 +16,7 @@ import type { StateCreator } from "zustand";
 import { toast } from "@/components/ui";
 import { canMoveTabToWindow } from "@/components/Terminal/tabMenuCapabilities";
 import type { TerminalTab } from "@/types/terminal";
-import type { MoveWindowTarget } from "@/types/window";
+import type { HandoffGroup, MoveWindowTarget } from "@/types/window";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { quoteName } from "@/utils/joinWords";
@@ -24,6 +24,7 @@ import { findLeaf, getAllLeaves } from "@/utils/panelTree";
 import type { AppState } from "./appStore";
 import { layoutWithoutTabs, type DepartedTabsOptions } from "./departedTabsLayout";
 import { buildHandoffBatch, sendHandoffBatch } from "./handoffBatch";
+import { describeMovedGroup, newGroupMoveKey } from "./movedGroupHandoff";
 import type { LayoutCommit } from "./slices/layoutCommit";
 import { describeMoveTarget, finishTabMove } from "./tabMoveFeedback";
 import { prunedTabsState, releaseTabFromSharedRegions } from "./tabTeardown";
@@ -121,11 +122,16 @@ export function createTabWindowMoves(
     }));
   };
 
-  /** Hand `located` to `target`, then depart the tabs that arrived. */
+  /**
+   * Hand `located` to `target`, then depart the tabs that arrived. A
+   * whole-group move passes its `group`; its Retry keeps it, so the rest joins
+   * that group in the destination (#8697).
+   */
   const handOff = async (
     located: readonly TerminalTab[],
     target: MoveWindowTarget,
-    options?: DepartedTabsOptions
+    options?: DepartedTabsOptions,
+    group?: HandoffGroup
   ): Promise<void> => {
     const dirty = get().editorDirtyTabs;
     const stuck = located.filter((tab) => dirty[tab.id] === true && !canCarryEditorBuffer(tab));
@@ -138,7 +144,7 @@ export function createTabWindowMoves(
       ...movable.filter((tab) => tab.sessionId),
       ...movable.filter((tab) => !tab.sessionId),
     ];
-    const batch = buildHandoffBatch(ordered, get().tabTerminalOptions);
+    const batch = buildHandoffBatch(ordered, get().tabTerminalOptions, group);
     const sessionIds = ordered.flatMap((tab) => (tab.sessionId ? [tab.sessionId] : []));
     // Moving sessions survive their source view unmounting (#1900 seam).
     set((state) => ({
@@ -174,7 +180,7 @@ export function createTabWindowMoves(
           ? `Couldn't move ${stayed.length} of ${tabCount(located.length)} to ${describeMoveTarget(retryTarget)}`
           : `Couldn't move ${tabCount(stayed.length)} to ${describeMoveTarget(retryTarget)}`,
         reason: result.error ?? stayReason(stuck),
-        retry: () => void handOff(locate(stayed), retryTarget, options),
+        retry: () => void handOff(locate(stayed), retryTarget, options, group),
       });
       // The window keeps tabs and shows the toast: it keeps the focus too.
       return;
@@ -202,8 +208,13 @@ export function createTabWindowMoves(
     if (!group) return;
     const root = groupId === layout.activeTabGroupId ? layout.rootPanel : group.rootPanel;
     const located = locate(getAllLeaves(root).flatMap((leaf) => leaf.tabs.map((t) => t.id)));
+    if (located.length === 0) return;
+    // The destination rebuilds the group with its name, color and layout (#8697).
+    const activePanelId =
+      groupId === layout.activeTabGroupId ? layout.activePanelId : group.activePanelId;
+    const moved = describeMovedGroup(group, root, activePanelId, newGroupMoveKey());
     // The whole group leaves: its emptied chip goes too (not the only group).
-    if (located.length > 0) await handOff(located, target, { dropEmptiedGroups: true });
+    await handOff(located, target, { dropEmptiedGroups: true }, moved);
   };
 
   const moveAllTabsToWindow: TabWindowMoves["moveAllTabsToWindow"] = async (target) => {

@@ -153,7 +153,10 @@ coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
   it emptied). The rest stay with one failure toast and a Retry, aimed at a new window that already
   took the first tabs, and the move ends in `finishTabMove`. Every menu renders the one
   `MoveToWindowSubmenu` with the shared `WindowPickerItems` rows, over the `useMoveToWindowPicker`
-  window list.
+  window list. A group move stamps every record with the group's name, color and panel tree
+  (`moveGroup`, `app/src/store/movedGroupHandoff.ts`); the destination's `hydrateHandoffTab` places
+  each tab in the group that move built there, adding a panel once one of its tabs arrived. Records
+  without it land in the active panel.
 - **Tabs of other windows.** Every window, the session saver included, reports its layout slice
   (`report_window_layout`). The command palette reads all slices (`collect_window_layouts`) when it
   opens and lists the other windows' tabs after its own (`app/src/store/otherWindowTabs.ts`), built

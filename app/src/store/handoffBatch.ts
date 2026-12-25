@@ -11,7 +11,7 @@
 import { openWindow, sendHandoffToWindow } from "@/services/api";
 import { newId } from "@/services/transport/ids";
 import type { TerminalTab, TerminalOptions } from "@/types/terminal";
-import type { MoveWindowTarget, TabHandoffRecord } from "@/types/window";
+import type { HandoffGroup, MoveWindowTarget, TabHandoffRecord } from "@/types/window";
 import { buildTransferAwareHandoff, pairBatchHandoffRecord } from "./windowHelpers";
 
 /** One tab of a batch move, with what its source window releases once it left. */
@@ -26,19 +26,23 @@ export interface HandoffBatchEntry {
  * The hand-off records of `tabs`, in the given order, stamped as one batch so
  * the destination re-pairs a transfer view with its moved terminal (#4751).
  * Each record holds an editor's buffer by value, so the source tearing the
- * editor down afterwards cannot reach the moved copy (#4412).
+ * editor down afterwards cannot reach the moved copy (#4412). A whole-group
+ * move passes its `group`, which every record carries so the destination
+ * rebuilds the group (#8697).
  */
 export function buildHandoffBatch(
   tabs: readonly TerminalTab[],
-  terminalOptions: Readonly<Record<string, TerminalOptions | undefined>>
+  terminalOptions: Readonly<Record<string, TerminalOptions | undefined>>,
+  group?: HandoffGroup
 ): HandoffBatchEntry[] {
   const batchId = newId("move");
   const movingTabIds = new Set(tabs.map((tab) => tab.id));
   return tabs.map((tab) => {
     const built = buildTransferAwareHandoff(tab, terminalOptions[tab.id]);
+    const record = pairBatchHandoffRecord(built.record, tab.id, batchId, movingTabIds);
     return {
       tab,
-      record: pairBatchHandoffRecord(built.record, tab.id, batchId, movingTabIds),
+      record: group ? { ...record, tab: { ...record.tab, moveGroup: group } } : record,
       transferSessionIds: built.transferSessionIds,
     };
   });

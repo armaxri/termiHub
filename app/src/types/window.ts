@@ -118,6 +118,47 @@ export interface HandoffTab {
    * that moved with it.
    */
   moveBatchId?: string;
+  /**
+   * The tab group a whole-group move carries (#8697). Every record of the move
+   * holds it, so the destination rebuilds the group with its name, color and
+   * split layout however its records drain. Absent on every other move, and on
+   * records from before #8697: those land in the destination's active group.
+   */
+  moveGroup?: HandoffGroup;
+}
+
+/**
+ * One node of a moved tab group's split layout (#8697): a split, or a panel
+ * that names its tabs by their ids in the source window (`sourceTabId`).
+ */
+export type HandoffGroupPanel =
+  | {
+      type: "leaf";
+      /** The panel's tabs in strip order, by source tab id. */
+      tabIds: string[];
+      /** The source id of the tab the panel showed. */
+      activeTabId: string | null;
+      /** The panel was the group's focused one. */
+      active?: boolean;
+    }
+  | {
+      type: "split";
+      direction: "horizontal" | "vertical";
+      children: HandoffGroupPanel[];
+      /** Percentage sizes per child, as in `SplitContainer.sizes`. */
+      sizes?: number[];
+    };
+
+/** A tab group moved to another window as a whole (#8697). */
+export interface HandoffGroup {
+  /**
+   * Identifies the group move. A Retry of the tabs that did not move reuses it,
+   * so they join the group the first ones built.
+   */
+  key: string;
+  name: string;
+  color?: string;
+  layout: HandoffGroupPanel;
 }
 
 /**
