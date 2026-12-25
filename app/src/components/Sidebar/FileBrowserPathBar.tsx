@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { Button, Input, Tooltip } from "@/components/ui";
+import { Button, InlineStatus, Input, Tooltip } from "@/components/ui";
 import { CollapsingBreadcrumbs } from "./FileBrowserBreadcrumbs";
 import { FileBrowserDrivePicker } from "./FileBrowserDrivePicker";
 import { isImeComposing } from "@/utils/imeComposition";
@@ -245,14 +245,13 @@ export const FileBrowserPathBar = forwardRef<FileBrowserPathBarHandle, FileBrows
             data-testid={`${testIdPrefix}-path-input`}
           />
           {error && (
-            <p
-              id={`${testIdPrefix}-path-error`}
-              className="file-browser__path-error"
+            <InlineStatus
+              kind="error"
               role="alert"
-              data-testid={`${testIdPrefix}-path-error`}
-            >
-              {error}
-            </p>
+              id={`${testIdPrefix}-path-error`}
+              message={error}
+              testId={`${testIdPrefix}-path-error`}
+            />
           )}
         </div>
       );

@@ -660,15 +660,6 @@
   flex: 1;
 }
 
-/* A destination refused because it could name a lossy twin (#7866), and an
-   owner field that is not an id or a name (#8318). */
-.move-to-dialog__error,
-.owner-dialog__error {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-error);
-}
-
 /* ── Bookmarks (#3558) ───────────────────────────────────────────────────── */
 
 .file-bookmarks__menu {

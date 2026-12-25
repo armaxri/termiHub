@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { BreakableToken, Button, ConfirmDialog, Disclosure } from "@/components/ui";
+import { BreakableToken, Button, ConfirmDialog, Disclosure, InlineStatus } from "@/components/ui";
 import {
   listConfirmedLocalCommands,
   revokeConfirmedLocalCommands,
@@ -83,9 +83,7 @@ export function ConfirmedCommands() {
         An imported automation runs these without asking. A revoked command is asked about again.
       </p>
       {error && (
-        <p className="settings-panel__error" role="alert" data-testid="confirmed-commands-error">
-          {error}
-        </p>
+        <InlineStatus kind="error" role="alert" message={error} testId="confirmed-commands-error" />
       )}
       {groups.map((group) => (
         <div key={group.automationId} className="confirmed-commands__group">

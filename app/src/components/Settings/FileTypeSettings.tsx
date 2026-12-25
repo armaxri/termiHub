@@ -4,7 +4,15 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { BUILT_IN_FILENAME_MAPPINGS, BUILT_IN_EXTENSION_MAPPINGS } from "@/utils/languageMapping";
 import { getAvailableLanguages } from "@/utils/monacoLanguages";
-import { Button, ConfirmDialog, Input, SearchInput, Tooltip, EmptyState } from "@/components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  InlineStatus,
+  Input,
+  SearchInput,
+  Tooltip,
+  EmptyState,
+} from "@/components/ui";
 import { compareNames } from "@/utils/locale";
 import { isImeComposing } from "@/utils/imeComposition";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
@@ -231,14 +239,13 @@ export function FileTypeSettings({ visibleFields }: FileTypeSettingsProps) {
               </Button>
             </div>
             {addError && (
-              <p
-                id={addErrorId}
-                className="settings-panel__file-error"
+              <InlineStatus
+                kind="error"
                 role="alert"
-                data-testid="file-type-add-error"
-              >
-                {addError}
-              </p>
+                id={addErrorId}
+                message={addError}
+                testId="file-type-add-error"
+              />
             )}
 
             {/* Existing overrides */}

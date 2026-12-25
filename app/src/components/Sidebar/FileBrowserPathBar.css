@@ -233,10 +233,8 @@
   padding-bottom: var(--spacing-xxs);
 }
 
-.file-browser__path-error {
+/* The typed path's failure line (InlineStatus, #8616): its own row under the input. */
+.file-browser__path-bar > .ui-inline-status {
   flex-basis: 100%;
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-error);
   white-space: pre-line;
 }

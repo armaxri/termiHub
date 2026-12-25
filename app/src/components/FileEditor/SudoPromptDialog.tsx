@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { ShieldCheck } from "lucide-react";
-import { Modal, Button, Toggle, SecretField } from "@/components/ui";
+import { Modal, Button, InlineStatus, Toggle, SecretField } from "@/components/ui";
 import "./SudoPromptDialog.css";
 import { isImeComposing } from "@/utils/imeComposition";
 
@@ -154,9 +154,12 @@ export function SudoPromptDialog({
         data-testid="sudo-prompt-input"
       />
       {attempt > 1 && (
-        <p className="sudo-prompt__error" role="alert" data-testid="sudo-prompt-error">
-          Incorrect password. Attempt {attempt} of {maxAttempts}.
-        </p>
+        <InlineStatus
+          kind="error"
+          role="alert"
+          message={`Incorrect password. Attempt ${attempt} of ${maxAttempts}.`}
+          testId="sudo-prompt-error"
+        />
       )}
       <div className="sudo-prompt__option">
         <Toggle

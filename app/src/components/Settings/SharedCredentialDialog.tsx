@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Field, Input, Modal, SecretField, Select, toast } from "@/components/ui";
+import {
+  Button,
+  Field,
+  InlineStatus,
+  Input,
+  Modal,
+  SecretField,
+  Select,
+  toast,
+} from "@/components/ui";
 import {
   createNamedCredential,
   isNamedCredentialError,
@@ -186,9 +195,12 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
           </>
         )}
         {error && (
-          <p className="credential-vault__error" role="alert" data-testid="shared-credential-error">
-            {error}
-          </p>
+          <InlineStatus
+            kind="error"
+            role="alert"
+            message={error}
+            testId="shared-credential-error"
+          />
         )}
       </form>
     </Modal>

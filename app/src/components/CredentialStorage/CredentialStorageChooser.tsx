@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { useAppStore } from "@/store/appStore";
 import type { CredentialStorageMode } from "@/types/credential";
 import { markCredentialStorageChosen, switchCredentialStore } from "@/services/api";
-import { Button, Modal, RadioGroup } from "@/components/ui";
+import { Button, InlineStatus, Modal, RadioGroup } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { validateNewMasterPassword } from "@/utils/masterPasswordValidation";
 import {
@@ -205,7 +205,6 @@ export function CredentialStorageChooser() {
                 onConfirmChange={setConfirm}
                 error={error}
                 inputClassName="ui-input credential-storage-chooser__input"
-                errorClassName="credential-storage-chooser__error"
                 testIdPrefix="credential-storage-chooser-master-password"
                 checklist
               />
@@ -232,13 +231,12 @@ export function CredentialStorageChooser() {
               )}
             />
             {error && (
-              <p
-                className="credential-storage-chooser__error"
+              <InlineStatus
+                kind="error"
                 role="alert"
-                data-testid="credential-storage-chooser-error"
-              >
-                {error}
-              </p>
+                message={error}
+                testId="credential-storage-chooser-error"
+              />
             )}
             <p
               className="credential-storage-chooser__hint"
