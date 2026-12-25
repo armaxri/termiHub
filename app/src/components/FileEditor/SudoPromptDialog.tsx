@@ -1,15 +1,22 @@
 import { useState, useEffect, useCallback } from "react";
 import { ShieldCheck } from "lucide-react";
-import { Modal, Button, InlineStatus, Toggle, SecretField } from "@/components/ui";
+import { Modal, Button, Checkbox, SecretField } from "@/components/ui";
 import "./SudoPromptDialog.css";
 import { isImeComposing } from "@/utils/imeComposition";
+import { useAppStore } from "@/store/appStore";
+import { SaveSecretRow, useSaveSecretRowState } from "@/components/PasswordPrompt/SaveSecretRow";
+import { openCredentialStorageSetup } from "@/components/CredentialStorage/openCredentialStorageSetup";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Caching choices returned alongside the entered password. */
 export interface SudoAuthorizeOptions {
   /** Keep the password in memory for the rest of this editor session. */
   rememberForSession: boolean;
-  /** Persist the password in the (unlocked) credential store. */
+  /**
+   * Save the password in the credential store once the write succeeds. The
+   * caller asks where to store it (no store chosen yet) or to unlock a locked
+   * store first, as the connect prompt's save does (#8651).
+   */
   persistToStore: boolean;
 }
 
@@ -24,8 +31,6 @@ export interface SudoPromptDialogProps {
   attempt: number;
   /** Maximum number of attempts allowed (drives the "attempt X of N" counter). */
   maxAttempts: number;
-  /** Whether the credential store is unlocked — gates the persist option. */
-  credentialStoreUnlocked: boolean;
   /** True while the parent verifies the submitted password (pending state). */
   busy?: boolean;
   /** Submit the entered password plus the caching choices. */
@@ -44,8 +49,8 @@ function splitHostLabel(hostLabel: string): { user: string; host: string } {
 /**
  * Password prompt for a privilege-elevated (`sudo`) remote save.
  *
- * Composed entirely from shared UI primitives (Modal / Field / Toggle / Button)
- * plus the masked {@link PasswordInput}. The password is handed straight back to
+ * Composed from shared UI primitives (Modal / SecretField / Checkbox / Button)
+ * and the connect prompt's save row ({@link SaveSecretRow}). The password is handed straight back to
  * the caller via {@link onSubmit}; this component never stores or logs it beyond
  * the controlled input, and clears it whenever the attempt changes (re-prompt).
  */
@@ -55,7 +60,6 @@ export function SudoPromptDialog({
   targetPath,
   attempt,
   maxAttempts,
-  credentialStoreUnlocked,
   busy = false,
   onSubmit,
   onCancel,
@@ -79,15 +83,21 @@ export function SudoPromptDialog({
     setPassword("");
   }, [attempt]);
 
+  // The connect prompt's save row and states (#8651): live while a store is
+  // active (locked too: saving asks to unlock) or not chosen yet, a "Turn on
+  // saving…" line while storage is off by choice.
+  const saveRowState = useSaveSecretRowState();
+  const storeLocked = useAppStore((s) => s.credentialStoreStatus?.status === "locked");
+
   const { user, host } = splitHostLabel(hostLabel);
 
   const handleSubmit = useCallback(() => {
     if (!password || busy) return;
     onSubmit(password, {
       rememberForSession,
-      persistToStore: credentialStoreUnlocked && persistToStore,
+      persistToStore: saveRowState.saveable && persistToStore,
     });
-  }, [password, busy, onSubmit, rememberForSession, persistToStore, credentialStoreUnlocked]);
+  }, [password, busy, onSubmit, rememberForSession, persistToStore, saveRowState.saveable]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -105,7 +115,6 @@ export function SudoPromptDialog({
       }}
       title="Save with sudo"
       description="Authenticate to write this read-only file with elevated privileges."
-      onKeyDown={handleKeyDown}
       data-testid="sudo-prompt-dialog"
       footer={
         <>
@@ -151,42 +160,42 @@ export function SudoPromptDialog({
         onKeyDown={handleKeyDown}
         autoFocus
         disabled={busy}
+        // Enter is handled here only, never also on the Modal (#8651): the
+        // field's key event bubbles to the dialog, so both would submit.
+        error={
+          attempt > 1 ? `Incorrect password. Attempt ${attempt} of ${maxAttempts}.` : undefined
+        }
+        errorTestId="sudo-prompt-error"
         data-testid="sudo-prompt-input"
       />
-      {attempt > 1 && (
-        <InlineStatus
-          kind="error"
-          role="alert"
-          message={`Incorrect password. Attempt ${attempt} of ${maxAttempts}.`}
-          testId="sudo-prompt-error"
-        />
-      )}
-      <div className="sudo-prompt__option">
-        <Toggle
-          id="sudo-prompt-remember"
+      <label className="sudo-prompt__option">
+        <Checkbox
           checked={rememberForSession}
           onCheckedChange={setRememberForSession}
           disabled={busy}
+          aria-label="Remember for this session"
           data-testid="sudo-prompt-remember"
         />
-        <label htmlFor="sudo-prompt-remember" className="sudo-prompt__option-label">
-          Remember for this session
-        </label>
-      </div>
-      {credentialStoreUnlocked && (
-        <div className="sudo-prompt__option">
-          <Toggle
-            id="sudo-prompt-persist"
-            checked={persistToStore}
-            onCheckedChange={setPersistToStore}
-            disabled={busy}
-            data-testid="sudo-prompt-persist"
-          />
-          <label htmlFor="sudo-prompt-persist" className="sudo-prompt__option-label">
-            Save in credential store
-          </label>
-        </div>
-      )}
+        <span className="sudo-prompt__option-label">Remember for this session</span>
+      </label>
+      <SaveSecretRow
+        state={saveRowState}
+        checked={persistToStore}
+        onCheckedChange={setPersistToStore}
+        disabled={busy}
+        secretNoun="password"
+        label="Save password"
+        hint={
+          storeLocked
+            ? "Saved once the file is saved. You unlock the credential store first."
+            : "Saved once the file is saved."
+        }
+        onTurnOnSaving={() => {
+          onCancel();
+          openCredentialStorageSetup();
+        }}
+        testIdPrefix="sudo-prompt"
+      />
     </Modal>
   );
 }
