@@ -1,4 +1,4 @@
-import React from "react";
+import React, { act } from "react";
 import { TooltipProvider } from "@/components/ui/Tooltip";
 
 /**
@@ -13,4 +13,30 @@ import { TooltipProvider } from "@/components/ui/Tooltip";
  */
 export function withTooltip(ui: React.ReactElement): React.ReactElement {
   return <TooltipProvider delayDuration={0}>{ui}</TooltipProvider>;
+}
+
+/**
+ * The text of the shared Tooltip on `trigger`, or `null` when it has none.
+ * Focuses the trigger the way Radix listens for it, reads the `role="tooltip"`
+ * node it renders for screen readers (lines of a multi-line tooltip joined by
+ * "\n"), then blurs it again so the next read starts closed. Needs the
+ * {@link withTooltip} provider.
+ *
+ * @param trigger - The element the tooltip describes.
+ * @returns The tooltip's text, or `null`.
+ */
+export function tooltipOf(trigger: Element | null): string | null {
+  if (!trigger) return null;
+  act(() => {
+    trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  });
+  const node = document.querySelector('[role="tooltip"]');
+  const lines = node ? [...node.querySelectorAll(".ui-tooltip__line")] : [];
+  const text = lines.length
+    ? lines.map((line) => line.textContent ?? "").join("\n")
+    : (node?.textContent ?? null);
+  act(() => {
+    trigger.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+  return text;
 }
