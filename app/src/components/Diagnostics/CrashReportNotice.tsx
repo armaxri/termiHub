@@ -15,6 +15,8 @@ import {
 } from "@/components/BottomBanners";
 import { errorMessage } from "@/utils/errorMessage";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { t, tf, type MessageId } from "@/i18n/catalog";
+import { useStartupRestoreStore, type StartupRestore } from "@/utils/startupRestore";
 import "./Diagnostics.css";
 
 /**
@@ -32,9 +34,27 @@ import "./Diagnostics.css";
  * has seen what they would export. Turning the notices off is a small link
  * under the description that names its scope ("Don't tell me about future
  * crashes"), so it no longer sits first where the eye lands.
+ *
+ * What happened to the tabs (#8573): the description first says what became of
+ * the tabs from before the crash, per restore mode ({@link crashNoticeTabsLine}),
+ * then that the report stayed on this computer.
  */
 /** The opt-out link, worded for its real scope: every future crash notice. */
 export const CRASH_NOTICE_OPT_OUT_LABEL = "Don't tell me about future crashes";
+
+/**
+ * What became of the tabs from before the crash (#8573), in the words of the
+ * restore mode that ran: reopened (Always), waiting in the prompt (Ask) or not
+ * reopened (Never). `null` when there were no tabs, or startup has not decided.
+ *
+ * @param outcome - What startup did with the tabs from last time.
+ */
+export function crashNoticeTabsLine(outcome: StartupRestore | null): string | null {
+  if (!outcome || outcome.kind === "none" || outcome.tabCount <= 0) return null;
+  const count = outcome.tabCount;
+  const id = `crash.notice.tabs.${outcome.kind}.${count === 1 ? "one" : "other"}` as MessageId;
+  return tf(id, { count });
+}
 
 export function CrashReportNotice() {
   const enabled = useProjectedSettings().showCrashReportNotice ?? true;
@@ -42,6 +62,8 @@ export function CrashReportNotice() {
   const setViewedReport = useDiagnosticsDialogStore((s) => s.setViewedReport);
   const [notice, setNotice] = useState<Notice | null>(null);
   const markCrashChecked = useBottomBannerStore((s) => s.markCrashChecked);
+  const restoreOutcome = useStartupRestoreStore((s) => s.outcome);
+  const setCrashedLastTime = useStartupRestoreStore((s) => s.setCrashedLastTime);
 
   useEffect(() => {
     // #5753: the one-time file-manager offer waits for this check and stays
@@ -55,6 +77,8 @@ export function CrashReportNotice() {
       .then((n) => {
         if (cancelled) return;
         markCrashChecked("local", n != null);
+        // #8573: the "Reopen your tabs" prompt says the crash was why they closed.
+        setCrashedLastTime(n != null);
         setNotice(n);
       })
       .catch((e) => {
@@ -64,7 +88,7 @@ export function CrashReportNotice() {
     return () => {
       cancelled = true;
     };
-  }, [enabled, markCrashChecked]);
+  }, [enabled, markCrashChecked, setCrashedLastTime]);
 
   const dismiss = useCallback(() => {
     setNotice(null);
@@ -92,14 +116,21 @@ export function CrashReportNotice() {
 
   if (!enabled || !notice || !active) return null;
 
+  const tabsLine = crashNoticeTabsLine(restoreOutcome);
+
   return (
     <BottomBanner
       tone="warning"
       role="status"
       data-testid="crash-report-notice"
       icon={<MEANING_ICONS.warning size={ICON_SIZE.md} />}
-      title="termiHub closed unexpectedly last time."
-      description="A crash report was saved on this computer. Nothing was sent anywhere."
+      title={t("crash.notice.title")}
+      description={
+        <>
+          {tabsLine && <span data-testid="crash-report-notice-tabs">{tabsLine} </span>}
+          {t("crash.notice.saved")}
+        </>
+      }
       footnote={
         <BottomBannerLink onClick={handleNeverShow} data-testid="crash-report-notice-never">
           {CRASH_NOTICE_OPT_OUT_LABEL}

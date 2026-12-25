@@ -30,6 +30,11 @@ vi.mock("@/services/api", () => ({
   getLogFilePath: vi.fn().mockResolvedValue("/home/u/logs/termihub.log"),
   setFileLogLevel: vi.fn().mockResolvedValue(undefined),
   listCrashReports: vi.fn(),
+  readCrashReport: vi
+    .fn()
+    .mockResolvedValue(
+      "termiHub crash report\nversion:   0.1.0\ntime:      2026-12-02T08:15:00Z\n\nmessage:\nboom"
+    ),
 }));
 
 const BASE_SETTINGS: AppSettings = {
@@ -122,6 +127,17 @@ describe("GeneralSettings — Diagnostics leads to the report flow (#7020)", () 
       byId("settings-crash-report-view-crash-20261202T081500Z-42.txt")!.click()
     );
     expect(useDiagnosticsDialogStore.getState().viewedReport).toBe("crash-20261202T081500Z-42.txt");
+  });
+
+  it("names each report by its date and version, with View report (#8573)", async () => {
+    listReports.mockResolvedValue([{ name: "crash-20261202T081500Z-42.txt", size: 2048 }]);
+    await renderSettings();
+    const name = "crash-20261202T081500Z-42.txt";
+    const time = byId(`settings-crash-report-time-${name}`)!.textContent!;
+    expect(time).toMatch(/2026/);
+    expect(time).not.toContain(name);
+    expect(time).toContain("Version 0.1.0");
+    expect(byId(`settings-crash-report-view-${name}`)!.textContent).toBe("View report");
   });
 
   it("says so when termiHub has not crashed", async () => {

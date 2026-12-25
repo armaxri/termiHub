@@ -25,6 +25,7 @@ vi.mock("@/store/appStore", () => ({
 }));
 
 import { SessionRestoreDialog } from "./SessionRestoreDialog";
+import { useStartupRestoreStore } from "@/utils/startupRestore";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -45,6 +46,7 @@ describe("SessionRestoreDialog", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     storeState.restorePrompt = null;
+    useStartupRestoreStore.setState({ outcome: null, crashedLastTime: false });
     vi.clearAllMocks();
   });
 
@@ -92,6 +94,32 @@ describe("SessionRestoreDialog", () => {
     expect(marker?.querySelector("svg")).not.toBeNull();
     expect(marker?.getAttribute("title")).toContain("reattaches");
     expect(byTestId("session-restore-tab-background-1")).toBeNull();
+  });
+
+  it("says the crash was why the tabs closed after a crash (#8573)", async () => {
+    useStartupRestoreStore.setState({ crashedLastTime: true });
+    storeState.restorePrompt = {
+      tabCount: 3,
+      tabs: [
+        { title: "a", typeLabel: "Local" },
+        { title: "b", typeLabel: "Local" },
+        { title: "c", typeLabel: "Local" },
+      ],
+    };
+    await render();
+    const text = byTestId("session-restore-dialog")?.textContent;
+    expect(text).toContain("Reopen your tabs from before the crash?");
+    expect(text).toContain("termiHub quit unexpectedly with 3 tabs open:");
+    expect(text).not.toContain("Reopen your last tabs?");
+  });
+
+  it("uses the singular 'tab' after a crash too (#8573)", async () => {
+    useStartupRestoreStore.setState({ crashedLastTime: true });
+    storeState.restorePrompt = { tabCount: 1, tabs: [{ title: "Shell", typeLabel: "Local" }] };
+    await render();
+    expect(byTestId("session-restore-dialog")?.textContent).toContain(
+      "termiHub quit unexpectedly with 1 tab open:"
+    );
   });
 
   it("uses the singular 'tab' for a single stored tab", async () => {
