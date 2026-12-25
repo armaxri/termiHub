@@ -1219,7 +1219,13 @@ const DISCONNECT_SURFACES: [string, RegExp][] = [
  * dropped link, and a deleted connection draws `MEANING_ICONS.connectionGone`.
  */
 const LOST_LINK_SURFACES: [string, RegExp][] = [
-  [path.join("components", "FileEditor", "EditorLinkBanner.tsx"), /=\s*SESSION_END_ICONS\.link\b/],
+  // The editor's banner and the file browser's line (#8930) share its parts.
+  [
+    path.join("components", "SessionLink", "sessionLinkNotice.tsx"),
+    /=\s*SESSION_END_ICONS\.link\b/,
+  ],
+  [path.join("components", "FileEditor", "EditorLinkBanner.tsx"), /<SessionLinkIcon\b/],
+  [path.join("components", "Sidebar", "FileBrowser.tsx"), /<SessionLinkIcon\b/],
   [
     path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
     /SessionLostIcon\s*=\s*SESSION_END_ICONS\.link\b/,
