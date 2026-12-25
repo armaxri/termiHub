@@ -9,9 +9,14 @@ import "./ExportDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import type { PickItem } from "@/utils/exportPick";
 import { ExportPicker } from "./ExportPicker";
+import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
+import { validateNewSecret } from "@/utils/newSecretRules";
 import { useExportPick } from "./useExportPick";
 
 const CONNECTION_NOUN = { one: "connection", many: "connections" };
+
+/** Minimum length of the export's encryption password. */
+const MIN_EXPORT_PASSWORD_LENGTH = 8;
 
 type ExportMode = "plain" | "encrypted";
 
@@ -78,16 +83,11 @@ export function ExportDialog() {
 
   const passwordValid =
     mode === "plain" ||
-    (password.length >= 8 &&
-      password === confirmPassword &&
+    (validateNewSecret(password, confirmPassword, {
+      kind: "password",
+      min: MIN_EXPORT_PASSWORD_LENGTH,
+    }) === null &&
       (!needsMasterPassword || masterPassword.length > 0));
-
-  const passwordError = (() => {
-    if (mode === "plain") return "";
-    if (password.length > 0 && password.length < 8) return "Password must be at least 8 characters";
-    if (confirmPassword.length > 0 && password !== confirmPassword) return "Passwords do not match";
-    return "";
-  })();
 
   const handleExport = useCallback(async () => {
     if (!passwordValid) return;
@@ -206,21 +206,19 @@ export function ExportDialog() {
               data-testid="export-master-password"
             />
           )}
-          <SecretField
-            label="Encryption password"
-            hint="At least 8 characters."
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+          <NewSecretFields
+            secret={password}
+            confirm={confirmPassword}
+            onSecretChange={setPassword}
+            onConfirmChange={setConfirmPassword}
+            kind="password"
+            noun="encryption password"
+            min={MIN_EXPORT_PASSWORD_LENGTH}
             autoFocus={!needsMasterPassword}
-            data-testid="export-password"
-          />
-          <SecretField
-            label="Confirm password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            error={passwordError || undefined}
-            errorTestId="export-password-error"
-            data-testid="export-confirm-password"
+            testIdPrefix="export-password"
+            inputTestId="export-password"
+            confirmTestId="export-confirm-password"
+            mismatchTestId="export-password-error"
           />
         </div>
       )}

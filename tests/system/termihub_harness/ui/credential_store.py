@@ -179,8 +179,8 @@ class CredentialStoreUi(HarnessMixin):
             what="the change-password dialog",
         )
         self.driver.type("change-master-password-current", current)
-        self.driver.type("change-master-password-new", new)
-        self.driver.type("change-master-password-confirm", new)
+        self.driver.type("change-master-password-input", new)
+        self.driver.type("change-master-password-confirm-input", new)
         self.driver.click("change-master-password-confirm-btn")
         self.wait(
             lambda: not self.driver.exists("change-password-dialog"),
