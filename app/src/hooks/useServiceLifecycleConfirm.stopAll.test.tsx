@@ -50,18 +50,13 @@ describe("useServiceLifecycleConfirm requestStopAll", () => {
     expect(latest.dialogProps.open).toBe(false);
   });
 
-  it("renders the in-use services as a list, capped", () => {
+  // #8789: every in-use service is listed, in a list that scrolls.
+  it("renders every in-use service as a scrolling list", () => {
     const many = Array.from({ length: 9 }, (_, i) => svc(`Service ${i + 1}`, 1));
     act(() => void latest.requestStopAll(many, vi.fn()));
     const items = [...container.querySelectorAll("li")].map((li) => li.textContent);
-    expect(items).toEqual([
-      "Service 1 (1 connected)",
-      "Service 2 (1 connected)",
-      "Service 3 (1 connected)",
-      "Service 4 (1 connected)",
-      "Service 5 (1 connected)",
-      "and 4 more",
-    ]);
+    expect(items).toEqual(many.map(({ name }) => `${name} (1 connected)`));
+    expect(container.querySelector("ul")?.classList).toContain("ui-confirm__list--scroll");
   });
 
   it("runs the stop on confirm and closes", async () => {

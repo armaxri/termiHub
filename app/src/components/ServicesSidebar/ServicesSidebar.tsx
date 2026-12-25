@@ -53,6 +53,7 @@ import {
   serviceRowKey,
   serviceRows,
   serviceSearchFields,
+  standaloneServiceNames,
   type AgentRow,
   type GroupRow,
   type ServiceRow,
@@ -214,16 +215,20 @@ export function ServicesSidebar() {
   const setOpenConnections = useServicesView((s) => s.setOpenConnections);
   // It says how many stop and who it cuts off, and asks whenever two or
   // more run (#6117, #7875).
+  // A hop is named after its parent, as the Quit dialog names it (#8789).
+  const standaloneNames = standaloneServiceNames(entries);
   const stopAll = (): void | Promise<void> =>
-    lifecycle.requestStopAll(stoppable, () =>
-      Promise.all(
-        stoppable.map(({ kind, id }) =>
-          kind === "tunnel" ? stopTunnel(id) : stopEmbeddedServer(id)
+    lifecycle.requestStopAll(
+      stoppable.map((model) => ({ ...model, name: standaloneNames.get(model.id) ?? model.name })),
+      () =>
+        Promise.all(
+          stoppable.map(({ kind, id }) =>
+            kind === "tunnel" ? stopTunnel(id) : stopEmbeddedServer(id)
+          )
+        ).then(
+          () => undefined,
+          (err: unknown) => void toast.failure({ title: t("service.stopAll.failed"), reason: err })
         )
-      ).then(
-        () => undefined,
-        (err: unknown) => void toast.failure({ title: t("service.stopAll.failed"), reason: err })
-      )
     );
   // A Stop all asked for elsewhere, e.g. by its shortcut (#6028, slice 6).
   const stopAllRequested = useServicesView((s) => s.stopAllRequested);

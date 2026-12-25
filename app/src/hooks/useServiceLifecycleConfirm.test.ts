@@ -3,7 +3,6 @@ import {
   cutOffText,
   stopAllAsks,
   stopAllText,
-  STOP_ALL_LIST_CAP,
   type StopAllService,
 } from "./useServiceLifecycleConfirm";
 
@@ -48,7 +47,6 @@ describe("stopAllText", () => {
     const text = stopAllText([svc("Release builds", 1), svc("Idle one"), svc("Shop database", 2)]);
     expect(text.lead).toBe("2 are in use. Stopping cuts off everyone connected:");
     expect(text.items).toEqual(["Release builds (1 connected)", "Shop database (2 connected)"]);
-    expect(text.more).toBe(0);
   });
 
   it("says when one is in use", () => {
@@ -63,21 +61,31 @@ describe("stopAllText", () => {
     ]);
   });
 
-  it(`caps the list at ${STOP_ALL_LIST_CAP} lines and says how many more`, () => {
+  // #8789: every service in use is listed; none hide behind "and N more".
+  it("lists every service in use, however many", () => {
     const many = Array.from({ length: 9 }, (_, i) => svc(`s${i + 1}`, 1));
     const text = stopAllText(many);
     expect(text.title).toBe("Stop 9 running services?");
     expect(text.lead).toBe("9 are in use. Stopping cuts off everyone connected:");
-    expect(text.items).toHaveLength(STOP_ALL_LIST_CAP - 1);
-    expect(text.more).toBe(9 - (STOP_ALL_LIST_CAP - 1));
-    expect(text.moreText).toBe(`and ${9 - (STOP_ALL_LIST_CAP - 1)} more`);
+    expect(text.items).toEqual(many.map(({ name }) => `${name} (1 connected)`));
+    expect(text.items.join(" ")).not.toMatch(/more/);
   });
 
-  it(`shows all ${STOP_ALL_LIST_CAP} when exactly that many are in use`, () => {
-    const six = Array.from({ length: STOP_ALL_LIST_CAP }, (_, i) => svc(`s${i}`, 1));
-    const text = stopAllText(six);
-    expect(text.items).toHaveLength(STOP_ALL_LIST_CAP);
-    expect(text.more).toBe(0);
+  // #8789: a waiting or starting service is stopped too, but it does not run.
+  it("does not call a waiting or starting service running in the title", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => svc(`s${i + 1}`));
+    expect(stopAllText([...nine, { ...svc("w"), state: "waiting" }]).title).toBe(
+      "Stop 10 services?"
+    );
+    expect(stopAllText([svc("a"), { ...svc("b"), state: "starting" }]).title).toBe(
+      "Stop 2 services?"
+    );
+    expect(
+      stopAllText([
+        { ...svc("a"), state: "running" },
+        { ...svc("b"), state: "running" },
+      ]).title
+    ).toBe("Stop 2 running services?");
   });
 
   it("says nobody is connected when no service is in use", () => {

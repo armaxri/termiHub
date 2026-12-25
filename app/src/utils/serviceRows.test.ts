@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ServiceHealth, ServiceKind, ServiceModel } from "./serviceModel";
-import { serviceRowKey, serviceRows, type ServiceEntry, type ServiceRow } from "./serviceRows";
+import {
+  serviceRowKey,
+  serviceRows,
+  standaloneServiceName,
+  standaloneServiceNames,
+  type ServiceEntry,
+  type ServiceRow,
+} from "./serviceRows";
 
 interface Over {
   kind?: ServiceKind;
@@ -227,4 +234,31 @@ it("every row has its own key", () => {
     serviceRowKey
   );
   expect(new Set(keys).size).toBe(5);
+});
+
+/** #8789: out of its list, a hop is named after its parent, as the Quit dialog does. */
+describe("standaloneServiceName", () => {
+  it("names a hop that keeps its made-with name after its parent", () => {
+    expect(standaloneServiceName({ name: "On this computer" }, { name: "Shop database" })).toBe(
+      "Shop database (hop on this computer)"
+    );
+  });
+
+  it("keeps a renamed hop's name, and any name without a parent", () => {
+    expect(standaloneServiceName({ name: "My hop" }, { name: "Shop database" })).toBe("My hop");
+    expect(standaloneServiceName({ name: "On this computer" }, undefined)).toBe("On this computer");
+  });
+
+  it("maps every entry by id, the hop after its parent", () => {
+    const entry = (id: string, name: string, parentId?: string) =>
+      ({ model: { id, name }, parentId, texts: [] }) as unknown as ServiceEntry;
+    const names = standaloneServiceNames([
+      entry("a", "Shop database"),
+      entry("hop", "On this computer", "a"),
+    ]);
+    expect([...names]).toEqual([
+      ["a", "Shop database"],
+      ["hop", "Shop database (hop on this computer)"],
+    ]);
+  });
 });

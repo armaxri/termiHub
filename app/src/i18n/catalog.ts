@@ -1611,6 +1611,7 @@ const en = {
   "service.reach.onUnknown": "Open to {machine}'s network. Its address is not known. Port {port}.",
   // The part of a chained tunnel that runs on this computer.
   "service.chain.hopName": "On this computer",
+  "service.chain.hopFullName": "{parent} (hop on this computer)",
   "service.chain.hopWhat": "Brings it to this computer",
   "service.chain.notHere": "Does not work on this computer, see below.",
   // How many of a list run.
@@ -1767,6 +1768,7 @@ const en = {
   "service.confirm.restart.title": "Restart “{name}”?",
   // Stop all says how many stop and lists who it cuts off (#7875).
   "service.confirm.stopAll.title": "Stop {count} running services?",
+  "service.confirm.stopAll.titleMixed": "Stop {count} services?",
   "service.confirm.stopAll.inUse.one": "1 is in use. Stopping cuts off who is connected:",
   "service.confirm.stopAll.inUse": "{count} are in use. Stopping cuts off everyone connected:",
   "service.confirm.stopAll.idle": "Nobody is connected to them now.",
@@ -1811,7 +1813,6 @@ const en = {
   "service.palette.step": "{step}: {name}",
   "service.palette.restart": "Restart service: {name}",
   // A hop, which its row shows under its parent, named after that parent (#8500).
-  "service.palette.hopName": "{parent} (hop on this computer)",
   // A service's row leads with its name, its action at the end (#8737):
   // "Shop · Start · Service". The phrases above stay what a search finds.
   "service.palette.kind": "Service",

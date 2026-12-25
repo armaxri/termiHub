@@ -61,7 +61,7 @@ import {
   tunnelServiceState,
 } from "@/utils/serviceState";
 import { findCompanion, isCompanion, orderTunnelRows } from "@/utils/tunnelChain";
-import { lookRank } from "@/utils/serviceRows";
+import { lookRank, standaloneServiceNames } from "@/utils/serviceRows";
 import { connectionStateLabel } from "@/utils/statusLabel";
 import { inKeyOrder, problemsFirstKeys } from "./serviceRowOrder";
 import type { TransferState } from "@/types/connection";
@@ -166,6 +166,8 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   // Its rows show the address, so this computer's own is read while it is open (#6775).
   const { entries: serviceEntries } = useServiceEntries(open);
   const serviceModels = new Map(serviceEntries.map(({ model }) => [model.id, model]));
+  // A hop is named after its parent in Stop all, as in the Quit dialog (#8789).
+  const standaloneNames = standaloneServiceNames(serviceEntries);
   // Stop asks only when someone is connected, as in Services (#6775).
   const lifecycle = useServiceLifecycleConfirm();
   const stopService = (model: ServiceModel | undefined, run: () => Promise<void>) =>
@@ -833,9 +835,10 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
   // cuts off, and asked whenever two or more run.
   const handleStopAllServices = () =>
     lifecycle.requestStopAll(
-      [...activeTunnels, ...runningEmbeddedServers].map(
-        ({ id, name }) => serviceModels.get(id) ?? { name }
-      ),
+      [...activeTunnels, ...runningEmbeddedServers].map(({ id, name }) => {
+        const model = serviceModels.get(id);
+        return model ? { ...model, name: standaloneNames.get(id) ?? model.name } : { name };
+      }),
       async () => {
         await Promise.all([handleKillAllTunnels(), handleStopAllEmbeddedServers()]);
       }
