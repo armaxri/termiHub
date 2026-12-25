@@ -723,3 +723,110 @@ fn a_remote_editor_is_probed_like_its_connection() {
     assert_eq!(json["tabs"][0]["connectionRef"], "c1");
     assert_eq!(json["tabs"][0]["editor"]["filePath"], "/etc/app.conf");
 }
+
+/// A three-window session (#8684): main holds tabs 0–1, `win-1` holds tab 2,
+/// `win-2` holds tabs 3–4 and had focus, and `win-3` was saved empty.
+fn multi_window_session() -> LastSession {
+    let tab = |t: &str| json!({ "title": t });
+    serde_json::from_value(json!({
+        "version": "1",
+        "activeGroupIndex": 0,
+        "windows": [
+            { "id": "main", "geometry": { "x": 0, "y": 0, "width": 800, "height": 600 } },
+            { "id": "win-1" },
+            { "id": "win-2", "focused": true },
+            { "id": "win-3" }
+        ],
+        "tabGroups": [
+            { "name": "M", "layout": { "type": "leaf", "tabs": [tab("m0"), tab("m1")] } },
+            { "name": "A", "windowId": "win-1", "layout": { "type": "leaf", "tabs": [tab("a0")] } },
+            {
+                "name": "B",
+                "windowId": "win-2",
+                "layout": { "type": "leaf", "tabs": [tab("b0"), tab("b1")] }
+            }
+        ]
+    }))
+    .expect("a multi-window session parses")
+}
+
+fn window_ids(session: &LastSession) -> Vec<String> {
+    session
+        .windows
+        .as_ref()
+        .map(|ws| ws.iter().map(|w| w.id.clone()).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn summarize_reports_each_tabs_window() {
+    let prompt = summarize_last_session(&multi_window_session(), &[]);
+    let windows: Vec<Option<&str>> = prompt.tabs.iter().map(|t| t.window_id.as_deref()).collect();
+    assert_eq!(
+        windows,
+        vec![None, None, Some("win-1"), Some("win-2"), Some("win-2")]
+    );
+    // The main window's tabs carry no window id on the wire.
+    let json = serde_json::to_value(&prompt).unwrap();
+    assert!(json["tabs"][0].get("windowId").is_none());
+    assert_eq!(json["tabs"][2]["windowId"], "win-1");
+}
+
+#[test]
+fn filter_drops_a_window_whose_every_tab_was_unticked() {
+    // win-1's only tab (2) is unticked; win-3 was empty but the user changed
+    // something, so it goes too.
+    let filtered = filter_session_by_selection(&multi_window_session(), &set(&[0, 1, 3, 4]));
+    assert_eq!(window_ids(&filtered), vec!["main", "win-2"]);
+    assert_eq!(collect_titles(&filtered), vec!["m0", "m1", "b0", "b1"]);
+}
+
+#[test]
+fn filter_keeps_the_main_window_even_when_its_tabs_are_unticked() {
+    let filtered = filter_session_by_selection(&multi_window_session(), &set(&[2]));
+    assert_eq!(window_ids(&filtered), vec!["main", "win-1"]);
+    // The main window keeps its geometry.
+    let json = serde_json::to_value(&filtered).unwrap();
+    assert_eq!(json["windows"][0]["geometry"]["width"], 800);
+}
+
+#[test]
+fn filter_keeps_a_window_saved_empty_when_nothing_changed() {
+    let session = multi_window_session();
+    let filtered = filter_session_by_selection(&session, &set(&[0, 1, 2, 3, 4]));
+    assert_eq!(
+        window_ids(&filtered),
+        vec!["main", "win-1", "win-2", "win-3"]
+    );
+    assert_eq!(
+        serde_json::to_value(&filtered).unwrap(),
+        serde_json::to_value(&session).unwrap()
+    );
+}
+
+#[test]
+fn filter_keeps_the_focused_flag_on_a_surviving_window() {
+    let filtered = filter_session_by_selection(&multi_window_session(), &set(&[0, 3]));
+    let json = serde_json::to_value(&filtered).unwrap();
+    assert_eq!(json["windows"][1]["id"], "win-2");
+    assert_eq!(json["windows"][1]["focused"], true);
+}
+
+#[test]
+fn a_session_without_the_focused_field_still_loads() {
+    // Saved before #8684: windows carry no `focused` field.
+    let old: LastSession = serde_json::from_value(json!({
+        "version": "1",
+        "activeGroupIndex": 0,
+        "windows": [{ "id": "main" }, { "id": "win-1" }],
+        "tabGroups": [
+            { "name": "M", "layout": { "type": "leaf", "tabs": [{ "title": "m" }] } },
+            { "name": "A", "windowId": "win-1", "layout": { "type": "leaf", "tabs": [{ "title": "a" }] } }
+        ]
+    }))
+    .unwrap();
+    let filtered = filter_session_by_selection(&old, &set(&[0, 1]));
+    assert_eq!(window_ids(&filtered), vec!["main", "win-1"]);
+    let json = serde_json::to_value(&filtered).unwrap();
+    assert!(json["windows"][1].get("focused").is_none());
+}

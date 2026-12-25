@@ -186,8 +186,9 @@ pub struct WorkspaceTabGroupDef {
     pub extra: serde_json::Map<String, Value>,
 }
 
-/// A native window recorded in a saved session (#1905). Preserved untouched by
-/// [`filter_session_by_selection`], so it carries every field opaquely.
+/// A native window recorded in a saved session (#1905). Kept or dropped whole by
+/// [`filter_session_by_selection`], so it carries every field opaquely (the
+/// geometry, and the `focused` flag of #8684).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorkspaceWindowDef {
     /// Logical window id referenced by tab groups.
@@ -307,6 +308,11 @@ pub struct RestoreTabInfo {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(test, ts(as = "Option<bool>", optional))]
     pub reattaches: bool,
+    /// Logical id of the window the tab was in (#8684), so the dialog groups
+    /// tabs by window. Absent for the main window and legacy sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub window_id: Option<String>,
 }
 
 /// Summary of a stored last session for the restore dialog.
@@ -552,6 +558,7 @@ pub fn summarize_last_session(
                     reachability: None,
                     unreachable_reason: None,
                     reattaches: tab.background_session,
+                    window_id: group.window_id.clone(),
                 });
             }
         }
@@ -662,9 +669,20 @@ fn surviving_leaf_index(
 /// [`summarize_last_session`] produced. Leaves left with no tabs are dropped,
 /// splits collapse when only one child survives (redistributing sizes), and tab
 /// groups whose layout empties out are removed. `active_group_index` is remapped
-/// to the surviving group nearest the original active one; `windows` are
-/// preserved untouched (an emptied window still round-trips, per #1902).
+/// to the surviving group nearest the original active one.
+///
+/// A secondary window whose tabs were all unticked is dropped from `windows`
+/// (#8684), so the restore does not open it empty. A window saved empty on
+/// purpose (#1902) is kept only when every tab is selected, i.e. the user
+/// changed nothing. The main window is always kept: it opens anyway.
 pub fn filter_session_by_selection(session: &LastSession, selected: &HashSet<i64>) -> LastSession {
+    let total_tabs: i64 = session
+        .tab_groups
+        .iter()
+        .flat_map(|g| get_workspace_leaves(&g.layout))
+        .map(|leaf| leaf.tabs.len() as i64)
+        .sum();
+    let changed_nothing = (0..total_tabs).all(|i| selected.contains(&i));
     let mut flat_index = 0i64;
 
     let mut groups: Vec<WorkspaceTabGroupDef> = Vec::new();
@@ -702,11 +720,37 @@ pub fn filter_session_by_selection(session: &LastSession, selected: &HashSet<i64
         }
     }
 
+    let windows = session.windows.as_ref().map(|windows| {
+        windows
+            .iter()
+            .filter(|w| {
+                w.id == MAIN_WINDOW_ID
+                    || groups.iter().any(|g| g.window_id.as_deref() == Some(&w.id))
+                    || (changed_nothing && !window_had_tabs(session, &w.id))
+            })
+            .cloned()
+            .collect()
+    });
+
     LastSession {
         tab_groups: groups,
         active_group_index,
+        windows,
         ..session.clone()
     }
+}
+
+/// The logical id of the primary window; its groups omit `window_id` (#1905).
+const MAIN_WINDOW_ID: &str = "main";
+
+/// Whether any group of window `window_id` held a tab when the session was saved.
+fn window_had_tabs(session: &LastSession, window_id: &str) -> bool {
+    session
+        .tab_groups
+        .iter()
+        .filter(|g| g.window_id.as_deref() == Some(window_id))
+        .flat_map(|g| get_workspace_leaves(&g.layout))
+        .any(|leaf| !leaf.tabs.is_empty())
 }
 
 #[cfg(test)]

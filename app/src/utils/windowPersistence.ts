@@ -34,6 +34,8 @@ export interface CapturedWindowLayout {
   tabGroups: WorkspaceTabGroupDef[];
   /** Where that window is and how big it is (#7057), when it could be read. */
   geometry?: WorkspaceWindowGeometry;
+  /** This window had focus last (#8684). */
+  focused?: boolean;
 }
 
 /** One native window's slice of a restored layout. */
@@ -46,6 +48,8 @@ export interface WindowRestorePlanEntry {
   tabGroups: WorkspaceTabGroupDef[];
   /** Where the window was and how big it was (#7057), when saved. */
   geometry?: WorkspaceWindowGeometry;
+  /** The window had focus when the session was saved (#8684). */
+  focused?: boolean;
 }
 
 /** The logical window a group is assigned to, defaulting an absent id to main. */
@@ -112,11 +116,16 @@ export function collectWindowIds(groups: WorkspaceTabGroupDef[]): string[] {
  * `geometries` holds each window's position and size by window id (#7057). A
  * single main window with a geometry is written as `[{ id: "main", geometry }]`
  * so its size and position survive a restart too.
+ *
+ * `focusedId` is the window that had focus (#8684); its entry is marked
+ * `focused` so the restore focuses it again. A single main window needs no
+ * mark: the restore focuses the main window by default.
  */
 export function buildWindowsMeta(
   groups: WorkspaceTabGroupDef[],
   extraWindowIds: string[] = [],
-  geometries: ReadonlyMap<string, WorkspaceWindowGeometry> = new Map()
+  geometries: ReadonlyMap<string, WorkspaceWindowGeometry> = new Map(),
+  focusedId?: string
 ): WorkspaceWindowDef[] | undefined {
   const ids = collectWindowIds(groups);
   for (const id of extraWindowIds) {
@@ -128,7 +137,11 @@ export function buildWindowsMeta(
   if (onlyMain && !geometries.has(MAIN_WINDOW_LABEL)) return undefined;
   return ids.map((id) => {
     const geometry = geometries.get(id);
-    return geometry ? { id, geometry } : { id };
+    return {
+      id,
+      ...(geometry ? { geometry } : {}),
+      ...(id === focusedId ? { focused: true } : {}),
+    };
   });
 }
 
@@ -188,8 +201,10 @@ export function assembleWindowedGroups(layouts: CapturedWindowLayout[]): {
   const stampedGroups: WorkspaceTabGroupDef[] = [];
   const emptyWindowIds: string[] = [];
   const geometries = new Map<string, WorkspaceWindowGeometry>();
+  let focusedId: string | undefined;
   for (const layout of layouts) {
     if (layout.geometry) geometries.set(layout.windowId, layout.geometry);
+    if (layout.focused) focusedId = layout.windowId;
     const stamped = stampWindowId(layout.tabGroups, layout.windowId);
     stampedGroups.push(...stamped);
     // A secondary window that owns no groups would otherwise vanish (no group
@@ -200,7 +215,7 @@ export function assembleWindowedGroups(layouts: CapturedWindowLayout[]): {
   }
   return {
     tabGroups: stampedGroups,
-    windows: buildWindowsMeta(stampedGroups, emptyWindowIds, geometries),
+    windows: buildWindowsMeta(stampedGroups, emptyWindowIds, geometries, focusedId),
   };
 }
 
@@ -241,12 +256,23 @@ export function planWindowRestore(
   for (const id of byWindow.keys()) pushUnique(id);
 
   return order.map((windowId) => {
-    const geometry = windows?.find((w) => w.id === windowId)?.geometry;
+    const saved = windows?.find((w) => w.id === windowId);
     return {
       windowId,
       isMain: windowId === MAIN_WINDOW_LABEL,
       tabGroups: byWindow.get(windowId) ?? [],
-      ...(geometry ? { geometry } : {}),
+      ...(saved?.geometry ? { geometry: saved.geometry } : {}),
+      ...(saved?.focused ? { focused: true } : {}),
     };
   });
+}
+
+/**
+ * The logical id of the window a restore focuses once every window is open
+ * (#8684): the one saved as focused, else the main window. A session saved
+ * before the focus was recorded has no focused window, so it gets the main
+ * window.
+ */
+export function restoreFocusWindowId(plan: WindowRestorePlanEntry[]): string {
+  return plan.find((entry) => entry.focused)?.windowId ?? MAIN_WINDOW_LABEL;
 }

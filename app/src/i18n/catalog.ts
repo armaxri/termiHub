@@ -2264,6 +2264,7 @@ const en = {
   "restore.prompt.nothingChosen": "Tick at least one tab to reopen it.",
   "restore.prompt.cancel": "Start fresh",
   "restore.prompt.tabCheckbox": "Reopen {title}",
+  "restore.prompt.windowCheckbox": "Reopen the tabs of {window}",
   // After a crash the prompt says why the tabs closed (#8573).
   "restore.prompt.crash.title": "Reopen your tabs from before the crash?",
   "restore.prompt.crash.message.one": "termiHub quit unexpectedly with 1 tab open:",

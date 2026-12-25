@@ -102,6 +102,10 @@ pub struct WindowManager {
     /// multi-window restore (#1925). Mirrors [`Self::pending`] (hand-offs) but
     /// carries whole tab groups seeded by the restore rather than one moved tab.
     pending_restores: Mutex<HashMap<String, serde_json::Value>>,
+    /// The label of the window that last had focus (#8684), so a saved session
+    /// records it even while no termiHub window is focused (the app is in the
+    /// background). Cleared when that window is destroyed.
+    last_focused: Mutex<Option<String>>,
 }
 
 /// One window's reported layout slice, held by [`WindowManager`] for the main
@@ -136,6 +140,11 @@ pub struct WindowLayoutReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub geometry: Option<crate::workspace::config::WorkspaceWindowGeometry>,
+    /// This window had focus last (#8684), so the saved session can focus it
+    /// again on restore. Only present when true.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub focused: bool,
 }
 
 /// Recover a lock guard even if a previous holder panicked. Multi-window
@@ -483,11 +492,26 @@ impl WindowManager {
     /// assembled document never carries a window that no longer exists.
     pub fn forget_layout(&self, window_label: &str) {
         recover(self.layouts.lock()).remove(window_label);
+        let mut last_focused = recover(self.last_focused.lock());
+        if last_focused.as_deref() == Some(window_label) {
+            *last_focused = None;
+        }
+    }
+
+    /// Remember `focused_now` as the window that last had focus (#8684). `None`
+    /// (no termiHub window is focused right now) keeps the window remembered
+    /// before, so a save made while the app is in the background still records
+    /// the window the user worked in.
+    pub fn note_focused(&self, focused_now: Option<&str>) {
+        if let Some(label) = focused_now {
+            *recover(self.last_focused.lock()) = Some(label.to_string());
+        }
     }
 
     /// Every window's reported layout slice, ordered main-window-first then by
     /// first-report order, for the main window to assemble the full document.
     pub fn collect_layouts(&self) -> Vec<WindowLayoutReport> {
+        let focused = recover(self.last_focused.lock()).clone();
         let map = recover(self.layouts.lock());
         let mut entries: Vec<(&String, &StoredLayout)> = map.iter().collect();
         entries.sort_by(|(la, a), (lb, b)| {
@@ -503,6 +527,7 @@ impl WindowManager {
                 tab_groups: l.tab_groups.clone(),
                 active_group_index: l.active_group_index,
                 geometry: None,
+                focused: focused.as_deref() == Some(label.as_str()),
             })
             .collect()
     }
@@ -1028,6 +1053,36 @@ mod tests {
         wm.report_layout("win-2", groups("b2"), 0);
         let collected: Vec<String> = wm.collect_layouts().into_iter().map(|r| r.label).collect();
         assert_eq!(collected, vec!["main", "win-2", "win-1"]);
+    }
+
+    #[test]
+    fn collect_layouts_marks_the_window_that_last_had_focus() {
+        let wm = WindowManager::new();
+        let groups = |n: &str| serde_json::json!([{ "name": n }]);
+        wm.report_layout("main", groups("a"), 0);
+        wm.report_layout("win-1", groups("b"), 0);
+        let focused = |wm: &WindowManager| -> Vec<String> {
+            wm.collect_layouts()
+                .into_iter()
+                .filter(|r| r.focused)
+                .map(|r| r.label)
+                .collect()
+        };
+
+        // Nothing focused yet: no window is marked.
+        assert!(focused(&wm).is_empty());
+
+        wm.note_focused(Some("win-1"));
+        assert_eq!(focused(&wm), vec!["win-1"]);
+
+        // The app went to the background: the last focused window stays marked.
+        wm.note_focused(None);
+        assert_eq!(focused(&wm), vec!["win-1"]);
+
+        // The focused window closed: nothing is marked, the restore falls back
+        // to the main window.
+        wm.forget_layout("win-1");
+        assert!(focused(&wm).is_empty());
     }
 
     #[test]

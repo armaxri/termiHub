@@ -586,7 +586,10 @@ from last time: **Never**, **Ask each time** (choose which tabs to reopen, or **
 **Always**. The layout is saved continuously, so a crash loses at most the last moment. Reopened
 shells and other connections start fresh; programs that were running are not restarted, and
 scrollback is not kept. Background sessions on a remote agent kept running and their tabs
-reattach. Tabs that can no longer connect show as disconnected.
+reattach. Tabs that can no longer connect show as disconnected. With several windows open, every
+window comes back where it was; **Ask each time** lists the tabs under one heading per window,
+whose box ticks or clears that window's tabs. A window whose tabs you all untick does not open,
+and the window you last worked in gets the focus again.
 
 After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
 the tabs: reopened (Always), waiting in **Reopen your tabs from before the crash?** (Ask), or not

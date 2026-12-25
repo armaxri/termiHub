@@ -24,4 +24,9 @@ activeGroupIndex: number,
  * `collect_window_layouts` command. `None` when it cannot be read (e.g.
  * the window is minimized).
  */
-geometry?: WorkspaceWindowGeometry, };
+geometry?: WorkspaceWindowGeometry, 
+/**
+ * This window had focus last (#8684), so the saved session can focus it
+ * again on restore. Only present when true.
+ */
+focused?: boolean, };

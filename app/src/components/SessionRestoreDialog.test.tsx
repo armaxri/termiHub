@@ -429,4 +429,78 @@ describe("SessionRestoreDialog", () => {
       expect(dismissRestorePrompt).not.toHaveBeenCalled();
     });
   });
+
+  describe("tabs grouped by window (#8684)", () => {
+    const multiWindow: RestorePrompt = {
+      tabCount: 4,
+      tabs: [
+        { title: "main-a", typeLabel: "SSH" },
+        { title: "w2-a", typeLabel: "Local", windowId: "win-2" },
+        { title: "main-b", typeLabel: "Serial" },
+        { title: "w2-b", typeLabel: "Local", windowId: "win-2" },
+      ],
+    };
+
+    it("keeps one flat list when every tab was in one window", async () => {
+      storeState.restorePrompt = {
+        tabCount: 2,
+        tabs: [
+          { title: "a", typeLabel: "SSH" },
+          { title: "b", typeLabel: "Local" },
+        ],
+      };
+      await render();
+      expect(document.querySelector('[data-testid^="session-restore-window-"]')).toBeNull();
+      expect(byTestId("session-restore-tab-0")).not.toBeNull();
+    });
+
+    it("groups the rows under one heading per window, main first", async () => {
+      storeState.restorePrompt = multiWindow;
+      await render();
+
+      expect(byTestId("session-restore-window-main-label")?.textContent).toBe(
+        "Main window · 2 tabs"
+      );
+      expect(byTestId("session-restore-window-win-2-label")?.textContent).toBe("Window 2 · 2 tabs");
+      const mainGroup = byTestId("session-restore-window-main");
+      const secondGroup = byTestId("session-restore-window-win-2");
+      expect(mainGroup?.contains(byTestId("session-restore-tab-0"))).toBe(true);
+      expect(mainGroup?.contains(byTestId("session-restore-tab-2"))).toBe(true);
+      expect(secondGroup?.contains(byTestId("session-restore-tab-1"))).toBe(true);
+      expect(secondGroup?.contains(byTestId("session-restore-tab-3"))).toBe(true);
+      // The main window's group comes first.
+      const groups = [...document.querySelectorAll('[data-testid^="session-restore-window-"]')]
+        .map((el) => el.getAttribute("data-testid"))
+        .filter((id) => id && !/-(label|check)$/.test(id));
+      expect(groups).toEqual(["session-restore-window-main", "session-restore-window-win-2"]);
+    });
+
+    it("a window's box clears or ticks only that window's tabs", async () => {
+      storeState.restorePrompt = multiWindow;
+      await render();
+
+      act(() => (byTestId("session-restore-window-win-2-check") as HTMLElement).click());
+      expect(byTestId("session-restore-count")?.textContent).toBe("2 of 4 tabs selected");
+      await act(async () => {
+        (byTestId("session-restore-confirm") as HTMLElement).click();
+      });
+      expect(confirmRestorePrompt).toHaveBeenCalledWith(false, [0, 2]);
+
+      act(() => (byTestId("session-restore-window-win-2-check") as HTMLElement).click());
+      expect(byTestId("session-restore-count")?.textContent).toBe("4 of 4 tabs selected");
+    });
+
+    it("a window with some tabs unticked shows a mixed box", async () => {
+      storeState.restorePrompt = multiWindow;
+      await render();
+
+      act(() => (byTestId("session-restore-tab-checkbox-1") as HTMLElement).click());
+      expect(byTestId("session-restore-window-win-2-check")?.getAttribute("aria-checked")).toBe(
+        "mixed"
+      );
+      expect(byTestId("session-restore-window-main-check")?.getAttribute("aria-checked")).toBe(
+        "true"
+      );
+    });
+  });
 });
