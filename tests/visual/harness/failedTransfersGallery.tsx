@@ -66,9 +66,7 @@ function Cell({ cell }: { cell: RowCell }) {
       </figcaption>
       <div
         className={
-          cell.compact
-            ? "ftg-compact transfer-grid transfer-grid--compact"
-            : "transfer-queue"
+          cell.compact ? "ftg-compact transfer-grid transfer-grid--compact" : "transfer-queue"
         }
         style={{ width: cell.width }}
       >

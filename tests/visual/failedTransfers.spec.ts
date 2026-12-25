@@ -111,9 +111,7 @@ test.describe("failed transfer rows gallery", () => {
                 span.remove();
                 return got;
               };
-              const list = root.querySelector<HTMLElement>(
-                ".transfer-queue, .ftg-compact"
-              )!;
+              const list = root.querySelector<HTMLElement>(".transfer-queue, .ftg-compact")!;
               return Array.from(root.querySelectorAll<HTMLElement>(sel.reason)).map((reason) => {
                 const cs = getComputedStyle(reason);
                 const row = reason.closest<HTMLElement>("[data-testid=transfer-row]")!;
