@@ -146,7 +146,7 @@ const STEP_ICONS: Record<ServiceNextStepId, LucideIcon> = {
 };
 
 /** The icon of a next step, as {@link ActionIcon} for an action. */
-function StepIcon({ id, size }: { id: ServiceNextStepId; size: number }) {
+export function StepIcon({ id, size }: { id: ServiceNextStepId; size: number }) {
   const Icon = STEP_ICONS[id];
   return <Icon size={size} />;
 }

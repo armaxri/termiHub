@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { MiddleEllipsis } from "@/components/ServiceListItem/MiddleEllipsis";
 import { writeText as writeClipboard } from "@tauri-apps/plugin-clipboard-manager";
 import { openExternalUrl } from "@/services/openExternalUrl";
-import { ActionIcon } from "@/components/ServiceListItem";
+import { ActionIcon, StepIcon } from "@/components/ServiceListItem";
 import { Button, ConfirmDialog, StatusDot } from "@/components/ui";
 import { t, tf } from "@/i18n/catalog";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
@@ -13,7 +13,8 @@ import { hostChoice } from "@/utils/hostChoice";
 import { isAgentHost } from "@/utils/runLocation";
 import { TunnelDiagram } from "@/components/TunnelEditor/TunnelDiagram";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
-import { failingGlyph } from "@/components/Sidebar/wordMark";
+import { failingGlyph, failureGlyph } from "@/components/Sidebar/wordMark";
+import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import {
   serviceFails,
   serviceLeadStep,
@@ -104,10 +105,15 @@ function ServiceActivity({
       data-testid="service-activity"
     >
       <div className="service-activity__state">
-        {/* It runs but fails (#8499): its row's warning triangle, never the green dot. */}
+        {/* It runs but fails (#8499): its row's warning triangle, never the green dot.
+            It failed (#8788): its row's crossed octagon, never a red dot alone. */}
         {serviceFails(model) ? (
           <span className="service-activity__failing" data-testid="service-activity-failing">
             {failingGlyph()}
+          </span>
+        ) : model.state === "error" ? (
+          <span className="service-activity__failing" data-testid="service-activity-failed">
+            {failureGlyph(MEANING_TONE_CLASS.failure)}
           </span>
         ) : (
           <StatusDot {...model.dot} />
@@ -134,23 +140,28 @@ function ServiceActivity({
           {offered.filter(({ id }) => id !== "copyAddress" && id !== "openInBrowser").map(button)}
         </span>
       </div>
-      {(model.reason || steps.length > 0) && (
+      {model.reason && (
         <p className="service-activity__reason" role="status" data-testid="service-activity-reason">
           {model.reason}
-          {/* A step on is the one small row Button, as Retry and Start are (#8114). */}
+        </p>
+      )}
+      {/* The other steps on their own row under the reason, each a small Button
+          with its icon, as the row's menu draws it (#8415, #8788). */}
+      {steps.length > 0 && (
+        <div className="service-activity__steps" data-testid="service-activity-steps">
           {steps.map((step) => (
             <Button
               key={step.id}
               variant="ghost"
               size="sm"
-              className="service-activity__next"
+              icon={<StepIcon id={step.id} size={ICON_SIZE.xs} />}
               onClick={() => take(step)}
               data-testid={`service-activity-next-${step.id}`}
             >
               {step.label}
             </Button>
           ))}
-        </p>
+        </div>
       )}
       {model.failing && path}
       {address?.copy && (
@@ -199,7 +210,17 @@ function ServiceActivity({
               data-testid={`service-activity-event-${index}`}
             >
               <span className="service-activity__time">{line.time}</span>
-              <StatusDot {...line.dot} pulse={false} size="sm" />
+              {/* A failed start draws the failure glyph, as the state line (#8788). */}
+              {line.state === "error" ? (
+                <span
+                  className="service-activity__failing"
+                  data-testid={`service-activity-event-${index}-failed`}
+                >
+                  {failureGlyph(MEANING_TONE_CLASS.failure)}
+                </span>
+              ) : (
+                <StatusDot {...line.dot} pulse={false} size="sm" />
+              )}
               <span className="service-activity__event-word">{line.label}</span>
               {line.reason && <span className="service-activity__muted">{line.reason}</span>}
             </li>
