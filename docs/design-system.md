@@ -154,6 +154,15 @@ one: the failure glyph in the `error` tone (a permission limit in `warning`), th
 sentence that names the bad value or the machine whose rights are missing, at most one next step,
 and the raw text behind **Details**.
 
+The file editor's notices use `placement="stacked"` (through `EditorNotice`): they sit in the
+editor's column under its toolbar and push the text down. They show in one order: the connection,
+then the file's state outside the editor (deleted or moved, changed, grown too large), then a
+failed save or reload, then at most one advisory (encoding, read-only, FTP, line endings); the next
+advisory shows once that one is dismissed. A state in place of the editor (loading, a failed open,
+the large-file guard, a binary file, a restored tab waiting for its connection) is the `card`
+`EmptyState` (through `EditorStatePane`), and each one offers **Close tab**.
+`app/src/test/fileEditorStatesGuard.test.ts` rejects a hand-built editor pane or banner.
+
 An async `onClick` on `Button` drives its lifecycle: pending (disabled, spinner, optional
 `pendingLabel`), then a success flash (`successFlash`), or an error toast on rejection
 (`errorToast`, on by default). Under reduced motion the spinner is still and the button reads

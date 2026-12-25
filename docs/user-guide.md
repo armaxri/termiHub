@@ -698,6 +698,13 @@ before it re-creates the file. A reload that cannot read the file says why, with
 the reason says Retry won't help (no permission, no free space, a missing path), **Retry** is not
 offered.
 
+While a file loads, **Cancel** stops the read (the tab then offers **Retry**) and **Close tab**
+closes it. A file over 10 MiB is not read until you choose: **Open anyway**, **Download** (remote)
+or **Show in folder** (local), or **Close tab**. A restored remote tab waits for its connection
+with **Connect** and **Close tab**; if that connection was deleted, it says the file can't reopen
+and offers **Close tab**. Notices above the text show one advisory at a time: dismiss it to see the
+next.
+
 A file you cannot write opens with a **Read-only** badge and a banner that names the way to save
 your changes. For a file on this computer Save is disabled and the banner points to
 **Save a copy…**.
