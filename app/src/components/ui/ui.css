@@ -1904,6 +1904,13 @@ label[data-disabled] {
   padding-left: var(--spacing-lg);
 }
 
+/* A list that may be long (every service Stop all cuts off, #8789) scrolls
+   inside the dialog instead of hiding names behind "and N more". */
+.ui-confirm__list--scroll {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
 .ui-confirm__list-item {
   overflow-wrap: anywhere;
 }

@@ -9,7 +9,7 @@ import {
   type ServiceModel,
   type ServiceNextStep,
 } from "@/utils/serviceModel";
-import type { ServiceEntry } from "@/utils/serviceRows";
+import { standaloneServiceName, type ServiceEntry } from "@/utils/serviceRows";
 import { serviceGlyph } from "@/utils/serviceKindIcons";
 import { fireAndForget } from "@/utils/frontendLog";
 import { toast } from "@/components/ui";
@@ -145,16 +145,6 @@ function runEntries(model: ServiceModel, takeStep: PaletteServiceStep): RunEntry
 }
 
 /**
- * How the palette names a service: as its row does, and a hop, which its row
- * shows under its parent, after that parent (#8500), as Open connections does.
- */
-function paletteName(model: ServiceModel, parent: ServiceModel | undefined): string {
-  return parent && model.name === t("service.chain.hopName")
-    ? tf("service.palette.hopName", { parent: parent.name })
-    : model.name;
-}
-
-/**
  * A service's entries, each with the glyph its row draws (#8419, #8500): its
  * run control, Copy address while it runs, Activity and Edit, the actions its
  * row's menu offers. Typing its name, or what kind it is ("tunnel", "file
@@ -167,7 +157,7 @@ function serviceModelEntries(
   parent: ServiceModel | undefined,
   takeStep: PaletteServiceStep
 ): PaletteEntry[] {
-  const model = { ...own, name: paletteName(own, parent) };
+  const model = { ...own, name: standaloneServiceName(own, parent) };
   const can = (id: string) => model.actions.some((action) => action.id === id);
   const icon = serviceGlyph({ type: model.type, hop: parent !== undefined });
   const words = texts.filter((text): text is string => !!text);

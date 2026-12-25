@@ -5,27 +5,32 @@ import type { ServiceModel, ServiceWhere } from "@/utils/serviceModel";
 /** What a stop and a restart have in common: what is open now is dropped. */
 export type ServiceLifecycle = "stop" | "restart";
 
-/** A service Stop all stops: its name, who is connected, and where it runs. */
+/**
+ * A service Stop all stops: its name, who is connected, where it runs, and
+ * whether it runs yet or still waits or starts (#8789). Name a hop with
+ * `standaloneServiceName`, so it reads as in the Quit dialog.
+ */
 export type StopAllService = Pick<ServiceModel, "name"> & {
+  state?: ServiceModel["state"];
   counters?: Pick<NonNullable<ServiceModel["counters"]>, "active">;
   where?: Pick<ServiceWhere, "label" | "agentId" | "name">;
 };
 
-/** How many lines the Stop all list shows at most, the "and N more" line included. */
+/**
+ * How many lines a stop-sessions list shows at most, the "and N more" line
+ * included (agent update). Stop all lists every service in use instead
+ * (#8789): its list scrolls, since it has no Undo.
+ */
 export const STOP_ALL_LIST_CAP = 6;
 
 /** What the Stop all confirm says (#7875). */
 export interface StopAllText {
-  /** "Stop 9 running services?" */
+  /** "Stop 9 running services?", or "Stop 10 services?" when one still waits. */
   title: string;
   /** How many are in use, or that nobody is connected. */
   lead: string;
-  /** One line per service in use, capped. */
+  /** One line per service in use, every one of them (#8789). */
   items: string[];
-  /** How many in-use services the cap left out. */
-  more: number;
-  /** "and N more", when `more > 0`. */
-  moreText: string;
 }
 
 interface Pending {
@@ -58,30 +63,29 @@ function stopAllItem(service: StopAllService): string {
 }
 
 /**
- * The Stop all confirm's words (#7875): the count in the title, then the
- * services in use, one per line and at most {@link STOP_ALL_LIST_CAP} lines.
+ * The Stop all confirm's words (#7875): the count in the title, then every
+ * service in use, one per line (#8789). The title says "running" only when
+ * each of them runs: a waiting or starting one is stopped too, but it does
+ * not run yet (#8789).
  */
 export function stopAllText(services: readonly StopAllService[]): StopAllText {
   const inUse = services.filter((service) => active(service) > 0);
   const title =
     services.length === 1
       ? tf("service.confirm.stop.title", { name: services[0].name })
-      : tf("service.confirm.stopAll.title", { count: String(services.length) });
+      : tf(
+          services.every((service) => (service.state ?? "running") === "running")
+            ? "service.confirm.stopAll.title"
+            : "service.confirm.stopAll.titleMixed",
+          { count: String(services.length) }
+        );
   const lead =
     inUse.length === 0
       ? t("service.confirm.stopAll.idle")
       : inUse.length === 1
         ? t("service.confirm.stopAll.inUse.one")
         : tf("service.confirm.stopAll.inUse", { count: String(inUse.length) });
-  const shown = inUse.length > STOP_ALL_LIST_CAP ? inUse.slice(0, STOP_ALL_LIST_CAP - 1) : inUse;
-  const more = inUse.length - shown.length;
-  return {
-    title,
-    lead,
-    items: shown.map(stopAllItem),
-    more,
-    moreText: more > 0 ? tf("service.confirm.stopAll.more", { count: String(more) }) : "",
-  };
+  return { title, lead, items: inUse.map(stopAllItem) };
 }
 
 /**
@@ -92,9 +96,12 @@ export function stopAllAsks(services: readonly StopAllService[]): boolean {
   return services.length >= 2 || services.some((service) => active(service) > 0);
 }
 
-/** The Stop all body: the lead line, then the in-use services as a list. */
+/**
+ * The Stop all body: the lead line, then every in-use service as a list, which
+ * scrolls inside the dialog when it is long (#8789).
+ */
 function stopAllMessage(text: StopAllText): ReactNode {
-  const lines = text.more > 0 ? [...text.items, text.moreText] : text.items;
+  const lines = text.items;
   return createElement(
     "div",
     { className: "ui-confirm__body" },
@@ -102,17 +109,12 @@ function stopAllMessage(text: StopAllText): ReactNode {
     lines.length > 0 &&
       createElement(
         "ul",
-        { className: "ui-confirm__list", "data-testid": "confirm-service-lifecycle-list" },
+        {
+          className: "ui-confirm__list ui-confirm__list--scroll",
+          "data-testid": "confirm-service-lifecycle-list",
+        },
         lines.map((line, i) =>
-          createElement(
-            "li",
-            {
-              key: i,
-              className:
-                i === text.items.length ? "ui-confirm__list-more" : "ui-confirm__list-item",
-            },
-            line
-          )
+          createElement("li", { key: i, className: "ui-confirm__list-item" }, line)
         )
       )
   );

@@ -9,6 +9,7 @@ import {
   type ServiceKind,
   type ServiceModel,
 } from "@/utils/serviceModel";
+import { t, tf } from "@/i18n/catalog";
 import { compareNames } from "@/utils/locale";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 
@@ -19,6 +20,32 @@ export interface ServiceEntry {
   parentId?: string;
   /** What the search looks at besides the model. */
   texts: readonly (string | undefined)[];
+}
+
+/**
+ * A service's name where it stands alone, out of its list (#8500, #8789): a
+ * hop, which its row shows under its parent as "On this computer", is named
+ * after that parent, "Shop database (hop on this computer)", as the Quit
+ * dialog names it. Stop all, Open connections and the palette all use it.
+ */
+export function standaloneServiceName(
+  model: Pick<ServiceModel, "name">,
+  parent: Pick<ServiceModel, "name"> | undefined
+): string {
+  return parent && model.name === t("service.chain.hopName")
+    ? tf("service.chain.hopFullName", { parent: parent.name })
+    : model.name;
+}
+
+/** Each entry's {@link standaloneServiceName}, by its model's id. */
+export function standaloneServiceNames(entries: readonly ServiceEntry[]): Map<string, string> {
+  const byId = new Map(entries.map(({ model }) => [model.id, model]));
+  return new Map(
+    entries.map(({ model, parentId }) => [
+      model.id,
+      standaloneServiceName(model, parentId === undefined ? undefined : byId.get(parentId)),
+    ])
+  );
 }
 
 /** What a group's line says: its services, whether or not they are shown. */

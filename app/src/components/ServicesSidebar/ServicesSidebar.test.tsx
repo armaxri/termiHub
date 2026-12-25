@@ -360,7 +360,9 @@ describe("Stop all (#6028, slice 11)", () => {
     expect(stopTunnel).not.toHaveBeenCalled();
     // It says how many stop, and lists who it cuts off (#6117, #7875).
     const dialog = q("confirm-service-lifecycle-dialog");
-    expect(dialog?.textContent).toContain("Stop 3 running services?");
+    // One of them waits: the title does not call it running (#8789).
+    expect(dialog?.textContent).toContain("Stop 3 services?");
+    expect(dialog?.textContent).not.toContain("running services");
     expect(dialog?.textContent).toContain("1 is in use. Stopping cuts off who is connected:");
     expect(Array.from(dialog?.querySelectorAll("li") ?? []).map((li) => li.textContent)).toEqual([
       "Tunnel a (2 connected)",
@@ -368,6 +370,24 @@ describe("Stop all (#6028, slice 11)", () => {
     await click("confirm-service-lifecycle-confirm");
     expect(stopTunnel.mock.calls).toEqual([["a"], ["b"]]);
     expect(stopEmbeddedServer).toHaveBeenCalledWith("s");
+  });
+
+  // #8789: the hop is named after its parent, as the Quit dialog names it.
+  it("names a hop after its parent, as the Quit dialog does", async () => {
+    seed([
+      [tunnel("a", { name: "Shop database", host: EDGE }), "connected"],
+      [
+        tunnel("hop", { name: "Shop database (hop on this computer)", companionOf: "a" }),
+        "connected",
+        open,
+      ],
+    ]);
+    await render();
+    await click("services-stop-all");
+    const dialog = q("confirm-service-lifecycle-dialog");
+    expect(Array.from(dialog?.querySelectorAll("li") ?? []).map((li) => li.textContent)).toEqual([
+      "Shop database (hop on this computer) (2 connected)",
+    ]);
   });
 
   it("asks even when nobody is connected, once two or more run (#7875)", async () => {
