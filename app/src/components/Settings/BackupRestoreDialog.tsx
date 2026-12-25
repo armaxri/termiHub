@@ -18,7 +18,7 @@ import type {
   OtherFileKind,
 } from "@/types/backup";
 import type { VaultConflictStrategy } from "@/types/credential";
-import { Modal, Button, Checkbox, SecretField, toast } from "@/components/ui";
+import { Modal, Button, Checkbox, InlineStatus, SecretField, toast } from "@/components/ui";
 import { errorMessage } from "@/utils/errorMessage";
 import { withLoggedFallback } from "@/utils/loggedFallback";
 import { BackupSectionRow, type SectionChoice } from "./BackupSectionRow";
@@ -491,9 +491,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           </div>
         )}
         {error && (
-          <p className="credential-vault__error" role="alert" data-testid="backup-restore-error">
-            {error}
-          </p>
+          <InlineStatus kind="error" role="alert" message={error} testId="backup-restore-error" />
         )}
         {wrongFile && (
           <WrongFileAction

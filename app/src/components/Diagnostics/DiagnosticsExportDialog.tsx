@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { save } from "@/services/nativeDialog";
-import { BreakableToken, Button, Modal, rowClassName, toast } from "@/components/ui";
+import { BreakableToken, Button, InlineStatus, Modal, rowClassName, toast } from "@/components/ui";
 import {
   exportDiagnosticsBundle,
   listAgentCrashReports,
@@ -268,9 +268,11 @@ export function DiagnosticsExportDialog() {
             hold it:
           </p>
           {preview.state === "error" ? (
-            <p className="diagnostics__error" role="alert">
-              Could not preview {preview.name}: {preview.message}
-            </p>
+            <InlineStatus
+              kind="error"
+              role="alert"
+              message={`Could not preview ${preview.name}: ${preview.message}`}
+            />
           ) : (
             <pre className="diagnostics__report" data-testid="diagnostics-export-preview-text">
               {preview.state === "ready" ? preview.text : "Loading…"}
@@ -291,9 +293,7 @@ export function DiagnosticsExportDialog() {
         onToggle={handleLogToggle}
       />
       {error && (
-        <p className="diagnostics__error" role="alert" data-testid="diagnostics-export-error">
-          {error}
-        </p>
+        <InlineStatus kind="error" role="alert" message={error} testId="diagnostics-export-error" />
       )}
     </Modal>
   );

@@ -179,11 +179,6 @@
   gap: var(--spacing-sm);
 }
 
-.backup-restore__kept-error {
-  margin: 0;
-  color: var(--color-error);
-}
-
 /* Restore passwords from an older export (#5860): below the backup actions, set apart. */
 .backup-restore__older {
   margin-top: var(--spacing-lg);
