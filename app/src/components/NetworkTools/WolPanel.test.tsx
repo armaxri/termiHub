@@ -92,7 +92,7 @@ describe("WolPanel — Button migration", () => {
     expect(send.disabled).toBe(true);
   });
 
-  it("sends a magic packet and shows an inline confirmation", async () => {
+  it("sends a magic packet and shows an inline note that it was sent", async () => {
     await renderPanel();
 
     const macInput = container.querySelector<HTMLInputElement>('[data-testid="wol-mac"]')!;
@@ -112,7 +112,7 @@ describe("WolPanel — Button migration", () => {
     await flush();
 
     expect(networkWolSend).toHaveBeenCalledWith("AA:BB:CC:DD:EE:FF", "255.255.255.255", 9);
-    expect(container.textContent).toContain("Magic packet sent to AA:BB:CC:DD:EE:FF");
+    expect(container.textContent).toContain("Packet sent to AA:BB:CC:DD:EE:FF");
   });
 
   it("toasts an error when waking a saved device fails", async () => {
@@ -135,7 +135,7 @@ describe("WolPanel — Button migration", () => {
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't wake /));
   });
 
-  it("toasts on a successful device wake", async () => {
+  it("toasts a neutral note on a device wake (#8818)", async () => {
     vi.mocked(networkWolDevicesList).mockResolvedValueOnce([
       { id: "d1", name: "NAS", mac: "11:22:33:44:55:66", broadcast: "255.255.255.255", port: 9 },
     ]);
@@ -148,7 +148,7 @@ describe("WolPanel — Button migration", () => {
     await flush();
 
     expect(networkWolSend).toHaveBeenCalledWith("11:22:33:44:55:66", "255.255.255.255", 9);
-    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining("NAS"));
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("NAS"), expect.anything());
   });
 
   it("toasts an error when deleting a saved device fails", async () => {
