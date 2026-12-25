@@ -1,8 +1,9 @@
 /**
  * Tests for the broadcast status-bar pill (#1957).
  *
- * While broadcast is active the pill shows the live target count and stops
- * broadcast on click; when every target is disconnected it becomes a warning.
+ * While broadcast is active the pill shows the live target count; a click opens
+ * a menu that lists the targets and offers "Stop broadcast" (#8716). When every
+ * target is disconnected it becomes a warning.
  * Everything is driven off the broadcast store state from the foundation (#1955).
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -13,6 +14,7 @@ import { currentBroadcastView, ensureBroadcastSubscribed } from "@/store/broadca
 import { installBroadcastHarness } from "@/test/broadcastHarness";
 import { TooltipProvider } from "@/components/ui";
 import { BroadcastStatus } from "./BroadcastStatus";
+import { openMenu } from "@/test/automationRowMenu";
 import type { LeafPanel, TerminalTab } from "@/types/terminal";
 import { seedLayoutState } from "@/test/layoutState";
 
@@ -67,6 +69,7 @@ describe("BroadcastStatus (#1957)", () => {
       );
     });
 
+  const row = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
   const pill = () => container.querySelector('[data-testid="broadcast-status"]');
 
   it("renders nothing when broadcast is inactive", () => {
@@ -100,15 +103,29 @@ describe("BroadcastStatus (#1957)", () => {
     expect(el?.className).toContain("status-bar__item--broadcast-warning");
   });
 
-  it("stops broadcast when the pill is clicked", () => {
+  it("opens a menu of the targets on click and keeps broadcasting (#8716)", () => {
+    seedTabs([makeTab("src"), makeTab("t2"), makeTab("t3", { sessionId: null })]);
+    useAppStore.getState().startBroadcast("all", "src", ["t2", "t3"]);
+    render();
+    act(() => (pill() as HTMLButtonElement).click());
+    openMenu("broadcast-status");
+    expect(currentBroadcastView().active).toBe(true);
+    const target = (id: string) => row(`broadcast-status-target-${id}`);
+    expect(target("t2").textContent).toContain("t2");
+    expect(target("t2").dataset.connected).toBe("true");
+    expect(target("t3").dataset.connected).toBe("false");
+    expect(target("t3").textContent).toContain("Not connected");
+    expect(row("broadcast-status-stop").textContent).toBe("Stop broadcast");
+  });
+
+  it("stops broadcast from the menu", () => {
     seedTabs([makeTab("src"), makeTab("t2")]);
     useAppStore.getState().startBroadcast("all", "src", ["t2"]);
     render();
     expect(currentBroadcastView().active).toBe(true);
 
-    act(() => {
-      (pill() as HTMLButtonElement).click();
-    });
+    openMenu("broadcast-status");
+    act(() => row("broadcast-status-stop").click());
 
     expect(currentBroadcastView().active).toBe(false);
     // Re-render reflects the stopped state: the pill disappears.

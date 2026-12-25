@@ -1,17 +1,53 @@
-import { Radio } from "lucide-react";
+import { CircleStop, Radio } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
-import { Tooltip } from "@/components/ui";
-
+import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
+import { MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { StatusBarMenu } from "./StatusBarMenu";
+
+/** Props for {@link BroadcastTargetRows}. */
+interface BroadcastTargetRowsProps {
+  /** Every participating tab, the source included. */
+  targetTabIds: ReadonlySet<string>;
+}
+
 /**
- * Status-bar pill for the active broadcast session (#1957, epic #1954).
+ * One row per broadcast target: its tab's name and whether it is connected,
+ * so the user sees where typed input goes. Choosing a row shows that tab.
+ * Read when the menu opens; the menu is short-lived.
+ */
+function BroadcastTargetRows({ targetTabIds }: BroadcastTargetRowsProps) {
+  const connected = new Set(useAppStore.getState().getBroadcastTargetTabIds());
+  const tabs = getAllTabsAcrossGroupTrees().filter((tab) => targetTabIds.has(tab.id));
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
+  return (
+    <>
+      {tabs.map((tab) => (
+        <MenuItem
+          key={tab.id}
+          description={connected.has(tab.id) ? "Connected" : "Not connected: input is dropped"}
+          onSelect={() => setActiveTab(tab.id, tab.panelId)}
+          data-testid={`broadcast-status-target-${tab.id}`}
+          data-connected={connected.has(tab.id) ? "true" : "false"}
+        >
+          {tab.title}
+        </MenuItem>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Status-bar chip for the active broadcast session (#1957, epic #1954).
  *
  * While broadcast is active it shows the mode plus the live target count
  * (`Broadcast (N terminals)`), driven purely off the broadcast store state from
- * the foundation (#1955). Clicking it stops broadcast.
+ * the foundation (#1955). Clicking it opens a menu (#8716) that lists the
+ * target terminals, connected or not, and offers "Stop broadcast"; a click
+ * alone never ends the broadcast.
  *
- * When every target is disconnected the pill becomes a warning
+ * When every target is disconnected the chip becomes a warning
  * (`Broadcast (0/N connected)`): input is silently dropped by the fan-out until
  * a target reconnects, and this is the only surface that tells the user why.
  *
@@ -37,22 +73,35 @@ export function BroadcastStatus() {
     ? `Broadcast (0/${totalTargets} connected)`
     : `Broadcast (${totalTargets} terminals)`;
   const tooltip = isWarning
-    ? "Broadcast is active but no targets are connected — input is dropped until one reconnects. Click to stop."
-    : "Broadcasting typed input to all targets — click to stop.";
+    ? "Broadcast is active but no targets are connected: input is dropped until one reconnects. Click to see the targets or stop."
+    : "Broadcasting typed input to every target. Click to see the targets or stop.";
 
   return (
-    <Tooltip content={tooltip} side="top">
-      <button
-        className={`status-bar__item status-bar__item--interactive status-bar__item--broadcast${
-          isWarning ? " status-bar__item--broadcast-warning" : ""
-        }`}
-        aria-label={tooltip}
-        data-testid="broadcast-status"
-        onClick={stopBroadcast}
+    <StatusBarMenu
+      label={tooltip}
+      testId="broadcast-status"
+      className={`status-bar__item--broadcast${
+        isWarning ? " status-bar__item--broadcast-warning" : ""
+      }`}
+      menuTestId="broadcast-status-menu"
+      width="wide"
+      value={
+        <>
+          <Radio size={ICON_SIZE.xs} aria-hidden />
+          <span className="status-bar__label">{label}</span>
+        </>
+      }
+    >
+      <MenuLabel>Sending typed input to</MenuLabel>
+      <BroadcastTargetRows targetTabIds={broadcast.targetTabIds} />
+      <MenuSeparator />
+      <MenuItem
+        icon={<CircleStop size={ICON_SIZE.sm} aria-hidden />}
+        onSelect={stopBroadcast}
+        data-testid="broadcast-status-stop"
       >
-        <Radio size={ICON_SIZE.xs} />
-        <span className="status-bar__label">{label}</span>
-      </button>
-    </Tooltip>
+        Stop broadcast
+      </MenuItem>
+    </StatusBarMenu>
   );
 }
