@@ -110,7 +110,7 @@ describe("TerminalSearchBar (Button migration)", () => {
     // Migrated from a raw <input> to ui/Input: carries the primitive class and
     // preserves the placeholder + testable behavior.
     expect(field.className).toContain("ui-input");
-    expect(field.getAttribute("placeholder")).toBe("Find…");
+    expect(field.getAttribute("placeholder")).toBe("Search terminal output");
   });
 
   it("reflects toggle state through the Button variant and aria-pressed", async () => {
@@ -223,17 +223,17 @@ describe("TerminalSearchBar match count + whole word", () => {
     // onDidChangeResults → "current / total".
     await act(async () => emit!({ resultIndex: 0, resultCount: 3 }));
     await flush();
-    expect(count()).toBe("1/3");
+    expect(count()).toBe("1 of 3");
 
     // Navigating to the third match updates the current index.
     await act(async () => emit!({ resultIndex: 2, resultCount: 3 }));
     await flush();
-    expect(count()).toBe("3/3");
+    expect(count()).toBe("3 of 3");
 
-    // No matches → explicit "No results".
+    // No matches → explicit "No matches" (#8578).
     await act(async () => emit!({ resultIndex: -1, resultCount: 0 }));
     await flush();
-    expect(count()).toBe("No results");
+    expect(count()).toBe("No matches");
   });
 
   it("passes wholeWord through to find when the toggle is enabled", async () => {
@@ -304,7 +304,7 @@ describe("TerminalSearchBar accessible name + query memory (#6527)", () => {
 
   it("gives the query field an accessible name", async () => {
     await renderTab(freshTab());
-    expect(field().getAttribute("aria-label")).toBe("Find in terminal");
+    expect(field().getAttribute("aria-label")).toBe("Search terminal output");
   });
 
   it("keeps the last query when the bar is closed and reopened", async () => {

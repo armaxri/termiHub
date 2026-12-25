@@ -159,7 +159,7 @@ describe("FileBrowser — a partially loaded session folder (#7822)", () => {
     await renderPartial();
     typeFilter("needle");
     const empty = byTestId("file-browser-filter-partial-empty");
-    expect(empty?.textContent).toContain(`No match in the first ${n(4)} entries`);
+    expect(empty?.textContent).toContain(`No files match in the first ${n(4)} entries`);
     expect(empty?.textContent).toContain("The rest of this folder isn't loaded yet.");
     expect(byTestId("file-browser-no-results")).toBeNull();
     act(() => byTestId("file-browser-filter-load-more")?.click());

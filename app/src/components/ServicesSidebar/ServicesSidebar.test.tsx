@@ -206,7 +206,7 @@ describe("both kinds in one list", () => {
     expect(q("service-count-error")?.getAttribute("aria-pressed")).toBe("true");
     // What is shown, and how to see all again (#6076).
     expect(q("services-shown")?.textContent).toBe("Only errors.Show all");
-    expect(q("service-group-tunnels")?.textContent).toContain("1 of 2 shown");
+    expect(q("service-group-tunnels")?.textContent).toContain("1 match");
     await click("service-count-error");
     expect(items()).toHaveLength(5);
     expect(q("services-shown")).toBeNull();
@@ -296,7 +296,7 @@ describe("both kinds in one list", () => {
     await search("tunnel b");
     expect(q("services-shown")?.textContent).toBe("Only errors.Show all");
     expect(q("services-search-count")?.textContent).toBe("1 match");
-    expect(q("service-group-tunnels")?.textContent).toContain("1 of 2 shown");
+    expect(q("service-group-tunnels")?.textContent).toContain("1 match");
   });
 
   it("the search finds in both, and says when there is nothing", async () => {

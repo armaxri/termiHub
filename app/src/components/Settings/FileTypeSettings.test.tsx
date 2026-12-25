@@ -614,7 +614,7 @@ describe("FileTypeSettings", () => {
       setInput("file-type-builtin-filter", "zzz-nothing");
       expect(query("file-type-builtin-table")).toBeNull();
       expect(query("file-type-builtin-no-match")?.textContent).toContain(
-        "No built-in mapping matches this filter."
+        "No built-in mappings match “zzz-nothing”."
       );
     });
   });

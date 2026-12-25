@@ -15,7 +15,9 @@ describe("settingsSearchAnnouncement (#7174)", () => {
   });
 
   it("says nothing matched, naming the query", () => {
-    expect(settingsSearchAnnouncement("  zzz ", 0, 0)).toBe("No settings or shortcuts match “zzz”");
+    expect(settingsSearchAnnouncement("  zzz ", 0, 0)).toBe(
+      "No settings or shortcuts match “zzz”."
+    );
   });
 
   it("is empty for an empty query", () => {

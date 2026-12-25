@@ -84,7 +84,7 @@ describe("settings in the palette (#6675)", () => {
 
   it("names what was searched when nothing matches, without the shortcut hint", () => {
     typeInto("zzzz-nothing-matches-this");
-    expect(empty()?.textContent).toContain("Nothing matches “zzzz-nothing-matches-this”.");
+    expect(empty()?.textContent).toContain("No results match “zzzz-nothing-matches-this”.");
     expect(empty()?.textContent).not.toContain("Open this list any time");
   });
 

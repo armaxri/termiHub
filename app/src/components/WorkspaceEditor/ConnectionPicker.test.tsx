@@ -165,7 +165,7 @@ describe("ConnectionPicker", () => {
     render();
     typeSearch("zzz-no-match");
     expect(query("connection-picker-item-c1")).toBeNull();
-    expect(dialog().textContent).toContain("No connections match your search.");
+    expect(dialog().textContent).toContain("No connections match “zzz-no-match”.");
   });
 
   it("lists connected-agent definitions and selects one by agent+definition ref", () => {
