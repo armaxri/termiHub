@@ -56,6 +56,7 @@ import { SaveErrorBanner } from "./SaveErrorBanner";
 import { EditorLoadError } from "./EditorLoadError";
 import { EditorBinaryFile } from "./EditorBinaryFile";
 import {
+  detectLineEndings,
   dominantLineEnding,
   probeFileBytes,
   textForDisk,
@@ -210,11 +211,23 @@ interface RemoteAdvancedOps {
 }
 
 /**
+ * What the status bar shows about the open file beyond Monaco's model: how it
+ * was read (#8661), whether its line endings are still mixed and its name for
+ * "Always open *.ext as …" (#8667).
+ */
+interface EditorFileStatus {
+  encoding: string;
+  encodingEditable: boolean;
+  mixedEol: boolean;
+  fileName?: string;
+}
+
+/**
  * Read current editor status from a Monaco editor instance.
  */
 function readEditorStatus(
   editor: monaco.editor.IStandaloneCodeEditor,
-  encoding: string
+  file: EditorFileStatus
 ): EditorStatus {
   const pos = editor.getPosition();
   const model = editor.getModel();
@@ -227,8 +240,21 @@ function readEditorStatus(
     eol: model?.getEOL() === "\r\n" ? "CRLF" : "LF",
     tabSize: (options?.tabSize ?? 4) as number,
     insertSpaces: (options?.insertSpaces ?? true) as boolean,
-    encoding,
+    ...file,
   };
+}
+
+/**
+ * Write every line ending of `model` as `eol` and return its new text (#8667).
+ * A mixed file's model is already normalised, so `setEOL` to the dominant
+ * ending changes nothing in it; the caller adopts the returned text as the
+ * buffer so the conversion still lands (and dirties the tab) either way.
+ */
+function applyEol(model: monaco.editor.ITextModel, eol: "LF" | "CRLF"): string {
+  model.setEOL(
+    eol === "CRLF" ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF
+  );
+  return model.getValue();
 }
 
 interface FileEditorProps {
@@ -317,10 +343,7 @@ export function FileEditor({
   const [binaryFile, setBinaryFile] = useState(false);
   const [textFile, setTextFile] = useState<Omit<TextFile, "text"> | null>(null);
   const [eolNoteDismissed, setEolNoteDismissed] = useState(false);
-  // Live mirrors for the stable callbacks: the status bar's encoding and the
-  // BOM every write puts back (#8661).
-  const encodingRef = useRef("UTF-8");
-  encodingRef.current = textFile?.encoding ?? "UTF-8";
+  // Live mirror for the stable callbacks: the BOM every write puts back (#8661).
   const bomRef = useRef(false);
   bomRef.current = textFile?.bom ?? false;
   // Text that is not UTF-8 opens read-only: saving it would rewrite its bytes.
@@ -484,6 +507,24 @@ export function FileEditor({
   const watchRunRef = useRef(0);
   const fileName = getBasename(effectivePath);
   const detectedLanguage = resolveLanguage(fileName, fileLanguageMappings);
+  // The file facts the status bar shows (#8661, #8667), mirrored into a ref for
+  // the stable Monaco callbacks. Mixed line endings last until the buffer is
+  // edited or converted: Monaco normalises its model at once, but the buffer
+  // text keeps the file's bytes until the first change.
+  const mixedEol = useMemo(
+    () => textFile?.lineEndings === "mixed" && detectLineEndings(content ?? "") === "mixed",
+    [textFile?.lineEndings, content]
+  );
+  const fileStatus: EditorFileStatus = {
+    encoding: textFile?.encoding ?? "UTF-8",
+    encodingEditable: !encodingReadonly,
+    mixedEol,
+    fileName: meta.scratch ? undefined : fileName,
+  };
+  const fileStatusRef = useRef(fileStatus);
+  fileStatusRef.current = fileStatus;
+  const encodingReadonlyRef = useRef(encodingReadonly);
+  encodingReadonlyRef.current = encodingReadonly;
   // Scratch buffers share the synthetic file name, so key the Monaco model on
   // the tab id to avoid two scratch tabs colliding on the same model. Keeping it
   // independent of the file name also preserves the model (and undo history)
@@ -1770,13 +1811,13 @@ export function FileEditor({
       // this instance is superseded.
       if (!supersededRef.current) {
         // Push initial status
-        setEditorStatus(readEditorStatus(editor, encodingRef.current));
+        setEditorStatus(readEditorStatus(editor, fileStatusRef.current));
       }
 
       // Update cursor position on change
       editor.onDidChangeCursorPosition(() => {
         if (supersededRef.current) return;
-        setEditorStatus(readEditorStatus(editor, encodingRef.current));
+        setEditorStatus(readEditorStatus(editor, fileStatusRef.current));
       });
 
       if (supersededRef.current) return;
@@ -1787,7 +1828,7 @@ export function FileEditor({
           const model = editor.getModel();
           if (!model) return;
           model.updateOptions({ tabSize, insertSpaces });
-          setEditorStatus(readEditorStatus(editor, encodingRef.current));
+          setEditorStatus(readEditorStatus(editor, fileStatusRef.current));
         },
         toggleEol: () => {
           const model = editor.getModel();
@@ -1798,13 +1839,20 @@ export function FileEditor({
               ? monaco.editor.EndOfLineSequence.LF
               : monaco.editor.EndOfLineSequence.CRLF;
           model.setEOL(next);
-          setEditorStatus(readEditorStatus(editor, encodingRef.current));
+          setEditorStatus(readEditorStatus(editor, fileStatusRef.current));
+        },
+        setEol: (eol) => {
+          const model = editor.getModel();
+          if (!model || encodingReadonlyRef.current) return;
+          setContent(applyEol(model, eol));
+          setEolNoteDismissed(true);
+          setEditorStatus(readEditorStatus(editor, fileStatusRef.current));
         },
         setLanguage: (languageId: string) => {
           const model = editor.getModel();
           if (!model) return;
           monaco.editor.setModelLanguage(model, languageId);
-          setEditorStatus(readEditorStatus(editor, encodingRef.current));
+          setEditorStatus(readEditorStatus(editor, fileStatusRef.current));
         },
         // Drive caret navigation through Monaco's command API (not synthetic
         // keys) so the system-test harness can move the cursor deterministically
@@ -1823,14 +1871,14 @@ export function FileEditor({
     // nulls or cross-sets the status the overlay is driving.
     if (supersededByZoom) return;
     if (isVisible && editorRef.current) {
-      setEditorStatus(readEditorStatus(editorRef.current, encodingRef.current));
+      setEditorStatus(readEditorStatus(editorRef.current, fileStatusRef.current));
       setEditorActions({
         setIndent: (tabSize: number, insertSpaces: boolean) => {
           const model = editorRef.current?.getModel();
           if (!model) return;
           model.updateOptions({ tabSize, insertSpaces });
           if (editorRef.current)
-            setEditorStatus(readEditorStatus(editorRef.current, encodingRef.current));
+            setEditorStatus(readEditorStatus(editorRef.current, fileStatusRef.current));
         },
         toggleEol: () => {
           const model = editorRef.current?.getModel();
@@ -1842,14 +1890,22 @@ export function FileEditor({
               : monaco.editor.EndOfLineSequence.CRLF;
           model.setEOL(next);
           if (editorRef.current)
-            setEditorStatus(readEditorStatus(editorRef.current, encodingRef.current));
+            setEditorStatus(readEditorStatus(editorRef.current, fileStatusRef.current));
+        },
+        setEol: (eol) => {
+          const model = editorRef.current?.getModel();
+          if (!model || encodingReadonlyRef.current) return;
+          setContent(applyEol(model, eol));
+          setEolNoteDismissed(true);
+          if (editorRef.current)
+            setEditorStatus(readEditorStatus(editorRef.current, fileStatusRef.current));
         },
         setLanguage: (languageId: string) => {
           const model = editorRef.current?.getModel();
           if (!model) return;
           monaco.editor.setModelLanguage(model, languageId);
           if (editorRef.current)
-            setEditorStatus(readEditorStatus(editorRef.current, encodingRef.current));
+            setEditorStatus(readEditorStatus(editorRef.current, fileStatusRef.current));
         },
         moveCursor: (direction, times) => {
           if (editorRef.current) moveEditorCursor(editorRef.current, direction, times);
@@ -1860,6 +1916,22 @@ export function FileEditor({
       setEditorActions(null);
     }
   }, [isVisible, supersededByZoom, setEditorStatus, setEditorActions]);
+
+  // Re-push the status when the file facts change after mount (#8667): the
+  // probe result arrives with the content, and converting or editing a mixed
+  // file ends its "Mixed" state.
+  useEffect(() => {
+    if (supersededByZoom || !isVisible || !editorRef.current) return;
+    setEditorStatus(readEditorStatus(editorRef.current, fileStatusRef.current));
+  }, [
+    fileStatus.encoding,
+    fileStatus.encodingEditable,
+    fileStatus.mixedEol,
+    fileStatus.fileName,
+    isVisible,
+    supersededByZoom,
+    setEditorStatus,
+  ]);
 
   // Close this editor's tab from a full-pane state (load error, binary file).
   const closeThisTab = useCallback(() => {
