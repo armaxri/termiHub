@@ -106,6 +106,15 @@ export function isCapturedKind(tab: TerminalTab): boolean {
 }
 
 /**
+ * Whether saving the layout as a workspace keeps this live tab (#8953):
+ * terminals, agent-error tabs and the kinds {@link captureKindTab} saves.
+ * Settings and editors of settings-type items are left out.
+ */
+export function isSavedInWorkspace(tab: TerminalTab): boolean {
+  return tab.contentType === "terminal" || tab.contentType === "agent-error" || isCapturedKind(tab);
+}
+
+/**
  * The saved connection a live tab was opened from: by the id it carries, else
  * by an identical (secret-free) config.
  */

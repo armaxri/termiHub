@@ -13,7 +13,8 @@ import { quoteName } from "@/utils/joinWords";
 import { itemId, useWithoutHidden } from "@/utils/undoableDelete";
 import { hiddenWorkspaces } from "@/store/hiddenWhileDeleting";
 import type { WorkspaceSummary } from "@/types/workspace";
-import { updateDropsTabs, useActiveWorkspaceSummary } from "./activeWorkspace";
+import { savedTabCount, updateDropsTabs, useActiveWorkspaceSummary } from "./activeWorkspace";
+import { confirmWorkspaceSaved, type WorkspaceSaveResult } from "./workspaceSaveConfirm";
 import { SaveWorkspaceDialog, type SaveWorkspaceScope } from "./SaveWorkspaceDialog";
 
 /** What an update of the active workspace captures and saves (#6558). */
@@ -76,7 +77,7 @@ export function useSaveCurrentWorkspace({
     description?: string;
   } | null>(null);
   // The update waiting on confirmation because it would drop tabs, with how
-  // many tabs are open now.
+  // many of the open tabs it would save.
   const [pendingUpdate, setPendingUpdate] = useState<{
     workspace: WorkspaceSummary;
     openTabs: number;
@@ -92,12 +93,9 @@ export function useSaveCurrentWorkspace({
       description?: string,
       overwriteId?: string
     ): Promise<boolean> => {
+      let saved: WorkspaceSaveResult;
       try {
-        await saveCurrentAsWorkspace(name, scope, description, overwriteId);
-        setPendingOverwrite(null);
-        setShowSaveDialog(false);
-        onSaved?.();
-        return true;
+        saved = await saveCurrentAsWorkspace(name, scope, description, overwriteId);
       } catch (err) {
         // Keep the dialog open so the user does not falsely believe the save
         // succeeded (disk full / permission / lock poisoned would otherwise
@@ -107,6 +105,12 @@ export function useSaveCurrentWorkspace({
         toast.failure({ title: `Couldn't save workspace`, reason: message });
         return false;
       }
+      setPendingOverwrite(null);
+      setShowSaveDialog(false);
+      // Every save path confirms the same way (#8953).
+      confirmWorkspaceSaved(saved);
+      onSaved?.();
+      return true;
     },
     [saveCurrentAsWorkspace, onSaved]
   );
@@ -134,15 +138,8 @@ export function useSaveCurrentWorkspace({
   // button captures every group and keeps the saved description.
   const commitUpdate = useCallback(
     async (workspace: WorkspaceSummary, edits: UpdateEdits) => {
-      const saved = await persistWorkspace(
-        workspace.name,
-        edits.scope,
-        edits.description,
-        workspace.id
-      );
+      await persistWorkspace(workspace.name, edits.scope, edits.description, workspace.id);
       setPendingUpdate(null);
-      // toast-policy: no-in-place-surface — the open tabs look the same after the update
-      if (saved) toast.success(`Updated workspace ${quoteName(workspace.name)}`);
     },
     [persistWorkspace]
   );
@@ -154,13 +151,18 @@ export function useSaveCurrentWorkspace({
         description: activeWorkspace.description,
       };
       // Fewer tabs captured than the workspace holds: confirm before dropping
-      // them. "Active group only" captures just that group's tabs.
-      const openTabs =
+      // them. "Active group only" captures just that group's tabs, and only
+      // the tabs a workspace can hold count (#8953).
+      const tabs =
         resolved.scope === "active"
-          ? activeTreeTabs(useAppStore.getState()).length
-          : getAllTabsAcrossGroupTrees().length;
-      if (updateDropsTabs(activeWorkspace, openTabs)) {
-        setPendingUpdate({ workspace: activeWorkspace, openTabs, edits: resolved });
+          ? activeTreeTabs(useAppStore.getState())
+          : getAllTabsAcrossGroupTrees();
+      if (updateDropsTabs(activeWorkspace, tabs)) {
+        setPendingUpdate({
+          workspace: activeWorkspace,
+          openTabs: savedTabCount(tabs),
+          edits: resolved,
+        });
         return;
       }
       return commitUpdate(activeWorkspace, resolved);
@@ -209,9 +211,9 @@ export function useSaveCurrentWorkspace({
         message={
           pendingUpdate
             ? `${quoteName(pendingUpdate.workspace.name)} holds ${pendingUpdate.workspace.connectionCount} ` +
-              `tabs, but only ${pendingUpdate.openTabs} ` +
-              `${pendingUpdate.openTabs === 1 ? "is" : "are"} open. Updating removes the ` +
-              `others from the workspace.`
+              `tabs, but only ${pendingUpdate.openTabs} of the open tabs ` +
+              `${pendingUpdate.openTabs === 1 ? "is" : "are"} saved in a workspace. Updating ` +
+              `removes the others from the workspace.`
             : ""
         }
         confirmLabel="Update"
