@@ -85,7 +85,7 @@ vi.mock("@/components/ui", async () => {
 });
 
 import { useAppStore } from "./appStore";
-import { removeConnection, removeFolder } from "@/services/storage";
+import { loadConnections, removeConnection, removeFolder } from "@/services/storage";
 import {
   currentConnectionsView,
   ensureConnectionsSubscribed,
@@ -291,5 +291,51 @@ describe("appStore — import result with Show and Undo (#6812)", () => {
     expect(useAppStore.getState().sidebarView).toBe("connections");
     expect(useAppStore.getState().sidebarCollapsed).toBe(false);
     expect(currentConnectionsView().folders.find((f) => f.id === "Work")?.isExpanded).toBe(true);
+  });
+});
+
+describe("appStore — result of an import the backend saved (#8700)", () => {
+  /** Like the JSON import: the backend writes a new Lab folder and one connection. */
+  async function backendImport(): Promise<void> {
+    await transport.persistFolder(lab);
+    await transport.persistConnection(makeConnection("conn-1", lab.id));
+    vi.mocked(loadConnections).mockResolvedValueOnce({
+      ...transport.diskView(),
+      agents: [],
+      externalErrors: [],
+    } as never);
+    await settle();
+  }
+
+  it("names where the connections landed and offers Show and Undo", async () => {
+    await backendImport();
+    await useAppStore.getState().announceSavedImport({
+      connectionIds: ["Work/Lab/conn-1"],
+      createdFolderIds: ["Work/Lab"],
+      message: (destination) => `Imported 1 connection into ${destination}, skipped 2`,
+      notes: ["A note"],
+    });
+
+    const toast = resultToast();
+    expect(toast.message).toBe("Imported 1 connection into Work / Lab, skipped 2");
+    const opts = toastMock.success.mock.calls.at(-1)?.[1] as { details?: string[] };
+    expect(opts.details).toEqual(["A note"]);
+
+    toast.undo();
+    expect(ids()).toEqual(["web01", "cache01"]);
+    vi.advanceTimersByTime(UNDO_WINDOW_MS);
+    await settle();
+    expect(removeConnection).toHaveBeenCalledWith("Work/Lab/conn-1", undefined);
+    expect(removeFolder).toHaveBeenCalledWith("Work/Lab");
+    expect(transport.diskView()).toEqual({ folders: [work], connections: EXISTING });
+  });
+
+  it("uses the standard line without a message", async () => {
+    await backendImport();
+    await useAppStore.getState().announceSavedImport({
+      connectionIds: ["Work/Lab/conn-1"],
+      createdFolderIds: ["Work/Lab"],
+    });
+    expect(resultToast().message).toBe("Imported 1 connection into Work / Lab");
   });
 });

@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import { FileDown, FileInput, FileSpreadsheet, Network } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
-import { readTextFile } from "@tauri-apps/plugin-fs";
 import { BreakableToken, Button, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
@@ -14,6 +13,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import { BulkSshImportDialog } from "@/components/Sidebar/BulkSshImportDialog";
 import { FleetOnboardDialog } from "@/components/Sidebar/FleetOnboardDialog";
+import { chooseConnectionsFile } from "@/components/ExportImport/chooseConnectionsFile";
 import { isHostTemplate } from "@/services/fleetOnboard";
 import { INVENTORY_FORMAT_HINT, noHostsText, readFailureTitle } from "./importFileMessages";
 import "./ImportMigrationSettings.css";
@@ -108,23 +108,10 @@ export function ImportMigrationSettings() {
   }, []);
 
   /** Pick a termiHub connections JSON file and open the import preview. */
-  const handleImportJson = useCallback(async () => {
-    let filePath: string | null = null;
-    try {
-      const picked = await openFileDialog({
-        multiple: false,
-        filters: [{ name: "JSON", extensions: ["json"] }],
-      });
-      if (typeof picked !== "string") return;
-      filePath = picked;
-      const json = await readTextFile(filePath);
-      setImportDialog(true, json);
-    } catch (err) {
-      // Record the read failure in the user-openable LogViewer.
-      frontendError("import_migration", `failed to read import file: ${errorMessage(err)}`);
-      toast.failure({ title: readFailureTitle(filePath), reason: err });
-    }
-  }, [setImportDialog]);
+  const handleImportJson = useCallback(
+    () => chooseConnectionsFile((json) => setImportDialog(true, json)),
+    [setImportDialog]
+  );
 
   const mobaxtermFound = discovery.status === "found";
   const sshHostsFound = sshHostCount !== null && sshHostCount > 0;
