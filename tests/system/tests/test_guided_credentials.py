@@ -4,17 +4,22 @@ Each item needs the real OS credential store or a system authentication sheet
 (Keychain Access, Credential Manager, Secret Service, Touch ID, Windows Hello, polkit),
 which the in-webview bridge cannot see or answer. The harness does the in-app
 part: it switches the store mode, saves a password through the real SSH
-password prompt, and opens the Security / Backup settings. The operator then
-answers the system sheet or looks in the OS store.
+password prompt, and opens Settings > Passwords or Settings > Backup & restore.
+The operator then answers the system sheet or looks in the OS store.
+
+Saved passwords have one backup flow since #5860: Back up… in Backup & restore
+with Credentials ticked. The older Settings > Security > Export vault button is
+gone, so the export checks below confirm the system sheet on that backup.
 
 The saved-credential *behaviour* (round-trips, re-prompt, removal, auto-lock)
-is automated in ``test_credential_store.py`` and the vault export/import
-round-trip in ``test_native_dialogs.py``. The checks that only looked in the OS
-store are automated in ``test_os_credential_store.py`` (#4929): MT-CRED-01/02/03
+is automated in ``test_credential_store.py``, and restoring a file an older
+termiHub exported with Export vault in ``test_native_dialogs.py``. The checks
+that only looked in the OS store are automated in ``test_os_credential_store.py``
+(#4929): MT-CRED-01/02/03
 (secret lands in the OS store) and MT-CRED-18 (backup restore of keychain
 credentials across the startup swap, including the failed swap).
 
-Covered: MT-CRED-11/13/14 (system authentication for keychain export/backup),
+Covered: MT-CRED-11/13/14 (system authentication for a backup with saved passwords),
 MT-CRED-12/15/16 (biometric unlock of the master-password store). The unlock
 and password dialog spacing (MT-CRED-17) is automated by the rendered visual
 checks (``tests/visual/surfaces.spec.ts``, #4928).
@@ -63,7 +68,7 @@ class TestGuidedCredentials(
         return str((self.credential_store_status() or {}).get("mode") or "")
 
     def _use_os_keychain(self) -> None:
-        """Switch the store to the OS keychain mode through Settings > Security."""
+        """Switch to saving passwords in the OS keychain through Settings > Passwords."""
         if self._store_mode() == "os_keychain":
             return
         self.open_settings_category("security")
@@ -102,18 +107,23 @@ class TestGuidedCredentials(
         self._use_os_keychain()
         return self._save_ssh_password(label)
 
-    # ── MT-CRED-11/13/14: system authentication for keychain export ──────────
+    def _open_backup_restore(self) -> None:
+        """Open Settings > Backup & restore, where Back up… includes saved passwords."""
+        self.open_settings_category("backup")
+        self.wait(lambda: self.driver.exists("backup-export-btn"), what="the Back up button")
+
+    # ── MT-CRED-11/13/14: system authentication for a keychain backup ────────
     @pytest.mark.manual(platforms=["macos"])
     def test_macos_keychain_export_asks_touch_id_every_time(self):
         """MT-CRED-11."""
         self._keychain_with_one_secret("cred-touchid-export")
-        self.open_settings_category("security")
+        self._open_backup_restore()
         self.manual_step(
-            "In Settings > Security click Export vault…, enter a passphrase, touch the "
-            "sensor and save. Export again and click Cancel in the system sheet. Export "
-            "once more and choose Use Password… with your login password. Then Settings "
-            "> Backup > Back up… with Credentials, confirming with Touch ID.",
-            "A system sheet appears on every export and backup; Touch ID or the login "
+            "In Settings > Backup & restore click Back up…, keep Credentials ticked, click "
+            "Next, enter a passphrase twice and click Save backup…. Touch the sensor in the "
+            "system sheet and save the file. Back up again and click Cancel in the system "
+            "sheet. Back up once more and choose Use Password… with your login password.",
+            "A system sheet appears on every backup with Credentials; Touch ID or the login "
             "password lets the save go through; Cancel shows 'System authentication was "
             "cancelled' and writes no file.",
         )
@@ -122,17 +132,19 @@ class TestGuidedCredentials(
     def test_windows_hello_export_and_unlock(self):
         """MT-CRED-13."""
         self._keychain_with_one_secret("cred-hello-export")
-        self.open_settings_category("security")
+        self._open_backup_restore()
         self.manual_step(
-            "Click Export vault…, verify in the Windows Hello dialog and save. Then "
-            "Settings > Backup > Back up… with Credentials and verify.",
+            "In Settings > Backup & restore click Back up…, keep Credentials ticked, click "
+            "Next, enter a passphrase twice and click Save backup…. Verify in the Windows "
+            "Hello dialog and save the file. Back up once more the same way.",
             "The Hello dialog appears in front of termiHub each time and both saves succeed.",
         )
         self.setup_master_password_store(_MASTER_PASSWORD)
         self.open_settings_category("security")
         self.manual_step(
-            "The store is now in Master Password mode. Turn on Unlock with Windows Hello, "
-            "lock the store (status bar lock), unlock with Hello. Lock again, cancel the "
+            "Passwords are now saved with a master password. In Settings > Passwords turn "
+            "on Unlock with Windows Hello, lock (click Unlocked in the status bar) and "
+            "unlock with Hello. Lock again, cancel the "
             f"Hello dialog once and unlock with the master password {_MASTER_PASSWORD!r}.",
             "Hello unlocks the store; Cancel writes nothing and the master-password "
             "fallback works.",
@@ -142,14 +154,15 @@ class TestGuidedCredentials(
     def test_linux_polkit_dialog_for_keychain_export(self):
         """MT-CRED-14 (run once on GNOME and once on KDE Plasma, installed .deb/.rpm)."""
         self._keychain_with_one_secret("cred-polkit-export")
-        self.open_settings_category("security")
+        self._open_backup_restore()
         self.manual_step(
-            "Click Export vault…, enter your own password in the polkit dialog and save. "
-            "Export again and click Cancel in the polkit dialog. Then Settings > Backup > "
-            "Back up… with Credentials and authenticate.",
-            "The desktop polkit dialog asks every time; export and backup save after "
-            "authenticating; Cancel shows 'System authentication was cancelled' and "
-            "writes no file.",
+            "In Settings > Backup & restore click Back up…, keep Credentials ticked, click "
+            "Next, enter a passphrase twice and click Save backup…. Enter your own password "
+            "in the polkit dialog and save the file. Back up again and click Cancel in the "
+            "polkit dialog.",
+            "The desktop polkit dialog asks on every backup with Credentials; the backup "
+            "saves after authenticating; Cancel shows 'System authentication was cancelled' "
+            "and writes no file.",
         )
 
     # ── MT-CRED-12/15/16: biometric unlock of the master-password store ──────
