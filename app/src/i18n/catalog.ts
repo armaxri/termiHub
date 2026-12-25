@@ -2616,6 +2616,9 @@ const en = {
   "toast.more.failed": "+{count} more, {failed} failed",
   "toast.more.label.one": "1 more notification — click to open Recent notifications",
   "toast.more.label.other": "{count} more notifications — click to open Recent notifications",
+  // In a short window's one-toast stack (#8766) the row shows the rest in place.
+  "toast.more.expand.one": "1 more notification — click to show it here",
+  "toast.more.expand.other": "{count} more notifications — click to show them here",
   // The names shown in the description before the rest go behind Details.
   "failureList.more": "{names} and {count} more",
   // A connection import where some connections were saved and some were not:
