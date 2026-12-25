@@ -8,6 +8,7 @@ import type { WorkflowRunOutputState } from "@/store/appStore";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { runStateGlyph } from "@/components/AutomationSidebar/runStateGlyph";
 import { useAutomationSections } from "@/components/AutomationSidebar/automationSections";
+import { stopRunningAutomation } from "@/utils/automationTabBadge";
 import "./WorkflowRunOutput.css";
 
 /** Human-readable label for each run-output status. */
@@ -79,7 +80,9 @@ export function WorkflowRunOutput() {
   // timedOut are merged in from the bridge's frontend-owned content store.
   const { workflowRunOutput: run } = useProjectedWorkflowRun();
   const dismiss = useAppStore((s) => s.dismissWorkflowRunOutput);
-  const cancelRun = useAppStore((s) => s.cancelWorkflowRun);
+  const cancelWorkflowRun = useAppStore((s) => s.cancelWorkflowRun);
+  const cancelMacroPlayback = useAppStore((s) => s.cancelMacroPlayback);
+  const cancelMacroPlaybackOnTab = useAppStore((s) => s.cancelMacroPlaybackOnTab);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -106,6 +109,18 @@ export function WorkflowRunOutput() {
   const isRunning = run.status === "running";
   const commandLine = [run.program, ...run.args].join(" ");
   const title = runOutputTitle(run);
+  // Stop only this panel's run, the way every other Stop does (#8581, #8617).
+  // A panel that does not know its run (a legacy open) offers no Stop: it
+  // must never stop every run.
+  const runId = run.runId;
+  const stop =
+    runId === undefined
+      ? null
+      : () =>
+          stopRunningAutomation(
+            { cancelWorkflowRun, cancelMacroPlayback, cancelMacroPlaybackOnTab },
+            { kind: "workflow", runId }
+          );
 
   return (
     <section
@@ -133,17 +148,19 @@ export function WorkflowRunOutput() {
           {title}
         </span>
         {isRunning ? (
-          <Tooltip content="Stop" side="top">
-            <Button
-              variant="ghost"
-              size="sm"
-              iconOnly
-              aria-label="Stop the automation"
-              data-testid="workflow-run-output-stop"
-              icon={<StopIcon size={ICON_SIZE.xs} />}
-              onClick={() => cancelRun()}
-            />
-          </Tooltip>
+          stop && (
+            <Tooltip content="Stop" side="top">
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                aria-label="Stop the automation"
+                data-testid="workflow-run-output-stop"
+                icon={<StopIcon size={ICON_SIZE.xs} />}
+                onClick={stop}
+              />
+            </Tooltip>
+          )
         ) : (
           <Tooltip content="Dismiss" side="top">
             <Button

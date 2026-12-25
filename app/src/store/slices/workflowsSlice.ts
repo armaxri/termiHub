@@ -82,6 +82,8 @@ export type WorkflowRunOutputStatus = "running" | "completed" | "cancelled" | "f
  * new backend channel is added.
  */
 export interface WorkflowRunOutputState {
+  /** The run whose program printed this output, so the panel's Stop stops only it (#8617). */
+  runId?: string;
   /** The workflow whose local process produced this output. */
   workflowId: string;
   /** The workflow's name, for the panel header. */
