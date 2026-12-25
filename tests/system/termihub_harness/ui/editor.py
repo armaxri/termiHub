@@ -337,11 +337,12 @@ class EditorUi(HarnessMixin):
         self.driver.editor_cursor(direction, times=times)
 
     def save_via_keybinding(self) -> None:
-        """Save through Monaco's **Save** keybinding (``Cmd+S`` on macOS, else ``Ctrl+S``).
+        """Save through the editor's **Save** key (``Cmd+S`` on macOS, else ``Ctrl+S``).
 
-        The action is registered with ``CtrlCmd | KeyS``, which resolves to the
-        platform's primary modifier — so the chord matches what a user presses on
-        this OS, exercising the keybinding path the toolbar button bypasses.
+        Save is the app action ``editor-save`` (#8666), whose default is the
+        platform's primary modifier + S; the focused editor matches it before
+        Monaco sees the key. This exercises the keybinding path the toolbar
+        button bypasses.
         """
         if sys.platform == "darwin":
             self.driver.press_key("s", self.INPUT, meta=True)

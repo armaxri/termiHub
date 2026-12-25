@@ -1,6 +1,7 @@
 import type { KeyCombo } from "@/types/keybindings";
 import {
   formatBindingForDisplay,
+  firesOnlyInItsOwnView,
   getActionScope,
   suggestedModifiersText,
 } from "@/services/keybindings";
@@ -101,7 +102,7 @@ export function takesKeyFromTerminalPrograms(
   binding: KeyCombo | KeyCombo[]
 ): boolean {
   const scope = getActionScope(action);
-  if (scope === "yields-to-terminal" || scope === "remote-desktop" || scope === "file-browser") {
+  if (scope === "yields-to-terminal" || firesOnlyInItsOwnView(scope)) {
     return false;
   }
   const first = Array.isArray(binding) ? binding[0] : binding;

@@ -10,6 +10,7 @@ import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
+import { handleEditorShortcut } from "@/services/editorCommands";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { utf8Base64 } from "@/test/fileBytes";
@@ -31,7 +32,6 @@ vi.mock("@/services/events", async () => ({
 // `executeEdits` edit is one undo step that `model.undo()` reverts.
 let currentModelValue = "";
 let undoStack: string[] = [];
-let saveAction: (() => void) | null = null;
 let fakeModelRef: { undo: () => void } | null = null;
 vi.mock("@monaco-editor/react", () => {
   const MockEditor = ({
@@ -44,6 +44,7 @@ vi.mock("@monaco-editor/react", () => {
     onMount?: (editor: unknown) => void;
   }) => {
     const ref = React.useRef<HTMLTextAreaElement | null>(null);
+    const nodeRef = React.useRef<HTMLDivElement | null>(null);
     React.useEffect(() => {
       currentModelValue = defaultValue ?? "";
       undoStack = [];
@@ -80,10 +81,9 @@ vi.mock("@monaco-editor/react", () => {
       const fakeEditor = {
         getModel: () => fakeModel,
         getPosition: () => ({ lineNumber: 1, column: 1 }),
-        getDomNode: () => document.createElement("div"),
-        addAction: (action: { id: string; run: () => void }) => {
-          if (action.id === "termihub-save") saveAction = action.run;
-        },
+        // The wrapper, so a key pressed in the textarea counts as pressed in the editor.
+        getDomNode: () => nodeRef.current,
+        focus: () => {},
         onDidChangeCursorPosition: () => {},
         saveViewState: () => ({}),
         restoreViewState: () => {},
@@ -97,15 +97,19 @@ vi.mock("@monaco-editor/react", () => {
       onMount?.(fakeEditor);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-    return React.createElement("textarea", {
-      ref,
-      "data-testid": "mock-monaco",
-      defaultValue,
-      onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        currentModelValue = e.target.value;
-        onChange?.(e.target.value);
-      },
-    });
+    return React.createElement(
+      "div",
+      { ref: nodeRef },
+      React.createElement("textarea", {
+        ref,
+        "data-testid": "mock-monaco",
+        defaultValue,
+        onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+          currentModelValue = e.target.value;
+          onChange?.(e.target.value);
+        },
+      })
+    );
   };
   const MockDiffEditor = ({ original, modified }: { original?: string; modified?: string }) =>
     React.createElement(
@@ -263,7 +267,6 @@ beforeEach(() => {
   root = createRoot(container);
   useAppStore.setState({ ...useAppStore.getInitialState() });
   fileChangeCb = null;
-  saveAction = null;
   fakeModelRef = null;
   currentModelValue = "";
   disk = INITIAL;
@@ -294,9 +297,26 @@ describe("FileEditor — Save while a local file has an open conflict (#8663)", 
   it("Ctrl+S asks too, instead of doing nothing or overwriting", async () => {
     await openConflict();
 
-    await act(async () => {
-      saveAction?.();
-    });
+    // Save is an app action now (#8666): the key reaches it through the app's
+    // capture-phase editor shortcut handler, before Monaco sees it.
+    const capture = (e: KeyboardEvent) => void handleEditorShortcut(e);
+    window.addEventListener("keydown", capture, { capture: true });
+    try {
+      const input = query("mock-monaco")!;
+      await act(async () => {
+        input.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "s",
+            code: "KeyS",
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      });
+    } finally {
+      window.removeEventListener("keydown", capture, { capture: true });
+    }
     await flush();
 
     expect(writes()).toEqual([]);

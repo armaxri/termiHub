@@ -668,8 +668,12 @@ the folder shown; drag rows out of the window onto your file manager to copy the
 Double-click a file in the file browser (or right-click > Edit) to open it in a Monaco-powered editor tab:
 
 - Syntax highlighting with automatic language detection
-- Search and replace (Ctrl+F / Ctrl+H)
-- Save with Ctrl+S / Cmd+S, unsaved changes shown as a red dot
+- Find (Cmd+F on macOS, Ctrl+F on Windows and Linux), replace (Cmd+Alt+F, that is Cmd+Option+F, on
+  macOS; Ctrl+H on Windows and Linux) and go to line (Ctrl+G)
+- Save with Cmd+S on macOS, Ctrl+S on Windows and Linux; unsaved changes shown as a red dot
+- These commands are in the command palette while an editor tab is active and in the editor's
+  right-click menu, and **Settings → Keyboard → File editor** rebinds them (see
+  [File editor keys](keyboard-shortcuts.md#file-editor-keys))
 - Status bar shows cursor position, tab size, encoding, line endings and language. Each one but
   the position opens a menu with the current value ticked:
   - **Encoding** shows how the file was read. The encoding comes from the file's bytes, so the
