@@ -464,6 +464,8 @@ running: nothing reconnects, and the scrollback comes along.
   last tab out of an extra window, by menu or by dragging, closes that window; the main window
   stays open. If a move fails, for example because the other window just closed, the tab stays
   where it was and a message offers Retry.
+- In **Open Connections**, a session's window chip ("Window 2") brings that window to the front
+  and shows the session's tab.
 - **Closing a window** that holds sessions which would end, or an editor with unsaved changes,
   asks first. It lists each session and what happens to it: sessions that run in the background
   (such as sessions on a remote agent) keep running, the others end. **Move tabs** moves
@@ -797,10 +799,11 @@ and one that only has its letters scattered in order comes last. So "theme" puts
 setting on top, "help" or "docs" finds **Documentation**, and "ssh" finds **New connection…**.
 
 **Open tabs** lists every tab of the window, in any panel or tab group, with where it is (for
-example "Lab · Right panel") and its status. Choosing one shows its group, panel and tab and
-focuses it; it is found by its title or its connection's name. A saved connection that is already
-open goes to its tab instead of opening a second session, and its row says where; `Alt+Enter` (or
-`Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
+example "Lab · Right panel") and its status, then the tabs of your other windows, each named with
+its window ("Window 2 · Lab"). Choosing one shows its group, panel and tab and focuses it, bringing
+its window to the front; it is found by its title or its connection's name. A saved connection that
+is already open, in this window or another, goes to its tab instead of opening a second session,
+and its row says where; `Alt+Enter` (or `Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry
