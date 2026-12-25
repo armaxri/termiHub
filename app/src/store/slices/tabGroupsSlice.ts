@@ -7,7 +7,6 @@ import {
   bestEffortOwnership,
   buildTransferAwareHandoff,
   noteHandoffTabId,
-  removeTransferSessionsFromWindow,
   resolveHandoffTransferView,
   UNPAIRED_TRANSFER_VIEW_TITLE,
 } from "../windowHelpers";
@@ -54,8 +53,9 @@ import { mirrorLayoutIntent, mirrorLayoutMove } from "@/store/layoutBridge";
 import { currentAgentsView } from "@/store/agentsBridge";
 import { currentConnectionsView } from "@/store/connectionsBridge";
 import { createLayoutCommit } from "./layoutCommit";
-import { prunedTabState, prunedTabsState, releaseTabFromSharedRegions } from "../tabTeardown";
-import { notifyWorkflowTabClosing, notifyWorkflowTabDeparted } from "../workflowSessionTriggers";
+import { createTabWindowMoves, type TabWindowMoves } from "../tabWindowMoves";
+import { prunedTabsState, releaseTabFromSharedRegions } from "../tabTeardown";
+import { notifyWorkflowTabClosing } from "../workflowSessionTriggers";
 import { errorMessage } from "@/utils/errorMessage";
 import { clampToPinGroup, isPinned } from "@/utils/pinnedTabs";
 import { quoteName } from "@/utils/joinWords";
@@ -133,6 +133,19 @@ export interface TabGroupsSlice {
   moveTabToWindow: (tabId: string, fromPanelId: string, target: MoveWindowTarget) => Promise<void>;
 
   /**
+   * Move several tabs of this window to another window in one batch (#8685),
+   * with the single-tab move's ending. Tabs the destination did not take stay,
+   * and one failure toast offers a Retry for them.
+   */
+  moveTabsToWindow: TabWindowMoves["moveTabsToWindow"];
+
+  /** Move every tab of a panel of the shown group to another window (#8685). */
+  movePanelToWindow: TabWindowMoves["movePanelToWindow"];
+
+  /** Move a whole tab group to another window; the emptied group closes (#8685). */
+  moveTabGroupToWindow: TabWindowMoves["moveTabGroupToWindow"];
+
+  /**
    * Hydrate a handed-off tab into this window's active group (destination side).
    * The tab re-attaches to its live backend session and replays scrollback.
    */
@@ -152,7 +165,11 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
     set,
     get
   );
+  const windowMoves = createTabWindowMoves(set, get, { curLayout, setAndReseed });
   return {
+    moveTabsToWindow: windowMoves.moveTabsToWindow,
+    movePanelToWindow: windowMoves.movePanelToWindow,
+    moveTabGroupToWindow: windowMoves.moveTabGroupToWindow,
     addTabGroup: (name) => {
       const newGroupId = generateGroupId();
       const newPanel = createLeafPanel();
@@ -581,54 +598,12 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
         return;
       }
 
-      // The old tab id now exists in no window (the destination mints a fresh
-      // one), so release it from the shared regions — lifecycle record and
-      // broadcast membership — exactly as a close would (#4313).
-      // Ownership release and close workflow triggers are deliberately skipped:
-      // the session is moving, not closing. Its on-connect records are dropped,
-      // though — the old tab id no longer exists here (#4784).
-      releaseTabFromSharedRegions(get, tabId);
-      notifyWorkflowTabDeparted({ get, set }, tabId);
-
-      // Remove the tab from the source window's tree. The Terminal unmount sees
-      // the moving flag and skips closeTerminal, keeping the backend session
-      // alive for the destination to re-attach and replay. Non-intent structural
-      // writer (#2283 slice E2 / #2562): compute the tree and reseed the region.
-      setAndReseed((state) => {
-        // Drop every per-tab map entry, persistent attachment and (when no other
-        // tab here shows the session) session-keyed entry of the departing tab.
-        const pruned = prunedTabState(state, tabId);
-        let newRootPanel = updateLeaf(state.rootPanel, fromPanelId, (leaf) =>
-          removeTabFromLeaf(leaf, tabId)
-        );
-        const updatedSource = findLeaf(newRootPanel, fromPanelId);
-        const allLeaves = getAllLeaves(newRootPanel);
-        if (updatedSource && updatedSource.tabs.length === 0 && allLeaves.length > 1) {
-          const removed = removeLeaf(newRootPanel, fromPanelId);
-          newRootPanel = removed ? simplifyTree(removed) : newRootPanel;
-        }
-        const newActivePanelId =
-          state.activePanelId === fromPanelId
-            ? (getAllLeaves(newRootPanel)[0]?.id ?? null)
-            : state.activePanelId;
-        const tabGroups = state.tabGroups.map((g) =>
-          g.id === state.activeTabGroupId
-            ? { ...g, rootPanel: newRootPanel, activePanelId: newActivePanelId }
-            : g
-        );
-        // Drop the moved tab's transient `transfers` rows and mark its sessions
-        // released so ongoing broadcast `transfer-progress` events do not
-        // re-adopt them into this window's transient map (#1951). The shared
-        // Transfer Queue region is unaffected — every window already sees it.
-        const transferMoved = removeTransferSessionsFromWindow(state, transferSessionIds);
-        return {
-          ...pruned,
-          rootPanel: newRootPanel,
-          tabGroups,
-          activePanelId: newActivePanelId,
-          ...transferMoved,
-        };
-      });
+      // The tab leaves this window's tree through the departure every window
+      // move shares (#8685): shared-region release, on-connect records, the
+      // tree and the transient transfer rows.
+      windowMoves.departTabs([
+        { tabId, panelId: fromPanelId, groupId: curLayout().activeTabGroupId, transferSessionIds },
+      ]);
       await finishTabMove(get, target);
     },
 
