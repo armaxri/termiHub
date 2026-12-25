@@ -96,6 +96,13 @@ _SINK = re.compile(
 _PREFIX_SINK = re.compile(
     r"""(?<![A-Za-z0-9_$-])[A-Za-z0-9_$]*[Tt]est[Ii]d[Pp]refix(?![A-Za-z0-9_$])"""
 )
+# A component that also renders its ``testIdPrefix`` stem as an id of its own
+# (``data-testid={testIdPrefix}``: a submenu trigger, a group's wrapper), so a
+# caller's ``testIdPrefix="stem"`` renders ``stem`` itself as well as
+# ``stem-*`` (#8709: the gear menu's ``settings-menu-move-all-tabs`` trigger).
+_STEM_RENDER = re.compile(r"data-testid=\{testIdPrefix\}")
+_COMPONENT_DEF = re.compile(r"export\s+(?:default\s+)?function\s+([A-Z][A-Za-z0-9_]*)")
+_JSX_OPEN = re.compile(r"<([A-Z][A-Za-z0-9_]*)")
 # Imperative ``el.setAttribute("data-testid", …)`` (e.g. the terminal renderer).
 _SETATTR = re.compile(r"""setAttribute\(\s*(["'])data-testid\1\s*,\s*""")
 _COLON = re.compile(r"\s*:\s*")  # the `:` between an object key and its value
@@ -244,7 +251,30 @@ def _embedded_templates(expr: str) -> "list[tuple[str, str]]":
     return out
 
 
-def scan_testids(text: str) -> "list[tuple[str, str]]":
+def stem_rendering_components(texts) -> "frozenset[str]":
+    """Names of the components that render ``data-testid={testIdPrefix}``.
+
+    Every component a file exports counts once the file renders the stem: the
+    files that do define one component each.
+    """
+    names: "set[str]" = set()
+    for text in texts:
+        if _STEM_RENDER.search(text):
+            names.update(_COMPONENT_DEF.findall(text))
+    return frozenset(names)
+
+
+def _enclosing_component(text: str, pos: int) -> str:
+    """The name of the JSX element whose props hold ``pos`` (last ``<Name`` before it)."""
+    last = ""
+    for m in _JSX_OPEN.finditer(text, 0, pos):
+        last = m.group(1)
+    return last
+
+
+def scan_testids(
+    text: str, stem_components: "frozenset[str]" = frozenset()
+) -> "list[tuple[str, str]]":
     """Return ``(origin, value)`` for every test-id sink in ``text``.
 
     Recognised forms (#899, #1431, #3044):
@@ -255,6 +285,8 @@ def scan_testids(text: str) -> "list[tuple[str, str]]":
       quoted or template value;
     * ``setAttribute("data-testid", …)`` with a quoted or template value;
     * ``*TestIdPrefix`` props — origin ``"prefix"``, value the literal stem;
+      a ``testIdPrefix`` passed to one of ``stem_components`` (see
+      :func:`stem_rendering_components`) also yields the stem as a literal;
     * templates embedded in a sink's ``{...}`` expression (e.g. a ``??``
       fallback), in addition to the whole expression itself.
 
@@ -290,10 +322,19 @@ def scan_testids(text: str) -> "list[tuple[str, str]]":
         if text[p : p + 1] == "{":
             p = _skip_ws(text, p + 1)
         found, _ = _read_value(text, p, braces=False)
+        stem = None
         if found and found[0] == "quoted":
-            out.append(("prefix", found[1]))
+            stem = found[1]
         elif found and "${" not in found[1]:
-            out.append(("prefix", found[1].strip("`")))
+            stem = found[1].strip("`")
+        if stem is None:
+            continue
+        out.append(("prefix", stem))
+        if (
+            m.group(0) == "testIdPrefix"
+            and _enclosing_component(text, m.start()) in stem_components
+        ):
+            out.append(("quoted", stem))
     return out
 
 
@@ -383,13 +424,16 @@ def collect(src_dir: Path = SRC_DIR) -> "dict[str, dict]":
         "dynamic": {},
         "indirect": {},
     }
+    sources: "list[tuple[str, str]]" = []
     for path in iter_source_files(src_dir):
-        rel = path.relative_to(REPO_ROOT).as_posix()
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
-        for origin, value in scan_testids(text):
+        sources.append((path.relative_to(REPO_ROOT).as_posix(), text))
+    stem_components = stem_rendering_components(text for _, text in sources)
+    for rel, text in sources:
+        for origin, value in scan_testids(text, stem_components):
             if not value:
                 continue
             kind, key, template = classify_testid(origin, value)
