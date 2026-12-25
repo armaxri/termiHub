@@ -127,6 +127,16 @@ const SCROLL_TO: Record<TypeState, string> = {
   vnc: "host",
   rdp: "host",
 };
+/**
+ * The field a state fills in first, where it is not the first required one.
+ * Docker's container lists come from the runtime, so in Existing and Compose
+ * mode Runtime is picked before the container (#8757) and is the field the
+ * first view must show (#7912).
+ */
+const FIRST_FIELD: Partial<Record<TypeState, string>> = {
+  "docker-existing": "runtime",
+  "docker-compose": "runtime",
+};
 type TestState = "test-reached" | "test-refused" | "test-canceled";
 type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
 type SshState = "ssh-new" | "ssh-auth-open";
@@ -259,9 +269,9 @@ function requiredKeys(type: string): string[] {
  * first required one when the type has any) inside the editor's scroll area,
  * not below the fold under the optional Description and Favorite.
  */
-async function expectFirstFieldInView(page: Page, type: string): Promise<void> {
+async function expectFirstFieldInView(page: Page, type: string, firstKey?: string): Promise<void> {
   const editor = page.locator(EDITOR);
-  const keys = requiredKeys(type);
+  const keys = firstKey ? [firstKey] : requiredKeys(type);
   const field = keys.length
     ? editor.locator(keys.map((k) => id(`dynamic-field-${k}`)).join(", ")).first()
     : editor.locator('[data-testid^="dynamic-field-"]').first();
@@ -378,7 +388,7 @@ for (const win of CAPTURE_WINDOWS) {
         await boot(page, SCENARIO, theme);
         for (const state of Object.keys(ROWS) as TypeState[]) {
           await openEditor(page, ROWS[state].id);
-          await expectFirstFieldInView(page, ROWS[state].config.type);
+          await expectFirstFieldInView(page, ROWS[state].config.type, FIRST_FIELD[state]);
           await expectChoiceHelpClosed(page);
           if (state === "vnc" || state === "rdp") await expectStorageOffSwitch(page);
           await page
