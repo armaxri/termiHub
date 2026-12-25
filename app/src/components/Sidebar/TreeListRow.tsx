@@ -181,11 +181,6 @@ export interface TreeListRowProps {
    * `aria-expanded`. Omitted on a row that holds nothing.
    */
   expanded?: boolean;
-  /**
-   * The row heads a section outside any list (a remote agent, #8251): a
-   * disclosure `button`, not a tree item. Its list's rows are `treeitem`s.
-   */
-  disclosure?: boolean;
   /** Part of the name a filter matched, highlighted without touching its cut. */
   nameHighlight?: MatchRange | null;
   /**
@@ -284,7 +279,6 @@ export function TreeListRow({
   siblingNames,
   icon,
   expanded,
-  disclosure = false,
   nameHighlight,
   searchHit,
   mark,
@@ -385,7 +379,6 @@ export function TreeListRow({
             aria-label={ariaLabel ?? name}
             aria-current={current ? "true" : undefined}
             aria-expanded={expanded}
-            itemRole={disclosure ? "button" : "treeitem"}
             testId={testId}
             onClick={onClick}
             onKeyDown={onKeyDown}

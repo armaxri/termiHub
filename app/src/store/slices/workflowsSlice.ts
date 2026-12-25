@@ -455,7 +455,7 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
     });
     const outcomes: FanoutOutcome[] = [];
     results.forEach((result, index) => {
-      if (result) outcomes.push({ title: targets[index].title, result });
+      if (result) outcomes.push({ title: targets[index].title, tabId: targets[index].id, result });
     });
     toastFanoutSummary(
       workflow.name,
@@ -463,7 +463,7 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
       targets.length,
       skipped,
       toastId,
-      workflow.id,
+      parts[0].automation,
       watchingRun(
         get(),
         targets.map((x) => x.id)

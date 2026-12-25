@@ -1891,23 +1891,34 @@ for (const viewport of WINDOWS) {
         await page.locator(id("run-targets-confirm-step")).waitFor();
         await page.locator(id("run-targets-run")).click();
         const region = page.locator(id("toast-region"));
-        await expect(region).toContainText("Couldn't run “Deploy and verify” on 2 terminals");
+        // The step every terminal failed at, as a single run's failure names it (#8583).
+        await expect(region).toContainText("“Deploy and verify” failed at step 2");
         // The same words and way on as a single run's failure (#7158).
         await expect(region).toContainText("Waited 0.3 s for “deployed”, but it never appeared.");
         await expect(region).toContainText("If it was only slow, run it again");
         await expect(page.locator(id("automation-failed-again"))).toBeVisible();
-        await expect(page.locator(id("automation-failed-history"))).toBeVisible();
-        await expect(page.locator(id("automation-failed-edit"))).toHaveCount(0);
+        await expect(page.locator(id("automation-failed-edit-step"))).toHaveText("Edit step 2");
         await shot(page, "run--fanout-failed", SIDEBAR);
+        // Run again… picks the terminals that failed, not the last choice (#8583).
+        await page.locator(id("automation-failed-again")).click();
+        await expect(page.locator(id("run-targets-target-pick"))).toHaveAttribute(
+          "aria-checked",
+          "true"
+        );
       });
 
       test("run, a deleted automation (#6925)", async ({ page }) => {
         await bootWithTerminals(page, theme, 1, { automationData: running });
         // Refused before step 1: "Blocked" and the step to fix, never Run.
         await expect(page.locator(id("automation-blocked-missing"))).toBeVisible();
+        // Said once, in the "Blocked" reason that names the step (#8587).
         await expect(page.locator(id("automation-item-missing"))).toHaveAttribute(
           "aria-description",
-          /Step 2 runs an automation that is not in your library\./
+          /Blocked · Step 2 runs an automation that was deleted/
+        );
+        await expect(page.locator(id("automation-item-missing"))).not.toHaveAttribute(
+          "aria-description",
+          /not in your library/
         );
         await expect(page.locator(id("automation-start-missing"))).toHaveCount(0);
         await page.locator(id("automation-item-missing")).scrollIntoViewIfNeeded();

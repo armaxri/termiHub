@@ -27,6 +27,7 @@ use crate::backup::{
 };
 use crate::commands::credential_vault::known_owners;
 use crate::connection::manager::ConnectionManager;
+use crate::connection::settings::LastBackup;
 use crate::credential::vault::{self, VaultError};
 use crate::credential::{CredentialManager, CredentialStore};
 use crate::utils::config_paths::resolve_config_dir;
@@ -139,6 +140,10 @@ pub async fn export_backup(
 /// the save dialog granted is written.
 ///
 /// This is async so a slow USB stick or network share never blocks the UI.
+///
+/// Once the file verified, the time and file name are recorded as the last
+/// backup (#8577), so Settings ▸ Backup & restore says when the setup was last
+/// protected. Failing to record it never fails the backup itself.
 #[tauri::command]
 pub async fn save_backup_file(
     app: AppHandle,
@@ -147,11 +152,33 @@ pub async fn save_backup_file(
 ) -> Result<(), VaultError> {
     let path = PathBuf::from(path);
     save::ensure_dialog_path(&path, app.fs_scope().is_allowed(&path))?;
+    let file_name = last_backup_file_name(&path);
     tauri::async_runtime::spawn_blocking(move || save::save_backup_file(&path, &json))
         .await
         .map_err(|e| VaultError::Other {
             message: format!("Saving the backup stopped unexpectedly: {e}"),
-        })?
+        })??;
+    record_last_backup(&app, file_name, chrono::Utc::now().to_rfc3339());
+    Ok(())
+}
+
+/// The name a saved backup is recorded under: the file name, without its folder.
+fn last_backup_file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string_lossy().into_owned())
+}
+
+/// Record the backup just saved as the last one, and reflect it into the
+/// settings region so the page updates (#8577).
+fn record_last_backup<R: tauri::Runtime>(app: &AppHandle<R>, file_name: String, time: String) {
+    let saved = crate::commands::connection::update_settings_and_fold(app, |settings| {
+        settings.last_backup = Some(LastBackup { time, file_name });
+        Ok::<(), std::convert::Infallible>(())
+    });
+    if let Some(Err(e)) = saved {
+        warn!("Failed to record the last backup: {e}");
+    }
 }
 
 /// Read a backup's cleartext header (no passphrase needed).
@@ -357,4 +384,18 @@ pub fn restart_after_backup_restore(app: AppHandle) -> Result<(), String> {
              Quit and start termiHub again to load it."
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn last_backup_is_recorded_by_file_name_only() {
+        let path = std::path::Path::new("/Users/me/Backups/termihub-backup-2026-12-20.json");
+        assert_eq!(
+            last_backup_file_name(path),
+            "termihub-backup-2026-12-20.json"
+        );
+    }
 }

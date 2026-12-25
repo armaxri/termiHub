@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { Pencil, Play } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { BreakableToken, Button, TruncatedText } from "@/components/ui";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
@@ -210,7 +210,7 @@ export function HistoryRunDetails({ run, schedule, id, onShowRun }: HistoryRunDe
             <Button
               variant="secondary"
               size="sm"
-              icon={<Play size={ICON_SIZE.xs} />}
+              icon={<MEANING_ICONS.runAgain size={ICON_SIZE.xs} />}
               onClick={() => openRunPicker(automation.id)}
               data-testid={`automation-run-again-${run.id}`}
             >

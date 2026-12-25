@@ -1824,8 +1824,8 @@ describe("appStore — workflow run slice (#1852)", () => {
 
       expect(sends.map(([tabId]) => tabId)).toEqual(["tab-a", "tab-b"]);
       expect(toast.error).toHaveBeenCalledWith(
-        "Couldn't run “Workflow w1” on 1 terminal",
-        expect.objectContaining({ description: expect.stringContaining("web-1:") })
+        "“Workflow w1” failed at step 1 (Run command: deploy) on web-1",
+        expect.objectContaining({ description: expect.stringContaining("1 of 2 completed") })
       );
     });
 

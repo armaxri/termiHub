@@ -366,7 +366,7 @@
   margin-top: var(--spacing-xs);
 }
 
-/* Filter + sort sub-bar (issue 1361) */
+/* Sort sub-bar (issue 1361), under the one sidebar search (#8572). */
 .file-browser__subbar {
   display: flex;
   flex-direction: column;

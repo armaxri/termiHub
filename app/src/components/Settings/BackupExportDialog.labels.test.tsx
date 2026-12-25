@@ -191,6 +191,14 @@ describe("BackupExportDialog labels and layout (#5613, #5847)", () => {
     setInputValue("backup-export-confirm", "something else entirely");
     await click("backup-export-submit");
     expect(query("backup-export-error")?.textContent).toMatch(/do not match/);
+    // A failure line through InlineStatus, with the failure glyph (#8577).
+    expect(query("backup-export-error")?.getAttribute("data-kind")).toBe("error");
+    expect(query("backup-export-error")?.getAttribute("role")).toBe("alert");
+    expect(
+      query("backup-export-error")
+        ?.querySelector("svg.ui-inline-status__icon")
+        ?.getAttribute("class")
+    ).toContain("octagon");
     expect(exportBackup).not.toHaveBeenCalled();
 
     await click("backup-export-back");

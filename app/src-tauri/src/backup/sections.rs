@@ -216,11 +216,13 @@ pub const LOCAL_PERMISSION_KEYS: &[&str] = &[
     "workspaceImportAllowlist",
 ];
 
-/// Settings keys that are **this machine's own records**, not configuration
-/// (#6969): the USB identities last seen on its serial ports. They are left out
-/// of a backup ([`strip_machine_only_settings`]) and a restore keeps this
-/// machine's value, so device serial numbers never travel in a backup file.
-pub const MACHINE_ONLY_SETTINGS_KEYS: &[&str] = &["serialDeviceMemory"];
+/// Settings keys that are **this machine's own records**, not configuration:
+/// the USB identities last seen on its serial ports (#6969) and when it last
+/// saved a backup (#8577). They are left out of a backup
+/// ([`strip_machine_only_settings`]) and a restore keeps this machine's value,
+/// so device serial numbers never travel in a backup file and restoring an
+/// older file never turns back the "Last backup" line.
+pub const MACHINE_ONLY_SETTINGS_KEYS: &[&str] = &["serialDeviceMemory", "lastBackup"];
 
 /// Remove the [`MACHINE_ONLY_SETTINGS_KEYS`] from a settings document before it
 /// goes into a backup.
