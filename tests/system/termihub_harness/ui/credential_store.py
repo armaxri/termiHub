@@ -1,14 +1,14 @@
 """Credential-store setup helpers (issues #851, #857).
 
 ``CredentialStoreUi`` drives the credential store the way a user would: it sets up
-and unlocks a **master-password** store via the Settings → Security panel, and
-locks/unlocks it via the status-bar indicator. The master-password mode is what
-makes the ``savePassword`` ("Save credentials") field appear in the connection
-editor — it is filtered out whenever the store mode is ``"none"`` (the mode the
-system-test app launches in) — which in turn is required to raise the SSH
-key-passphrase prompt on the sidebar-connect path.
+and unlocks a **master-password** store via the Settings → Passwords page
+(category ``security``), and locks/unlocks it via the status-bar indicator. The
+master-password mode is what makes the ``savePassword`` ("Save credentials")
+field appear in the connection editor — it is filtered out whenever the store
+mode is ``"none"`` (the mode the system-test app launches in) — which in turn is
+required to raise the SSH key-passphrase prompt on the sidebar-connect path.
 
-It composes :class:`~termihub_harness.ui.SettingsUi` (to open the Security
+It composes :class:`~termihub_harness.ui.SettingsUi` (to open the Passwords
 category) and :class:`~termihub_harness.ui.SidebarUi` (to return to the
 connection list afterward), so suites mix all three in alongside
 :class:`~termihub_harness.SystemTest`.
@@ -60,7 +60,7 @@ class CredentialStoreUi(HarnessMixin):
         return self._is_master_password("locked")
 
     def confirm_store_switch(self, mode: str) -> bool:
-        """Confirm a storage switch to ``mode`` the Security cards just started.
+        """Confirm a storage switch to ``mode`` the Passwords page cards just started.
 
         A switch that moves or deletes saved passwords asks first; one with
         nothing saved switches at once (#5837). Waits for whichever happens,
@@ -84,10 +84,10 @@ class CredentialStoreUi(HarnessMixin):
         No-op if already unlocked. If the store is in master-password mode but
         *locked* (e.g. after an app restart — clicking the already-active radio
         would be a no-op), it is unlocked via the indicator instead. Otherwise it
-        drives the Settings → Security panel exactly as a user would: pick the
-        master-password radio, fill the setup dialog, confirm, then wait for the
-        store to report unlocked master-password mode before returning to the
-        sidebar.
+        drives the Settings → Passwords page (category ``security``) exactly as a
+        user would: pick the master-password radio, fill the setup dialog,
+        confirm, then wait for the store to report unlocked master-password mode
+        before returning to the sidebar.
         """
         if self.credential_store_unlocked_master_password():
             return
@@ -164,7 +164,7 @@ class CredentialStoreUi(HarnessMixin):
     def change_master_password(self, current: str, new: str) -> None:
         """Change the master password from ``current`` to ``new`` via Settings.
 
-        The store must be in unlocked master-password mode. Drives the Security
+        The store must be in unlocked master-password mode. Drives the Passwords
         panel's change-password dialog and returns to the connection sidebar; the
         store stays unlocked afterward (only the on-disk vault is re-encrypted).
         """
@@ -189,7 +189,7 @@ class CredentialStoreUi(HarnessMixin):
         self.switch_to_connections_sidebar()
 
     def set_auto_lock_timeout(self, minutes: int) -> None:
-        """Select an auto-lock timeout (minutes) in the Security panel.
+        """Select an auto-lock timeout (minutes) on the Passwords page.
 
         Verifies the setting round-trips into the store. The timeout options start
         at 5 minutes, so a test cannot wait for the lock to actually fire — that is
@@ -212,7 +212,7 @@ class CredentialStoreUi(HarnessMixin):
     def migrate_to_no_store(self) -> None:
         """Switch a master-password store back to ``"none"`` (migrating credentials).
 
-        Drives the Security panel's no-storage radio + confirm dialog and waits for
+        Drives the Passwords page's no-storage radio + confirm dialog and waits for
         the migration result and the mode flip. Ends on the connection sidebar.
         """
         self.open_settings_category("security")
