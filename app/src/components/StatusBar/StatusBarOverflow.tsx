@@ -176,12 +176,15 @@ export function StatusBarOverflowPanel({
     if (!panel || !button || !bar) return;
     const barBox = bar.getBoundingClientRect();
     const buttonBox = button.getBoundingClientRect();
+    // Rects are viewport px; `left` is layout px, which the interface zoom
+    // scales again (#8722). Convert by the bar's own rect-to-layout ratio.
+    const scale = bar.offsetWidth > 0 && barBox.width > 0 ? barBox.width / bar.offsetWidth : 1;
     setPlace(
       overflowPanelPosition({
-        buttonLeft: buttonBox.left - barBox.left,
-        buttonWidth: buttonBox.width,
-        panelWidth: Math.ceil(panel.getBoundingClientRect().width),
-        barWidth: Math.floor(barBox.width),
+        buttonLeft: (buttonBox.left - barBox.left) / scale,
+        buttonWidth: buttonBox.width / scale,
+        panelWidth: Math.ceil(panel.getBoundingClientRect().width / scale),
+        barWidth: Math.floor(barBox.width / scale),
       })
     );
   }, [open, buttonRef, hidden]);
