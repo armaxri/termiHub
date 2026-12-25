@@ -1949,6 +1949,24 @@ describe("FileBrowser – navigation UX (#1361)", () => {
     expect(container.querySelector('[data-testid="file-row-adir"]')).toBeTruthy();
   });
 
+  it("highlights the search's match in a file row's name (#8603)", async () => {
+    await renderLocalAt("/home");
+    const filter = container.querySelector(
+      '[data-testid="file-browser-filter"]'
+    ) as HTMLInputElement;
+    await act(async () => {
+      setInputValue(filter, "DIR");
+    });
+    await flushAsync();
+    const row = container.querySelector('[data-testid="file-row-adir"]');
+    expect(row?.querySelector("mark.search-match")?.textContent).toBe("dir");
+    await act(async () => {
+      setInputValue(filter, "");
+    });
+    await flushAsync();
+    expect(container.querySelector('[data-testid="file-row-adir"] mark')).toBeNull();
+  });
+
   it("opens the focused directory with ArrowDown + Enter", async () => {
     await renderLocalAt("/home");
     const list = container.querySelector('[data-testid="file-browser-list"]') as HTMLElement;
