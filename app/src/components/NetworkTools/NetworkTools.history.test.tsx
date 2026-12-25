@@ -164,7 +164,7 @@ describe("DnsLookupPanel run history", () => {
       tool: "dns-lookup",
       status: "completed",
       params: { hostname: "example.com", recordType: "A", server: "" },
-      summary: "1 A record(s) in 5ms",
+      summary: "1 A record in 5ms",
       result: { rows: [["A", "example.com", "1.2.3.4", 60]], totalRows: 1 },
     });
   });

@@ -50,6 +50,8 @@ const STATES = {
     "A DNS lookup before a run: the name, record type and DNS server (system default), then Start.",
   "dns--results": "A DNS lookup's records with their TTLs and the query time.",
   "dns--error": "A DNS lookup that failed: the name does not exist.",
+  "dns--no-records":
+    "A DNS lookup whose name exists but has no record of the asked type (#8815): an empty answer with Try A / Try ANY.",
   "ping-sweep--idle":
     "A ping sweep before a run: range, timeout, concurrency and order, then Start.",
   "ping-sweep--running": "A ping sweep in progress: the hosts up so far, and Stop.",
@@ -451,6 +453,23 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("dns-lookup-error-step"))).toHaveCount(0);
         await expect(page.locator(id("dns-run"))).not.toHaveClass(/ui-btn--success/);
         await shot(page, "dns--error");
+      });
+
+      test("dns no records of that type", async ({ page }) => {
+        await boot(page, theme, "dns-lookup", {
+          answers: { network_dns_lookup: { records: [], queryMs: 9 } },
+        });
+        await page.locator(id("dns-hostname")).fill("github.com");
+        await page.locator(id("dns-record-type")).click();
+        await page.getByRole("option", { name: "AAAA", exact: true }).click();
+        await page.locator(id("dns-run")).click();
+        await expect(page.locator(id("dns-no-records"))).toContainText(
+          "No AAAA records for github.com."
+        );
+        await expect(page.locator(".network-error")).toHaveCount(0);
+        await expect(page.locator(id("dns-try-a"))).toBeVisible();
+        await expect(page.locator(id("dns-try-any"))).toBeVisible();
+        await shot(page, "dns--no-records");
       });
 
       async function startSweep(page: Page): Promise<void> {

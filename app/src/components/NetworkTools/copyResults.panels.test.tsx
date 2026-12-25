@@ -161,7 +161,7 @@ describe("copying network tool results (#7087)", () => {
     expect(writeText).toHaveBeenLastCalledWith(
       [
         "DNS lookup example.com (A) · DNS server: system default",
-        "Query time: 12ms · 1 record(s) found",
+        "Query time: 12ms · 1 record found",
         "",
         "type\tname\tvalue\tttl",
         "TXT\texample.com\tv=spf1 -all\t300",
