@@ -22,8 +22,8 @@ use crate::window::quit::{
     finish_if_ready, start_restart_flow, QuitCoordinator, QuitReason, QUIT_CANCELLED_EVENT,
 };
 use crate::window::{
-    elect_session_saver, superseded_notification, HandoffRecord, WindowLayoutReport, WindowManager,
-    MAIN_WINDOW_LABEL,
+    elect_session_saver, handoff_refused_message, superseded_notification, HandoffRecord,
+    HandoffTarget, WindowLayoutReport, WindowManager, MAIN_WINDOW_LABEL,
 };
 use crate::workspace::config::WorkspaceWindowGeometry;
 
@@ -491,6 +491,11 @@ pub fn take_pending_window_restore(
 /// The nudge is a global `window-handoff` event; only the target window has a
 /// queued record, so every other window's drain is a cheap no-op. This avoids
 /// coupling to per-window event targeting for the foundation.
+///
+/// A target with no live window, or one that is closing (hidden by the close
+/// flow), is refused with an error and nothing is queued (#8682): the source
+/// window then keeps the tab instead of handing it to a window that will never
+/// drain it.
 #[tauri::command]
 pub fn send_handoff_to_window(
     app: AppHandle,
@@ -498,17 +503,35 @@ pub fn send_handoff_to_window(
     handoff: HandoffRecord,
     window_manager: State<'_, WindowManager>,
 ) -> Result<(), String> {
-    send_handoff_to_window_for(&window_manager, &app, &target_label, handoff)
+    let target = match app.get_webview_window(&target_label) {
+        Some(window) => HandoffTarget {
+            exists: true,
+            visible: window.is_visible().unwrap_or(true),
+            minimized: window.is_minimized().unwrap_or(false),
+        },
+        None => HandoffTarget {
+            exists: false,
+            visible: false,
+            minimized: false,
+        },
+    };
+    send_handoff_to_window_for(&window_manager, &app, &target_label, target, handoff)
 }
 
-/// The hand-off behind [`send_handoff_to_window`]: the record is queued
-/// **before** the nudge, so the target's drain on `window-handoff` finds it.
+/// The hand-off behind [`send_handoff_to_window`]: a target that cannot take
+/// the tab is refused first (#8682); otherwise the record is queued **before**
+/// the nudge, so the target's drain on `window-handoff` finds it.
 pub(crate) fn send_handoff_to_window_for(
     window_manager: &WindowManager,
     sink: &dyn WindowEventSink,
     target_label: &str,
+    target: HandoffTarget,
     handoff: HandoffRecord,
 ) -> Result<(), String> {
+    if !target.accepts_handoff() {
+        tracing::info!(window = %target_label, "Refused a hand-off to a closed window (#8682)");
+        return Err(handoff_refused_message(target_label));
+    }
     window_manager.queue_handoff(target_label, handoff);
     sink.window_handoff()
 }

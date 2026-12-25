@@ -72,6 +72,36 @@ pub struct HandoffRecord {
     pub tab: serde_json::Value,
 }
 
+/// What the backend knows about a hand-off's destination window (#8682).
+///
+/// Read from the live window right before a record is queued, so a move to a
+/// window that closed after the "Move to window ▸" menu opened is refused
+/// rather than queued for a window that will never drain it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HandoffTarget {
+    /// A window with the target label still exists.
+    pub exists: bool,
+    /// The window is shown. The close flow hides a window before it destroys
+    /// it, so a hidden window is closing.
+    pub visible: bool,
+    /// The window is minimized. Some platforms report a minimized window as
+    /// not visible, but it is open and takes the tab.
+    pub minimized: bool,
+}
+
+impl HandoffTarget {
+    /// Whether the window can take a moved tab: it exists and is not closing.
+    pub fn accepts_handoff(self) -> bool {
+        self.exists && (self.visible || self.minimized)
+    }
+}
+
+/// The error a refused hand-off returns (#8682). The source window keeps the
+/// tab and shows this as the failure reason.
+pub fn handoff_refused_message(target_label: &str) -> String {
+    format!("the window \"{target_label}\" is closed or closing")
+}
+
 /// Backend coordinator for windows, session ownership, and tab hand-offs.
 #[derive(Default)]
 pub struct WindowManager {
@@ -591,6 +621,42 @@ mod tests {
             "capability must cover secondary `win-N` windows so their \
              close-window flow works too (#2089); got {windows:?}"
         );
+    }
+
+    #[test]
+    fn only_an_open_window_accepts_a_handoff() {
+        let open = HandoffTarget {
+            exists: true,
+            visible: true,
+            minimized: false,
+        };
+        assert!(open.accepts_handoff());
+        assert!(
+            HandoffTarget {
+                visible: false,
+                minimized: true,
+                ..open
+            }
+            .accepts_handoff(),
+            "a minimized window is open"
+        );
+        assert!(
+            !HandoffTarget {
+                visible: false,
+                ..open
+            }
+            .accepts_handoff(),
+            "a hidden window is closing (#8682)"
+        );
+        assert!(
+            !HandoffTarget {
+                exists: false,
+                ..open
+            }
+            .accepts_handoff(),
+            "a closed window takes no tab (#8682)"
+        );
+        assert!(handoff_refused_message("win-2").contains("win-2"));
     }
 
     fn record(session_id: &str) -> HandoffRecord {
