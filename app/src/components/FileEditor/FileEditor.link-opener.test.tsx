@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
+import { utf8Base64 } from "@/test/fileBytes";
 
 // On mount the editor installs a global Monaco link opener that routes
 // link clicks in edited file content through the external-URL scheme allowlist.
@@ -15,7 +16,10 @@ import type { EditorTabMeta } from "@/types/terminal";
 // register when the API exists and no-op cleanly (never throw on mount) when it
 // does not.
 
-vi.mock("@/services/events", () => ({
+vi.mock("@/services/events", async () => ({
+  // The real base64 helpers: the editor's byte reads decode with them.
+  base64ToBytes: (await vi.importActual<typeof import("@/services/events")>("@/services/events"))
+    .base64ToBytes,
   onLocalFileChanged: vi.fn(() => Promise.resolve(() => {})),
 }));
 
@@ -114,7 +118,7 @@ describe("FileEditor — safe Monaco link opener", () => {
     root = createRoot(container);
     useAppStore.setState({ ...useAppStore.getInitialState() });
     mockedInvoke.mockImplementation((cmd) => {
-      if (cmd === "local_read_file") return Promise.resolve("line one\n");
+      if (cmd === "local_read_file_bytes") return Promise.resolve(utf8Base64("line one\n"));
       return Promise.resolve(undefined);
     });
   });

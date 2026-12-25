@@ -6,6 +6,7 @@ import { Modal, Button, InlineStatus, SecretField } from "@/components/ui";
 import "./ImportDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
 import { isImeComposing } from "@/utils/imeComposition";
+import { t } from "@/i18n/catalog";
 
 /** `count` followed by `noun`, pluralized with a trailing "s" when not 1. */
 function plural(count: number, noun: string): string {
@@ -135,9 +136,7 @@ export function ImportDialog() {
         // message — so a localized or reworded backend string still yields the
         // tailored wrong-password affordance.
         if (isImportError(err)) {
-          setError(
-            err.kind === "wrongPassword" ? "Wrong password. Please try again." : err.message
-          );
+          setError(err.kind === "wrongPassword" ? t("exportPassphrase.wrong") : err.message);
         } else {
           setError(errorMessage(err));
         }
@@ -243,10 +242,11 @@ export function ImportDialog() {
           {preview.hasEncryptedCredentials && (
             <div className="import-dialog__password-section">
               <p className="import-dialog__hint">
-                This file contains encrypted credentials. Enter the export password to import them.
+                This file contains encrypted credentials. Enter the export passphrase to import
+                them.
               </p>
               <SecretField
-                label="Export password"
+                label={t("exportPassphrase.label")}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyDown={handleKeyDown}

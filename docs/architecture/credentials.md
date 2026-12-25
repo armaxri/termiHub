@@ -246,9 +246,11 @@ reference back.
 
 **Connection export / import.** The "Export connections" file adds a `namedCredentials`
 list (id, name, kind — no secret) of only the credentials the exported connections and agents
-reference, and — with an export password — their secrets in a separate `$namedCredentialSecrets`
-envelope sealed like the per-connection `$encrypted` one. Without a password only the references
-travel. An export with credentials re-authenticates through the same
+reference, and — with an export passphrase — their secrets in a separate `$namedCredentialSecrets`
+envelope sealed like the per-connection `$encrypted` one. Without a passphrase only the references
+travel. The export passphrase follows the backup passphrase's rules, checked by the backend
+(`credential::vault::validate_export_passphrase`): at least 12 characters and not the master
+password. An export with credentials re-authenticates through the same
 `credential::vault::authorize_export` rule as the vault export and the backup's credentials
 section: the master password is re-entered (and verified server-side) in master-password mode,
 and OS user verification is required in OS-keychain mode (fail closed). Before the connections are imported, each referenced

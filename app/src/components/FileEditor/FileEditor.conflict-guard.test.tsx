@@ -12,9 +12,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
+import { utf8Base64 } from "@/test/fileBytes";
 
 let fileChangeCb: ((watchId: string, path: string) => void) | null = null;
-vi.mock("@/services/events", () => ({
+vi.mock("@/services/events", async () => ({
+  // The real base64 helpers: the editor's byte reads decode with them (#8661).
+  base64ToBytes: (await vi.importActual<typeof import("@/services/events")>("@/services/events"))
+    .base64ToBytes,
   onLocalFileChanged: vi.fn((cb: (watchId: string, path: string) => void) => {
     fileChangeCb = cb;
     return Promise.resolve(() => {
@@ -159,12 +163,12 @@ let root: Root;
 
 function installInvoke(): void {
   mockedInvoke.mockImplementation((cmd, args) => {
-    if (cmd === "local_read_file") {
+    if (cmd === "local_read_file_bytes") {
       if (readError) return Promise.reject(readError);
       if (disk === null) {
         return Promise.reject({ code: "io", message: "No such file or directory (os error 2)" });
       }
-      return Promise.resolve(disk);
+      return Promise.resolve(utf8Base64(disk));
     }
     if (cmd === "local_stat") {
       if (disk === null) {

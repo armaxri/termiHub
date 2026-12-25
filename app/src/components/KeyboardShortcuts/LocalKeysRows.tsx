@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import {
   LOCAL_KEY_CONTEXTS,
   formatLocalKeys,
+  localKeyKeys,
   type LocalKey,
   type LocalKeyContext,
 } from "@/services/localKeys";
@@ -22,11 +23,11 @@ interface LocalKeyRow {
  */
 export function matchingLocalKeyRows(query: string): LocalKeyRow[] {
   return LOCAL_KEY_CONTEXTS.flatMap((context) =>
-    context.keys.map((key) => ({ context, key, caps: formatLocalKeys(key.keys) }))
+    context.keys.map((key) => ({ context, key, caps: formatLocalKeys(localKeyKeys(key)) }))
   ).filter((row) =>
     shortcutMatchesQuery(
       [row.key.action, row.context.label],
-      row.key.keys.flatMap((combo) => formatLocalKeys([combo])),
+      localKeyKeys(row.key).flatMap((combo) => formatLocalKeys([combo])),
       query
     )
   );

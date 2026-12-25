@@ -154,14 +154,18 @@ describe("TerminalWindowEvictedOverlay (#3368 window takeover)", () => {
     act(() =>
       root.render(
         withTooltip(
-          <TerminalWindowEvictedOverlay sessionId="sess-1" controllingWindowName="Window 2" />
+          <TerminalWindowEvictedOverlay
+            tabId={TAB}
+            sessionId="sess-1"
+            controllingWindowName="Window 2"
+          />
         )
       )
     );
     await flush();
 
     const overlay = container.querySelector("[data-testid='terminal-evicted-overlay']");
-    expect(overlay?.getAttribute("data-evicted-by")).toBe("window");
+    expect(overlay?.getAttribute("data-cause")).toBe("window");
     expect(overlay?.textContent).toContain("Taken over by another window");
     expect(overlay?.textContent).toContain("Window 2");
     expect(container.querySelector("[data-testid='terminal-evicted-reclaim-btn']")).not.toBeNull();
@@ -174,7 +178,11 @@ describe("TerminalWindowEvictedOverlay (#3368 window takeover)", () => {
     act(() =>
       root.render(
         withTooltip(
-          <TerminalWindowEvictedOverlay sessionId="sess-1" controllingWindowName="Window 2" />
+          <TerminalWindowEvictedOverlay
+            tabId={TAB}
+            sessionId="sess-1"
+            controllingWindowName="Window 2"
+          />
         )
       )
     );

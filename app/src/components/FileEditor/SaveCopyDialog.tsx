@@ -143,6 +143,7 @@ export function SaveCopyDialog({
             id="save-copy-path"
             value={path}
             onChange={(e) => setPath(e.target.value)}
+            // Enter is handled here only, never also on the Modal (#8651).
             onKeyDown={handleFieldKeyDown}
             placeholder="/writable/path/to/copy"
             autoFocus

@@ -331,7 +331,7 @@ describe("FileEditor — Save a copy never replaces silently (#8662)", () => {
   it("offers Save a copy for a local file, writing the buffer where the user picks", async () => {
     const localWrites: Array<Commands["local_write_file"]["args"]> = [];
     installBackend({
-      local_read_file: () => ORIGINAL,
+      local_read_file_bytes: () => toB64(ORIGINAL),
       local_write_file: (args) => {
         localWrites.push(args);
       },

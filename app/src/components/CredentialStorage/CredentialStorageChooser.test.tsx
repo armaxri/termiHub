@@ -483,8 +483,8 @@ describe("CredentialStorageChooser (#5187)", () => {
     it("labels both fields persistently instead of with placeholders", async () => {
       await openVaultStep();
       for (const [suffix, label] of [
-        ["input", "Master password"],
-        ["confirm-input", "Confirm password"],
+        ["input", "New master password"],
+        ["confirm-input", "Confirm master password"],
       ]) {
         const el = input(suffix);
         expect(el.getAttribute("placeholder")).toBeNull();

@@ -5,6 +5,7 @@ import { dispatchTransferIntentBestEffort } from "@/store/transfersBridge";
 import type { TransferDirection } from "@/types/transfer";
 import { errorMessage } from "@/utils/errorMessage";
 import { getBasename } from "@/utils/paths";
+import { quoteName } from "@/utils/joinWords";
 
 /**
  * Shared transfer-feedback helpers used by both the SFTP (`useFileSystem`) and
@@ -244,4 +245,37 @@ export async function runMaybeTrackedTransfer(
     });
     return false;
   }
+}
+
+/** Toast wording for one Upload / Download button leg. */
+const LEG_LABELS = {
+  Download: { pending: "Downloading", done: "Downloaded" },
+  Upload: { pending: "Uploading", done: "Uploaded" },
+} as const;
+
+/**
+ * Run one Upload / Download leg of the shared pane transfer engine (#3913)
+ * with the feedback its transport needs. A queued leg defers its success toast
+ * to the transfer-progress event path (`runTransfer`); a byte-based leg emits
+ * no event, so it owns its loading → success / error toast (#2906).
+ * Its failure toast offers Retry, which runs the leg again with the same
+ * feedback (#7098). Resolves to whether the leg succeeded.
+ */
+export function runButtonLeg(
+  queued: boolean,
+  verb: keyof typeof LEG_LABELS,
+  fileName: string,
+  leg: () => Promise<unknown>,
+  onDone?: (ok: boolean) => void
+): Promise<boolean> {
+  const labels = LEG_LABELS[verb];
+  const loading = `${labels.pending} ${fileName}…`;
+  const retry = () => void runButtonLeg(queued, verb, fileName, leg, onDone).then(onDone);
+  if (queued) return runTransfer(`${verb} ${quoteName(fileName)}`, leg, { loading, retry });
+  return runBlockingTransfer(leg, {
+    loading,
+    success: `${labels.done} ${fileName}`,
+    errorLabel: `${verb} ${quoteName(fileName)}`,
+    retry,
+  });
 }

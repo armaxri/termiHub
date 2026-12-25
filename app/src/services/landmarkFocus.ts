@@ -17,6 +17,10 @@
  * in the DOM, so without their own entries F6 never reached them. Each enters
  * on its primary action (else its first control).
  *
+ * The toast stack (#8590) follows them: while a toast shows, F6 enters it on
+ * the newest toast's action (else its first control), and Escape inside it
+ * returns focus to where it came from (`ToastProvider`).
+ *
  * The regions are resolved from the live DOM rather than store state so the
  * cycle always matches what is actually on screen, whichever side the activity
  * bar and sidebar are docked on.
@@ -32,6 +36,7 @@ export type LandmarkRegion =
   | "notices"
   | "update-notice"
   | "restore-notice"
+  | "toasts"
   | "transfers"
   | "status-bar";
 
@@ -45,6 +50,9 @@ export const LANDMARK_REGIONS: readonly { region: LandmarkRegion; selector: stri
   // Transient floating notices (#7172): rendered only while they show.
   { region: "update-notice", selector: ".update-notification[role='region']" },
   { region: "restore-notice", selector: ".restore-safety[role='region']" },
+  // Transient (#8590): the toast hub's wrapper is always mounted, but holds a
+  // control only while a toast (or its "N more" row) shows.
+  { region: "toasts", selector: "[data-testid='toast-region']" },
   // Transient: rendered only while the Transfers panel is open (TransferQueue).
   { region: "transfers", selector: "section.transfer-queue" },
   { region: "status-bar", selector: "footer.status-bar" },
@@ -145,12 +153,42 @@ function focusNoticeRegion(root: Element): boolean {
   return focusFirst([...entry, ...focusableWithin(root)]);
 }
 
+/** A toast sonner is still showing: not held back past the stack's capacity, not leaving. */
+const SHOWN_TOAST = "[data-sonner-toast]:not([data-visible='false']):not([data-removed='true'])";
+
+/**
+ * Focus the toast stack's entry point (#8590): the newest toast's action
+ * (sonner lists the newest first), else the first control of a showing toast
+ * (its close button), else the stack's "N more" row.
+ *
+ * Focus is dropped before it lands, so it arrives from nowhere: sonner sends
+ * focus back to where it came from whenever focus leaves the list, which would
+ * pull the next F6 straight back out of the region it moved to. Escape still
+ * returns there — `ToastProvider` remembers the last focus outside the stack.
+ */
+function focusToastRegion(root: Element): boolean {
+  const toasts = Array.from(root.querySelectorAll(SHOWN_TOAST)).filter(
+    (el) => !isInertOrHidden(el)
+  );
+  const candidates = [
+    ...toasts.flatMap((t) =>
+      Array.from(t.querySelectorAll<HTMLElement>("[data-action]:not([disabled])"))
+    ),
+    ...toasts.flatMap(focusableWithin),
+    ...focusableWithin(root).filter((el) => el.closest("[data-sonner-toast]") === null),
+  ];
+  if (candidates.length === 0) return false;
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && !root.contains(active)) active.blur();
+  return focusFirst(candidates);
+}
+
 /**
  * Move focus to the sensible entry point of `region`: the active activity-bar
  * item, the sidebar's first control, the active terminal (or the active tab),
- * a notice's first action, a floating notice's primary action, a failed transfer's Retry (else the first transfer
- * control), or the first status-bar control. Returns whether focus landed in
- * the region.
+ * a notice's first action, a floating notice's primary action, the newest
+ * toast's action, a failed transfer's Retry (else the first transfer control),
+ * or the first status-bar control. Returns whether focus landed in the region.
  */
 export function focusLandmarkRegion(region: LandmarkRegion, root: Element): boolean {
   switch (region) {
@@ -166,6 +204,8 @@ export function focusLandmarkRegion(region: LandmarkRegion, root: Element): bool
     case "update-notice":
     case "restore-notice":
       return focusNoticeRegion(root);
+    case "toasts":
+      return focusToastRegion(root);
     case "sidebar":
     case "notices":
     case "status-bar":

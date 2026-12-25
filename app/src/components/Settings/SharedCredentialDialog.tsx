@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Button,
-  Field,
-  InlineStatus,
-  Input,
-  Modal,
-  SecretField,
-  Select,
-  toast,
-} from "@/components/ui";
+import { Button, Field, InlineStatus, Input, Modal, Select, toast } from "@/components/ui";
 import {
   createNamedCredential,
   isNamedCredentialError,
@@ -19,6 +10,8 @@ import type { NamedCredential } from "@/types/generated/NamedCredential";
 import type { NamedCredentialKind } from "@/types/generated/NamedCredentialKind";
 import { errorMessage } from "@/utils/errorMessage";
 import { useToastAfterClose } from "@/hooks/useToastAfterClose";
+import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
+import { validateNewSecret, type SecretKind } from "@/utils/newSecretRules";
 import "./CredentialVault.css";
 import { quoteName } from "@/utils/joinWords";
 
@@ -43,6 +36,13 @@ const KIND_OPTIONS = [
   { value: "key_passphrase", label: kindLabel("key_passphrase") },
 ];
 
+/** Whether the dialog's secret is a password or a key passphrase. */
+function secretKind(mode: SharedCredentialDialogMode, kind: NamedCredentialKind): SecretKind {
+  return (mode.kind === "create" ? kind : mode.credential.kind) === "password"
+    ? "password"
+    : "passphrase";
+}
+
 function titleFor(mode: SharedCredentialDialogMode): string {
   switch (mode.kind) {
     case "create":
@@ -58,15 +58,13 @@ function titleFor(mode: SharedCredentialDialogMode): string {
 function validate(
   mode: SharedCredentialDialogMode,
   name: string,
+  kind: NamedCredentialKind,
   secret: string,
   confirm: string
 ): string | null {
   if (mode.kind !== "rotate" && !name.trim()) return "Enter a name.";
-  if (mode.kind !== "rename") {
-    if (!secret) return "Enter the secret.";
-    if (secret !== confirm) return "The secrets do not match.";
-  }
-  return null;
+  if (mode.kind === "rename") return null;
+  return validateNewSecret(secret, confirm, { kind: secretKind(mode, kind) });
 }
 
 /**
@@ -94,7 +92,7 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
 
   const handleSubmit = useCallback(async () => {
     if (!mode) return;
-    const validationError = validate(mode, name, secret, confirm);
+    const validationError = validate(mode, name, kind, secret, confirm);
     if (validationError) {
       setError(validationError);
       throw new Error(validationError);
@@ -119,11 +117,7 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
   }, [mode, name, kind, secret, confirm, onClose, afterClose]);
 
   if (!mode) return null;
-  const secretLabel =
-    (mode.kind === "create" ? kind : mode.credential.kind) === "password"
-      ? "password"
-      : "passphrase";
-  const secretName = secretLabel === "password" ? "Password" : "Passphrase";
+  const secretLabel = secretKind(mode, kind);
 
   return (
     <Modal
@@ -179,22 +173,23 @@ export function SharedCredentialDialog({ mode, onClose }: SharedCredentialDialog
                 next connect.
               </p>
             )}
-            <SecretField
-              label={mode.kind === "rotate" ? `New ${secretLabel}` : secretName}
-              value={secret}
-              onChange={(e) => setSecret(e.target.value)}
+            <NewSecretFields
+              secret={secret}
+              confirm={confirm}
+              onSecretChange={setSecret}
+              onConfirmChange={setConfirm}
+              kind={secretLabel}
+              noun={secretLabel}
+              error={error}
               autoFocus={mode.kind === "rotate"}
-              data-testid="shared-credential-secret"
-            />
-            <SecretField
-              label={`Confirm ${secretLabel}`}
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              data-testid="shared-credential-confirm"
+              testIdPrefix="shared-credential"
+              inputTestId="shared-credential-secret"
+              confirmTestId="shared-credential-confirm"
+              errorTestId="shared-credential-error"
             />
           </>
         )}
-        {error && (
+        {mode.kind === "rename" && error && (
           <InlineStatus
             kind="error"
             role="alert"

@@ -13,6 +13,7 @@ import type { FileEntry } from "@/types/generated/FileEntry";
 import type { ElevatedWriteResult } from "@/types/generated/ElevatedWriteResult";
 import type { Writability } from "@/types/generated/Writability";
 import type { Commands } from "@/types/commands.generated";
+import { utf8Base64 } from "@/test/fileBytes";
 
 // Render Monaco as a plain textarea so the editor mounts in jsdom and we can
 // drive content changes through its onChange.
@@ -348,7 +349,7 @@ describe("FileEditor — read-only badge + banner (#1325)", () => {
   function mockWritability(result: Writability): FakeBackend {
     return installBackend({
       session_read_file: () => toB64("127.0.0.1 localhost\n"),
-      local_read_file: () => "local body\n",
+      local_read_file_bytes: () => utf8Base64("local body\n"),
       // A resolved exec-capability probe marks the session SFTP-backed, unlocking
       // the writability probe (#2420). Detection only here — no exec channel.
       session_has_exec_capability: () => false,
@@ -562,6 +563,34 @@ describe("FileEditor — elevated (sudo) edit mode (#1329)", () => {
     expect(docQuery("sudo-prompt-dialog")).toBeNull();
     expect(query("file-editor-save-error")).not.toBeNull();
     expect(useAppStore.getState().editorDirtyTabs[TAB_ID]).toBe(true);
+  });
+
+  it("starts one sudo try for two submits before the first settles; the count never skips (#8651)", async () => {
+    const { elevatedCalls } = mockBackend({
+      readOnly: true,
+      execCapable: true,
+      elevatedResults: [{ kind: "incorrectPassword" }, { kind: "incorrectPassword" }],
+    });
+    render(REMOTE_RO_META);
+    await flush();
+    editContent("127.0.0.1 localhost\nedited\n");
+    await flush();
+    await act(async () => {
+      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+    });
+    await flush();
+
+    typeInto(docQuery("sudo-prompt-input") as HTMLInputElement, "wrong");
+    // Both clicks land before React re-renders the busy state.
+    await act(async () => {
+      const submit = docQuery("sudo-prompt-submit") as HTMLButtonElement;
+      submit.click();
+      submit.click();
+    });
+    await flush();
+
+    expect(elevatedCalls).toHaveLength(1);
+    expect(docQuery("sudo-prompt-error")?.textContent).toMatch(/attempt 2 of 3/i);
   });
 
   it("surfaces a non-password failure ('other') in the #969 banner with the buffer intact", async () => {
@@ -851,7 +880,7 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
     typeInto(docQuery("sudo-prompt-input") as HTMLInputElement, "sudo-pw");
     // Opt into persisting to the credential store.
     await act(async () => {
-      (docQuery("sudo-prompt-persist") as HTMLElement).click();
+      (docQuery("sudo-prompt-save-checkbox") as HTMLElement).click();
     });
     await act(async () => {
       (docQuery("sudo-prompt-submit") as HTMLButtonElement).click();
@@ -862,6 +891,46 @@ describe("FileEditor — sudo host label from the session (#2424 / #2426)", () =
     expect(store).toBeDefined();
     // The credential is keyed by the host label, not the file path.
     expect(store?.args.connectionId).toBe("pi@raspberrypi:22");
+    expect(store?.args.credentialType).toBe("sudo_password");
+  });
+
+  it("asks to unlock a locked store before saving the sudo password (#8651)", async () => {
+    const { credentialCalls } = mockBackend();
+    seedOwningTab();
+    render(SSH_META);
+    await flush();
+    const requestUnlock = vi.fn(async () => {
+      useAppStore.setState({
+        credentialStoreStatus: { status: "unlocked", mode: "master_password" },
+      });
+      return true;
+    });
+    act(() => {
+      useAppStore.setState({
+        credentialStoreStatus: { status: "locked", mode: "master_password" },
+        requestUnlock,
+      });
+    });
+    await flush();
+
+    editContent("127.0.0.1 localhost\nedited\n");
+    await flush();
+    await act(async () => {
+      (query("file-editor-edit-with-sudo") as HTMLButtonElement).click();
+    });
+    await flush();
+
+    typeInto(docQuery("sudo-prompt-input") as HTMLInputElement, "sudo-pw");
+    await act(async () => {
+      (docQuery("sudo-prompt-save-checkbox") as HTMLElement).click();
+    });
+    await act(async () => {
+      (docQuery("sudo-prompt-submit") as HTMLButtonElement).click();
+    });
+    await flush();
+
+    expect(requestUnlock).toHaveBeenCalledTimes(1);
+    const store = credentialCalls.find((c) => c.cmd === "store_credential");
     expect(store?.args.credentialType).toBe("sudo_password");
   });
 

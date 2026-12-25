@@ -7,11 +7,15 @@ import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
+import { utf8Base64 } from "@/test/fileBytes";
 
 // Capture the external-change event callback the editor registers so the test
 // can fire a simulated `local-file-changed` event at it.
 let fileChangeCb: ((watchId: string, path: string) => void) | null = null;
-vi.mock("@/services/events", () => ({
+vi.mock("@/services/events", async () => ({
+  // The real base64 helpers: the editor's byte reads decode with them.
+  base64ToBytes: (await vi.importActual<typeof import("@/services/events")>("@/services/events"))
+    .base64ToBytes,
   onLocalFileChanged: vi.fn((cb: (watchId: string, path: string) => void) => {
     fileChangeCb = cb;
     return Promise.resolve(() => {
@@ -183,9 +187,9 @@ function registeredWatchId(): string {
 }
 
 async function fireExternalChange(diskContent: string): Promise<void> {
-  // The next local_read_file resolves with the new on-disk content.
+  // The next local_read_file_bytes resolves with the new on-disk content.
   mockedInvoke.mockImplementation((cmd) => {
-    if (cmd === "local_read_file") return Promise.resolve(diskContent);
+    if (cmd === "local_read_file_bytes") return Promise.resolve(utf8Base64(diskContent));
     return Promise.resolve(undefined);
   });
   const watchId = registeredWatchId();
@@ -209,7 +213,7 @@ describe("FileEditor — external on-disk change reload (#1620)", () => {
     fileChangeCb = null;
     currentModelValue = "";
     mockedInvoke.mockImplementation((cmd) => {
-      if (cmd === "local_read_file") return Promise.resolve(INITIAL);
+      if (cmd === "local_read_file_bytes") return Promise.resolve(utf8Base64(INITIAL));
       return Promise.resolve(undefined);
     });
   });
@@ -246,7 +250,7 @@ describe("FileEditor — external on-disk change reload (#1620)", () => {
         return new Promise<void>((res) => {
           resolveWatch = () => res();
         });
-      if (cmd === "local_read_file") return Promise.resolve(INITIAL);
+      if (cmd === "local_read_file_bytes") return Promise.resolve(utf8Base64(INITIAL));
       return Promise.resolve(undefined);
     });
 

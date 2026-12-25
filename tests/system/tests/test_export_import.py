@@ -3,7 +3,7 @@
 Covers the export dialog's mode switch and password validation: the plain
 default hides the password fields, encrypted mode reveals them plus the
 AES-256-GCM warning, and a too-short or mismatched password surfaces an error
-and disables submit (a matching 8+-char password enables it).
+and disables submit (a matching 12+-char passphrase enables it, #8646).
 
 By design:
 
@@ -40,6 +40,8 @@ class TestExportImport(SettingsUi, SystemTest):
     CONFIRM = "export-confirm-password"
     WARNING = "export-warning"
     ERROR = "export-password-error"
+    # The live length hint under the password (#8645), shared by every new-secret form.
+    HINT = "export-password-hint"
     SUBMIT = "export-submit"
 
     @pytest.fixture(autouse=True)
@@ -86,12 +88,15 @@ class TestExportImport(SettingsUi, SystemTest):
         assert "encrypted" in self.driver.get_text(self.WARNING).lower()
 
     # ── EXP-ENC-03: short password is rejected ─────────────────────────────────
-    def test_short_password_shows_error_and_disables_submit(self):
+    def test_short_password_shows_hint_and_disables_submit(self):
         self._open_export_dialog()
         self._select_encrypted()
         self.driver.type(self.PASSWORD, "short")
-        self.wait(lambda: self.driver.exists(self.ERROR), what="the short-password error")
-        assert "at least 8 characters" in self.driver.get_text(self.ERROR)
+        self.wait(
+            lambda: "more characters needed" in self.driver.get_text(self.HINT),
+            what="the live length hint",
+        )
+        assert "at least 12" in self.driver.get_text(self.HINT)
         assert self._submit_disabled()
 
     # ── EXP-ENC-04: mismatched passwords are rejected ──────────────────────────

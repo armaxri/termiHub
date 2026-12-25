@@ -2534,6 +2534,16 @@ export async function localReadFile(path: string): Promise<string> {
 }
 
 /**
+ * Read a local file's raw bytes (#8661). The editor reads bytes on every
+ * transport and decides itself whether they are text (`utils/fileTextProbe`),
+ * so a binary file or another encoding never fails as a raw decode error. The
+ * backend ships them base64-encoded, as {@link sessionReadFile} does.
+ */
+export async function localReadFileBytes(path: string): Promise<Uint8Array> {
+  return base64ToBytes(await invoke<string>("local_read_file_bytes", { path }));
+}
+
+/**
  * Get metadata (including size) for a single local file.
  *
  * Backs the editor's large-file guard: the frontend
