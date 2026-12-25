@@ -529,6 +529,31 @@ describe("useLocalFileSystem — action wiring", () => {
     );
   });
 
+  it("downloadEntryTo words its feedback as a saved copy (#8945)", async () => {
+    const api = await mountHook();
+    const sub: FileEntry = {
+      name: "sub",
+      path: "/home/user/sub",
+      isDirectory: true,
+      size: 0,
+      modified: "",
+      permissions: null,
+      writable: null,
+    };
+    await act(async () => {
+      await api.downloadEntryTo(sub, "/dest");
+    });
+    expect(vi.mocked(localCopyStart)).toHaveBeenCalledWith(
+      "/home/user/sub",
+      "/dest/sub",
+      false,
+      expect.any(Function),
+      expect.any(Function)
+    );
+    expect(toastMock.loading).toHaveBeenCalledWith("Saving a copy of sub…");
+    expect(toastMock.success).toHaveBeenCalledWith("Saved a copy of sub", { id: "toast-id" });
+  });
+
   it("downloadFile is a no-op when the save dialog is cancelled", async () => {
     vi.mocked(save).mockResolvedValueOnce(null);
     const api = await mountHook();
