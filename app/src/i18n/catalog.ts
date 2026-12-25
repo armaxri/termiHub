@@ -1760,6 +1760,17 @@ const en = {
   "service.palette.restart": "Restart service: {name}",
   // A hop, which its row shows under its parent, named after that parent (#8500).
   "service.palette.hopName": "{parent} (hop on this computer)",
+  // A service's row leads with its name, its action at the end (#8737):
+  // "Shop · Start · Service". The phrases above stay what a search finds.
+  "service.palette.kind": "Service",
+  "service.palette.does.start": "Start",
+  "service.palette.does.stop": "Stop",
+  "service.palette.does.stop.open": "Stop · {count} connected",
+  "service.palette.does.retry": "Retry",
+  "service.palette.does.restart": "Restart",
+  "service.palette.does.copyAddress": "Copy address",
+  "service.palette.does.activity": "Show activity",
+  "service.palette.does.edit": "Edit",
   // ── The one sidebar search and no-results state (#7904) ──────────────
   "sidebar.search.placeholder": "Search {things}",
   "sidebar.search.clear": "Clear search",
@@ -2057,7 +2068,9 @@ const en = {
   "agent.palette.updateRequired": "Update required",
   "agent.palette.item": "{item}: {name}",
   "agent.palette.edit": "Edit remote agent: {name}",
-  "agent.palette.new": "New remote agent",
+  "agent.palette.new": "New remote agent…",
+  // An agent's action row leads with its name, the action at the end (#8737).
+  "agent.palette.does.edit": "Edit",
   "agent.palette.on": "On {agent}",
   "recent.marker.pinned": "Pinned",
   "recent.tooltip.lastUsed": "Last used {when}",

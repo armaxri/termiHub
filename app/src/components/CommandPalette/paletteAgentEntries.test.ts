@@ -116,13 +116,26 @@ describe("remoteAgentEntries (#8516)", () => {
 
   it("adds New shell session and Disconnect while the agent is connected", () => {
     const entries = remoteAgentEntries(sources([agent({ connectionState: "connected" })]));
-    expect(entries.map((e) => e.label)).toEqual([
-      "Raspberry",
+    // Each leads with the agent's name and says its action at the end (#8737).
+    expect(entries.map((e) => [e.label, e.kind === "command" ? (e.does ?? null) : null])).toEqual([
+      ["Raspberry", null],
+      ["Raspberry", "New shell session"],
+      ["Raspberry", "Disconnect"],
+      ["Raspberry", "Edit"],
+      ["New remote agent…", null],
+    ]);
+  });
+
+  it("keeps each action's verb phrase for a search (#8737)", () => {
+    const entries = remoteAgentEntries(sources([agent({ connectionState: "connected" })]));
+    const phrases = entries.flatMap((e) => (e.kind === "command" && e.searchText) || []);
+    expect(phrases).toEqual([
       "New shell session: Raspberry",
       "Disconnect: Raspberry",
       "Edit remote agent: Raspberry",
-      "New remote agent",
     ]);
+    const hits = searchSections(entries, "disconnect rasp").flatMap((s) => s.entries);
+    expect(hits[0].key).toBe("command:disconnect-agent-pi");
   });
 
   it("follows the agent menu's order, words, glyphs and second lines (#8562)", () => {
@@ -139,7 +152,8 @@ describe("remoteAgentEntries (#8516)", () => {
     ]);
     commands.forEach((command, i) => {
       const spec: AgentMenuItemSpec = menu[i];
-      expect(command.label).toBe(`${spec.label}: Raspberry`);
+      expect(command.label).toBe("Raspberry");
+      expect(command.does).toBe(spec.label);
       expect(command.icon).toBe(spec.Icon);
       expect(command.description).toBe(spec.description);
     });
@@ -178,6 +192,20 @@ describe("remoteAgentEntries (#8516)", () => {
     // With nothing saved, "New remote agent" leads Get started (#8535).
     expect(sections.map((s) => s.label)).toEqual(["Get started", "Remote agents"]);
     expect(sections[1].entries.map((e) => e.key)).toContain("agent:pi");
+  });
+
+  it("shows one row per agent on the empty list, its own (#8737)", () => {
+    const entries = remoteAgentEntries(sources([agent({ connectionState: "connected" })]));
+    const sections = emptyQuerySections(entries, []);
+    const agents = sections.find((s) => s.id === "agents");
+    expect(agents?.entries.map((e) => e.key)).toEqual(["agent:pi"]);
+  });
+
+  it("falls back to an agent's first action that can run while its own row cannot", () => {
+    const entries = remoteAgentEntries(sources([agent()], { setupPhases: { pi: "installing" } }));
+    const sections = emptyQuerySections(entries, []);
+    const agents = sections.find((s) => s.id === "agents");
+    expect(agents?.entries.map((e) => e.key)).toEqual(["command:edit-agent-pi"]);
   });
 
   it("runs the row's own action on the agent's row; New connection opens the editor", () => {

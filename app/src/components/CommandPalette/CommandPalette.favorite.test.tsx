@@ -276,7 +276,9 @@ describe("CommandPalette — a connected agent's commands (#8562)", () => {
     await render([]);
     typeInto("Agent lab");
     const key = "command:disconnect-agent-lab";
-    expect(q(`command-palette-item-${key}`)?.textContent).toContain("Disconnect: Agent lab");
+    // The agent's name leads, its action at the end (#8737).
+    expect(q(`command-palette-item-${key}`)?.textContent).toContain("Agent lab");
+    expect(q(`command-palette-item-${key}`)?.textContent).toContain("Disconnect");
     expect(q(`command-palette-reason-${key}`)?.textContent).toBe(
       AGENT_CONNECTED_ITEMS.disconnect.description
     );

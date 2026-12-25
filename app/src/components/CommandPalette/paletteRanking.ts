@@ -53,6 +53,31 @@ const GET_STARTED_KEYS = [
   "command:new-remote-agent",
 ] as const;
 
+/**
+ * The agent or service an entry acts on (#8737): an agent's own row, or an
+ * action of an agent or a service. Empty for anything else.
+ */
+function subjectOf(entry: PaletteEntry): string {
+  if (entry.kind === "agent") return entry.key;
+  return entry.kind === "command" ? (entry.subject ?? "") : "";
+}
+
+/**
+ * One row per agent or service (#8737): the first of each that can run, its
+ * primary action (an agent's own row, a service's run control). The others,
+ * New shell session or Edit, wait for a search, which finds them by the name.
+ */
+function firstOfEachSubject(entries: PaletteEntry[]): PaletteEntry[] {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    const subject = subjectOf(entry);
+    if (subject === "") return true;
+    if (seen.has(subject)) return false;
+    seen.add(subject);
+    return true;
+  });
+}
+
 /** Whether anything is saved: a connection here or on a remote agent. */
 function hasSavedConnections(entries: PaletteEntry[]): boolean {
   return entries.some((e) => e.kind === "connection" || e.kind === "agent-connection");
@@ -62,7 +87,8 @@ function hasSavedConnections(entries: PaletteEntry[]): boolean {
  * The empty-query list in labelled parts (#6478): what was picked lately, then
  * the open tabs (#7930), connections, workspaces, automations, commands and
  * services (#6676). While no connection is saved, "Get started" leads with the
- * first steps (#8535). An entry is listed once, in the first part it fits.
+ * first steps (#8535). An entry is listed once, in the first part it fits,
+ * and an agent or a service once, by its primary action (#8737).
  *
  * Only what can run is listed (#8535): a command that has nothing to act on
  * here ("Close tab" with no tab open) waits for a search, which still finds it
@@ -81,7 +107,7 @@ export function emptyQuerySections(
     .flatMap((key) => byKey.get(key) ?? [])
     .filter((entry) => !getStarted.includes(entry));
   const listed = new Set([...getStarted, ...recent]);
-  const rest = runnable.filter((entry) => !listed.has(entry));
+  const rest = firstOfEachSubject(runnable.filter((entry) => !listed.has(entry)));
   const sections: PaletteSection[] = [
     { id: "get-started", label: "Get started", entries: getStarted },
     { id: "recent", label: "Recent", entries: recent },
@@ -150,8 +176,9 @@ function aliasMatchKeys(entry: PaletteEntry): string[] {
 
 /**
  * The entry's other secondary match keys: a connection's host or a workspace's
- * "Launch workspace: <name>" phrase, so typing the verb still finds an entry
- * whose row shows only its name (#5519, #5530).
+ * "Launch workspace: <name>" phrase, or an agent's or service's action's
+ * "Stop service: <name>", so typing the verb still finds an entry whose row
+ * leads with its name (#5519, #5530, #8737).
  */
 function secondaryMatchKeys(entry: PaletteEntry): string {
   switch (entry.kind) {
@@ -161,6 +188,8 @@ function secondaryMatchKeys(entry: PaletteEntry): string {
       return entry.agentName;
     case "workspace":
       return entry.searchText;
+    case "command":
+      return entry.searchText ?? "";
     default:
       return "";
   }

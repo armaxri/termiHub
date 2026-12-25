@@ -19,8 +19,9 @@
  *   and offers to clear it, and says nothing under actions that work
  *   everywhere (#6905);
  * - a remote agent is found by its name with its state and what Enter does,
- *   a connection saved on it names the agent, and "New remote agent" is a
- *   command (#8516).
+ *   a connection saved on it names the agent, and "New remote agent…" is a
+ *   command (#8516); the empty list shows one row per agent, and its actions,
+ *   found by its name, lead with that name (#8737).
  *
  * Screenshots land in the usual screens/ folder for human review.
  */
@@ -110,6 +111,19 @@ for (const viewport of [
         await expect(page.locator(".command-palette__section-label").first()).toHaveText(
           "Connections"
         );
+        // One row per remote agent, its own; its actions wait for a search (#8737).
+        await expect(page.locator(id("command-palette-item-agent:agent-lab"))).toBeVisible();
+        await expect(page.locator(id("command-palette-item-agent:agent-edge"))).toHaveCount(1);
+        // No agent's action row: New shell session, Disconnect and Edit wait for a search.
+        await expect(
+          page.locator(
+            '[data-testid^="command-palette-item-command:"][data-testid*="-agent-agent-"]'
+          )
+        ).toHaveCount(0);
+        // A connection's type by its name, never its id (#8737).
+        await expect(
+          page.locator(`${PALETTE} .command-palette__type`, { hasText: /^(ssh|local)$/ })
+        ).toHaveCount(0);
         await audit(page, PALETTE, "empty");
         await shoot(page, "empty");
       });
@@ -282,10 +296,23 @@ for (const viewport of [
         await audit(page, PALETTE, "agent-connection");
         await shoot(page, "agent-connection");
 
+        // Its actions lead with its name and say what they do at the end (#8737).
+        await input.fill("raspberry pi");
+        const disconnect = page.locator(
+          id("command-palette-item-command:disconnect-agent-agent-lab")
+        );
+        await expect(disconnect).toBeVisible();
+        await expect(disconnect.locator(".command-palette__label")).toHaveText(
+          "Raspberry Pi in the lab behind the office firewall"
+        );
+        await expect(disconnect.locator(".command-palette__target")).toHaveText("Disconnect");
+        await audit(page, PALETTE, "agent-actions");
+        await shoot(page, "agent-actions");
+
         await input.fill("new remote agent");
         await expect(
           page.locator(id("command-palette-item-command:new-remote-agent"))
-        ).toBeVisible();
+        ).toContainText("New remote agent…");
       });
 
       test("a miss that reads as a host offers a new connection to it", async ({ page }) => {

@@ -8,9 +8,13 @@ export function tabPlaceText({ where, current }: OpenTabPlace): string {
   return current ? (where ? `Current tab · ${where}` : "Current tab") : where;
 }
 
-/** What Enter does on a connection with an open tab: "Go to open tab · Lab". */
+/**
+ * What Enter does on a connection with an open tab: "Go to open tab · Lab".
+ * On the tab the user is on it only says so, as the tab's own row does: Enter
+ * there changes nothing (#8737).
+ */
 export function openTabHint({ where, current }: OpenTabPlace): string {
-  if (current) return "Open in the current tab";
+  if (current) return "Current tab";
   return where ? `Go to open tab · ${where}` : "Go to open tab";
 }
 
@@ -40,8 +44,8 @@ export function automationTargetText(
       : runTarget === null
         ? anyTerminal
           ? "Run: asks where"
-          : "open a terminal first"
+          : "Open a terminal first"
         : automationDoes(entry.automation, runTarget);
   const notice = entry.blocked === null && entry.notice ? ` · ${entry.notice}` : "";
-  return `${does}${notice}${entry.triggersOff ? " · triggers off" : ""}`;
+  return `${does}${notice}${entry.triggersOff ? " · Triggers off" : ""}`;
 }
