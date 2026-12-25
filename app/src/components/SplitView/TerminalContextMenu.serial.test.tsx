@@ -43,6 +43,8 @@ const store = {
   // The Local echo and Line ending rows (#7110) read the tab's switches.
   tabLocalEcho: {} as Record<string, boolean>,
   tabTerminalOptions: {} as Record<string, { lineEnding?: string }>,
+  // The text size rows (#8835) offer Reset only while the tab has an override.
+  tabTextSize: {} as Record<string, number>,
 };
 vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),

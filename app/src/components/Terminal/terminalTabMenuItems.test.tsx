@@ -10,6 +10,9 @@ import { sessionMenuActionFor, type SessionMenuAction } from "./terminalTabMenuI
 import { TooltipProvider } from "@/components/ui";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
+import { useAppStore } from "@/store/appStore";
+import { actionLabel } from "@/services/actionLabel";
+import { getActionAccelerator } from "@/services/keybindings";
 
 vi.mock("@dnd-kit/sortable", () => ({
   useSortable: () => ({
@@ -204,5 +207,72 @@ describe("the tab menu per session state (#7928)", () => {
     expect(q("tab-context-clear")!.nextElementSibling).toBe(reset);
     act(() => reset.click());
     expect(actions.reset).toHaveBeenCalledWith("t1");
+  });
+});
+
+describe("the tab menu's text size rows (#8835)", () => {
+  afterEach(() => act(() => useAppStore.getState().setTabTextSize("t1", null)));
+
+  const label = (id: string) =>
+    q(id)!.textContent!.replace(q(id)!.querySelector(".ui-menu__shortcut")?.textContent ?? "", "");
+
+  it("offers bigger and smaller, named and keyed as in the palette", () => {
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    expect(label("tab-context-text-bigger").trim()).toBe(actionLabel("increase-terminal-text"));
+    expect(label("tab-context-text-smaller").trim()).toBe(actionLabel("decrease-terminal-text"));
+    expect(q("tab-context-text-bigger")!.querySelector(".ui-menu__shortcut")?.textContent).toBe(
+      getActionAccelerator("increase-terminal-text")
+    );
+    // Nothing to reset while the tab follows the setting.
+    expect(q("tab-context-text-reset")).toBeNull();
+  });
+
+  it("steps this tab's size, not the focused one's", () => {
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    act(() => q("tab-context-text-bigger")!.click());
+    const bigger = useAppStore.getState().tabTextSize["t1"];
+    expect(bigger).toBeGreaterThan(0);
+    act(() => {
+      q("tab-t1")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+    act(() => q("tab-context-text-smaller")!.click());
+    expect(useAppStore.getState().tabTextSize["t1"]).toBeUndefined();
+  });
+
+  it("offers Reset while the tab's size differs, and it drops the override", () => {
+    useAppStore.getState().setTabTextSize("t1", 20);
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    const reset = q("tab-context-text-reset")!;
+    expect(label("tab-context-text-reset").trim()).toBe(actionLabel("reset-terminal-text"));
+    act(() => reset.click());
+    expect(useAppStore.getState().tabTextSize["t1"]).toBeUndefined();
+  });
+});
+
+describe("the tab's text size badge (#8835)", () => {
+  afterEach(() => act(() => useAppStore.getState().setTabTextSize("t1", null)));
+
+  it("shows nothing while the tab follows the setting", () => {
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    expect(q("tab-text-size-badge-t1")).toBeNull();
+  });
+
+  it("names the size and the reset key while it differs, and a click resets", () => {
+    useAppStore.getState().setTabTextSize("t1", 18);
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    const badge = q("tab-text-size-badge-t1")!;
+    expect(badge.textContent).toBe("18 px");
+    expect(badge.getAttribute("aria-label")).toBe(
+      `Text 18 px · ${getActionAccelerator("reset-terminal-text")} resets`
+    );
+    act(() => badge.click());
+    expect(useAppStore.getState().tabTextSize["t1"]).toBeUndefined();
+    expect(q("tab-text-size-badge-t1")).toBeNull();
+  });
+
+  it("appears as soon as a shortcut or the wheel changes the size", () => {
+    renderStripTab(makeTab(SSH), makeActions(), { liveSession: true, sessionAction: null });
+    act(() => useAppStore.getState().setTabTextSize("t1", 11));
+    expect(q("tab-text-size-badge-t1")!.textContent).toBe("11 px");
   });
 });
