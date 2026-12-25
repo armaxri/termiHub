@@ -34,12 +34,6 @@
   flex-shrink: 0;
 }
 
-.diagnostics__error {
-  margin: var(--spacing-sm) 0 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-error);
-}
-
 /* The build that crashed, one line above the raw report (#8573). */
 .diagnostics__report-build {
   margin: 0 0 var(--spacing-sm);

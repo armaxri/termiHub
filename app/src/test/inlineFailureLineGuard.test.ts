@@ -17,11 +17,7 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
  * Raw failure paragraphs still allowed, each with the issue that removes it.
  * Keep this list shrinking.
  */
-const ALLOWED: Record<string, string> = {
-  // TODO(#8616): #8573 (PR #8609) owns this file; move its failure line to
-  // InlineStatus once that PR has landed.
-  "components/Diagnostics/CrashReportViewer.tsx": "#8616",
-};
+const ALLOWED: Record<string, string> = {};
 
 /** Every non-test component source under `dir` (relative to `src/`). */
 function componentSources(dir: string): string[] {
@@ -86,8 +82,9 @@ describe("one failure line (#8616)", () => {
     expect(rawFailureParagraphs(`<p className="file-editor__error-reason">{r}</p>`)).toEqual([]);
   });
 
-  it("the dialogs of #8616 and #8618 render their failure through InlineStatus", () => {
+  it("the dialogs of #8616, #8618 and #8629 render their failure through InlineStatus", () => {
     for (const file of [
+      "components/Diagnostics/CrashReportViewer.tsx",
       "components/DynamicForm/GenerateSshKeyDialog.tsx",
       "components/DynamicForm/InstallSshKeyDialog.tsx",
       "components/Settings/SharedCredentialDialog.tsx",
