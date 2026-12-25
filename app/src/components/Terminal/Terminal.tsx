@@ -1997,9 +1997,11 @@ export function Terminal({
     // native confirm() and window.open(), skipping the scheme allowlist below.
     // This handler routes them through safeOpenExternal and, when the link text
     // is not its target, asks first with the real target.
-    // File paths and OSC 8 file:// links (#8834) open in termiHub's editor, in
-    // local and WSL tabs only; the context is read at hover time.
-    const pathLinkContext = () => pathLinkContextFor(tabId, configRef.current);
+    // File paths and OSC 8 file:// links (#8834) open in termiHub's editor, a
+    // folder in the file browser; an SSH or agent tab's through its session
+    // (#8872). The context is read at hover time.
+    const pathLinkContext = () =>
+      pathLinkContextFor(tabId, configRef.current, sessionIdRef.current);
     xterm.options.linkHandler = createTerminalLinkHandler(xterm, tabId, pathLinkContext);
     // Runs before xterm's own OSC 8 handler: a link that may not open (another
     // host's file://, an unknown scheme) stays plain text.

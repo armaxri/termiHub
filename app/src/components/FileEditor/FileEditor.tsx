@@ -52,7 +52,12 @@ import { EditorBinaryFile } from "./EditorBinaryFile";
 import { EditorAdvisoryNotice, FTP_EDIT_LIMITS, type EditorAdvisory } from "./EditorAdvisoryNotice";
 import { EditorLargeFileGuard } from "./EditorLargeFileGuard";
 import { EditorLoadingPane } from "./EditorLoadingPane";
-import { revealInEditor, subscribeEditorReveal, takeEditorReveal } from "./editorReveal";
+import {
+  editorRevealKey,
+  revealInEditor,
+  subscribeEditorReveal,
+  takeEditorReveal,
+} from "./editorReveal";
 import { LargeReloadNotice } from "./LargeReloadNotice";
 import {
   detectLineEndings,
@@ -2057,13 +2062,17 @@ export function FileEditor({
     // tab open with its unsaved buffer and the error banner that says why.
   }, [pendingCloseRequest, setPendingCloseRequest, handleSave, closeTab]);
 
+  // Which terminal path-link requests this editor takes (#8834, #8872).
+  const revealKey = editorRevealKey(meta.filePath, meta.sessionBrowser?.sessionId);
+
   const handleEditorMount = useCallback(
     (editor: monaco.editor.IStandaloneCodeEditor) => {
       editorRef.current = editor;
 
-      // A terminal path link asked for a line:col before the file loaded (#8834).
-      if (!meta.isRemote && !meta.scratch) {
-        const reveal = takeEditorReveal(meta.filePath);
+      // A terminal path link asked for a line:col before the file loaded
+      // (#8834; a remote file through its session, #8872).
+      if (!meta.scratch) {
+        const reveal = takeEditorReveal(revealKey);
         if (reveal) revealInEditor(editor, reveal);
       }
 
@@ -2146,22 +2155,22 @@ export function FileEditor({
         moveCursor: (direction, times) => moveEditorCursor(editor, direction, times),
       });
     },
-    [tabId, setEditorStatus, setEditorActions, meta.isRemote, meta.scratch, meta.filePath]
+    [tabId, setEditorStatus, setEditorActions, meta.scratch, revealKey]
   );
 
   // Unregister the editor's commands when it unmounts (#8666).
   useEffect(() => () => unregisterCommandsRef.current?.(), []);
 
-  // A terminal path link on an already-open local file moves its cursor (#8834).
+  // A terminal path link on an already-open file moves its cursor (#8834, #8872).
   useEffect(() => {
-    if (meta.isRemote || meta.scratch || supersededByZoom) return;
-    return subscribeEditorReveal(meta.filePath, (target) => {
+    if (meta.scratch || supersededByZoom) return;
+    return subscribeEditorReveal(revealKey, (target) => {
       // Still loading: the editor that mounts next takes the request.
       if (loading || !editorRef.current) return false;
       revealInEditor(editorRef.current, target);
       return true;
     });
-  }, [meta.isRemote, meta.scratch, meta.filePath, supersededByZoom, loading]);
+  }, [revealKey, meta.scratch, supersededByZoom, loading]);
 
   // Push/clear status when visibility changes
   useEffect(() => {
