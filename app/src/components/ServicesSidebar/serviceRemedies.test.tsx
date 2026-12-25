@@ -179,7 +179,7 @@ describe("Use another port", () => {
     await server({}, { cause: "portInUse" });
     await press("server-use-port-s");
     expect(actions.startEmbeddedServer).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledWith(`Couldn't start Docs — disk full`);
+    expect(toastError).toHaveBeenCalledWith(`Couldn't start “Docs” — disk full`);
   });
 
   it("or the editor", async () => {
@@ -232,7 +232,7 @@ describe("the others", () => {
     expect(keepEmbeddedServerRunning).toHaveBeenCalledWith("s");
     keepEmbeddedServerRunning.mockRejectedValueOnce(new Error("no"));
     await press("server-keep-running-s");
-    expect(toastError).toHaveBeenCalledWith(`Couldn't keep running Docs — no`);
+    expect(toastError).toHaveBeenCalledWith(`Couldn't keep running “Docs” — no`);
   });
 
   it("Let devices reach it opens the settings of a server no device reaches (#6076)", async () => {

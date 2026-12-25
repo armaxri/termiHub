@@ -19,3 +19,11 @@ export function reconnectFailureTitle(name?: string | null): string {
   const trimmed = name?.trim();
   return trimmed ? `Couldn't reconnect to ${quoteName(trimmed)}` : "Couldn't reconnect";
 }
+
+/**
+ * A user's name quoted for a title, or `fallback` (unquoted, like "the
+ * tunnel") when the thing is gone and has no name to show.
+ */
+export function quotedOr(name: string | null | undefined, fallback: string): string {
+  return name ? quoteName(name) : fallback;
+}

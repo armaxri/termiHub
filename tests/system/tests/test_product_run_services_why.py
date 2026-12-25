@@ -83,7 +83,7 @@ def test_grade_a_bare_error_fails():
         steps=[],
         failing=None,
         after_retry="error",
-        toasts="Couldn't start db\nrefused",
+        toasts="Couldn't start “db”\nrefused",
         tab_title="Edit: db",
     )
     assert len(problems) == 6, problems
@@ -95,10 +95,10 @@ def test_grade_a_failure_toast_left_after_retry_fails():
         steps=["editConnection"],
         failing="server",
         after_retry="connected",
-        toasts=f"Couldn't start db\nBastion {REFUSED}",
+        toasts=f"Couldn't start “db”\nBastion {REFUSED}",
         tab_title="db",
     )
-    left = f"Couldn't start db\nBastion {REFUSED}"
+    left = f"Couldn't start “db”\nBastion {REFUSED}"
     assert problems == [f"a failure toast stays after Retry: {left!r}"]
 
 
