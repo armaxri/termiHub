@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
-import { save } from "@tauri-apps/plugin-dialog";
 import { useAppStore, deriveEditorHostLabel, getComposedLayout } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta, LeafPanel, TerminalTab } from "@/types/terminal";
@@ -1191,7 +1190,7 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     return { writeCalls, downloadCalls, backend };
   }
 
-  it("shows the fallback banner, disables Save, and offers copy/download without Edit-with-sudo", async () => {
+  it("shows the fallback banner, disables Save, and offers Save a copy without Edit-with-sudo", async () => {
     mockSftpOnlyReadonly();
     render(REMOTE_RO_META);
     await flush();
@@ -1212,12 +1211,12 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     await flush();
     expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
 
-    // The fallback actions are offered instead.
+    // Save a copy is offered instead; no Download of the original (#8662).
     expect(query("file-editor-save-copy")).not.toBeNull();
-    expect(query("file-editor-download")).not.toBeNull();
+    expect(query("file-editor-download")).toBeNull();
   });
 
-  it("pre-fills Save a copy with the file's basename under the remote home (#1535)", async () => {
+  it("pre-fills Save a copy with a copy name under the remote home (#1535, #8662)", async () => {
     mockSftpOnlyReadonly("/home/user");
     render(REMOTE_RO_META);
     await flush();
@@ -1230,10 +1229,10 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     // The read-only original is /etc/hosts; the default should point at the
     // writable home, not the original path the save would fail on.
     const input = docQuery("save-copy-input") as HTMLInputElement;
-    expect(input.value).toBe("/home/user/hosts");
+    expect(input.value).toBe("/home/user/hosts (copy)");
   });
 
-  it("falls back to a .copy sibling when the remote home can't be resolved (#1535)", async () => {
+  it("falls back to a copy next to the original when the remote home can't be resolved (#1535)", async () => {
     mockSftpOnlyReadonly(); // realpath rejects
     render(REMOTE_RO_META);
     await flush();
@@ -1244,7 +1243,7 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     await flush();
 
     const input = docQuery("save-copy-input") as HTMLInputElement;
-    expect(input.value).toBe("/etc/hosts.copy");
+    expect(input.value).toBe("/etc/hosts (copy)");
   });
 
   it("writes the buffer to the chosen writable remote path via Save a copy", async () => {
@@ -1269,23 +1268,6 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     expect(writeCalls).toHaveLength(1);
     expect(writeCalls[0].path).toBe("/home/user/hosts.copy");
     expect(fromB64(writeCalls[0].data)).toBe("127.0.0.1 localhost\nmy edit\n");
-  });
-
-  it("downloads the file to a chosen local path via Download", async () => {
-    const { downloadCalls } = mockSftpOnlyReadonly();
-    vi.mocked(save).mockResolvedValueOnce("/local/hosts.txt");
-    render(REMOTE_RO_META);
-    await flush();
-
-    await act(async () => {
-      (query("file-editor-download") as HTMLButtonElement).click();
-    });
-    await flush();
-    await flush();
-
-    expect(downloadCalls).toHaveLength(1);
-    expect(downloadCalls[0].remotePath).toBe("/etc/hosts");
-    expect(downloadCalls[0].localPath).toBe("/local/hosts.txt");
   });
 
   it("a failed Save a copy names the file, gives the reason, and Retry writes again (#7098)", async () => {
@@ -1325,37 +1307,6 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     failure.mockRestore();
   });
 
-  it("a failed Download names the file, gives the reason, and Retry downloads again (#7098)", async () => {
-    const failure = vi.spyOn(toast, "failure");
-    const { downloadCalls, backend } = mockSftpOnlyReadonly();
-    backend.handle({
-      session_download: (args) => {
-        downloadCalls.push(args);
-        if (downloadCalls.length === 1) throw new Error("no space left on device");
-        return "transfer-2";
-      },
-    });
-    vi.mocked(save).mockResolvedValueOnce("/local/hosts.txt");
-    render(REMOTE_RO_META);
-    await flush();
-    await act(async () => {
-      (query("file-editor-download") as HTMLButtonElement).click();
-    });
-    await flush();
-    await flush();
-
-    expect(failure).toHaveBeenCalledTimes(1);
-    const shown = failure.mock.calls[0][0];
-    expect(shown.title).toBe("Couldn't download \u201chosts\u201d");
-    expect(String(shown.reason)).toContain("no space left on device");
-    await act(async () => {
-      shown.retry?.();
-    });
-    await flush();
-    expect(downloadCalls.map((c) => c.localPath)).toEqual(["/local/hosts.txt", "/local/hosts.txt"]);
-    failure.mockRestore();
-  });
-
   it("keeps the exec-capable Edit-with-sudo path (no fallback) when a shell exists", async () => {
     installBackend({
       session_read_file: () => toB64("body\n"),
@@ -1365,9 +1316,11 @@ describe("FileEditor — SFTP-only read-only fallback (#1330)", () => {
     render(REMOTE_RO_META);
     await flush();
 
-    // The #1329 path is intact: the sudo entry point shows, fallback actions do not.
+    // The #1329 path is intact: the sudo entry point shows, the fallback notice does not.
     expect(query("file-editor-edit-with-sudo")).not.toBeNull();
-    expect(query("file-editor-save-copy")).toBeNull();
+    expect(query("file-editor-readonly-banner")?.textContent ?? "").not.toMatch(
+      /sudo elevation isn't available/i
+    );
     expect(query("file-editor-download")).toBeNull();
   });
 });
@@ -1495,12 +1448,17 @@ describe("FileEditor — session-layer backed tabs (#1557)", () => {
     await flush();
 
     // The session layer exposes read/write only: no writability probe, no sudo,
-    // no realpath-backed "save a copy", no SFTP download.
+    // no remote "save a copy" destination, no SFTP download.
     expect(query("file-editor-remote-badge")).not.toBeNull();
     expect(query("file-editor-readonly-badge")).toBeNull();
     expect(query("file-editor-edit-with-sudo")).toBeNull();
-    expect(query("file-editor-save-copy")).toBeNull();
     expect(query("file-editor-download")).toBeNull();
+    // Save a copy still works, to this computer: no remote-path dialog opens.
+    await act(async () => {
+      (query("file-editor-save-copy") as HTMLButtonElement).click();
+    });
+    await flush();
+    expect(document.querySelector('[data-testid="save-copy-dialog"]')).toBeNull();
     // The advanced ops are gated off the failed probe: no writability / realpath
     // round-trip is made once the backend reports it is not SFTP-backed.
     const calls = backend.calls.map((c) => c.command);
@@ -1667,7 +1625,7 @@ describe("FileEditor — SFTP-backed session tab reaches SFTP parity (#2420)", (
     expect(query("file-editor-sudo-badge")).not.toBeNull();
   });
 
-  it("offers the SFTP-only copy/download fallback when the session has no shell", async () => {
+  it("offers the SFTP-only Save a copy fallback when the session has no shell", async () => {
     mockSessionSftp({ execCapable: false, writable: "readOnly" });
     render(SESSION_SSH_META);
     await flush();
@@ -1678,7 +1636,7 @@ describe("FileEditor — SFTP-backed session tab reaches SFTP parity (#2420)", (
     expect(query("file-editor-edit-with-sudo")).toBeNull();
     expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
     expect(query("file-editor-save-copy")).not.toBeNull();
-    expect(query("file-editor-download")).not.toBeNull();
+    expect(query("file-editor-download")).toBeNull();
   });
 
   it("writes a copy to a writable path via the session layer", async () => {
@@ -1718,26 +1676,7 @@ describe("FileEditor — SFTP-backed session tab reaches SFTP parity (#2420)", (
     });
     await flush();
 
-    expect((docQuery("save-copy-input") as HTMLInputElement).value).toBe("/home/user/hosts");
-  });
-
-  it("downloads the file via session_download", async () => {
-    const { downloadCalls } = mockSessionSftp({ execCapable: false, writable: "readOnly" });
-    vi.mocked(save).mockResolvedValueOnce("/local/hosts.txt");
-    render(SESSION_SSH_META);
-    await flush();
-    await flush();
-
-    await act(async () => {
-      (query("file-editor-download") as HTMLButtonElement).click();
-    });
-    await flush();
-    await flush();
-
-    expect(downloadCalls).toHaveLength(1);
-    expect(downloadCalls[0].sessionId).toBe("sess-ssh-1");
-    expect(downloadCalls[0].remotePath).toBe("/etc/hosts");
-    expect(downloadCalls[0].localPath).toBe("/local/hosts.txt");
+    expect((docQuery("save-copy-input") as HTMLInputElement).value).toBe("/home/user/hosts (copy)");
   });
 });
 
@@ -1798,7 +1737,6 @@ describe("FileEditor — FTP writability hint + editing limits", () => {
     expect(banner?.textContent).toContain("read-only for your login");
     expect((query("file-editor-save") as HTMLButtonElement).disabled).toBe(true);
     // No SFTP-only affordances on a byte-based backend.
-    expect(query("file-editor-save-copy")).toBeNull();
     expect(query("file-editor-edit-with-sudo")).toBeNull();
     // The unknown-writability note is not shown once the answer is known.
     expect(query("file-editor-ftp-note")).toBeNull();

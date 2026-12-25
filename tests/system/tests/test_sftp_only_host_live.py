@@ -11,14 +11,13 @@ This drives the user's path end to end:
   session stays);
 - **Open files** → the Files sidebar lists the host over SFTP;
 - open the root-owned ``/etc/hostname`` → the #1330 SFTP-only read-only fallback:
-  the banner offers **Save a copy…** and **Download**, there is no "Edit with
-  sudo", and Save is disabled;
+  **Save a copy…** is offered, there is no "Edit with sudo", and Save is
+  disabled;
 - **Save a copy…** to a path in the user's home writes the (edited) buffer,
   read back from the container with ``docker exec``;
-- **Download** in the read-only banner saves the file locally through the
-  native Save dialog, stubbed with ``driver.stub_native_dialog`` (#4122): the
-  "Downloaded …" toast shows and the local file holds the remote contents
-  (#4128, was the manual MT-EDIT-01);
+- **Save a copy…** "On this computer" writes the edited buffer locally through
+  the native Save dialog, stubbed with ``driver.stub_native_dialog`` (#4122,
+  #8662; #4128, was the manual MT-EDIT-01);
 - the file browser's **Download** (context menu) and **Upload** (toolbar), whose
   native Save / Open dialogs are stubbed the same way, move the file over SFTP
   in both directions.
@@ -97,9 +96,8 @@ DISCONNECT_OVERLAY = "terminal-disconnect-overlay"
 SAVE_COPY_DIALOG = "save-copy-dialog"
 SAVE_COPY_INPUT = "save-copy-input"
 SAVE_COPY_SUBMIT = "save-copy-submit"
-#: The terminal success toast of a transfer ("Downloaded …" / "Uploaded …").
-TRANSFER_DONE_TOAST = "transfer-done-toast"
-TRANSFER_SUMMARY = "file-browser-transfer-summary"
+#: The dialog's "On this computer" destination (#8662).
+SAVE_COPY_DEST_LOCAL = "save-copy-dest-local"
 #: The file browser's Download context-menu item and Upload toolbar button.
 CTX_FILE_DOWNLOAD = "context-file-download"
 FILE_BROWSER_UPLOAD = "file-browser-upload"
@@ -220,9 +218,8 @@ class TestSftpOnlyHostLive(
         self.open_file_in_editor(ROOT_OWNED_NAME)
 
         self.wait_for_readonly()
-        # The SFTP-only fallback: copy / download, never sudo, Save disabled.
+        # The SFTP-only fallback: Save a copy, never sudo, Save disabled.
         self.wait(lambda: self.driver.exists(self.SAVE_COPY), what="the Save a copy action")
-        assert self.driver.exists(self.DOWNLOAD)
         assert not self.driver.exists(self.EDIT_WITH_SUDO)
 
         original = _container_read(_root_owned_path())
@@ -251,7 +248,7 @@ class TestSftpOnlyHostLive(
             _container_remove(copy_path)
 
     def _wait_local_file(self, path: Path, expected: str) -> None:
-        """Wait until a transfer has written ``expected`` to local file ``path``."""
+        """Wait until ``expected`` has been written to local file ``path``."""
 
         def written() -> bool:
             try:
@@ -259,35 +256,31 @@ class TestSftpOnlyHostLive(
             except (OSError, UnicodeDecodeError):
                 return False
 
-        self.wait(written, what=f"the remote contents to be downloaded to {path}")
+        self.wait(written, what=f"the expected contents to be written to {path}")
 
-    def _download_done_text(self) -> str | None:
-        """The finished download's one report: the toast, or the sidebar summary."""
-        if self.driver.exists(TRANSFER_DONE_TOAST):
-            return self.driver.get_text(TRANSFER_DONE_TOAST)
-        if self.driver.exists(TRANSFER_SUMMARY):
-            text = self.driver.get_text(TRANSFER_SUMMARY)
-            if "done" in text:
-                return text
-        return None
-
-    def test_read_only_banner_download_saves_the_file_locally(self):
-        """MT-EDIT-01: Download a read-only file through the native Save dialog."""
-        self._connect_files_only("sftp-only-download")
+    def test_save_a_copy_on_this_computer_holds_the_edits(self):
+        """MT-EDIT-01: a read-only file's copy on this computer holds the buffer (#8662)."""
+        self._connect_files_only("sftp-only-local-copy")
         self._open_files()
         self._browse_to_etc()
         self.open_file_in_editor(ROOT_OWNED_NAME)
         self.wait_for_readonly()
-        self.wait(lambda: self.driver.exists(self.DOWNLOAD), what="the Download action")
+        self.wait(lambda: self.driver.exists(self.SAVE_COPY), what="the Save a copy action")
 
-        target = Path(tempfile.mkdtemp(prefix="thub-sftp-download-")) / ROOT_OWNED_NAME
+        original = _container_read(_root_owned_path())
+        self.dirty_editor()
+        target = Path(tempfile.mkdtemp(prefix="thub-sftp-local-copy-")) / ROOT_OWNED_NAME
+        self.driver.click(self.SAVE_COPY)
+        self.wait(lambda: self.driver.exists(SAVE_COPY_DEST_LOCAL), what="the Save a copy dialog")
+        self.driver.click(SAVE_COPY_DEST_LOCAL)
         self.driver.stub_native_dialog("save", target)
-        self.driver.click(self.DOWNLOAD)
-        # One place reports the finished download (#5859): the file browser's
-        # transfer summary while it is on screen, else the "Downloaded …" toast.
-        done = self.wait(lambda: self._download_done_text(), what="the finished download")
-        assert f"Downloaded {ROOT_OWNED_NAME}" in done or "done" in done, f"unexpected: {done!r}"
-        self._wait_local_file(target, _container_read(_root_owned_path()))
+        self.driver.click(SAVE_COPY_SUBMIT)
+        # The copy is the edited buffer, not the server's file.
+        self._wait_local_file(target, _flip_eol(original))
+        self.wait(
+            lambda: not self.driver.exists(SAVE_COPY_DIALOG),
+            what="the Save a copy dialog to close after the write",
+        )
 
     def test_file_browser_download_saves_the_file_locally(self):
         """The context-menu Download writes the remote file to the picked path."""

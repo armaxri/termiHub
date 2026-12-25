@@ -52,7 +52,6 @@ class EditorUi(HarnessMixin):
     SUDO_BADGE = "file-editor-sudo-badge"
     SAVE_ERROR = "file-editor-save-error"
     SAVE_COPY = "file-editor-save-copy"
-    DOWNLOAD = "file-editor-download"
     SUDO_DIALOG = "sudo-prompt-dialog"
     SUDO_INPUT = "sudo-prompt-input"
     SUDO_SUBMIT = "sudo-prompt-submit"
