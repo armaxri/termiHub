@@ -433,7 +433,12 @@ changed.
 Split the terminal area into multiple panels:
 
 - Click the **Split** button in the toolbar, or **drag a tab** to the edge of a panel
-- **Drag the divider** to resize panels
+- **Drag the divider** to resize panels. A focused divider also takes the arrow keys
+- **Resize from the keyboard** with **Grow panel width**, **Shrink panel width**, **Grow panel
+  height** and **Shrink panel height** in the command palette. On macOS they are
+  `Cmd+Ctrl+<Arrow>`. Each step is 24 px, and a panel never gets smaller than its minimum size.
+  They work while a terminal has focus and resize the nearest split around the active panel in
+  that direction
 - **Close panel** (X) removes a panel and moves its tabs to an adjacent one
 - Splits can be nested (horizontal within vertical and vice versa)
 - Drag tabs between panels or to panel edges to create new splits. While you drag, the highlighted

@@ -78,3 +78,139 @@ export function requestEvenOutPanels(ids: string[]): void {
     new CustomEvent<EvenOutPanelsDetail>(EVEN_OUT_PANELS_EVENT, { detail: { splitIds: ids } })
   );
 }
+
+/**
+ * Resizing the active panel from the keyboard (#8865).
+ *
+ * "Grow / Shrink panel width / height" act on the nearest split around the
+ * active panel that lays its children out along that axis. Like evening out,
+ * they reach the live group through a window event ({@link RESIZE_PANEL_EVENT})
+ * and its `setLayout` handle; the group then reports the settled layout to
+ * `onLayoutChanged`, which persists it through `setPanelSizes`.
+ */
+
+/** Which size of the active panel a resize command changes. */
+export type ResizeAxis = "width" | "height";
+
+/** One keyboard resize step, in pixels: about two terminal columns or one row. */
+export const PANEL_RESIZE_STEP_PX = 24;
+
+/** The step in percent when the group's size is unknown (no layout yet). */
+const FALLBACK_STEP_PERCENT = 5;
+
+/** Window event asking one split to grow or shrink one of its children. */
+export const RESIZE_PANEL_EVENT = "termihub:resize-panel";
+
+/** The detail of {@link RESIZE_PANEL_EVENT}. */
+export interface ResizePanelDetail {
+  /** The split whose layout changes. */
+  splitId: string;
+  /** The split's child that holds the active panel. */
+  childId: string;
+  /** `true` to grow the child, `false` to shrink it. */
+  grow: boolean;
+}
+
+/** The split a resize along `axis` changes, and its child holding the panel. */
+export interface PanelResizeTarget {
+  splitId: string;
+  childId: string;
+}
+
+/** The split direction that lays children out along `axis`. */
+function directionFor(axis: ResizeAxis): "horizontal" | "vertical" {
+  return axis === "width" ? "horizontal" : "vertical";
+}
+
+/**
+ * The innermost split around `panelId` whose children sit along `axis` (side
+ * by side for width, stacked for height), with its child that holds the panel.
+ * `null` when the panel is missing or no such split encloses it.
+ */
+export function panelResizeTarget(
+  root: PanelNode,
+  panelId: string | null | undefined,
+  axis: ResizeAxis
+): PanelResizeTarget | null {
+  if (!panelId) return null;
+  const direction = directionFor(axis);
+  const walk = (node: PanelNode): PanelResizeTarget | null | undefined => {
+    if (node.type === "leaf") return node.id === panelId ? null : undefined;
+    for (const child of node.children) {
+      const inner = walk(child);
+      if (inner === undefined) continue;
+      if (inner) return inner;
+      return node.direction === direction && node.children.length > 1
+        ? { splitId: node.id, childId: child.id }
+        : null;
+    }
+    return undefined;
+  };
+  return walk(root) ?? null;
+}
+
+/** Ask a split to grow or shrink its child holding the active panel. */
+export function requestResizePanel(target: PanelResizeTarget, grow: boolean): void {
+  window.dispatchEvent(
+    new CustomEvent<ResizePanelDetail>(RESIZE_PANEL_EVENT, { detail: { ...target, grow } })
+  );
+}
+
+/**
+ * The step and floor of a keyboard resize in percent of a group `groupPx`
+ * pixels long: {@link PANEL_RESIZE_STEP_PX} and the orientation's
+ * {@link PANEL_MIN_SIZE}. Without a size, a 5 % step and no floor.
+ */
+export function resizeStepPercent(
+  groupPx: number,
+  orientation: "horizontal" | "vertical"
+): { step: number; min: number } {
+  if (!Number.isFinite(groupPx) || groupPx <= 0) {
+    return { step: FALLBACK_STEP_PERCENT, min: 0 };
+  }
+  const minPx = parseFloat(PANEL_MIN_SIZE[orientation]);
+  return { step: (PANEL_RESIZE_STEP_PX / groupPx) * 100, min: (minPx / groupPx) * 100 };
+}
+
+/** Sizes closer than this (in percent) count as no change. */
+const RESIZE_EPSILON = 0.01;
+
+/**
+ * The layout with `childId` grown (`delta` > 0) or shrunk (`delta` < 0) by
+ * `|delta|` percent, no panel going below `min` percent. Growing takes space
+ * from the panels after it, nearest first, then from those before it; shrinking
+ * gives it to the next panel, or the previous one when it is the last. `order`
+ * is the children's order. `null` when nothing can change.
+ */
+export function resizeLayout(
+  layout: PanelLayout,
+  order: readonly string[],
+  childId: string,
+  delta: number,
+  min: number
+): PanelLayout | null {
+  const index = order.indexOf(childId);
+  if (index < 0 || order.length < 2 || delta === 0) return null;
+  if (!order.every((id) => Number.isFinite(layout[id]))) return null;
+  const next: PanelLayout = { ...layout };
+  if (delta > 0) {
+    const donors = [...order.slice(index + 1), ...order.slice(0, index).reverse()];
+    let wanted = delta;
+    for (const id of donors) {
+      if (wanted <= 0) break;
+      const give = Math.min(wanted, Math.max(0, next[id] - min));
+      next[id] -= give;
+      wanted -= give;
+    }
+    const gained = delta - wanted;
+    if (gained < RESIZE_EPSILON) return null;
+    next[childId] += gained;
+    return next;
+  }
+  const give = Math.min(-delta, Math.max(0, next[childId] - min));
+  if (give < RESIZE_EPSILON) return null;
+  const receiver = index + 1 < order.length ? order[index + 1] : order[index - 1];
+  next[childId] -= give;
+  next[receiver] += give;
+  return next;
+}
