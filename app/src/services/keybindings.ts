@@ -1534,6 +1534,22 @@ function isStaleInterfaceSizeOverride(action: string, combo: KeyCombo | KeyCombo
   return combosEqual(combo, isMac() ? legacy[0] : legacy[1]);
 }
 
+/**
+ * Why {@link setOverrides} would drop the override `combo` for `action`, or
+ * `null` when it is kept (#8911): `"unusable"` for a modifier-only action given
+ * a chord that would trap the user, `"old-default"` for an interface size key
+ * from before #6754. An import preview skips such an entry and says why,
+ * rather than counting it.
+ */
+export function overrideRejection(
+  action: string,
+  combo: KeyCombo | KeyCombo[]
+): "unusable" | "old-default" | null {
+  if (!isAcceptableOverride(action, combo)) return "unusable";
+  if (isStaleInterfaceSizeOverride(action, combo)) return "old-default";
+  return null;
+}
+
 /** Set user overrides from persisted settings. */
 export function setOverrides(entries: KeybindingOverrideEntry[]): void {
   overrides = entries
@@ -1723,6 +1739,21 @@ export function releaseBindingFrom(action: string, candidate: KeyCombo | KeyComb
   );
   if (kept.length === 0) unbindAction(action);
   else setOverride(action, kept[0]);
+}
+
+/**
+ * Give `action` the binding `combo`, taking it from every action that holds it
+ * (#8911): the "take it" choice for an import conflict, released the same way
+ * as a recording's Reassign ({@link releaseBindingFrom}). Bounded by the
+ * number of actions, so it always terminates.
+ */
+export function takeBinding(action: string, combo: KeyCombo | KeyCombo[]): void {
+  let owner = checkConflict(combo, action);
+  for (let left = DEFAULT_BINDINGS.length; owner && left > 0; left--) {
+    releaseBindingFrom(owner, combo);
+    owner = checkConflict(combo, action);
+  }
+  setOverride(action, combo);
 }
 
 /** The platform default binding of `action`, or `null` when it ships unbound. */
