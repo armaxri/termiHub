@@ -35,8 +35,14 @@ import { BroadcastScopeDialog } from "./BroadcastScopeDialog";
 import { SplitView } from "@/components/SplitView";
 import { terminalDispatcher } from "@/services/events";
 import { TAURI_EVENT } from "@/services/eventNames";
-import { sessionLoggingStart, sessionLoggingStop, sessionLoggingStatus } from "@/services/api";
+import { sessionLoggingStatus } from "@/services/api";
 import { useSessionLoggingStore } from "@/store/sessionLoggingState";
+import {
+  applySessionLogStatus,
+  startSessionLogging,
+  stopSessionLogging,
+} from "./sessionLoggingActions";
+import { useSessionLogWatch } from "./useSessionLogWatch";
 import {
   OPEN_BROADCAST_SCOPE_EVENT,
   requestBroadcastScope,
@@ -174,23 +180,16 @@ export function TerminalView() {
 
   // Keep the toggle's pressed state honest when the active terminal changes:
   // logging may have been started elsewhere (per-connection setting) or stopped
-  // by the session ending, so re-query the backend for the active session.
+  // by the session ending, so re-query the backend for the active session. A
+  // transcript that stops being written is reported by the watch below as it
+  // happens (#8817), and here once more only if it began failing unseen.
   useEffect(() => {
     if (!activeSessionId) return;
     let cancelled = false;
     sessionLoggingStatus(activeSessionId)
       .then((status) => {
         if (cancelled) return;
-        // The transcript stopped receiving output (disk full, file gone): say
-        // so, once per session, instead of logging silently into nothing (#7304).
-        if (status?.writeError) {
-          toast.failure({
-            title: "Couldn't write the session log",
-            reason: `${status.path}: ${status.writeError}`,
-            id: `session-log-write-error-${activeSessionId}`,
-          });
-        }
-        useSessionLoggingStore.getState().setLogging(activeSessionId, !!status);
+        applySessionLogStatus(activeSessionId, status);
       })
       .catch((err: unknown) => {
         // Only the toolbar's logging indicator may be stale; nothing the user did failed.
@@ -200,8 +199,13 @@ export function TerminalView() {
       cancelled = true;
     };
   }, [activeSessionId]);
+  useSessionLogWatch();
 
   const isActiveSessionLogging = activeSessionId ? loggingSessions.has(activeSessionId) : false;
+  // The active session's transcript, so the chip names its file and a failure (#8816, #8817).
+  const activeTranscript = useSessionLoggingStore((s) =>
+    activeSessionId ? (s.info.get(activeSessionId) ?? null) : null
+  );
 
   const handleNewTerminal = () => {
     addLocalShellTab();
@@ -217,23 +221,8 @@ export function TerminalView() {
       return;
     }
     const sid = tab.sessionId;
-    if (loggingSessions.has(sid)) {
-      try {
-        await sessionLoggingStop(sid);
-        useSessionLoggingStore.getState().setLogging(sid, false);
-      } catch (e) {
-        toast.failure({ title: `Couldn't stop logging`, reason: e });
-      }
-      return;
-    }
-    try {
-      const path = await sessionLoggingStart(sid, undefined, true);
-      useSessionLoggingStore.getState().setLogging(sid, true);
-      // toast-policy: no-in-place-surface — names the log file on disk
-      toast.success(`Logging session output to ${path}`);
-    } catch (e) {
-      toast.failure({ title: `Couldn't start logging`, reason: e });
-    }
+    if (loggingSessions.has(sid)) await stopSessionLogging(sid);
+    else await startSessionLogging(sid);
   };
 
   // The toggle-session-logging and run-automation shortcuts / palette entries
@@ -406,6 +395,7 @@ export function TerminalView() {
               broadcastActive={broadcastActive}
               onToggleBroadcast={handleToggleBroadcast}
               loggingActive={isActiveSessionLogging}
+              loggingTranscript={activeTranscript}
               onToggleLogging={() => void handleToggleLogging()}
               recordingLabel={recordingLabel}
               recording={recording !== null}

@@ -2218,7 +2218,12 @@ const en = {
   "terminalToolbar.logging.description": "Saves everything the session prints to a file",
   "terminalToolbar.play.start": "Run automation…",
   "terminalToolbar.chip.broadcast": "Broadcasting",
-  "terminalToolbar.chip.logging": "Logging",
+  // A control like the recording chip: it says what a click does (#8817).
+  "terminalToolbar.chip.logging": "Stop logging",
+  "terminalToolbar.chip.loggingFailing": "Stop logging (writes failing)",
+  "terminalToolbar.chip.loggingTo": "Logging this session to {file}. Click to stop.",
+  "terminalToolbar.chip.loggingFailed":
+    "Couldn't write to {file}: {error}. Output since then is missing. Click to stop logging.",
   "terminalToolbar.chip.recording": "Stop recording",
   "terminalToolbar.chip.recordingIn": "Stop recording in {tab}",
   "recording.leaveOut":

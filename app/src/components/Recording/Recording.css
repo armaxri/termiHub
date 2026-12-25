@@ -93,9 +93,6 @@
 
 /* ── Tab badge ───────────────────────────────────────────────────────── */
 .tab__recording-badge {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
   color: var(--color-error);
 }
 
