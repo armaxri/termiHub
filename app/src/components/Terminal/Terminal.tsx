@@ -229,7 +229,8 @@ function setClassifiedSpawnError(tabId: string, err: unknown): void {
       parsed.refusedHostKey,
       parsed.authFailure?.reason === "methodNotOffered"
         ? parsed.authFailure.acceptedMethods
-        : undefined
+        : undefined,
+      parsed.jumpHost
     );
 }
 
