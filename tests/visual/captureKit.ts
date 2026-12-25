@@ -82,6 +82,30 @@ export async function showSidebar(page: Page, view: string): Promise<void> {
   await page.locator(id("sidebar")).waitFor();
 }
 
+/**
+ * Click a status-bar item the way a user reaches it (#6390, #6415): in the bar
+ * when it has room, otherwise behind "N more", whose popover is opened first.
+ * Which items collapse depends on the window and the font's metrics, so a spec
+ * must not assume an item is in the bar. Retries while the bar is still laying out.
+ */
+export async function clickStatusItem(page: Page, testId: string): Promise<void> {
+  const item = page.locator(id(testId));
+  const panel = page.locator(id("status-bar-overflow-panel"));
+  await expect(async () => {
+    if (!(await item.isVisible())) {
+      const collapsed = await item.evaluate(
+        (el) => el.closest('[data-testid="status-bar-overflow-panel"]') !== null
+      );
+      if (!collapsed) throw new Error(`${testId} is neither in the bar nor behind "N more"`);
+      if ((await panel.getAttribute("data-open")) !== "true") {
+        await page.locator(id("status-bar-overflow")).click({ timeout: 2_000 });
+      }
+      await expect(panel).toHaveAttribute("data-open", "true", { timeout: 2_000 });
+    }
+    await item.click({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 /** Move the pointer to the window's corner so nothing shows a hover state. */
 export async function restPointer(page: Page): Promise<void> {
   const size = page.viewportSize() ?? { width: 800, height: 600 };

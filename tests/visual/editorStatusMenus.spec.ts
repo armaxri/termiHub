@@ -14,7 +14,14 @@
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { boot, CAPTURE_THEMES, CAPTURE_WINDOWS, CaptureSet, id } from "./captureKit";
+import {
+  boot,
+  CAPTURE_THEMES,
+  CAPTURE_WINDOWS,
+  CaptureSet,
+  clickStatusItem,
+  id,
+} from "./captureKit";
 
 const STATES = {
   bar: "An editor tab is open: can I read its position, indentation, encoding, line endings and language?",
@@ -60,12 +67,15 @@ async function showStatus(page: Page, status: Record<string, unknown>): Promise<
   await page.evaluate((s) => {
     window.__visual.store.getState().setEditorStatus(s as never);
   }, status);
-  await expect(page.locator(id("status-bar-language"))).toBeVisible();
+  await expect(page.locator(id("status-bar-language"))).toBeAttached();
 }
 
-/** Open the status-bar menu behind `trigger` and wait for `row`. */
+/**
+ * Open the status-bar menu behind `trigger` and wait for `row`. At the minimum
+ * window some items sit behind "N more"; they are reached through it.
+ */
 async function openMenu(page: Page, trigger: string, row: string): Promise<void> {
-  await page.locator(id(trigger)).click();
+  await clickStatusItem(page, trigger);
   await expect(page.locator(id(row))).toBeVisible();
 }
 
