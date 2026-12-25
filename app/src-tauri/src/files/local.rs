@@ -1,5 +1,4 @@
 use crate::utils::errors::TerminalError;
-use termihub_core::errors::FileErrorKind;
 use termihub_core::files::FileEntry;
 use termihub_core::util::quote_name::quote_name;
 
@@ -34,54 +33,6 @@ pub fn mkdir(path: &str) -> Result<(), TerminalError> {
 pub fn delete(path: &str, is_directory: bool) -> Result<(), TerminalError> {
     termihub_core::files::local::delete_sync(path, is_directory)?;
     Ok(())
-}
-
-/// The log label of a failed move to the Trash.
-const TRASH_BACKEND: &str = "Trash";
-
-/// Move a file or folder to the operating system's Trash / Recycle Bin (#8802):
-/// the local file browser's Delete, which can be undone from the Trash.
-///
-/// Fails with a typed `not_found` when nothing is at `path`, and with a typed
-/// `not_supported` when the Trash cannot take it (a network mount, a volume
-/// without a Trash, a root folder): the file browser then offers a permanent
-/// delete instead and says why.
-pub fn move_to_trash(path: &str) -> Result<(), TerminalError> {
-    move_to_trash_with(path, |p| trash::delete(p))
-}
-
-/// [`move_to_trash`] through `trasher`, the call that moves the item, so tests
-/// never touch the real Trash.
-pub(crate) fn move_to_trash_with(
-    path: &str,
-    trasher: impl FnOnce(&std::path::Path) -> Result<(), trash::Error>,
-) -> Result<(), TerminalError> {
-    let target = fs_path(path)?;
-    if let Err(err) = std::fs::symlink_metadata(&target) {
-        let kind = if err.kind() == std::io::ErrorKind::NotFound {
-            FileErrorKind::NotFound
-        } else {
-            FileErrorKind::PermissionDenied
-        };
-        return Err(TerminalError::FileOperation {
-            backend: TRASH_BACKEND,
-            kind,
-            message: format!("{}: {err}", quote_name(path)),
-        });
-    }
-    trasher(&target).map_err(|err| TerminalError::FileOperation {
-        backend: TRASH_BACKEND,
-        kind: FileErrorKind::NotSupported,
-        message: trash_failure_reason(&err),
-    })
-}
-
-/// Why the Trash refused an item, in words the file browser can show.
-fn trash_failure_reason(err: &trash::Error) -> String {
-    match err {
-        trash::Error::TargetedRoot => "A root folder can't go to the Trash.".to_string(),
-        other => format!("The Trash isn't available here ({other})."),
-    }
 }
 
 /// Rename a file or directory.
@@ -284,62 +235,6 @@ pub fn write_new_file_bytes(path: &str, bytes: &[u8]) -> Result<(), TerminalErro
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn move_to_trash_hands_the_existing_item_to_the_trash() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("notes.txt");
-        std::fs::write(&file, "x").unwrap();
-        let mut seen = None;
-        move_to_trash_with(file.to_str().unwrap(), |p| {
-            seen = Some(p.to_path_buf());
-            Ok(())
-        })
-        .unwrap();
-        assert_eq!(seen.as_deref(), Some(file.as_path()));
-        // The seam did nothing, so the file is untouched.
-        assert!(file.exists());
-    }
-
-    #[test]
-    fn move_to_trash_of_a_missing_item_is_not_found_and_never_calls_the_trash() {
-        let dir = tempfile::tempdir().unwrap();
-        let missing = dir.path().join("gone.txt");
-        let err = move_to_trash_with(missing.to_str().unwrap(), |_| {
-            panic!("the trash must not be asked for a missing item")
-        })
-        .expect_err("missing");
-        assert_eq!(err.code(), crate::utils::errors::IpcErrorCode::NotFound);
-    }
-
-    #[test]
-    fn a_trash_refusal_is_not_supported_and_says_why() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("a.txt");
-        std::fs::write(&file, "x").unwrap();
-        let err = move_to_trash_with(file.to_str().unwrap(), |_| {
-            Err(trash::Error::Unknown {
-                description: "no trash on this volume".into(),
-            })
-        })
-        .expect_err("refused");
-        assert_eq!(err.code(), crate::utils::errors::IpcErrorCode::NotSupported);
-        let message = err.display_message();
-        assert!(message.contains("Trash isn't available"), "{message}");
-        assert!(message.contains("no trash on this volume"), "{message}");
-        assert!(file.exists());
-    }
-
-    #[test]
-    fn a_root_folder_refusal_reads_as_such() {
-        let dir = tempfile::tempdir().unwrap();
-        let err = move_to_trash_with(dir.path().to_str().unwrap(), |_| {
-            Err(trash::Error::TargetedRoot)
-        })
-        .expect_err("root");
-        assert_eq!(err.code(), crate::utils::errors::IpcErrorCode::NotSupported);
-        assert!(err.display_message().contains("root folder"));
-    }
 
     #[test]
     fn rename_without_overwrite_keeps_an_existing_target() {
