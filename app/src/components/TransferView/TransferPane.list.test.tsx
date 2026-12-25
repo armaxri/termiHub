@@ -297,6 +297,28 @@ describe("TransferPane list (#6643)", () => {
     expect(listing.refresh).toHaveBeenCalled();
   });
 
+  it("keeps focus on a renamed entry at its new sorted place (#8931)", async () => {
+    const logs = (first: string) => [
+      entry(first),
+      ...Array.from({ length: 300 }, (_, i) => entry(`service-${String(i).padStart(3, "0")}.log`)),
+    ];
+    await render(logs("aaa.log"));
+    await key("F2"); // the cursor starts on aaa.log
+    const input = q("transfer-pane-local-rename-input") as HTMLInputElement;
+    await type(input, "zzz.log");
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(listing.ops.rename).toHaveBeenCalledWith("/home/aaa.log", "/home/zzz.log");
+    // The pane lists the folder again: the renamed entry sorts to the bottom.
+    listing = { ...listing, entries: logs("zzz.log") };
+    await act(async () => root.render(<Harness />));
+    const row = q("transfer-pane-local-row-zzz.log");
+    expect(row).not.toBeNull();
+    expect(row!.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(row);
+  });
+
   it("names the remote host and a folder's contents in the delete confirm (#7100)", async () => {
     pane = { side: "remote", title: "alice@db (SFTP)" };
     try {
@@ -467,6 +489,26 @@ describe("TransferPane list (#6643)", () => {
         await enter(input, "CON");
         expect(listing.ops.mkdir).toHaveBeenCalledWith("/home/CON");
       });
+    });
+
+    it("selects, focuses and scrolls to the new folder (#8931)", async () => {
+      const folders = Array.from({ length: 300 }, (_, i) =>
+        entry(`folder-${String(i).padStart(3, "0")}`, { isDirectory: true })
+      );
+      await render([entry("docs", { isDirectory: true }), ...folders]);
+      const input = await openNewFolder();
+      await enter(input, "zz-new");
+      expect(q("transfer-pane-local-new-folder-input")).toBeNull();
+      // The pane lists the folder again, with the new one far below the window.
+      listing = {
+        ...listing,
+        entries: [...listing.entries, entry("zz-new", { path: "/home/zz-new", isDirectory: true })],
+      };
+      await act(async () => root.render(<Harness />));
+      const row = q("transfer-pane-local-row-zz-new");
+      expect(row).not.toBeNull();
+      expect(row!.getAttribute("aria-selected")).toBe("true");
+      expect(document.activeElement).toBe(row);
     });
 
     it("keeps the field on the typed name when the folder cannot be made", async () => {
