@@ -1,6 +1,6 @@
-import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { getActionAccelerator } from "@/services/keybindings";
+import { commandIcon } from "@/services/commandIcons";
 import { percentToZoom, zoomToPercent } from "@/utils/interfaceZoom";
 import {
   MenuItem,
@@ -12,6 +12,11 @@ import {
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { StatusBarMenu } from "./StatusBarMenu";
+
+/** The zoom glyphs are the command palette's icons for the same actions. */
+const ZoomInIcon = commandIcon("zoom-in");
+const ZoomOutIcon = commandIcon("zoom-out");
+const ZoomResetIcon = commandIcon("zoom-reset");
 
 /** The sizes the menu offers, in percent. */
 export const INTERFACE_SIZE_STEPS: readonly number[] = [75, 90, 100, 110, 125, 150, 175, 200];
@@ -42,7 +47,7 @@ export function InterfaceSizeStatus() {
       menuTestId="interface-size-menu"
       value={
         <>
-          <ZoomIn size={ICON_SIZE.xs} aria-hidden />
+          <ZoomInIcon size={ICON_SIZE.xs} aria-hidden />
           <span className="status-bar__label">Interface {percent} %</span>
         </>
       }
@@ -65,7 +70,7 @@ export function InterfaceSizeStatus() {
       </MenuRadioGroup>
       <MenuSeparator />
       <MenuItem
-        icon={<ZoomIn size={ICON_SIZE.sm} aria-hidden />}
+        icon={<ZoomInIcon size={ICON_SIZE.sm} aria-hidden />}
         shortcut={getActionAccelerator("zoom-in") ?? undefined}
         onSelect={zoomIn}
         data-testid="interface-size-zoom-in"
@@ -73,7 +78,7 @@ export function InterfaceSizeStatus() {
         Zoom in
       </MenuItem>
       <MenuItem
-        icon={<ZoomOut size={ICON_SIZE.sm} aria-hidden />}
+        icon={<ZoomOutIcon size={ICON_SIZE.sm} aria-hidden />}
         shortcut={getActionAccelerator("zoom-out") ?? undefined}
         onSelect={zoomOut}
         data-testid="interface-size-zoom-out"
@@ -81,7 +86,7 @@ export function InterfaceSizeStatus() {
         Zoom out
       </MenuItem>
       <MenuItem
-        icon={<RotateCcw size={ICON_SIZE.sm} aria-hidden />}
+        icon={<ZoomResetIcon size={ICON_SIZE.sm} aria-hidden />}
         shortcut={getActionAccelerator("zoom-reset") ?? undefined}
         onSelect={zoomReset}
         data-testid="interface-size-reset"

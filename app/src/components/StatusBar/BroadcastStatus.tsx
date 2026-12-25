@@ -1,9 +1,10 @@
-import { CircleStop, Radio } from "lucide-react";
+import { Radio } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
 import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { getAllTabsAcrossGroupTrees } from "@/store/layoutSelectors";
 import { MenuItem, MenuLabel, MenuSeparator } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { StatusBarMenu } from "./StatusBarMenu";
 
 /** Props for {@link BroadcastTargetRows}. */
@@ -96,7 +97,7 @@ export function BroadcastStatus() {
       <BroadcastTargetRows targetTabIds={broadcast.targetTabIds} />
       <MenuSeparator />
       <MenuItem
-        icon={<CircleStop size={ICON_SIZE.sm} aria-hidden />}
+        icon={<MEANING_ICONS.stop size={ICON_SIZE.sm} aria-hidden />}
         onSelect={stopBroadcast}
         data-testid="broadcast-status-stop"
       >

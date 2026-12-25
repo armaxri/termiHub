@@ -8,6 +8,7 @@ import type React from "react";
 import { describe, it, expect, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { withTooltip } from "@/test/tooltip";
 
 /** Render into a detached container and return it (React 19 createRoot). */
 function render(ui: React.ReactElement): { container: HTMLElement } {
@@ -127,7 +128,7 @@ describe("connection type icons don't borrow other meanings (#5850)", () => {
     useAppStore.setState({
       credentialStoreStatus: { mode: "os_keychain", status: "unlocked" },
     } as never);
-    const { container } = render(<CredentialStoreIndicator />);
+    const { container } = render(withTooltip(<CredentialStoreIndicator />));
     const keychain = iconIdOf(container);
     expect(keychain).toBe("key-round");
     const typeIds = ALL_TYPES.map((t) => getConnectionTypeIconInfo(t).id);
