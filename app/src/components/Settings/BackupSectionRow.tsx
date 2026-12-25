@@ -1,9 +1,10 @@
 import type { BackupSectionPreview, RestoreMode } from "@/types/backup";
 import type { VaultConflictStrategy } from "@/types/credential";
-import { BreakableToken, Checkbox, Disclosure, Select } from "@/components/ui";
-import { showExactly } from "@/utils/showExactly";
+import { Checkbox, Select } from "@/components/ui";
 import { t } from "@/i18n/catalog";
 import { countOf } from "./storedData";
+import { midSentence } from "./backupExportForm";
+import { ConflictChoice, ConflictNames } from "./ConflictChoice";
 
 /** How the user chose to restore one section. */
 export interface SectionChoice {
@@ -18,6 +19,8 @@ interface BackupSectionRowProps {
   /** Whether the section can be restored (not newer / invalid / unknown). */
   restorable: boolean;
   onChange: (patch: Partial<SectionChoice>) => void;
+  /** Whether a safety copy is saved first, so a replaced item can be restored. */
+  undoable?: boolean;
 }
 
 /**
@@ -53,16 +56,6 @@ export function sectionSummary(section: BackupSectionPreview): string {
 }
 
 /**
- * The differing items by name (#8701), with "and N more" for those the
- * preview counts but does not name.
- */
-export function differingNames(section: BackupSectionPreview): string[] {
-  const names = section.conflictNames;
-  const more = section.conflictCount - names.length;
-  return more > 0 ? [...names, `and ${more} more`] : names;
-}
-
-/**
  * Under a replace-only section left out of the restore (the default, #5824):
  * what happens now, and what ticking it would do. The one sentence that says
  * so: the summary beside the name only says the backup holds them (#7622).
@@ -73,7 +66,13 @@ export function keepCurrentText(section: BackupSectionPreview): string {
 }
 
 /** One section in the restore preview: include, merge/replace, conflicts. */
-export function BackupSectionRow({ section, choice, restorable, onChange }: BackupSectionRowProps) {
+export function BackupSectionRow({
+  section,
+  choice,
+  restorable,
+  onChange,
+  undoable = false,
+}: BackupSectionRowProps) {
   const id = `backup-restore-${section.id}`;
   const included = restorable && (choice?.include ?? false);
   // Trust stores always keep the current keys on a conflict: no choice to offer.
@@ -118,38 +117,28 @@ export function BackupSectionRow({ section, choice, restorable, onChange }: Back
                   { value: "replace", label: "Replace" },
                 ]}
               />
-              {showConflicts && (
-                <Select
-                  value={choice?.conflicts}
-                  onChange={(c) => onChange({ conflicts: c as VaultConflictStrategy })}
-                  aria-label={`When ${section.label} already exist`}
-                  data-testid={`backup-restore-conflicts-${section.id}`}
-                  options={[
-                    { value: "skip", label: "Keep mine" },
-                    { value: "overwrite", label: "Use backup" },
-                  ]}
-                />
-              )}
             </div>
           )}
         </div>
         {restorable && section.conflictCount > 0 && (
-          // Which items differ, so Keep mine / Use backup is no blind pick (#8701).
-          // The shared disclosure, as "restored switched off" below the list.
-          <Disclosure
-            className="backup-restore__off"
+          // Which items differ, so the choice is no blind pick (#8701). Listed
+          // even while the section is not ticked; the choice follows below.
+          <ConflictNames
+            names={section.conflictNames}
+            count={section.conflictCount}
             data-testid={`backup-restore-differ-${section.id}`}
-            summary={`Which ${section.conflictCount === 1 ? "one differs" : "ones differ"}`}
-          >
-            <ul>
-              {differingNames(section).map((name, i) => (
-                // Two items may share a name: the position keeps them apart.
-                <li key={i}>
-                  <BreakableToken className="backup-restore__name" text={showExactly(name)} />
-                </li>
-              ))}
-            </ul>
-          </Disclosure>
+          />
+        )}
+        {showConflicts && (
+          // The one conflict choice (#8702), as in the older-export import.
+          <ConflictChoice
+            count={section.conflictCount}
+            value={choice.conflicts}
+            onChange={(conflicts) => onChange({ conflicts })}
+            subject={midSentence(section.label)}
+            undoable={undoable}
+            testIdBase={`backup-restore-conflicts-${section.id}`}
+          />
         )}
         {restorable && !section.supportsMerge && !included && (
           <p className="backup-restore__detail" data-testid={`backup-restore-keep-${section.id}`}>

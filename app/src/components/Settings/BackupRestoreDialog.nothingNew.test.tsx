@@ -18,7 +18,8 @@ import {
   defaultChoices,
   NOTHING_CHANGES_TEXT,
 } from "./BackupRestoreDialog";
-import { differingNames, sectionSummary } from "./BackupSectionRow";
+import { sectionSummary } from "./BackupSectionRow";
+import { conflictNameList } from "./ConflictChoice";
 
 vi.mock("@/services/api", async () => {
   const actual = await vi.importActual<typeof import("@/services/api")>("@/services/api");
@@ -131,11 +132,8 @@ describe("nothing-new sections (#8701)", () => {
 describe("differing items by name (#8701)", () => {
   it("lists the named items and how many more there are", () => {
     const names = Array.from({ length: 10 }, (_, i) => `server-${i}`);
-    expect(differingNames(section({ conflictCount: 12, conflictNames: names }))).toEqual([
-      ...names,
-      "and 2 more",
-    ]);
-    expect(differingNames(section({ conflictCount: 1, conflictNames: ["web"] }))).toEqual(["web"]);
+    expect(conflictNameList(names, 12)).toEqual([...names, "and 2 more"]);
+    expect(conflictNameList(["web"], 1)).toEqual(["web"]);
   });
 });
 
