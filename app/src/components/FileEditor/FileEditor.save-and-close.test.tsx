@@ -9,6 +9,7 @@ import type { EditorTabMeta } from "@/types/terminal";
 import type { ElevatedWriteResult } from "@/types/generated/ElevatedWriteResult";
 import type { FileEntry } from "@/types/generated/FileEntry";
 import { fakeBackend, type CommandHandlers } from "@/test/fakeBackend";
+import { utf8Base64 } from "@/test/fileBytes";
 
 // Render Monaco as a plain textarea so the editor mounts in jsdom and we can
 // drive content changes through its onChange (mirrors FileEditor.test.tsx).
@@ -171,7 +172,7 @@ describe("FileEditor — Save and close gates on a real save", () => {
   it("keeps the tab open (and shows the error) when the save fails", async () => {
     fakeBackend({
       ...MOUNT,
-      local_read_file: () => "body\n",
+      local_read_file_bytes: () => utf8Base64("body\n"),
       local_write_file: () => {
         throw new Error("write note.txt: permission denied");
       },
@@ -225,7 +226,7 @@ describe("FileEditor — Save and close gates on a real save", () => {
   it("closes the tab after a successful save", async () => {
     fakeBackend({
       ...MOUNT,
-      local_read_file: () => "body\n",
+      local_read_file_bytes: () => utf8Base64("body\n"),
       local_write_file: () => undefined,
     });
 

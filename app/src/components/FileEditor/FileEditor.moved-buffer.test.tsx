@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/store/appStore";
 import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
+import { utf8Base64 } from "@/test/fileBytes";
 import {
   clearEditorBuffers,
   readEditorBuffer,
@@ -161,8 +162,10 @@ describe("FileEditor — buffers that move between windows (#4412)", () => {
     diskText = "disk text\n";
     readFails = false;
     mockedInvoke.mockImplementation((cmd: string) => {
-      if (cmd === "local_read_file") {
-        return readFails ? Promise.reject(new Error("file not found")) : Promise.resolve(diskText);
+      if (cmd === "local_read_file_bytes") {
+        return readFails
+          ? Promise.reject(new Error("file not found"))
+          : Promise.resolve(utf8Base64(diskText));
       }
       return Promise.resolve(undefined);
     });

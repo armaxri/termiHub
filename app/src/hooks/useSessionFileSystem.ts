@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { save } from "@/services/nativeDialog";
 import { useAppStore } from "@/store/appStore";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import { useProjectedFileBrowsers } from "@/store/useProjectedFileBrowsers";
@@ -23,12 +22,12 @@ import { FileEntry } from "@/types/connection";
 import type { FileAttributeOps } from "@/types/generated/FileAttributeOps";
 import { frontendLog } from "@/utils/frontendLog";
 import {
-  runBlockingTransfer,
+  runButtonLeg,
   runMaybeTrackedTransfer,
-  runTransfer,
   pickPathOrReport,
   pickPathsOrReport,
 } from "./transferFeedback";
+import { downloadSessionFile } from "./sessionFileDownload";
 import { errorMessage } from "@/utils/errorMessage";
 import {
   isAlreadyExistsError,
@@ -46,7 +45,7 @@ import {
   uploadLocalFolderToSession,
   type PasteTransport,
 } from "./sessionFolderPaste";
-import { downloadToLocal, probeKeepsRawNames, uploadLocalFile } from "@/services/paneTransfer";
+import { probeKeepsRawNames, uploadLocalFile } from "@/services/paneTransfer";
 import { localKeepsRawNames, RemoteNameGuard } from "@/services/remoteNameGuard";
 import { getBasename, joinPath, joinRemotePath, normalizeDirPath, parentDir } from "@/utils/paths";
 import { appendToName, isRawAddress, joinEntryName } from "@/utils/rawPath";
@@ -56,39 +55,6 @@ import { quoteName } from "@/utils/joinWords";
 
 /** No attribute op offered — before the capability probe resolves, or on error. */
 const NO_ATTRIBUTE_OPS: FileAttributeOps = { permissions: false, owner: false, symlink: false };
-
-/** Toast wording for one Upload / Download button leg. */
-const LEG_LABELS = {
-  Download: { pending: "Downloading", done: "Downloaded" },
-  Upload: { pending: "Uploading", done: "Uploaded" },
-} as const;
-
-/**
- * Run one Upload / Download leg of the shared pane transfer engine (#3913)
- * with the feedback its transport needs. A queued leg defers its success toast
- * to the transfer-progress event path (`runTransfer`); a byte-based leg emits
- * no event, so it owns its loading → success / error toast (#2906).
- * Its failure toast offers Retry, which runs the leg again with the same
- * feedback (#7098). Resolves to whether the leg succeeded.
- */
-function runButtonLeg(
-  queued: boolean,
-  verb: keyof typeof LEG_LABELS,
-  fileName: string,
-  leg: () => Promise<unknown>,
-  onDone?: (ok: boolean) => void
-): Promise<boolean> {
-  const labels = LEG_LABELS[verb];
-  const loading = `${labels.pending} ${fileName}…`;
-  const retry = () => void runButtonLeg(queued, verb, fileName, leg, onDone).then(onDone);
-  if (queued) return runTransfer(`${verb} ${quoteName(fileName)}`, leg, { loading, retry });
-  return runBlockingTransfer(leg, {
-    loading,
-    success: `${labels.done} ${fileName}`,
-    errorLabel: `${verb} ${quoteName(fileName)}`,
-    retry,
-  });
-}
 
 /**
  * Hook for session-based file system operations.
@@ -314,15 +280,8 @@ export function useSessionFileSystem() {
         await downloadFolder(sessionFileBrowserId, remotePath, fileName);
         return;
       }
-      const localPath = await pickPathOrReport(`Download ${quoteName(fileName)}`, () =>
-        save({ title: "Save file as…", defaultPath: fileName })
-      );
-      if (!localPath) return;
       const remote = { sessionId: sessionFileBrowserId, queueCapable: transferQueueCapable };
-      // The Save dialog already asked before an existing file is replaced.
-      await runButtonLeg(transferQueueCapable, "Download", fileName, () =>
-        downloadToLocal(remote, remotePath, localPath, true)
-      );
+      await downloadSessionFile(remote, remotePath, fileName);
     },
     [sessionFileBrowserId, transferQueueCapable, downloadFolder]
   );
