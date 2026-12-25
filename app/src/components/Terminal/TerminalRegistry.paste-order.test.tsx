@@ -221,7 +221,8 @@ describe("paste keeps keystroke order (#5026)", () => {
     typeKey("k");
     clip.reject(new Error("clipboard unavailable"));
     await act(async () => {
-      await expect(pasted).rejects.toThrow("clipboard unavailable");
+      // Reported with a toast (#8833), not rethrown.
+      await expect(pasted).resolves.toBeUndefined();
     });
     await flush();
     expect(sent).toEqual(["k"]);
