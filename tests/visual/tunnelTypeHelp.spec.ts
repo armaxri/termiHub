@@ -117,7 +117,10 @@ for (const viewport of [
         expect.soft(editor[0], `${name} scrolls sideways`).toBeLessThanOrEqual(editor[1]);
       }
 
-      /** The help is inside the window, unclipped, and does not cover its trigger. */
+      /**
+       * The help is inside the window, unclipped, and covers no card: neither
+       * its trigger nor, with the cards stacked (#8764), another option (#8878).
+       */
       async function checkHelp(help: Locator, trigger: Locator): Promise<void> {
         // Radix mounts the tooltip off-screen and places it a frame later.
         await expect
@@ -128,8 +131,19 @@ for (const viewport of [
         expect.soft(box.x).toBeGreaterThanOrEqual(0);
         expect.soft(box.x + box.width).toBeLessThanOrEqual(viewport.width);
         expect.soft(box.y + box.height).toBeLessThanOrEqual(viewport.height);
-        const covers = box.y < card.y + card.height && card.y < box.y + box.height;
-        expect.soft(covers, "the help covers its card").toBe(false);
+        const covers = (other: { x: number; y: number; width: number; height: number }) =>
+          box.x < other.x + other.width &&
+          other.x < box.x + box.width &&
+          box.y < other.y + other.height &&
+          other.y < box.y + box.height;
+        expect.soft(covers(card), "the help covers its card").toBe(false);
+        for (const type of TYPES) {
+          const other = await help
+            .page()
+            .locator(id(`tunnel-type-${type}`))
+            .boundingBox();
+          if (other) expect.soft(covers(other), `the help covers the ${type} card`).toBe(false);
+        }
         const clipped = await help.evaluate((el) => el.scrollWidth > el.clientWidth);
         expect.soft(clipped, "the help text is cut").toBe(false);
       }
@@ -150,6 +164,10 @@ for (const viewport of [
         const border = (locator: Locator) =>
           locator.evaluate((el) => getComputedStyle(el).borderTopColor);
         const selected = await border(page.locator(id("tunnel-type-local")));
+        // In a narrow editor the cards stack (#8764) and the remote card's help
+        // opens over the local card above it: close it before hovering there.
+        await page.mouse.move(0, 0, { steps: 10 });
+        await expect(page.locator(id("tunnel-type-remote-help"))).toHaveCount(0);
         await hover(page, page.locator(id("tunnel-type-local")));
         await page.locator(id("tunnel-type-local-help")).waitFor();
         expect(await border(page.locator(id("tunnel-type-local")))).toBe(selected);

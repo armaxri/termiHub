@@ -45,6 +45,17 @@ const { openExternalUrl } = vi.hoisted(() => ({
 }));
 vi.mock("@/services/openExternalUrl", () => ({ openExternalUrl }));
 
+// A file path opens in termiHub's editor (#8834), never through the OS opener.
+const { openTerminalFileTarget, revealTerminalFileTarget } = vi.hoisted(() => ({
+  openTerminalFileTarget: vi.fn((_target: unknown) => Promise.resolve(true)),
+  revealTerminalFileTarget: vi.fn((_target: unknown) => undefined),
+}));
+vi.mock("@/components/Terminal/terminalPathLinks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/Terminal/terminalPathLinks")>()),
+  openTerminalFileTarget,
+  revealTerminalFileTarget,
+}));
+
 const store = {
   setTabPinned: vi.fn(),
   disconnectTerminal: vi.fn(),
@@ -52,6 +63,7 @@ const store = {
   setActivePanel: vi.fn(),
   toggleZoomTab: vi.fn(),
   zoomedTabId: null as string | null,
+  tabTextSize: {} as Record<string, number>,
 };
 vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
@@ -246,6 +258,9 @@ describe("TerminalContextMenu", () => {
       "Clear terminal",
       "Reset terminal",
       "|",
+      "Increase terminal text size",
+      "Decrease terminal text size",
+      "|",
       "Horizontal scrolling",
       "|",
       "Set color…",
@@ -417,6 +432,64 @@ describe("TerminalContextMenu on a link (#8494)", () => {
     await flush();
 
     expect(openExternalUrl).toHaveBeenCalledWith("https://example.com/x");
+  });
+
+  it("offers Open file, Reveal in file browser and Copy path on a file path (#8834, #8872)", () => {
+    rememberHoveredTerminalLink("t1", {
+      uri: "/work/repo/src/main.rs",
+      text: "src/main.rs:42:7",
+      file: { path: "/work/repo/src/main.rs", line: 42, col: 7 },
+    });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+
+    const items = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-testid^='terminal-context-']")
+    );
+    expect(items[0].dataset.testid).toBe("terminal-context-open-file");
+    expect(items[0].textContent).toContain("Open file");
+    expect(items[1].dataset.testid).toBe("terminal-context-reveal-in-file-browser");
+    expect(items[1].textContent).toContain("Reveal in file browser");
+    expect(items[2].dataset.testid).toBe("terminal-context-copy-path");
+    expect(items[2].textContent).toContain("Copy path");
+    expect(q("terminal-context-open-link")).toBeNull();
+    expect(q("terminal-context-copy-link")).toBeNull();
+  });
+
+  it("offers Reveal in file browser and Copy path, not Open file, on a folder (#8872)", async () => {
+    const file = { path: "/srv/app/src", kind: "dir" as const, tabId: "t1" };
+    rememberHoveredTerminalLink("t1", { uri: file.path, text: "src/", file });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+
+    expect(q("terminal-context-open-file")).toBeNull();
+    expect(q("terminal-context-copy-path")).not.toBeNull();
+    select("terminal-context-reveal-in-file-browser");
+    await flush();
+    expect(revealTerminalFileTarget).toHaveBeenCalledWith(file);
+  });
+
+  it("opens a file path in the editor at its line and column", async () => {
+    const file = { path: "/work/repo/src/main.rs", line: 42, col: 7 };
+    rememberHoveredTerminalLink("t1", { uri: file.path, text: "src/main.rs:42:7", file });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+    select("terminal-context-open-file");
+    await flush();
+
+    expect(openTerminalFileTarget).toHaveBeenCalledWith(file);
+    expect(openExternalUrl).not.toHaveBeenCalled();
+  });
+
+  it("copies the resolved absolute path", async () => {
+    const file = { path: "/work/repo/src/main.rs", line: 42 };
+    rememberHoveredTerminalLink("t1", { uri: file.path, text: "src/main.rs:42", file });
+    act(() => root.render(<Harness />));
+    rightClick(q("term")!);
+    select("terminal-context-copy-path");
+    await flush();
+
+    expect(writeText).toHaveBeenCalledWith("/work/repo/src/main.rs");
   });
 
   it("keeps the OSC 8 confirmation when the link text is not its target", async () => {

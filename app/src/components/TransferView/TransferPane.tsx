@@ -57,7 +57,7 @@ import {
   type SortDirection,
 } from "@/utils/fileBrowserNav";
 import { getPlatform, isMac } from "@/utils/platform";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { currentFolderTextPathUnavailable } from "@/utils/undecodableName";
 import type { PaneListing } from "./usePaneListing";
 import { paneSwitchTarget } from "./paneSwitch";
@@ -168,11 +168,21 @@ export function TransferPane({
   });
   // The search hides every row the folder lists (#8572): the one sidebar
   // no-results block shows under the field instead of the list.
-  const nothingMatches = filterQuery !== "" && visibleEntries.length > 0 && entries.length === 0;
+  // A search over a folder whose every row is hidden matches nothing too (#8805).
+  const nothingMatches = filterQuery !== "" && entries.length === 0 && !loading && !error;
   const pathBarRef = useRef<FileBrowserPathBarHandle>(null);
   const reducedMotion = usePrefersReducedMotion();
   const [bookmarksManageOpen, setBookmarksManageOpen] = useState(false);
-  const actions = usePaneFileActions(side, listing, side === "remote" ? title : null);
+  // A new folder becomes the selected row once the list has it (#8931); the
+  // list is built below, on these actions' rename.
+  const revealRef = useRef<(name: string) => void>(() => {});
+  const revealCreated = useCallback((name: string) => revealRef.current(name), []);
+  const actions = usePaneFileActions(
+    side,
+    listing,
+    side === "remote" ? title : null,
+    revealCreated
+  );
   // The empty space's menu opens the new-folder field once it has closed (#8803).
   const emptyMenu = useMenuAfterClose();
   const { setNodeRef: setDropRef, highlight: dropHighlight } = useFileDropTarget(
@@ -219,6 +229,7 @@ export function TransferPane({
   });
   const { selectedIds, selectMany, clearSelection } = list.selection;
   const { reset } = list;
+  revealRef.current = list.reveal;
 
   // A new directory starts with the cursor on its first row, no selection and
   // no filter. Only a real path change resets: StrictMode runs effects twice
@@ -452,7 +463,22 @@ export function TransferPane({
                 ) : entries.length === 0 ? (
                   // A search that hides every row says so under its field (#8572).
                   nothingMatches || actions.newFolderSlot ? null : (
-                    <FileListEmpty />
+                    <FileListEmpty
+                      testIdPrefix={`transfer-pane-${side}`}
+                      hiddenCount={listing.entries.length - visibleEntries.length}
+                      onShowHidden={() => setShowHidden(true)}
+                      actions={
+                        path
+                          ? [
+                              {
+                                label: t("files.list.newFolder"),
+                                onClick: actions.newFolder,
+                                testId: `transfer-pane-${side}-empty-new-folder`,
+                              },
+                            ]
+                          : []
+                      }
+                    />
                   )
                 ) : (
                   <div

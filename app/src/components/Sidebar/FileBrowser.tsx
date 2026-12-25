@@ -28,6 +28,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useProjectedFileBrowsers } from "@/store/useProjectedFileBrowsers";
 import { currentFileBrowsersView } from "@/store/fileBrowsersBridge";
 import { sessionPaneShowsOtherSession } from "@/store/slices/fileBrowsersSlice";
+import { activeFileBrowserReveal, useFileBrowserRevealStore } from "@/store/fileBrowserRevealStore";
 import { findAgentConnectionType } from "@/utils/agentSessionType";
 import {
   SidebarSearch,
@@ -107,6 +108,7 @@ import { useFileListView, type FileListColumns } from "@/hooks/useFileListView";
 import { buildFileBrowserActions } from "./fileBrowserHeaderActions";
 import {
   FileListEmpty,
+  type FileListEmptyAction,
   FileListRow,
   FileRenameSlot,
   FileNewEntrySlot,
@@ -889,6 +891,12 @@ function useFileBrowserSync() {
 
   // Auto-navigate on tab switch or CWD change
   const cwd = activeTabId ? tabCwds[activeTabId] : undefined;
+  // A terminal folder link's reveal request wins over the cwd while the tab's
+  // cwd stays the same (#8872).
+  const revealRequest = useFileBrowserRevealStore((s) => s.request);
+  const reveal = activeFileBrowserReveal(revealRequest, activeTabId, cwd ?? null);
+  const revealPath = reveal?.path ?? null;
+  const revealSeq = reveal?.seq ?? 0;
   useEffect(() => {
     if (sidebarView !== "files") return;
 
@@ -903,6 +911,13 @@ function useFileBrowserSync() {
     }
 
     const currentMode = currentFileBrowsersView().mode;
+    if (revealPath !== null) {
+      if (currentMode === "local") navigateLocal(revealPath);
+      else if (currentMode === "session" && sessionFileBrowserId) {
+        navigateSession(sessionFileBrowserId, revealPath);
+      }
+      return;
+    }
     if (currentMode === "local") {
       if (cwd) {
         navigateLocal(wslDistro ? wslToWindowsPath(cwd, wslDistro) : cwd);
@@ -926,6 +941,8 @@ function useFileBrowserSync() {
     navigateLocal,
     navigateSession,
     sessionFileBrowserId,
+    revealPath,
+    revealSeq,
   ]);
 
   // Auto-navigate when entering local mode with no entries loaded yet.
@@ -936,7 +953,9 @@ function useFileBrowserSync() {
     const localFileEntries = currentFileBrowsersView().local.entries;
     if (localFileEntries.length > 0) return; // Already loaded
 
-    if (cwd) {
+    if (revealPath !== null) {
+      navigateLocal(revealPath);
+    } else if (cwd) {
       navigateLocal(wslDistro ? wslToWindowsPath(cwd, wslDistro) : cwd);
     } else if (wslDistro) {
       navigateLocal(wslToWindowsPath("/", wslDistro));
@@ -945,7 +964,7 @@ function useFileBrowserSync() {
         .then((home) => navigateLocal(home))
         .catch(() => navigateLocal("/"));
     }
-  }, [fileBrowserMode, navigateLocal, cwd, wslDistro]);
+  }, [fileBrowserMode, navigateLocal, cwd, wslDistro, revealPath]);
 
   // Auto-navigate when entering session mode with no entries loaded yet — or
   // when the shared session pane still shows another session's directory. The
@@ -963,22 +982,56 @@ function useFileBrowserSync() {
       return; // Already loaded for this session
     }
     // Fall back to "~" so the agent resolves the home directory instead of "/".
-    navigateSession(sessionFileBrowserId, cwd ?? "~");
-  }, [fileBrowserMode, sessionFileBrowserId, navigateSession, cwd, remoteDesktopSessionId]);
+    navigateSession(sessionFileBrowserId, revealPath ?? cwd ?? "~");
+  }, [
+    fileBrowserMode,
+    sessionFileBrowserId,
+    navigateSession,
+    cwd,
+    remoteDesktopSessionId,
+    revealPath,
+  ]);
 
   // (Removed in #2421 / #2422) The SSH-specific standalone SFTP browser and its
   // auto-connect effect. SSH now browses through the session layer (mode
   // "session") like every other remote type, and the legacy `sftpSessionId` store
   // model has been retired.
 
+  // The folder "Go to the terminal's folder" opens in the current pane, or
+  // `null` when the terminal's folder is not known there (#8929): a local or
+  // WSL pane takes the shell's OSC 7 folder (a WSL one in Windows form); a
+  // session pane (SSH, Docker, FTP, agent) takes it as is, like the auto-follow
+  // effect above.
+  const cwdTarget =
+    !cwd || activeTabContentType === "editor" || activeTabContentType === "remote-desktop"
+      ? null
+      : fileBrowserMode === "local"
+        ? wslDistro
+          ? wslToWindowsPath(cwd, wslDistro)
+          : cwd
+        : fileBrowserMode === "session" && sessionFileBrowserId
+          ? cwd
+          : null;
+
+  // Why the terminal's folder is unknown, shown beside the disabled entry.
+  const cwdUnavailable =
+    cwdTarget !== null
+      ? null
+      : activeTabContentType === "editor" ||
+          activeTabContentType === "remote-desktop" ||
+          !activeTab?.sessionId
+        ? "no active terminal"
+        : "the terminal hasn't reported its folder";
+
   // Callback to jump the file browser back to the terminal's current CWD.
   const navigateToCwd = useCallback(() => {
-    if (!cwd) return;
-    const currentMode = currentFileBrowsersView().mode;
-    if (currentMode === "local") {
-      navigateLocal(wslDistro ? wslToWindowsPath(cwd, wslDistro) : cwd);
+    if (cwdTarget === null) return;
+    if (fileBrowserMode === "local") {
+      navigateLocal(cwdTarget);
+    } else if (fileBrowserMode === "session" && sessionFileBrowserId) {
+      navigateSession(sessionFileBrowserId, cwdTarget);
     }
-  }, [cwd, wslDistro, navigateLocal]);
+  }, [cwdTarget, fileBrowserMode, sessionFileBrowserId, navigateLocal, navigateSession]);
 
   // Callback to send "cd <current-file-browser-path>" to the active terminal.
   const cdToCurrentPath = useCallback(async () => {
@@ -1040,11 +1093,19 @@ function useFileBrowserSync() {
     connectionTypes,
   ]);
 
-  return { navigateToCwd, hasCwd: !!cwd, cdToCurrentPath, canCd, placeholder };
+  return {
+    navigateToCwd,
+    cwdTarget,
+    cwdUnavailable,
+    cdToCurrentPath,
+    canCd,
+    placeholder,
+  };
 }
 
 export function FileBrowser() {
-  const { navigateToCwd, hasCwd, cdToCurrentPath, canCd, placeholder } = useFileBrowserSync();
+  const { navigateToCwd, cwdTarget, cwdUnavailable, cdToCurrentPath, canCd, placeholder } =
+    useFileBrowserSync();
   // The refresh spinner is static under reduced motion (#4039); the refresh
   // button then carries a steady "Refreshing…" label instead.
   const reducedMotion = usePrefersReducedMotion();
@@ -1172,8 +1233,9 @@ export function FileBrowser() {
   // The search hides every row the folder lists (#8572): the one sidebar
   // no-results block shows under the field. A paged folder only holds its first
   // pages, so a miss there may sit further on and keeps its own state (#7822).
-  const nothingMatches =
-    filterQuery !== "" && visibleEntries.length > 0 && displayEntries.length === 0 && !listingMore;
+  // A search over a folder whose every row is hidden (or that emptied while it
+  // was searched) is a search that matches nothing too, not "empty" (#8805).
+  const nothingMatches = filterQuery !== "" && displayEntries.length === 0 && !listingMore;
 
   // The one file list (#7911), shared with the Transfer panes: virtualized
   // rows, roving keyboard focus, the tree selection, type-ahead and inline
@@ -1289,9 +1351,11 @@ export function FileBrowser() {
   );
 
   const handleNavigateToCwd = useCallback(() => {
-    rememberCurrentFolder();
+    // Back returns to the folder left behind; already there, there is none
+    // (#8929).
+    if (cwdTarget !== null && cwdTarget !== currentPath) rememberCurrentFolder();
     navigateToCwd();
-  }, [rememberCurrentFolder, navigateToCwd]);
+  }, [rememberCurrentFolder, navigateToCwd, cwdTarget, currentPath]);
 
   const toggleSort = useCallback((key: FileSortKey) => {
     setSort((prev) => nextFileSort(prev, key));
@@ -1841,12 +1905,40 @@ export function FileBrowser() {
   // A folder whose own or an ancestor's name is not valid UTF-8 (#7852): the
   // actions that hand its path on as text are disabled, and say why.
   const currentFolderNote = currentFolderTextPathUnavailable(currentPath);
+  // A truly empty folder's ways on (#8805), the header's create actions.
+  const emptyFolderActions: FileListEmptyAction[] = [
+    {
+      label: t("files.list.newFile"),
+      onClick: () => setNewEntry("file"),
+      testId: "file-browser-empty-new-file",
+    },
+    {
+      label: t("files.list.newFolder"),
+      onClick: () => {
+        if (!refuseAgentChangeWhileReconnecting(changesBlocked)) setNewEntry("folder");
+      },
+      testId: "file-browser-empty-new-folder",
+    },
+    ...(mode === "session"
+      ? [
+          {
+            label: t("files.list.upload"),
+            onClick: handleUploadClick,
+            testId: "file-browser-empty-upload",
+          },
+        ]
+      : []),
+    ...(fileClipboard
+      ? [{ label: t("files.list.paste"), onClick: handlePaste, testId: "file-browser-empty-paste" }]
+      : []),
+  ];
   const headerActions = buildFileBrowserActions({
     mode: mode === "session" ? "session" : "local",
     currentPath,
     isLoading,
     reducedMotion,
-    hasCwd,
+    hasCwd: cwdTarget !== null,
+    cwdUnavailable,
     canCd,
     showHiddenFiles,
     vscodeAvailable,
@@ -2093,6 +2185,7 @@ export function FileBrowser() {
                       validate={(name) => entryNameError(name, listedNames, { target: nameTarget })}
                       onCreate={(name) => handleCreateEntry(newEntry, name)}
                       onClose={() => setNewEntry(null)}
+                      onCreated={list.reveal}
                       testId={`file-browser-new-${newEntry}-input`}
                     />
                   )}
@@ -2114,7 +2207,15 @@ export function FileBrowser() {
                       />
                     ) : (
                       // A search that hides every row says so under its field (#8572).
-                      !nothingMatches && !newEntry && <FileListEmpty />
+                      !nothingMatches &&
+                      !newEntry && (
+                        <FileListEmpty
+                          testIdPrefix="file-browser"
+                          hiddenCount={fileEntries.length - visibleEntries.length}
+                          onShowHidden={() => updateLayoutConfig({ showHiddenFiles: true })}
+                          actions={emptyFolderActions}
+                        />
+                      )
                     )
                   ) : (
                     <div

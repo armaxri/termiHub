@@ -502,7 +502,22 @@
               "label": "Save credentials",
               "required": false,
               "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
+              "supportsTildeExpansion": false,
+              "visibleWhen": {
+                "anyOf": [
+                  {
+                    "equals": "password",
+                    "field": "authMethod"
+                  },
+                  {
+                    "equals": "key",
+                    "field": "authMethod"
+                  }
+                ],
+                "equals": "agent",
+                "field": "authMethod",
+                "negate": true
+              }
             }
           ],
           "key": "authentication",

@@ -1,7 +1,11 @@
 import { useState } from "react";
 import type React from "react";
 import { Field, Input } from "@/components/ui";
-import { isPlainFunctionKey, recordedKeyFromEvent } from "@/components/Settings/keybindingRecorder";
+import {
+  isPlainFunctionKey,
+  recordedKeyFromEvent,
+  shellKeepsKeyText,
+} from "@/components/Settings/keybindingRecorder";
 import {
   DEFAULT_BINDINGS,
   checkConflict,
@@ -109,11 +113,7 @@ export function HotkeyField({ index, binding, error, automations, onChange }: Ho
     } else if (!eventMatchesCombo(e.nativeEvent, parseBinding(written) as KeyCombo)) {
       setNote("That key cannot be a hotkey. Pick another one.");
     } else {
-      setNote(
-        isShellReservedKey(e.nativeEvent)
-          ? `${formatBindingForDisplay(pressed.combo)} stays with the shell while a terminal has the focus.`
-          : null
-      );
+      setNote(isShellReservedKey(e.nativeEvent) ? shellKeepsKeyText(pressed.combo) : null);
       onChange(written);
     }
   };

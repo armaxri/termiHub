@@ -19,13 +19,28 @@
  * keeps its terminal meaning (focus, start a selection). The hover tooltip
  * names the modifier, and the link under the pointer is remembered per tab so
  * the terminal's context menu can offer Open link and Copy link address.
+ *
+ * File paths (#8834, #8872): an OSC 8 `file://` link naming the tab's machine,
+ * and a plain path the path link provider finds
+ * ({@link import("./terminalPathLinks")}), open in termiHub's own editor at
+ * their line and column (a folder in the file browser), never through the OS
+ * opener. In an SSH or agent tab they are read through that session. Their
+ * context-menu rows are Open file, Reveal in file browser and Copy path.
  */
 
-import type { IBufferRange, ILinkHandler, Terminal as XTerm } from "@xterm/xterm";
+import type { IBufferRange, ILinkHandler, ILinkProvider, Terminal as XTerm } from "@xterm/xterm";
 import { create } from "zustand";
 import { fireAndForget, frontendLog } from "@/utils/frontendLog";
 import { isAllowedExternalUrl, safeOpenExternal } from "@/utils/safeOpenExternal";
 import { isMac } from "@/utils/platform";
+import {
+  createPathLinkProvider,
+  fileTargetFromUri,
+  formatFileTarget,
+  openTerminalFileTarget,
+  osc8LinkAllowed,
+} from "./terminalPathLinks";
+import type { PathLinkContext, TerminalFileTarget } from "./terminalPathMatch";
 
 /** A link waiting for the user to confirm it. */
 export interface PendingTerminalLink {
@@ -151,6 +166,12 @@ export interface HoveredTerminalLink {
   uri: string;
   /** What the terminal shows for it; equals `uri` for a plain URL. */
   text: string;
+  /**
+   * Set when the link names a file or folder (#8834, #8872): a path in the
+   * output or an OSC 8 `file://` link. The menu then offers Open file (for a
+   * file), Reveal in file browser and Copy path.
+   */
+  file?: TerminalFileTarget;
 }
 
 /** The link under the pointer, per terminal tab (#8494). */
@@ -171,9 +192,10 @@ export function clearHoveredTerminalLink(tabId: string): void {
   hoveredLinks.delete(tabId);
 }
 
-function showLinkHover(term: XTerm, tabId: string | undefined, uri: string, text: string): void {
-  if (term.element) term.element.title = linkHoverTitle(uri);
-  if (tabId !== undefined) rememberHoveredTerminalLink(tabId, { uri, text });
+function showLinkHover(term: XTerm, tabId: string | undefined, link: HoveredTerminalLink): void {
+  const shown = link.file ? formatFileTarget(link.file) : link.uri;
+  if (term.element) term.element.title = linkHoverTitle(shown);
+  if (tabId !== undefined) rememberHoveredTerminalLink(tabId, link);
 }
 
 function hideLinkHover(term: XTerm, tabId: string | undefined): void {
@@ -182,26 +204,90 @@ function hideLinkHover(term: XTerm, tabId: string | undefined): void {
 }
 
 /**
- * The xterm `linkHandler` for OSC 8 links in `term`. Activation needs
- * Cmd/Ctrl+click and goes through {@link activateTerminalLink}, never
- * `window.open`. Hover sets the terminal's tooltip to the real target and the
- * modifier, and remembers the link for `tabId`'s context menu. Only http(s)
- * links reach it.
+ * Open a file link in termiHub's editor (#8834), a folder link in the file
+ * browser (#8872); never the OS opener.
  */
-export function createTerminalLinkHandler(term: XTerm, tabId?: string): ILinkHandler {
+export function activateTerminalFileLink(target: TerminalFileTarget): void {
+  fireAndForget(openTerminalFileTarget(target), "open terminal file link");
+}
+
+/**
+ * The xterm `linkHandler` for OSC 8 links in `term`. Activation needs
+ * Cmd/Ctrl+click. A web link goes through {@link activateTerminalLink}, never
+ * `window.open`; a `file://` link naming this machine (#8834) opens in the
+ * editor. Hover sets the terminal's tooltip to the real target and the
+ * modifier, and remembers the link for `tabId`'s context menu.
+ * `getPathContext` gives the tab's path context (`null` when its files cannot
+ * be opened). Links of other schemes never reach it: {@link createOsc8LinkFilter}
+ * keeps them plain text.
+ */
+export function createTerminalLinkHandler(
+  term: XTerm,
+  tabId?: string,
+  getPathContext: () => PathLinkContext | null = () => null
+): ILinkHandler {
+  const fileTarget = (uri: string) =>
+    tabId === undefined ? null : fileTargetFromUri(uri, tabId, getPathContext());
   return {
-    allowNonHttpProtocols: false,
+    allowNonHttpProtocols: true,
     activate: (event, uri, range) => {
       if (!isLinkOpenClick(event)) return;
+      if (/^file:/i.test(uri)) {
+        const target = fileTarget(uri);
+        if (target) activateTerminalFileLink(target);
+        return;
+      }
       fireAndForget(activateTerminalLink(uri, readRangeText(term, range)), "open terminal link");
     },
     hover: (_event, uri, range) => {
-      showLinkHover(term, tabId, uri, readRangeText(term, range));
+      const text = readRangeText(term, range);
+      const target = /^file:/i.test(uri) ? fileTarget(uri) : null;
+      showLinkHover(term, tabId, target ? { uri: target.path, text, file: target } : { uri, text });
     },
     leave: () => {
       hideLinkHover(term, tabId);
     },
   };
+}
+
+/**
+ * An OSC 8 handler that runs before xterm's own: it swallows a link that may
+ * not become one in tab `tabId` (a `file://` link from another host, a file
+ * link in a tab whose files cannot be opened, any scheme but http(s) and
+ * file), so its text stays plain. Returns `true` when it swallowed the
+ * sequence. Closing sequences (`8;;`) always pass.
+ */
+export function createOsc8LinkFilter(
+  tabId: string,
+  getPathContext: () => PathLinkContext | null
+): (data: string) => boolean {
+  return (data) => {
+    const sep = data.indexOf(";");
+    const uri = sep === -1 ? "" : data.slice(sep + 1);
+    if (uri === "") return false;
+    return !osc8LinkAllowed(uri, tabId, getPathContext());
+  };
+}
+
+/**
+ * The xterm link provider for plain file paths in `term` (#8834). Same rules
+ * as other links: Cmd/Ctrl+click opens (in the editor), hover names the
+ * modifier and remembers the path for `tabId`'s context menu.
+ */
+export function createTerminalPathLinkProvider(
+  term: XTerm,
+  tabId: string,
+  getPathContext: () => PathLinkContext | null
+): ILinkProvider {
+  return createPathLinkProvider(term, getPathContext, {
+    activate: (event, target) => {
+      if (!isLinkOpenClick(event)) return;
+      activateTerminalFileLink(target);
+    },
+    hover: (_event, target, text) =>
+      showLinkHover(term, tabId, { uri: target.path, text, file: target }),
+    leave: () => hideLinkHover(term, tabId),
+  });
 }
 
 /**
@@ -226,7 +312,7 @@ export function createWebLinkCallbacks(
       fireAndForget(activateTerminalLink(uri, uri), "open terminal web link");
     },
     options: {
-      hover: (_event, uri) => showLinkHover(term, tabId, uri, uri),
+      hover: (_event, uri) => showLinkHover(term, tabId, { uri, text: uri }),
       leave: () => hideLinkHover(term, tabId),
     },
   };

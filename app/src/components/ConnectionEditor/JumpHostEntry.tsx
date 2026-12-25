@@ -11,6 +11,7 @@ import { hopIdentity } from "@/utils/fieldSecrets";
 import { Field, RadioGroup, Select, SelectItem } from "@/components/ui";
 import { choiceHelp } from "@/utils/choiceHelp";
 import { t } from "@/i18n/catalog";
+import { hopFieldLabel, hopFieldTestId } from "./jumpHostFields";
 
 interface JumpHostEntryProps {
   /** The hop being edited. */
@@ -40,38 +41,19 @@ interface JumpHostEntryProps {
    * (`user@host:port`), with the user's pending clears (#4431).
    */
   storedHopSecrets?: StoredSecretsControl;
+  /**
+   * The errors to show under this hop's fields, by field key (`host`), once
+   * they are the user's to fix: after leaving the field or a refused Save
+   * (#8885). Each marks its input `aria-invalid`, like a target field.
+   */
+  errors?: Readonly<Record<string, string>>;
 }
 
-/** Kebab-case test-id slug for each hop field key (stable across the migration). */
-const FIELD_TEST_SLUG: Record<string, string> = {
-  host: "host",
-  port: "port",
-  username: "username",
-  authMethod: "auth-method",
-  keyPath: "key-path",
-  password: "password",
-  connectTimeoutSecs: "connect-timeout",
-};
-
 /**
- * Label words for hop fields whose schema label reads badly once prefixed
- * ("Jump host host", "Jump host method").
+ * Hop fields the validator requires (#8885): their labels carry the required
+ * mark, whatever the target's schema says about its own field.
  */
-const PREFIXED_LABEL: Record<string, string> = {
-  host: "address",
-  authMethod: "authentication method",
-};
-
-/**
- * `prefix` + the field's label with its first letter lowered, keeping an
- * acronym ("SSH key") as it is: "Jump host password", "Hop 2 connect timeout (s)".
- */
-function prefixedLabel(prefix: string, key: string, label: string): string {
-  const words = PREFIXED_LABEL[key] ?? label;
-  const keepCase = /^[A-Z]{2}/.test(words);
-  const rest = keepCase ? words : words.charAt(0).toLowerCase() + words.slice(1);
-  return `${prefix} ${rest}`;
-}
+const REQUIRED_HOP_FIELDS = new Set(["host", "username", "port"]);
 
 /**
  * Read a hop field value in the shape {@link DynamicField} expects. The port
@@ -125,9 +107,10 @@ export function JumpHostEntry({
   onChange,
   savedConnections,
   storedHopSecrets,
+  errors = {},
 }: JumpHostEntryProps) {
   const named = (key: string, label: string) =>
-    labelPrefix ? prefixedLabel(labelPrefix, key, label) : label;
+    labelPrefix ? hopFieldLabel(labelPrefix, key, label) : label;
   const tid = (field: string) => `jump-host-${field}-${index}`;
   const mode: "saved" | "inline" = hop.connectionId ? "saved" : "inline";
   // A referenced connection that is no longer in the list (deleted/renamed).
@@ -156,7 +139,6 @@ export function JumpHostEntry({
   };
 
   const renderField = (field: SettingsField) => {
-    const slug = FIELD_TEST_SLUG[field.key] ?? field.key;
     const value = fieldValue(hop, field.key);
     // A hop's password is stored by the hop's identity, so the indicator follows
     // the hop through reordering (#4431).
@@ -168,13 +150,19 @@ export function JumpHostEntry({
             value
           )
         : undefined;
+    const shownField = {
+      ...field,
+      label: named(field.key, field.label),
+      required: field.required || REQUIRED_HOP_FIELDS.has(field.key),
+    };
     return (
       <DynamicField
         key={field.key}
-        field={labelPrefix ? { ...field, label: named(field.key, field.label) } : field}
+        field={shownField}
         value={value}
         onChange={(next) => onChange(fieldPatch(field.key, next))}
-        testId={tid(slug)}
+        testId={hopFieldTestId(index, field.key)}
+        error={errors[field.key]}
         storedSecret={storedSecret}
       />
     );

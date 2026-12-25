@@ -16,6 +16,7 @@
  */
 
 import type { IpcErrorCode } from "@/types/generated/IpcErrorCode";
+import type { JumpHostFailure } from "@/types/generated/JumpHostFailure";
 import type { RefusedHostKey } from "@/types/generated/RefusedHostKey";
 import type { SshAuthFailure } from "@/types/generated/SshAuthFailure";
 import type { SshAuthFailureReason } from "@/types/generated/SshAuthFailureReason";
@@ -84,6 +85,12 @@ export interface ParsedBackendError {
    * for a rejection whose cause is unknown.
    */
   authFailure?: SshAuthFailure;
+  /**
+   * The jump host of the chain the connect failed at, from the envelope's
+   * `details` (#8889). Absent for a failure at the target and every other
+   * error.
+   */
+  jumpHost?: JumpHostFailure;
 }
 
 const AUTH_FAILURE_REASONS: ReadonlySet<string> = new Set<SshAuthFailureReason>([
@@ -103,6 +110,23 @@ function authFailureOf(details: unknown): SshAuthFailure | undefined {
     return undefined;
   }
   return { reason: reason as SshAuthFailureReason, acceptedMethods: acceptedMethods as string[] };
+}
+
+/** The `details.jumpHost` of a structured envelope, when well-formed. */
+function jumpHostOf(details: unknown): JumpHostFailure | undefined {
+  if (typeof details !== "object" || details === null) return undefined;
+  const hop = (details as { jumpHost?: unknown }).jumpHost;
+  if (typeof hop !== "object" || hop === null) return undefined;
+  const fields = hop as Partial<Record<keyof JumpHostFailure, unknown>>;
+  const index = fields.hop;
+  if (typeof index !== "number" || !Number.isInteger(index) || index < 0) return undefined;
+  if (typeof fields.host !== "string" || typeof fields.port !== "number") return undefined;
+  return {
+    hop: index,
+    host: fields.host,
+    port: fields.port,
+    authRejected: fields.authRejected === true,
+  };
 }
 
 /** The `details.refusedHostKey` of a structured envelope, when well-formed. */
@@ -149,11 +173,13 @@ export function parseBackendError(error: unknown): ParsedBackendError {
   if (isStructuredBackendError(error)) {
     const refusedHostKey = refusedHostKeyOf(error.details);
     const authFailure = error.code === AUTH_FAILED_CODE ? authFailureOf(error.details) : undefined;
+    const jumpHost = jumpHostOf(error.details);
     return {
       code: error.code,
       message: error.message,
       ...(refusedHostKey && { refusedHostKey }),
       ...(authFailure && { authFailure }),
+      ...(jumpHost && { jumpHost }),
     };
   }
   const raw = errorMessage(error);

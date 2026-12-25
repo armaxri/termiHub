@@ -5,6 +5,7 @@ import { flushMacrotask } from "@/test/flushAsync";
 import React from "react";
 import { createRoot, Root } from "react-dom/client";
 import { flushAsync } from "@/test/flushAsync";
+import { leaveField } from "@/test/leaveField";
 import { fakeBackend, type CommandHandlers, type FakeBackend } from "@/test/fakeBackend";
 import { CONNECTION_EDITOR_MOUNT } from "@/test/connectionEditorBackend";
 import { useAppStore } from "@/store/appStore";
@@ -1467,17 +1468,27 @@ describe("ConnectionEditor — SSH Jump Host section", () => {
     expect(cfg.forwardAgent).toBeUndefined();
   });
 
-  it("blocks save while a jump host is missing required fields", async () => {
-    await renderFor(SSH_CONN_PASSWORD.id);
-    await flush();
+  /** Let the requestAnimationFrame a refused Save or a link focuses in run. */
+  const settleFrame = async () => {
+    await flushAsync();
+    await flushAsync();
+  };
 
-    // Enable the jump host but leave host/username empty → invalid.
+  function input(testId: string): HTMLInputElement {
+    return query(testId) as HTMLInputElement;
+  }
+
+  async function tickJumpHost() {
     act(() => {
       (query("jump-host-enabled") as HTMLInputElement).click();
     });
     await flush();
+  }
 
-    expect(query("jump-host-errors")).toBeTruthy();
+  it("blocks save while a jump host is missing required fields", async () => {
+    await renderFor(SSH_CONN_PASSWORD.id);
+    await flush();
+    await tickJumpHost();
 
     act(() => {
       (query("connection-editor-save") as HTMLButtonElement).click();
@@ -1486,6 +1497,178 @@ describe("ConnectionEditor — SSH Jump Host section", () => {
 
     // Save was prevented: no save_connection invoke.
     expect(backend.callsTo("save_connection")).toEqual([]);
+  });
+
+  describe("hop field errors (#8885)", () => {
+    // A frame runs on the next macrotask, so settleFrame needs no wall clock.
+    beforeEach(() => {
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+        setImmediate(() => cb(0));
+        return 0;
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("shows no hop error when the box is ticked, before any input", async () => {
+      await renderFor(SSH_CONN_PASSWORD.id);
+      await flush();
+      await tickJumpHost();
+
+      expect(query("jump-host-host-0-error")).toBeNull();
+      expect(query("jump-host-username-0-error")).toBeNull();
+      expect(query("jump-host-errors")).toBeNull();
+      expect(input("jump-host-host-0").getAttribute("aria-invalid")).not.toBe("true");
+    });
+
+    it("shows a hop field's error once it was edited and left", async () => {
+      await renderFor(SSH_CONN_PASSWORD.id);
+      await flush();
+      await tickJumpHost();
+
+      setValue(input("jump-host-host-0"), "b");
+      setValue(input("jump-host-host-0"), "");
+      leaveField(input("jump-host-host-0"));
+      await flush();
+
+      expect(query("jump-host-host-0-error")?.textContent).toContain("Host is required");
+      // Only the field that was left is marked.
+      expect(query("jump-host-username-0-error")).toBeNull();
+    });
+
+    it("marks the hop's username as required", async () => {
+      await renderFor(SSH_CONN_PASSWORD.id);
+      await flush();
+      await tickJumpHost();
+
+      const label = query("jump-host-username-0-label");
+      expect(label?.textContent).toContain("Jump host username");
+      expect(label?.querySelector(".settings-form__required")).toBeTruthy();
+    });
+
+    it("a refused save marks the hop fields and focuses the first one", async () => {
+      await renderFor(SSH_CONN_PASSWORD.id);
+      await flush();
+      await tickJumpHost();
+
+      act(() => {
+        (query("connection-editor-save") as HTMLButtonElement).click();
+      });
+      await flush();
+      await settleFrame();
+
+      expect(backend.callsTo("save_connection")).toEqual([]);
+      const host = input("jump-host-host-0");
+      expect(host.getAttribute("aria-invalid")).toBe("true");
+      const error = query("jump-host-host-0-error");
+      expect(error?.textContent).toContain("Host is required");
+      expect(host.getAttribute("aria-describedby")).toContain(error?.id);
+      expect(input("jump-host-username-0").getAttribute("aria-invalid")).toBe("true");
+      expect(document.activeElement).toBe(host);
+      // Field problems are not repeated in the section's list.
+      expect(query("jump-host-errors")).toBeNull();
+    });
+
+    it("lists the hop fields under Still needed, each linked to its input", async () => {
+      await renderFor(SSH_CONN_PASSWORD.id);
+      await flush();
+      await tickJumpHost();
+
+      const hostLink = query("connection-editor-still-needed-jump-host-host-0");
+      const userLink = query("connection-editor-still-needed-jump-host-username-0");
+      expect(hostLink?.textContent).toBe("jump host address");
+      expect(userLink?.textContent).toBe("jump host username");
+
+      act(() => {
+        (userLink as HTMLButtonElement).click();
+      });
+      await settleFrame();
+      expect(document.activeElement).toBe(input("jump-host-username-0"));
+    });
+
+    it("in a 2-hop chain marks and focuses the second hop's card only", async () => {
+      await renderFor(SSH_CONN_PASSWORD.id);
+      await flush();
+      await tickJumpHost();
+      setValue(input("jump-host-host-0"), "outer.example.com");
+      setValue(input("jump-host-username-0"), "jumper");
+      act(() => {
+        (query("jump-host-add-hop") as HTMLButtonElement).click();
+      });
+      await flush();
+
+      expect(query("connection-editor-still-needed-jump-host-host-1")?.textContent).toBe(
+        "hop 2 address"
+      );
+      expect(query("connection-editor-still-needed-jump-host-host-0")).toBeNull();
+
+      act(() => {
+        (query("connection-editor-save") as HTMLButtonElement).click();
+      });
+      await flush();
+      await settleFrame();
+
+      expect(input("jump-host-host-0").getAttribute("aria-invalid")).not.toBe("true");
+      expect(input("jump-host-host-1").getAttribute("aria-invalid")).toBe("true");
+      expect(document.activeElement).toBe(input("jump-host-host-1"));
+    });
+
+    it("a valid hop shows no error and no Still needed entry", async () => {
+      await renderFor(SSH_CONN_PASSWORD.id);
+      await flush();
+      await tickJumpHost();
+      setValue(input("jump-host-host-0"), "bastion.example.com");
+      setValue(input("jump-host-username-0"), "jumper");
+      leaveField(input("jump-host-username-0"));
+      await flush();
+
+      expect(query("jump-host-host-0-error")).toBeNull();
+      expect(query("jump-host-username-0-error")).toBeNull();
+      expect(query("jump-host-errors")).toBeNull();
+      expect(
+        container.querySelector('[data-testid^="connection-editor-still-needed-"]')
+      ).toBeNull();
+    });
+
+    it("a Test failing at the jump host names it and goes to its field (#8889)", async () => {
+      installBackend({
+        save_connection: ({ connection }) => connection.id,
+        // The target's saved password, so the Test asks for nothing.
+        resolve_credential: () => "stored-pw",
+        test_connection: () => {
+          throw {
+            code: "dns",
+            message: "Jump host hop 1 (bastion.example.com:22): failed to lookup address",
+            details: {
+              jumpHost: { hop: 0, host: "bastion.example.com", port: 22, authRejected: false },
+            },
+          };
+        },
+      });
+      await renderFor(SSH_CONN_PASSWORD.id);
+      await flush();
+      await tickJumpHost();
+      setValue(input("jump-host-host-0"), "bastion.example.com");
+      setValue(input("jump-host-username-0"), "jumper");
+      await flush();
+
+      act(() => {
+        (query("connection-editor-test") as HTMLButtonElement).click();
+      });
+      await settleFrame();
+      await settleFrame();
+
+      expect(query("connection-editor-test-result")?.textContent).toContain(
+        "Jump host bastion.example.com:22 not found"
+      );
+      // The hop's address, not the target's Host.
+      const fix = query("connection-editor-test-fix") as HTMLButtonElement;
+      expect(fix.textContent).toBe("Go to Jump host address");
+      act(() => fix.click());
+      await settleFrame();
+      expect(document.activeElement).toBe(input("jump-host-host-0"));
+    });
   });
 });
 

@@ -17,6 +17,13 @@ import { useSyncExternalStore } from "react";
  * its lifetime runs out. An undo offer and a loading toast are not held back
  * (an offer is gone once its moment passes), so a failure behind three of them
  * stays out of view, counted by the "+N more" row.
+ *
+ * A toast with a button is never collapsed behind "+N more" while a toast
+ * without one, of no higher rank, is in view (#8878): {@link makeWayCandidate}
+ * names that toast, and `toast.ts` holds it back the same way. So the
+ * workspace import's "Review…" notice stays in view, and the plain warning
+ * raised right after it waits behind "+N more" (a failure among the held,
+ * counted as one) until there is room.
  */
 
 /** At most this many toasts show at once in the usual bottom-right stack. */
@@ -75,6 +82,11 @@ export interface StackEntry {
   /** The id the caller knows it by, as the notification history records it. */
   id: string | number;
   kind: StackKind;
+  /**
+   * It carries a button (an action or a cancel): an undo offer, or a failure
+   * or warning with a button. Kept in view ahead of toasts without one (#8878).
+   */
+  actionable?: boolean;
 }
 
 /** What the toast hub needs to show a "+N more" row. */
@@ -117,9 +129,37 @@ export function holdBackCandidate(
   return null;
 }
 
+/** Rank of a kind for {@link makeWayCandidate}: failure, then loading or offer, then plain. */
+const KIND_RANK: Record<StackKind, number> = { failure: 2, loading: 1, offer: 1, plain: 0 };
+
+/**
+ * The toast without a button to take off the stack so a toast with a button
+ * comes into view (#8878), or null. While a toast with a button is out of
+ * view, the oldest toast in view that has none, of no higher rank, makes way:
+ * a warning without a button for a warning with Review…, a plain confirmation
+ * for an undo offer, but never a failure for an offer. A loading toast is
+ * never taken off (it resolves in place).
+ */
+export function makeWayCandidate(
+  entries: readonly StackEntry[],
+  capacity: number
+): StackEntry | null {
+  const { visible, hidden } = splitStack(entries, capacity);
+  let rank = -1;
+  for (const e of hidden) if (e.actionable) rank = Math.max(rank, KIND_RANK[e.kind]);
+  if (rank < 0) return null;
+  for (let i = visible.length - 1; i >= 0; i--) {
+    const v = visible[i];
+    if (!v.actionable && v.kind !== "loading" && KIND_RANK[v.kind] <= rank) return v;
+  }
+  return null;
+}
+
 let entries: StackEntry[] = [];
 let capacity = VISIBLE_TOASTS;
 let heldCount = 0;
+/** Ids of the held toasts that are failures or warnings (#8878). */
+let heldFailureIds: readonly (string | number)[] = [];
 let expanded = false;
 let overflow: StackOverflow = { hidden: 0, hiddenFailures: 0, expanded: false };
 const listeners = new Set<() => void>();
@@ -130,13 +170,16 @@ function publish(): void {
   // An expanded stack collapses again once nothing is on it (#8766).
   if (expanded && entries.length === 0 && heldCount === 0) expanded = false;
   const { hidden } = splitStack(entries, capacity);
-  const hiddenFailures = hidden.filter((e) => e.kind === "failure");
+  const hiddenFailures = [
+    ...hidden.filter((e) => e.kind === "failure").map((e) => e.id),
+    ...heldFailureIds,
+  ];
   const next: StackOverflow = {
     hidden: hidden.length + heldCount,
     hiddenFailures: hiddenFailures.length,
     expanded,
   };
-  visibilityListener?.(hiddenFailures.map((e) => e.id));
+  visibilityListener?.(hiddenFailures);
   if (
     next.hidden === overflow.hidden &&
     next.hiddenFailures === overflow.hiddenFailures &&
@@ -177,14 +220,28 @@ export function stackRemove(sonnerId: string | number): void {
 export function stackClear(): void {
   entries = [];
   heldCount = 0;
+  heldFailureIds = [];
   expanded = false;
   publish();
 }
 
-/** How many plain toasts are held back right now (`toast.ts`). */
-export function setStackHeldCount(count: number): void {
-  if (count === heldCount) return;
+/**
+ * How many toasts are held back right now (`toast.ts`), and which of them are
+ * failures or warnings (#8878).
+ */
+export function setStackHeldCount(
+  count: number,
+  failureIds: readonly (string | number)[] = []
+): void {
+  if (
+    count === heldCount &&
+    failureIds.length === heldFailureIds.length &&
+    failureIds.every((id, i) => heldFailureIds[i] === id)
+  ) {
+    return;
+  }
   heldCount = count;
+  heldFailureIds = failureIds;
   publish();
 }
 

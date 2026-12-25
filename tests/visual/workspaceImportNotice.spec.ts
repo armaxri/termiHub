@@ -1,8 +1,9 @@
 /**
  * The workspace import notice (#8545), in the rendered app at 800x600: an
  * import whose tabs carry commands is one short warning, "Imported 1
- * workspace · 2 tabs wait for your confirmation …", with Review…; a tab that
- * points at a missing connection is said in plain words. Review opens the
+ * workspace · 2 tabs wait for your confirmation …", with Review…, kept in
+ * view in the short window's one-toast stack (#8878); a tab that points at a
+ * missing connection is said in plain words, behind "+1 more". Review opens the
  * workspace editor at "Imported commands and connections", and the imported
  * workspace's row carries the shared Blocked mark. Screenshotted in dark and
  * light for human review.
@@ -97,8 +98,17 @@ test("an import with held tabs is one short warning with Review", async ({ page 
   );
   // The tabs are listed where they are confirmed, not in the toast.
   await expect(notice).not.toContainText("make deploy");
-  await expect(page.getByText("A tab in “test” opens “old db”")).toBeVisible();
+  // An 800x600 window is short (#8766): the stack shows one toast and "+1
+  // more". The notice with Review stays in view (#8878); the warning about the
+  // missing connection waits behind "+1 more", which expands the stack.
+  const more = page.locator(id("toast-more-button"));
+  await expect(more).toHaveText("+1 more, 1 failed");
+  await expect(page.getByText("A tab in “test” opens “old db”")).toHaveCount(0);
   await captureThemes(page, testInfo, "notice");
+  await more.click();
+  await expect(review).toBeVisible();
+  await expect(page.getByText("A tab in “test” opens “old db”")).toBeVisible();
+  await captureThemes(page, testInfo, "notice-expanded");
 
   // Review opens the workspace's editor at its imported commands.
   await review.click();

@@ -22,7 +22,8 @@
  *   accessible name says the count;
  * - a **Settings nav dot** marks the page where the step is done (#7141):
  *   Passwords while the keychain can't be reached or no storage was chosen,
- *   Updates while the gear has its dot, Plugins while plugin updates wait.
+ *   Updates while the gear has its dot, Plugins while plugin updates wait,
+ *   Keyboard while two shortcuts share a key (#8910).
  */
 import type { UpdateChip } from "@/components/StatusBar/updateChipState";
 import type { CredentialStoreStatusInfo } from "@/types/credential";
@@ -308,17 +309,21 @@ export interface SettingsNavAttentionSources {
   credentialStatus: CredentialStoreStatusInfo | null | undefined;
   updateChip: UpdateChip | null;
   pluginUpdates: number;
+  /** How many shortcuts share a key with another one (#8910). */
+  keyboardCollisions?: number;
 }
 
 /**
  * The Settings nav dots by category id (#7141), from the same sources as the
  * status bar and the gear: Passwords ({@link passwordsAttention}), Updates
- * ({@link appUpdateAttention}) and Plugins (plugin updates waiting, amber).
+ * ({@link appUpdateAttention}) and Plugins (plugin updates waiting, amber);
+ * Keyboard while shortcuts share a key (amber, #8910).
  */
 export function settingsNavAttention({
   credentialStatus,
   updateChip,
   pluginUpdates,
+  keyboardCollisions = 0,
 }: SettingsNavAttentionSources): Partial<Record<string, Attention>> {
   const marks: Partial<Record<string, Attention>> = {};
   const passwords = passwordsAttention(credentialStatus);
@@ -327,6 +332,12 @@ export function settingsNavAttention({
   if (update) marks.updates = update;
   if (pluginUpdates > 0) {
     marks.plugins = { tone: "notice", label: updatesAvailableLabel(pluginUpdates) };
+  }
+  if (keyboardCollisions > 0) {
+    marks.keyboard = {
+      tone: "notice",
+      label: `${countOf(keyboardCollisions, "shortcut")} share a key`,
+    };
   }
   return marks;
 }

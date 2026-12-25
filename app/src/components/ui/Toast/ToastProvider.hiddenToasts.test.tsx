@@ -105,21 +105,25 @@ describe("hidden toasts (#8553)", () => {
         moreButton() !== null &&
         titles.length === 3 &&
         titles.includes("Closed “zsh”") &&
-        !titles.includes("Blocked a plugin request")
+        !titles.includes("Blocked a plugin request") &&
+        !titles.includes("Some tabs were not restored")
       );
     });
-    // The plain info was held back; the undo offer stays, so the oldest
-    // failure is out of view: the row says so.
+    // The plain info was held back; the undo offer stays, and the failures
+    // with Retry go ahead of the warning without a button (#8878), so that
+    // warning is out of view: the row says so.
     expect(visibleTitles()).not.toContain("Blocked a plugin request");
-    expect(visibleTitles()).not.toContain("Couldn't connect to “prod”");
+    expect(visibleTitles()).not.toContain("Some tabs were not restored");
+    expect(visibleTitles()).toContain("Couldn't connect to “prod”");
     const more = moreButton()!;
     expect(more.getAttribute("data-hidden")).toBe("2");
     expect(more.getAttribute("data-hidden-failures")).toBe("1");
     expect(more.textContent).toBe("+2 more, 1 failed");
     expect(more.querySelector("svg.ui-meaning-tone--failure")).not.toBeNull();
-    // The bell counts the failure nobody saw, with the window in front.
+    // The bell counts the warning nobody saw, with the window in front; it
+    // is not a failed action, so not among the bell's failures.
     expect(getToastHistory().missed).toBe(1);
-    expect(getToastHistory().missedFailures).toBe(1);
+    expect(getToastHistory().missedFailures).toBe(0);
     act(() => more.click());
     expect(getToastHistory().open).toBe(true);
     expect(getToastHistory().missed).toBe(0);

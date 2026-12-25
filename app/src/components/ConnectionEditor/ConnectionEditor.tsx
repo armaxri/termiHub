@@ -5,6 +5,7 @@ import { t } from "@/i18n/catalog";
 import { useConnectAgent } from "@/hooks/useConnectAgent";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useState, useCallback, useEffect, useRef, useMemo, useId } from "react";
+import type { ReactNode } from "react";
 import { confirmOnceSaved } from "@/services/savedConnectionTrust";
 import { announceSessionsOnOldSettings } from "@/store/savedConnectionSessions";
 import { ITEM_DESCRIPTION_MAX_LENGTH, normalizeItemDescription } from "@/utils/itemDescription";
@@ -114,7 +115,7 @@ import { deriveConnectionName, uniqueName } from "./derivedName";
 import { TestFailureActions } from "./TestFailureActions";
 import {
   classifyTestFailure,
-  schemaFieldLabel,
+  testFailureFieldLabel,
   testReachedText,
   type TestFailure,
 } from "./testResultCopy";
@@ -125,7 +126,12 @@ import { useGeneratedKeyPassphrase } from "./useGeneratedKeyPassphrase";
 import { ConnectionPortForwardingSection } from "./ConnectionPortForwardingSection";
 import { ConnectionAutomationsLine } from "./ConnectionAutomationsLine";
 import { SshConnectionImportDialog } from "./SshConnectionImportDialog";
-import { validateProxyJump } from "@/utils/validateProxyJump";
+import {
+  proxyJumpChainErrors,
+  proxyJumpFieldErrors,
+  validateProxyJump,
+} from "@/utils/validateProxyJump";
+import { hopFieldTestId, isHopFieldKey, jumpHostStillNeededFields } from "./jumpHostFields";
 import { sshJumpHostOptions } from "@/utils/jumpHost";
 import { remoteAgentConfigToRecord, toRemoteAgentConfig } from "@/utils/remoteAgentConfig";
 import { AgentSettingsForm } from "./AgentSettingsForm";
@@ -316,6 +322,15 @@ interface ConnectionEditorDraft {
 }
 
 /**
+ * The selector of a field the editor can go to: a schema field by its key
+ * (`field-host`), a jump-host hop field by its own test id
+ * (`jump-host-host-0`, #8885).
+ */
+function fieldSelector(key: string): string {
+  if (isHopFieldKey(key)) return `[data-testid="${key}"]`;
+  return `[data-testid="field-${key}"]`;
+}
+/**
  * Its row in the sidebar shows the shared just-saved mark (#8029), keyed by the
  * id the backend stored it under; `null` is a failed persist.
  */
@@ -350,6 +365,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // The Agent page's Connect agent, as on the agent's row (#8518).
   const connectAgent = useConnectAgent();
   const retargetConnectionEditorFolder = useAppStore((s) => s.retargetConnectionEditorFolder);
+  const retargetConnectionEditor = useAppStore((s) => s.retargetConnectionEditor);
+  const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
   const pendingCloseRequest = useAppStore((s) => s.pendingCloseRequest);
   const setPendingCloseRequest = useAppStore((s) => s.setPendingCloseRequest);
   const experimental = useExperimentalFeatures();
@@ -672,8 +689,18 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
             connections,
             currentConnectionId: editingConnectionId,
           })
-        : { errors: [], warnings: [] },
+        : { issues: [], errors: [], warnings: [] },
     [showJumpHostSection, connSettings.proxyJump, connections, editingConnectionId]
+  );
+  // A hop field's problem is shown under that field; the rest under the
+  // section (#8885).
+  const jumpHostFieldErrors = useMemo(
+    () => proxyJumpFieldErrors(jumpHostValidation.issues),
+    [jumpHostValidation]
+  );
+  const jumpHostChainErrors = useMemo(
+    () => proxyJumpChainErrors(jumpHostValidation.issues),
+    [jumpHostValidation]
   );
 
   // Snapshot initial field values so we can compare against them to detect changes.
@@ -1095,17 +1122,25 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
 
   // Why Save and connect is dimmed, before any click (#6321).
   // Each named field links to itself (#7912).
+  // A hop's fields come after the target's, each linked to its input (#8885).
   const stillNeeded = useMemo(
     () =>
       canSave
         ? []
-        : connectionStillNeededFields(
-            nameError === BLANK_NAME_ISSUE,
-            schemaErrors,
-            currentTypeInfo?.schema,
-            connSettings
-          ),
-    [canSave, nameError, schemaErrors, currentTypeInfo, connSettings]
+        : [
+            ...connectionStillNeededFields(
+              nameError === BLANK_NAME_ISSUE,
+              schemaErrors,
+              currentTypeInfo?.schema,
+              connSettings
+            ),
+            ...jumpHostStillNeededFields(
+              jumpHostValidation.issues,
+              (connSettings.proxyJump as Record<string, unknown>[] | undefined) ?? [],
+              currentTypeInfo?.schema.groups.flatMap((g) => g.fields) ?? []
+            ),
+          ],
+    [canSave, nameError, schemaErrors, currentTypeInfo, connSettings, jumpHostValidation]
   );
 
   // Shared named credentials (#3557) serve saved connections and remote agents
@@ -1152,8 +1187,16 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       if (nameError) {
         selector = '[data-testid="connection-editor-name-input"]';
       } else {
-        const firstKey = Object.keys(schemaErrors)[0];
-        selector = firstKey ? `[data-testid="field-${firstKey}"]` : "";
+        // The first marked target field, else the first marked hop field (#8885).
+        const firstHopIssue = jumpHostValidation.issues.find(
+          (issue) => issue.hop !== undefined && issue.field
+        );
+        const firstKey =
+          Object.keys(schemaErrors)[0] ??
+          (firstHopIssue?.hop !== undefined && firstHopIssue.field
+            ? hopFieldTestId(firstHopIssue.hop, firstHopIssue.field)
+            : undefined);
+        selector = firstKey ? fieldSelector(firstKey) : "";
       }
       const target = selector ? root.querySelector<HTMLElement>(selector) : null;
       if (target) {
@@ -1161,7 +1204,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         target.focus();
       }
     });
-  }, [nameError, schemaErrors, markSaveRefused]);
+  }, [nameError, schemaErrors, jumpHostValidation, markSaveRefused]);
 
   // Focus the field a failed connect's Edit connection action asked for
   // (#5183). The schema form may still be loading the saved settings, so poll
@@ -1181,7 +1224,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     const tryFocus = () => {
       const root = containerRef.current;
       const target = keys
-        .map((key) => root?.querySelector<HTMLElement>(`[data-testid="field-${key}"]`))
+        .map((key) => root?.querySelector<HTMLElement>(fieldSelector(key)))
         .find((el): el is HTMLElement => el != null);
       if (target) {
         // Open a collapsed group once; its content shows on the next frame.
@@ -1522,6 +1565,60 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     }
   }, [handleSaveOnly, closeThisTab]);
 
+  /**
+   * "Save and add tunnel" in a new SSH connection's tunnels section (#8888):
+   * the normal save, but the editor stays open as the saved connection's own
+   * editor (titled "Edit: <name>", clean), and the tunnel editor opens with
+   * this connection chosen — what the saved section's New tunnel does.
+   */
+  const handleSaveAndAddTunnel = useCallback(async () => {
+    if (!canSave) {
+      focusFirstInvalidField();
+      return;
+    }
+    const result = await saveConnection();
+    if (!result) return;
+    const id = await result.persistedId;
+    if (id === null) return;
+    const savedName = result.entry.name;
+    // What the form shows now is what was saved: the new baseline, so it is clean.
+    if (typedName !== savedName) setTopLevelValue("name", savedName);
+    initialName.current = savedName;
+    initialDescription.current = description;
+    initialSelectedType.current = selectedType;
+    initialConnSettings.current = { ...connSettingsSchemaDefaults, ...connSettings };
+    initialTerminalOptions.current = terminalOptions;
+    initialIcon.current = icon;
+    initialIconColor.current = iconColor;
+    initialIconEmoji.current = iconEmoji;
+    initialPersistent.current = persistent;
+    initialAgentSettings.current = agentSettings;
+    initialSourceFile.current = sourceFile;
+    setBaselineVersion((v) => v + 1);
+    retargetConnectionEditor(tabId, id, savedName);
+    openTunnelEditorTab(null, { sshConnectionId: id });
+  }, [
+    canSave,
+    focusFirstInvalidField,
+    saveConnection,
+    typedName,
+    setTopLevelValue,
+    description,
+    selectedType,
+    connSettingsSchemaDefaults,
+    connSettings,
+    terminalOptions,
+    icon,
+    iconColor,
+    iconEmoji,
+    persistent,
+    agentSettings,
+    sourceFile,
+    retargetConnectionEditor,
+    tabId,
+    openTunnelEditorTab,
+  ]);
+
   const handleDialogCancel = useCallback(() => {
     setPendingCloseRequest(null);
   }, [setPendingCloseRequest]);
@@ -1532,11 +1629,18 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   }, [setPendingCloseRequest, closeThisTab]);
 
   const handleDialogSaveAndClose = useCallback(async () => {
+    // Nothing can be saved yet (#8886): leave the dialog and go to the problem,
+    // since the field and the refused-save line are hidden behind the scrim.
+    if (!canSave) {
+      setPendingCloseRequest(null);
+      focusFirstInvalidField();
+      return;
+    }
     if (await handleSaveOnly()) {
       setPendingCloseRequest(null);
       closeThisTab();
     }
-  }, [handleSaveOnly, setPendingCloseRequest, closeThisTab]);
+  }, [canSave, focusFirstInvalidField, handleSaveOnly, setPendingCloseRequest, closeThisTab]);
 
   const saveAndConnect = useCallback(async () => {
     if (!canSave) {
@@ -1759,7 +1863,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // what the system harness reads. Cleared while a new test runs.
   const [testOutcome, setTestOutcome] = useState<"success" | "failed" | "canceled" | null>(null);
   // What the last successful test reached, for the footer's result line
-  // (#6645): the target ("Reached ops@db:22"), not the connection's name.
+  // (#6645): the target ("Signed in as ops on db:22"), not the connection's name.
   const [testReached, setTestReached] = useState("");
   // How the last failed test failed, shown in the same place (#6645).
   const [testFailure, setTestFailure] = useState<TestFailure | null>(null);
@@ -1875,7 +1979,15 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         reviewCert: unlistenCertPrompt !== null,
         connectionName: name,
       });
-      setTestReached(testReachedText(selectedType, connSettings, name));
+      // A jump host that references a saved connection is named by it (#8889).
+      setTestReached(
+        testReachedText(
+          selectedType,
+          connSettings,
+          name,
+          (id) => connections.find((c) => c.id === id)?.name
+        )
+      );
       setTestFailure(null);
       setTestOutcome("success");
     } catch (err) {
@@ -1907,12 +2019,13 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     name,
     formConfigKey,
     generatedKey,
+    connections,
   ]);
 
   // A failed test's line and its "Go to <field>" step (#6645).
   const shownFailure = testOutcome === "failed" ? testFailure : null;
   const failureFieldLabel = shownFailure
-    ? schemaFieldLabel(currentTypeInfo?.schema, shownFailure.fields)
+    ? testFailureFieldLabel(currentTypeInfo?.schema, shownFailure)
     : null;
 
   // The user's verdict on the test's certificate review (#4510): close the
@@ -1992,6 +2105,44 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     },
     [focusFirstShownField, nameRef]
   );
+
+  // A "Still needed" link in the unsaved-changes dialog (#8886): keep editing,
+  // say the save was refused and go to that field.
+  const goToStillNeededFieldFromDialog = useCallback(
+    (key: string) => {
+      setPendingCloseRequest(null);
+      setSaveAttempted(true);
+      markSaveRefused();
+      goToStillNeededField(key);
+    },
+    [setPendingCloseRequest, markSaveRefused, goToStillNeededField]
+  );
+
+  /**
+   * Why it cannot save, in words, with a link to each field (#6079, #8298):
+   * the footer's refused-save line and the unsaved-changes dialog (#8886) say
+   * it the same way.
+   */
+  const renderSaveBlocker = (
+    lead: string | undefined,
+    onGoToField: (key: string) => void,
+    testIdPrefix: string
+  ): ReactNode =>
+    !saveBlocker ? null : stillNeeded.length > 0 ? (
+      <>
+        <StillNeededMessage
+          lead={lead}
+          fields={stillNeeded}
+          onGoToField={onGoToField}
+          testIdPrefix={testIdPrefix}
+        />
+        {/* A name that is set but refused (a duplicate) is not in the list;
+            say it too. */}
+        {nameError && nameError !== BLANK_NAME_ISSUE ? `. Name: ${nameError}` : null}
+      </>
+    ) : (
+      `Not saved: ${saveBlocker.message}`
+    );
 
   const nameInputId = useId();
   const descriptionInputId = useId();
@@ -2459,7 +2610,9 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           onChange={handleJumpHostChange}
           savedConnections={jumpHostOptions}
           sshSchema={currentTypeInfo?.schema}
-          errors={jumpHostValidation.errors}
+          errors={jumpHostChainErrors}
+          fieldErrors={jumpHostFieldErrors}
+          showAllErrors={saveAttempted}
           warnings={jumpHostValidation.warnings}
           storedHopSecrets={storedSecrets.hops}
         />
@@ -2468,7 +2621,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       {showJumpHostSection && (
         // Per-connection port forwards: same SSH, non-agent gate as
         // the jump-host section. Bound tunnels need a saved connection id.
-        <ConnectionPortForwardingSection connectionId={existingConnection?.id} />
+        <ConnectionPortForwardingSection
+          connectionId={existingConnection?.id}
+          canSave={canSave}
+          // Refused the same way as Save (#8888).
+          onSaveAndAddTunnel={() =>
+            saveUnlessRefused(canSave, focusFirstInvalidField, handleSaveAndAddTunnel)
+          }
+        />
       )}
 
       {showAgentForwarding && (
@@ -2738,21 +2898,13 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
           <InlineStatus
             kind="info"
             message={
-              !blockedShown || !saveBlocker ? null : stillNeeded.length > 0 ? (
-                <>
-                  <StillNeededMessage
-                    lead={refusedSave.lead}
-                    fields={stillNeeded}
-                    onGoToField={goToStillNeededField}
-                    testIdPrefix="connection-editor-still-needed-"
-                  />
-                  {/* A name that is set but refused (a duplicate) is not in
-                      the list; say it too. */}
-                  {nameError && nameError !== BLANK_NAME_ISSUE ? `. Name: ${nameError}` : null}
-                </>
-              ) : (
-                `Not saved: ${saveBlocker.message}`
-              )
+              !blockedShown
+                ? null
+                : renderSaveBlocker(
+                    refusedSave.lead,
+                    goToStillNeededField,
+                    "connection-editor-still-needed-"
+                  )
             }
             testId="connection-editor-blocked"
           />
@@ -2816,6 +2968,11 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         onCancel={handleDialogCancel}
         onJustClose={handleDialogJustClose}
         onSaveAndClose={handleDialogSaveAndClose}
+        saveBlocked={renderSaveBlocker(
+          undefined,
+          goToStillNeededFieldFromDialog,
+          "unsaved-changes-still-needed-"
+        )}
       />
 
       <RemoteDesktopCertPrompt

@@ -269,6 +269,17 @@ describe("Settings nav attention (#7141)", () => {
     });
   });
 
+  it("marks Keyboard while shortcuts share a key (#8910)", () => {
+    expect(
+      settingsNavAttention({
+        credentialStatus: null,
+        updateChip: null,
+        pluginUpdates: 0,
+        keyboardCollisions: 2,
+      })
+    ).toEqual({ keyboard: { tone: "notice", label: "2 shortcuts share a key" } });
+  });
+
   it("marks nothing when nothing waits", () => {
     expect(
       settingsNavAttention({

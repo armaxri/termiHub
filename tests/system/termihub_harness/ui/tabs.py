@@ -16,6 +16,13 @@ from .lookups import iter_tabs
 #: The "Closed … · Reopen" undo toast (``app/src/utils/reopenTab.ts``).
 REOPEN_TOAST = "reopen-tab-toast"
 
+#: A terminal tab's text size rows in its tab menu (#8835,
+#: ``app/src/components/Terminal/terminalTabMenuItems.tsx``). Reset shows only
+#: while the tab's size differs from the setting.
+TAB_TEXT_BIGGER = "tab-context-text-bigger"
+TAB_TEXT_SMALLER = "tab-context-text-smaller"
+TAB_TEXT_RESET = "tab-context-text-reset"
+
 
 class TabsUi(HarnessMixin):
     """Enumerate, find, switch, and close tabs across the active tab group."""
@@ -219,3 +226,44 @@ class TabsUi(HarnessMixin):
             timeout=timeout,
             what="the earlier 'Closed …' toast to time out",
         )
+
+    # ── Terminal text size (#8835) ───────────────────────────────────────────
+    def tab_text_size_badge(self, tab_id: str) -> str:
+        """The testid of the size badge a terminal tab shows while its size differs."""
+        return f"tab-text-size-badge-{tab_id}"
+
+    def tab_text_size_override(self, tab_id: str) -> Optional[int]:
+        """The tab's text size override in px (``tabTextSize``), ``None`` when it has none."""
+        return (self.driver.get_state("tabTextSize") or {}).get(tab_id)
+
+    def tab_menu_items(self, tab_id: str, items: tuple[str, ...]) -> dict[str, bool]:
+        """Open the tab's menu and report which of ``items`` it shows; closes it again."""
+        self._open_tab_menu(tab_id)
+        shown = {item: self.driver.exists(item) for item in items}
+        self.driver.close_menus()
+        return shown
+
+    def _open_tab_menu(self, tab_id: str) -> None:
+        self.driver.context_menu(f"tab-{tab_id}")
+        self.wait(lambda: self.driver.exists(TAB_TEXT_BIGGER), what="the tab menu")
+
+    def increase_tab_text_size(self, tab_id: str) -> None:
+        """Pick **Increase terminal text size** from the tab's menu."""
+        self._open_tab_menu(tab_id)
+        self.driver.click(TAB_TEXT_BIGGER)
+
+    def decrease_tab_text_size(self, tab_id: str) -> None:
+        """Pick **Decrease terminal text size** from the tab's menu."""
+        self._open_tab_menu(tab_id)
+        self.wait(lambda: self.driver.exists(TAB_TEXT_SMALLER), what="the Decrease row")
+        self.driver.click(TAB_TEXT_SMALLER)
+
+    def reset_tab_text_size(self, tab_id: str) -> None:
+        """Pick **Reset terminal text size** from the tab's menu (shown only with an override)."""
+        self._open_tab_menu(tab_id)
+        self.wait(lambda: self.driver.exists(TAB_TEXT_RESET), what="the Reset row")
+        self.driver.click(TAB_TEXT_RESET)
+
+    def click_tab_text_size_badge(self, tab_id: str) -> None:
+        """Click the tab's size badge, which resets its text size."""
+        self.driver.click(f"tab-text-size-badge-{tab_id}")

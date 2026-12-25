@@ -445,6 +445,15 @@ describe("file browser menu state and grouping (#5832)", () => {
     expect(cwd.textContent?.trim()).toBe("Go to the terminal's folder");
   });
 
+  it("names why the terminal-folder command is disabled (#8929)", () => {
+    const actions = buildFileBrowserActions(
+      input({ hasCwd: false, cwdUnavailable: "no active terminal" })
+    );
+    const cwd = actions.find((a) => a.testId === "file-browser-go-to-cwd")!;
+    expect(cwd.disabled).toBe(true);
+    expect(cwd.label).toBe("Go to the terminal's folder (no active terminal)");
+  });
+
   it("names the two terminal-folder commands by their direction (#6698)", async () => {
     render(buildFileBrowserActions(input()));
     await openFileBrowserMoreMenu();

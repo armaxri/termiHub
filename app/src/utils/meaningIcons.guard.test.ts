@@ -1072,6 +1072,8 @@ const ROTATE_CCW_ALLOWED: string[] = [
   path.join("components", "Settings", "KeyboardSettings.tsx"),
   path.join("components", "Settings", "PluginIndexUrlOverride.tsx"),
   path.join("components", "Settings", "SettingDefaultMarker.tsx"),
+  // Reset this page: a Settings page's changed settings (#8912).
+  path.join("components", "Settings", "SettingsPageReset.tsx"),
   path.join("components", "WorkspaceEditor", "LayoutDesigner.tsx"),
   path.join("components", "Terminal", "SerialLineMenuItems.tsx"),
   path.join("services", "commandIcons.ts"),

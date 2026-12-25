@@ -711,6 +711,43 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     winLinuxDefault: null,
     configurable: true,
   },
+  // Resize the active panel from the keyboard (#8865): one step is 24 px,
+  // clamped to the panel floor. macOS uses Cmd+Ctrl+Arrow, which no terminal
+  // program receives and macOS leaves free. Windows/Linux ship unbound:
+  // Alt+Shift+Arrow is Focus panel, Ctrl+Shift+Arrow is Jump to prompt and word
+  // selection, and Ctrl+Alt(+Shift)+Arrow switches or moves GNOME/KDE workspaces.
+  {
+    action: "grow-panel-width",
+    label: "Grow panel width",
+    category: "navigation",
+    macDefault: { key: "ArrowRight", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "shrink-panel-width",
+    label: "Shrink panel width",
+    category: "navigation",
+    macDefault: { key: "ArrowLeft", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "grow-panel-height",
+    label: "Grow panel height",
+    category: "navigation",
+    macDefault: { key: "ArrowDown", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "shrink-panel-height",
+    label: "Shrink panel height",
+    category: "navigation",
+    macDefault: { key: "ArrowUp", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
   {
     action: "focus-next-region",
     label: "Focus next region",
@@ -1382,6 +1419,23 @@ function getEffectiveBindings(action: string): Array<KeyCombo | KeyCombo[]> {
 }
 
 /**
+ * Every effective binding of `binding` under the override set `list` — the
+ * same rule as {@link getEffectiveBindings}, for a set that is not (yet) the
+ * active one, e.g. an import preview.
+ */
+function effectiveBindingsUnder(
+  binding: KeyBinding,
+  list: readonly KeybindingOverride[]
+): Array<KeyCombo | KeyCombo[]> {
+  const override = list.find((o) => o.action === binding.action);
+  if (override) return isUnboundCombo(override.combo) ? [] : [override.combo];
+  const mac = isMac();
+  const primary = mac ? binding.macDefault : binding.winLinuxDefault;
+  if (!primary || isUnboundCombo(primary)) return [];
+  return [primary, ...((mac ? binding.macAlternates : binding.winLinuxAlternates) ?? [])];
+}
+
+/**
  * Display text listing every effective binding of an action, e.g.
  * `Cmd+P / Cmd+Shift+P` (#5084), or `null` when it is unbound. Used by the
  * shortcuts overlay and Settings so alternate defaults are discoverable.
@@ -1478,6 +1532,22 @@ function isStaleInterfaceSizeOverride(action: string, combo: KeyCombo | KeyCombo
   const legacy = LEGACY_INTERFACE_SIZE_DEFAULTS[action];
   if (!legacy || Array.isArray(combo)) return false;
   return combosEqual(combo, isMac() ? legacy[0] : legacy[1]);
+}
+
+/**
+ * Why {@link setOverrides} would drop the override `combo` for `action`, or
+ * `null` when it is kept (#8911): `"unusable"` for a modifier-only action given
+ * a chord that would trap the user, `"old-default"` for an interface size key
+ * from before #6754. An import preview skips such an entry and says why,
+ * rather than counting it.
+ */
+export function overrideRejection(
+  action: string,
+  combo: KeyCombo | KeyCombo[]
+): "unusable" | "old-default" | null {
+  if (!isAcceptableOverride(action, combo)) return "unusable";
+  if (isStaleInterfaceSizeOverride(action, combo)) return "old-default";
+  return null;
 }
 
 /** Set user overrides from persisted settings. */
@@ -1585,6 +1655,76 @@ export function checkConflict(
 }
 
 /**
+ * The default bindings `action` would get back from "Reset to default" that
+ * another action already holds (#8910): the first such binding and its holder,
+ * or `null` when the reset is free. Checked like a recording, with
+ * {@link checkConflict}, so a reset never leaves two actions on one key.
+ */
+export function checkResetConflict(
+  action: string
+): { combo: KeyCombo | KeyCombo[]; other: string } | null {
+  const binding = DEFAULT_BINDINGS.find((b) => b.action === action);
+  if (!binding) return null;
+  for (const combo of effectiveBindingsUnder(binding, [])) {
+    const other = checkConflict(combo, action);
+    if (other) return { combo, other };
+  }
+  return null;
+}
+
+/** The actions that answer to the same key as one action (#8910). */
+export interface KeybindingCollision {
+  /** The other actions it shares a key with, in declaration order. */
+  others: string[];
+  /**
+   * The one of them that runs: the first declared, as in
+   * {@link findMatchingAction}. The others never fire on that key.
+   */
+  winner: string;
+}
+
+/**
+ * Every action whose effective key collides with another action's in an
+ * overlapping scope (#8910), keyed by action. Reset to default, a new default
+ * from an update or an import can each bring a collision in without a
+ * recording, so Settings marks them from this. Pass `entries` to check an
+ * override set that is not the active one (an import preview); by default the
+ * active overrides are used. The rule is {@link checkConflict}'s: a file
+ * editor key may also be a terminal's.
+ */
+export function findKeybindingCollisions(
+  entries?: readonly KeybindingOverrideEntry[]
+): Map<string, KeybindingCollision> {
+  const list: readonly KeybindingOverride[] = entries
+    ? entries
+        .map((e) => ({ action: e.action, combo: parseBinding(e.key) }))
+        .filter((o) => isAcceptableOverride(o.action, o.combo))
+        .filter((o) => !isStaleInterfaceSizeOverride(o.action, o.combo))
+    : overrides;
+  const effective = DEFAULT_BINDINGS.map((binding) => ({
+    action: binding.action,
+    scope: binding.scope ?? "global",
+    sequences: effectiveBindingsUnder(binding, list).map(normalizeSequence),
+  }));
+  const result = new Map<string, KeybindingCollision>();
+  for (const a of effective) {
+    const others = effective
+      .filter(
+        (b) =>
+          b !== a &&
+          !scopesAreDisjoint(a.scope, b.scope) &&
+          a.sequences.some((x) => b.sequences.some((y) => bindingsCollide(x, y)))
+      )
+      .map((b) => b.action);
+    if (others.length === 0) continue;
+    // Declaration order: the first of the colliding actions wins a key press.
+    const first = effective.find((b) => b === a || others.includes(b.action));
+    result.set(a.action, { others, winner: first?.action ?? a.action });
+  }
+  return result;
+}
+
+/**
  * Take `candidate` away from `action` so another action can use it (the
  * "Reassign" resolution of a recording conflict, #5842). Every effective
  * binding of `action` that collides with `candidate` is dropped; the first
@@ -1599,6 +1739,21 @@ export function releaseBindingFrom(action: string, candidate: KeyCombo | KeyComb
   );
   if (kept.length === 0) unbindAction(action);
   else setOverride(action, kept[0]);
+}
+
+/**
+ * Give `action` the binding `combo`, taking it from every action that holds it
+ * (#8911): the "take it" choice for an import conflict, released the same way
+ * as a recording's Reassign ({@link releaseBindingFrom}). Bounded by the
+ * number of actions, so it always terminates.
+ */
+export function takeBinding(action: string, combo: KeyCombo | KeyCombo[]): void {
+  let owner = checkConflict(combo, action);
+  for (let left = DEFAULT_BINDINGS.length; owner && left > 0; left--) {
+    releaseBindingFrom(owner, combo);
+    owner = checkConflict(combo, action);
+  }
+  setOverride(action, combo);
 }
 
 /** The platform default binding of `action`, or `null` when it ships unbound. */
@@ -1861,6 +2016,60 @@ export function isShellReservedKey(event: KeyboardEvent): boolean {
   }
 
   return false;
+}
+
+/**
+ * Whether `combo` is a key {@link isShellReservedKey} hands to a focused
+ * terminal while pass-through is on (#8909): Ctrl+letter, Ctrl+\ [ ] or
+ * Alt+letter, without Shift or Cmd. Read from a recorded or stored combo,
+ * whose letter is the physical key (see `recordedKeyFromEvent`).
+ */
+export function isShellReservedCombo(combo: KeyCombo): boolean {
+  if (combo.meta || combo.shift) return false;
+  const letter = /^[a-z]$/i.test(combo.key);
+  if (combo.ctrl && !combo.alt) return letter || ["\\", "[", "]"].includes(combo.key);
+  if (combo.alt && !combo.ctrl) return letter;
+  return false;
+}
+
+/**
+ * Whether `binding` of `action` never fires while a terminal has the focus,
+ * because pass-through hands one of its keys to the shell there (#8909).
+ * Actions that never fire in a terminal (a file editor's, a file browser's,
+ * the remote desktop's) or that yield their key to it on purpose are not
+ * affected: the key was never meant to work there.
+ */
+export function staysWithShell(action: string, binding: KeyCombo | KeyCombo[]): boolean {
+  const scope = getActionScope(action);
+  if (scope === "yields-to-terminal" || firesOnlyInItsOwnView(scope)) return false;
+  if (isUnboundCombo(binding)) return false;
+  return normalizeSequence(binding).some(isShellReservedCombo);
+}
+
+/**
+ * Whether one of `action`'s effective bindings, alternates included, stays
+ * with the shell while a terminal has the focus (#8909): see
+ * {@link staysWithShell}. Settings marks such a row while pass-through is on.
+ */
+export function actionStaysWithShell(action: string): boolean {
+  return getEffectiveBindings(action).some((binding) => staysWithShell(action, binding));
+}
+
+/**
+ * `binding` with Shift added to each key the shell keeps (#8909), so it also
+ * works while a terminal has the focus: Ctrl+R becomes Ctrl+Shift+R. A letter
+ * is written upper case, as a recorded Shift+letter is.
+ */
+export function withShiftForTerminal(binding: KeyCombo | KeyCombo[]): KeyCombo | KeyCombo[] {
+  const shifted = (combo: KeyCombo): KeyCombo =>
+    isShellReservedCombo(combo)
+      ? {
+          ...combo,
+          key: /^[a-z]$/i.test(combo.key) ? combo.key.toUpperCase() : combo.key,
+          shift: true,
+        }
+      : combo;
+  return Array.isArray(binding) ? binding.map(shifted) : shifted(binding);
 }
 
 /**

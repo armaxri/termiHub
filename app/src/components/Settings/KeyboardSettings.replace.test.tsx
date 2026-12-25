@@ -156,12 +156,12 @@ describe("KeyboardSettings — confirmed reset / import with undo (#5375)", () =
     });
   });
 
-  describe("JSON import", () => {
+  describe("JSON import (#8911)", () => {
     const IMPORTED: KeybindingOverrideEntry[] = [{ action: "toggle-sidebar", key: "Alt+B" }];
 
-    async function startImport() {
+    async function startImport(json = serializeKeybindings(IMPORTED, "linux")) {
       openDialog.mockResolvedValue("/tmp/shortcuts.json");
-      readTextFile.mockResolvedValue(serializeKeybindings(IMPORTED));
+      readTextFile.mockResolvedValue(json);
       await renderComponent();
       await click("keyboard-settings-import-json");
       await act(async () => {
@@ -169,35 +169,94 @@ describe("KeyboardSettings — confirmed reset / import with undo (#5375)", () =
       });
     }
 
-    it("asks first with a summary, and imports on confirm", async () => {
+    const dialogText = () => byTestId("confirm-keybinding-import-dialog")?.textContent ?? "";
+
+    it("previews what changes, and imports on confirm", async () => {
       await startImport();
 
       expect(getOverrides()).toEqual(CUSTOM);
-      expect(byTestId("confirm-keybinding-replace-dialog")?.textContent).toContain(
-        "3 custom bindings will be replaced with the 1 keyboard shortcut from this file."
+      expect(dialogText()).toContain(
+        "3 custom bindings will be replaced. 1 shortcut from this file will change."
+      );
+      expect(byTestId("keybinding-import-change-toggle-sidebar")?.textContent).toContain(
+        "Toggle sidebar: Ctrl+Shift+Y → Alt+B"
       );
 
-      await click("confirm-keybinding-replace-confirm");
+      await click("confirm-keybinding-import-confirm");
 
       expect(getOverrides()).toEqual(IMPORTED);
       expect(persisted()).toEqual(IMPORTED);
       expect(toastInfo).toHaveBeenCalledWith(
-        "Imported 1 keyboard shortcut",
+        "Imported 1 shortcut",
         expect.objectContaining({ testId: "keybinding-undo-toast" })
       );
     });
 
+    it("previews even when there are no custom bindings to lose", async () => {
+      clearOverrides();
+      seedSettings({ keybindingOverrides: undefined });
+      await startImport();
+
+      expect(byTestId("confirm-keybinding-import-dialog")).not.toBeNull();
+      expect(getOverrides()).toEqual([]);
+    });
+
+    it("lists conflicts, refused keys and unknown actions and does not apply them", async () => {
+      await startImport(
+        serializeKeybindings(
+          [
+            { action: "close-tab", key: "Ctrl+Alt+q" },
+            { action: "no-such-action", key: "Ctrl+Alt+z" },
+            { action: "new-terminal", key: "F5" },
+            { action: "open-settings", key: "Ctrl+Shift+B" },
+          ],
+          "linux"
+        )
+      );
+
+      expect(byTestId("keybinding-import-conflict-open-settings")?.textContent).toContain(
+        "Takes Ctrl+Shift+B from “Toggle sidebar”"
+      );
+      expect(byTestId("keybinding-import-skip-no-such-action")?.textContent).toContain(
+        "No such action in this version."
+      );
+      expect(byTestId("keybinding-import-skip-new-terminal")?.textContent).toContain(
+        "stays with terminal programs"
+      );
+
+      await click("confirm-keybinding-import-confirm");
+
+      expect(getOverrides()).toEqual([{ action: "close-tab", key: "Ctrl+Alt+q" }]);
+      expect(toastInfo).toHaveBeenCalledWith(
+        "Imported 1 shortcut, skipped 3",
+        expect.objectContaining({ testId: "keybinding-undo-toast" })
+      );
+    });
+
+    it("offers Cmd to Ctrl for a Mac file, on by default", async () => {
+      await startImport(serializeKeybindings([{ action: "close-tab", key: "Cmd+Alt+q" }], "mac"));
+
+      const convert = byTestId("keybinding-import-convert");
+      expect(convert?.getAttribute("aria-checked") ?? convert?.getAttribute("data-state")).toMatch(
+        /true|checked/
+      );
+      await click("confirm-keybinding-import-confirm");
+
+      expect(getOverrides()).toEqual([{ action: "close-tab", key: "Ctrl+Alt+q" }]);
+    });
+
     it("cancel leaves every custom binding in place", async () => {
       await startImport();
-      await click("confirm-keybinding-replace-cancel");
+      await click("confirm-keybinding-import-cancel");
 
       expect(getOverrides()).toEqual(CUSTOM);
       expect(persisted()).toEqual(CUSTOM);
+      expect(toastInfo).not.toHaveBeenCalled();
     });
 
     it("Undo restores exactly the previous bindings", async () => {
       await startImport();
-      await click("confirm-keybinding-replace-confirm");
+      await click("confirm-keybinding-import-confirm");
       await undoLastToast();
 
       expect(getOverrides()).toEqual(CUSTOM);

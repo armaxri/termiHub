@@ -152,3 +152,139 @@ describe("ConnectionEditor — Cancel button unsaved-changes guard", () => {
     expect(useAppStore.getState().closeTab).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * Dirty and unsaveable (#8886): "Save and close" used to refuse behind the
+ * dialog's scrim, so the click looked broken. The dialog now says what is
+ * still needed, marks Save and close unavailable, and a click on it closes the
+ * dialog and focuses the first blocking field, leaving the tab open.
+ */
+describe("ConnectionEditor — unsaved-changes dialog when the form cannot be saved", () => {
+  /** A type whose host is required, and a saved connection without one. */
+  const HOST_TYPE: ConnectionTypeInfo = {
+    ...SSH_TYPE,
+    schema: {
+      groups: [
+        {
+          key: "connection",
+          label: "Connection",
+          fields: [{ key: "host", label: "Host", fieldType: { type: "text" }, required: true }],
+        },
+      ],
+    },
+  };
+  const NO_HOST_CONN: SavedConnection = {
+    ...EXISTING_CONN,
+    config: { type: "ssh", config: { host: "" } },
+  };
+
+  function dialogEl(selector: string): HTMLElement | null {
+    return document.querySelector<HTMLElement>(selector);
+  }
+
+  /** Frame callbacks, run by {@link settle} once the dialog has closed. */
+  let frames: FrameRequestCallback[] = [];
+
+  /** Let the dialog unmount, then run the next frame, where focus moves. */
+  async function settle() {
+    await flush();
+    act(() => {
+      const queued = frames;
+      frames = [];
+      queued.forEach((cb) => cb(0));
+    });
+    await flush();
+  }
+
+  function hostInput(): HTMLElement {
+    return container.querySelector<HTMLElement>('[data-testid="field-host"]')!;
+  }
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    resetRuntimeCache();
+    seedConnectionsRegion({ connections: [NO_HOST_CONN] });
+    useAppStore.setState({
+      ...useAppStore.getInitialState(),
+      connectionTypes: [HOST_TYPE],
+      credentialStoreStatus: { mode: "none", status: "unlocked" },
+      updateConnection: vi.fn(),
+      closeTab: vi.fn(),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    seedLayoutState({ rootPanel: ROOT_PANEL as any });
+    mockedInvoke.mockImplementation(() => Promise.resolve(false));
+    frames = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  /** Rename the host-less connection (dirty and unsaveable), then ask to close. */
+  async function openDialogWithBlankName() {
+    render();
+    await flush();
+    setName("Renamed");
+    await flush();
+    click(cancelButton());
+    await flush();
+    expect(dialogEl('[data-testid="unsaved-changes-dialog"]')).not.toBeNull();
+  }
+
+  it("names what is still needed and marks Save and close unavailable", async () => {
+    await openDialogWithBlankName();
+    const blocked = dialogEl('[data-testid="unsaved-changes-save-blocked"]');
+    expect(blocked?.textContent).toMatch(/Still needed/);
+    expect(dialogEl('[data-testid="unsaved-changes-still-needed-host"]')).not.toBeNull();
+    const saveAndClose = dialogEl('[data-testid="unsaved-changes-save-and-close"]')!;
+    expect(saveAndClose.getAttribute("aria-disabled")).toBe("true");
+    expect(saveAndClose.getAttribute("aria-describedby")).toBe(blocked?.id);
+  });
+
+  it("Save and close closes the dialog, focuses the first blocking field and keeps the tab", async () => {
+    await openDialogWithBlankName();
+    click(dialogEl('[data-testid="unsaved-changes-save-and-close"]')!);
+    await settle();
+    expect(useAppStore.getState().pendingCloseRequest).toBeNull();
+    expect(dialogEl('[data-testid="unsaved-changes-dialog"]')).toBeNull();
+    expect(useAppStore.getState().closeTab).not.toHaveBeenCalled();
+    expect(useAppStore.getState().updateConnection).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(hostInput());
+    expect(
+      container.querySelector('[data-testid="connection-editor-blocked"]')?.textContent
+    ).toMatch(/Not saved/);
+  });
+
+  it("a Still needed link in the dialog closes it and goes to that field", async () => {
+    await openDialogWithBlankName();
+    click(dialogEl('[data-testid="unsaved-changes-still-needed-host"]')!);
+    await settle();
+    expect(useAppStore.getState().pendingCloseRequest).toBeNull();
+    expect(useAppStore.getState().closeTab).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(hostInput());
+  });
+
+  it("a saveable dirty form shows no blocker and Save and close stays available", async () => {
+    seedConnectionsRegion({ connections: [EXISTING_CONN] });
+    render();
+    await flush();
+    setName("Renamed");
+    await flush();
+    click(cancelButton());
+    await flush();
+    expect(dialogEl('[data-testid="unsaved-changes-save-blocked"]')).toBeNull();
+    expect(
+      dialogEl('[data-testid="unsaved-changes-save-and-close"]')!.hasAttribute("aria-disabled")
+    ).toBe(false);
+  });
+});

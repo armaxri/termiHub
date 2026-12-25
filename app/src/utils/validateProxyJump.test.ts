@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { JumpHostConfig, SavedConnection } from "@/types/connection";
-import { validateProxyJump } from "./validateProxyJump";
+import { proxyJumpChainErrors, proxyJumpFieldErrors, validateProxyJump } from "./validateProxyJump";
 
 function hop(overrides: Partial<JumpHostConfig> = {}): JumpHostConfig {
   return { host: "bastion", port: 22, username: "admin", authMethod: "key", ...overrides };
@@ -24,7 +24,7 @@ describe("validateProxyJump", () => {
   });
 
   it("accepts an empty chain", () => {
-    expect(validateProxyJump([])).toEqual({ errors: [], warnings: [] });
+    expect(validateProxyJump([])).toEqual({ issues: [], errors: [], warnings: [] });
   });
 
   it("flags a missing host", () => {
@@ -130,6 +130,42 @@ describe("validateProxyJump", () => {
     it("skips reference checks entirely when no context is provided", () => {
       const { errors } = validateProxyJump([hop({ connectionId: "ghost" })]);
       expect(errors).toEqual([]);
+    });
+  });
+
+  describe("structured issues (#8885)", () => {
+    it("names the hop and field of each inline-hop problem", () => {
+      const { issues } = validateProxyJump([hop(), hop({ username: "", port: 70000 })]);
+      expect(issues).toEqual([
+        {
+          hop: 1,
+          field: "username",
+          message: "Hop 2: username is required.",
+          fieldError: "Username is required",
+        },
+        {
+          hop: 1,
+          field: "port",
+          message: "Hop 2: port must be between 1 and 65535.",
+          fieldError: "Port must be between 1 and 65535",
+        },
+      ]);
+    });
+
+    it("keys field errors by hop path and leaves chain problems to the list", () => {
+      const ctx = { connections: [] as SavedConnection[] };
+      const { issues } = validateProxyJump(
+        [hop({ host: "" }), { ...hop(), connectionId: "gone" }],
+        ctx
+      );
+      expect(proxyJumpFieldErrors(issues)).toEqual({ "0.host": "Host is required" });
+      const chain = proxyJumpChainErrors(issues);
+      expect(chain).toHaveLength(1);
+      expect(chain[0]).toContain("Hop 2: referenced connection not found");
+    });
+
+    it("has no issues for a valid chain", () => {
+      expect(validateProxyJump([hop(), hop({ host: "inner" })]).issues).toEqual([]);
     });
   });
 });

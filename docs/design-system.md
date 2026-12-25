@@ -94,7 +94,7 @@ color alone.
 | `SecretField`                                           | Every password and passphrase prompt: a visible label, no placeholder, show/hide and the Caps Lock warning                                                                                                                             |
 | `Toggle`                                                | A boolean that applies immediately                                                                                                                                                                                                     |
 | `Checkbox`                                              | A boolean that applies on confirm                                                                                                                                                                                                      |
-| `RadioGroup`                                            | One of a few visible choices; a `cards` variant for larger options. A horizontal card row stacks its cards once each would be narrower than `--radio-card-min-width`                                                                   |
+| `RadioGroup`                                            | One of a few visible choices; a `cards` variant for larger options. A horizontal card row stacks its cards once each would be narrower than `--radio-card-min-width`; stacked, its help never covers another card                      |
 | `Menu` (`ContextMenu*`, `DropdownMenu*`, `MenuItem`, …) | Every context and dropdown menu                                                                                                                                                                                                        |
 | `Modal`, `UnsavedChangesDialog`                         | Dialogs (`size` `md`, `lg`, `full`). A modal holding unsaved input sets `dirty`, so closing it asks first                                                                                                                              |
 | `ConfirmDialog`                                         | Confirming an action, see [ConfirmDialog](#confirmdialog)                                                                                                                                                                              |
@@ -201,6 +201,11 @@ wants a look but is not a failed action, such as unsaved text a restart could no
 `toast.promise` call carries a `// toast-policy: <reason>` comment within three lines above it, with
 one of `background`, `off-screen`, `undo`, `no-in-place-surface`, `dialog-status` or
 `explains-outcome` (`toastPolicy.test.ts`).
+
+When the stack shows fewer toasts than it holds (three, or one in a short window), a failure or
+warning stays in view ahead of a plain success/info toast, and a toast with a button (Review…,
+Retry, an undo offer) stays in view ahead of one without: the toast that makes way waits behind the
+"+N more" row until there is room or the row expands the stack.
 
 Toasts that reach the stack are kept in the session's notification history
 (`openNotificationHistory`, `useToastHistory`): errors and warnings always, success and info when

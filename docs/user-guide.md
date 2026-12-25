@@ -332,7 +332,7 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   tab strip, renames in a small dialog.
 - **Right-click** a tab for its menu: Rename, Pin tab (Unpin tab on a pinned one), Run automation…, End session (or
   Disconnect), the Move items, Save to file…, Open in editor, Copy all, Clear terminal, Reset
-  terminal, Horizontal scrolling, Set color… and the Close items.
+  terminal, the text size items, Horizontal scrolling, Set color… and the Close items.
 - **Clear terminal** removes the scrollback and the output above the prompt, and moves the prompt
   line (with anything typed on it) to the top. While a full-screen program such as vim, htop or
   less is running, Clear leaves its screen alone and says so.
@@ -340,6 +340,13 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
   text, a stuck mouse mode, a hidden cursor or a full-screen program's screen left behind. It keeps
   the scrollback and the session, and asks the program to redraw. It is also in the command
   palette, and can be given a shortcut under **Settings → Keyboard**.
+- **Text size**: **Increase terminal text size** and **Decrease terminal text size** in the tab
+  menu and the terminal's right-click menu change that tab's text size by 1 px for this session, as
+  `Cmd+=` / `Cmd+-` (macOS) or `Ctrl+=` / `Ctrl+-` (Windows, Linux) do. `Cmd`+wheel (macOS),
+  `Ctrl`+wheel (Windows, Linux) and a trackpad pinch over the terminal do the same, unless the
+  program in it uses the mouse (tmux, vim with mouse on), which then gets the wheel. While a tab's
+  size differs from the setting, the tab shows it ("13 px"); hover it for the reset key, click it
+  or choose **Reset terminal text size** in the menu to go back.
 - **Pinned tabs** stay at the start of the strip with a pin instead of the close X. When the strip
   is crowded, they shrink to their icon and a short part of their name (`api`, `db…pr`) that tells
   them apart. Hover a pinned tab for its full name, its state and how to unpin it: **Unpin tab** in
@@ -402,11 +409,33 @@ example `https://example.com · Cmd+click to open`. Right-click a link for **Ope
 **Copy link address**, which copies the whole address even when the link wraps over several
 lines.
 
-A link opens in your default browser or mail program. Only `http`, `https` and `mailto` links
-open (OSC 8 hyperlinks: `http` and `https` only); anything else (`file:`, `javascript:`, custom
-schemes) is ignored. When an OSC 8 hyperlink's visible text is not its target (text such as
-"docs", or a URL that names another site), termiHub asks first and shows both the text and the
-real target. Links never open inside termiHub.
+A web link opens in your default browser or mail program. Only `http`, `https` and `mailto`
+links open there (OSC 8 hyperlinks: `http` and `https` only); anything else (`javascript:`,
+custom schemes) is ignored. When an OSC 8 hyperlink's visible text is not its target (text such
+as "docs", or a URL that names another site), termiHub asks first and shows both the text and the
+real target. Web links never open inside termiHub.
+
+### File paths
+
+In local, WSL, SSH and agent tabs, file paths in the output are links too: compiler and test
+output (`src/main.rs:42:7`, `app/src/foo.ts(12,5)`), `grep -n` hits, `git status` paths and stack
+traces. `Cmd`+click (macOS) or `Ctrl`+click (Windows, Linux) opens the file in termiHub's editor
+with the cursor on that line and column. A folder path opens the file browser at that folder. A
+relative path is read from the tab's current folder, which the shell reports through its shell
+integration (OSC 7 or OSC 9;9); without it only absolute paths open. Hovering a path underlines it
+only when the file or folder exists, and shows the full path and the key that opens it.
+Right-click a path for **Open file**, **Reveal in file browser** (the folder holding the file, or
+the folder itself) and **Copy path**, which copies the full path.
+
+In an SSH or agent tab the path is on the remote host. termiHub checks and opens it through that
+session's own file access, the same one its file browser uses, so the editor saves back to the
+remote file. A `~/` path is not a link there.
+
+OSC 8 `file://` hyperlinks (`ls --hyperlink`, `rg --hyperlink-format`, `delta`) open the same
+way when they name a file or folder on the tab's machine: no host, `localhost`, or the host the
+shell reports. A `file://` link from another host stays plain text. A file path never goes to
+another program: termiHub opens it in its own editor or file browser, or not at all. A path with
+spaces opens only through an OSC 8 link.
 
 ## Syntax Highlighting
 
@@ -433,8 +462,17 @@ changed.
 Split the terminal area into multiple panels:
 
 - Click the **Split** button in the toolbar, or **drag a tab** to the edge of a panel
-- **Drag the divider** to resize panels
+- **Drag the divider** to resize panels. A focused divider also takes the arrow keys
+- **Resize from the keyboard** with **Grow panel width**, **Shrink panel width**, **Grow panel
+  height** and **Shrink panel height** in the command palette. On macOS they are
+  `Cmd+Ctrl+<Arrow>`. Each step is 24 px, and a panel never gets smaller than its minimum size.
+  They work while a terminal has focus and resize the nearest split around the active panel in
+  that direction
 - **Close panel** (X) removes a panel and moves its tabs to an adjacent one
+- When a panel closes (Close panel, closing its last tab, or dragging its last tab away), the
+  neighbouring panel it merges into takes all of its space: the panel before it (to its left or
+  above), or the one after it if it was first. The other panels keep their size. If the closed
+  panel had focus, focus moves to that neighbour.
 - Splits can be nested (horizontal within vertical and vice versa)
 - Drag tabs between panels or to panel edges to create new splits. While you drag, the highlighted
   area says what the drop does: **Split right**, **Split down** (and left/up), or **Move here**
@@ -695,6 +733,11 @@ which also holds **Copy path**, **Bookmarks**, the **Terminal** pair (**Go to th
 folder** shows the shell's folder here, **cd the terminal here** moves the shell to this folder),
 **Show hidden files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your
 system's file manager and **Open folder in VS Code**.
+
+**An empty folder** says "This folder is empty" and offers **New file**, **New folder**,
+**Upload files…** (on a connection) and **Paste** (while something is copied). A folder whose
+items are all hidden says "Only hidden items here" with how many, and **Show hidden files** lists
+them. A transfer-view side shows the same, with **New folder**.
 
 **Right-click** a file or folder for its actions (see **Editing** above).
 
@@ -1081,7 +1124,7 @@ Imports from other tools, and import or export of single parts such as connectio
 
 ## Settings
 
-Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved. A setting that follows its built-in default says **Default** beside its label; once changed it shows **Reset to default**, which returns only that setting to the default. Type **changed** (or **modified**) in the search to list only the settings that differ from their default; add words to narrow it, e.g. **changed cursor**. Saved connections can keep their own font family, font size, scrollback buffer, cursor style, cursor blink, line ending and horizontal scrolling; while any do, a line above that setting says how many, and **Show** lists them — click one to open its connection editor.
+Click the **gear icon** > **Settings** (`Cmd+,` / `Ctrl+,`) to open the settings tab. The list on the left groups the categories under **General**, **Terminal**, **Connections**, **Automation**, **Security and data** and **Advanced** (folded until you open it). **Search settings…** at the top (focused when Settings opens, and on `Cmd+F` / `Ctrl+F`) filters every category by label and description and marks the categories with matches. Changes save automatically; each field briefly shows that it was saved. A setting that follows its built-in default says **Default** beside its label; once changed it shows **Reset to default**, which returns only that setting to the default, keeps the keyboard focus on that setting and offers **Undo**. A page with changed settings shows **Reset this page (N changed)** at its top: it returns that page's changed settings to their defaults in one step, with one **Undo**. A setting whose reset also changes something outside the settings file (log verbosity, the auto-lock timeout, native plugins, file-manager integration, the update check) keeps its own **Reset to default**. The **Changed · N** chip beside the search says how many settings and keyboard shortcuts differ from their default; click it to list only those (click again to show everything). Typing **changed** (or **modified**) in the search does the same; add words to narrow it, e.g. **changed cursor**. A search that finds nothing offers **Show what you changed** too. Saved connections can keep their own font family, font size, scrollback buffer, cursor style, cursor blink, line ending and horizontal scrolling; while any do, a line above that setting says how many, and **Show** lists them — click one to open its connection editor.
 
 termiHub stores its configuration in a per-system folder (listed in
 [Privacy](privacy.md#deleting-it-all)). To use another folder, start termiHub from the

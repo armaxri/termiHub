@@ -321,6 +321,11 @@ fn update_leaf_inner(
 
 /// Remove a leaf from the tree and unwrap single-child splits.
 /// Returns `None` if the removed leaf was the root.
+///
+/// The removed child's size goes to its merge neighbour alone (the sibling
+/// before it, else the one after; #8863), matching [`merge_target_leaf`]. Every
+/// other sibling keeps its size; a nested neighbour split takes the whole share
+/// in its own slot.
 pub fn remove_leaf(root: &PanelNode, leaf_id: &str) -> Option<PanelNode> {
     let split = match root {
         PanelNode::Leaf(leaf) => {
@@ -347,30 +352,30 @@ pub fn remove_leaf(root: &PanelNode, leaf_id: &str) -> Option<PanelNode> {
         return Some(new_children.remove(0));
     }
 
-    // Recalculate sizes if present.
+    // The removed child's size goes to its merge neighbour alone (#8863).
     let new_sizes = split.sizes.as_ref().map(|sizes| {
-        let mut kept: Vec<f64> = Vec::new();
+        let mut grown: Vec<f64> = (0..results.len())
+            .map(|i| sizes.get(i).copied().unwrap_or(0.0))
+            .collect();
         let mut removed_size = 0.0;
         for (i, result) in results.iter().enumerate() {
-            let size = sizes.get(i).copied().unwrap_or(0.0);
-            if result.is_none() {
-                removed_size += size;
-            } else {
-                kept.push(size);
+            if result.is_some() {
+                continue;
+            }
+            let size = grown[i];
+            removed_size += size;
+            if let Some(target) = neighbour_index(&results, i) {
+                grown[target] += size;
             }
         }
-        if !kept.is_empty() && removed_size > 0.0 {
-            let remaining_total: f64 = kept.iter().sum();
-            if remaining_total > 0.0 {
-                let grown: Vec<f64> = kept
-                    .iter()
-                    .map(|s| s + (removed_size * s) / remaining_total)
-                    .collect();
-                normalize_sizes(&grown)
-            } else {
-                let len = kept.len();
-                kept.iter().map(|_| 100.0 / len as f64).collect()
-            }
+        let kept: Vec<f64> = grown
+            .iter()
+            .zip(&results)
+            .filter(|(_, r)| r.is_some())
+            .map(|(s, _)| *s)
+            .collect();
+        if removed_size > 0.0 {
+            normalize_sizes(&kept)
         } else {
             kept
         }
@@ -383,6 +388,66 @@ pub fn remove_leaf(root: &PanelNode, leaf_id: &str) -> Option<PanelNode> {
         sizes: new_sizes,
         last_active_leaf_id: split.last_active_leaf_id.clone(),
     }))
+}
+
+/// The kept sibling that absorbs removed index `i`: the nearest before, else after.
+fn neighbour_index(results: &[Option<PanelNode>], i: usize) -> Option<usize> {
+    (0..i)
+        .rev()
+        .find(|&j| results[j].is_some())
+        .or_else(|| (i + 1..results.len()).find(|&j| results[j].is_some()))
+}
+
+/// The leaf on the given side of a subtree: its last-focused one, else the edge,
+/// recursing with the same rule into the edge child. Mirrors the frontend
+/// `nearestLeaf` in `panelTargets.ts`.
+fn nearest_leaf(node: &PanelNode, side: EdgeSide) -> Option<&LeafPanel> {
+    match node {
+        PanelNode::Leaf(leaf) => Some(leaf),
+        PanelNode::Split(split) => {
+            if let Some(remembered_id) = &split.last_active_leaf_id {
+                if let Some(remembered) = find_leaf(node, remembered_id) {
+                    return Some(remembered);
+                }
+            }
+            let child = match side {
+                EdgeSide::First => split.children.first(),
+                EdgeSide::Last => split.children.last(),
+            }?;
+            nearest_leaf(child, side)
+        }
+    }
+}
+
+/// The panel a closing `leaf_id` merges into: the neighbour in its split that
+/// takes its space (the one before it, else the one after), entered at its
+/// last-focused leaf. `None` when it is the only panel or absent.
+///
+/// [`remove_leaf`] hands this neighbour the freed space, and the layout store
+/// focuses it when the removed panel held focus (#8863). Mirrors the frontend
+/// `mergeTargetLeaf` in `panelTargets.ts`.
+pub fn merge_target_leaf<'a>(root: &'a PanelNode, leaf_id: &str) -> Option<&'a LeafPanel> {
+    let PanelNode::Split(split) = root else {
+        return None;
+    };
+    let index = split
+        .children
+        .iter()
+        .position(|c| matches!(c, PanelNode::Leaf(l) if l.id == leaf_id));
+    if let Some(index) = index {
+        if index > 0 {
+            return nearest_leaf(&split.children[index - 1], EdgeSide::Last);
+        }
+        return split
+            .children
+            .get(index + 1)
+            .and_then(|after| nearest_leaf(after, EdgeSide::First));
+    }
+    split
+        .children
+        .iter()
+        .find(|c| matches!(c, PanelNode::Split(_)) && find_leaf(c, leaf_id).is_some())
+        .and_then(|c| merge_target_leaf(c, leaf_id))
 }
 
 /// Split a leaf by wrapping it in a `SplitContainer` with a new leaf.

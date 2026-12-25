@@ -9,7 +9,6 @@ import { showServicesView } from "@/components/ServicesSidebar/servicesView";
 import { useServiceLifecycleConfirm } from "@/hooks/useServiceLifecycleConfirm";
 import { t, tf } from "@/i18n/catalog";
 import type { TunnelConfig } from "@/types/tunnel";
-import { TUNNEL_TYPE_KINDS, tunnelTypeHelp } from "@/utils/tunnelTypeHelp";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { quoteName } from "@/utils/joinWords";
@@ -20,6 +19,17 @@ interface ConnectionPortForwardingSectionProps {
    * saved connection, so the section asks the user to save first).
    */
   connectionId: string | undefined;
+  /**
+   * Whether the editor can save now. While it cannot, Save and add tunnel is
+   * marked like Save (`aria-disabled`); a click is still refused by the editor.
+   */
+  canSave?: boolean;
+  /**
+   * Save and add tunnel, for a connection not saved yet (#8888): the editor
+   * saves, stays open on the saved connection and opens the tunnel editor with
+   * it chosen. Returns no promise when the editor refused the save.
+   */
+  onSaveAndAddTunnel?: () => Promise<void> | undefined;
 }
 
 /**
@@ -32,10 +42,13 @@ interface ConnectionPortForwardingSectionProps {
  * connection. Show in Services opens the Services view.
  *
  * Changes apply at once (tunnels are their own saved objects), not on the
- * connection editor's Save.
+ * connection editor's Save. A connection not saved yet offers Save and add
+ * tunnel in place of New tunnel (#8888).
  */
 export function ConnectionPortForwardingSection({
   connectionId,
+  canSave = true,
+  onSaveAndAddTunnel,
 }: ConnectionPortForwardingSectionProps) {
   const tunnels = useAppStore((s) => s.tunnels);
   const tunnelStates = useAppStore((s) => s.tunnelStates);
@@ -67,19 +80,24 @@ export function ConnectionPortForwardingSection({
     <div className="settings-panel__category" data-testid="connection-port-forwarding-section">
       <h3 className="settings-panel__category-title">{t("service.group.tunnels")}</h3>
       {!connectionId ? (
-        <div className="settings-form__hint" data-testid="connection-port-forwarding-unsaved">
-          <p className="port-forwarding__types-intro">{t("connection.tunnels.unsaved")}</p>
-          <ul className="port-forwarding__types">
-            {TUNNEL_TYPE_KINDS.map((kind) => {
-              const help = tunnelTypeHelp(kind);
-              return (
-                <li key={kind}>
-                  {help.label} (<code>{help.flag}</code>): {help.summary}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+        <>
+          <p className="settings-form__hint" data-testid="connection-port-forwarding-unsaved">
+            {t("connection.tunnels.unsaved")}
+          </p>
+          {onSaveAndAddTunnel && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Plus size={ICON_SIZE.xs} aria-hidden />}
+              onClick={onSaveAndAddTunnel}
+              aria-disabled={!canSave}
+              data-invalid={!canSave || undefined}
+              data-testid="connection-port-forwarding-save-and-add"
+            >
+              {t("connection.tunnels.saveAndAdd")}
+            </Button>
+          )}
+        </>
       ) : (
         <>
           <p className="settings-form__hint" data-testid="connection-port-forwarding-hint">

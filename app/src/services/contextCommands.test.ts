@@ -19,8 +19,10 @@ import { getActiveTabGroupId } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
 import {
   EVEN_OUT_PANELS_EVENT,
+  RESIZE_PANEL_EVENT,
   splitIds,
   type EvenOutPanelsDetail,
+  type ResizePanelDetail,
 } from "@/components/SplitView/evenPanels";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import { layoutState } from "@/test/layoutState";
@@ -126,6 +128,11 @@ describe("CONTEXT_COMMANDS registry", () => {
         "reset-terminal",
         // #7062
         "even-out-panels",
+        // #8865
+        "grow-panel-width",
+        "shrink-panel-width",
+        "grow-panel-height",
+        "shrink-panel-height",
         "increase-terminal-text",
         "decrease-terminal-text",
         "reset-terminal-text",
@@ -617,6 +624,40 @@ describe("even-out-panels (#7062)", () => {
     const detail = (events[0] as CustomEvent<EvenOutPanelsDetail>).detail;
     expect(detail.splitIds).toEqual(splitIds(layoutState().rootPanel));
     expect(detail.splitIds.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("grow / shrink panel width / height (#8865)", () => {
+  const resize = (action: string) => {
+    const events = captureEvents(RESIZE_PANEL_EVENT, CONTEXT_COMMANDS[action].run);
+    return events.map((e) => (e as CustomEvent<ResizePanelDetail>).detail);
+  };
+
+  it("is unavailable with a single panel and asks for nothing", () => {
+    addActiveTab();
+    for (const action of ["grow-panel-width", "shrink-panel-height"]) {
+      expect(CONTEXT_COMMANDS[action].isAvailable()).toBe(false);
+      expect(resize(action)).toHaveLength(0);
+    }
+    expect(CONTEXT_COMMANDS["grow-panel-width"].unavailableReason).toBe(
+      "No panel beside it to give space"
+    );
+  });
+
+  it("resizes only along an axis a split around the active panel lays out", () => {
+    addActiveTab("editor");
+    useAppStore.getState().splitPanel("horizontal");
+    const root = layoutState().rootPanel;
+    const activeId = layoutState().activePanelId;
+    expect(CONTEXT_COMMANDS["grow-panel-width"].isAvailable()).toBe(true);
+    expect(CONTEXT_COMMANDS["grow-panel-height"].isAvailable()).toBe(false);
+    expect(resize("grow-panel-height")).toHaveLength(0);
+    expect(resize("grow-panel-width")).toEqual([
+      { splitId: root.id, childId: activeId, grow: true },
+    ]);
+    expect(resize("shrink-panel-width")).toEqual([
+      { splitId: root.id, childId: activeId, grow: false },
+    ]);
   });
 });
 

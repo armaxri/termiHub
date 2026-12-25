@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useId, useMemo } from "react";
 import { RotateCcw, Download } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
 import {
   KeyCombo,
   KeyBinding,
@@ -17,6 +18,11 @@ import {
   setOverrides,
   clearOverrides,
   checkConflict,
+  checkResetConflict,
+  findKeybindingCollisions,
+  actionStaysWithShell,
+  staysWithShell,
+  withShiftForTerminal,
   getOverrides,
   unbindAction,
   isUnboundCombo,
@@ -30,11 +36,27 @@ import {
 } from "./modifierOnlyRecorder";
 import {
   deadKeyRejectionText,
+  shellKeepsShortcutText,
   takesKeyFromTerminalPrograms,
   terminalKeyRejectionText,
 } from "./keybindingRecorder";
-import { KeybindingRow, type RecordRejection, type RowNotice } from "./KeybindingRow";
-import { serializeKeybindings, parseKeybindingEnvelope } from "@/services/keybindingIo";
+import { KeybindingRow, type RecordRejection } from "./KeybindingRow";
+import type { RowNotice } from "./KeybindingNoticeRow";
+import { rowCollisionOf } from "./KeybindingCollisionNote";
+import {
+  applyKeybindingImport,
+  convertKeybindingEntries,
+  countMetaEntries,
+  currentKeybindingPlatform,
+  importResultText,
+  modifierConversionFor,
+  parseKeybindingFile,
+  planKeybindingImport,
+  serializeKeybindings,
+  type KeybindingImportPlan,
+  type ModifierConversion,
+} from "@/services/keybindingIo";
+import { KeybindingImportPreview } from "./KeybindingImportPreview";
 import { exportCheatSheet } from "@/utils/cheatSheetPdf";
 import { Button, Checkbox, ConfirmDialog, Field, SearchInput } from "@/components/ui";
 import { hasVisibleKeyboardField, KeyboardBehaviourFields } from "./KeyboardBehaviourFields";
@@ -95,6 +117,25 @@ const CATEGORY_ORDER: ShortcutCategory[] = [
 const RECORDING_INSTRUCTIONS =
   "Press the new key combination. Escape cancels, Backspace clears, Tab leaves.";
 
+/**
+ * The notice for a shortcut another action holds (#5842): what it is used by
+ * and the Reassign / cancel choice. A reset (#8910) says it is the default.
+ */
+function takenNoticeText(
+  binding: KeyBinding,
+  combo: KeyCombo | KeyCombo[],
+  otherLabel: string,
+  reset: boolean
+): string {
+  const keys = quoteName(formatBindingForDisplay(combo));
+  const what = reset ? `The default ${keys}` : keys;
+  return (
+    `${what} is already used by ${quoteName(otherLabel)}. ` +
+    `Reassign it to ${binding.label} (${otherLabel} loses it), or cancel to keep both ` +
+    `shortcuts unchanged.`
+  );
+}
+
 /** Human-readable effective binding of `action` ("not set" when it has none). */
 function describeEffective(action: string): string {
   return formatActionBindings(action) ?? UNSET_SHORTCUT_TEXT.toLowerCase();
@@ -138,6 +179,8 @@ export function KeyboardSettings({
   // still list every platform for sharing.
   const [cheatSheetAllPlatforms, setCheatSheetAllPlatforms] = useState(false);
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  // A focused terminal keeps the shell's keys while this is on (#8909).
+  const passthroughEnabled = useProjectedSettings().terminalKeyPassthrough !== false;
 
   // Force re-render when overrides change
   const [, forceRender] = useState(0);
@@ -216,28 +259,77 @@ export function KeyboardSettings({
   }, [exportKeybindingsToFile]);
 
   // The envelope is validated before any override is applied, so a malformed file
-  // surfaces an error toast and leaves the existing bindings untouched.
+  // surfaces an error toast and leaves the existing bindings untouched. A valid
+  // one always opens the preview first (#8911): nothing changes until Import.
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const handleImportJson = useCallback(() => {
     void importKeybindingsFromFile(async (json) => {
-      const entries = parseKeybindingEnvelope(json);
-      const imported = `${entries.length} keyboard shortcut${entries.length === 1 ? "" : "s"}`;
-      confirmReplace({
-        title: "Import shortcuts?",
-        summary: `${customBindingCount(getOverrides().length)} will be replaced with the ${imported} from this file.`,
-        confirmLabel: "Import",
-        apply: () => replaceOverrides(entries, `Imported ${imported}`),
+      const { bindings: entries, platform } = parseKeybindingFile(json);
+      const conversion = modifierConversionFor(platform);
+      const mac = currentKeybindingPlatform() === "mac";
+      // A file from before the platform field: offer the conversion, off.
+      const unknownPlatformMeta = platform === null && !mac ? countMetaEntries(entries) : 0;
+      setPendingImport({
+        entries,
+        conversion: conversion ?? (unknownPlatformMeta > 0 ? "cmd-to-ctrl" : null),
+        convert: conversion !== null,
+        unknownPlatformMeta,
+        take: new Set(),
       });
     });
-  }, [importKeybindingsFromFile, confirmReplace, replaceOverrides]);
+  }, [importKeybindingsFromFile]);
+
+  const importPlan = useMemo(() => {
+    if (!pendingImport) return null;
+    const { entries, conversion, convert } = pendingImport;
+    const converted =
+      conversion && convert ? convertKeybindingEntries(entries, conversion) : entries;
+    return planKeybindingImport(converted, { passthrough: passthroughEnabled });
+  }, [pendingImport, passthroughEnabled]);
+
+  /** Import: apply what the preview lists, then offer the standard Undo. */
+  const confirmImport = useCallback(() => {
+    if (!pendingImport || !importPlan) return;
+    const snapshot = getOverrides();
+    const applied = applyKeybindingImport(importPlan, pendingImport.take);
+    setPendingImport(null);
+    persistOverrides();
+    showUndoToast(importResultText(applied, pendingImport.entries.length - applied), {
+      testId: "keybinding-undo-toast",
+      onUndo: () => {
+        restoreKeybindings(snapshot);
+        forceRender((n) => n + 1);
+      },
+    });
+  }, [pendingImport, importPlan, persistOverrides]);
+
+  /** Show `text` under `binding`'s row; the role="alert" line announces it assertively. */
+  const showNotice = useCallback((binding: KeyBinding, notice: RowNotice) => {
+    setRecordingAction(null);
+    // Clear the polite region so the two do not talk over each other.
+    setAnnouncement("");
+    setNotice({ action: binding.action, ...notice });
+  }, []);
 
   const handleResetOne = useCallback(
     (binding: KeyBinding) => {
+      // The default may be another action's by now (#8910): ask, as a recording does.
+      const conflict = checkResetConflict(binding.action);
+      if (conflict) {
+        const other = bindings.find((b) => b.action === conflict.other);
+        const text = takenNoticeText(binding, conflict.combo, other?.label ?? conflict.other, true);
+        showNotice(binding, {
+          text,
+          conflict: other ? { combo: conflict.combo, other, reset: true } : undefined,
+        });
+        return;
+      }
       setOverride(binding.action, null);
       persistOverrides();
       setNotice(null);
       setAnnouncement(`${binding.label} shortcut reset to ${describeEffective(binding.action)}.`);
     },
-    [persistOverrides]
+    [persistOverrides, bindings, showNotice]
   );
 
   // Clearing is one click (or Backspace while recording), so it confirms with a
@@ -267,14 +359,6 @@ export function KeyboardSettings({
       ? modifierOnlyRecordingInstructions()
       : RECORDING_INSTRUCTIONS;
     setAnnouncement(`Recording shortcut for ${binding.label}. ${instructions}`);
-  }, []);
-
-  /** Show `text` under `binding`'s row; the role="alert" line announces it assertively. */
-  const showNotice = useCallback((binding: KeyBinding, notice: RowNotice) => {
-    setRecordingAction(null);
-    // Clear the polite region so the two do not talk over each other.
-    setAnnouncement("");
-    setNotice({ action: binding.action, ...notice });
   }, []);
 
   /** A recording was unusable: keep the old binding and say why. */
@@ -322,20 +406,47 @@ export function KeyboardSettings({
       const conflict = checkConflict(combo, action);
       if (conflict) {
         const other = bindings.find((b) => b.action === conflict);
-        const otherLabel = other?.label ?? conflict;
-        const text =
-          `${quoteName(formatBindingForDisplay(combo))} is already used by ${quoteName(otherLabel)}. ` +
-          `Reassign it to ${binding.label} (${otherLabel} loses it), or cancel to keep both ` +
-          `shortcuts unchanged.`;
+        const text = takenNoticeText(binding, combo, other?.label ?? conflict, false);
         showNotice(binding, { text, conflict: other ? { combo, other } : undefined });
         return;
       }
 
       setOverride(action, combo);
       persistOverrides();
+
+      // The terminal keeps the shell's keys (#8909): the shortcut is set, but
+      // say that it never fires there and offer the Shift variant when free.
+      if (passthroughEnabled && staysWithShell(action, combo)) {
+        const shifted = withShiftForTerminal(combo);
+        const free = !staysWithShell(action, shifted) && checkConflict(shifted, action) === null;
+        showNotice(binding, {
+          text: shellKeepsShortcutText(combo),
+          shell: { alternative: free ? shifted : null },
+        });
+        return;
+      }
+
       setAnnouncement(`${binding.label} shortcut set to ${formatBindingForDisplay(combo)}.`);
     },
-    [persistOverrides, bindings, handleRecordRejected, clearWithUndo, showNotice]
+    [
+      persistOverrides,
+      bindings,
+      handleRecordRejected,
+      clearWithUndo,
+      showNotice,
+      passthroughEnabled,
+    ]
+  );
+
+  /** "Use Ctrl+Shift+R": take the Shift variant the shell leaves alone (#8909). */
+  const handleUseAlternative = useCallback(
+    (binding: KeyBinding, combo: KeyCombo | KeyCombo[]) => {
+      setOverride(binding.action, combo);
+      persistOverrides();
+      setNotice(null);
+      setAnnouncement(`${binding.label} shortcut set to ${formatBindingForDisplay(combo)}.`);
+    },
+    [persistOverrides]
   );
 
   // The row to bring into view and focus once it is rendered (#8406).
@@ -363,18 +474,26 @@ export function KeyboardSettings({
     [filteredBindings]
   );
 
-  /** "Reassign": move the conflicting shortcut to `binding`, with an Undo (#5842). */
+  /**
+   * "Reassign": move the conflicting shortcut to `binding`, with an Undo
+   * (#5842). After a Reset to default (#8910), `binding` gets its default back.
+   */
   const handleReassign = useCallback(
-    (binding: KeyBinding, combo: KeyCombo | KeyCombo[], other: KeyBinding) => {
+    (binding: KeyBinding, combo: KeyCombo | KeyCombo[], other: KeyBinding, reset = false) => {
       const snapshot = getOverrides();
+      const taken = () => {
+        if (reset) return checkResetConflict(binding.action);
+        const owner = checkConflict(combo, binding.action);
+        return owner ? { combo, other: owner } : null;
+      };
       // Release it from every action that holds it (normally just `other`);
       // bounded by the number of actions, so it always terminates.
-      let owner = checkConflict(combo, binding.action);
+      let owner = taken();
       for (let left = bindings.length; owner && left > 0; left--) {
-        releaseBindingFrom(owner, combo);
-        owner = checkConflict(combo, binding.action);
+        releaseBindingFrom(owner.other, owner.combo);
+        owner = taken();
       }
-      setOverride(binding.action, combo);
+      setOverride(binding.action, reset ? null : combo);
       persistOverrides();
       setNotice(null);
       const keys = formatBindingForDisplay(combo);
@@ -402,6 +521,9 @@ export function KeyboardSettings({
       </div>
     );
   }
+
+  // Keys two actions share however they came in (#8910), marked on both rows.
+  const collisions = findKeybindingCollisions();
 
   const groupedBindings = CATEGORY_ORDER.map((cat) => ({
     category: cat,
@@ -477,6 +599,10 @@ export function KeyboardSettings({
                   joinsNext={group.bindings[i + 1]?.sameActionAs === binding.action}
                   isRecording={recordingAction === binding.action}
                   notice={notice?.action === binding.action ? notice : null}
+                  collision={rowCollisionOf(collisions, bindings, binding.action)}
+                  shellKeepsKey={passthroughEnabled && actionStaysWithShell(binding.action)}
+                  onUseAlternative={(combo) => handleUseAlternative(binding, combo)}
+                  onShowCollision={handleShowConflict}
                   onStartRecording={() => handleStartRecording(binding)}
                   onRecordComplete={(combo) => handleRecordComplete(binding, combo)}
                   onRecordRejected={(reason) => handleRecordRejected(binding, reason)}
@@ -485,7 +611,12 @@ export function KeyboardSettings({
                   onUnbind={() => clearWithUndo(binding)}
                   onReassign={() =>
                     notice?.conflict &&
-                    handleReassign(binding, notice.conflict.combo, notice.conflict.other)
+                    handleReassign(
+                      binding,
+                      notice.conflict.combo,
+                      notice.conflict.other,
+                      notice.conflict.reset
+                    )
                   }
                   onShowConflict={
                     notice?.conflict
@@ -572,11 +703,80 @@ export function KeyboardSettings({
         }}
         onCancel={() => setPendingReplace(null)}
       />
+      <ConfirmDialog
+        open={pendingImport !== null}
+        title="Import shortcuts?"
+        variant="danger"
+        size="lg"
+        message={
+          importPlan && pendingImport
+            ? importSummary(importPlan, takenCount(importPlan, pendingImport.take))
+            : ""
+        }
+        confirmLabel="Import"
+        confirmVariant="danger"
+        testIdBase="confirm-keybinding-import"
+        data-testid="confirm-keybinding-import-dialog"
+        onConfirm={confirmImport}
+        onCancel={() => setPendingImport(null)}
+      >
+        {pendingImport && importPlan && (
+          <KeybindingImportPreview
+            plan={importPlan}
+            conversion={pendingImport.conversion}
+            convert={pendingImport.convert}
+            onConvertChange={(convert) =>
+              setPendingImport((p) => (p ? { ...p, convert, take: new Set() } : p))
+            }
+            unknownPlatformMeta={pendingImport.unknownPlatformMeta}
+            take={pendingImport.take}
+            onTakeChange={(action, take) =>
+              setPendingImport((p) => {
+                if (!p) return p;
+                const next = new Set(p.take);
+                if (take) next.add(action);
+                else next.delete(action);
+                return { ...p, take: next };
+              })
+            }
+          />
+        )}
+      </ConfirmDialog>
     </div>
   );
 }
 
-/** A reset or import of all keybindings awaiting confirmation (#5375). */
+/** A shortcuts file awaiting its preview's confirmation (#8911). */
+interface PendingImport {
+  /** The file's entries, as written (before any conversion). */
+  entries: KeybindingOverrideEntry[];
+  /** The Cmd/Ctrl conversion the preview offers, or `null` for none. */
+  conversion: ModifierConversion | null;
+  convert: boolean;
+  /** Cmd entries of a file without a platform, read on Windows or Linux. */
+  unknownPlatformMeta: number;
+  /** The conflicts the user chose to take, by action. */
+  take: Set<string>;
+}
+
+/**
+ * "3 custom bindings will be replaced. 2 shortcuts from this file will change,
+ * 1 will not." `taken` counts the conflicts the user ticked.
+ */
+function importSummary(plan: KeybindingImportPlan, taken: number): string {
+  const replaced = `${customBindingCount(getOverrides().length)} will be replaced.`;
+  const changes = plan.changes.length + taken;
+  const left = plan.conflicts.length + plan.skipped.length - taken;
+  const change = `${changes} shortcut${changes === 1 ? "" : "s"} from this file will change`;
+  return left > 0 ? `${replaced} ${change}, ${left} will not.` : `${replaced} ${change}.`;
+}
+
+/** How many of the plan's conflicts are ticked in `take`. */
+function takenCount(plan: KeybindingImportPlan, take: ReadonlySet<string>): number {
+  return plan.conflicts.filter((c) => take.has(c.entry.action)).length;
+}
+
+/** A reset of all keybindings awaiting confirmation (#5375). */
 interface PendingReplace {
   title: string;
   /** What changes, e.g. "3 custom bindings will be replaced with …". */

@@ -17,4 +17,9 @@ export interface SettingDefaultState {
    * Defaults to the field's control `data-testid`.
    */
   testId?: string;
+  /**
+   * The registry id the state was built for (`registeredDefaultState`), so a
+   * reset can offer Undo for exactly the fields it changed (#8912).
+   */
+  settingId?: string;
 }

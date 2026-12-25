@@ -195,3 +195,14 @@
   background-color: var(--bg-hover);
   color: var(--text-primary);
 }
+
+/* The Import shortcuts preview (#8911): its sections, one under the other. */
+.keybinding-import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.keybinding-import__section .keyboard-settings__group-title {
+  margin-bottom: var(--spacing-xs);
+}
