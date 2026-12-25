@@ -1844,6 +1844,15 @@ const en = {
   // The active workspace (#6523).
   "workspace.tooltip.active": "Active: the open tabs come from this workspace",
   "workspace.activeMarker": "Active",
+  // The workspace editor's layout designer (#8544).
+  "workspace.layout.sideBySide": "Side by side",
+  "workspace.layout.stacked": "Stacked",
+  "workspace.layout.removePanel": "Remove panel",
+  "workspace.layout.removePanelAndTabs": "Remove panel and its tabs",
+  "workspace.layout.removeTab": "Remove tab",
+  "workspace.layout.inlineConnection": "Inline connection",
+  "workspace.layout.tabGone": "This tab will not open. Remove it and add another connection.",
+  "workspace.layout.tabHeld": "Needs confirming on this machine before it runs or connects",
   "agent.tooltip.address": "{user}@{host}:{port}",
   "agent.tooltip.version": "Agent version {version}",
   // An agent lost while the Connections view did not show it (#7128).

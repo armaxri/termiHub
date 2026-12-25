@@ -223,7 +223,8 @@ describe("LayoutDesigner", () => {
     const tabNames = container.querySelectorAll(".layout-tab__name");
     expect(tabNames).toHaveLength(2);
     expect(tabNames[0].textContent).toBe("Dev Server");
-    expect(tabNames[1].textContent).toBe("other-conn");
+    // No saved connection has that id: it was deleted (#8544).
+    expect(tabNames[1].textContent).toBe("Deleted connection “other-conn”");
   });
 
   it("can remove a tab", () => {
