@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
+import { ExportIcon } from "@/components/ui/transferIcons";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { Button } from "@/components/ui";
 import { RestoredOffDialog } from "@/components/RestoredOff/RestoredOffDialog";
 import { useRestoredOff } from "@/components/RestoredOff/useRestoredOff";
@@ -70,7 +71,7 @@ export function BackupRestoreSettings({ visibleFields }: BackupRestoreSettingsPr
                 <Button
                   variant="secondary"
                   size="sm"
-                  icon={<ImportIcon size={ICON_SIZE.sm} />}
+                  icon={<MEANING_ICONS.restoreBackup size={ICON_SIZE.sm} />}
                   onClick={() => setRestoreOpen(true)}
                   data-testid="backup-restore-btn"
                 >

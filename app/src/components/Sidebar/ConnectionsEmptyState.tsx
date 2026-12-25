@@ -1,8 +1,8 @@
-import { Network, Plus } from "lucide-react";
+import { Network } from "lucide-react";
 import { EmptyState, SidebarEmptyState, type SidebarEmptyAction } from "@/components/ui";
-import { ImportIcon } from "@/components/ui/transferIcons";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useConnectionTypesList } from "@/utils/connectionTypeWords";
+import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 
 /**
  * What the Connections area is for (#6579), naming what a connection can be
@@ -15,12 +15,6 @@ export function connectionsPurpose(types: string): string {
     ? `Save your ${types} connections, and open each one again in one click.`
     : "Save the hosts, devices and desktops you connect to, and open each one again in one click.";
 }
-
-/** The import route's label on the first-run surfaces (#6578). */
-export const IMPORT_FROM_TOOL_LABEL = "Import from another tool…";
-
-/** The backup route's label on the start screen and in the palette (#8535). */
-export const RESTORE_FROM_BACKUP_LABEL = "Restore from backup…";
 
 /** The compact line, which points at the header's "New" menu (#5848). */
 export const COMPACT_EMPTY_TEXT = "No saved connections. Add one with “New” above.";
@@ -86,9 +80,11 @@ export function ConnectionsEmptyState({
     );
   }
 
+  // One label and glyph with the start screen and the palette (#8537).
+  const { newConnection: create, importFromTool } = FIRST_STEP_ACTIONS;
   const newConnection: SidebarEmptyAction = {
-    label: "New connection",
-    icon: <Plus size={ICON_SIZE.sm} />,
+    label: create.label,
+    icon: <create.icon size={ICON_SIZE.sm} />,
     onClick: onNewConnection,
     testId: "connections-empty-new-connection",
   };
@@ -104,8 +100,8 @@ export function ConnectionsEmptyState({
       secondaryAction={primaryInWindow ? newConnection : undefined}
       link={
         onImport && {
-          label: IMPORT_FROM_TOOL_LABEL,
-          icon: <ImportIcon size={ICON_SIZE.sm} />,
+          label: importFromTool.label,
+          icon: <importFromTool.icon size={ICON_SIZE.sm} />,
           onClick: onImport,
           testId: "connections-empty-import",
         }
