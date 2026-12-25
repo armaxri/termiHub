@@ -511,15 +511,6 @@
   cursor: pointer;
 }
 
-.port-forwarding__types-intro,
-.port-forwarding__types {
-  margin: 0;
-}
-
-.port-forwarding__types {
-  padding-left: var(--spacing-xl);
-}
-
 .port-forwarding__link {
   padding: 0;
   border: none;

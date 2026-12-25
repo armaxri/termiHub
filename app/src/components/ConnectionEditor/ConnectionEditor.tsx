@@ -365,6 +365,8 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
   // The Agent page's Connect agent, as on the agent's row (#8518).
   const connectAgent = useConnectAgent();
   const retargetConnectionEditorFolder = useAppStore((s) => s.retargetConnectionEditorFolder);
+  const retargetConnectionEditor = useAppStore((s) => s.retargetConnectionEditor);
+  const openTunnelEditorTab = useAppStore((s) => s.openTunnelEditorTab);
   const pendingCloseRequest = useAppStore((s) => s.pendingCloseRequest);
   const setPendingCloseRequest = useAppStore((s) => s.setPendingCloseRequest);
   const experimental = useExperimentalFeatures();
@@ -1563,6 +1565,60 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     }
   }, [handleSaveOnly, closeThisTab]);
 
+  /**
+   * "Save and add tunnel" in a new SSH connection's tunnels section (#8888):
+   * the normal save, but the editor stays open as the saved connection's own
+   * editor (titled "Edit: <name>", clean), and the tunnel editor opens with
+   * this connection chosen — what the saved section's New tunnel does.
+   */
+  const handleSaveAndAddTunnel = useCallback(async () => {
+    if (!canSave) {
+      focusFirstInvalidField();
+      return;
+    }
+    const result = await saveConnection();
+    if (!result) return;
+    const id = await result.persistedId;
+    if (id === null) return;
+    const savedName = result.entry.name;
+    // What the form shows now is what was saved: the new baseline, so it is clean.
+    if (typedName !== savedName) setTopLevelValue("name", savedName);
+    initialName.current = savedName;
+    initialDescription.current = description;
+    initialSelectedType.current = selectedType;
+    initialConnSettings.current = { ...connSettingsSchemaDefaults, ...connSettings };
+    initialTerminalOptions.current = terminalOptions;
+    initialIcon.current = icon;
+    initialIconColor.current = iconColor;
+    initialIconEmoji.current = iconEmoji;
+    initialPersistent.current = persistent;
+    initialAgentSettings.current = agentSettings;
+    initialSourceFile.current = sourceFile;
+    setBaselineVersion((v) => v + 1);
+    retargetConnectionEditor(tabId, id, savedName);
+    openTunnelEditorTab(null, { sshConnectionId: id });
+  }, [
+    canSave,
+    focusFirstInvalidField,
+    saveConnection,
+    typedName,
+    setTopLevelValue,
+    description,
+    selectedType,
+    connSettingsSchemaDefaults,
+    connSettings,
+    terminalOptions,
+    icon,
+    iconColor,
+    iconEmoji,
+    persistent,
+    agentSettings,
+    sourceFile,
+    retargetConnectionEditor,
+    tabId,
+    openTunnelEditorTab,
+  ]);
+
   const handleDialogCancel = useCallback(() => {
     setPendingCloseRequest(null);
   }, [setPendingCloseRequest]);
@@ -2556,7 +2612,14 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       {showJumpHostSection && (
         // Per-connection port forwards: same SSH, non-agent gate as
         // the jump-host section. Bound tunnels need a saved connection id.
-        <ConnectionPortForwardingSection connectionId={existingConnection?.id} />
+        <ConnectionPortForwardingSection
+          connectionId={existingConnection?.id}
+          canSave={canSave}
+          // Refused the same way as Save (#8888).
+          onSaveAndAddTunnel={() =>
+            saveUnlessRefused(canSave, focusFirstInvalidField, handleSaveAndAddTunnel)
+          }
+        />
       )}
 
       {showAgentForwarding && (
