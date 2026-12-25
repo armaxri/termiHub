@@ -10,13 +10,12 @@ import {
   Lock,
   ShieldCheck,
   Copy,
-  Download,
   RotateCcw,
   X,
   FileWarning,
   Info,
 } from "lucide-react";
-import { Button, Spinner, UnsavedChangesDialog, toast } from "@/components/ui";
+import { Button, ConfirmDialog, Spinner, UnsavedChangesDialog, toast } from "@/components/ui";
 import { save } from "@/services/nativeDialog";
 import { EditorTabMeta, EditorStatus } from "@/types/terminal";
 import { useAppStore, deriveEditorHostLabel } from "@/store/appStore";
@@ -41,17 +40,16 @@ import {
   sessionCheckWritable,
   sessionHasExecCapability,
   sessionWriteFileElevated,
-  sessionDownload,
   sessionRealpath,
   storeCredential,
   resolveCredential,
-  TransferTerminalError,
   type ElevatedWriteResult,
 } from "@/services/api";
 import type { Writability } from "@/types/connection";
 import { onLocalFileChanged } from "@/services/events";
 import { SudoPromptDialog, type SudoAuthorizeOptions } from "./SudoPromptDialog";
-import { SaveCopyDialog } from "./SaveCopyDialog";
+import { SaveCopyDialog, type SaveCopyTarget } from "./SaveCopyDialog";
+import { isAlreadyExistsError } from "@/utils/fileDragMove";
 import { SaveErrorBanner } from "./SaveErrorBanner";
 import { EditorLoadError } from "./EditorLoadError";
 import { EditorLinkBadge } from "./EditorLinkBadge";
@@ -186,8 +184,8 @@ interface RemoteAdvancedOps {
   checkWritable: (path: string) => Promise<Writability>;
   realpath: (path: string) => Promise<string>;
   writeElevated: (path: string, content: string, password: string) => Promise<ElevatedWriteResult>;
-  writeContent: (path: string, content: string) => Promise<void>;
-  download: (remotePath: string, localPath: string) => Promise<number>;
+  /** Write `content` to `path`; an existing file is refused unless `overwrite` (#8662). */
+  writeContent: (path: string, content: string, overwrite: boolean) => Promise<void>;
 }
 
 /**
@@ -400,6 +398,10 @@ export function FileEditor({
   // it locally.
   const [saveCopyDialogOpen, setSaveCopyDialogOpen] = useState(false);
   const [saveCopyBusy, setSaveCopyBusy] = useState(false);
+  // The remote copy path that already exists and awaits Replace / Cancel (#8662).
+  const [saveCopyReplacePath, setSaveCopyReplacePath] = useState<string | null>(null);
+  // One copy write at a time, whatever starts it (#8651).
+  const saveCopyInFlightRef = useRef(false);
   // Connecting user's resolved remote home directory, used to pre-fill the
   // "Save a copy…" dialog with a likely-writable destination (#1535). Null
   // until resolved (or if resolution fails / the file is local).
@@ -515,10 +517,8 @@ export function FileEditor({
         realpath: (path) => sessionRealpath(sessionId, path),
         writeElevated: (path, fileContent, password) =>
           sessionWriteFileElevated(sessionId, path, fileContent, password),
-        writeContent: (path, fileContent) => sessionWriteFileContent(sessionId, path, fileContent),
-        // The Save dialog already asked before an existing file is replaced.
-        download: (remotePath, localPath) =>
-          sessionDownload(sessionId, remotePath, localPath, true),
+        writeContent: (path, fileContent, overwrite) =>
+          sessionWriteFile(sessionId, path, new TextEncoder().encode(fileContent), overwrite),
       };
     }
     return null;
@@ -847,7 +847,7 @@ export function FileEditor({
   const canRetryWithSudo = !!advancedOps && execCapable && !elevated;
   // SFTP-only read-only file (#1330): read-only on a connection with no exec
   // channel, so no sudo path exists. The direct Save stays disabled; the user is
-  // offered "Save a copy" (to a writable remote path) or a local download.
+  // offered "Save a copy" (to a writable remote path or this computer).
   const sftpOnlyReadonly = !!advancedOps && writable === false && !execCapable;
   // Byte-based session backend (FTP / Docker / agent) whose listing reports the
   // file read-only. There is no probe, sudo, or copy path here, so
@@ -1410,23 +1410,54 @@ export function FileEditor({
     pendingSudoCloseRef.current = null;
   }, []);
 
-  // Write the current buffer to a user-chosen writable remote path (#1330). The
-  // original read-only file is untouched — this creates a separate copy, so the
-  // buffer's dirty state is intentionally left as-is.
-  const handleSaveCopySubmit = useCallback(
-    async (destPath: string) => {
+  // "Save a copy" (#1330, #7097, #8662) is one flow with two destinations. Both
+  // write the current buffer, unsaved edits included; the opened file and the
+  // tab's dirty state stay as they are.
+  //
+  // On this computer: the native Save dialog picks the file (and asks the OS's
+  // own Replace question). It needs no session, so it keeps the work safe while
+  // the connection is gone. Returns whether a copy was written.
+  const saveLocalCopy = useCallback(async (): Promise<boolean> => {
+    if (content === null) return false;
+    const buffer = content;
+    const target = await save({ title: "Save a copy on this computer", defaultPath: fileName });
+    if (!target) return false;
+    try {
+      await localWriteFile(target, buffer);
+      // toast-policy: no-in-place-surface — the copy is a file the editor does not show
+      toast.success(`Saved a copy to ${target}`);
+      frontendLog("file_editor", `saved a local copy of ${effectivePath} to ${target}`);
+      return true;
+    } catch (err) {
+      frontendError("file_editor", `local copy of ${effectivePath} failed: ${errorMessage(err)}`);
+      toast.failure({ title: `Couldn't save a copy of ${quoteName(fileName)}`, reason: err });
+      return false;
+    }
+  }, [content, fileName, effectivePath]);
+
+  // On the remote host: never over an existing file unasked. The first write
+  // is exclusive; a refusal because the path exists opens the Replace prompt,
+  // and only its Replace writes again with `overwrite` (#8662).
+  const writeRemoteCopy = useCallback(
+    async (destPath: string, overwrite: boolean): Promise<void> => {
       if (content === null || !advancedOps) return;
+      const buffer = content;
       // Retry writes the same buffer to the same path again (#7098).
       const writeCopy = async (): Promise<void> => {
         setSaveCopyBusy(true);
         const toastId = toast.loading(`Saving a copy to ${destPath}…`);
         try {
-          await advancedOps.writeContent(destPath, content);
+          await advancedOps.writeContent(destPath, buffer, overwrite);
           // toast-policy: no-in-place-surface — the copy is a file the editor does not show
           toast.success(`Saved a copy to ${destPath}`, { id: toastId });
           setSaveCopyDialogOpen(false);
           frontendLog("file_editor", `saved a copy of ${meta.filePath} to ${destPath}`);
         } catch (err) {
+          if (!overwrite && isAlreadyExistsError(err)) {
+            toast.dismiss(toastId);
+            setSaveCopyReplacePath(destPath);
+            return;
+          }
           toast.failure({
             title: `Couldn't save a copy of \u201c${fileName}\u201d`,
             reason: err,
@@ -1446,39 +1477,44 @@ export function FileEditor({
     [content, advancedOps, meta.filePath, fileName]
   );
 
-  // Download the read-only remote file to a user-chosen local path (#1330). The
-  // terminal success/error toast is owned by the transfer-progress event path
-  // (useTransferEvents); here we only show the pending toast and surface an
-  // early failure that never produced a transfer event.
-  const handleDownloadCopy = useCallback(async () => {
-    if (!advancedOps) return;
-    const localPath = await save({ title: "Download a copy…", defaultPath: fileName });
-    if (!localPath) return;
-    // An early failure sent nothing, so Retry downloads to the same path (#7098).
-    const download = async (): Promise<void> => {
-      const toastId = toast.loading(`Downloading ${fileName}…`);
+  // The dialog's submit. The in-flight ref drops a second start (a repeated
+  // Enter, a double click) while a write is still running (#8651).
+  const handleSaveCopySubmit = useCallback(
+    async (target: SaveCopyTarget): Promise<void> => {
+      if (saveCopyInFlightRef.current) return;
+      saveCopyInFlightRef.current = true;
       try {
-        await advancedOps.download(meta.filePath, localPath);
-        toast.dismiss(toastId);
-        frontendLog("file_editor", `downloaded ${meta.filePath} to ${localPath}`);
-      } catch (err) {
-        if (err instanceof TransferTerminalError) {
-          // The transfer-progress event path already surfaced this outcome.
-          toast.dismiss(toastId);
-          return;
+        if (target.kind === "local") {
+          if (await saveLocalCopy()) setSaveCopyDialogOpen(false);
+        } else {
+          await writeRemoteCopy(target.path, false);
         }
-        toast.failure({
-          title: `Couldn't download \u201c${fileName}\u201d`,
-          reason: err,
-          retry: () => void download(),
-          id: toastId,
-        });
-        frontendLog("file_editor", `download of ${meta.filePath} failed: ${errorMessage(err)}`);
+      } finally {
+        saveCopyInFlightRef.current = false;
       }
-    };
-    await download();
-  }, [advancedOps, meta.filePath, fileName]);
+    },
+    [saveLocalCopy, writeRemoteCopy]
+  );
 
+  const handleSaveCopyReplace = useCallback(async (): Promise<void> => {
+    const destPath = saveCopyReplacePath;
+    setSaveCopyReplacePath(null);
+    if (!destPath || saveCopyInFlightRef.current) return;
+    saveCopyInFlightRef.current = true;
+    try {
+      await writeRemoteCopy(destPath, true);
+    } finally {
+      saveCopyInFlightRef.current = false;
+    }
+  }, [saveCopyReplacePath, writeRemoteCopy]);
+
+  // Where a copy can go: the remote host only while an SFTP session is up;
+  // otherwise this computer, straight to the native Save dialog.
+  const canCopyRemote = !!advancedOps && !remoteLinkDown;
+  const openSaveCopy = useCallback(() => {
+    if (canCopyRemote) setSaveCopyDialogOpen(true);
+    else void saveLocalCopy();
+  }, [canCopyRemote, saveLocalCopy]);
   // Before a remote write (#7097): stat the file and compare it with the
   // baseline from the load or the last save. The 4-second poll only runs while
   // the tab is visible and the window focused, so a change can land unseen; a
@@ -1505,25 +1541,6 @@ export function FileEditor({
     setDiskChangedWhileDirty(true);
     return true;
   }, [remoteBaselineKey, statRemote, readEffectiveContent, savedContent, tabId]);
-
-  // "Save a copy on this computer…" (#7097): write the buffer to a local file
-  // the user picks. It needs no session, so it keeps the work safe while the
-  // connection is gone. The tab keeps its file and its unsaved state.
-  const handleSaveLocalCopy = useCallback(async (): Promise<void> => {
-    if (content === null) return;
-    const buffer = content;
-    const target = await save({ title: "Save a copy on this computer", defaultPath: fileName });
-    if (!target) return;
-    try {
-      await localWriteFile(target, buffer);
-      // toast-policy: no-in-place-surface — the copy is a file the editor does not show
-      toast.success(`Saved a copy to ${target}`);
-      frontendLog("file_editor", `saved a local copy of ${effectivePath} to ${target}`);
-    } catch (err) {
-      frontendError("file_editor", `local copy of ${effectivePath} failed: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't save a copy of ${quoteName(fileName)}`, reason: err });
-    }
-  }, [content, fileName, effectivePath]);
 
   // Save the current buffer. Returns a {@link SaveOutcome} so callers — in
   // particular "Save and close" — can tell an actual write (`saved`) apart from a
@@ -1901,6 +1918,18 @@ export function FileEditor({
           {/* A path that is not valid UTF-8 shows as its lossy text (#7842). */}
           <EditorFilePath path={displayAddress(effectivePath)} />
         </div>
+        {content !== null && !isUnsavedScratch && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Copy size={ICON_SIZE.sm} />}
+            onClick={openSaveCopy}
+            title="Write your current text, unsaved changes included, to another file"
+            data-testid="file-editor-save-copy"
+          >
+            Save a copy…
+          </Button>
+        )}
         {offerEditWithSudo ? (
           <Button
             variant="secondary"
@@ -1930,7 +1959,7 @@ export function FileEditor({
                   ? "Save waits until the connection is back"
                   : "Save is unavailable: the connection was lost"
                 : sftpOnlyReadonly
-                  ? "This file is read-only — use “Save a copy…” or “Download”"
+                  ? "This file is read-only — use “Save a copy…”"
                   : listingReadonly
                     ? "This file is read-only on the server — saving is disabled"
                     : `${isUnsavedScratch ? "Save as…" : "Save"} (${modKeyAccelerator("S")})`
@@ -1947,7 +1976,9 @@ export function FileEditor({
           host={linkHost}
           dirty={isDirty}
           onReconnect={reconnectLink}
-          onSaveLocalCopy={handleSaveLocalCopy}
+          onSaveLocalCopy={async () => {
+            await saveLocalCopy();
+          }}
         />
       )}
       {writable === false && !readonlyBannerDismissed && (
@@ -1959,35 +1990,11 @@ export function FileEditor({
           <Lock size={ICON_SIZE.sm} />
           <span className="file-editor__readonly-banner-text">
             {sftpOnlyReadonly
-              ? "This file is read-only and sudo elevation isn't available on this connection. Save a copy to a writable path or download the file locally instead."
+              ? "This file is read-only and sudo elevation isn't available on this connection. Use Save a copy to write your text to another file, here or on this computer."
               : listingReadonly
                 ? "The server reports this file as read-only for your login, and this connection has no elevated (sudo) save. Saving is disabled."
                 : "This file is read-only — you don't have permission to write to it. Saving directly will fail."}
           </span>
-          {sftpOnlyReadonly && (
-            <>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Copy size={ICON_SIZE.sm} />}
-                onClick={() => setSaveCopyDialogOpen(true)}
-                title="Write the current contents to a writable remote path"
-                data-testid="file-editor-save-copy"
-              >
-                Save a copy…
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Download size={ICON_SIZE.sm} />}
-                onClick={handleDownloadCopy}
-                title="Download this file to your computer"
-                data-testid="file-editor-download"
-              >
-                Download
-              </Button>
-            </>
-          )}
           <Button
             variant="ghost"
             size="sm"
@@ -2118,7 +2125,7 @@ export function FileEditor({
                 }
               : undefined
           }
-          onSaveLocalCopy={() => void handleSaveLocalCopy()}
+          onSaveLocalCopy={() => void saveLocalCopy()}
           onDismiss={() => {
             retrySaveOnLinkUpRef.current = false;
             setSaveError(null);
@@ -2139,9 +2146,27 @@ export function FileEditor({
       <SaveCopyDialog
         open={saveCopyDialogOpen}
         defaultPath={suggestedSaveCopyPath(effectivePath, remoteHome)}
+        hostName={linkHost}
         busy={saveCopyBusy}
-        onSubmit={handleSaveCopySubmit}
+        onSubmit={(target) => void handleSaveCopySubmit(target)}
         onCancel={() => setSaveCopyDialogOpen(false)}
+      />
+      <ConfirmDialog
+        open={saveCopyReplacePath !== null}
+        variant="warn"
+        title="Replace the existing file?"
+        message={
+          <p>
+            <code>{saveCopyReplacePath}</code> already exists. Replace it with your copy, or go back
+            and choose another path.
+          </p>
+        }
+        confirmLabel="Replace"
+        confirmVariant="danger"
+        onConfirm={handleSaveCopyReplace}
+        onCancel={() => setSaveCopyReplacePath(null)}
+        testIdBase="save-copy-replace"
+        data-testid="save-copy-replace-dialog"
       />
       <div className="file-editor__editor-container">
         <Editor

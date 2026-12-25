@@ -8,6 +8,7 @@ import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { fakeBackend, type CommandHandlers, type FakeBackend } from "@/test/fakeBackend";
 import type { FileEntry } from "@/types/generated/FileEntry";
+import type { Writability } from "@/types/generated/Writability";
 import type { Commands } from "@/types/commands.generated";
 
 // Render Monaco as a plain textarea so the editor mounts in jsdom and we can
