@@ -74,7 +74,7 @@ export function FolderTreeMenuItems(props: FolderTreeMenuItemsProps) {
     <>
       {folderTreeMenuEntries(props).map((entry) => {
         if (entry.type === "separator") return <MenuSeparator key={entry.id} />;
-        if (entry.type === "label") return null;
+        if (entry.type === "label" || entry.type === "submenu") return null;
         return (
           <MenuItem
             key={entry.id}
