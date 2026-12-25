@@ -684,13 +684,20 @@ The sidebar file browser operates in different modes based on the active tab:
 | Settings             | None      | File browser unavailable                                         |
 
 **Header:** Back and Forward, **Go up one folder**, **Refresh file list**, **New** (**File** or
-**Folder**), **Upload file** and **Paste**. As the sidebar narrows, these move into the ⋯ menu,
+**Folder**), **Upload files…**, **Upload folder…** (each picks several at once) and **Paste**.
+As the sidebar narrows, these move into the ⋯ menu,
 which also holds **Copy path**, **Bookmarks**, the **Terminal** pair (**Go to the terminal's
 folder** shows the shell's folder here, **cd the terminal here** moves the shell to this folder),
 **Show hidden files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your
 system's file manager and **Open folder in VS Code**.
 
 **Right-click** a file or folder for its actions (see **Editing** above).
+
+**Download…** saves one file under a name you choose (**Save as**). On a folder, or on several
+selected items (**Download… (N items)**), it asks once for a folder on this computer and copies
+everything into it, a folder with all its contents. Names the folder already holds are asked about
+in one question for all of them: skip, keep both, replace, or choose for each. Each item then runs
+in the Transfers queue where the connection supports it.
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
 sign. termiHub can only show such a name approximately. On this computer and through an agent it
@@ -703,8 +710,9 @@ folder to rename. Renaming such an item starts on a suggested valid name, with e
 server skips it and says so; to get it onto a Mac or Windows PC, use **Download**, which saves it
 under a name you choose, or rename it first.
 
-**Drag and drop:** drop files from your system's file manager onto the browser to upload them into
-the folder shown; drag rows out of the window onto your file manager to copy them there.
+**Drag and drop:** drop files or folders from your system's file manager onto the browser to upload
+them into the folder shown, not the row under the pointer; the overlay names that folder and, for a
+remote connection, the host. Drag rows out of the window onto your file manager to copy them there.
 
 ## Built-in Editor
 
