@@ -6,7 +6,7 @@
  * announcer, F6 enters it on its primary action, and Escape inside it
  * dismisses it and returns focus to where it came from.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushAsync as flush } from "@/test/flushAsync";
@@ -14,6 +14,7 @@ import { checkA11y } from "@/test/axe";
 import { useAppStore } from "@/store/appStore";
 import { announce } from "@/services/announcer";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
+import { installFocusRecovery } from "@/services/focusRecovery";
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
 import type { UpdateInfo } from "@/types/connection";
 import { UpdateNotification, updateAnnouncement } from "./UpdateNotification";
@@ -199,6 +200,9 @@ describe("update popup keyboard (#7172)", () => {
   });
 
   it("Escape falls back to the terminal area when the previous element is gone", async () => {
+    // The app-wide focus recovery answers the notice's request (#8590).
+    const uninstall = installFocusRecovery();
+    onTestFinished(uninstall);
     await render();
     const status = document.getElementById("status-window")!;
     status.focus();

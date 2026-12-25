@@ -25,6 +25,7 @@ vi.mock("@/store/layoutSelectors", () => ({
 }));
 
 import { installFocusRecovery, recoverLostFocus } from "./focusRecovery";
+import { FOCUS_TERMINAL_AREA_EVENT } from "./noticeFocus";
 
 interface ShellOptions {
   activityBar?: boolean;
@@ -196,6 +197,15 @@ describe("focus recovery after removal (#6593)", () => {
 
     await vi.advanceTimersByTimeAsync(50);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("focuses the terminal area when a notice asks for it (#8590)", () => {
+    renderShell();
+    store.activePanelId = "p1";
+    store.activeTab = { id: "p1", contentType: "terminal" };
+    byId("dialog-ok").focus();
+    window.dispatchEvent(new CustomEvent(FOCUS_TERMINAL_AREA_EVENT));
+    expect(activeId()).toBe("xterm-p1");
   });
 
   it("recoverLostFocus does nothing when focus is not lost", () => {
