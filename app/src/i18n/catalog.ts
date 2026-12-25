@@ -2174,6 +2174,23 @@ const en = {
   "restore.prompt.nothingChosen": "Tick at least one tab to reopen it.",
   "restore.prompt.cancel": "Start fresh",
   "restore.prompt.tabCheckbox": "Reopen {title}",
+  // After a crash the prompt says why the tabs closed (#8573).
+  "restore.prompt.crash.title": "Reopen your tabs from before the crash?",
+  "restore.prompt.crash.message.one": "termiHub quit unexpectedly with 1 tab open:",
+  "restore.prompt.crash.message.other": "termiHub quit unexpectedly with {count} tabs open:",
+  // ── Crash notice on the next start (CrashReportNotice, #8573) ──────────
+  // It says plainly what happened and what became of the tabs, per restore mode.
+  "crash.notice.title": "termiHub quit unexpectedly last time.",
+  "crash.notice.saved": "A crash report was saved on this computer. Nothing was sent anywhere.",
+  "crash.notice.tabs.reopened.one": "Your tab was reopened; its shell started fresh.",
+  "crash.notice.tabs.reopened.other": "Your {count} tabs were reopened; shells started fresh.",
+  "crash.notice.tabs.asked.one": "Choose whether to reopen your tab from before the crash.",
+  "crash.notice.tabs.asked.other":
+    "Choose which of your {count} tabs from before the crash to reopen.",
+  "crash.notice.tabs.notReopened.one":
+    "Your tab from last time was not reopened, as set in Settings ▸ Sessions.",
+  "crash.notice.tabs.notReopened.other":
+    "Your {count} tabs from last time were not reopened, as set in Settings ▸ Sessions.",
   // What "Don't ask again" stores is said under it (#8547): Reopen stores
   // "Always", which reopens every tab, not the ticked subset.
   "restore.prompt.remember": "Don't ask again",

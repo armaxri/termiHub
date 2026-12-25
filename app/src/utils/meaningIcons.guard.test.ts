@@ -203,6 +203,11 @@ const ACTION_MEANINGS: IconMeaning[] = [
   "update",
   // Running sessions… drew the shell `>_` beside New shell session (#8522).
   "runningSessions",
+  // Report a problem drew the bug in the gear menu, Settings and the viewer but
+  // a speech bubble on the crash screens; Export diagnostics had no glyph in
+  // the crash viewer (#8573). Each now draws its one glyph from the map.
+  "reportProblem",
+  "exportDiagnostics",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {

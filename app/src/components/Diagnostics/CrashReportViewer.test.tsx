@@ -65,6 +65,36 @@ describe("CrashReportViewer", () => {
     expect(byTestId("crash-report-viewer-text")?.textContent).toContain("message: boom");
   });
 
+  it("titles the report with its date and names the build above the text (#8573)", async () => {
+    mockedApi.readCrashReport.mockResolvedValue(
+      "termiHub crash report\nversion:   0.1.0\ncommit:    abc1234\nos:        linux (unix, x86_64)\ntime:      2026-12-24T18:02:11Z\n\nmessage:\nboom"
+    );
+    await act(async () => {
+      root.render(<CrashReportViewer />);
+    });
+    await act(async () => {
+      useDiagnosticsDialogStore.getState().setViewedReport("crash-20261224T180211Z-1.txt");
+    });
+    const viewer = byTestId("crash-report-viewer");
+    expect(viewer?.textContent).toMatch(/Crash report — .*2026/);
+    expect(byTestId("crash-report-viewer-build")?.textContent).toBe(
+      "Version 0.1.0 · build abc1234 · linux (unix, x86_64)"
+    );
+  });
+
+  it("draws Report a problem and Export diagnostics with their meaning glyphs (#8573)", async () => {
+    await act(async () => {
+      root.render(<CrashReportViewer />);
+    });
+    await act(async () => {
+      useDiagnosticsDialogStore.getState().setViewedReport("crash-1.txt");
+    });
+    expect(byTestId("crash-report-viewer-report")?.querySelector("svg.lucide-bug")).not.toBeNull();
+    expect(
+      byTestId("crash-report-viewer-export")?.querySelector("svg.lucide-file-archive")
+    ).not.toBeNull();
+  });
+
   it("hands off to the export dialog", async () => {
     await act(async () => {
       root.render(<CrashReportViewer />);

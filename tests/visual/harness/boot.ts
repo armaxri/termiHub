@@ -27,6 +27,9 @@ const { flushDebouncedWrites } = await import("../../../app/src/utils/debouncedW
 // `markRowSaved` marks a list's row as just saved from its editor (#8029), so a
 // spec can show the shared just-saved mark without replaying an editor.
 const { markRowSaved } = await import("../../../app/src/store/savedRows");
+// `startupRestore` seeds what startup did with the tabs from last time (#8573),
+// so a spec can show the crash notice's tabs line for each restore mode.
+const { useStartupRestoreStore } = await import("../../../app/src/utils/startupRestore");
 (window as unknown as { __visual: unknown }).__visual = {
   store: useAppStore,
   pluginUpdates: usePluginUpdateStore,
@@ -37,4 +40,5 @@ const { markRowSaved } = await import("../../../app/src/store/savedRows");
   setSessions,
   setMonitors,
   markRowSaved,
+  startupRestore: useStartupRestoreStore,
 };

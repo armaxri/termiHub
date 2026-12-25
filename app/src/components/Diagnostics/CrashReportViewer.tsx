@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { Bug, Copy } from "lucide-react";
+import { Copy } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { crashReportBuild, crashReportLabel, crashReportMeta } from "@/utils/crashReportName";
 import { Modal, Button, toast } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { openReportProblem } from "@/components/Help/reportProblemStore";
@@ -18,6 +20,10 @@ import "./Diagnostics.css";
  * exactly what an export would contain. Copy puts it on the clipboard through
  * the shared export redaction (#7017), and Report a problem… goes on to the
  * report (#7020), so a crash report is not a dead end.
+ *
+ * The title names when the crash happened and a line above the text names the
+ * build that crashed (#8573), both read from the report's header through
+ * {@link crashReportMeta}, the same reading the Settings list uses.
  */
 export function CrashReportViewer() {
   const name = useDiagnosticsDialogStore((s) => s.viewedReport);
@@ -65,6 +71,13 @@ export function CrashReportViewer() {
     toast.success("Crash report copied to clipboard");
   };
 
+  // #8573: the title names when the crash happened, and a line above the raw
+  // text names the build that crashed, read from the report's own header.
+  const reportName = agentReportName ?? name;
+  const meta = reportName ? crashReportMeta(reportName, text) : null;
+  const when = reportName && meta?.time ? crashReportLabel(reportName, meta) : null;
+  const build = meta ? crashReportBuild(meta) : null;
+
   const handleReport = () => {
     close();
     openReportProblem();
@@ -75,7 +88,7 @@ export function CrashReportViewer() {
       open={name !== null || agentReport !== null}
       onOpenChange={(open) => !open && close()}
       size="lg"
-      title="Crash report"
+      title={when ? `Crash report — ${when}` : "Crash report"}
       description={
         agentReport
           ? "A crash report from a connected agent, redacted again on this computer"
@@ -99,6 +112,7 @@ export function CrashReportViewer() {
           </Button>
           <Button
             variant="secondary"
+            icon={<MEANING_ICONS.exportDiagnostics size={ICON_SIZE.xs} />}
             onClick={() => {
               close();
               openDiagnosticsExport();
@@ -109,7 +123,7 @@ export function CrashReportViewer() {
           </Button>
           <Button
             variant="primary"
-            icon={<Bug size={ICON_SIZE.xs} />}
+            icon={<MEANING_ICONS.reportProblem size={ICON_SIZE.xs} />}
             onClick={handleReport}
             data-testid="crash-report-viewer-report"
           >
@@ -123,9 +137,16 @@ export function CrashReportViewer() {
           {error}
         </p>
       ) : (
-        <pre className="diagnostics__report" data-testid="crash-report-viewer-text">
-          {text ?? "Loading…"}
-        </pre>
+        <>
+          {build && (
+            <p className="diagnostics__report-build" data-testid="crash-report-viewer-build">
+              {build}
+            </p>
+          )}
+          <pre className="diagnostics__report" data-testid="crash-report-viewer-text">
+            {text ?? "Loading…"}
+          </pre>
+        </>
       )}
     </Modal>
   );

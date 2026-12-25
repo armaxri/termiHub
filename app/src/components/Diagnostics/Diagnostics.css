@@ -40,6 +40,13 @@
   color: var(--color-error);
 }
 
+/* The build that crashed, one line above the raw report (#8573). */
+.diagnostics__report-build {
+  margin: 0 0 var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
 .diagnostics__report {
   margin: 0;
   max-height: 60vh;

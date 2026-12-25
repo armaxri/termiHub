@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { BookOpen, Bug, Github, ExternalLink, FileText, ScrollText, Shield } from "lucide-react";
+import { BookOpen, Github, ExternalLink, FileText, ScrollText, Shield } from "lucide-react";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { openExternalUrl } from "@/services/openExternalUrl";
 import { useAppInfo } from "@/hooks/useAppInfo";
 import { frontendLog } from "@/utils/frontendLog";
@@ -121,7 +122,7 @@ export function AboutSettings() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Bug size={ICON_SIZE.xs} />}
+            icon={<MEANING_ICONS.reportProblem size={ICON_SIZE.xs} />}
             onClick={openReportProblem}
             data-testid="about-report-problem"
           >

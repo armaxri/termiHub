@@ -3,6 +3,7 @@ import {
   ArchiveRestore,
   Asterisk,
   BellRing,
+  Bug,
   ChartColumn,
   ChevronsRight,
   CircleArrowUp,
@@ -12,6 +13,7 @@ import {
   CopyPlus,
   CopySlash,
   CornerLeftUp,
+  FileArchive,
   FileClock,
   LayoutList,
   Link2Off,
@@ -168,6 +170,13 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   shell `>_` that "New shell session" draws beside it, nor the tree list
  *   that the status bar's "View processes" draws.
  *
+ * - `reportProblem`: Report a problem…, the hub that helps file a bug report
+ *   (#8573): the gear menu, Settings ▸ General and About, the palette, the
+ *   crash screens and the crash report viewer. The bug, so it is not the
+ *   warning's triangle.
+ * - `exportDiagnostics`: Export diagnostics…, saving the redacted logs and
+ *   crash reports as a zip (#8573): the gear menu, Settings ▸ General, the
+ *   palette, the crash screens, the crash report viewer and Report a problem.
  * - `runAgain`: Run again, running a past run once more (#8585): a past
  *   automation run's "Run again…" in its History details and its row menu,
  *   and a past network-tool run's Re-run. The counter-clockwise arrow, so it
@@ -211,6 +220,8 @@ export const MEANING_ICONS = {
   restoreBackup: ArchiveRestore,
   update: CircleArrowUp,
   runningSessions: LayoutList,
+  reportProblem: Bug,
+  exportDiagnostics: FileArchive,
   runAgain: RotateCcw,
 } as const satisfies Record<string, LucideIcon>;
 

@@ -187,7 +187,7 @@ class TestProductRunChecklist(
         self.seed_local_crash_report(
             crash_report_name(),
             "termiHub product run: SEEDED crash report (not a real crash).\n"
-            "It exists only so the 'closed unexpectedly' banner appears for the copy check.\n",
+            "It exists only so the 'quit unexpectedly' banner appears for the copy check.\n",
         )
         # The harness counts the file-manager offer as shown in a fresh profile
         # (#5753). Make it pending again, so checklist.banner.no-offer proves the
@@ -217,7 +217,7 @@ class TestProductRunChecklist(
     def test_01_crash_banner(self):
         with self.step(
             "checklist.banner.wording",
-            "Crash banner says 'closed unexpectedly' with View report and Close in one action row "
+            "Crash banner says 'quit unexpectedly' with View report and Close in one action row "
             "and a 'Don't tell me about future crashes' link (#5558, #5638, #5856)",
             expect="the crash banner with an amber left accent, two same-height buttons View "
             "report and Close, and a small 'Don't tell me about future crashes' link under the "
@@ -227,7 +227,7 @@ class TestProductRunChecklist(
             self.wait_notice_visible(CRASH_NOTICE)
             text = self.driver.get_text(CRASH_NOTICE)
             self.evidence(f"banner text: {text!r}")
-            assert "termiHub closed unexpectedly last time." in text, text
+            assert "termiHub quit unexpectedly last time." in text, text
             labels = {
                 CRASH_NOTICE_NEVER: "Don't tell me about future crashes",
                 CRASH_NOTICE_DISMISS: "Close",
