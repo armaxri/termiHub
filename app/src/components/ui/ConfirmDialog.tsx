@@ -64,10 +64,14 @@ export interface ConfirmAlternateAction {
    */
   disabledReason?: string;
   /**
-   * Test id suffix for a {@link ConfirmDialogProps.secondaryActions} button
-   * (its test id is `${testIdBase}-${testIdSuffix}`; defaults to `secondary-<index>`).
+   * Full test id of a {@link ConfirmDialogProps.secondaryActions} button, e.g.
+   * `"file-editor-conflict-save-compare"` (defaults to
+   * `${testIdBase}-secondary-<index>`). Give the whole id as a literal string,
+   * not a suffix: the static testid catalog and the system-test drift guard read
+   * it from the call site, and a suffix joined at render time hides it (#8693).
+   * Its disabled-reason line is `${testId}-reason`. Ignored on `alternateAction`.
    */
-  testIdSuffix?: string;
+  testId?: string;
 }
 
 /**
@@ -279,7 +283,7 @@ export function ConfirmDialog({
   const messageId = useId();
   const reasonIdBase = useId();
   const actionTestId = (action: ConfirmAlternateAction, i: number) =>
-    `${testIdBase}-${action.testIdSuffix ?? `secondary-${i}`}`;
+    action.testId ?? `${testIdBase}-secondary-${i}`;
   // A danger confirm (a delete, a reset) is an alert dialog whose message is its
   // description, so a screen reader announces the consequence with it (#6155).
   const isDanger =
@@ -363,7 +367,7 @@ export function ConfirmDialog({
           </Button>
           {secondaryActions?.map((action, i) => (
             <Button
-              key={action.testIdSuffix ?? i}
+              key={action.testId ?? i}
               variant={action.variant ?? "secondary"}
               onClick={action.onClick}
               disabled={action.disabled || !!action.disabledReason}
@@ -402,7 +406,7 @@ export function ConfirmDialog({
       {secondaryActions?.map((action, i) =>
         action.disabledReason ? (
           <p
-            key={action.testIdSuffix ?? i}
+            key={action.testId ?? i}
             id={`${reasonIdBase}-${i}`}
             className="ui-confirm__disabled-reason"
             data-testid={`${actionTestId(action, i)}-reason`}

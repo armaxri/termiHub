@@ -1,4 +1,4 @@
-"""File editor: a file that changes or vanishes outside the editor (#8663, #8673).
+"""File editor: a file that changes or vanishes outside the editor (#8663, #8673, #8693).
 
 Drives the external-change flow end to end in the real app: the OS file watcher
 (#1620) sees an outside write or delete, the editor re-reads the file and — with
@@ -8,7 +8,7 @@ unsaved edits in the buffer — keeps them and says so. Covered here:
   (Overwrite / Reload / Compare) without touching the file; Overwrite writes;
 - Reload from disk is one undoable edit: the Undo chord brings the edits back
   and the tab is dirty again;
-- Compare (from the banner) opens the side-by-side diff;
+- Compare in the Save question opens the side-by-side diff;
 - a deleted file is reported, and Save asks before it re-creates the file.
 
 Like ``test_editor.py``, fixtures are written on the host disk in the home
@@ -102,8 +102,9 @@ class TestEditorExternalChange(
         name, tab_id = self._open_dirty_editor()
         self._change_outside(name)
 
-        # Compare from the banner shows the disk version next to the buffer.
-        self.compare_from_banner()
+        # Compare in the Save question shows the disk version next to the buffer.
+        self.save_expecting_conflict_question()
+        self.answer_compare()
 
         # Keep my changes closes the diff and the banner; nothing is written.
         self.keep_changes_in_compare()
