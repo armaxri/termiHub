@@ -6,6 +6,7 @@ import {
   appUpdateAttention,
   keychainAttention,
   passwordsAttention,
+  schedulesBlockedCount,
   serviceLookLabels,
   settingsNavAttention,
   servicesAttentionTone,
@@ -236,5 +237,14 @@ describe("Settings nav attention (#7141)", () => {
         pluginUpdates: 0,
       })
     ).toEqual({});
+  });
+});
+
+describe("the schedule chip's blocked count (#8539)", () => {
+  it("counts each schedule once", () => {
+    expect(schedulesBlockedCount(1, 1, "blocked")).toBe("1 schedule blocked");
+    expect(schedulesBlockedCount(2, 2, "blocked")).toBe("2 schedules blocked");
+    expect(schedulesBlockedCount(1, 3, "blocked")).toBe("1 of 3 schedules blocked");
+    expect(schedulesBlockedCount(2, 3, "blocked")).toBe("2 of 3 schedules blocked");
   });
 });

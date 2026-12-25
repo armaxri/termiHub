@@ -279,7 +279,7 @@ describe("UpdateAgentDialog", () => {
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringMatching(
-        /^Couldn't update the agent on prod-server-1 — The new version did not start; v0\.2\.1 is running again\./
+        /^Couldn't update the agent on “prod-server-1” — The new version did not start; v0\.2\.1 is running again\./
       )
     );
     // Raised once, in its own words: never the Button's generic fallback.
@@ -328,7 +328,7 @@ describe("UpdateAgentDialog", () => {
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringMatching(
-        /^Couldn't update the agent on prod-server-1 — The agent now reports v0\.2\.9 instead of v0\.3\.0\./
+        /^Couldn't update the agent on “prod-server-1” — The agent now reports v0\.2\.9 instead of v0\.3\.0\./
       )
     );
     expect(toast.error).toHaveBeenCalledTimes(1);
@@ -546,9 +546,9 @@ describe("UpdateAgentDialog", () => {
     it.each([
       [
         "update_signature_rejected",
-        /^Couldn't verify the update for prod-server-1 — .*signature check/,
+        /^Couldn't verify the update for “prod-server-1” — .*signature check/,
       ],
-      ["update_unauthorized", /^Couldn't update the agent on prod-server-1 — .*isn't allowed/],
+      ["update_unauthorized", /^Couldn't update the agent on “prod-server-1” — .*isn't allowed/],
     ])("words a %s refusal and closes the dialog (#7126, #8521)", async (code, pattern) => {
       mockedUpdateAgent.mockRejectedValue({
         code,

@@ -59,6 +59,14 @@ import { createLayoutCommit } from "./layoutCommit";
 import { emptyRestoreOutcome } from "@/utils/workspaceTabKinds";
 import { announceSkippedRestoreTabs, shownGroupIndex } from "../restoredLayout";
 import { quoteName } from "@/utils/joinWords";
+import { assessLayoutReplace, type LayoutLoss } from "@/utils/layoutReplaceGuard";
+
+/** A workspace launch waiting on confirmation, and what it would lose (#8542). */
+export interface PendingWorkspaceLaunch {
+  id: string;
+  name: string;
+  loss: LayoutLoss;
+}
 
 /** Debounce timer for auto-saving the last session on layout changes. */
 
@@ -83,21 +91,22 @@ export interface LayoutPersistenceSlice {
   launchWorkspace: (workspaceId: string) => Promise<void>;
 
   /**
-   * A workspace launch waiting on the user's confirmation because it would tear
-   * down live sessions. Rendered by the app-level
-   * `ConfirmWorkspaceLaunchDialog`; `count` is the number of open sessions that
-   * would end. Null when no confirmation is pending.
+   * A workspace launch waiting on the user's confirmation because replacing
+   * the layout would end live sessions or discard unsaved editors (#8542).
+   * Rendered by the app-level `ConfirmWorkspaceLaunchDialog`; `loss` says what
+   * would be lost. Null when no confirmation is pending.
    */
-  pendingWorkspaceLaunch: { id: string; name: string; count: number } | null;
+  pendingWorkspaceLaunch: PendingWorkspaceLaunch | null;
 
-  setPendingWorkspaceLaunch: (req: { id: string; name: string; count: number } | null) => void;
+  setPendingWorkspaceLaunch: (req: PendingWorkspaceLaunch | null) => void;
 
   /**
    * The single guarded entry point for a user-initiated workspace launch
-   * (sidebar, command palette, forwarded `--workspace`). When any tab across any
-   * group holds a session it raises {@link pendingWorkspaceLaunch} instead of
-   * launching; otherwise it launches directly. Only the startup CLI path calls
-   * {@link launchWorkspace} directly, since nothing is live at boot.
+   * (sidebar, command palette, forwarded `--workspace`). When replacing the
+   * layout would lose something ({@link assessLayoutReplace}: a live session or
+   * an unsaved editor in any group) it raises {@link pendingWorkspaceLaunch}
+   * instead of launching; otherwise it launches directly. Only the startup CLI
+   * path calls {@link launchWorkspace} directly, since nothing is live at boot.
    */
   requestLaunchWorkspace: (workspaceId: string) => void;
 
@@ -178,7 +187,7 @@ export interface LayoutPersistenceSlice {
   /**
    * Passive dismissal of the restore prompt (Escape / backdrop click): close
    * the prompt without deciding anything (#5155). The stored session is kept,
-   * "Remember my choice" is ignored, and the user is asked again on the next
+   * "Don't ask again" is ignored, and the user is asked again on the next
    * launch. Sets {@link lastSessionHeld} so an empty-layout auto-save cannot
    * wipe the deferred snapshot; the first save with real tabs replaces it.
    */
@@ -212,17 +221,17 @@ export const createLayoutPersistenceSlice: StateCreator<
     setPendingWorkspaceLaunch: (req) => set({ pendingWorkspaceLaunch: req }),
 
     requestLaunchWorkspace: (workspaceId) => {
-      const layout = getComposedLayout(get());
-      const liveCount = layout.tabGroups
-        .flatMap((g) => getAllLeaves(g.rootPanel).flatMap((l) => l.tabs))
-        .filter((t) => t.sessionId).length;
-      if (liveCount > 0) {
+      const tabs = getComposedLayout(get()).tabGroups.flatMap((g) =>
+        getAllLeaves(g.rootPanel).flatMap((l) => l.tabs)
+      );
+      const loss = assessLayoutReplace(tabs, get());
+      if (loss) {
         const workspace = get().workspaces.find((ws) => ws.id === workspaceId);
         set({
           pendingWorkspaceLaunch: {
             id: workspaceId,
             name: workspace?.name ?? "this workspace",
-            count: liveCount,
+            loss,
           },
         });
         return;

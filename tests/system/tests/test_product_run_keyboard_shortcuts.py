@@ -156,11 +156,11 @@ def test_a_stored_plain_function_key_fails():
 
 def test_a_clear_without_undo_fails():
     m = _good()
-    m["undo"] = {"toast": False, "undo_button": False, "restored": "(unbound)"}
+    m["undo"] = {"toast": False, "undo_button": False, "restored": "Not set"}
     assert "clearing a shortcut offers no Undo" in keyboard_shortcut_problems(m)
 
 
 def test_an_undo_that_does_not_restore_fails():
     m = _good()
-    m["undo"]["restored"] = "(unbound)"
+    m["undo"]["restored"] = "Not set"
     assert any("Undo restored" in p for p in keyboard_shortcut_problems(m))

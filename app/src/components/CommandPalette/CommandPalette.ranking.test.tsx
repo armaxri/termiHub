@@ -85,6 +85,50 @@ describe("CommandPalette", () => {
     expect(useAppStore.getState().commandPaletteOpen).toBe(false);
   });
 
+  describe("contiguous matches first, across every kind (#8536)", () => {
+    const keys = () =>
+      Array.from(document.querySelectorAll('[role="option"]'), (row) =>
+        row.getAttribute("data-testid")?.replace("command-palette-item-", "")
+      );
+
+    it.each([
+      ["theme", "setting:theme"],
+      ["dark", "setting:theme"],
+      ["help", "command:documentation"],
+      ["docs", "command:documentation"],
+      ["manual", "command:documentation"],
+      ["changelog", "command:release-notes"],
+      ["bug", "command:report-problem"],
+      ["version", "command:about"],
+      ["hotkeys", "command:show-shortcuts"],
+      ["import", "command:import-from-tool"],
+      ["restore", "command:restore-backup"],
+    ])("puts %s's best match on top", (word, key) => {
+      typeInto(word);
+      expect(keys()[0]).toBe(key);
+    });
+
+    it("ranks New connection… in the top three for ssh", () => {
+      typeInto("ssh");
+      expect(keys().slice(0, 3)).toContain("command:new-connection");
+    });
+
+    it("opens Settings where the import and the backup live (#8535)", () => {
+      const openSettingsTab = vi.fn();
+      setStore({ openSettingsTab });
+      typeInto("import from another tool");
+      keydown("Enter");
+      expect(openSettingsTab).toHaveBeenCalledWith({
+        category: "import",
+        section: "import-from-tool",
+      });
+      setStore({ commandPaletteOpen: true });
+      typeInto("restore from backup");
+      keydown("Enter");
+      expect(openSettingsTab).toHaveBeenLastCalledWith({ category: "backup" });
+    });
+  });
+
   it("names the shortcuts overlay once, without its key's parenthetical (#6478)", () => {
     typeInto("keyboard shortcuts");
     const labels = Array.from(document.querySelectorAll(".command-palette__label"), (el) =>

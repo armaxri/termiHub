@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { setupPhaseAfterStep, useAgentSetupStatus } from "./agentSetupStatus";
+import { isSetupOutcome, setupPhaseAfterStep, useAgentSetupStatus } from "./agentSetupStatus";
 
 describe("agentSetupStatus (#5906)", () => {
   beforeEach(() => useAgentSetupStatus.setState({ phases: {}, tabs: {} }));
@@ -19,6 +19,21 @@ describe("agentSetupStatus (#5906)", () => {
     ["ended", null],
   ])("step %s leaves the agent %s", (step, phase) => {
     expect(setupPhaseAfterStep(step)).toBe(phase);
+  });
+
+  it.each([
+    ["done", true],
+    ["installed", true],
+    ["error", true],
+    ["failed", true],
+    ["cancelled", true],
+    ["unknown", true],
+    ["ended", true],
+    ["sent", false],
+    ["connect", false],
+    ["upload", false],
+  ])("step %s is a setup outcome: %s (#8520)", (step, outcome) => {
+    expect(isSetupOutcome(step)).toBe(outcome);
   });
 
   it("tracks one agent's setup from start to success", () => {

@@ -59,7 +59,7 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
 
   it.each([
     ["installed", "success", "Agent installed on box"],
-    ["failed", "failure", { title: "Couldn't set up the agent on box", reason: "why" }],
+    ["failed", "failure", { title: "Couldn't set up the agent on “box”", reason: "why" }],
     ["unknown", "info", "Agent setup on box: outcome unknown. why"],
   ] as const)("announces a Windows setup's '%s' (#5992)", async (step, kind, text) => {
     vi.clearAllMocks();
@@ -146,7 +146,7 @@ describe("useAgentSetupProgressEvents (#5906)", () => {
     });
     expect(toastMock.failure).toHaveBeenCalledTimes(1);
     expect(toastMock.failure.mock.calls[0][0]).toMatchObject({
-      title: "Couldn't set up the agent on box",
+      title: "Couldn't set up the agent on “box”",
       reason: "No agent build is published for this version",
       details: ["HTTP 404"],
     });

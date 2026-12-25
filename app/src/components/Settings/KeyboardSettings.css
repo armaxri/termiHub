@@ -148,12 +148,6 @@
   color: var(--text-accent);
 }
 
-/* An unbound row reads "(unbound)" muted and upright, like other empty values
-   in Settings (#5632, #8454); its Change link keeps the accent of every row. */
-.ui-btn.keyboard-settings__binding-btn--unbound .keyboard-settings__binding-keys {
-  color: var(--text-secondary);
-}
-
 .ui-btn.keyboard-settings__binding-btn--recording,
 .ui-btn.keyboard-settings__binding-btn--recording:hover {
   background-color: var(--accent-color);

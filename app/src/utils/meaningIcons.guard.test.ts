@@ -49,10 +49,11 @@ const ALLOWED: Record<string, string[]> = {
   // The shell `>_` is the local-shell type and also an agent shell session
   // (`remote-session` shares it in the type-icon map), so it marks shells only:
   // the spawn picker's local shells, the open-connections local and agent
-  // shell sessions, and an agent's "Running sessions…" / "New shell session".
+  // shell sessions, and an agent's "New shell session" (its menu's words and
+  // glyphs live in agentRowAction.ts, #8522).
   local: [
     path.join("components", "OpenConnections", "OpenConnectionsModal.tsx"),
-    path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenuItems.tsx"),
+    path.join("components", "Sidebar", "AgentNode", "agentRowAction.ts"),
     path.join("components", "Spawn", "SpawnPicker.tsx"),
   ],
   // The server glyph is a remote agent: its sidebar row, empty section and drag
@@ -196,6 +197,8 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Update drew the circled up arrow on the agent row, badge and strip and the
   // straight up arrow on the Update agent dialog's button (#8521).
   "update",
+  // Running sessions… drew the shell `>_` beside New shell session (#8522).
+  "runningSessions",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {
@@ -1140,9 +1143,14 @@ const DISCONNECT_SURFACES: [string, RegExp][] = [
     path.join("components", "AutomationEditor", "stepMeta.tsx"),
     /"on-disconnect":\s*MEANING_ICONS\.disconnect\b/,
   ],
+  // An agent's menu draws its Disconnect from the agent's item specs (#8522).
+  [
+    path.join("components", "Sidebar", "AgentNode", "agentRowAction.ts"),
+    /disconnect:\s*\{[^}]*Icon:\s*MEANING_ICONS\.disconnect\b/,
+  ],
   [
     path.join("components", "Sidebar", "AgentNode", "AgentHeaderMenuItems.tsx"),
-    /icon=\{<MEANING_ICONS\.disconnect\b[^]*?tid\("disconnect"\)/,
+    /connectedItem\("disconnect", "disconnect"/,
   ],
 ];
 /**

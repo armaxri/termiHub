@@ -31,6 +31,7 @@ import { SettingsSectionHeading } from "./SettingsSectionHeading";
 import { PLUGIN_BROWSE_ANCHOR } from "./settingsAnchors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { quoteName } from "@/utils/joinWords";
 type LoadState =
   | { phase: "idle" }
   | { phase: "loading" }
@@ -158,7 +159,11 @@ export function PluginCatalogSettings({
         setPending(review);
       } catch (err) {
         frontendLog("plugin_catalog", `Download of ${view.entry.id} failed: ${errorMessage(err)}`);
-        toast.failure({ title: `Couldn't download ${view.entry.name}`, reason: err, id: toastId });
+        toast.failure({
+          title: `Couldn't download ${quoteName(view.entry.name)}`,
+          reason: err,
+          id: toastId,
+        });
       }
     },
     [setPending]

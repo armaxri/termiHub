@@ -226,8 +226,33 @@ describe("AgentNode — Disconnect vs Shut down agent (#1237, #7123)", () => {
     await openAgentMoreMenu(AGENT_ID);
     const disconnect = document.querySelector(`[data-testid="agent-disconnect-${AGENT_ID}"]`);
     const shutdown = document.querySelector(`[data-testid="agent-shutdown-${AGENT_ID}"]`);
-    expect(disconnect?.textContent).toBe("DisconnectBackground sessions keep running.");
-    expect(shutdown?.textContent).toBe("Shut down agent…");
+    // Each says what it does, so the two read apart (#8522).
+    expect(disconnect?.textContent).toBe(
+      "DisconnectOnly this termiHub disconnects; the agent keeps running."
+    );
+    expect(shutdown?.textContent).toBe("Shut down agent…Stops the agent on the host.");
+  });
+
+  it("leads with the work and ends with Disconnect, then Shut down (#8522)", async () => {
+    render();
+    await openAgentMoreMenu(AGENT_ID);
+    const menu = document.querySelector(`[data-testid="agent-more-menu-${AGENT_ID}"]`);
+    const ids = [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].map(
+      (el) => el.getAttribute("data-testid") ?? ""
+    );
+    const at = (name: string) => ids.indexOf(`agent-${name}-${AGENT_ID}`);
+    expect(at("new-shell")).toBe(0);
+    expect(at("running-sessions")).toBeGreaterThan(ids.indexOf(`agent-new-folder-${AGENT_ID}`));
+    expect(at("disconnect")).toBeGreaterThan(at("refresh"));
+    expect(at("shutdown")).toBe(at("disconnect") + 1);
+    expect(at("shutdown")).toBeLessThan(at("edit"));
+  });
+
+  it("Shut down's confirm says the agent stops on the host (#8522)", async () => {
+    render();
+    await openAgentMoreMenu(AGENT_ID);
+    await clickEntry(`agent-shutdown-${AGENT_ID}`);
+    expect(dialog()?.textContent).toContain("This stops the agent on the host.");
   });
 
   it("Shut down agent from the … menu asks first and runs nothing on Cancel (#7123)", async () => {
@@ -253,7 +278,7 @@ describe("AgentNode — Disconnect vs Shut down agent (#1237, #7123)", () => {
     });
     await flush();
     expect(document.querySelector('[data-testid="context-agent-shutdown"]')?.textContent).toBe(
-      "Shut down agent…"
+      "Shut down agent…Stops the agent on the host."
     );
     await clickEntry("context-agent-shutdown");
 

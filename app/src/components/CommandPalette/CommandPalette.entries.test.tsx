@@ -111,7 +111,7 @@ describe("CommandPalette", () => {
       keydown("Enter");
       await act(async () => Promise.resolve());
       expect(stopEmbeddedServer).toHaveBeenCalledWith("web");
-      expect(error).toHaveBeenCalledWith("Couldn't stop Release builds", { description: "no" });
+      expect(error).toHaveBeenCalledWith("Couldn't stop “Release builds”", { description: "no" });
       error.mockRestore();
     });
 
@@ -447,7 +447,10 @@ describe("CommandPalette", () => {
     typeInto("launch workspace: dev");
     keydown("Enter");
     expect(launchWorkspace).not.toHaveBeenCalled();
-    expect(useAppStore.getState().pendingWorkspaceLaunch).toMatchObject({ id: "ws-1", count: 1 });
+    expect(useAppStore.getState().pendingWorkspaceLaunch).toMatchObject({
+      id: "ws-1",
+      loss: { liveCount: 1 },
+    });
   });
 
   describe("the empty list in parts (#6478)", () => {
@@ -474,17 +477,19 @@ describe("CommandPalette", () => {
       expect(sectionKeys("connections")).toEqual(["connection:c1", "connection:c2"]);
     });
 
-    it("lists the commands that can run before the ones that cannot", () => {
-      const commands = Array.from(
-        document.querySelectorAll(
-          '[data-testid="command-palette-section-commands"] + [role="group"] [role="option"]'
-        )
-      );
-      const firstDisabled = commands.findIndex((o) => o.getAttribute("aria-disabled") === "true");
-      expect(firstDisabled).toBeGreaterThan(0);
+    it("lists only what can run; a search finds the rest with its reason (#8535)", () => {
+      const options = Array.from(document.querySelectorAll('[role="option"]'));
+      expect(options.length).toBeGreaterThan(0);
+      expect(options.some((o) => o.getAttribute("aria-disabled") === "true")).toBe(false);
       expect(
-        commands.slice(firstDisabled).every((o) => o.getAttribute("aria-disabled") === "true")
-      ).toBe(true);
+        document.querySelector('[data-testid="command-palette-item-command:close-tab"]')
+      ).toBeNull();
+      typeInto("close tab");
+      expect(
+        document
+          .querySelector('[data-testid="command-palette-item-command:close-tab"]')
+          ?.getAttribute("aria-disabled")
+      ).toBe("true");
     });
 
     it("shows what was picked lately first, once", async () => {
@@ -519,18 +524,17 @@ describe("CommandPalette", () => {
       const commands = sectionKeys("commands");
       const services = sectionKeys("services");
       expect(services.length).toBeGreaterThan(0);
-      // The ways to make one, then "Stop all services" after them (#8419).
+      // "New service…", the ways to make one, then "Stop all services" (#8419, #8535).
+      expect(services[0]).toBe("command:new-service");
       expect(services[services.length - 1]).toBe("command:stop-all-services");
-      expect(services.slice(0, -1).every((k) => k?.startsWith("command:new-service-"))).toBe(true);
+      expect(services.slice(1, -1).every((k) => k?.startsWith("command:new-service-"))).toBe(true);
       expect(commands.some((k) => k?.includes("-service-"))).toBe(false);
     });
 
-    it("drops the parts while searching, but for the settings (#6675)", () => {
+    it("drops the parts while searching, settings ranked in with the rest (#8536)", () => {
       typeInto("prod");
-      expect(sectionLabels().filter((label) => label !== "Settings")).toEqual([]);
-      expect(
-        document.querySelector('[role="listbox"] [role="group"]:not([aria-labelledby$="settings"])')
-      ).toBeNull();
+      expect(sectionLabels()).toEqual([]);
+      expect(document.querySelector('[role="listbox"] [role="group"]')).toBeNull();
     });
   });
 });

@@ -445,7 +445,7 @@ describe("ConnectionEditor — Save and connect never does nothing (#6079)", () 
     );
     await saveAndConnect();
     expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-      expect.stringMatching(/^Couldn't connect “Lab switch” — .*no room for another tab/)
+      expect.stringMatching(/^Couldn't connect to “Lab switch” — .*no room for another tab/)
     );
   });
 });

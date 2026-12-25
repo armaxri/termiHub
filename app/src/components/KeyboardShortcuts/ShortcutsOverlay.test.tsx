@@ -205,7 +205,8 @@ describe("ShortcutsOverlay", () => {
       render();
       const row = document.querySelector('[data-testid="shortcut-row-show-services"]');
       expect(row?.querySelector("kbd")).toBeNull();
-      expect(row?.querySelector(".shortcuts-overlay__unset")?.textContent).toBe("Not set");
+      // The shared UnsetShortcut, as Settings ▸ Keyboard renders it (#8538).
+      expect(row?.querySelector(".unset-shortcut")?.textContent).toBe("Not set");
       expect(document.body.textContent).not.toContain("Unbound");
     });
   });
