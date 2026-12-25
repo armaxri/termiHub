@@ -81,6 +81,9 @@ export function UpdateIndicator() {
         disabled={install.phase === "restarting"}
         data-testid="update-indicator"
         data-state={chip.kind}
+        // An update to take ranks as a warning (#8717): it stays in the bar
+        // with the lock, while the bare "develop" badge leaves early.
+        data-status-warning={attention ? "true" : undefined}
         style={{ cursor: "pointer" }}
       >
         {content}

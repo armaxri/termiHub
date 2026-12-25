@@ -16,11 +16,6 @@ export interface StatusBarNameProps {
    * the "…" and that domain end, never a fragment of the head.
    */
   host?: boolean;
-  /**
-   * In the item's short form the name goes entirely (kept for screen readers),
-   * because a chip beside it already names the same host (#6415).
-   */
-  hideCompact?: boolean;
 }
 
 /**
@@ -29,15 +24,15 @@ export interface StatusBarNameProps {
  * stays visible; in the item's short form it is cut shorter rather than
  * hidden. The full name belongs in the item's tooltip.
  */
-export function StatusBarName({ text, className, host, hideCompact }: StatusBarNameProps) {
+export function StatusBarName({ text, className, host }: StatusBarNameProps) {
   // The tail starts right at the drawn "…", no stray space (#6405, #6415).
   const closeGap = useCloseEllipsisGap(text);
   const hostParts = host ? splitHostForTruncation(text) : null;
   const { head, tail } = hostParts ?? splitForMiddleTruncation(text, NAME_TAIL_CHARS);
   const classes = [
     "status-bar__label",
-    hideCompact ? "" : "status-bar__label--shrink",
-    hostParts && !hideCompact ? "status-bar__label--host" : "",
+    "status-bar__label--shrink",
+    hostParts ? "status-bar__label--host" : "",
     "ui-truncate",
     tail ? "ui-truncate--middle" : "",
     className ?? "",

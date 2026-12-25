@@ -14,6 +14,7 @@ import {
   type CollapseSlot,
   type StatusBarSide,
 } from "./statusBarCollapse";
+import { WARNING_COMPACT_RANK, WARNING_HIDE_RANK } from "./statusBarRanks";
 
 /** A registered status item: where it lives, and the node it renders into. */
 interface SlotEntry {
@@ -99,17 +100,6 @@ function gapOf(el: Element | null): number {
 }
 
 const SLOT_SELECTOR = ".status-bar__slot";
-/**
- * An item with a warning (a schedule that will not run, services needing a
- * look, a metric past its threshold) stays in the bar until just before the
- * host and session leave it.
- */
-const WARNING_HIDE_RANK = 95;
-/**
- * A warning keeps its words until just before Disk, Mem and CPU leave; its
- * short form is a warning-coloured icon with a "!" badge.
- */
-const WARNING_COMPACT_RANK = 39;
 /** The short width of a `.status-bar__label--shrink` label when the CSS gives none. */
 const DEFAULT_SHORT_LABEL = 96;
 

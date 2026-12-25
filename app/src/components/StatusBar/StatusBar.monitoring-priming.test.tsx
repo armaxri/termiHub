@@ -237,7 +237,12 @@ describe("StatusBar — host stats group and colouring (#5563)", () => {
   it("names a remote tab's group by its hostname", async () => {
     await setup("ssh");
     expect(byTestId("monitoring-group")!.getAttribute("aria-label")).toBe("Host stats: host");
-    expect(byTestId("monitoring-host")!.textContent).toBe("host");
+    // The SSH chip already names this host (#8717): the host item is its icon
+    // alone, its name in its accessible name and tooltip only.
+    const host = byTestId("monitoring-host")!;
+    expect(host.textContent).toBe("");
+    expect(host.getAttribute("aria-label")).toBe("Host stats: host");
+    expect(host.getAttribute("data-tooltip")).toBe("host");
   });
 
   it("keeps every stat inside the group", async () => {

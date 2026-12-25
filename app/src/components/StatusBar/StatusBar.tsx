@@ -72,7 +72,8 @@ import { LocalShellStatus, SerialStatus, SshStatus, TelnetStatus } from "./Sessi
 import { MonitoringMetricRows } from "./MonitoringMetricRows";
 import { MonitoringRefreshSubmenu } from "./MonitoringRefreshSubmenu";
 import { StatusBarLayoutProvider, StatusBarSlot, useStatusBarCollapse } from "./StatusBarLayout";
-import { metricOnHost } from "./metricHost";
+import { hostNamedByTab, metricOnHost } from "./metricHost";
+import { statusBarRank } from "./statusBarRanks";
 import {
   StatusBarOverflowButton,
   StatusBarOverflowPanel,
@@ -181,75 +182,79 @@ export function StatusBar() {
       {...TOAST_AVOID_PROPS}
     >
       <StatusBarLayoutProvider value={layout}>
-        {/* Ranks (#6390): as the window narrows, an item takes its short form
-            at `compactPriority` and moves into "+N" at `priority`, lowest
-            first, in one fixed order. Swap and Net leave first, then neutral
-            counts shorten to their icon and leave; a warning shortens to a
-            warning icon just before Disk, Mem and CPU leave; the session and
-            host shorten (with an ellipsis) only after every metric has gone. */}
+        {/* Ranks (#6390, #8717): every item's rank comes from the one table
+            in statusBarRanks.ts, which says the order the bar gives up room. */}
         <div className="status-bar__section status-bar__section--left">
-          <StatusBarSlot id="window" priority={25} compactPriority={15} label="Window">
+          <StatusBarSlot id="window" {...statusBarRank("window")} label="Window">
             <WindowIndicator />
           </StatusBarSlot>
           {/* The active workspace (#6523): its name shortens with the neutral
               counts and leaves just after them. */}
-          <StatusBarSlot id="workspace" priority={39} compactPriority={24} label="Workspace">
+          <StatusBarSlot id="workspace" {...statusBarRank("workspace")} label="Workspace">
             <WorkspaceStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="broadcast" priority={86} compactPriority={70} label="Broadcast">
+          <StatusBarSlot id="broadcast" {...statusBarRank("broadcast")} label="Broadcast">
             <BroadcastStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="schedules" priority={35} compactPriority={24} label="Schedules">
+          <StatusBarSlot id="schedules" {...statusBarRank("schedules")} label="Schedules">
             <ScheduleStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="portable" priority={20} label="Portable mode">
+          <StatusBarSlot id="portable" {...statusBarRank("portable")} label="Portable mode">
             <PortableBadge />
           </StatusBarSlot>
-          {/* The interface size (#6754) is the only feedback for its shortcut,
-              so "Interface 110 %" keeps its words past the warnings' words
-              and Disk (#6769), and shortens and leaves just before Mem. */}
-          <StatusBarSlot id="interface-size" priority={41} label="Interface size">
+          <StatusBarSlot
+            id="interface-size"
+            {...statusBarRank("interface-size")}
+            label="Interface size"
+          >
             <InterfaceSizeStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="ssh" priority={100} compactPriority={90} label="SSH connection">
+          <StatusBarSlot id="ssh" {...statusBarRank("ssh")} label="SSH connection">
             <SshStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="serial" priority={100} compactPriority={90} label="Serial connection">
+          <StatusBarSlot id="serial" {...statusBarRank("serial")} label="Serial connection">
             <SerialStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="telnet" priority={100} compactPriority={90} label="Telnet connection">
+          <StatusBarSlot id="telnet" {...statusBarRank("telnet")} label="Telnet connection">
             <TelnetStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="local-shell" priority={100} compactPriority={90} label="Local shell">
+          <StatusBarSlot id="local-shell" {...statusBarRank("local-shell")} label="Local shell">
             <LocalShellStatus />
           </StatusBarSlot>
           <StatusBarSlot
             id="remote-desktop"
-            priority={100}
-            compactPriority={90}
+            {...statusBarRank("remote-desktop")}
             label="Remote desktop"
           >
             <RemoteDesktopStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="monitoring" priority={96} compactPriority={88} label="Host stats">
+          <StatusBarSlot id="monitoring" {...statusBarRank("monitoring")} label="Host stats">
             <MonitoringStatus />
           </StatusBarSlot>
-          <StatusBarSlot id="persistent-sessions" priority={33} label="Background sessions">
+          <StatusBarSlot
+            id="persistent-sessions"
+            {...statusBarRank("persistent-sessions")}
+            label="Background sessions"
+          >
             <PersistentSessionsIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="services" priority={36} compactPriority={24} label="Services">
+          <StatusBarSlot id="services" {...statusBarRank("services")} label="Services">
             <ServicesIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="plugins" priority={34} compactPriority={24} label="Plugins">
+          <StatusBarSlot id="plugins" {...statusBarRank("plugins")} label="Plugins">
             <PluginsIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="agents" priority={37} compactPriority={24} label="Agents">
+          <StatusBarSlot id="agents" {...statusBarRank("agents")} label="Agents">
             <AgentUpdatesIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="transfers" priority={38} label="Transfers">
+          <StatusBarSlot id="transfers" {...statusBarRank("transfers")} label="Transfers">
             <TransferQueueIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="plugin-widgets-left" priority={10} label="Plugin widgets">
+          <StatusBarSlot
+            id="plugin-widgets-left"
+            {...statusBarRank("plugin-widgets-left")}
+            label="Plugin widgets"
+          >
             <PluginStatusBarWidgets position="left" />
           </StatusBarSlot>
           <StatusBarOverflowButton
@@ -271,7 +276,7 @@ export function StatusBar() {
           {/* Pinned first in the right group so the lock never moves (#5628). */}
           <StatusBarSlot
             id="credential-store"
-            priority={95}
+            {...statusBarRank("credential-store")}
             side="right"
             label={t("savedPasswords.statusBar.label")}
           >
@@ -279,7 +284,7 @@ export function StatusBar() {
           </StatusBarSlot>
           <StatusBarSlot
             id="plugin-widgets-right"
-            priority={10}
+            {...statusBarRank("plugin-widgets-right")}
             side="right"
             label="Plugin widgets"
           >
@@ -287,18 +292,22 @@ export function StatusBar() {
           </StatusBarSlot>
           <StatusBarSlot
             id="highlighting"
-            priority={18}
-            compactPriority={12}
+            {...statusBarRank("highlighting")}
             side="right"
             label="Highlighting"
           >
             <HighlightingIndicator />
           </StatusBarSlot>
-          <StatusBarSlot id="update" priority={60} side="right" label="Update">
+          <StatusBarSlot id="update" {...statusBarRank("update")} side="right" label="Update">
             <UpdateIndicator />
           </StatusBarSlot>
           {/* Recent notifications (#6904): where a toast that went can be read again. */}
-          <StatusBarSlot id="notifications" priority={45} side="right" label="Notifications">
+          <StatusBarSlot
+            id="notifications"
+            {...statusBarRank("notifications")}
+            side="right"
+            label="Notifications"
+          >
             <NotificationBell />
           </StatusBarSlot>
           {editorStatus && <EditorStatusItems editorStatus={editorStatus} />}
@@ -1139,7 +1148,12 @@ function MonitoringStatus() {
             yet measured". Memory and disk are correct on the first sample and
             always render numerically.
           */}
-          <StatusBarSlot id="metric-cpu" priority={44} label="CPU" group={metricGroup}>
+          <StatusBarSlot
+            id="metric-cpu"
+            {...statusBarRank("metric-cpu")}
+            label="CPU"
+            group={metricGroup}
+          >
             {!shownMetrics.has("cpu") ? null : isMetricUnavailable(monitoringStats, "cpu") ? (
               <UnavailableStat
                 label="CPU"
@@ -1175,7 +1189,12 @@ function MonitoringStatus() {
               </StatusBarTip>
             )}
           </StatusBarSlot>
-          <StatusBarSlot id="metric-mem" priority={42} label="Memory" group={metricGroup}>
+          <StatusBarSlot
+            id="metric-mem"
+            {...statusBarRank("metric-mem")}
+            label="Memory"
+            group={metricGroup}
+          >
             {!shownMetrics.has("memory") ? null : isMetricUnavailable(monitoringStats, "memory") ? (
               <UnavailableStat
                 label="Mem"
@@ -1211,7 +1230,12 @@ function MonitoringStatus() {
               </StatusBarTip>
             )}
           </StatusBarSlot>
-          <StatusBarSlot id="metric-disk" priority={40} label="Disk" group={metricGroup}>
+          <StatusBarSlot
+            id="metric-disk"
+            {...statusBarRank("metric-disk")}
+            label="Disk"
+            group={metricGroup}
+          >
             {!shownMetrics.has("disk") ? null : isMetricUnavailable(monitoringStats, "disk") ? (
               <UnavailableStat
                 label="Disk"
@@ -1253,7 +1277,12 @@ function MonitoringStatus() {
             noise. Older agents / non-Linux SSH remotes also report 0 here and
             so render nothing.
           */}
-          <StatusBarSlot id="metric-swap" priority={20} label="Swap" group={metricGroup}>
+          <StatusBarSlot
+            id="metric-swap"
+            {...statusBarRank("metric-swap")}
+            label="Swap"
+            group={metricGroup}
+          >
             {shownMetrics.has("swap") &&
               monitoringStats.swapTotalKb > 0 &&
               !isMetricUnavailable(monitoringStats, "swap") && (
@@ -1287,7 +1316,12 @@ function MonitoringStatus() {
             Network throughput (rates). formatRate returns "" for a zero/idle
             rate, so a quiet link falls back to "0 B/s" rather than a blank.
           */}
-          <StatusBarSlot id="metric-net" priority={21} label="Network" group={metricGroup}>
+          <StatusBarSlot
+            id="metric-net"
+            {...statusBarRank("metric-net")}
+            label="Network"
+            group={metricGroup}
+          >
             {!shownMetrics.has("network") ? null : isMetricUnavailable(
                 monitoringStats,
                 "network"
@@ -1445,13 +1479,16 @@ function MonitoringDetailDropdown({
   const showSpinner = loading || isReconnecting;
   // The SSH chip names the user; the host chip names the machine (#6390).
   const displayHost = host ? hostWithoutUser(host) : "";
-  // Beside an SSH chip for the same machine, the host's short form is its icon
-  // alone: the SSH chip already shows the domain end (#6415).
-  const sshHost = useAppStore((s) => {
+  // Beside an SSH or telnet chip for the same machine the host is its icon
+  // alone, at every width (#8717): that chip already names it, and the name
+  // twice pushed CPU, Mem and the bell out of an 800 px bar. The tooltip,
+  // accessible name and menu title keep it whole.
+  const tabType = useAppStore((s) => getActiveTab(s)?.config?.type ?? null);
+  const tabHost = useAppStore((s) => {
     const config = getActiveTab(s)?.config;
-    return config?.type === "ssh" ? readConfigString(config, "host") : null;
+    return config ? readConfigString(config, "host") : null;
   });
-  const besideSsh = !!displayHost && sshHost?.trim() === displayHost;
+  const namedByTab = hostNamedByTab(displayHost, tabType, tabHost);
   const hostTitle = isReconnecting
     ? `${connectionStateWord("reconnecting")} to ${host ?? "monitor"}…`
     : loading
@@ -1479,12 +1516,9 @@ function MonitoringDetailDropdown({
             ) : (
               <MEANING_ICONS.hostStats size={ICON_SIZE.xs} />
             )}
-            <StatusBarName
-              text={displayHost}
-              className="monitoring-status__host-label"
-              host
-              hideCompact={besideSsh}
-            />
+            {!namedByTab && (
+              <StatusBarName text={displayHost} className="monitoring-status__host-label" host />
+            )}
           </>
         }
       >
