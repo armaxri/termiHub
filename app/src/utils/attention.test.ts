@@ -11,6 +11,7 @@ import {
   settingsNavAttention,
   servicesAttentionTone,
   servicesBadge,
+  servicesChipText,
   updateCount,
   updatesAvailableLabel,
 } from "./attention";
@@ -104,6 +105,42 @@ describe("a service that runs but fails (#8499)", () => {
   });
 });
 
+describe("the Services chip's words (#8756)", () => {
+  const model = (health: string, state = "running") => ({ health, state }) as never;
+  const text = (tunnels: number, servers: number, reconnecting = 0, attention: never[] = []) =>
+    servicesChipText({ tunnels, servers, reconnecting, attention });
+
+  it("names the running ones by their kind when there is one kind", () => {
+    expect(text(2, 0)).toBe("2 tunnels running");
+    expect(text(0, 1)).toBe("1 file server running");
+    expect(text(1, 0)).toBe("1 tunnel running");
+  });
+
+  it("calls a mix of kinds services", () => {
+    expect(text(1, 1)).toBe("2 services running");
+  });
+
+  it("says what needs a look after the running ones, by its rows' word", () => {
+    expect(text(1, 1, 0, [model("error", "error")])).toBe("2 services running · 1 error");
+    expect(text(2, 0, 1)).toBe("2 tunnels running · 1 reconnecting");
+  });
+
+  it("names the services on the first count when nothing runs", () => {
+    expect(text(0, 0, 0, [model("error", "error")])).toBe("1 service error");
+    expect(text(0, 0, 0, [model("error", "error"), model("error", "error")])).toBe(
+      "2 service errors"
+    );
+    expect(text(0, 0, 0, [model("notKnown", "notReachable"), model("error", "error")])).toBe(
+      "1 service error · 1 offline"
+    );
+    expect(text(0, 0, 2)).toBe("2 services reconnecting");
+  });
+
+  it("is empty with nothing to count", () => {
+    expect(text(0, 0)).toBe("");
+  });
+});
+
 describe("agents that failed (#7128)", () => {
   const counts = (connected: number, reconnecting = 0, failed = 0, updates = 0) => ({
     connected,
@@ -144,25 +181,28 @@ describe("agents that failed (#7128)", () => {
   });
 
   it("counts failed and reconnecting agents next to the connected ones", () => {
-    // Each count names its state, so "1" never reads as the total (#8524).
+    // Each count names its state, so "1" never reads as the total (#8524),
+    // and the agents once, up front, in the bar too (#8756).
     expect(agentsChipCopy(counts(1, 0, 2))).toEqual({
-      text: "1 connected · 2 failed",
+      text: "1 agent connected · 2 failed",
       label: "1 agent connected, 2 failed — click to open Connections",
       tone: "error",
     });
-    expect(agentsChipCopy(counts(1, 1, 1))?.text).toBe("1 connected · 1 reconnecting · 1 failed");
+    expect(agentsChipCopy(counts(1, 1, 1))?.text).toBe(
+      "1 agent connected · 1 reconnecting · 1 failed"
+    );
     expect(agentsChipCopy(counts(1, 0, 1))).toEqual({
-      text: "1 connected · 1 failed",
+      text: "1 agent connected · 1 failed",
       label: "1 agent connected, 1 failed — click to open Connections",
       tone: "error",
     });
     expect(agentsChipCopy(counts(2, 1, 0, 1))).toEqual({
-      text: "2 connected · 1 reconnecting · 1 update",
+      text: "2 agents connected · 1 reconnecting · 1 update",
       label: "2 agents connected, 1 reconnecting, 1 update available — click to open Connections",
       tone: "notice",
     });
     expect(agentsChipCopy(counts(0, 2, 1))).toEqual({
-      text: "2 reconnecting · 1 failed",
+      text: "2 agents reconnecting · 1 failed",
       label: "2 agents reconnecting, 1 failed — click to open Connections",
       tone: "error",
     });
@@ -181,7 +221,7 @@ describe("agents that failed (#7128)", () => {
       tone: "error",
     });
     expect(agentsChipCopy({ ...counts(2, 0, 1, 1), requiredUpdates: 1 })).toEqual({
-      text: "2 connected · 1 failed · 2 updates",
+      text: "2 agents connected · 1 failed · 2 updates",
       label:
         "2 agents connected, 1 failed, 1 update required, 1 update available — click to open Connections",
       tone: "error",

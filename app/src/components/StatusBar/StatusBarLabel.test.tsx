@@ -5,16 +5,25 @@ import { StatusBarCount, StatusBarName } from "./StatusBarLabel";
 import { hostWithoutUser } from "./StatusBar";
 
 describe("StatusBarCount", () => {
+  const icon = <svg data-icon="" />;
+
   it("keeps the number outside the label, so a short form still shows it", () => {
-    const html = renderToStaticMarkup(<StatusBarCount text="2 running · 1 error" />);
+    const html = renderToStaticMarkup(<StatusBarCount icon={icon} text="2 running · 1 error" />);
     expect(html).toBe(
-      '<span class="status-bar__count">2</span> <span class="status-bar__label">running · 1 error</span>'
+      '<svg data-icon=""></svg><span class="status-bar__count">2</span> <span class="status-bar__label">running · 1 error</span>'
     );
   });
 
+  it("draws its icon before the number, so the short form is never a bare number (#8756)", () => {
+    const html = renderToStaticMarkup(<StatusBarCount icon={icon} text="1 agent connected" />);
+    // The short form hides only `.status-bar__label`: the icon and the number stay.
+    const shown = html.replace(/<span class="status-bar__label">.*?<\/span>/, "");
+    expect(shown).toBe('<svg data-icon=""></svg><span class="status-bar__count">1</span> ');
+  });
+
   it("is all label when there is no number first", () => {
-    expect(renderToStaticMarkup(<StatusBarCount text="Schedules" />)).toBe(
-      '<span class="status-bar__label">Schedules</span>'
+    expect(renderToStaticMarkup(<StatusBarCount icon={icon} text="Schedules" />)).toBe(
+      '<svg data-icon=""></svg><span class="status-bar__label">Schedules</span>'
     );
   });
 });
