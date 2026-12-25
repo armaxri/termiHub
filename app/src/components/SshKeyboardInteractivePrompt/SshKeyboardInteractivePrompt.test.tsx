@@ -61,6 +61,7 @@ function closeTab(tabId: string) {
 import { SshKeyboardInteractivePrompt } from "./SshKeyboardInteractivePrompt";
 import { promptOwnerTabId } from "./promptOwnerTab";
 import { useAppStore } from "@/store/appStore";
+import { collectLiveTabs } from "@/store/layoutHelpers";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -157,8 +158,8 @@ describe("SshKeyboardInteractivePrompt", () => {
     render(<SshKeyboardInteractivePrompt />);
     await fire(otpPrompt);
 
-    expect(q("kbd-interactive-target")?.textContent).toContain("alice@bastion.example:22");
-    expect(q("kbd-interactive-name")?.textContent).toContain("Duo two-factor");
+    expect(q("kbd-interactive-target")?.textContent).toBe("alice@bastion.example:22");
+    expect(q("kbd-interactive-name")?.textContent).toBe("Duo two-factor");
     expect(q("kbd-interactive-instructions")?.textContent).toBe(
       "Enter the code from your authenticator app."
     );
@@ -176,7 +177,7 @@ describe("SshKeyboardInteractivePrompt", () => {
     );
   });
 
-  it("renders the target, instructions and fields as separate blocks in one stack (#7910)", async () => {
+  it("renders the target, the server's text and fields as separate blocks in one stack (#7910)", async () => {
     render(<SshKeyboardInteractivePrompt />);
     await fire(otpPrompt);
 
@@ -185,8 +186,29 @@ describe("SshKeyboardInteractivePrompt", () => {
     const body = q("kbd-interactive-body");
     expect(body?.classList.contains("kbd-interactive-prompt__body")).toBe(true);
     expect(q("kbd-interactive-target")!.parentElement).toBe(body);
-    expect(q("kbd-interactive-instructions")!.parentElement).toBe(body);
+    expect(q("kbd-interactive-server")!.parentElement).toBe(body);
     expect(q("kbd-interactive-fields")!.parentElement).toBe(body);
+  });
+
+  it("quotes the server's name and instructions under 'The server says:' (#8843)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(otpPrompt);
+
+    const server = q("kbd-interactive-server")!;
+    expect(q("kbd-interactive-server-label")?.textContent).toBe("The server says:");
+    // The server's own words live only inside the quoted block.
+    expect(server.querySelector("blockquote")).not.toBeNull();
+    expect(server.contains(q("kbd-interactive-name"))).toBe(true);
+    expect(server.contains(q("kbd-interactive-instructions"))).toBe(true);
+    expect(q("kbd-interactive-target")?.textContent).not.toContain("Duo");
+    // The title stays termiHub's own.
+    expect(document.querySelector("[role=dialog]")?.textContent).toContain("SSH authentication");
+  });
+
+  it("shows no server block when the server sends no name or instructions (#8843)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(secondPrompt);
+    expect(q("kbd-interactive-server")).toBeNull();
   });
 
   it("labels a direct connection's prompt without an agent", async () => {
@@ -213,6 +235,92 @@ describe("SshKeyboardInteractivePrompt", () => {
 
     expect(respondMock).toHaveBeenCalledWith("ki-1", ["s3cret", "phone"]);
     expect(q("kbd-interactive-submit")).toBeNull();
+  });
+
+  it("moves to the next field on Enter in a non-last field, and submits from the last (#8843)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(otpPrompt);
+
+    type("kbd-interactive-input-0", "s3cret");
+    act(() => {
+      q("kbd-interactive-input-0")?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      );
+    });
+    // No empty code sent: the second field has the focus instead.
+    expect(respondMock).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(q("kbd-interactive-input-1"));
+
+    type("kbd-interactive-input-1", "phone");
+    act(() => {
+      q("kbd-interactive-input-1")?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      );
+    });
+    expect(respondMock).toHaveBeenCalledWith("ki-1", ["s3cret", "phone"]);
+  });
+
+  it("submits on Enter in a non-last field once every later field is filled (#8843)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(otpPrompt);
+
+    type("kbd-interactive-input-1", "phone");
+    type("kbd-interactive-input-0", "s3cret");
+    act(() => {
+      q("kbd-interactive-input-0")?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      );
+    });
+    expect(respondMock).toHaveBeenCalledWith("ki-1", ["s3cret", "phone"]);
+  });
+
+  it("says a repeated round's answer was rejected (#8843)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(secondPrompt);
+    expect(q("kbd-interactive-round")).toBeNull();
+    type("kbd-interactive-input-0", "000000");
+    click("kbd-interactive-submit");
+
+    await fire({ ...secondPrompt, prompt_id: "ki-2b", round: 2 });
+    expect(q("kbd-interactive-round")?.textContent).toBe(
+      "That answer was not accepted. Try again."
+    );
+    expect(q("kbd-interactive-round")?.getAttribute("role")).toBe("alert");
+  });
+
+  it("calls a round with new questions the next step (#8843)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(secondPrompt);
+    type("kbd-interactive-input-0", "pw");
+    click("kbd-interactive-submit");
+
+    await fire({
+      ...secondPrompt,
+      prompt_id: "ki-2b",
+      round: 2,
+      prompts: [{ prompt: "Push or SMS? ", echo: true }],
+    });
+    expect(q("kbd-interactive-round")?.textContent).toBe("Step 2");
+    expect(q("kbd-interactive-round")?.getAttribute("role")).toBeNull();
+  });
+
+  it("does not treat another connection's round as a retry (#8843)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(secondPrompt);
+    type("kbd-interactive-input-0", "1");
+    click("kbd-interactive-submit");
+
+    await fire({ ...secondPrompt, prompt_id: "ki-other", host: "other.internal", round: 2 });
+    expect(q("kbd-interactive-round")?.textContent).toBe("Step 2");
+  });
+
+  it("says how many more prompts are waiting (#8843)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(secondPrompt);
+    expect(q("kbd-interactive-queue")).toBeNull();
+    await fire(otpPrompt);
+    await fire(agentPrompt);
+    expect(q("kbd-interactive-queue")?.textContent).toBe("2 more prompts waiting");
   });
 
   it("submits on Enter", async () => {
@@ -300,6 +408,50 @@ describe("SshKeyboardInteractivePrompt", () => {
 
     expect(respondMock).not.toHaveBeenCalled();
     expect(q("kbd-interactive-submit")).not.toBeNull();
+  });
+});
+
+describe("SshKeyboardInteractivePrompt — names the connection (#8843)", () => {
+  let tabId = "";
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    emitPrompt = undefined;
+    emitClosed = undefined;
+    openTabs.clear();
+    tabId = useAppStore.getState().addTab("prod web", "ssh", {
+      type: "ssh",
+      config: {
+        host: "db.internal",
+        port: 2222,
+        username: "bob",
+        authMethod: "keyboardInteractive",
+      },
+    } as Parameters<ReturnType<typeof useAppStore.getState>["addTab"]>[2]);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    const panel = collectLiveTabs(useAppStore.getState()).find((t) => t.id === tabId)?.panelId;
+    if (panel) useAppStore.getState().closeTab(tabId, panel);
+    vi.clearAllMocks();
+  });
+
+  it("names the connection of the tab that raised the prompt, like the password prompt", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire({ ...secondPrompt, owner: `${tabId}:0` });
+    const line = q("kbd-interactive-connection");
+    expect(line?.textContent).toBe("Connection: prod web");
+    expect(line?.classList.contains("password-prompt__connection")).toBe(true);
+  });
+
+  it("shows no connection line for a prompt without an owning tab", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire(secondPrompt);
+    expect(q("kbd-interactive-connection")).toBeNull();
   });
 });
 
