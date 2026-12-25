@@ -371,21 +371,56 @@ async function statusLayout(page: Page): Promise<Record<string, string>> {
 }
 
 /**
- * A tab's title as fitted: its head and tail, whether the head is cut, and
- * the layout widths of the tab and of the head (where its "…" is drawn).
+ * A tab's title as fitted: its head and tail, whether the head is cut, what the
+ * head shows before its "…", and the layout widths of the tab, the head and
+ * the tail.
  */
 async function fittedTitle(page: Page, tabId: string, zoom: number) {
   const tab = await box(page.locator(id(`tab-${tabId}`)));
   const head = page.locator(id(`tab-title-head-${tabId}`));
   const headBox = await box(head);
+  const tailBox = await box(page.locator(id(`tab-title-tail-${tabId}`)));
   const text = await page.evaluate((t) => {
     const part = (name: string) =>
       document.querySelector(`[data-testid="tab-title-${name}-${t}"]`)?.textContent ?? "";
     return { head: part("head"), tail: part("tail") };
   }, tabId);
   const cut = await head.evaluate((el) => el.scrollWidth > el.clientWidth);
-  return { ...text, cut, width: tab.width / zoom, headWidth: headBox.width / zoom };
+  // What the browser draws before the "…": the longest prefix that leaves
+  // room for it in the head's box (as `ellipsisGap` measures it).
+  const shown = await head.evaluate((el) => {
+    const node = el.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE) return "";
+    const probe = document.createElement("span");
+    probe.textContent = "\u2026";
+    probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+    el.appendChild(probe);
+    const ellipsis = probe.getBoundingClientRect().width;
+    probe.remove();
+    const right = el.getBoundingClientRect().right;
+    const range = document.createRange();
+    const all = node.textContent ?? "";
+    let kept = 0;
+    for (let end = 1; end <= all.length; end++) {
+      range.setStart(node, 0);
+      range.setEnd(node, end);
+      if (range.getBoundingClientRect().right + ellipsis > right + 0.25) break;
+      kept = end;
+    }
+    return all.slice(0, kept);
+  });
+  return {
+    ...text,
+    cut,
+    shown,
+    width: tab.width / zoom,
+    headWidth: headBox.width / zoom,
+    tailWidth: tailBox.width / zoom,
+  };
 }
+
+/** `--tab-max-width` (variables.css): a tab is never wider, in layout px. */
+const TAB_MAX_WIDTH = 360;
 
 /** A title long enough that the strip's share caps it (#6403). */
 const LONG_TITLE =
@@ -429,13 +464,23 @@ for (const zoom of FIT_ZOOMS) {
     const zoomed = await titleAt(zoom);
     expect(zoomed.head, "the same head").toBe(atDefault.head);
     expect(zoomed.tail, "the same tail").toBe(atDefault.tail);
-    expect(Math.abs(zoomed.width - atDefault.width), "the tab: as wide in layout px").toBeLessThan(
-      2
-    );
+    expect(zoomed.shown, "the head: cut after the same characters").toBe(atDefault.shown);
+    expect(atDefault.shown.length, "the head shows a start").toBeGreaterThan(0);
+    expect(atDefault.shown.length, "the head is cut short").toBeLessThan(atDefault.head.length);
+    // The tab hugs its cut title (#5557, #6413): it is its chrome (padding,
+    // icons, close) plus the head's "…"-cut text and the tail's text. The
+    // chrome is layout px and scales exactly. The text does not: Linux hints
+    // glyph advances per pixel size, so a run of ~50 glyphs at 125 % or 150 %
+    // is a few layout px off 1.25 or 1.5 times its 100 % width (#8784; CI
+    // measured 3.1 and 4.7 px). The cut is compared by its characters above.
+    const chrome = (t: typeof atDefault) => t.width - t.headWidth - t.tailWidth;
     expect(
-      Math.abs(zoomed.headWidth - atDefault.headWidth),
-      "the head: cut at the same width in layout px"
+      Math.abs(chrome(zoomed) - chrome(atDefault)),
+      "the tab's chrome: as wide in layout px"
     ).toBeLessThan(2);
+    expect(zoomed.width, "the tab: within its cap in layout px").toBeLessThanOrEqual(
+      TAB_MAX_WIDTH + 0.5
+    );
   });
 
   test(`a dragged tab's neighbour moves by one tab at ${percent} %`, async ({ page }) => {
