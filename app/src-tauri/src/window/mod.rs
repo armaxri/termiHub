@@ -99,7 +99,10 @@ impl HandoffTarget {
 /// The error a refused hand-off returns (#8682). The source window keeps the
 /// tab and shows this as the failure reason.
 pub fn handoff_refused_message(target_label: &str) -> String {
-    format!("the window \"{target_label}\" is closed or closing")
+    format!(
+        "the window {} is closed or closing",
+        termihub_core::util::quote_name::quote_name(&target_label)
+    )
 }
 
 /// Backend coordinator for windows, session ownership, and tab hand-offs.
