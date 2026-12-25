@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   holdBackCandidate,
-  promoteCandidate,
+  makeWayCandidate,
   SHORT_STACK_ROOM,
   splitStack,
   stackCapacityFor,
@@ -57,33 +57,41 @@ function actionStack(...items: [StackKind, boolean][]): StackEntry[] {
 }
 
 describe("an actionable toast is never collapsed behind '+N more' (#8878)", () => {
-  it("brings a warning with a button ahead of a newer warning without one", () => {
+  it("holds back a newer warning without a button for a warning with one", () => {
     // The workspace import: "Imported 1 workspace" with Review…, then the
     // plain "needs attention" warning on top of it.
     const entries = actionStack(["failure", false], ["failure", true]);
-    expect(promoteCandidate(entries, 1)?.id).toBe("t1");
+    expect(makeWayCandidate(entries, 1)?.id).toBe("t0");
   });
 
-  it("brings an undo offer ahead of a plain confirmation", () => {
-    expect(promoteCandidate(actionStack(["plain", false], ["offer", true]), 1)?.id).toBe("t1");
+  it("holds back a plain confirmation for an undo offer", () => {
+    expect(makeWayCandidate(actionStack(["plain", false], ["offer", true]), 1)?.id).toBe("t0");
   });
 
-  it("never brings an offer ahead of a failure without a button", () => {
-    expect(promoteCandidate(actionStack(["failure", false], ["offer", true]), 1)).toBeNull();
+  it("never holds back a failure for an undo offer", () => {
+    expect(makeWayCandidate(actionStack(["failure", false], ["offer", true]), 1)).toBeNull();
+  });
+
+  it("never holds back a loading toast", () => {
+    expect(makeWayCandidate(actionStack(["loading", false], ["offer", true]), 1)).toBeNull();
   });
 
   it("leaves the stack alone while every toast in view carries a button", () => {
-    const entries = actionStack(["offer", true], ["failure", true]);
-    expect(promoteCandidate(entries, 1)).toBeNull();
+    expect(makeWayCandidate(actionStack(["offer", true], ["failure", true]), 1)).toBeNull();
   });
 
   it("leaves the stack alone while nothing is out of view", () => {
-    expect(promoteCandidate(actionStack(["failure", false], ["failure", true]), 3)).toBeNull();
+    expect(makeWayCandidate(actionStack(["failure", false], ["failure", true]), 3)).toBeNull();
   });
 
-  it("brings the newest actionable toast out of view first", () => {
-    const entries = actionStack(["plain", false], ["offer", true], ["failure", true]);
-    expect(promoteCandidate(entries, 1)?.id).toBe("t1");
+  it("holds back the oldest toast without a button in view first", () => {
+    const entries = actionStack(
+      ["failure", false],
+      ["offer", true],
+      ["plain", false],
+      ["failure", true]
+    );
+    expect(makeWayCandidate(entries, 3)?.id).toBe("t2");
   });
 });
 

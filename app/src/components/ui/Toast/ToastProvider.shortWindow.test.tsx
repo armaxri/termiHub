@@ -122,8 +122,7 @@ describe("toast stack in a short window (#8766)", () => {
         description: "A tab in “test” opens “old db”, which no longer exists.",
       });
     });
-    await waitFor(() => moreButton() !== null && visibleTitles().length === 1);
-    expect(visibleTitles()).toEqual(["Imported 1 workspace"]);
+    await waitFor(() => moreButton() !== null && visibleTitles().join() === "Imported 1 workspace");
     expect(moreButton()!.textContent).toBe("+1 more, 1 failed");
     // Both still close by their ids, and the history keeps one entry each.
     expect(getToastHistory().entries.map((e) => e.message)).toEqual([

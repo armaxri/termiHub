@@ -10,12 +10,13 @@ import {
   getStackCapacity,
   getStackEntries,
   holdBackCandidate,
-  promoteCandidate,
+  makeWayCandidate,
   setStackCapacity,
   setStackHeldCount,
   stackClear,
   stackRemove,
   stackShow,
+  type StackEntry,
   type StackKind,
 } from "./toastStackModel";
 import { t } from "@/i18n/catalog";
@@ -354,21 +355,33 @@ const MAX_DEFERRED = 10;
 /** Whether success/info toasts are deferred right now (#5715). */
 let deferring = false;
 
-/** A plain success/info toast held back so a failure stays in view (#8553). */
+/**
+ * A toast held back off the stack: a plain success/info toast so a failure
+ * stays in view (#8553), or a toast without a button so one with a button
+ * stays in view (#8878). Exactly one of `transient` and `persistent` is set.
+ */
 interface HeldToast {
-  spec: TransientSpec;
+  transient?: TransientSpec;
+  persistent?: PersistentSpec;
   /** When its lifetime runs out (`clock.now()` time; `Infinity` if it persists). */
   until: number;
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
 /**
- * Plain success/info toasts taken off the stack because a failure would have
- * been out of view behind them (#8553), oldest first. Each comes back once
- * the stack has room, with the lifetime it has left; one whose lifetime runs
- * out while held is dropped (it is in the notification history).
+ * Toasts taken off the stack because a failure, or a toast with a button,
+ * would have been out of view behind them, oldest first. Each comes back
+ * once the stack has room, with the lifetime it has left; one whose lifetime
+ * runs out while held is dropped (it is in the notification history).
  */
 const heldBack = new Map<string | number, HeldToast>();
+
+/** Tell the stack mirror how many toasts are held, and which are failures. */
+function publishHeld(): void {
+  const failures: (string | number)[] = [];
+  for (const [id, held] of heldBack) if (held.persistent) failures.push(id);
+  setStackHeldCount(heldBack.size, failures);
+}
 
 /** Whether {@link rebalance} is running, so the changes it makes do not re-enter it. */
 let rebalancing = false;
@@ -396,77 +409,89 @@ function dropHeld(id: string | number): void {
   if (!held) return;
   if (held.timer !== undefined) clock.clearTimeout(held.timer);
   heldBack.delete(id);
-  setStackHeldCount(heldBack.size);
+  publishHeld();
 }
 
-/** Take the plain toast `id` off the stack and hold it back (#8553). */
+/** Take the toast `id` off the stack and hold it back (#8553, #8878). */
 function holdBack(id: string | number): void {
-  const spec = shownTransient.get(id);
-  if (!spec) {
+  const transient = shownTransient.get(id);
+  const persistent = shownPersistent.get(id);
+  if (!transient && !persistent) {
     // Not a toast this module shows any more: drop it from the mirror.
     stackRemove(sonnerIdOf(id));
     return;
   }
-  const remaining = remainingLifetime(spec);
+  const remaining = transient
+    ? remainingLifetime(transient)
+    : remainingPersistent(persistent as PersistentSpec);
   dismissById(id);
+  keepHeld(id, { transient, persistent }, remaining);
+}
+
+/** Hold `toast` back as `id` for the `remaining` ms of its lifetime. */
+function keepHeld(
+  id: string | number,
+  toast: Pick<HeldToast, "transient" | "persistent">,
+  remaining: number
+): void {
   const timer = Number.isFinite(remaining)
     ? clock.setTimeout(() => dropHeld(id), Math.max(0, remaining))
     : undefined;
-  heldBack.set(id, { spec, until: clock.now() + remaining, timer });
-  setStackHeldCount(heldBack.size);
+  heldBack.set(id, { ...toast, until: clock.now() + remaining, timer });
+  publishHeld();
 }
 
 /**
- * Show the toast with a button `id` again, in front of the stack (#8878): its
- * copy on screen goes, and the same toast comes back under a fresh sonner id
- * with the lifetime it has left. Not recorded again. False when this module
- * no longer knows how to show it.
+ * Whether the new toast `entry` would be held back the moment it went on the
+ * stack (#8878). Such a toast is held at once instead of drawn and taken down
+ * again, so it never flashes up over the toast it makes way for.
  */
-function bringToFront(id: string | number): boolean {
-  const persistent = shownPersistent.get(id);
-  if (persistent) {
-    dismissById(id);
-    showPersistent({ ...persistent, duration: remainingPersistent(persistent) });
-    return true;
+function heldOnArrival(entry: StackEntry): boolean {
+  const entries = getStackEntries();
+  if (entries.some((e) => e.sonnerId === entry.sonnerId)) return false;
+  const next = [entry, ...entries];
+  const capacity = getStackCapacity();
+  const candidate = holdBackCandidate(next, capacity) ?? makeWayCandidate(next, capacity);
+  return candidate?.sonnerId === entry.sonnerId;
+}
+
+/** Show the held toast `held` again with `remaining` ms of its lifetime left. */
+function showHeld(held: HeldToast, remaining: number): void {
+  if (held.persistent) {
+    showPersistent({ ...held.persistent, duration: remaining });
+    return;
   }
-  const transient = shownTransient.get(id);
-  if (!transient || !offersAction(transient)) return false;
-  const remaining = remainingLifetime(transient);
-  dismissById(id);
-  const duration = Number.isFinite(remaining) ? remaining : transient.opts.duration;
-  showTransient({ ...transient, opts: { ...transient.opts, duration } });
-  return true;
+  const spec = held.transient as TransientSpec;
+  const duration = Number.isFinite(remaining) ? remaining : spec.opts.duration;
+  showTransient({ ...spec, opts: { ...spec.opts, duration } });
 }
 
 /**
- * Keep failures and buttons in view: while a failure or warning is out of view
- * and a plain success/info toast is in view, hold that toast back (#8553);
- * while a toast with a button is out of view behind one without (#8878), show
- * it again in front; while the stack has room, show the held toasts again,
- * oldest first.
+ * Keep failures and buttons in view: while a failure or warning is out of
+ * view and a plain success/info toast is in view, hold that toast back
+ * (#8553); while a toast with a button is out of view behind a toast without
+ * one, hold that one back (#8878); while the stack has room, show the held
+ * toasts again, oldest first.
  */
 function rebalance(): void {
   if (rebalancing) return;
   rebalancing = true;
   try {
-    // Every step ends (see promoteCandidate); the bound only guards a mirror
-    // out of step with sonner.
-    for (let step = 0; step < 100; step++) {
-      const candidate = holdBackCandidate(getStackEntries(), getStackCapacity());
+    for (;;) {
+      const entries = getStackEntries();
+      const capacity = getStackCapacity();
+      const candidate = holdBackCandidate(entries, capacity) ?? makeWayCandidate(entries, capacity);
       if (candidate) {
         holdBack(candidate.id);
         continue;
       }
-      const ahead = promoteCandidate(getStackEntries(), getStackCapacity());
-      if (ahead && bringToFront(ahead.id)) continue;
       const oldest = heldBack.entries().next().value;
-      if (!oldest || getStackEntries().length >= getStackCapacity()) break;
+      if (!oldest || entries.length >= capacity) break;
       const [id, held] = oldest;
       dropHeld(id);
       const remaining = held.until - clock.now();
       if (remaining <= 0) continue;
-      const duration = Number.isFinite(remaining) ? remaining : held.spec.opts.duration;
-      showTransient({ ...held.spec, opts: { ...held.spec.opts, duration } });
+      showHeld(held, remaining);
     }
   } finally {
     rebalancing = false;
@@ -627,6 +652,11 @@ function showPersistent(spec: PersistentSpec): void {
   cancelRedismiss(opts.id);
   const show = kind === "error" ? sonnerToast.error : sonnerToast.warning;
   const sonnerId = sonnerIdOf(opts.id);
+  const actionable = Boolean(opts.action || opts.cancel);
+  if (heldOnArrival({ sonnerId, id: opts.id, kind: "failure", actionable })) {
+    keepHeld(opts.id, { persistent: spec }, spec.duration);
+    return;
+  }
   const shown: PersistentSpec = { ...spec, shownAt: clock.now() };
   shownPersistent.set(opts.id, shown);
   // Its close button, a button and a timer all take it off the stack mirror.
@@ -645,7 +675,7 @@ function showPersistent(spec: PersistentSpec): void {
     onDismiss: off,
     onAutoClose: off,
   });
-  stack(sonnerId, opts.id, "failure", Boolean(opts.action || opts.cancel));
+  stack(sonnerId, opts.id, "failure", actionable);
 }
 
 /**
@@ -1109,7 +1139,7 @@ export const toast: ToastApi = {
     const ids = Array.from(transientIds).filter((id) => !isOffer(id));
     for (const id of ids) transientIds.delete(id);
     deferredTransient.clear();
-    for (const id of Array.from(heldBack.keys())) dropHeld(id);
+    for (const [id, held] of Array.from(heldBack)) if (held.transient) dropHeld(id);
     clearInline();
     for (const id of ids) dismissById(id);
   },
