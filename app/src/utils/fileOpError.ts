@@ -128,3 +128,12 @@ export function listingFailureMessage(err: unknown, path?: string): string {
   }
   return hasSeparateDetail(failure) ? `${failure.title} ${failure.detail}` : failure.title;
 }
+
+/**
+ * Whether a worded file-operation failure (a {@link listingFailureMessage}, a
+ * toast title) says the connection was lost (#8930): Retry then waits for the
+ * session, so a surface that can reconnect offers "Reconnect and retry".
+ */
+export function isConnectionLostFailure(message: string): boolean {
+  return message.includes(`: ${REASONS.connection_lost}.`);
+}

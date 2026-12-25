@@ -49,6 +49,11 @@ export interface FileBrowserActionsInput {
    */
   changesUnavailable?: string | null;
   /**
+   * The browsed session is down or reconnecting (#8930): New ▸ File and the
+   * uploads are disabled too, since nothing reaches the host until it is back.
+   */
+  sessionDown?: boolean;
+  /**
    * Why the current folder's path cannot be handed on as text, or `null`: the
    * folder's own name or one above it is not valid UTF-8, so it is addressed
    * by its raw bytes (#7852). Copy path, cd the terminal here, the file
@@ -281,6 +286,7 @@ export function hiddenFilesAction(
  */
 export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBrowserAction[] {
   const blocked = !!input.changesUnavailable;
+  const down = !!input.sessionDown;
   const noTextPath = !!input.textPathUnavailable;
   const actions: FileBrowserAction[] = [
     ...buildFileNavActions({
@@ -311,6 +317,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
           label: "File",
           icon: <FilePlus size={ICON_SIZE.sm} />,
           onClick: input.onNewFile,
+          disabled: down,
           opensField: true,
           testId: "file-browser-new-file",
           group: "create",
@@ -338,6 +345,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
         icon: <Upload size={ICON_SIZE.sm} />,
         iconName: "upload",
         onClick: input.onUpload,
+        disabled: down,
         testId: "file-browser-upload",
         group: "create",
         inline: 3,
@@ -348,6 +356,7 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
         icon: <FolderUp size={ICON_SIZE.sm} />,
         iconName: "folder-up",
         onClick: input.onUploadFolder,
+        disabled: down,
         testId: "file-browser-upload-folder",
         group: "create",
         inline: 5,
