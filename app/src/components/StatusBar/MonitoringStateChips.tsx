@@ -1,6 +1,6 @@
 import { Info } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Spinner, Tooltip } from "@/components/ui";
+import { Spinner } from "@/components/ui";
 import type { MonitorStatusReason } from "@/types/monitoring";
 import {
   MONITOR_UNSUPPORTED_SHORT,
@@ -26,7 +26,7 @@ export interface MonitoringStoppedProps {
 export function MonitoringStopped({ onStart }: MonitoringStoppedProps) {
   return (
     <span className="monitoring-status" data-testid="monitoring-stopped">
-      <Tooltip content="Monitoring is off for this tab — click to start it again" side="top">
+      <StatusBarTip content="Monitoring is off for this tab — click to start it again">
         <button
           className="status-bar__item status-bar__item--interactive monitoring-status__muted"
           aria-label="Monitoring off — start monitoring"
@@ -37,7 +37,7 @@ export function MonitoringStopped({ onStart }: MonitoringStoppedProps) {
           Monitoring off
           <span className="monitoring-status__action">· Start monitoring</span>
         </button>
-      </Tooltip>
+      </StatusBarTip>
     </span>
   );
 }
@@ -218,7 +218,7 @@ export function MonitoringFailed({ error, onRetry }: MonitoringFailedProps) {
         </span>
       </StatusBarTip>
       {onRetry && (
-        <Tooltip content="Retry monitoring connection" side="top">
+        <StatusBarTip content="Retry monitoring connection">
           <button
             className="status-bar__item status-bar__item--interactive"
             aria-label="Retry monitoring connection"
@@ -228,7 +228,7 @@ export function MonitoringFailed({ error, onRetry }: MonitoringFailedProps) {
             <MEANING_ICONS.retry size={ICON_SIZE.xs} />
             Retry
           </button>
-        </Tooltip>
+        </StatusBarTip>
       )}
     </span>
   );

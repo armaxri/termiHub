@@ -4,10 +4,10 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { useProjectedConnections } from "@/store/useProjectedConnections";
 import { useExitedPersistentConnections } from "@/components/Terminal/processExitedTabs";
-import { Tooltip } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import { StatusBarCount } from "./StatusBarLabel";
+import { StatusBarTip } from "./StatusBarTip";
 import { backgroundSessionNames } from "./backgroundSessionNames";
 import { useConnectionsInView } from "./useConnectionsInView";
 
@@ -71,7 +71,7 @@ export function PersistentSessionsIndicator() {
       : tf("statusBar.background.text.other", { count: runningCount });
 
   return (
-    <Tooltip
+    <StatusBarTip
       content={
         <>
           <div>{sessionsLabel}</div>
@@ -84,7 +84,6 @@ export function PersistentSessionsIndicator() {
           )}
         </>
       }
-      side="top"
     >
       <button
         className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
@@ -92,10 +91,9 @@ export function PersistentSessionsIndicator() {
         data-testid="persistent-sessions-indicator"
         onClick={() => setSidebarView("connections")}
       >
-        <InfinityIcon size={ICON_SIZE.xs} />
         {/* The count says what it counts in the bar too, like "1 agent" (#7473). */}
-        <StatusBarCount text={text} />
+        <StatusBarCount icon={<InfinityIcon size={ICON_SIZE.xs} />} text={text} />
       </button>
-    </Tooltip>
+    </StatusBarTip>
   );
 }
