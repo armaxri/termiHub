@@ -1,6 +1,12 @@
 import { LayoutGrid } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Tooltip } from "@/components/ui";
+import {
+  DropdownMenuContent,
+  DropdownMenuRoot,
+  DropdownMenuTrigger,
+  MenuItem,
+  Tooltip,
+} from "@/components/ui";
 import {
   isOverriddenByWorkspace,
   useActiveWorkspace,
@@ -8,6 +14,8 @@ import {
   type WorkspaceOverridableKey,
 } from "@/services/workspaceSettings";
 import { useActiveWorkspaceSummary } from "@/components/WorkspaceSidebar/activeWorkspace";
+import { LeaveWorkspaceMenuItem } from "@/components/WorkspaceSidebar/LeaveWorkspaceMenuItem";
+import { t } from "@/i18n/catalog";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { StatusBarName } from "./StatusBarLabel";
@@ -31,8 +39,9 @@ export function workspaceOverrideSummary(info: ActiveWorkspaceInfo | null): stri
 /**
  * Status-bar item for the active workspace (#6523): its name, and which
  * global settings it overrides, so a theme that "won't change" explains
- * itself. Clicking it shows the Workspaces view. Renders nothing while no
- * workspace is active.
+ * itself. Clicking it opens a menu (#8543): "Show workspaces" and "Leave
+ * workspace", which stops applying the workspace's settings and keeps the
+ * tabs. Renders nothing while no workspace is active.
  */
 export function WorkspaceStatus() {
   const summary = useActiveWorkspaceSummary();
@@ -48,7 +57,7 @@ export function WorkspaceStatus() {
   const tooltip =
     `Workspace ${quoteName(name)} is active.` +
     (overrides ? ` It overrides ${overrides}.` : "") +
-    " Click to show workspaces.";
+    " Click to show workspaces or leave it.";
 
   const showWorkspaces = () => {
     const { sidebarView, sidebarCollapsed, setSidebarView } = useAppStore.getState();
@@ -56,21 +65,39 @@ export function WorkspaceStatus() {
   };
 
   return (
-    <Tooltip content={tooltip} side="top">
-      <button
-        className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
-        aria-label={tooltip}
-        data-testid="workspace-status"
-        onClick={showWorkspaces}
+    <DropdownMenuRoot>
+      <Tooltip content={tooltip} side="top">
+        <DropdownMenuTrigger asChild>
+          <button
+            className="status-bar__item status-bar__item--interactive status-bar__item--with-icon"
+            aria-label={tooltip}
+            data-testid="workspace-status"
+          >
+            <LayoutGrid size={ICON_SIZE.xs} aria-hidden="true" />
+            <StatusBarName text={name} />
+            {overrides && (
+              <span className="status-bar__label" data-testid="workspace-status-overrides">
+                · overrides {overrides}
+              </span>
+            )}
+          </button>
+        </DropdownMenuTrigger>
+      </Tooltip>
+      <DropdownMenuContent
+        side="top"
+        align="start"
+        sideOffset={4}
+        data-testid="workspace-status-menu"
       >
-        <LayoutGrid size={ICON_SIZE.xs} aria-hidden="true" />
-        <StatusBarName text={name} />
-        {overrides && (
-          <span className="status-bar__label" data-testid="workspace-status-overrides">
-            · overrides {overrides}
-          </span>
-        )}
-      </button>
-    </Tooltip>
+        <MenuItem
+          icon={<LayoutGrid size={ICON_SIZE.sm} aria-hidden="true" />}
+          onSelect={showWorkspaces}
+          data-testid="workspace-status-show"
+        >
+          {t("workspace.show")}
+        </MenuItem>
+        <LeaveWorkspaceMenuItem testId="workspace-status-leave" />
+      </DropdownMenuContent>
+    </DropdownMenuRoot>
   );
 }

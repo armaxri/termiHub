@@ -27,6 +27,7 @@ import type { SearchHit } from "@/utils/searchHighlight";
 import { t, tf } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
 import { rowTooltip } from "@/utils/rowTooltip";
+import { LeaveWorkspaceMenuItem } from "./LeaveWorkspaceMenuItem";
 
 /** What the active workspace's mark says (#6523): its word, then what it means. */
 function activeMark() {
@@ -135,6 +136,8 @@ export function WorkspaceListItem({
       >
         Launch
       </MenuItem>
+      {/* The active workspace can be left (#8543): its settings stop applying. */}
+      {active && <LeaveWorkspaceMenuItem testId={`workspace-menu-leave-${id}`} />}
       <MenuSeparator />
       <EditMenuItem onSelect={() => onEdit(id)} testId={`workspace-edit-${id}`} />
       <RenameMenuItem onSelect={() => onRename(id)} testId={`workspace-rename-${id}`} />

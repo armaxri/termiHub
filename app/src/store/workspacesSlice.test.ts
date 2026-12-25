@@ -59,6 +59,8 @@ vi.mock("@/services/workspaceApi", () => ({
   saveWorkspace: vi.fn(() => Promise.resolve()),
   deleteWorkspace: vi.fn(() => Promise.resolve()),
   duplicateWorkspace: vi.fn(() => Promise.resolve("ws-copy")),
+  setActiveWorkspace: vi.fn(() => Promise.resolve()),
+  getActiveWorkspace: vi.fn(() => Promise.resolve(null)),
 }));
 
 import { useAppStore } from "./appStore";
@@ -67,7 +69,15 @@ import {
   saveWorkspace as apiSaveWorkspace,
   deleteWorkspace as apiDeleteWorkspace,
   duplicateWorkspace as apiDuplicateWorkspace,
+  setActiveWorkspace as apiSetActiveWorkspace,
+  getActiveWorkspace as apiGetActiveWorkspace,
 } from "@/services/workspaceApi";
+import { getActiveWorkspace, setActiveWorkspaceLocal } from "@/services/workspaceSettings";
+import { getAllLeaves } from "@/utils/panelTree";
+import { layoutState } from "@/test/layoutState";
+
+/** How many tabs the composed layout holds. */
+const tabCount = () => getAllLeaves(layoutState().rootPanel).flatMap((l) => l.tabs).length;
 
 function summary(id: string, name: string): WorkspaceSummary {
   return { id, name, connectionCount: 0 };
@@ -213,6 +223,47 @@ describe("workspaces slice", () => {
         useAppStore.getState().duplicateWorkspaceInBackend("ws-1")
       ).resolves.toBeUndefined();
       expect(toastError).toHaveBeenCalledWith("Couldn't duplicate workspace — raw string failure");
+    });
+  });
+
+  // #8543: leaving the active workspace clears it and its overrides; the tabs stay.
+  describe("leaveWorkspace", () => {
+    const SSHTEST = { id: "ws-1", name: "sshtest", settings: { theme: "light" } };
+
+    afterEach(() => setActiveWorkspaceLocal(null));
+
+    it("clears the active workspace and its overrides, keeping the tabs", async () => {
+      setActiveWorkspaceLocal(SSHTEST);
+      useAppStore.setState({ activeWorkspaceName: "sshtest" });
+      useAppStore.getState().addTab("shell", "local", { type: "local", config: {} });
+      const tabsBefore = tabCount();
+
+      await useAppStore.getState().leaveWorkspace();
+
+      expect(apiSetActiveWorkspace).toHaveBeenCalledWith(null);
+      expect(getActiveWorkspace()).toBeNull();
+      expect(useAppStore.getState().activeWorkspaceName).toBeNull();
+      expect(tabCount()).toBe(tabsBefore);
+      expect(tabsBefore).toBe(1);
+      expect(toastError).not.toHaveBeenCalled();
+    });
+
+    it("does nothing while no workspace is active", async () => {
+      await useAppStore.getState().leaveWorkspace();
+      expect(apiSetActiveWorkspace).not.toHaveBeenCalled();
+    });
+
+    it("keeps the workspace active and says so when the backend refuses", async () => {
+      setActiveWorkspaceLocal(SSHTEST);
+      useAppStore.setState({ activeWorkspaceName: "sshtest" });
+      vi.mocked(apiSetActiveWorkspace).mockRejectedValueOnce(new Error("disk full"));
+
+      await useAppStore.getState().leaveWorkspace();
+
+      expect(getActiveWorkspace()).toEqual(SSHTEST);
+      expect(useAppStore.getState().activeWorkspaceName).toBe("sshtest");
+      expect(apiGetActiveWorkspace).not.toHaveBeenCalled();
+      expect(toastError).toHaveBeenCalledWith("Couldn't leave workspace “sshtest” — disk full");
     });
   });
 });

@@ -241,3 +241,40 @@ describe("WorkspaceSidebar — Update <name> (#6523)", () => {
     expect(save).toHaveBeenCalledWith("sshtest", "all", "Edited", "ws-1");
   });
 });
+
+describe("WorkspaceSidebar — Leave workspace (#8543)", () => {
+  async function openRowMenu(id: string): Promise<HTMLElement[]> {
+    await act(async () => {
+      q(`workspace-item-${id}`)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    });
+    await flush();
+    return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  }
+
+  it("offers Leave workspace right after Launch on the active row only", async () => {
+    useAppStore.setState({ activeWorkspaceName: "sshtest" });
+    render();
+    const items = await openRowMenu("ws-1");
+    expect(items.slice(0, 2).map((el) => el.textContent)).toEqual([
+      expect.stringContaining("Launch"),
+      "Leave workspace",
+    ]);
+    expect(q("workspace-menu-leave-ws-1")).not.toBeNull();
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await flush();
+
+    await openRowMenu("ws-2");
+    expect(q("workspace-menu-leave-ws-2")).toBeNull();
+  });
+
+  it("leaves the workspace from the row menu", async () => {
+    const leaveWorkspace = vi.fn(() => Promise.resolve());
+    useAppStore.setState({ activeWorkspaceName: "sshtest", leaveWorkspace });
+    render();
+    await openRowMenu("ws-1");
+    await act(async () => q("workspace-menu-leave-ws-1")!.click());
+    expect(leaveWorkspace).toHaveBeenCalledTimes(1);
+  });
+});

@@ -548,6 +548,11 @@ Open the **Workspaces** view in the Activity Bar.
   **Export workspaces…** lists every workspace, all ticked; untick the ones to leave out.
   Commands and inline connections in an imported workspace are never run until you confirm them
   on this computer (in the workspace editor, under **Imported commands and connections**).
+- **Leave workspace** stops using the active workspace: its theme, font, default directory and
+  environment variables stop applying, the global settings return and no row is marked
+  **Active**. The open tabs stay open. It is in the active workspace's right-click menu, in the
+  menu of the workspace item in the status bar, and in the command palette. Closing the
+  workspace's tabs does not leave it.
 - With **Reopen last tabs on startup** on, the active workspace stays active after a restart.
 - From the [command line](#command-line): `termihub --workspace <name>` (or `-w`) opens a saved
   workspace, `termihub --workspace-file <file.json>` opens one from a file, and
