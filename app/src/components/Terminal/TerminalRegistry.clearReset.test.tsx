@@ -63,7 +63,7 @@ async function settle(): Promise<void> {
   });
 }
 
-/** Rows 0..n of the active buffer, trailing blanks trimmed. */
+/** A buffer row (0 = oldest scrollback line), trailing blanks trimmed. */
 function rowText(row: number): string {
   return term.buffer.active.getLine(row)?.translateToString(true) ?? "";
 }
@@ -98,6 +98,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Unregistered first: a deferred scroll then skips the disposed terminal.
+  act(() => registry.unregister("tab-1"));
   act(() => root.unmount());
   term.dispose();
   host.remove();
@@ -172,7 +174,8 @@ describe("Reset terminal (#8832)", () => {
     expect(term.modes.applicationCursorKeysMode).toBe(false);
     // Back on ASCII: "q" prints as "q", not the line-drawing "─".
     await write("\r\nqx");
-    expect(rowText(term.buffer.active.cursorY)).toBe("qx");
+    const { baseY, cursorY } = term.buffer.active;
+    expect(rowText(baseY + cursorY)).toBe("qx");
   });
 
   it("leaves the alternate screen a crashed program left on", async () => {

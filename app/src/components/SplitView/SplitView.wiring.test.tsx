@@ -86,6 +86,7 @@ const registry = {
   focusTerminal: vi.fn(),
   fitTerminal: vi.fn(),
   clearTerminal: vi.fn(),
+  resetTerminal: vi.fn(),
   saveTerminalToFile: vi.fn(),
   copyTerminalToClipboard: vi.fn(),
   openTerminalInEditor: vi.fn(),
@@ -579,6 +580,10 @@ describe("SplitView zoomed tab menu and dialogs (#5171)", () => {
     await openTitleMenu();
     await clickItem("zoom-context-clear");
     expect(registry.clearTerminal).toHaveBeenCalledWith("t1");
+
+    await openTitleMenu();
+    await clickItem("zoom-context-reset");
+    expect(registry.resetTerminal).toHaveBeenCalledWith("t1");
   });
 
   it("toggles horizontal scrolling from the stored value", async () => {

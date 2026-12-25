@@ -240,6 +240,7 @@ describe("TerminalContextMenu", () => {
       "Open in editor",
       "Copy all",
       "Clear terminal",
+      "Reset terminal",
       "|",
       "Horizontal scrolling",
       "|",
