@@ -990,6 +990,36 @@ If a user has previously customized their bindings into a conflicting state,
 **Settings → Keyboard → Reset to safer defaults** clears every
 override and re-applies the conflict-avoiding defaults.
 
+## Exporting and importing shortcuts
+
+**Settings → Keyboard → Export shortcuts** saves your custom bindings to a
+JSON file, together with the system it was exported on (`"platform": "mac"`,
+`"windows"` or `"linux"`).
+
+**Import shortcuts** replaces your custom bindings with a file's, but shows a
+preview first. Nothing changes until you choose **Import**:
+
+- **Will change** lists each binding as `Action: old → new`.
+- **Keys other actions use** lists entries whose key another action already
+  has, naming that action. They are skipped unless you tick them; a ticked
+  one takes the key, and the other action loses it.
+- **Skipped** lists entries that are never applied, each with its reason: an
+  action this version does not have, a key the recorder refuses (a plain
+  function key on an action that works in terminals, or an unusable release
+  chord), an old default, or an action listed twice.
+- **Back to default** lists your custom bindings the file does not set.
+- A file from a Mac imported on Windows or Linux offers **Convert Cmd to
+  Ctrl**, on by default, so <kbd>Cmd</kbd>+<kbd>K</kbd> becomes
+  <kbd>Ctrl</kbd>+<kbd>K</kbd> instead of a Win or Super key the system keeps.
+  A Windows or Linux file on a Mac offers **Convert Ctrl to Cmd**. A binding
+  that repeats the other system's default takes this system's default. An
+  older file that does not name its system still imports; when it holds
+  <kbd>Cmd</kbd> bindings and this is not a Mac, the preview says so and offers
+  the conversion, off.
+
+The toast counts only what was applied ("Imported 9 shortcuts, skipped 3") and
+offers **Undo**, which brings back the bindings you had before.
+
 ## When to override
 
 The defaults are a starting point. Power users who never use tmux or who do

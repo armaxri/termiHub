@@ -2212,6 +2212,7 @@ export function FileBrowser() {
                         }
                         onCreate={(name) => handleCreateEntry(newEntry, name)}
                         onClose={() => setNewEntry(null)}
+                        onCreated={list.reveal}
                         testId={`file-browser-new-${newEntry}-input`}
                       />
                     )}

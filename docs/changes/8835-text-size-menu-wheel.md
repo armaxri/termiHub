@@ -7,4 +7,4 @@
   A tab whose text size differs shows it ("13 px") after the level chip fades; click it to reset
   (#8835).
 
-<!-- system-test-gap: #8858 the menu rows, the wheel and pinch steps and the tab badge are covered by vitest; a live-app run is still to write -->
+<!-- system-test: tests/system/tests/test_terminal_text_size.py -->
