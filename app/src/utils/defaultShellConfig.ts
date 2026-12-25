@@ -1,4 +1,7 @@
 import type { AppSettings } from "@/types/connection";
+import type { ConnectionConfig } from "@/types/generated/ConnectionConfig";
+import { getWslDistroName } from "@/utils/shell-detection";
+import { shellDisplayName } from "@/utils/shellLabels";
 
 /**
  * The Default shell value for "Other shell…" (#7896): the local-shell schema's
@@ -25,10 +28,10 @@ export function customDefaultShellPath(
 
 /**
  * The local shell New terminal opens (#7896): Settings ▸ Default shell when
- * set — a detected shell, or "Other shell…" with its path, passed the way a
- * saved local-shell connection passes `customShellPath` — else the platform
- * default. "Other shell…" without a path yet falls back to the platform
- * default.
+ * set — a detected shell, a WSL distribution (`wsl:<distro>`, #8845), or
+ * "Other shell…" with its path, passed the way a saved local-shell connection
+ * passes `customShellPath` — else the platform default. "Other shell…"
+ * without a path yet falls back to the platform default.
  */
 export function newTerminalShell(
   settings: Pick<AppSettings, "defaultShell" | "defaultCustomShellPath">,
@@ -47,4 +50,28 @@ export function localShellProgram(shell: LocalShellSettings): string {
   return shell.shell === CUSTOM_SHELL && shell.customShellPath
     ? shell.customShellPath
     : shell.shell;
+}
+
+/** What a new terminal tab opens: its title, session type and config. */
+export interface NewTerminalTarget {
+  /** The tab's title before numbering: the shell's display name. */
+  title: string;
+  /** `"local"`, or `"wsl"` for a WSL distribution. */
+  connectionType: "local" | "wsl";
+  config: ConnectionConfig;
+}
+
+/**
+ * The tab a new terminal opens for `shell` (#8845): a WSL distribution
+ * (`wsl:Ubuntu`) opens a WSL tab, so the file browser, the cwd probe and the
+ * WSL error handling work as they do for a saved WSL connection; any other
+ * shell opens a local tab.
+ */
+export function newTerminalTarget(shell: LocalShellSettings): NewTerminalTarget {
+  const title = shellDisplayName(localShellProgram(shell));
+  const distribution = getWslDistroName(shell.shell);
+  if (distribution) {
+    return { title, connectionType: "wsl", config: { type: "wsl", config: { distribution } } };
+  }
+  return { title, connectionType: "local", config: { type: "local", config: { ...shell } } };
 }

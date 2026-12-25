@@ -62,10 +62,13 @@ import {
 } from "@/store/layoutBridge";
 import { mirrorSessionIntent, mirrorSessionLive } from "@/store/sessionBridge";
 import { currentSettingsView } from "@/store/settingsBridge";
-import { localShellProgram, newTerminalShell } from "@/utils/defaultShellConfig";
+import {
+  newTerminalShell,
+  newTerminalTarget,
+  type LocalShellSettings,
+} from "@/utils/defaultShellConfig";
 import { createLayoutCommit } from "./layoutCommit";
 import { numberedTabTitle } from "@/utils/defaultTabTitle";
-import { shellDisplayName } from "@/utils/shellLabels";
 import { prunedSessionState, prunedTabState, releaseTabFromSharedRegions } from "../tabTeardown";
 import { runsReplacedBy } from "./runningAutomations";
 import { tf } from "@/i18n/catalog";
@@ -141,10 +144,12 @@ export interface LayoutSlice {
 
   /**
    * Open a local shell tab with the default shell, named after the shell and
-   * numbered when that name is taken (`zsh`, `zsh 2`, #5829).
+   * numbered when that name is taken (`zsh`, `zsh 2`, #5829). `shell` opens
+   * one of the local shell choices instead (#8845); a WSL distribution, as
+   * the choice or as the default, opens a WSL tab.
    * @returns The id of the created tab.
    */
-  addLocalShellTab: (options?: AddTabOptions) => string;
+  addLocalShellTab: (options?: AddTabOptions & { shell?: LocalShellSettings }) => string;
 
   editorDirtyTabs: Record<string, boolean>;
 
@@ -605,10 +610,9 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
         if (!targetPanelId) return state;
 
         // Settings ▸ Default shell, an "Other shell…" path included (#7896).
-        const defaultConfig: ConnectionConfig = config ?? {
-          type: "local",
-          config: { ...newTerminalShell(currentSettingsView(), state.defaultShell) },
-        };
+        const defaultConfig: ConnectionConfig =
+          config ??
+          newTerminalTarget(newTerminalShell(currentSettingsView(), state.defaultShell)).config;
         const baseTab = createTab(
           tabTitle,
           connectionType,
@@ -692,18 +696,18 @@ export const createLayoutSlice: StateCreator<AppState, [], [], LayoutSlice> = (s
       return createdTabId;
     },
 
-    addLocalShellTab: (options) =>
-      get().addTab(
-        shellDisplayName(
-          localShellProgram(newTerminalShell(currentSettingsView(), get().defaultShell))
-        ),
-        "local",
-        undefined,
-        {
-          ...options,
-          numberTitle: true,
-        }
-      ),
+    addLocalShellTab: (options) => {
+      const { shell, ...tabOptions } = options ?? {};
+      const target = newTerminalTarget(
+        shell ?? newTerminalShell(currentSettingsView(), get().defaultShell)
+      );
+      // The default shell leaves the config to addTab's own default, as before,
+      // so a plain New terminal is not written to the session history.
+      return get().addTab(target.title, target.connectionType, shell ? target.config : undefined, {
+        ...tabOptions,
+        numberTitle: true,
+      });
+    },
 
     editorDirtyTabs: {},
 
