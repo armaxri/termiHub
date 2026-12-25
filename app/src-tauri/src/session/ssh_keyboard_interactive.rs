@@ -38,6 +38,7 @@ use zeroize::Zeroizing;
 // The owner scope lives in core (#5243) so the SSH handler can carry it to
 // the host-key check, which runs on russh's session task.
 pub use termihub_core::backends::ssh::prompt_owner::{current_prompt_owner, with_prompt_owner};
+use termihub_core::backends::ssh::prompt_owner::current_prompt_connection_name;
 
 /// One prompt in an `ssh-keyboard-interactive-prompt` event.
 #[derive(Debug, Clone, Serialize)]
@@ -79,6 +80,15 @@ pub struct SshKeyboardInteractivePromptEvent {
     /// tab `${tabId}:${retryCount}`), when known (#3437). Closing that tab
     /// cancels the prompt. `null` for a prompt with no owning connect.
     pub owner: Option<String>,
+    /// The saved name of the connection whose connect raised this prompt — a
+    /// terminal tab, a tunnel, the SFTP browser, an agent or the editor's
+    /// Test — when the connect named it (#8851), as on the host-key prompt
+    /// (#5943). The dialog shows it when no owning terminal tab resolves; a
+    /// tab's own title wins over it. Absent when unknown, so the wire shape of
+    /// an unnamed prompt is unchanged.
+    #[cfg_attr(test, ts(optional))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connection_name: Option<String>,
 }
 
 /// `ssh-keyboard-interactive-prompt-closed` payload: the prompt with this id is
@@ -251,6 +261,7 @@ impl KeyboardInteractivePrompter for SshKeyboardInteractivePrompter {
             round: request.round,
             via: request.via.clone(),
             owner,
+            connection_name: current_prompt_connection_name(),
         });
 
         match rx.await {
@@ -422,6 +433,43 @@ mod tests {
         );
         assert!(prompter.resolve(&event.prompt_id, None));
         unowned.await.unwrap();
+    }
+
+    /// A prompt raised inside a named connect carries that connection's name,
+    /// so a tunnel / SFTP / Test prompt with no owning tab still names it; an
+    /// unnamed one leaves the field off the wire (#8851).
+    #[tokio::test]
+    async fn prompt_carries_the_connects_name() {
+        use termihub_core::backends::ssh::prompt_owner::with_prompt_connection_name;
+
+        let (prompter, sink) = setup();
+        let p = prompter.clone();
+        let named = tokio::spawn(async move {
+            with_prompt_connection_name(Some("web-db (tunnel)"), p.prompt(&request())).await
+        });
+        let id = latest_prompt_id(&sink).await;
+        let event = sink.prompts.lock().unwrap()[0].clone();
+        assert_eq!(event.connection_name.as_deref(), Some("web-db (tunnel)"));
+        assert_eq!(
+            serde_json::to_value(&event).unwrap()["connection_name"],
+            "web-db (tunnel)"
+        );
+        assert!(prompter.resolve(&id, None));
+        named.await.unwrap();
+
+        let p = prompter.clone();
+        let unnamed = tokio::spawn(async move { p.prompt(&request()).await });
+        while sink.prompts.lock().unwrap().len() < 2 {
+            tokio::task::yield_now().await;
+        }
+        let event = sink.prompts.lock().unwrap()[1].clone();
+        assert_eq!(event.connection_name, None);
+        assert!(serde_json::to_value(&event)
+            .unwrap()
+            .get("connection_name")
+            .is_none());
+        assert!(prompter.resolve(&event.prompt_id, None));
+        unnamed.await.unwrap();
     }
 
     /// Cancelling an owner resolves exactly its prompts as cancelled and closes

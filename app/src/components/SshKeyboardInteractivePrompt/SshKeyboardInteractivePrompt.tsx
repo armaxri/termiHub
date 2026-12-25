@@ -74,10 +74,12 @@ export function SshKeyboardInteractivePrompt() {
   const roundKinds = useRef(new Map<string, RoundKind>());
   const bodyRef = useRef<HTMLDivElement>(null);
   // The connection behind the prompt: its owning terminal tab's title, as the
-  // host-key prompt resolves it (#5862).
-  const connectionName = useAppStore((s) =>
+  // host-key prompt resolves it (#5862), else the name the backend connect
+  // gave it — a tunnel, SFTP browser, agent or Test has no tab (#8851).
+  const tabConnectionName = useAppStore((s) =>
     promptConnectionName(current?.owner, collectLiveTabs(s))
   );
+  const connectionName = tabConnectionName ?? (current?.connection_name?.trim() || undefined);
   const roundKind = currentId ? (roundKinds.current.get(currentId) ?? "first") : "first";
 
   useEffect(() => {

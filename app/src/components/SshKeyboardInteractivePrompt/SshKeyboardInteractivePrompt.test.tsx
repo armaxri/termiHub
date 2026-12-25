@@ -453,6 +453,30 @@ describe("SshKeyboardInteractivePrompt — names the connection (#8843)", () => 
     await fire(secondPrompt);
     expect(q("kbd-interactive-connection")).toBeNull();
   });
+
+  it("falls back to the backend's name for a prompt with no owning tab (#8851)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire({ ...secondPrompt, connection_name: "web-db (tunnel)" });
+    expect(q("kbd-interactive-connection")?.textContent).toBe("Connection: web-db (tunnel)");
+  });
+
+  it("falls back to the backend's name when the owner is not a live tab (#8851)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire({ ...secondPrompt, owner: "test:abc", connection_name: "draft web" });
+    expect(q("kbd-interactive-connection")?.textContent).toBe("Connection: draft web");
+  });
+
+  it("prefers the owning tab's title over the backend's name (#8851)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire({ ...secondPrompt, owner: `${tabId}:0`, connection_name: "saved name" });
+    expect(q("kbd-interactive-connection")?.textContent).toBe("Connection: prod web");
+  });
+
+  it("shows no connection line for a blank backend name (#8851)", async () => {
+    render(<SshKeyboardInteractivePrompt />);
+    await fire({ ...secondPrompt, connection_name: "   " });
+    expect(q("kbd-interactive-connection")).toBeNull();
+  });
 });
 
 describe("promptOwnerTabId", () => {
