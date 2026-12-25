@@ -49,14 +49,20 @@ class FakeVirtualizedBrowser:
         return self._displayed()[: self.WINDOW]
 
     def exists(self, test_id):
-        if test_id in (self.REFRESH, self.FILTER):
+        if test_id == self.REFRESH:
             return True
+        if test_id == self.FILTER:
+            # SidebarSearch never renders over an empty folder, but stays while a
+            # query is set (#6476, #8572).
+            return bool(self.names) or self.filter_query != ""
         if test_id.startswith("file-row-"):
             return test_id[len("file-row-") :] in self._mounted()
         return False
 
     def type(self, test_id, text):
         if test_id == self.FILTER:
+            if not self.exists(self.FILTER):
+                raise AssertionError(f'no element with data-testid="{test_id}"')
             self.filter_query = text
 
     def click(self, test_id):
@@ -138,6 +144,17 @@ def test_clear_entry_filter_restores_the_full_listing():
 
     assert driver.filter_query == ""
     assert files.file_row_exists("entry-000.txt")
+
+
+def test_clear_entry_filter_is_a_no_op_over_an_empty_folder():
+    """The nightly red of #8780: an empty folder renders no search field, so
+    there is nothing to clear and clearing must not fail."""
+    driver = FakeVirtualizedBrowser([])
+    files = _Files(driver)
+
+    files.clear_entry_filter()
+
+    assert driver.filter_query == ""
 
 
 def test_times_out_for_an_entry_that_never_exists():
