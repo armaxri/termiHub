@@ -129,3 +129,100 @@ describe("TunnelEditor — unsaved changes", () => {
     expect(unsavedPromptOpen()).toBe(false);
   });
 });
+
+/**
+ * Dirty and unsaveable (#8893): the prompt used to hide Save and close with no
+ * reason. It now says what is still needed, as the connection editor's does
+ * (#8886), and Save and close leaves the prompt for the first blocking field.
+ */
+describe("TunnelEditor — unsaved-changes prompt when the form cannot be saved", () => {
+  /** Frame callbacks, run by {@link settle} once the prompt has closed. */
+  let frames: FrameRequestCallback[] = [];
+
+  /** Let the prompt unmount, then run the next frame, where focus moves. */
+  async function settle() {
+    await flushAsync();
+    act(() => {
+      const queued = frames;
+      frames = [];
+      queued.forEach((cb) => cb(0));
+    });
+    await flushAsync();
+  }
+
+  beforeEach(() => {
+    frames = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function renderLocal() {
+    act(() => {
+      root.render(
+        <TooltipProvider>
+          <TunnelEditor
+            tabId={TAB_ID}
+            meta={{ tunnelId: null, tunnelType: "local" }}
+            isVisible={true}
+          />
+        </TooltipProvider>
+      );
+    });
+    await flushAsync();
+  }
+
+  /** Clear what the tunnel reaches (dirty and unsaveable), then ask to close. */
+  async function askWithoutTarget() {
+    await renderLocal();
+    typeInto("tunnel-editor-remote-host", "");
+    click("tunnel-editor-cancel");
+    await flushAsync();
+    expect(unsavedPromptOpen()).toBe(true);
+  }
+
+  it("names what is still needed and marks Save and close unavailable", async () => {
+    await askWithoutTarget();
+    const blocked = byTestId("unsaved-changes-save-blocked");
+    expect(blocked?.textContent).toMatch(/Still needed: what to reach/);
+    expect(byTestId("unsaved-changes-still-needed-remoteHost")).not.toBeNull();
+    const saveAndClose = byTestId("unsaved-changes-save-and-close")!;
+    expect(saveAndClose.getAttribute("aria-disabled")).toBe("true");
+    expect(saveAndClose.getAttribute("aria-describedby")).toBe(blocked?.id);
+  });
+
+  it("Save and close leaves the prompt, focuses the field and keeps the tab", async () => {
+    await askWithoutTarget();
+    click("unsaved-changes-save-and-close");
+    await settle();
+    expect(unsavedPromptOpen()).toBe(false);
+    expect(useAppStore.getState().pendingCloseRequest).toBeNull();
+    expect(closeTab()).not.toHaveBeenCalled();
+    expect(useAppStore.getState().saveTunnel).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(byTestId("tunnel-editor-remote-host"));
+    expect(byTestId("tunnel-editor-note")?.textContent).toMatch(/^Not saved\. Still needed/);
+  });
+
+  it("a Still needed link in the prompt leaves it and goes to that field", async () => {
+    await askWithoutTarget();
+    click("unsaved-changes-still-needed-remoteHost");
+    await settle();
+    expect(unsavedPromptOpen()).toBe(false);
+    expect(closeTab()).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(byTestId("tunnel-editor-remote-host"));
+  });
+
+  it("a saveable dirty form shows no blocker", async () => {
+    await renderLocal();
+    typeInto("tunnel-editor-name", "Dev DB");
+    click("tunnel-editor-cancel");
+    await flushAsync();
+    expect(byTestId("unsaved-changes-save-blocked")).toBeNull();
+    expect(byTestId("unsaved-changes-save-and-close")!.hasAttribute("aria-disabled")).toBe(false);
+  });
+});

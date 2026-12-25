@@ -12,6 +12,7 @@ import { seedLayoutState } from "@/test/layoutState";
 import { setupConnectionsRegion } from "@/test/connectionsHarness";
 import { flushAsync } from "@/test/flushAsync";
 import { withTooltip } from "@/test/tooltip";
+import { toast } from "@/components/ui";
 import { click, typeInto, unsavedPromptOpen, byTestId } from "@/test/dirtyDismiss";
 import type { WorkspaceDefinition } from "@/types/workspace";
 import { WorkspaceEditor } from "./WorkspaceEditor";
@@ -113,5 +114,90 @@ describe("WorkspaceEditor — unsaved changes", () => {
     await render("ws-1", false);
     act(() => useAppStore.getState().setPendingCloseRequest({ tabId: TAB_ID, panelId: PANEL_ID }));
     expect(unsavedPromptOpen()).toBe(true);
+  });
+});
+
+/**
+ * Dirty and unsaveable (#8893): Save and close on a workspace without a name
+ * used to raise an error toast while the prompt stayed up. The prompt now says
+ * what is still needed, as the connection editor's does (#8886), and Save and
+ * close leaves it for the name field.
+ */
+describe("WorkspaceEditor — unsaved-changes prompt without a name", () => {
+  /** Frame callbacks, run by {@link settle} once the prompt has closed. */
+  let frames: FrameRequestCallback[] = [];
+
+  /** Let the prompt unmount, then run the next frame, where focus moves. */
+  async function settle() {
+    await flushAsync();
+    act(() => {
+      const queued = frames;
+      frames = [];
+      queued.forEach((cb) => cb(0));
+    });
+    await flushAsync();
+  }
+
+  beforeEach(() => {
+    frames = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Clear the name (dirty and unsaveable), then ask to close. */
+  async function askWithoutName() {
+    await render("ws-1");
+    typeInto("workspace-name-input", "");
+    click("workspace-cancel-btn");
+    await flushAsync();
+    expect(unsavedPromptOpen()).toBe(true);
+  }
+
+  it("names what is still needed and marks Save and close unavailable", async () => {
+    await askWithoutName();
+    const blocked = byTestId("unsaved-changes-save-blocked");
+    expect(blocked?.textContent).toBe("Still needed: a name");
+    expect(byTestId("unsaved-changes-still-needed-name")).not.toBeNull();
+    const saveAndClose = byTestId("unsaved-changes-save-and-close")!;
+    expect(saveAndClose.getAttribute("aria-disabled")).toBe("true");
+    expect(saveAndClose.getAttribute("aria-describedby")).toBe(blocked?.id);
+  });
+
+  it("Save and close leaves the prompt, focuses the name and keeps the tab", async () => {
+    const toastError = vi.spyOn(toast, "error");
+    await askWithoutName();
+    await act(async () => byTestId("unsaved-changes-save-and-close")!.click());
+    await settle();
+    expect(unsavedPromptOpen()).toBe(false);
+    expect(useAppStore.getState().pendingCloseRequest).toBeNull();
+    expect(closeTab()).not.toHaveBeenCalled();
+    expect(useAppStore.getState().saveWorkspaceToBackend).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(byTestId("workspace-name-input"));
+    expect(container.textContent).toContain("Enter a name for the workspace.");
+  });
+
+  it("a Still needed link in the prompt leaves it and goes to the name", async () => {
+    await askWithoutName();
+    click("unsaved-changes-still-needed-name");
+    await settle();
+    expect(unsavedPromptOpen()).toBe(false);
+    expect(closeTab()).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(byTestId("workspace-name-input"));
+  });
+
+  it("a saveable dirty form shows no blocker", async () => {
+    await render("ws-1");
+    typeInto("workspace-name-input", "Ops 2");
+    click("workspace-cancel-btn");
+    await flushAsync();
+    expect(byTestId("unsaved-changes-save-blocked")).toBeNull();
+    expect(byTestId("unsaved-changes-save-and-close")!.hasAttribute("aria-disabled")).toBe(false);
   });
 });
