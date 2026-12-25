@@ -137,3 +137,31 @@ export function toViewportPx(value: number, scale: number = rectToLayoutScale())
   const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
   return value * s;
 }
+
+/** Anything with a `getBoundingClientRect()`: an element or a text `Range`. */
+export interface RectSource {
+  getBoundingClientRect(): DOMRect;
+}
+
+/**
+ * `target`'s `getBoundingClientRect()` in layout px (#8738): the units of
+ * `clientWidth`, `scrollWidth`, a ResizeObserver size, a computed length and a
+ * width written as CSS. Code that fits content compares a rect with those, so
+ * it reads the rect through here: zoomed, a raw rect reads too wide and the
+ * content collapses or is cut before its box is full.
+ */
+export function layoutRectOf(target: RectSource, scale?: number): LayoutBox<DOMRect> {
+  const rect = target.getBoundingClientRect();
+  const s = scale ?? rectToLayoutScale();
+  // Each edge and size on its own, so a partial rect (a stub) converts too:
+  // a field it lacks stays missing.
+  const px = (v: number) => (typeof v === "number" ? toLayoutPx(v, s) : v);
+  return {
+    left: px(rect.left),
+    top: px(rect.top),
+    right: px(rect.right),
+    bottom: px(rect.bottom),
+    width: px(rect.width),
+    height: px(rect.height),
+  };
+}

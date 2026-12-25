@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { sortableTransform } from "@/components/ui/sortableTransform";
 import { pointerDragAttributes } from "@/components/ui/dragAttributes";
 import { sessionTabId } from "@/components/SplitView/paneA11y";
 import {
@@ -342,7 +342,7 @@ export function Tab({
   });
 
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: sortableTransform(transform),
     transition,
     opacity: isDragging ? 0.3 : 1,
     ...(tabColor ? { borderLeft: `3px solid ${tabColor}` } : {}),

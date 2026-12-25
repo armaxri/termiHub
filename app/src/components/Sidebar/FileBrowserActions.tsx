@@ -11,6 +11,7 @@ import {
   Tooltip,
 } from "@/components/ui";
 import { useElementWidth } from "@/hooks/useElementWidth";
+import { layoutRectOf } from "@/utils/interfaceZoom";
 import { getBasename } from "@/utils/paths";
 import { ActionMenuEntry, InlineMenuButton, keepFieldFocus } from "./FileBrowserActionMenu";
 
@@ -196,7 +197,8 @@ export function FileBrowserActions({
   }, []);
 
   useLayoutEffect(() => {
-    const measured = triggerRef.current?.getBoundingClientRect().width ?? 0;
+    // Layout px, the units of the row width it is fitted into (#8738).
+    const measured = triggerRef.current ? layoutRectOf(triggerRef.current).width : 0;
     const gapValue = rowRef.current ? parseFloat(getComputedStyle(rowRef.current).columnGap) : NaN;
     const next = {
       iconWidth: measured > 0 ? measured : FALLBACK_ICON_WIDTH,
