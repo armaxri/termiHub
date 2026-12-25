@@ -1,6 +1,7 @@
 import { Keyboard } from "lucide-react";
 import { Button } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
+import { UNSET_SHORTCUT_TEXT } from "@/components/KeyboardShortcuts/unsetShortcutText";
 import type { ShortcutSearchResult } from "./shortcutSearch";
 
 /** How many shortcut actions a search lists before it points to the Keyboard page. */
@@ -12,13 +13,16 @@ export interface ShortcutSearchResultsProps {
   results: ShortcutSearchResult[];
   /** The search as typed, for "Show all … shortcuts". */
   query: string;
-  /** Open Settings ▸ Keyboard with its shortcut search set to `text`. */
-  onOpenShortcuts: (text: string) => void;
+  /**
+   * Open Settings ▸ Keyboard with its shortcut search set to `text`, landing
+   * on `action`'s row when one is given (#8913).
+   */
+  onOpenShortcuts: (text: string, action?: string) => void;
 }
 
 /**
  * The keyboard-shortcut actions a Settings search found (#7139), each a button
- * that opens Settings ▸ Keyboard at that action. A long list stops at
+ * that opens Settings ▸ Keyboard with focus on that action's row (#8913). A long list stops at
  * {@link SHORTCUT_RESULT_LIMIT} and offers the rest on the Keyboard page.
  */
 export function ShortcutSearchResults({
@@ -52,12 +56,14 @@ export function ShortcutSearchResults({
             <button
               type="button"
               className="settings-shortcut-results__item"
-              onClick={() => onOpenShortcuts(result.label)}
+              onClick={() => onOpenShortcuts("", result.action)}
               data-testid={`settings-shortcut-result-${result.action}`}
             >
               <Keyboard size={ICON_SIZE.sm} aria-hidden="true" />
               <span className="settings-shortcut-results__label">{result.label}</span>
-              <span className="settings-shortcut-results__keys">{result.keys ?? "Not bound"}</span>
+              <span className="settings-shortcut-results__keys">
+                {result.keys ?? UNSET_SHORTCUT_TEXT}
+              </span>
             </button>
           </li>
         ))}
