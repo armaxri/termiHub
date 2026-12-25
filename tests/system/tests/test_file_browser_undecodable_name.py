@@ -56,6 +56,8 @@ LOSSY = "caf�.txt"
 FLAGGED = f"file-row-undecodable-{LOSSY}"
 CTX_RENAME = "context-file-rename"
 CTX_DELETE = "context-file-delete"
+#: Local deletes skip the Trash in tests, so the real Trash stays untouched (#8802).
+CTX_DELETE_PERMANENTLY = "context-file-delete-permanently"
 CTX_COPY = "context-file-copy"
 CTX_OPEN = "context-file-open"
 #: The Latin-1 folder, as bytes, and how the listing shows it.
@@ -131,7 +133,7 @@ class TestFileBrowserUndecodableName(_UndecodableWorkspace):
     def test_delete_removes_the_file_not_its_twin(self):
         self._browse_workspace()
         self._open_flagged_menu()
-        self.driver.click(CTX_DELETE)
+        self.driver.click(CTX_DELETE_PERMANENTLY)
         self.wait(
             lambda: self.driver.exists("confirm-delete-confirm"),
             what="the delete-confirm dialog",

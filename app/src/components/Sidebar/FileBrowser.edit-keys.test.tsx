@@ -165,12 +165,20 @@ describe("fileListEditKey (#6642)", () => {
     expect(ev("Backspace", { meta: true })).toBe("delete");
   });
 
+  it("maps Shift+Delete and Ctrl/Cmd+Alt+Backspace to a permanent delete (#8802)", () => {
+    expect(ev("Delete", { shift: true })).toBe("deletePermanently");
+    expect(ev("Backspace", { meta: true, alt: true })).toBe("deletePermanently");
+    expect(ev("Backspace", { ctrl: true, alt: true })).toBe("deletePermanently");
+    expect(ev("Backspace", { alt: true })).toBeNull();
+    expect(ev("Delete", { alt: true })).toBeNull();
+  });
+
   it("leaves plain Backspace, letters and Shift/Alt variants alone", () => {
     expect(ev("Backspace")).toBeNull();
     expect(ev("c")).toBeNull();
     expect(ev("c", { ctrl: true, shift: true })).toBeNull();
     expect(ev("v", { meta: true, alt: true })).toBeNull();
-    expect(ev("Delete", { shift: true })).toBeNull();
+    expect(ev("Delete", { ctrl: true })).toBeNull();
     expect(ev("a", { ctrl: true })).toBeNull();
   });
 });
@@ -241,14 +249,24 @@ describe("FileBrowser — Delete and Ctrl/Cmd+C, X, V (#6642)", () => {
     expect(backend.callsTo("local_copy_start")).toEqual([]);
   });
 
-  it("Delete asks for the single row's confirmation and deletes on confirm", async () => {
+  it("Delete moves the local row to the Trash without asking (#8802)", async () => {
     await renderLocal();
     await select("b.txt");
     expect(await press(row("b.txt"), "Delete")).toBe(true);
-    expect(q("confirm-delete-dialog")?.textContent ?? document.body.textContent).toContain(
-      "Delete “b.txt”?"
+    await flushAsync();
+    expect(q("confirm-delete-dialog")).toBeNull();
+    expect(backend.callsTo("local_move_to_trash")).toEqual([{ path: "/home/b.txt" }]);
+    expect(backend.callsTo("local_delete")).toEqual([]);
+  });
+
+  it("Shift+Delete asks for the single row's permanent delete and deletes on confirm", async () => {
+    await renderLocal();
+    await select("b.txt");
+    expect(await press(row("b.txt"), "Delete", { shiftKey: true })).toBe(true);
+    expect(q("confirm-delete-dialog")?.textContent).toContain("Permanently delete “b.txt”?");
+    expect(q("confirm-delete-dialog")?.textContent).toContain(
+      "It skips the Trash, so this cannot be undone."
     );
-    expect(q("confirm-delete-dialog")?.textContent).toContain("This cannot be undone.");
     expect(backend.callsTo("local_delete")).toEqual([]);
     await act(async () => {
       q("confirm-delete-confirm").click();
@@ -256,13 +274,23 @@ describe("FileBrowser — Delete and Ctrl/Cmd+C, X, V (#6642)", () => {
     await flushAsync();
     expect(backend.callsTo("local_delete")).toHaveLength(1);
     expect(backend.callsTo("local_delete")[0]).toMatchObject({ path: "/home/b.txt" });
+    expect(backend.callsTo("local_move_to_trash")).toEqual([]);
   });
 
-  it("Cmd+Backspace deletes the multi-selection after one confirmation", async () => {
+  it("Cmd+Backspace moves the multi-selection to the Trash", async () => {
     await renderLocal();
     await select("a.txt", "c.txt");
     expect(await press(row("c.txt"), "Backspace", { metaKey: true })).toBe(true);
-    expect(document.body.textContent).toContain("Delete 2 items?");
+    await flushAsync();
+    const paths = backend.callsTo("local_move_to_trash").map((c) => c.path);
+    expect(paths.sort()).toEqual(["/home/a.txt", "/home/c.txt"]);
+  });
+
+  it("Cmd+Alt+Backspace deletes the multi-selection permanently after one confirmation", async () => {
+    await renderLocal();
+    await select("a.txt", "c.txt");
+    expect(await press(row("c.txt"), "Backspace", { metaKey: true, altKey: true })).toBe(true);
+    expect(document.body.textContent).toContain("Permanently delete 2 items?");
     await act(async () => {
       q("confirm-delete-confirm").click();
     });
@@ -282,8 +310,8 @@ describe("FileBrowser — Delete and Ctrl/Cmd+C, X, V (#6642)", () => {
   it("acts on the cursor's row without a selection, like the Transfer panes (#7911)", async () => {
     await renderLocal();
     // Nothing selected: the cursor sits on the first row.
-    expect(await press(row("a.txt"), "Delete")).toBe(true);
-    expect(document.body.textContent).toContain("Delete “a.txt”");
+    expect(await press(row("a.txt"), "Delete", { shiftKey: true })).toBe(true);
+    expect(document.body.textContent).toContain("Permanently delete “a.txt”");
   });
 
   it("leaves the keys to the inline rename input", async () => {
@@ -309,6 +337,10 @@ describe("FileBrowser — Delete and Ctrl/Cmd+C, X, V (#6642)", () => {
     expect(q("context-file-cut").textContent).toContain(fileListShortcut("cut"));
     expect(q("context-file-paste").textContent).toContain(fileListShortcut("paste"));
     expect(q("context-file-delete").textContent).toContain(fileListShortcut("delete"));
+    expect(q("context-file-delete").textContent).toContain("Move to Trash");
+    expect(q("context-file-delete-permanently").textContent).toContain(
+      fileListShortcut("deletePermanently")
+    );
   });
 
   it("announces the keys on the row", async () => {

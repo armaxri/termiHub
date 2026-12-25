@@ -435,10 +435,12 @@ for (const win of CAPTURE_WINDOWS) {
         const dialog = page.locator(CONFIRM);
 
         await openRowMenu(page, "projects");
-        await page.locator(id("file-menu-delete")).click();
+        // A local Delete goes to the Trash without asking; the permanent one asks (#8802).
+        await page.locator(id("file-menu-delete-permanently")).click();
         await dialog.waitFor();
-        await expect(dialog).toContainText("Delete “projects”?");
+        await expect(dialog).toContainText("Permanently delete “projects”?");
         await expect(dialog).toContainText("The folder is deleted with everything in it.");
+        await expect(dialog).toContainText("so this cannot be undone.");
         await expect(dialog).not.toContainText("directory");
         await restPointer(page);
         await CAPTURES.shoot(page, "delete-folder", win, theme, CONFIRM);
@@ -446,10 +448,10 @@ for (const win of CAPTURE_WINDOWS) {
 
         await page.locator(row(LISTING_NAMES.setuid)).click();
         await page.locator(row(LISTING_NAMES.report)).click({ modifiers: ["Shift"] });
-        await page.keyboard.press("Delete");
+        await page.keyboard.press("Shift+Delete");
         await dialog.waitFor();
-        await expect(dialog).toContainText("Delete 3 items?");
-        await expect(dialog).toContainText("This cannot be undone.");
+        await expect(dialog).toContainText("Permanently delete 3 items?");
+        await expect(dialog).toContainText("They skip the");
         await restPointer(page);
         await CAPTURES.shoot(page, "delete-many", win, theme, CONFIRM);
         await page.locator(id("confirm-delete-cancel")).click();
@@ -458,8 +460,8 @@ for (const win of CAPTURE_WINDOWS) {
         await page.locator(id("transfer-pane-remote-row-projects")).click({ button: "right" });
         await page.locator(id("transfer-pane-remote-menu-delete")).click();
         await dialog.waitFor();
-        await expect(dialog).toContainText("Delete “projects” on ");
-        await expect(dialog).toContainText("This cannot be undone.");
+        await expect(dialog).toContainText("Permanently delete “projects” on ");
+        await expect(dialog).toContainText("has no Trash, so this cannot be undone.");
         await restPointer(page);
         await CAPTURES.shoot(page, "transfer-delete-remote", win, theme, CONFIRM);
       });

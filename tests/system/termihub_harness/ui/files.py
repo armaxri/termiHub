@@ -550,13 +550,16 @@ class FilesUi(FileBrowserPathReads):
         )
 
     def delete_entry(self, name: str) -> None:
-        """Delete entry ``name`` via its context menu, confirming the dialog.
+        """Delete entry ``name`` permanently via its context menu, confirming the dialog.
 
-        Deleting prompts a :class:`ConfirmDeleteDialog`; this confirms it and
-        waits for the row to disappear (the listing refreshes after the delete).
+        A local entry is deleted with "Delete permanently…" so a test never
+        fills the real Trash (#8802); a remote one has only "Delete…". Both
+        prompt a :class:`ConfirmDeleteDialog`; this confirms it and waits for
+        the row to disappear (the listing refreshes after the delete).
         """
         self.open_file_menu(name)
-        self.driver.click("context-file-delete")
+        permanent = "context-file-delete-permanently"
+        self.driver.click(permanent if self.driver.exists(permanent) else "context-file-delete")
         self.wait(
             lambda: self.driver.exists("confirm-delete-confirm"),
             what="the delete-confirm dialog",

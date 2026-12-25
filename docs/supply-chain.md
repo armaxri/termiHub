@@ -147,6 +147,12 @@ cargo-deny lists only `RUSTSEC-2023-0071`. It never reports transitive `unsound`
 ignore entry for those would be stale. The rdp-sidecar keeps its own lists in
 `crates/rdp-sidecar/.cargo/audit.toml` and `crates/rdp-sidecar/deny.toml`.
 
+#### Unmaintained direct dependencies
+
+| Crate         | Used for                                                       | Why it is accepted                                                                                                                                                                                                                                                             | Leaves the tree when                                                       |
+| ------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `trash` 5.4.2 | The local file browser's Delete, moved to the OS Trash (#8802) | Its author declared 5.4.2 the final release. No advisory exists. It is the one widely used library that covers all three OS Trash APIs, it is MIT-licensed, and it only ever moves a path the user chose to delete. A failure falls back to the permanent-delete confirmation. | a maintained fork or successor appears, or an advisory is filed against it |
+
 #### Pre-release crates (#3734)
 
 Most of the RustCrypto 0.7/0.10 and Dalek 3/5 lines that russh 0.65 uses are stable. A few

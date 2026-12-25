@@ -2,6 +2,7 @@ import {
   localDelete,
   localListDir,
   localMkdir,
+  localMoveToTrash,
   localRename,
   sessionDeleteFile,
   sessionListFiles,
@@ -20,7 +21,10 @@ export interface PaneFileOps {
   list: (path: string) => Promise<FileEntry[]>;
   mkdir: (path: string) => Promise<void>;
   rename: (oldPath: string, newPath: string) => Promise<void>;
+  /** Delete `entry` for good. */
   remove: (entry: FileEntry) => Promise<void>;
+  /** Move `entry` to the OS Trash (#8802); only the local pane has one. */
+  trash?: (entry: FileEntry) => Promise<void>;
 }
 
 /** Operations that refuse: the remote pane without a session. */
@@ -40,6 +44,7 @@ export function paneFileOps(side: PaneSide, sessionId: string | null): PaneFileO
       // Never clobber an existing entry on rename (#5157).
       rename: (oldPath, newPath) => localRename(oldPath, newPath, { overwrite: false }),
       remove: (entry) => localDelete(entry.path, entry.isDirectory),
+      trash: (entry) => localMoveToTrash(entry.path),
     };
   }
   if (!sessionId) return UNAVAILABLE;

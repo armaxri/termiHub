@@ -45,6 +45,7 @@ const RAW_ADDRESS_ACTIONS: ReadonlySet<string> = new Set([
   "copyTo",
   "rename",
   "delete",
+  "deletePermanently",
   "permissions",
   "owner",
 ]);

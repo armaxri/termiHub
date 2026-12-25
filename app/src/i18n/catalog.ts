@@ -2796,6 +2796,11 @@ const en = {
   "delete.title.many": "Delete {count} {nouns}?",
   "delete.undoable": "You can undo it right after.",
   "delete.permanent": "This cannot be undone.",
+  // A file delete that skips the Trash (#8802): on this computer it says the
+  // Trash is skipped; on a remote host that the host has no Trash.
+  "delete.file.permanent.local": "It skips the {trash}, so this cannot be undone.",
+  "delete.file.permanent.local.many": "They skip the {trash}, so this cannot be undone.",
+  "delete.file.permanent.remote": "{host} has no Trash, so this cannot be undone.",
   "delete.done": "Deleted {noun} “{name}”",
   "delete.done.many": "Deleted {count} {nouns}",
   "delete.failed": "Couldn't delete {noun} “{name}”",

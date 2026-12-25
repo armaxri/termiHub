@@ -610,6 +610,7 @@ export interface Commands {
   local_list_dir: { args: { path: string }; result: Array<FileEntry> };
   local_list_drives: { args: undefined; result: Array<LocalDrive> };
   local_mkdir: { args: { path: string }; result: unknown };
+  local_move_to_trash: { args: { path: string }; result: unknown };
   local_open_folder: { args: { path: string }; result: unknown };
   local_read_file: { args: { path: string }; result: string };
   local_read_file_bytes: { args: { path: string }; result: string };

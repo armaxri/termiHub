@@ -5,7 +5,6 @@ import {
   FolderPlus,
   Download,
   Pencil,
-  Trash2,
   KeyRound,
   UserCog,
   Link2,
@@ -49,7 +48,13 @@ import { TransferSummaryChip } from "@/components/TransferQueue";
 import { useFileBrowser } from "@/hooks/useFileBrowser";
 import { onVscodeEditComplete } from "@/services/events";
 import { showVscodeEditOutcome } from "./vscodeEditFeedback";
-import { getHomeDir, localOpenFolder, localStat, vscodeEditUpload } from "@/services/api";
+import {
+  getHomeDir,
+  localMoveToTrash,
+  localOpenFolder,
+  localStat,
+  vscodeEditUpload,
+} from "@/services/api";
 import { sendInputDetached } from "@/services/detachedSessionInput";
 import { FileEntry } from "@/types/connection";
 import type { ConnectionTypeInfo } from "@/services/api";
@@ -73,8 +78,9 @@ import { readConfigString } from "@/utils/connectionConfigFields";
 import { localKeyShortcut } from "@/services/localKeys";
 import { useOsFileDrop } from "@/hooks/useOsFileDrop";
 import { useLocalDirWatch } from "@/hooks/useLocalDirWatch";
-import { ConfirmDeleteDialog } from "@/components/ui/ConfirmDeleteDialog";
-import { deleteConfirmCopy } from "@/utils/deleteConfirmCopy";
+import { DeleteMenuItems } from "./DeleteMenuItems";
+import { useFileDelete } from "@/hooks/useFileDelete";
+import { trashName } from "@/utils/fileTrash";
 import {
   FILE_BROWSER_PURPOSE,
   fileBrowserPlaceholderTitle,
@@ -162,6 +168,8 @@ import { quoteName } from "@/utils/joinWords";
 interface FileRowProps {
   entry: FileEntry;
   vscodeAvailable: boolean;
+  /** The files are on this computer: Delete moves them to the Trash (#8802). */
+  local: boolean;
   /** Whether this backend can chmod the entry (SFTP-backed or local Unix). */
   canChangePermissions: boolean;
   /** Whether this backend can chown the entry (SFTP-backed or local Unix). */
@@ -214,9 +222,12 @@ export function FileMenuItems({
   hasClipboard,
   onShareVia,
   testIdPrefix,
+  local = false,
 }: {
   entry: FileEntry;
   vscodeAvailable: boolean;
+  /** The entry is on this computer: Delete moves it to the Trash (#8802). */
+  local?: boolean;
   /** Whether this backend can chmod the entry (SFTP-backed or local Unix). */
   canChangePermissions?: boolean;
   /** Whether this backend can chown the entry (SFTP-backed or local Unix). */
@@ -427,15 +438,14 @@ export function FileMenuItems({
           <Link2 size={ICON_SIZE.sm} /> Create symlink…
         </MenuItem>
       )}
-      <MenuItem
-        danger
+      <DeleteMenuItems
+        local={local}
+        count={1}
         disabled={changesBlocked || blocked("delete")}
-        onSelect={() => onContextAction(entry, "delete")}
-        shortcut={fileListShortcut("delete")}
-        data-testid={`${testIdPrefix}-delete`}
-      >
-        <Trash2 size={ICON_SIZE.sm} /> Delete
-      </MenuItem>
+        onDelete={() => onContextAction(entry, "delete")}
+        onDeletePermanently={() => onContextAction(entry, "deletePermanently")}
+        testIdPrefix={testIdPrefix}
+      />
     </>
   );
 }
@@ -510,8 +520,11 @@ export function MultiSelectMenuItems({
   onAction,
   onPaste,
   hasClipboard,
+  local = false,
 }: {
   count: number;
+  /** The selection is on this computer: Delete moves it to the Trash (#8802). */
+  local?: boolean;
   onAction: (action: string) => void;
   onPaste: () => void;
   hasClipboard: boolean;
@@ -562,15 +575,14 @@ export function MultiSelectMenuItems({
         <Download size={ICON_SIZE.sm} /> Download ({count} items)
       </MenuItem>
       <MenuSeparator />
-      <MenuItem
-        danger
+      <DeleteMenuItems
+        local={local}
+        count={count}
         disabled={changesBlocked}
-        onSelect={() => onAction("delete")}
-        shortcut={fileListShortcut("delete")}
-        data-testid="multi-select-delete"
-      >
-        <Trash2 size={ICON_SIZE.sm} /> Delete ({count} items)
-      </MenuItem>
+        onDelete={() => onAction("delete")}
+        onDeletePermanently={() => onAction("deletePermanently")}
+        testIdPrefix="multi-select"
+      />
     </>
   );
 }
@@ -599,12 +611,14 @@ function FileRow({
   dragEntries,
   columns,
   query,
+  local,
 }: FileRowProps) {
   // A name that is not valid UTF-8 cannot be addressed, so it never drags
   // (#7735); the move it would start would be refused anyway.
   const undecodable = isUndecodableEntry(entry);
   const menuItemProps = {
     entry,
+    local,
     vscodeAvailable,
     canChangePermissions,
     canChangeOwner,
@@ -628,8 +642,8 @@ function FileRow({
       ariaLabel={fileRowAccessibleName(entry)}
       ariaKeyShortcuts={
         isMac()
-          ? "Space Enter F2 Backspace Delete Meta+Backspace Meta+C Meta+X Meta+V Shift+F10"
-          : "Space Enter F2 Backspace Delete Control+C Control+X Control+V Shift+F10"
+          ? "Space Enter F2 Backspace Delete Meta+Backspace Shift+Delete Meta+Alt+Backspace Meta+C Meta+X Meta+V Shift+F10"
+          : "Space Enter F2 Backspace Delete Shift+Delete Control+Alt+Backspace Control+C Control+X Control+V Shift+F10"
       }
       className="file-browser__row-wrapper"
       optionClassName="file-browser__row"
@@ -655,6 +669,7 @@ function FileRow({
         menu === "context" && showMultiSelect ? (
           <MultiSelectMenuItems
             count={selectedCount}
+            local={local}
             onAction={onMultiContextAction}
             onPaste={onPaste}
             hasClipboard={hasClipboard}
@@ -1088,11 +1103,6 @@ export function FileBrowser() {
   const setSidebarView = useAppStore((s) => s.setSidebarView);
   const [newDirName, setNewDirName] = useState<string | null>(null);
   const [newFileName, setNewFileName] = useState<string | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<{
-    title: string;
-    message: string;
-    onConfirm: () => void;
-  } | null>(null);
   const [permissionsTarget, setPermissionsTarget] = useState<FileEntry | null>(null);
   const [ownerTarget, setOwnerTarget] = useState<FileEntry | null>(null);
   const [symlinkTarget, setSymlinkTarget] = useState<FileEntry | null>(null);
@@ -1248,6 +1258,26 @@ export function FileBrowser() {
   const bookmarkScope = useFileBookmarkScope(mode, sessionFileBrowserId);
   const ownerTab = useFileBrowserOwnerTab(mode, sessionFileBrowserId);
   const host = useMemo(() => fileBrowserHost(mode, ownerTab), [mode, ownerTab]);
+  // Delete (#8802): on this computer to the Trash, Shift+Delete and every
+  // remote delete after a permanent-delete confirmation; one flow with the
+  // transfer-view panes. The local listing re-lists itself on the change.
+  const { request: requestDelete, dialog: deleteDialog } = useFileDelete<FileEntry>({
+    remove: (entry) => deleteEntry(entryAddress(entry), entry.isDirectory),
+    trash:
+      mode === "local"
+        ? async (entry) => {
+            await localMoveToTrash(entryAddress(entry));
+            refresh();
+          }
+        : undefined,
+    host: remoteHostLabel(host),
+    onSingleFailure: (action, entry, err) =>
+      showFileOpFailure(
+        action === "trash" ? `move to the ${trashName()}` : "delete",
+        entry.name,
+        err
+      ),
+  });
   // The session's agent is reconnecting (#7346): the changes it refuses are
   // disabled, say why, and are stopped on every other path to them.
   const changesBlocked = useAgentReconnecting(mode === "session" ? agentIdOfTab(ownerTab) : null);
@@ -1465,18 +1495,11 @@ export function FileBrowser() {
           setSymlinkTarget(entry);
           break;
         }
-        case "delete": {
-          setDeleteConfirm({
-            ...deleteConfirmCopy([entry], remoteHostLabel(host)),
-            onConfirm: () => {
-              // The row goes away; that is the confirmation (#5859).
-              deleteEntry(entryAddress(entry), entry.isDirectory).catch((err: unknown) =>
-                showFileOpFailure("delete", entry.name, err)
-              );
-            },
-          });
+        case "delete":
+        case "deletePermanently":
+          // The row goes away; that is the confirmation (#5859).
+          requestDelete([entry], { permanent: action === "deletePermanently" });
           break;
-        }
       }
     },
     [
@@ -1487,9 +1510,7 @@ export function FileBrowser() {
       openInVscode,
       copyEntry,
       cutEntry,
-      deleteEntry,
-      showFileOpFailure,
-      host,
+      requestDelete,
       clipboardPath,
       changesBlocked,
       startRename,
@@ -1641,32 +1662,16 @@ export function FileBrowser() {
           })();
           break;
         }
-        case "delete": {
-          setDeleteConfirm({
-            ...deleteConfirmCopy(entries, remoteHostLabel(host)),
-            onConfirm: () => {
-              // Settle every delete independently so a partial failure never
-              // hides which items were actually removed (#1394).
-              void Promise.allSettled(
-                entries.map((e) => deleteEntry(entryAddress(e), e.isDirectory))
-              ).then((results) => {
-                const failed = entries.filter((_, i) => results[i].status === "rejected");
-                const deleted = entries.length - failed.length;
-                const noun = (n: number) => (n === 1 ? "item" : "items");
-                // A clean delete shows as the rows going away (#5859).
-                if (failed.length > 0) {
-                  const names = failed.map((e) => e.name).join(", ");
-                  toast.failure({
-                    title: `Couldn't delete ${failed.length} ${noun(failed.length)}`,
-                    reason: `${names} (${deleted} ${noun(deleted)} deleted)`,
-                  });
-                }
-              });
-              clearSelection();
-            },
+        case "delete":
+        case "deletePermanently":
+          // Every item settles on its own and a partial failure names the
+          // items that stayed (#1394); a clean delete shows as the rows going
+          // away (#5859).
+          requestDelete(entries, {
+            permanent: action === "deletePermanently",
+            onDone: clearSelection,
           });
           break;
-        }
       }
     },
     [
@@ -1674,9 +1679,8 @@ export function FileBrowser() {
       selectedPaths,
       copyEntry,
       cutEntry,
-      deleteEntry,
+      requestDelete,
       downloadFile,
-      host,
       changesBlocked,
       clearSelection,
     ]
@@ -2095,6 +2099,7 @@ export function FileBrowser() {
                             selectedCount={selectedPaths.size}
                             onMultiContextAction={handleMultiAction}
                             onShareVia={mode === "local" ? handleShareVia : undefined}
+                            local={mode === "local"}
                             current={index === list.activeIndex}
                             rowRef={list.getRowRef(index)}
                             top={virtualRow.start}
@@ -2165,16 +2170,7 @@ export function FileBrowser() {
           testIdPrefix="file-browser-selected"
         />
       )}
-      <ConfirmDeleteDialog
-        open={deleteConfirm !== null}
-        title={deleteConfirm?.title}
-        message={deleteConfirm?.message ?? ""}
-        onConfirm={() => {
-          deleteConfirm?.onConfirm();
-          setDeleteConfirm(null);
-        }}
-        onCancel={() => setDeleteConfirm(null)}
-      />
+      {deleteDialog}
       <PermissionsDialog
         entry={permissionsTarget}
         onApply={handleApplyPermissions}

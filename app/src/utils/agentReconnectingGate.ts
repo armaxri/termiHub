@@ -63,6 +63,7 @@ const BLOCKED_FILE_ACTIONS: ReadonlySet<string> = new Set([
   "owner",
   "symlink",
   "delete",
+  "deletePermanently",
   "newFolder",
 ]);
 

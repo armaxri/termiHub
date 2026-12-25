@@ -15,7 +15,7 @@ vi.mock("@/components/Sidebar/FileBookmarksMenu", () => ({
 }));
 vi.mock("@/utils/frontendLog", () => ({ frontendLog: vi.fn() }));
 
-import { TooltipProvider } from "@/components/ui";
+import { TooltipProvider, toast } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import { setupVirtualListSizing } from "@/test/virtualListSize";
 import { findFileBrowserAction } from "@/test/fileBrowserMenu";
@@ -70,6 +70,8 @@ function makeListing(entries: FileEntry[]): PaneListing {
       mkdir: vi.fn(() => Promise.resolve()),
       rename: vi.fn(() => Promise.resolve()),
       remove: vi.fn(() => Promise.resolve()),
+      // Only the local pane has a Trash (#8802).
+      trash: pane.side === "local" ? vi.fn(() => Promise.resolve()) : undefined,
     },
   };
 }
@@ -274,27 +276,72 @@ describe("TransferPane list (#6643)", () => {
       q("transfer-pane-remote-list")!.focus();
       await key("Delete");
       const dialog = q("confirm-delete-dialog");
-      expect(dialog?.textContent).toContain("Delete “docs” on alice@db (SFTP)?");
+      expect(dialog?.textContent).toContain("Permanently delete “docs” on alice@db (SFTP)?");
       expect(dialog?.textContent).toContain(
-        "The folder is deleted with everything in it. This cannot be undone."
+        "The folder is deleted with everything in it. " +
+          "alice@db (SFTP) has no Trash, so this cannot be undone."
       );
     } finally {
       pane = { side: "local", title: "Local" };
     }
   });
 
-  it("deletes the selection after confirming", async () => {
+  it("moves the local selection to the Trash without asking (#8802)", async () => {
     await render(SMALL);
     await key("ArrowDown");
     await key("ArrowDown", { shiftKey: true });
     await key("Delete");
-    expect(document.body.textContent).toContain("Delete 2 items?");
+    expect(q("confirm-delete-dialog")).toBeNull();
+    expect(vi.mocked(listing.ops.trash!).mock.calls.map(([e]) => e.name)).toEqual([
+      "a.txt",
+      "big.iso",
+    ]);
+    expect(listing.ops.remove).not.toHaveBeenCalled();
+    expect(listing.refresh).toHaveBeenCalled();
+  });
+
+  it("deletes the selection permanently after confirming Shift+Delete", async () => {
+    await render(SMALL);
+    await key("ArrowDown");
+    await key("ArrowDown", { shiftKey: true });
+    await key("Delete", { shiftKey: true });
+    expect(document.body.textContent).toContain("Permanently delete 2 items?");
     await click(q("confirm-delete-confirm"));
     expect(listing.ops.remove).toHaveBeenCalledTimes(2);
     expect(vi.mocked(listing.ops.remove).mock.calls.map(([e]) => e.name)).toEqual([
       "a.txt",
       "big.iso",
     ]);
+    expect(listing.ops.trash).not.toHaveBeenCalled();
+  });
+
+  it("deletes every item and names the ones that failed, like the sidebar (#8802)", async () => {
+    const failure = vi.spyOn(toast, "failure");
+    pane = { side: "remote", title: "alice@db (SFTP)" };
+    try {
+      await render(SMALL);
+      vi.mocked(listing.ops.remove).mockImplementation((e) =>
+        e.name === "a.txt" ? Promise.reject(new Error("denied")) : Promise.resolve()
+      );
+      q("transfer-pane-remote-list")!.focus();
+      // Select all three visible rows (.env is hidden).
+      await key("a", { ctrlKey: true });
+      await key("Delete");
+      await click(q("confirm-delete-confirm"));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      // The first failure does not stop the rest.
+      expect(listing.ops.remove).toHaveBeenCalledTimes(3);
+      expect(failure).toHaveBeenCalledWith({
+        title: "Couldn't delete 1 item",
+        reason: "a.txt (2 items deleted)",
+      });
+      expect(listing.refresh).toHaveBeenCalled();
+    } finally {
+      pane = { side: "local", title: "Local" };
+      failure.mockRestore();
+    }
   });
 
   it("offers open, rename, delete and new folder in a folder row's menu", async () => {
@@ -306,7 +353,7 @@ describe("TransferPane list (#6643)", () => {
       );
     });
     expect(row.getAttribute("aria-selected")).toBe("true");
-    for (const item of ["open", "rename", "delete", "new-folder"]) {
+    for (const item of ["open", "rename", "delete", "delete-permanently", "new-folder"]) {
       expect(q(`transfer-pane-local-menu-${item}`), item).not.toBeNull();
     }
     await click(q("transfer-pane-local-menu-new-folder"));
