@@ -17,7 +17,7 @@ guarantee, so that path no-opped deterministically on ubuntu/macOS (#2694).
 
 The binary/non-UTF-8 graceful-error path (EDITOR-01) is covered too: a non-UTF-8
 file written into the home directory is opened through the browser, and the editor is
-asserted to surface ``FileEditor``'s ``file-editor__error`` panel rather than
+asserted to surface ``FileEditor``'s failed-open pane (``file-editor-error``) rather than
 crash (#881) — the last editor case that had remained a manual test.
 """
 
@@ -79,7 +79,7 @@ class TestEditor(TerminalUi, TabsUi, SidebarUi, FilesUi, EditorUi, ShellFsUi, Sy
 
         ``localReadFile`` decodes the file as UTF-8, so an undecodable byte
         sequence makes the load fail. ``FileEditor`` must catch that and render
-        its ``file-editor__error`` panel — the app stays alive and no editor
+        its failed-open pane (``file-editor-error``) — the app stays alive and no editor
         status mounts. The file is written straight into the home directory by
         the ``ShellFsUi`` fixture helper (``\\xff`` is never valid in UTF-8) —
         the path the original ``editor.test.js`` could not drive.
