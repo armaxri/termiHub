@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
+import { pointerDragAttributes } from "@/components/ui/dragAttributes";
 
 /** Options of {@link useFolderRowDnd}. */
 export interface FolderRowDndOptions {
@@ -60,5 +61,12 @@ export function useFolderRowDnd({
   const activeData = isOver
     ? (active?.data.current as Record<string, unknown> | undefined)
     : undefined;
-  return { setRowNode, isOver, activeData, isDragging, dragAttributes, dragListeners };
+  return {
+    setRowNode,
+    isOver,
+    activeData,
+    isDragging,
+    dragAttributes: pointerDragAttributes(dragAttributes),
+    dragListeners,
+  };
 }

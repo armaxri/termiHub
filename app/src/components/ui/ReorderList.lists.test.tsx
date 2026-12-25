@@ -24,6 +24,7 @@ import { useAppStore } from "@/store/appStore";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { WorkspaceSidebar } from "@/components/WorkspaceSidebar/WorkspaceSidebar";
 import { SchedulesSection } from "@/components/Schedules/SchedulesSection";
+import { expectPointerDraggable } from "@/test/dragDescription";
 
 setupConnectionsRegion();
 
@@ -112,7 +113,7 @@ describe.each(cases)("reordering $name (#7906)", (c) => {
 
   it("makes every row draggable, like a connection row", async () => {
     await render();
-    expect(el(c.row("w1")).getAttribute("aria-roledescription")).toBe("draggable");
+    expectPointerDraggable(el(c.row("w1")));
   });
 
   it("moves a row with Ctrl+Shift+ArrowUp, keeps it focused and stores the order", async () => {

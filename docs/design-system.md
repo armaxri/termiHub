@@ -738,6 +738,16 @@ confirmation of its own.
 
 ### Order and folders
 
+- **Every drag context is set up once** (#8589): each `DndContext` spreads `useDndSetup`
+  (`app/src/components/ui/dndSetup.ts`), which gives its sensors and what a screen reader
+  hears. A draggable's description names the real keyboard route: the item's menu (Shift+F10)
+  for rows, tabs and chips, F5 in the transfer view, the arrow keys on an automation step.
+  dnd-kit's "press the space bar to pick up" text appears only where the keyboard sensor is
+  registered (the Settings quick-access list). A pointer-only draggable keeps its own role
+  (`pointerDragAttributes` in `ui/dragAttributes.ts` drops dnd-kit's role description), and
+  the drag announcements say the item's name, never its id. A guard test (`dndSetup.guard.test.ts`) rejects a bare
+  `DndContext`.
+
 - **A list the user curates keeps the user's order** and reorders by drag and by the keyboard move
   shortcuts, with the same drop indicators and the same screen-reader announcement everywhere
   (#7906). This covers connections, automations, workspaces, schedules, network monitors and
@@ -746,7 +756,7 @@ confirmation of its own.
 - **Reorder is implemented once.** `useListReorder` (`app/src/hooks/`) holds the moves, the
   keys (Ctrl/Cmd+Shift+ArrowUp/Down), the announcement ("Moved … to position 2 of 5") and
   `useReorderRow`, which makes a row draggable and a drop target; `ReorderList`
-  (`app/src/components/ui/`) is a flat list's drag context; `MoveMenuItems` gives the row menu
+  (`app/src/components/ui/`) is a flat list's drag context (`useReorderDnd`); `MoveMenuItems` gives the row menu
   **Move up** / **Move down**; `ui/row.css` draws the one look (`.ui-row--reorder-over`, a solid
   accent line at the top of the row the dragged one lands on, `.ui-row--dragging`, and the
   drag preview `.ui-drag-preview`). Moving into a folder has one look too (#7993), for a
