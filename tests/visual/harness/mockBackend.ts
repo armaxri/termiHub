@@ -1942,6 +1942,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
       return scenario.editorPickers ? SSH_KEY_VALID : null;
     case "list_available_shells":
       return ["bash", "zsh"];
+    // No WSL in the browser; a spec sets `answers.list_wsl_distributions` (#8845).
+    case "list_wsl_distributions":
+      return { state: "noneInstalled" };
     case "vscode_available":
       return false;
     case "restore_resolve_mode":

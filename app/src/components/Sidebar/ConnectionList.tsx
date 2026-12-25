@@ -153,6 +153,7 @@ import { FavoriteToggleButton } from "./FavoriteToggleButton";
 import { FavoritesGroup } from "./FavoritesGroup";
 import { favoriteEntries, toggleConnectionFavorite } from "@/utils/connectionFavorites";
 import { connectionsNewAction } from "./ConnectionsNewMenu";
+import { useLocalShellChoices } from "@/store/localShellChoices";
 import { folderTreeMenuEntries } from "./FolderTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import "./ConnectionList.css";
@@ -1074,6 +1075,9 @@ function ConnectionListView() {
   // `connections` region (#2225).
   const { folders, connections: allConnections } = useProjectedConnections();
   const connectionTypes = useAppStore((s) => s.connectionTypes);
+  const addLocalShellTab = useAppStore((s) => s.addLocalShellTab);
+  // New ▾ ▸ New terminal (#8845).
+  const shellChoices = useLocalShellChoices();
   // The ordered remote-agent list + per-agent saved-definition map, sourced from
   // the authoritative `agents` region (#2226).
   const { remoteAgents, agentDefinitions, agentFolders } = useProjectedAgents();
@@ -2105,6 +2109,8 @@ function ConnectionListView() {
               savedSection.setOpen(true);
               setCreatingFolder(true);
             },
+            shellChoices,
+            onNewTerminal: (choice) => addLocalShellTab({ shell: choice.shell }),
           }),
         ]}
         menuEntries={withImportExportEntry(

@@ -72,3 +72,36 @@ describe("New terminal honours Settings ▸ Default shell (#7896)", () => {
     expect(tabOf(id)?.config).toEqual({ type: "local", config: { shell: "zsh" } });
   });
 });
+
+describe("New terminal opens a chosen shell or a WSL default (#8845)", () => {
+  it("opens a WSL tab for a WSL distribution set as Default shell", () => {
+    useSettings({ defaultShell: "wsl:Ubuntu" });
+    const id = useAppStore.getState().addLocalShellTab();
+    const tab = tabOf(id);
+    expect(tab?.connectionType).toBe("wsl");
+    expect(tab?.config).toEqual({ type: "wsl", config: { distribution: "Ubuntu" } });
+    expect(tab?.title).toBe("WSL: Ubuntu");
+  });
+
+  it("opens the chosen shell instead of the default", () => {
+    useSettings({ defaultShell: "bash" });
+    const id = useAppStore.getState().addLocalShellTab({ shell: { shell: "fish" } });
+    expect(tabOf(id)?.config).toEqual({ type: "local", config: { shell: "fish" } });
+    expect(tabOf(id)?.connectionType).toBe("local");
+    expect(tabOf(id)?.title).toBe("Fish");
+  });
+
+  it("opens a chosen WSL distribution as a WSL tab", () => {
+    useSettings({});
+    const id = useAppStore.getState().addLocalShellTab({ shell: { shell: "wsl:Debian" } });
+    expect(tabOf(id)?.config).toEqual({ type: "wsl", config: { distribution: "Debian" } });
+    expect(tabOf(id)?.connectionType).toBe("wsl");
+  });
+
+  it("numbers a second tab of the same choice", () => {
+    useSettings({});
+    useAppStore.getState().addLocalShellTab({ shell: { shell: "fish" } });
+    const id = useAppStore.getState().addLocalShellTab({ shell: { shell: "fish" } });
+    expect(tabOf(id)?.title).toBe("Fish 2");
+  });
+});
