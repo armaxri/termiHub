@@ -280,6 +280,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     // other tab shortcuts; neither is bound to anything else.
     action: "toggle-pin-tab",
     label: "Pin or unpin tab",
+    formerLabels: ["Pin tab", "Unpin tab"],
     category: "terminal",
     macDefault: { key: "p", meta: true, alt: true },
     winLinuxDefault: { key: "P", alt: true, shift: true },
@@ -297,6 +298,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   {
     action: "find-in-terminal",
     label: "Find in terminal",
+    formerLabels: ["Find"],
     category: "terminal",
     macDefault: { key: "f", meta: true },
     winLinuxDefault: { key: "F", ctrl: true, shift: true },
@@ -390,6 +392,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   {
     action: "move-tab-to-new-window",
     label: "Move tab to new window",
+    formerLabels: ["Move to new window"],
     category: "terminal",
     // Ships unbound: the primary surface is the tab context menu (#1901); this
     // entry exists so the action is command-palette reachable.
@@ -399,7 +402,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "toggle-macro-recording",
-    label: "Record automation (start/stop)",
+    label: "Record automation",
+    formerLabels: ["Record automation (start/stop)"],
     category: "terminal",
     // Ships unbound to avoid colliding with shell/tmux/vim keys; the user can
     // assign a binding in Settings. Reachable now via the toolbar button and the
@@ -420,7 +424,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "toggle-session-logging",
-    label: "Toggle session logging",
+    label: "Log session output",
+    formerLabels: ["Toggle session logging"],
     category: "terminal",
     // Ships unbound (#5779): every free Ctrl+Shift / Alt+Shift letter that reads
     // as "log" is either taken or a key terminal programs expect, and logging is
@@ -517,7 +522,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "toggle-broadcast",
-    label: "Toggle broadcast input",
+    label: "Broadcast input",
+    formerLabels: ["Toggle broadcast input"],
     category: "terminal",
     macDefault: { key: "B", meta: true, shift: true },
     // Ctrl+Shift+B is already the default for toggle-sidebar on Windows/Linux
@@ -562,6 +568,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   {
     action: "split-right",
     label: "Split right",
+    formerLabels: ["Split terminal right"],
     category: "navigation",
     macDefault: { key: "\\", meta: true },
     // Avoid Ctrl+\: sends SIGQUIT (force-kill) to foreground process.
@@ -571,6 +578,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   {
     action: "split-down",
     label: "Split down",
+    formerLabels: ["Split terminal down"],
     category: "navigation",
     macDefault: { key: "\\", meta: true, shift: true },
     // Sibling to split-right; "-" reads as a horizontal divider for a downward split.
@@ -661,7 +669,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "merge-panel",
-    label: "Merge panel into its neighbour",
+    label: "Merge panels",
+    formerLabels: ["Merge panel into its neighbour"],
     category: "navigation",
     // Moves every tab of the active split into the neighbour that takes its
     // space and drops the split, ending no session (#6750). Ships unbound;
@@ -772,6 +781,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   {
     action: "close-tab-group",
     label: "Close tab group",
+    formerLabels: ["Close group"],
     category: "tab-groups",
     macDefault: { key: "w", meta: true, shift: true },
     // Ctrl+Shift+W is Close Tab on Win/Linux. Ctrl+Shift+Q is the usual Linux

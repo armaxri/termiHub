@@ -112,7 +112,8 @@ describe("TerminalToolbarMore (#5756)", () => {
       "terminal-view-record",
       "terminal-view-run-automation",
     ]);
-    expect(rows[0].text).toContain("Broadcast input…");
+    // Each row carries its action's one name (#8735); a click asks for the scope.
+    expect(rows[0].text).toContain("Start broadcasting input…");
     expect(rows[3].text).toContain("Run automation…");
     expect(menu.getAttribute("data-align")).toBe("end");
   });
@@ -148,7 +149,6 @@ describe("TerminalToolbarMore (#5756)", () => {
         loggingActive: true,
         run: {
           chipLabel: "Stop “Deploy” (33 % typed)",
-          menuLabel: "Stop automation (33 % typed)",
         },
       })
     );
@@ -200,7 +200,8 @@ describe("TerminalToolbarMore (#5756)", () => {
   it("says Stop recording on the record row while a recording runs (#8044)", async () => {
     render(props());
     await openMenu();
-    expect(q("terminal-view-record")!.textContent).toBe("Record automation");
+    // No terminal is active in this test: the palette's words (#8735).
+    expect(q("terminal-view-record")!.textContent).toBe("Open a terminal and record");
     expect(q("terminal-view-record")!.querySelector(".lucide-circle-dot")).not.toBeNull();
     act(() => root.unmount());
     root = createRoot(container);
@@ -255,7 +256,6 @@ describe("TerminalToolbarMore (#5756)", () => {
         recordingLabel: "Stop recording",
         run: {
           chipLabel: "Stop “Deploy” (50 % typed)",
-          menuLabel: "Stop automation (50 % typed)",
         },
       })
     );
@@ -276,7 +276,6 @@ describe("TerminalToolbarMore (#5756)", () => {
     const p = props({
       run: {
         chipLabel: "Stop “Health check” (step 2 of 3)",
-        menuLabel: "Stop automation (step 2 of 3)",
       },
     });
     render(p);
@@ -286,8 +285,9 @@ describe("TerminalToolbarMore (#5756)", () => {
     act(() => q("terminal-view-active-playback")!.click());
     expect(p.onStopRun).toHaveBeenCalledTimes(1);
     await openMenu();
+    // The chip's words, as the palette says them (#8735).
     expect(q("terminal-view-run-automation")!.textContent).toContain(
-      "Stop automation (step 2 of 3)"
+      "Stop “Health check” (step 2 of 3)"
     );
   });
 

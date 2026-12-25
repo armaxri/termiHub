@@ -18,6 +18,7 @@ import { buildWindowPickerEntries, hasOtherWindows } from "@/utils/windowPicker"
 import { WindowPickerItems } from "./WindowPickerItems";
 import { keepsPinnedHint } from "@/utils/pinnedTabs";
 import { getActionAccelerator } from "@/services/keybindings";
+import { actionLabel } from "@/services/actionLabel";
 import { localKeyShortcut } from "@/services/localKeys";
 
 /**
@@ -98,11 +99,11 @@ export function TabManagementTop({
         >
           {pinned ? (
             <>
-              <PinOff size={ICON_SIZE.sm} /> Unpin tab
+              <PinOff size={ICON_SIZE.sm} /> {actionLabel("toggle-pin-tab", { pinned })}
             </>
           ) : (
             <>
-              <Pin size={ICON_SIZE.sm} /> Pin tab
+              <Pin size={ICON_SIZE.sm} /> {actionLabel("toggle-pin-tab", { pinned })}
             </>
           )}
         </MenuItem>
@@ -216,7 +217,7 @@ export function TabManagementMove({
           shortcut={getActionAccelerator("move-tab-to-new-window")}
           data-testid="tab-context-move-new-window"
         >
-          <ExternalLink size={ICON_SIZE.sm} /> Move to new window
+          <ExternalLink size={ICON_SIZE.sm} /> {actionLabel("move-tab-to-new-window")}
         </MenuItem>
       )}
       {showMoveToExisting && (
@@ -283,7 +284,7 @@ export function TabManagementClose({
         shortcut={getActionAccelerator("close-tab")}
         data-testid="tab-context-close"
       >
-        <X size={ICON_SIZE.sm} /> Close tab
+        <X size={ICON_SIZE.sm} /> {actionLabel("close-tab")}
       </MenuItem>
       {onCloseOthers && (
         <MenuItem onSelect={() => onCloseOthers()} data-testid="tab-context-close-others">

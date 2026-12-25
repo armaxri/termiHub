@@ -24,8 +24,8 @@ import {
 } from "@/store/layoutSelectors";
 import { getAllLeaves } from "@/utils/panelTree";
 import type { PanelNode, TabGroup } from "@/types/terminal";
-import { getActionAccelerator, withActionAccelerator } from "@/services/keybindings";
-import { t } from "@/i18n/catalog";
+import { getActionAccelerator } from "@/services/keybindings";
+import { actionLabel, actionTitle } from "@/services/actionLabel";
 import { FirstRunImportActions } from "./FirstRunImportActions";
 import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import "./EmptyWindowState.css";
@@ -167,7 +167,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
   const shownNames = shown.map((c) => c.name);
   // The palette's live binding (platform names, user rebinding) for the hint (#7199).
   const paletteKey = compact ? null : getActionAccelerator("command-palette");
-  const closePanelTitle = withActionAccelerator(t("terminalToolbar.closePanel"), "close-panel");
+  const closePanelTitle = actionTitle("close-panel");
   const close =
     panelId === undefined ? null : emptyPanelClose(panelId, tabGroups, activeTree, activeGroupId);
   const emptyTitle =
@@ -270,7 +270,7 @@ export function EmptyWindowState({ panelId }: EmptyWindowStateProps = {}) {
                       onClick={() => closePanelGuarded(panelId)}
                       data-testid="empty-panel-close"
                     >
-                      {t("terminalToolbar.closePanel")}
+                      {actionLabel("close-panel")}
                     </Button>
                   </Tooltip>
                 )}

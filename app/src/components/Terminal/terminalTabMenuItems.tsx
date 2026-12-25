@@ -13,7 +13,7 @@ import {
 import { MenuCheckboxItem, MenuItem, MenuSeparator, StopIcon } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { getActionAccelerator } from "@/services/keybindings";
+import { actionMenuEntry } from "@/services/actionLabel";
 import type { TerminalTab } from "@/types/terminal";
 import type { TabStatus } from "@/utils/tabStatus";
 import { endSessionMenuLabel, isLocalProcessTab, sessionEndActionLabel } from "./dropCopy";
@@ -275,9 +275,8 @@ export function terminalTabMenuItems(input: TerminalTabMenuInput): TabMenuEntry[
     entries.push({
       kind: "item",
       testId: "tab-context-clear",
-      label: "Clear terminal",
       icon: Eraser,
-      shortcut: getActionAccelerator("clear-terminal"),
+      ...actionMenuEntry("clear-terminal"),
       onSelect: input.onClear,
     });
   }

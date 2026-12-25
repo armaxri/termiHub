@@ -2102,19 +2102,11 @@ const en = {
   // ── Terminal toolbar (#5756) ────────────────────────────────────────────
   // Layout icons stay visible; session and automation actions live in the "…"
   // menu, and an active one shows as a chip beside the icons.
-  "terminalToolbar.newTerminal": "New terminal",
-  "terminalToolbar.splitRight": "Split terminal right",
-  "terminalToolbar.splitDown": "Split terminal down",
-  "terminalToolbar.closePanel": "Close panel",
   "terminalToolbar.closePanel.named": "Close panel {pane}",
   "terminalToolbar.newTerminal.named": "New terminal in panel {pane}",
   "terminalToolbar.splitRight.named": "Split panel {pane} right",
   "terminalToolbar.splitDown.named": "Split panel {pane} down",
-  "terminalToolbar.mergePanel": "Merge panels",
-  "terminalToolbar.evenOutPanels": "Even out panels",
-  "terminalToolbar.toggleSidebar": "Toggle sidebar",
   "terminalToolbar.more": "More terminal actions",
-  "terminalToolbar.broadcast.start": "Broadcast input…",
   "automation.wait.message": "Type what the terminal asks for",
   "automation.wait.password": "Type your password",
   "automation.wait.stepNote":
@@ -2154,16 +2146,11 @@ const en = {
   "automation.notRun": "Not run: it was stopped before its turn",
   "automation.wait.unattended":
     "It stops to let you type in the terminal, and nobody is there when it starts by itself. Nothing was typed.",
-  "terminalToolbar.broadcast.stop": "Stop broadcast",
   "terminalToolbar.logging.start": "Log session output",
   "terminalToolbar.logging.stop": "Stop logging output",
   // The transcript holds secrets the session printed, too (#7761).
   "terminalToolbar.logging.description": "Saves everything the session prints to a file",
-  "terminalToolbar.record.start": "Record automation",
-  "terminalToolbar.record.stop": "Stop recording",
   "terminalToolbar.play.start": "Run automation…",
-  "terminalToolbar.play.stop": "Stop automation ({percent} % typed)",
-  "terminalToolbar.play.stopRun": "Stop automation ({progress})",
   "terminalToolbar.chip.broadcast": "Broadcasting",
   "terminalToolbar.chip.logging": "Logging",
   "terminalToolbar.chip.recording": "Stop recording",
