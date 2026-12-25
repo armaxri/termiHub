@@ -1206,7 +1206,39 @@ const BUSY_MONITORS_VIEW = {
   statsCache: {},
 };
 
+/**
+ * The `settings` region's channels, and the last-check time a check stamped
+ * (#8575). Like the backend, `check_for_updates` stamps `updates.lastCheckTime`
+ * and folds it into the region, so Settings ▸ Updates can show "Up to date".
+ * The stamp is fixed so screenshots don't change from run to run.
+ */
+const settingsRegion = {
+  channels: [] as { onmessage?: (frame: unknown) => void }[],
+  lastCheckTime: null as string | null,
+};
+
+/** The time every harness update check stamps. */
+const CHECK_STAMP = "2026-12-09T00:14:18Z";
+
+/** Stamp the last-check time and push the settings region to the page. */
+function stampLastCheck(): void {
+  settingsRegion.lastCheckTime = CHECK_STAMP;
+  const frame = {
+    kind: "snapshot" as const,
+    region: "settings",
+    version: ++version,
+    view: settingsFor(window.__VISUAL_SCENARIO__ ?? {}),
+  };
+  for (const channel of settingsRegion.channels) channel.onmessage?.(frame);
+}
+
 function settingsFor(scenario: VisualScenario): unknown {
+  const base = baseSettingsFor(scenario) as { updates?: Record<string, unknown> };
+  if (!settingsRegion.lastCheckTime) return base;
+  return { ...base, updates: { ...base.updates, lastCheckTime: settingsRegion.lastCheckTime } };
+}
+
+function baseSettingsFor(scenario: VisualScenario): unknown {
   const settings = scenario.importConfirmations ? IMPORT_CONFIRMED_SETTINGS : FRESH_SETTINGS;
   return {
     ...settings,
@@ -1601,6 +1633,8 @@ export function handleCommand(cmd: string, args: Args): unknown {
   const wire = connectionsWire.loadConnectionsAndFolders;
   const intentKind = (args?.intent as { kind?: string } | undefined)?.kind;
   (window.__VISUAL_INVOKED__ ??= []).push(intentKind ? `${cmd}:${intentKind}` : cmd);
+  // The backend stamps the last-check time on every check (#8575).
+  if (cmd === "check_for_updates") stampLastCheck();
   if (scenario.answers && cmd in scenario.answers) return scenario.answers[cmd];
   // mockIPC awaits this, so a throw rejects the command.
   if (scenario.rejects && cmd in scenario.rejects) throw scenario.rejects[cmd];
@@ -1619,6 +1653,9 @@ export function handleCommand(cmd: string, args: Args): unknown {
       }
       if (region === "agents" && args?.channel) {
         agentStatus.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
+      }
+      if (region === "settings" && args?.channel) {
+        settingsRegion.channels.push(args.channel as { onmessage?: (frame: unknown) => void });
       }
       if (region === "system-monitors" && args?.channel) {
         systemMonitors.channels.push(args.channel as { onmessage?: (frame: unknown) => void });

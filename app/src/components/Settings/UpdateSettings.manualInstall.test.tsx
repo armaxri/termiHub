@@ -1,6 +1,6 @@
 /**
  * #7040: Settings ▸ Updates when the update found can't be installed in place.
- * The page says why and what to do, links the release notes, labels the dot,
+ * The page says why and what to do, shows the release notes, labels the dot,
  * and shows every time in the one date-time format.
  */
 import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarness";
@@ -101,16 +101,28 @@ describe("UpdateSettings — an update this build installs by hand (#7040)", () 
     );
   });
 
-  it("links the release notes as “What's new”", async () => {
-    useAppStore.setState({ updateCheckState: "available", updateInfo: NO_KEY });
-    await render();
-    const link = query("update-whats-new") as HTMLButtonElement;
-    expect(link.textContent).toBe("What's new in v99.0.0");
-    expect(link.className).toContain("ui-btn--link");
-    await act(async () => {
-      link.click();
+  it("shows the release notes in place under “What's new” (#8575)", async () => {
+    useAppStore.setState({
+      updateCheckState: "available",
+      updateInfo: { ...NO_KEY, releaseNotes: "## Fixes\n- See https://github.com/o/r/pull/7" },
     });
-    expect(mockedOpenUrl).toHaveBeenCalledWith(NO_KEY.releaseUrl);
+    await render();
+    const toggle = query("update-whats-new") as HTMLButtonElement;
+    expect(toggle.textContent).toBe("What's new in v99.0.0");
+    expect(query("update-whats-new-notes")).toBeNull();
+    await act(async () => {
+      toggle.click();
+    });
+    // The same formatted view as the popup: no browser, no raw markdown.
+    const notes = query("update-whats-new-notes")!;
+    expect(mockedOpenUrl).not.toHaveBeenCalled();
+    expect(toggle.textContent).toBe("Hide what's new");
+    expect(notes.className).toBe("release-notes");
+    expect(notes.textContent).not.toMatch(/##|https:\/\//);
+    await act(async () => {
+      notes.querySelector("a")!.click();
+    });
+    expect(mockedOpenUrl).toHaveBeenCalledWith("https://github.com/o/r/pull/7");
   });
 
   it("offers no “What's new” for a release without notes", async () => {
