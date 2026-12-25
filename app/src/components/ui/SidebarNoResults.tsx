@@ -31,9 +31,10 @@ export interface SidebarNoResultsProps {
  * every item. It reads `No <things> match “<query>”.` and offers Clear search,
  * the same in every list. The quoted query stays on one line: whole when it
  * fits, else cut in its middle by the shared middle cut, never wrapped or cut
- * at its end. Rendered only by `SidebarSearch` (its `nothingMatches`), right
- * under the field, so it sits in the same place in every view. First use (no
- * items at all) is `SidebarEmptyState`.
+ * at its end. Rendered by `SidebarSearch` (its `nothingMatches`), right
+ * under the field, so it sits in the same place in every view, and by the Log
+ * Viewer when its search hides every entry (#8574), so that search reads the
+ * same. First use (no items at all) is `SidebarEmptyState`.
  */
 export function SidebarNoResults({
   things,

@@ -111,7 +111,7 @@ describe("CommandPalette", () => {
       keydown("Enter");
       await act(async () => Promise.resolve());
       expect(stopEmbeddedServer).toHaveBeenCalledWith("web");
-      expect(error).toHaveBeenCalledWith("Couldn't stop Release builds", { description: "no" });
+      expect(error).toHaveBeenCalledWith("Couldn't stop “Release builds”", { description: "no" });
       error.mockRestore();
     });
 

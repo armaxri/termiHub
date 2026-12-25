@@ -34,6 +34,7 @@ import {
   nativePluginTrustAnchor,
 } from "@/components/Settings/settingsAnchors";
 import { usePluginSandbox } from "@/store/usePluginSandbox";
+import { lastPluginExitReason } from "@/components/Terminal/pluginExitCopy";
 import { PluginUpdateSection } from "./PluginUpdateSection";
 import { currentIndexOffer, usePluginUpdateStore } from "@/plugins/pluginUpdateStore";
 import { usePluginHostPlatform } from "@/hooks/usePluginHostPlatform";
@@ -153,6 +154,12 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
   const disabledReason = isError
     ? undefined
     : pluginOffReason(autoDisabledReason(plugin, sandbox.plugins[manifest.id]));
+  // Why it last crashed, e.g. "Plugin process exited with signal 11" (#8557):
+  // the same line the session's crash strip shows, so the page explains a
+  // crash-looping plugin as well as the strip before the user switches it on.
+  const exitReason = disabledReason
+    ? lastPluginExitReason(sandbox.plugins[manifest.id]?.process)
+    : undefined;
   // The pill says the row's word: "Crashed" when the host switched it off (#8176).
   const crashed = pluginCrashed(state, disabledReason);
   // The row's mark (#8227): the pill and the banners draw its glyph and tone.
@@ -332,7 +339,17 @@ export function PluginDetailPanel({ meta, isVisible }: PluginDetailPanelProps) {
           >
             {stateMark?.glyph ?? warningGlyph()}
           </span>
-          <div>{disabledReason}</div>
+          <div>
+            {disabledReason}
+            {exitReason && (
+              <div
+                className="plugin-detail__notice-detail"
+                data-testid="plugin-detail-disabled-reason-exit"
+              >
+                Last exit: {exitReason}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

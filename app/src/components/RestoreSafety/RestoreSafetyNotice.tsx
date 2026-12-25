@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
-import { History } from "lucide-react";
-import { Button } from "@/components/ui";
+import { CheckCircle2 } from "lucide-react";
+import { Button, InlineStatus } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import type { RestoreSafetyNotice as Notice } from "@/types/backup";
 import { formatCalendarDate } from "@/utils/formatters";
@@ -69,7 +69,13 @@ export function RestoreSafetyNotice({ notice, error, onUndo, onClose }: RestoreS
       data-testid="restore-safety-notice"
     >
       <div className="restore-safety__header">
-        <History size={ICON_SIZE.sm} aria-hidden />
+        {/* A finished restore or undo: the success tone of every completed action (#8577). */}
+        <CheckCircle2
+          size={ICON_SIZE.sm}
+          className="restore-safety__icon"
+          aria-hidden
+          data-testid="restore-safety-icon"
+        />
         <span id="restore-safety-title" className="restore-safety__title">
           {restored ? "Backup restored" : "Restore undone"}
         </span>
@@ -78,9 +84,7 @@ export function RestoreSafetyNotice({ notice, error, onUndo, onClose }: RestoreS
         {noticeText(notice)}
       </p>
       {error && (
-        <p className="restore-safety__error" role="alert" data-testid="restore-safety-error">
-          {error}
-        </p>
+        <InlineStatus kind="error" role="alert" message={error} testId="restore-safety-error" />
       )}
       {/* Undo is what the notice is for: the one primary action (undo-1, #7524). */}
       {restored && (

@@ -458,7 +458,7 @@ describe("appStore — plugins (#1993)", () => {
 
     await expect(useAppStore.getState().uninstallPlugin("gone")).rejects.toThrow("in use");
 
-    expect(toastError).toHaveBeenCalledWith("Couldn't uninstall Plugin gone — in use", {
+    expect(toastError).toHaveBeenCalledWith("Couldn't uninstall “Plugin gone” — in use", {
       id: "toast-id",
     });
     // The list is not refreshed / cleared on failure.
@@ -487,7 +487,7 @@ describe("appStore — plugins (#1993)", () => {
 
     await expect(useAppStore.getState().enablePlugin("toggle")).rejects.toThrow("incompatible");
 
-    expect(toastError).toHaveBeenCalledWith("Couldn't enable Plugin toggle — incompatible", {
+    expect(toastError).toHaveBeenCalledWith("Couldn't enable “Plugin toggle” — incompatible", {
       id: "toast-id",
     });
   });
@@ -511,7 +511,7 @@ describe("appStore — plugins (#1993)", () => {
 
     await expect(useAppStore.getState().disablePlugin("toggle")).rejects.toThrow("cannot disable");
 
-    expect(toastError).toHaveBeenCalledWith("Couldn't disable Plugin toggle — cannot disable", {
+    expect(toastError).toHaveBeenCalledWith("Couldn't disable “Plugin toggle” — cannot disable", {
       id: "toast-id",
     });
   });
@@ -549,7 +549,7 @@ describe("appStore — plugins (#1993)", () => {
       await expect(
         useAppStore.getState().updatePluginSettings("k8s", { namespace: "prod" })
       ).rejects.toThrow("disk full");
-      expect(toastError).toHaveBeenCalledWith("Couldn't save Plugin k8s settings — disk full");
+      expect(toastError).toHaveBeenCalledWith("Couldn't save “Plugin k8s” settings — disk full");
     });
   });
 
@@ -601,7 +601,7 @@ describe("appStore — plugins (#1993)", () => {
       vi.mocked(apiUninstallPlugin).mockRejectedValueOnce(new Error("in use"));
       await expect(useAppStore.getState().uninstallPlugin("ghost")).rejects.toThrow("in use");
       expect(toastLoading).toHaveBeenCalledWith("Uninstalling ghost…");
-      expect(toastError).toHaveBeenCalledWith("Couldn't uninstall ghost — in use", {
+      expect(toastError).toHaveBeenCalledWith("Couldn't uninstall “ghost” — in use", {
         id: "toast-id",
       });
       expect(apiListPlugins).not.toHaveBeenCalled();
@@ -611,7 +611,7 @@ describe("appStore — plugins (#1993)", () => {
       useAppStore.setState({ plugins: [makePlugin("toggle", "disabled")] });
       vi.mocked(apiEnablePlugin).mockRejectedValueOnce(new Error("boot failed"));
       await expect(useAppStore.getState().enablePlugin("toggle")).rejects.toThrow("boot failed");
-      expect(toastError).toHaveBeenCalledWith("Couldn't enable Plugin toggle — boot failed", {
+      expect(toastError).toHaveBeenCalledWith("Couldn't enable “Plugin toggle” — boot failed", {
         id: "toast-id",
       });
       expect(apiListPlugins).not.toHaveBeenCalled();
@@ -636,7 +636,7 @@ describe("appStore — plugins (#1993)", () => {
       await expect(useAppStore.getState().updatePluginSettings("k8s", { a: 1 })).rejects.toBe(
         "quota exceeded"
       );
-      expect(toastError).toHaveBeenCalledWith("Couldn't save k8s settings — quota exceeded");
+      expect(toastError).toHaveBeenCalledWith("Couldn't save “k8s” settings — quota exceeded");
     });
   });
 

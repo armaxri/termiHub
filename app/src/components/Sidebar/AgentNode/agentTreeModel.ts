@@ -5,7 +5,7 @@
  */
 import type { AgentDefinitionInfo, AgentFolderInfo } from "@/services/api";
 import type { AgentTreeFilter } from "@/utils/agentTreeSearch";
-import { findMatchRange } from "@/utils/connectionSearch";
+import { findMatchRange } from "@/utils/searchHighlight";
 import { sortAgentTreeEntries } from "@/utils/agentTreeOrder";
 import type { MatchRange } from "@/utils/textHighlight";
 

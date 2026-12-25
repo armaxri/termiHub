@@ -266,11 +266,18 @@ import of a type's glyph.
 | Copy name, the name as text: a file row's menu in the File browser and each transfer pane (never the plain copy glyph, which copies the file)                                                     | `clipboard-type`                                 | `MEANING_ICONS.copyName`           |
 | Copy path, a path as text: a file row's menu, a listing's "…" menu, the path bar's button, the folded breadcrumb, Settings' data folder                                                           | `copy-slash`                                     | `MEANING_ICONS.copyPath`           |
 | Duplicate, a copy of an item as a new item: every row menu's Duplicate, a service row's Duplicate, a file's Copy to… (never the plain copy glyph)                                                 | `copy-plus`                                      | `MEANING_ICONS.duplicate`          |
+| Restore a termiHub backup: the start screen's and the palette's Restore from backup…, Settings ▸ Backup & restore's Restore… (never the import glyph)                                             | `archive-restore`                                | `MEANING_ICONS.restoreBackup`      |
 | Update, or an update available: an agent's Update agent…, version badge, update strip and Update dialog, a plugin's update notice (never the straight up arrow)                                   | `circle-arrow-up`                                | `MEANING_ICONS.update`             |
 | An agent's running sessions: a connected agent's Running sessions… (never the shell glyph New shell session draws)                                                                                | `layout-list`                                    | `MEANING_ICONS.runningSessions`    |
 | A dropped link: a terminal's and a remote desktop's "Session ended" for a lost link, "Session lost", the tab mark of either, a remote editor's lost link                                          | `wifi-off`                                       | `SESSION_END_ICONS.link`           |
 | Power on or off: Shut down agent…, Wake, switching a plugin or a schedule on or off                                                                                                               | `power`                                          | direct import                      |
 | Restart, Reset to default, Reload and Run again (a session, plugin, service, monitor or app update; a setting, layout or zoom; a crashed window or a changed file; a past run, "Set up again")    | `rotate-ccw`                                     | direct import, listed in the guard |
+
+The first steps a new user is offered (New connection, New terminal, Import from another tool and
+Restore from backup) have one label and one glyph, defined once in `FIRST_STEP_ACTIONS`
+(`utils/firstStepActions.ts`). The start screen, the Connections empty state and "New" menu, the
+File browser's empty state and the command palette all read from it (#8537): New connection draws
+the plus, New terminal `MEANING_ICONS.terminal`, Import the import glyph and Restore its own.
 
 `utils/meaningIcons.guard.test.ts` fails when a production file imports a built-in connection
 type's glyph (SSH, local shell, serial, Telnet, Docker, VNC, RDP or agent) outside the type map and
@@ -458,9 +465,21 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
      quick-connect field in the toolbar strip itself (`leading`), beside the "…"; Escape on the
      empty field or leaving it empty gives the strip its action back (#8179).
 3. Search: `SidebarSearch` (`app/src/components/ui/`), the one wrapper around `SearchInput`. The
-   placeholder reads `Search <things>`, the clear button "Clear search", and an optional match
-   count sits beside it. The search is shown whenever the list has items. It is the only text
-   field under the toolbar in every view: Recent's quick connect lives in the toolbar (#8179).
+   placeholder reads `Search <things>`, the clear button "Clear search", and the match count
+   ("3 matches") sits beside it while something is searched. The search is shown whenever the
+   list has items. It is the only text field under the toolbar in every view: Recent's quick
+   connect lives in the toolbar (#8179). Every view says why a row matched the same way (#8570):
+   the matched part of its name is highlighted, and a row matched on another of its texts (a
+   host, a description, a tag, a serial port path, a tool's other name) shows that text muted
+   under its name with its match marked. The helpers are shared: `utils/searchHighlight.ts`
+   (`searchHit`, `findMatchRange`, `searchCountLabel`), `MatchText` (`app/src/components/ui/`)
+   for marked text, and `TreeMatchLabel` for a row's name and line; `useListFilter` returns a
+   list's count and hits, and `TreeListRow` takes a row's `searchHit`. A "Show only" chip in
+   Services still says how many of each group it left ("1 of 2 shown"). Its keys are the same in
+   every view too (#8576): Enter opens the top hit (each view passes `onActivateTopHit`, the same
+   action as Enter on that row), ArrowDown moves to the first result (a tree row, or a plain row
+   marked `data-sidebar-result`), Escape clears and then leaves the field, and Cmd/Ctrl+F anywhere
+   in the sidebar focuses it (bound by `Sidebar`, so a terminal keeps its find key).
 4. The content. Collapsible sections use the one section header (`SidebarSectionHeader`): one
    chevron, an optional hint and count, responsive actions, collapse wired with `aria-controls`, and
    the collapse state kept in one store for the app session (`sidebarSections.ts`). A Services
@@ -726,6 +745,16 @@ confirmation of its own.
 
 ### Order and folders
 
+- **Every drag context is set up once** (#8589): each `DndContext` spreads `useDndSetup`
+  (`app/src/components/ui/dndSetup.ts`), which gives its sensors and what a screen reader
+  hears. A draggable's description names the real keyboard route: the item's menu (Shift+F10)
+  for rows, tabs and chips, F5 in the transfer view, the arrow keys on an automation step.
+  dnd-kit's "press the space bar to pick up" text appears only where the keyboard sensor is
+  registered (the Settings quick-access list). A pointer-only draggable keeps its own role
+  (`pointerDragAttributes` in `ui/dragAttributes.ts` drops dnd-kit's role description), and
+  the drag announcements say the item's name, never its id. A guard test (`dndSetup.guard.test.ts`) rejects a bare
+  `DndContext`.
+
 - **A list the user curates keeps the user's order** and reorders by drag and by the keyboard move
   shortcuts, with the same drop indicators and the same screen-reader announcement everywhere
   (#7906). This covers connections, automations, workspaces, schedules, network monitors and
@@ -734,7 +763,7 @@ confirmation of its own.
 - **Reorder is implemented once.** `useListReorder` (`app/src/hooks/`) holds the moves, the
   keys (Ctrl/Cmd+Shift+ArrowUp/Down), the announcement ("Moved … to position 2 of 5") and
   `useReorderRow`, which makes a row draggable and a drop target; `ReorderList`
-  (`app/src/components/ui/`) is a flat list's drag context; `MoveMenuItems` gives the row menu
+  (`app/src/components/ui/`) is a flat list's drag context (`useReorderDnd`); `MoveMenuItems` gives the row menu
   **Move up** / **Move down**; `ui/row.css` draws the one look (`.ui-row--reorder-over`, a solid
   accent line at the top of the row the dragged one lands on, `.ui-row--dragging`, and the
   drag preview `.ui-drag-preview`). Moving into a folder has one look too (#7993), for a
@@ -790,3 +819,8 @@ confirmation of its own.
   agents, All automations, Monitors, Services' groups); a section it does not search (Quick
   actions, Schedules, History) stays. `sidebarHeaderGuard.test.ts` and
   `tests/visual/sidebarNoResults.spec.ts` check it.
+- The **Log Viewer** search uses the same pieces (#8574): `MatchText` with `findMatchRange` marks
+  each entry's match, and a search that hides every entry shows the same `SidebarNoResults`
+  (`No log entries match “<query>”.` with Clear search). "Show all levels" sits before Clear
+  search while the level chips also narrow the list; with no search, the level chips alone
+  hiding everything show "N entries hidden by the current filters" with Show all levels.

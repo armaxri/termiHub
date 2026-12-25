@@ -16,6 +16,7 @@ import { frontendLog } from "@/utils/frontendLog";
 import type { AppState } from "../appStore";
 import { errorMessage } from "@/utils/errorMessage";
 import { clearFailuresOfRunning } from "../serviceFailureToasts";
+import { quotedOr } from "@/utils/failureTitles";
 
 /** The projection region id of the file servers (twin of the Rust const). */
 const SERVICES_REGION = "services";
@@ -91,7 +92,8 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
   },
 
   deleteEmbeddedServer: async (serverId) => {
-    const name = get().embeddedServers.find((s) => s.id === serverId)?.name ?? "file server";
+    const found = get().embeddedServers.find((s) => s.id === serverId)?.name;
+    const name = found ?? "file server";
     try {
       await apiDeleteEmbeddedServer(serverId);
     } catch (err) {
@@ -106,7 +108,10 @@ export const createEmbeddedServersSlice: StateCreator<AppState, [], [], Embedded
       testId: "server-delete-undo-toast",
       onUndo: () =>
         void apiRestoreEmbeddedServer(serverId).catch((err: unknown) =>
-          toast.failure({ title: `Couldn't restore ${name}`, reason: err })
+          toast.failure({
+            title: `Couldn't restore ${quotedOr(found, "the file server")}`,
+            reason: err,
+          })
         ),
     });
   },

@@ -1,4 +1,5 @@
 import type React from "react";
+import type { SearchHit } from "@/utils/searchHighlight";
 import {
   ArrowRightLeft,
   Copy,
@@ -93,6 +94,8 @@ export interface ServiceListItemProps {
   extra?: ServiceRowExtra;
   /** The names of the rows beside it: the shared name cut keeps what parts them. */
   siblingNames?: readonly string[];
+  /** Why the row matched the search (#8570); nothing while none runs. */
+  searchHit?: SearchHit;
   /** A chained hop (#2597): its icon is the link. */
   hop?: boolean;
   className?: string;
@@ -310,6 +313,7 @@ export function ServiceListItem({
   extra,
   hop = false,
   siblingNames,
+  searchHit,
   className,
   rowProps = { tabIndex: 0 },
   onRename,
@@ -560,6 +564,7 @@ export function ServiceListItem({
       indentPx={treeItemPaddingLeft(Math.max(0, level - 2))}
       wrapperTestId={ids.wrapperTestId}
       siblingNames={siblingNames}
+      searchHit={searchHit}
       rename={rename}
       onDoubleClick={() => performQuietly("edit")}
       onKeyDown={onKeyDown}

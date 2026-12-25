@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "fs";
 import { join, dirname, relative, sep } from "path";
 import { fileURLToPath } from "url";
+import { TOAST_GLYPHS } from "./toastGlyphs";
+import type { ToastOptions } from "./toast";
 
 /**
  * Toast-policy guard (#5859).
@@ -94,6 +96,38 @@ export function toastCallSites(file: string, text: string): CallSite[] {
 
 const TOAST_LAYER = join(SRC_DIR, "components", "ui", "Toast");
 
+/** Any toast call, to read the options it passes. */
+const ANY_CALL = /\btoast\.(success|info|warning|error|failure|loading|promise)\(/g;
+const GLYPH = /\bglyph\s*:\s*(?:"([^"]*)"|'([^']*)'|([^,}\s]+))/g;
+
+/** The text of the call that opens at `open` (its `(`), up to its matching `)`. */
+function callText(text: string, open: number): string {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "(") depth++;
+    else if (text[i] === ")" && --depth === 0) return text.slice(open, i + 1);
+  }
+  return text.slice(open);
+}
+
+/**
+ * The icons a toast call of `text` draws other than its kind's (#8561): an
+ * `icon:` (sonner's raw icon, any lucide glyph) or a `glyph:` that is not a
+ * {@link TOAST_GLYPHS} name, each as `toast.<kind> <what>`.
+ */
+export function toastIconOffenders(text: string): string[] {
+  const out: string[] = [];
+  for (const call of text.matchAll(ANY_CALL)) {
+    const args = callText(text, (call.index ?? 0) + call[0].length - 1);
+    if (/\bicon\s*:/.test(args)) out.push(`toast.${call[1]} icon`);
+    for (const g of args.matchAll(GLYPH)) {
+      const name = g[1] ?? g[2] ?? g[3];
+      if (!(name in TOAST_GLYPHS)) out.push(`toast.${call[1]} glyph ${name}`);
+    }
+  }
+  return out;
+}
+
 const sites = sourceFiles(SRC_DIR)
   .filter((f) => !f.startsWith(TOAST_LAYER))
   .flatMap((f) =>
@@ -145,5 +179,45 @@ describe("toast policy (#5859)", () => {
   it("leaves a call without a nearby tag untagged", () => {
     const text = ["// toast-policy: undo", "", "", "", "", "toast.success('far');"].join("\n");
     expect(toastCallSites("x.ts", text)[0].reason).toBeNull();
+  });
+
+  it("draws no icon but a meaning glyph from TOAST_GLYPHS (#8561)", () => {
+    const offenders = sourceFiles(SRC_DIR)
+      .filter((f) => !f.startsWith(TOAST_LAYER))
+      .flatMap((f) =>
+        toastIconOffenders(readFileSync(f, "utf8")).map(
+          (o) => `${relative(SRC_DIR, f).split(sep).join("/")}: ${o}`
+        )
+      );
+    expect(
+      offenders,
+      "A toast draws its kind's icon, or a meaning glyph named in TOAST_GLYPHS " +
+        '(`glyph: "blocked"`), never a lucide icon of its own'
+    ).toEqual([]);
+  });
+
+  it("flags a raw icon or an unknown glyph, and lets a known glyph pass", () => {
+    const text = [
+      'toast.warning("a", { glyph: "blocked" });',
+      'toast.warning("b", { icon: <Ban /> });',
+      'toast.info("c", {',
+      '  glyph: "triangle",',
+      "});",
+      'toast.error("d", { glyph: someIcon });',
+    ].join("\n");
+    expect(toastIconOffenders(text)).toEqual([
+      "toast.warning icon",
+      "toast.info glyph triangle",
+      "toast.error glyph someIcon",
+    ]);
+  });
+
+  it("types the glyph as a TOAST_GLYPHS name, with no icon option", () => {
+    const blocked: ToastOptions = { glyph: "blocked" };
+    // @ts-expect-error a toast takes a TOAST_GLYPHS name, never another meaning
+    const triangle: ToastOptions = { glyph: "warning" };
+    // @ts-expect-error a toast has no raw icon option
+    const raw: ToastOptions = { icon: null };
+    expect([blocked, triangle, raw]).toHaveLength(3);
   });
 });

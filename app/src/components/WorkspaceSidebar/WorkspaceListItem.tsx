@@ -23,9 +23,11 @@ import { wordMark } from "@/components/Sidebar/wordMark";
 import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { WorkspaceSummary } from "@/types/workspace";
+import type { SearchHit } from "@/utils/searchHighlight";
 import { t, tf } from "@/i18n/catalog";
 import { localKeyShortcut } from "@/services/localKeys";
 import { rowTooltip } from "@/utils/rowTooltip";
+import { LeaveWorkspaceMenuItem } from "./LeaveWorkspaceMenuItem";
 
 /** What the active workspace's mark says (#6523): its word, then what it means. */
 function activeMark() {
@@ -84,6 +86,8 @@ interface WorkspaceListItemProps {
   onMove?: (workspaceId: string, delta: -1 | 1) => void;
   /** Whether it can move up / down (the first / last row cannot). */
   canMove?: (workspaceId: string, delta: -1 | 1) => boolean;
+  /** Why the row matched the search (#8570); nothing while none runs. */
+  searchHit?: SearchHit;
 }
 
 /** The drag type of a workspace row (#7906). */
@@ -110,6 +114,7 @@ export function WorkspaceListItem({
   rename,
   onMove,
   canMove,
+  searchHit,
 }: WorkspaceListItemProps) {
   const id = workspace.id;
   // The shared reorder row (#7906): drag it onto another workspace to put it
@@ -131,6 +136,8 @@ export function WorkspaceListItem({
       >
         Launch
       </MenuItem>
+      {/* The active workspace can be left (#8543): its settings stop applying. */}
+      {active && <LeaveWorkspaceMenuItem testId={`workspace-menu-leave-${id}`} />}
       <MenuSeparator />
       <EditMenuItem onSelect={() => onEdit(id)} testId={`workspace-edit-${id}`} />
       <RenameMenuItem onSelect={() => onRename(id)} testId={`workspace-rename-${id}`} />
@@ -182,6 +189,7 @@ export function WorkspaceListItem({
       menu={menu}
       name={workspace.name}
       siblingNames={siblingNames}
+      searchHit={searchHit}
       icon={<LayoutGrid size={ICON_SIZE.md} aria-hidden="true" />}
       mark={active ? <TreeRowMark {...activeMark()} testId={`workspace-active-${id}`} /> : null}
       action={launch}

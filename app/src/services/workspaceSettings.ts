@@ -113,11 +113,19 @@ export function applyEffectiveTheme(settings: AppSettings = currentSettingsView(
  */
 export async function activateWorkspace(workspaceId: string | null): Promise<void> {
   try {
-    await apiSetActiveWorkspace(workspaceId);
-    setActiveWorkspaceLocal((await apiGetActiveWorkspace()) ?? null);
+    await setActiveWorkspaceOrThrow(workspaceId);
   } catch (err) {
     frontendLog("workspace_settings", `Failed to activate workspace: ${errorMessage(err)}`);
   }
+}
+
+/**
+ * {@link activateWorkspace} for a caller that tells the user about a failure
+ * (leaving a workspace, #8543): it rejects instead of logging.
+ */
+export async function setActiveWorkspaceOrThrow(workspaceId: string | null): Promise<void> {
+  await apiSetActiveWorkspace(workspaceId);
+  setActiveWorkspaceLocal((await apiGetActiveWorkspace()) ?? null);
 }
 
 /**

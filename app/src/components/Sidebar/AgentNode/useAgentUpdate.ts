@@ -8,6 +8,7 @@ import type { RemoteAgentConfig } from "@/types/terminal";
 import { resolveConnectionCredential } from "@/utils/resolveConnectionCredential";
 import { ensureCredentialStoreUnlocked } from "@/utils/ensureCredentialStoreUnlocked";
 import { errorMessage } from "@/utils/errorMessage";
+import { quoteName } from "@/utils/joinWords";
 
 /** The Update agent dialog's payload and how "Update agent…" prepares it (#4038). */
 export function useAgentUpdate(agent: RemoteAgentDefinition) {
@@ -53,7 +54,10 @@ export function useAgentUpdate(agent: RemoteAgentDefinition) {
       setUpdateDialog({ config, otherHosts });
     } catch (err) {
       frontendLog("agent_node", `Failed to prepare agent update: ${errorMessage(err)}`);
-      toast.failure({ title: `Couldn't check who is connected to ${agent.name}`, reason: err });
+      toast.failure({
+        title: `Couldn't check who is connected to ${quoteName(agent.name)}`,
+        reason: err,
+      });
     }
   }, [agent.id, agent.name, agent.config, requestPassword]);
 

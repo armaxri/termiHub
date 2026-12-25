@@ -1,5 +1,5 @@
 import { useId, useMemo } from "react";
-import { HardDrive, Plus } from "lucide-react";
+import { HardDrive } from "lucide-react";
 import { Button, TruncatedText } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { useGuardedConnect } from "@/hooks/useGuardedConnect";
@@ -16,6 +16,7 @@ import {
 } from "@/utils/connectionFileActions";
 import { MIDDLE_TRUNCATION_TAIL_CHARS } from "@/utils/middleTruncation";
 import { pickRecentConnections } from "@/utils/recentConnections";
+import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 import "./FileBrowserEmptyActions.css";
 
 /**
@@ -54,11 +55,11 @@ export function FileBrowserEmptyActions() {
         <Button
           variant="primary"
           size="sm"
-          icon={<Plus size={ICON_SIZE.sm} />}
+          icon={<FIRST_STEP_ACTIONS.newTerminal.icon size={ICON_SIZE.sm} />}
           onClick={() => void addLocalShellTab()}
           data-testid="file-browser-placeholder-new-terminal"
         >
-          New terminal
+          {FIRST_STEP_ACTIONS.newTerminal.label}
         </Button>
         {/* The local disk without opening a shell; a tab, once active, takes over. */}
         <Button

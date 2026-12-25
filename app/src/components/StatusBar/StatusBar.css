@@ -107,6 +107,11 @@
   color: var(--color-warning);
 }
 
+/* An item counting failures nobody saw (the bell, #8553): the failure tone. */
+.status-bar__item.status-bar__item--failure {
+  color: var(--color-error);
+}
+
 /* "+N": the items the bar had no room for (#6390). */
 .status-bar__overflow {
   flex: 0 0 auto;

@@ -1,6 +1,15 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
-import { Button, Checkbox, Modal, Select, EmptyState } from "@/components/ui";
+import {
+  Button,
+  Checkbox,
+  Modal,
+  Select,
+  EmptyState,
+  PickAllHeader,
+  pickCountLabel,
+  type PickNoun,
+} from "@/components/ui";
 import type { ConnectionFolder, SavedConnection } from "@/types/connection";
 import type { SshConfigImportConnection } from "@/types/connection";
 import { importSshConfigConnections } from "@/services/api";
@@ -19,6 +28,9 @@ import {
   SshConfigImportWarnings,
 } from "@/components/ConnectionEditor/SshConfigImportWarnings";
 import "./BulkSshImportDialog.css";
+
+/** The noun of the host pick list. */
+const HOSTS: PickNoun = { one: "host", many: "hosts" };
 
 interface BulkSshImportDialogProps {
   open: boolean;
@@ -162,8 +174,7 @@ export function BulkSshImportDialog({
   const selectable = importable.filter((c) => !c.proxyCommand);
   const heldBackCount = importable.filter((c) => c.proxyCommand && !selected.has(c.name)).length;
   const directCount = toImport.filter((c) => c.proxyCommand).length;
-  const allSelected = selectable.length > 0 && selectable.every((c) => selected.has(c.name));
-  const someSelected = toImport.length > 0 && !allSelected;
+  const selectableTicked = selectable.filter((c) => selected.has(c.name)).length;
   const heldBackId = `${baseId}-held-back`;
   const summaryId = `${baseId}-summary`;
 
@@ -176,10 +187,10 @@ export function BulkSshImportDialog({
     });
   };
 
-  const toggleAll = () => {
+  const selectAll = (checked: boolean) => {
     // Ticking keeps any ProxyCommand host the user already ticked on purpose.
     setSelected((prev) =>
-      allSelected ? new Set() : new Set([...prev, ...selectable.map((c) => c.name)])
+      checked ? new Set([...prev, ...selectable.map((c) => c.name)]) : new Set()
     );
   };
 
@@ -261,37 +272,36 @@ export function BulkSshImportDialog({
             />
           </div>
 
-          <label className="bulk-ssh-import__dedupe">
+          <label className="bulk-ssh-import__option">
             <Checkbox
               checked={skipExisting}
               onCheckedChange={(checked) => setSkipExisting(checked === true)}
               aria-label="Skip hosts that already exist"
               data-testid="bulk-ssh-import-dedupe"
             />
-            <span className="bulk-ssh-import__selectall-label">
+            <span className="bulk-ssh-import__option-label">
               Skip hosts already present in the target folder
             </span>
           </label>
 
-          <div className="bulk-ssh-import__selectall">
-            <Checkbox
-              checked={allSelected ? true : someSelected ? "indeterminate" : false}
-              onCheckedChange={toggleAll}
-              disabled={selectable.length === 0}
-              aria-label={
-                heldBackCount > 0 || directCount > 0
-                  ? "Select all hosts without ProxyCommand"
-                  : "Select all hosts"
-              }
-              aria-describedby={heldBackCount > 0 ? heldBackId : undefined}
-              data-testid="bulk-ssh-import-select-all"
-            />
-            <span className="bulk-ssh-import__selectall-label" data-testid="bulk-ssh-import-count">
-              {importable.length === 0
+          <PickAllHeader
+            total={selectable.length}
+            ticked={selectableTicked}
+            onCheckedChange={selectAll}
+            noun={HOSTS}
+            label={
+              importable.length === 0
                 ? "Nothing new to import"
-                : `${toImport.length} of ${importable.length} selected`}
-            </span>
-          </div>
+                : pickCountLabel(toImport.length, importable.length, HOSTS)
+            }
+            aria-label={
+              heldBackCount > 0 || directCount > 0
+                ? "Select all hosts without ProxyCommand"
+                : "Select all hosts"
+            }
+            aria-describedby={heldBackCount > 0 ? heldBackId : undefined}
+            testIdPrefix="bulk-ssh-import"
+          />
           <p
             id={summaryId}
             className="bulk-ssh-import__summary"

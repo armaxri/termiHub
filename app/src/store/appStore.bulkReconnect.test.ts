@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 // without real DOM toasts. Mirrors appStore.restoreSummary.test.ts.
 const toastSuccess = vi.fn((_message: unknown, _opts?: unknown) => undefined);
 const toastError = vi.fn((_message: unknown, _opts?: unknown) => undefined);
-const toastInfo = vi.fn((_message: unknown, _opts?: unknown) => undefined);
+const toastWarning = vi.fn((_message: unknown, _opts?: unknown) => undefined);
 const toastLoading = vi.fn((_message: unknown, _opts?: unknown) => "toast-id");
 vi.mock("@/components/ui", () => ({
   toast: {
@@ -12,8 +12,8 @@ vi.mock("@/components/ui", () => ({
       opts === undefined ? toastSuccess(message) : toastSuccess(message, opts),
     error: (message: unknown, opts?: unknown) =>
       opts === undefined ? toastError(message) : toastError(message, opts),
-    info: (message: unknown, opts?: unknown) =>
-      opts === undefined ? toastInfo(message) : toastInfo(message, opts),
+    warning: (message: unknown, opts?: unknown) =>
+      opts === undefined ? toastWarning(message) : toastWarning(message, opts),
     loading: (message: unknown, opts?: unknown) =>
       opts === undefined ? toastLoading(message) : toastLoading(message, opts),
     dismiss: vi.fn(),
@@ -143,11 +143,13 @@ describe("bulk reconnect of failed restore tabs", () => {
 
     // The partial summary fired and the failed terminal tab is remembered in the
     // authoritative region.
-    expect(toastInfo).toHaveBeenCalledTimes(1);
+    expect(toastWarning).toHaveBeenCalledTimes(1);
     expect(currentRestoreCohortView().failedTabIds).toEqual([ids[2]]);
     expect(restore.transport().onlyRegionView().failedTabIds).toEqual([ids[2]]);
     // Action affordance is attached to the summary toast so it can be triggered.
-    const opts = toastInfo.mock.calls[0][1] as { action?: { label: string; onClick: () => void } };
+    const opts = toastWarning.mock.calls[0][1] as {
+      action?: { label: string; onClick: () => void };
+    };
     expect(opts?.action).toBeDefined();
     expect(typeof opts.action?.onClick).toBe("function");
   });
@@ -210,7 +212,7 @@ describe("bulk reconnect of failed restore tabs", () => {
     await restore.flush();
 
     // A partial summary fires again and the tab is still remembered for retry.
-    expect(toastInfo).toHaveBeenCalledTimes(1);
+    expect(toastWarning).toHaveBeenCalledTimes(1);
     const region = restore.transport().onlyRegionView();
     expect(region.failedTabIds).toEqual([ids[2]]);
     expect(region.cohort).toBeNull();
@@ -222,7 +224,7 @@ describe("bulk reconnect of failed restore tabs", () => {
     useAppStore.getState().reconnectFailedRestoreTabs();
 
     expect(toastLoading).not.toHaveBeenCalled();
-    expect(toastInfo).not.toHaveBeenCalled();
+    expect(toastWarning).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 

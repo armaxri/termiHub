@@ -1,6 +1,7 @@
 import { getDefaultBindings, getActionAccelerator } from "@/services/keybindings";
 import { useAppStore } from "@/store/appStore";
 import { toggleSidebarFocused } from "@/services/sidebarFocus";
+import { splitActivePanel } from "@/services/panelFocus";
 import { CONTEXT_COMMANDS, ContextCommand } from "@/services/contextCommands";
 import type { LucideIcon } from "lucide-react";
 import { buildAppCommands } from "@/services/appCommands";
@@ -53,8 +54,8 @@ const STORE_RUNNERS: Record<string, () => void> = {
   "new-window": () => {
     void useAppStore.getState().openNewWindow();
   },
-  "split-right": () => useAppStore.getState().splitPanel("horizontal"),
-  "split-down": () => useAppStore.getState().splitPanel("vertical"),
+  "split-right": () => splitActivePanel("horizontal"),
+  "split-down": () => splitActivePanel("vertical"),
   "zoom-panel": () => useAppStore.getState().toggleZoomActiveTab(),
   "zoom-in": () => useAppStore.getState().zoomIn(),
   "zoom-out": () => useAppStore.getState().zoomOut(),

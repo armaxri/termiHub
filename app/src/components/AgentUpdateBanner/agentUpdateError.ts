@@ -6,6 +6,7 @@ import { backendErrorMessage, parseBackendError } from "@/utils/backendErrorCode
 import { useDiagnosticsDialogStore } from "@/components/Diagnostics/diagnosticsDialogStore";
 import { t, tf } from "@/i18n/catalog";
 import type { AgentUpdateFailureKind } from "./agentUpdateFailureKind";
+import { quoteName } from "@/utils/joinWords";
 
 export type { AgentUpdateFailureKind } from "./agentUpdateFailureKind";
 export { AGENT_UPDATE_FAILURE_KINDS } from "./agentUpdateFailureKind";
@@ -138,13 +139,13 @@ export function describeAgentUpdateFailure(
     targetVersion,
   }: AgentUpdateFailureContext
 ): AgentUpdateFailureCopy {
-  const title = `Couldn't update the agent on ${agentName}`;
+  const title = `Couldn't update the agent on ${quoteName(agentName)}`;
   switch (kind) {
     case "signature":
       return {
         // The name is in the title, so the reason keeps its next step within
         // the toast's length cap however long the name is (#8259).
-        title: `Couldn't verify the update for ${agentName}`,
+        title: `Couldn't verify the update for ${quoteName(agentName)}`,
         summary: "The new version failed its signature check. Nothing was changed.",
         nextStep: refusedNextStep("signature"),
         retryable: false,

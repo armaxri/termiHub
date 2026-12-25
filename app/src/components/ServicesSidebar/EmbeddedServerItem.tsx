@@ -1,5 +1,6 @@
 import { ServiceListItem, type ServiceRowAction } from "@/components/ServiceListItem";
 import type { InlineRenameInputProps } from "@/components/ui";
+import type { SearchHit } from "@/utils/searchHighlight";
 import type { TreeListRowRoving } from "@/components/Sidebar/TreeListRow";
 import { told, useServiceNextStep } from "@/hooks/useServiceNextStep";
 import { fileServerModel, withoutAgent, type ServiceContext } from "@/utils/serviceModel";
@@ -27,6 +28,8 @@ interface Props {
   rowProps?: TreeListRowRoving;
   /** The names of the services beside it, for the shared name cut (#8114). */
   siblingNames?: readonly string[];
+  /** Why the row matched the search (#8570); nothing while none runs. */
+  searchHit?: SearchHit;
   /** Rename it in place (F2, the menu's Rename, #7908). */
   onRename?: () => void;
   /** The inline rename field while the row is being renamed. */
@@ -54,6 +57,7 @@ export function EmbeddedServerItem({
   underAgent = false,
   rowProps,
   siblingNames,
+  searchHit,
   onRename,
   rename,
   justSaved = false,
@@ -97,6 +101,7 @@ export function EmbeddedServerItem({
       onNextStep={onNextStep}
       rowProps={rowProps}
       siblingNames={siblingNames}
+      searchHit={searchHit}
       onRename={onRename}
       rename={rename}
       justSaved={justSaved}

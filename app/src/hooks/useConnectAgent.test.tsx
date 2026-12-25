@@ -47,7 +47,7 @@ describe("useConnectAgent (#6591)", () => {
     connectMock.mockRejectedValueOnce("[thub-code:timeout] timed out");
     await act(async () => connect("agent-1"));
     expect(toastMock.failure).toHaveBeenCalledWith({
-      title: "Couldn't connect to Edge gateway",
+      title: "Couldn't connect to “Edge gateway”",
       reason: "Timed out connecting to edge.example.",
       action: { label: "Show agent", onClick: expect.any(Function) },
     });

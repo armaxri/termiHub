@@ -171,7 +171,7 @@ describe("coordinated agent-update notice (#4489)", () => {
       expect(useAppStore.getState().agentUpdatePending[AGENT_ID]).toBeUndefined();
       expect(toastMocks.error).toHaveBeenCalledTimes(1);
       const [message, opts] = toastMocks.error.mock.calls[0];
-      expect(message).toBe("Couldn't reconnect to prod-box after the update.");
+      expect(message).toBe("Couldn't reconnect to “prod-box” after the update");
       expect(opts.id).toBe(TOAST_ID);
       expect(opts.action.label).toBe("Reconnect");
       // #7667: a new agent that died at startup is rolled back on the next
@@ -195,7 +195,7 @@ describe("coordinated agent-update notice (#4489)", () => {
       toastMocks.error.mock.calls[0][1].action.onClick();
       await vi.waitFor(() => expect(toastMocks.error).toHaveBeenCalledTimes(2));
       const [message, opts] = toastMocks.error.mock.calls[1];
-      expect(message).toBe("Couldn't reconnect to prod-box.");
+      expect(message).toBe("Couldn't reconnect to “prod-box”");
       expect(opts.action.label).toBe("Reconnect");
     });
   });
@@ -230,7 +230,7 @@ describe("coordinated agent-update notice (#4489)", () => {
 
       await useAppStore.getState().cancelAgentUpdateReconnect(AGENT_ID);
 
-      expect(toastMocks.error).toHaveBeenCalledWith("Couldn't stop reconnecting to prod-box.", {
+      expect(toastMocks.error).toHaveBeenCalledWith("Couldn't stop reconnecting to “prod-box”", {
         id: TOAST_ID,
         description: "ipc down",
       });

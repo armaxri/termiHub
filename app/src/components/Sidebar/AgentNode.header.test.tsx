@@ -215,8 +215,9 @@ describe("AgentNode — header presentation (#2524)", () => {
       expect(header()?.className).toContain("tree-list-row");
       expect(header()?.className).toContain("agent-header");
       expect(container.querySelector(".connection-list__group-header")).toBeNull();
-      expect(row()?.getAttribute("role")).toBe("button");
-      expect(row()?.hasAttribute("aria-level")).toBe(false);
+      // A tree item of the Remote agents tree (#8593).
+      expect(row()?.getAttribute("role")).toBe("treeitem");
+      expect(row()?.getAttribute("aria-level")).toBe("1");
     });
 
     it("leads with the chevron and says whether the agent is open", () => {

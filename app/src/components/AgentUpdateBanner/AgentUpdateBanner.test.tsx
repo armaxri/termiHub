@@ -794,11 +794,16 @@ describe("AgentUpdateBanner", () => {
       [
         "update_signature_rejected",
         "signature",
-        `Couldn't verify the update for ${AGENT_NAME}`,
+        `Couldn't verify the update for “${AGENT_NAME}”`,
         false,
       ],
-      ["update_unauthorized", "unauthorized", `Couldn't update the agent on ${AGENT_NAME}`, false],
-      ["remote_error", "failed", `Couldn't update the agent on ${AGENT_NAME}`, true],
+      [
+        "update_unauthorized",
+        "unauthorized",
+        `Couldn't update the agent on “${AGENT_NAME}”`,
+        false,
+      ],
+      ["remote_error", "failed", `Couldn't update the agent on “${AGENT_NAME}”`, true],
     ] as const;
 
     it.each(failures)(
@@ -883,7 +888,7 @@ describe("AgentUpdateBanner", () => {
         byTestId(`agent-update-banner-cancel-${AGENT_ID}`)?.click();
       });
       expect(toastMocks.failure.mock.calls[0][0].title).toBe(
-        `Couldn't cancel the update on ${AGENT_NAME}`
+        `Couldn't cancel the update on “${AGENT_NAME}”`
       );
       expect(useAppStore.getState().agentUpdatesWaiting[AGENT_ID]).toBeDefined();
     });
@@ -1080,7 +1085,7 @@ describe("AgentUpdateBanner", () => {
       await click(stopNowId);
       expect(byTestId(stopConfirmId)).toBeNull();
       expect(toastMocks.failure.mock.calls[0][0].title).toBe(
-        `Couldn't list the sessions on ${AGENT_NAME}`
+        `Couldn't list the sessions on “${AGENT_NAME}”`
       );
       expect(mockedApi.closeAgentSession).not.toHaveBeenCalled();
       expect(mockedApi.requestAgentDeferredUpdate).not.toHaveBeenCalled();

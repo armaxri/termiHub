@@ -1,4 +1,4 @@
-/* MobaXterm import dialog (#4850). Reuses the list/row/select-all classes of the
+/* MobaXterm import dialog (#4850). Reuses the list/row/option classes of the
    bulk ~/.ssh/config importer (BulkSshImportDialog.css) so the importers read the
    same, and adds the source row, per-session notes and the skipped section. The
    lists grow with the modal body, which is the one scroll container. */

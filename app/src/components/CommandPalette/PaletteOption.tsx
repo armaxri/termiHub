@@ -21,7 +21,7 @@ interface PaletteOptionProps {
   activate: PaletteActivate;
 }
 
-/** One row of the palette's list: glyph, name, why it is inert, and its end. */
+/** One row of the palette's list: glyph, name, why it is inert or what it does, and its end. */
 export function PaletteOption({
   entry,
   optionProps: comboboxProps,
@@ -34,7 +34,9 @@ export function PaletteOption({
   const { role: _role, "aria-selected": selected, onClick: select, ...optionProps } = comboboxProps;
   // An automation says it on its target line; the others on a line of their own.
   const reason = disabled && entry.kind !== "automation" ? disabledReason(entry) : undefined;
-  const reasonId = reason ? `${optionProps.id}-reason` : undefined;
+  // An available command that its name alone does not explain says what it does (#8562).
+  const note = reason ?? (!disabled && entry.kind === "command" ? entry.description : undefined);
+  const reasonId = note ? `${optionProps.id}-reason` : undefined;
   // A connection that is open says what Alt+Enter does (#7930).
   const anotherSession = context.mode === "root" && opensAnotherSession(entry);
   const anotherId = anotherSession ? `${optionProps.id}-another` : undefined;
@@ -67,13 +69,13 @@ export function PaletteOption({
         ) : null}
         <CutName text={entry.label} tooltip />
       </span>
-      {reason ? (
+      {note ? (
         <span
           id={reasonId}
           className="command-palette__reason"
           data-testid={`command-palette-reason-${entry.key}`}
         >
-          {reason}
+          {note}
         </span>
       ) : null}
       <PaletteOptionTrail entry={entry} context={context} anotherId={anotherId} />

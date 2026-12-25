@@ -2,12 +2,13 @@ import React, { useCallback } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Tooltip, type InlineRenameInputProps } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import type { MatchRange } from "@/utils/textHighlight";
+import type { MatchRange, SearchHit } from "@/utils/searchHighlight";
 import type { RowMenuItems } from "@/components/ui/RowMenu";
 import { t, type MessageId } from "@/i18n/catalog";
 import { TreeItemRenameRow, TreeRowMenu } from "@/components/Sidebar/TreeRowMenu";
 import { TreeRowActions } from "@/components/Sidebar/TreeRowActions";
-import { TreeItemRow, TreeLabel, treeItemRowClassName } from "@/components/Sidebar/TreeRow";
+import { TreeItemRow, treeItemRowClassName } from "@/components/Sidebar/TreeRow";
+import { TreeMatchLabel } from "@/components/Sidebar/TreeMatchLabel";
 import type { ReorderRow } from "@/hooks/useListReorder";
 
 /**
@@ -180,13 +181,15 @@ export interface TreeListRowProps {
    * `aria-expanded`. Omitted on a row that holds nothing.
    */
   expanded?: boolean;
-  /**
-   * The row heads a section outside any list (a remote agent, #8251): a
-   * disclosure `button`, not a tree item. Its list's rows are `treeitem`s.
-   */
-  disclosure?: boolean;
   /** Part of the name a filter matched, highlighted without touching its cut. */
   nameHighlight?: MatchRange | null;
+  /**
+   * Why the row matched the list's search (#8570), from the shared
+   * `searchHit()`: its name's match highlighted, or, when the search matched
+   * another of its texts, that text under the name with its match. Omitted, or
+   * `NO_SEARCH_HIT`, while nothing is searched.
+   */
+  searchHit?: SearchHit;
   /** At most one {@link TreeRowMark} after the name. */
   mark?: React.ReactNode;
   /**
@@ -245,6 +248,8 @@ export interface TreeListRowProps {
   testId: string;
   /** Test hook of the name. */
   nameTestId?: string;
+  /** Test hook of the line a search matched under the name; `search-hit-<testId>` by default. */
+  matchLineTestId?: string;
   /** Test hook of the "…" button. */
   moreTestId: string;
   /** Test hook of the open "…" menu. */
@@ -274,8 +279,8 @@ export function TreeListRow({
   siblingNames,
   icon,
   expanded,
-  disclosure = false,
   nameHighlight,
+  searchHit,
   mark,
   action,
   secondAction,
@@ -296,6 +301,7 @@ export function TreeListRow({
   wrapperTestId,
   testId,
   nameTestId,
+  matchLineTestId,
   moreTestId,
   moreMenuTestId,
   onMenuCloseAutoFocus,
@@ -320,6 +326,7 @@ export function TreeListRow({
     [setReorderNode, ref]
   );
   const isSelected = selected ?? pickedRow;
+  const matchLine = searchHit?.line ?? null;
   const lines = details.filter((line): line is string => Boolean(line));
   const title = [name, ...lines].join("\n");
 
@@ -361,6 +368,7 @@ export function TreeListRow({
             ariaSelected={isSelected}
             selected={isSelected}
             unavailable={unavailable}
+            described={matchLine !== null}
             dragging={reorder?.dragging}
             reorderOver={reorder?.reorderOver}
             dragAttributes={reorder?.attributes}
@@ -371,7 +379,6 @@ export function TreeListRow({
             aria-label={ariaLabel ?? name}
             aria-current={current ? "true" : undefined}
             aria-expanded={expanded}
-            itemRole={disclosure ? "button" : "treeitem"}
             testId={testId}
             onClick={onClick}
             onKeyDown={onKeyDown}
@@ -379,9 +386,15 @@ export function TreeListRow({
           >
             {expanded !== undefined && <RowChevron expanded={expanded} />}
             {icon}
-            <TreeLabel siblings={siblingNames} testId={nameTestId} highlight={nameHighlight}>
-              {name}
-            </TreeLabel>
+            <TreeMatchLabel
+              name={name}
+              siblings={siblingNames}
+              testId={nameTestId}
+              nameMatch={searchHit?.nameMatch ?? nameHighlight}
+              line={matchLine?.text}
+              lineMatch={matchLine?.match}
+              lineTestId={matchLineTestId ?? `search-hit-${testId}`}
+            />
             {mark}
           </TreeItemRow>
           {/* Beside the row button, not in it: a button holds no other. */}

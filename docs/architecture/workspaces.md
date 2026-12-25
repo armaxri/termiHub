@@ -39,9 +39,10 @@ directory. `--list-workspaces` prints the saved workspaces and exits.
   processes are not saved: restored tabs connect again with a fresh shell, and only background
   sessions on an agent reattach.
 - **Restore mode** `restoreLastSessionMode`: `always`, `never` or `ask`. With `ask`,
-  `SessionRestoreDialog` lists the tabs with a checkbox each; tabs whose target is unreachable
-  start unchecked and carry a warning. "Remember my choice" stores `always` (Reopen) or `never`
-  (Start fresh).
+  `SessionRestoreDialog` lists the tabs with a checkbox each under a select-all header; tabs whose
+  target is unreachable start unchecked and carry a warning. "Don't ask again" stores `always`
+  (Reopen) or `never` (Start fresh). `always` reopens every tab, so after a partial pick the line
+  under the box says the next starts reopen all tabs, not only the ticked ones.
 - **Session history** (`app/src-tauri/src/session_history/`, `session-history.json`) records every
   opened terminal session (`sessionHistoryEnabled`, on by default) for the Recent sessions view.
   Entries collapse on a key derived from the connection (`compute_dedup_key`), for example
@@ -64,7 +65,10 @@ the same name, or a per-connection terminal font always wins.
   `WorkspaceDefinition`, `app/src-tauri/src/workspace/settings.rs`) inside `workspaces.json`,
   so export/import, duplicate and the unified backup carry them. Unknown override keys round-trip verbatim.
 - **Active workspace.** Launching a workspace (or saving the current layout as one)
-  marks it active on the backend (`set_active_workspace`). The backend broadcasts
+  marks it active on the backend (`set_active_workspace`). **Leave workspace** (the store's
+  `leaveWorkspace`) clears it with `set_active_workspace(null)` and keeps the open tabs, so it
+  needs no confirm. The active workspace is not tied to its tabs: closing them does not
+  clear it. The backend broadcasts
   `active-workspace-changed` to every window, including when the active workspace is
   edited or deleted; a newly opened window reads `get_active_workspace`.
 - **Active workspace across restarts.** The active workspace id is persisted in

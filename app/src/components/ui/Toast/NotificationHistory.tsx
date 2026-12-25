@@ -7,6 +7,7 @@ import { ICON_SIZE } from "../iconSize";
 import { clock } from "@/utils/clock";
 import { formatClockTime, formatRelativeAgo } from "@/utils/formatters";
 import { toast } from "./toast";
+import { TOAST_GLYPHS } from "./toastGlyphs";
 import {
   clearToastHistory,
   closeNotificationHistory,
@@ -46,13 +47,16 @@ function pressAction(entry: ToastHistoryEntry): void {
 
 /** One notification in the list. */
 function NotificationRow({ entry, now }: { entry: ToastHistoryEntry; now: number }) {
-  const { label, Icon } = KIND[entry.kind];
+  const { label, Icon: kindIcon } = KIND[entry.kind];
+  // A toast that drew a meaning glyph (#8561) draws the same one here.
+  const Icon = entry.glyph ? TOAST_GLYPHS[entry.glyph] : kindIcon;
   const stands = actionStands(entry);
   return (
     <li
       className={`th-notification-history__row th-notification-history__row--${entry.kind}`}
       data-testid="notification-history-entry"
       data-kind={entry.kind}
+      data-glyph={entry.glyph}
     >
       <Icon className="th-notification-history__icon" size={ICON_SIZE.sm} aria-hidden />
       <div className="th-notification-history__text">

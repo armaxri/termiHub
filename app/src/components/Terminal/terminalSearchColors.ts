@@ -36,6 +36,12 @@ export interface TerminalSearchColors {
    * on a theme whose own text sits near it (Solarized).
    */
   matchBackground: string | undefined;
+  /**
+   * Share (0-1) of the match hue in {@link matchBackground}, or `undefined`
+   * with it. Lets a surface that needs a translucent fill (Monaco's editor
+   * find, #8579) paint the same tint as the hue at this alpha.
+   */
+  matchTintShare: number | undefined;
   /** Outline of every match but the current one. */
   matchBorder: string;
   /** Overview-ruler mark of every match but the current one. */
@@ -84,12 +90,14 @@ export function terminalSearchColors(theme: ThemeDefinition): TerminalSearchColo
 
   // Other matches: the strongest tint that keeps the terminal text readable,
   // else an outline alone, so a match never makes the text harder to read.
-  const matchBg = MATCH_TINT_STEPS.map((share) => mixHex(bg, hue, share)).find(
-    (tinted) => contrastRatio(fg, tinted) >= minContrast
+  const matchTintShare = MATCH_TINT_STEPS.find(
+    (share) => contrastRatio(fg, mixHex(bg, hue, share)) >= minContrast
   );
+  const matchBg = matchTintShare === undefined ? undefined : mixHex(bg, hue, matchTintShare);
 
   return {
     matchBackground: matchBg,
+    matchTintShare,
     matchBorder: hue,
     matchOverviewRuler: hue,
     activeMatchBackground: hue,

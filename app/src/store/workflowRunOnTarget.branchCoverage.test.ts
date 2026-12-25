@@ -200,9 +200,11 @@ describe("runWorkflowOnTarget — wait-for-output", () => {
     expect(result.status).toBe("completed");
     // The listener is detached once the wait settles.
     expect(mocks.outputListeners).toHaveLength(0);
-    // The terminal and the run history show a clean run; no toast (#5859).
-    expect(mocks.toast.success).not.toHaveBeenCalled();
-    expect(mocks.toast.dismiss).toHaveBeenCalled();
+    // Its tab is in no layout here, so nobody watched it finish: a toast says
+    // so (#8582); a watched run stays quiet (runFinishedNotice.test.ts).
+    expect(mocks.toast.success).toHaveBeenCalledWith("Ran “wf” in Terminal", {
+      id: "workflow-run-wf-wf-tab-1",
+    });
   });
 
   it("strips OSC 133 marks split across chunks before a $-anchored match (#4355)", async () => {

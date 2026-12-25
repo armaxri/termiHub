@@ -499,6 +499,7 @@ pub(crate) fn init_credentials_and_connections_with<R: tauri::Runtime>(
             Err(e) => {
                 tracing::error!("Failed to load settings with recovery: {e}");
                 recovery_warnings.push(RecoveryWarning {
+                    kind: RecoveryWarningKind::Recovered,
                     file_name: "settings.json".to_string(),
                     message: "Could not load settings, using defaults.".to_string(),
                     details: Some(e.to_string()),
@@ -509,6 +510,7 @@ pub(crate) fn init_credentials_and_connections_with<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize settings storage: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "settings.json".to_string(),
                 message: "Could not initialize settings storage, using defaults.".to_string(),
                 details: Some(e.to_string()),
@@ -597,6 +599,7 @@ pub(crate) fn init_credentials_and_connections_with<R: tauri::Runtime>(
 /// the message now says what is wrong and where to look instead.
 fn connection_storage_unavailable(error: &anyhow::Error) -> RecoveryWarning {
     RecoveryWarning {
+        kind: RecoveryWarningKind::Recovered,
         file_name: "connections.json".to_string(),
         message: "Could not open the connection storage, so connections are unavailable. \
                   termiHub tries again at every start; if this message returns, the \
@@ -842,6 +845,7 @@ pub(crate) fn init_tunnels_with<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize tunnel manager: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "tunnels.json".to_string(),
                 message: "Could not initialize tunnel storage. Tunnels are unavailable until the app is restarted.".to_string(),
                 details: Some(e.to_string()),
@@ -1361,6 +1365,7 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize workspace manager: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "workspaces.json".to_string(),
                 message: "Could not initialize workspace storage. Workspaces are unavailable until the app is restarted.".to_string(),
                 details: Some(e.to_string()),
@@ -1382,6 +1387,7 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize session-history manager: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "session-history.json".to_string(),
                 message: "Could not initialize session-history storage. Recent sessions are unavailable until the app is restarted.".to_string(),
                 details: Some(e.to_string()),
@@ -1400,6 +1406,7 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize schedule manager: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "schedules.json".to_string(),
                 message: "Could not initialize schedule storage. Scheduled runs are unavailable until the app is restarted.".to_string(),
                 details: Some(e.to_string()),
@@ -1418,6 +1425,7 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize network tool history manager: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "network-tool-history.json".to_string(),
                 message: "Could not initialize network tool history storage. Tool run history is unavailable until the app is restarted.".to_string(),
                 details: Some(e.to_string()),
@@ -1435,6 +1443,7 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize file bookmark manager: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "file-browser-bookmarks.json".to_string(),
                 message: "Could not initialize file browser bookmark storage. Bookmarks are unavailable until the app is restarted.".to_string(),
                 details: Some(e.to_string()),
@@ -1457,6 +1466,7 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize HTTP monitor history manager: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "http-monitor-history.json".to_string(),
                 message: "Could not initialize HTTP monitor history storage. Monitor check history is unavailable until the app is restarted.".to_string(),
                 details: Some(e.to_string()),
@@ -1510,6 +1520,7 @@ pub(crate) fn init_secondary_managers_with<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize embedded server manager: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "embedded_servers.json".to_string(),
                 message: "Could not initialize embedded server storage. Services are unavailable until the app is restarted.".to_string(),
                 details: Some(e.to_string()),
@@ -1692,6 +1703,7 @@ fn init_automations<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Automation boot migration failed: {e:#}");
             Some(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "automations.json".to_string(),
                 message: "Could not migrate macros and workflows to automations. Your macros \
                           and workflows are unchanged; the migration runs again on the next \
@@ -1711,6 +1723,7 @@ fn init_automations<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize automation manager: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "automations.json".to_string(),
                 message: "Could not initialize automation storage.".to_string(),
                 details: Some(e.to_string()),
@@ -1726,6 +1739,7 @@ fn init_automations<R: tauri::Runtime>(
         Err(e) => {
             tracing::error!("Failed to initialize automation run-history manager: {e}");
             recovery_warnings.push(RecoveryWarning {
+                kind: RecoveryWarningKind::Recovered,
                 file_name: "automation-runs.json".to_string(),
                 message: "Could not initialize automation run-history storage.".to_string(),
                 details: Some(e.to_string()),

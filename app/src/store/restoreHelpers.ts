@@ -25,6 +25,8 @@ import { collectWindowTabs, type LayoutViewState } from "./layoutHelpers";
 import { bestEffortOwnership } from "./windowHelpers";
 import { errorMessage } from "@/utils/errorMessage";
 import { clock } from "@/utils/clock";
+import { failureReason } from "@/components/ui/Toast/failureReason";
+import { countOf, joinWordsCapped, LISTED_WORDS, quoteName } from "@/utils/joinWords";
 
 export const LAST_SESSION_SAVE_DEBOUNCE_MS = 500;
 /**
@@ -193,19 +195,51 @@ export function collectRestoreCohort(groups: TabGroup[]): {
   return { pendingTabIds, preFailedCount };
 }
 
+/** A tab a restore/launch could not reconnect, as its summary names it (#8555). */
+export interface FailedRestoreTab {
+  /** The tab's title. */
+  title: string;
+  /** Why it did not connect, when known. */
+  reason?: string;
+}
+
+/** What the partial-restore summary can offer besides its message (#8555). */
+export interface RestoreSummaryRecovery {
+  /** The live terminal tabs still available to retry. */
+  retryTabIds: readonly string[];
+  /** Re-drive {@link retryTabIds}: the "Reconnect failed tabs" action. */
+  onReconnect: () => void;
+  /** The failed tabs it can name, in tab order. */
+  failedTabs?: readonly FailedRestoreTab[];
+  /** Bring the first failed tab to the front: "Show tab", when nothing can be retried. */
+  onShow?: () => void;
+}
+
+/**
+ * The names line of a partial-restore summary: `“A”, “B” and 2 more`. Tabs the
+ * summary cannot name (`failed` counts more than `named`) count as other tabs.
+ */
+export function failedTabsLine(named: readonly FailedRestoreTab[], failed: number): string {
+  const words = named.map((tab) => quoteName(tab.title));
+  const unnamed = failed - named.length;
+  if (unnamed > 0) words.push(countOf(unnamed, named.length > 0 ? "other tab" : "tab"));
+  return joinWordsCapped(words);
+}
+
 /**
  * The aggregate restore/launch summary toast — the render surface of the
  * restore-cohort machine (#1146 / #1227). Extracted so the local reducer path and
  * the projection-driven render cut ({@link restoreCohortBridge}) fire byte-identical
- * feedback: a success toast when every tab connected, otherwise the partial-failure
- * info toast carrying the one-tap bulk "Reconnect failed tabs" action (persisted
- * while offered so it is not lost to auto-dismiss). `retryTabIds` is the live
- * terminal tabs still available to retry; `onReconnect` re-drives them.
+ * feedback: a success toast when every tab connected, otherwise a warning that
+ * stays until dismissed (#8555) — it is raised while the window is still coming
+ * up, like the lost-text notice (#8359), so a toast that went away on its own
+ * would be missed. The warning names the failed tabs (all of them, with each
+ * reason, behind Details) and offers the one-tap bulk "Reconnect failed tabs"
+ * when a failed tab can be retried, otherwise "Show tab" for the first one.
  */
 export function raiseRestoreSummary(
   summary: { total: number; restored: number; failed: number; toastId?: string | number },
-  retryTabIds: string[],
-  onReconnect: () => void
+  recovery: RestoreSummaryRecovery
 ): void {
   const { total, restored, failed, toastId } = summary;
   if (failed === 0) {
@@ -214,16 +248,34 @@ export function raiseRestoreSummary(
     toast.success(`Restored ${total} ${total === 1 ? "tab" : "tabs"}`, { id: toastId });
     return;
   }
-  // No toast.warning primitive — use info for the partial-failure case. Offer a
-  // one-tap bulk retry when there are reconnectable failed tabs.
+  const failedTabs = recovery.failedTabs ?? [];
   const action =
-    retryTabIds.length > 0 ? { label: "Reconnect failed tabs", onClick: onReconnect } : undefined;
-  // toast-policy: background — the automatic restore at startup partly failed
-  toast.info(`Restored ${restored} of ${total} tabs — ${failed} could not reconnect`, {
+    recovery.retryTabIds.length > 0
+      ? {
+          label: "Reconnect failed tabs",
+          onClick: recovery.onReconnect,
+          testId: "restore-summary-reconnect",
+        }
+      : recovery.onShow && failedTabs.length > 0
+        ? { label: "Show tab", onClick: recovery.onShow, testId: "restore-summary-show" }
+        : undefined;
+  // Details list every failed tab when the line above had to cut the names or
+  // a reason is known; otherwise they would only repeat it.
+  // Each reason reads like a failure toast's description: its human message,
+  // first line only.
+  const lines = failedTabs.map((tab) => {
+    const reason = failureReason(tab.reason).description;
+    return { line: reason ? `${quoteName(tab.title)}: ${reason}` : quoteName(tab.title), reason };
+  });
+  const details =
+    failedTabs.length > LISTED_WORDS || lines.some((l) => l.reason)
+      ? lines.map((l) => l.line)
+      : undefined;
+  toast.warning(`Restored ${restored} of ${total} tabs — ${failed} could not reconnect`, {
     id: toastId,
+    description: failedTabsLine(failedTabs, failed),
+    details,
     action,
-    // Persist while a bulk retry is offered so the action is not lost to
-    // auto-dismiss (matches the "recoverable" feedback pillar).
-    duration: action ? Infinity : undefined,
+    testId: "restore-partial-summary",
   });
 }

@@ -65,7 +65,8 @@ describe("the groups", () => {
     const entries = [entry("a", { health: "error" }), entry("b")];
     const closed = new Set(["tunnel"]);
     expect(rows(entries, { closed })).toEqual(["tunnel 2 closed"]);
-    expect(rows(entries, { closed, query: "name b" })).toEqual(["tunnel 1 of 2", "b"]);
+    // A search counts once, beside the field (#8570): the group keeps its number.
+    expect(rows(entries, { closed, query: "name b" })).toEqual(["tunnel 2", "b"]);
     expect(rows(entries, { closed, only: "error" })).toEqual(["tunnel 1 of 2", "a"]);
   });
 });
@@ -197,12 +198,12 @@ describe("the search", () => {
 
   it("looks at the state, too", () => {
     const some = [entry("a", { model: { stateLabel: "Error" } }), entry("b")];
-    expect(rows(some, { query: "error" })).toEqual(["tunnel 1 of 2", "a"]);
+    expect(rows(some, { query: "error" })).toEqual(["tunnel 2", "a"]);
   });
 
   it("does not change the numbers of a group", () => {
     const some = [entry("a", { health: "running" }), entry("b", { health: "running" })];
-    expect(rows(some, { query: "name b" })).toEqual(["tunnel 1 of 2", "b"]);
+    expect(rows(some, { query: "name b" })).toEqual(["tunnel 2", "b"]);
   });
 
   it("goes with a number", () => {

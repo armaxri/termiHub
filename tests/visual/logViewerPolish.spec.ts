@@ -1,7 +1,8 @@
 /**
  * Log Viewer polish (#7019) at 800x600 and 1280x800, dark and light: the
  * aligned target column (stacked above the message in a narrow panel), the
- * scope-aware Copy/Save labels, the "hidden by filters" empty state, the cap
+ * scope-aware Copy/Save labels, the "hidden by filters" empty state, the
+ * search's highlighted hits and its no-match state (#8574), the cap
  * notice with Open log folder, and the Clear confirmation. All log data is
  * made up.
  *
@@ -129,8 +130,33 @@ for (const vp of VIEWPORTS) {
       await expect(empty).toContainText(`${total} entries hidden by the current filters`);
       await settle(page);
       await page.screenshot({ path: join(DIR, `${vp.name}-${theme}-filtered-empty.png`) });
-      await empty.getByRole("button", { name: "Show all" }).click();
+      await empty.getByRole("button", { name: "Show all levels", exact: true }).click();
       await expect(page.locator(".log-viewer__entry")).toHaveCount(total);
+
+      // A search highlights its hits; one that matches nothing names the
+      // query, and Clear search is its own way back (#8574).
+      const search = page.locator("[data-testid=log-viewer-search]");
+      await search.fill("refused");
+      await expect(page.locator(".log-viewer__message mark.search-match").first()).toHaveText(
+        "refused"
+      );
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `${vp.name}-${theme}-search-hits.png`) });
+      await search.fill("no-such-token");
+      const noMatch = page.locator("[data-testid=log-viewer-no-match]");
+      await expect(noMatch).toContainText("No log entries match “no-such-token”.");
+      await settle(page);
+      await page.screenshot({ path: join(DIR, `${vp.name}-${theme}-search-no-match.png`) });
+      await page.locator("[data-testid=log-viewer-no-match-clear]").click();
+      await expect(search).toHaveValue("");
+      await expect(page.locator(".log-viewer__entry")).toHaveCount(total);
+
+      // Cmd/Ctrl+F from anywhere in the viewer lands in the search.
+      await page.locator("[data-testid=log-viewer-level-info]").focus();
+      // The "Desktop Chrome" device reports a Windows user agent, so the app
+      // takes Ctrl as its modifier whatever the host is.
+      await page.keyboard.press("Control+f");
+      await expect(search).toBeFocused();
 
       // Clear asks first.
       await page.locator("[data-testid=log-viewer-clear]").click();

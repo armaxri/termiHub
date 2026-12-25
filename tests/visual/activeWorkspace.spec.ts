@@ -140,3 +140,69 @@ test("the save dialog offers Update beside Save as new (1280x800)", async ({ pag
     });
   }
 });
+
+/**
+ * Leaving the active workspace (#8543): the active row's menu offers "Leave
+ * workspace" right after Launch, the status-bar item opens a menu with "Show
+ * workspaces" and "Leave workspace", and leaving drops the Active mark and the
+ * status item while the tabs stay. Leaving closes nothing, so it never asks.
+ */
+test("the active workspace can be left from its row and the status bar (1280x800)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openWithActiveWorkspace(page);
+  await page.evaluate(() =>
+    window.__visual.store
+      .getState()
+      .addTab("shell", "local", { type: "local", config: {} }, { contentType: "terminal" })
+  );
+  const tabs = page.locator("[role=tab]");
+  const tabCount = await tabs.count();
+  expect(tabCount).toBeGreaterThan(0);
+
+  // The row menu: Leave workspace right after Launch.
+  await page.locator(id("workspace-item-ws-2")).click({ button: "right" });
+  const leaveRow = page.locator(id("workspace-menu-leave-ws-2"));
+  await expect(leaveRow).toBeVisible();
+  const items = page.getByRole("menuitem");
+  await expect(items.nth(0)).toContainText("Launch");
+  await expect(items.nth(1)).toHaveText("Leave workspace");
+  for (const theme of ["dark", "light"] as const) {
+    await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+    await settle(page);
+    await page.getByRole("menu").screenshot({
+      path: join(SCREENS, "active-workspace", `row-menu-leave-${theme}.png`),
+    });
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  // The status-bar menu: Show workspaces, Leave workspace.
+  await page.locator(id("workspace-status")).click();
+  const statusMenu = page.locator(id("workspace-status-menu"));
+  await expect(statusMenu).toBeVisible();
+  await expect(statusMenu.getByRole("menuitem")).toHaveText(["Show workspaces", "Leave workspace"]);
+  for (const theme of ["dark", "light"] as const) {
+    await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+    await settle(page);
+    await statusMenu.screenshot({
+      path: join(SCREENS, "active-workspace", `status-menu-${theme}.png`),
+    });
+  }
+
+  // The backend clears the active workspace once asked to.
+  await page.evaluate(() => {
+    window.__VISUAL_SCENARIO__!.answers!.get_active_workspace = null;
+  });
+  await page.locator(id("workspace-status-leave")).click();
+  await expect(page.locator(id("workspace-status"))).toHaveCount(0);
+  await expect(page.locator(id("workspace-active-ws-2"))).toHaveCount(0);
+  await expect(page.locator(id("workspace-item-ws-2"))).not.toHaveAttribute("aria-current");
+  // No confirm: nothing closes, the tabs stay. Leaving re-applies the global theme.
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(tabs).toHaveCount(tabCount);
+  await page.locator(id("workspace-sidebar")).screenshot({
+    path: join(SCREENS, "active-workspace", "sidebar-after-leave.png"),
+  });
+});

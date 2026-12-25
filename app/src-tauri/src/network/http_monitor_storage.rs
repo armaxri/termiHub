@@ -269,7 +269,10 @@ mod tests {
         let result = load_http_monitors_with_recovery(dir.path()).unwrap();
         assert!(result.data.is_empty());
         assert_eq!(result.warnings.len(), 1);
-        assert!(result.warnings[0].message.contains("newer version"));
+        assert_eq!(
+            result.warnings[0].kind,
+            crate::connection::recovery::RecoveryWarningKind::NewerVersion
+        );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
         assert!(!path.with_extension("json.bak").exists());
     }
