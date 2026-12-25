@@ -28,6 +28,7 @@ import {
   DEFAULT_HIGHLIGHTING_ENABLED,
   defaultHighlightingConfig,
 } from "@/services/syntaxHighlightingConfig";
+import { diffSettings, type SettingsPatch } from "@/store/settingsPatch";
 import type { SettingDefaultState } from "./settingDefault";
 import { defaultShellIntegrationSettings } from "./shellIntegrationEntries";
 import { knownNativePluginsEnabled } from "./nativePluginGateState";
@@ -57,6 +58,27 @@ export interface SettingDefaultRule {
    * is, and a string default is looked up in the select's options.
    */
   defaultValue?: (ctx: SettingDefaultContext) => unknown;
+  /**
+   * The reset as a plain edit of the settings document (#8912), for "Reset
+   * this page" and the Undo of a reset. Missing where the reset also goes to
+   * the backend (log level, auto-lock, ...) or lives outside the document: that
+   * setting keeps its own "Reset to default" and its reset offers no Undo.
+   */
+  reset?: (settings: AppSettings) => AppSettings;
+}
+
+/** A reset that removes `keys`, so the settings follow their defaults again. */
+function unsetKeys(...keys: (keyof AppSettings)[]): (settings: AppSettings) => AppSettings {
+  return (settings) => {
+    const next: Partial<AppSettings> = { ...settings };
+    for (const key of keys) delete next[key];
+    return next as AppSettings;
+  };
+}
+
+/** `rule` without a document reset: its reset also tells the backend. */
+function backendReset(rule: SettingDefaultRule): SettingDefaultRule {
+  return { isDefault: rule.isDefault, defaultValue: rule.defaultValue };
 }
 
 /** Whether a stored value follows `defaultValue`: unset, or equal to it. */
@@ -81,6 +103,7 @@ function valueRule<K extends PrimitiveKey>(
   return {
     isDefault: (settings, ctx) => followsDefault(settings[key], resolve(ctx)),
     defaultValue: resolve,
+    reset: unsetKeys(key),
   };
 }
 
@@ -89,7 +112,7 @@ function valueRule<K extends PrimitiveKey>(
  * choice explicitly counts as changed, because the user picked it.
  */
 function unsetRule(key: keyof AppSettings): SettingDefaultRule {
-  return { isDefault: (settings) => settings[key] === undefined };
+  return { isDefault: (settings) => settings[key] === undefined, reset: unsetKeys(key) };
 }
 
 /** Status bar metrics follow the default while exactly the default set is shown. */
@@ -143,14 +166,15 @@ export const SETTING_DEFAULT_RULES = {
   // General
   defaultShell: unsetRule("defaultShell"),
   experimentalFeaturesEnabled: valueRule("experimentalFeaturesEnabled", false),
-  fileLogLevel: valueRule("fileLogLevel", DEFAULT_FILE_LOG_LEVEL),
+  // The reset also sets the live log level in the backend.
+  fileLogLevel: backendReset(valueRule("fileLogLevel", DEFAULT_FILE_LOG_LEVEL)),
   showCrashReportNotice: valueRule("showCrashReportNotice", true),
   // Connection defaults
   defaultX11Forwarding: valueRule("defaultX11Forwarding", false),
   fileBrowser: valueRule("fileBrowserEnabled", true),
   // Appearance
   theme: valueRule("theme", "dark"),
-  fontFamily: { isDefault: (settings) => !settings.fontFamily },
+  fontFamily: { isDefault: (settings) => !settings.fontFamily, reset: unsetKeys("fontFamily") },
   fontSize: valueRule("fontSize", DEFAULT_FONT_SIZE),
   lineHeight: valueRule("lineHeight", DEFAULT_LINE_HEIGHT),
   // Terminal
@@ -177,6 +201,14 @@ export const SETTING_DEFAULT_RULES = {
       (settings.syntaxHighlighting ?? defaultHighlightingConfig()).enabled ===
       DEFAULT_HIGHLIGHTING_ENABLED,
     defaultValue: () => DEFAULT_HIGHLIGHTING_ENABLED,
+    // Only the master switch: the rule choices and custom rules stay.
+    reset: (settings) => ({
+      ...settings,
+      syntaxHighlighting: {
+        ...(settings.syntaxHighlighting ?? defaultHighlightingConfig()),
+        enabled: DEFAULT_HIGHLIGHTING_ENABLED,
+      },
+    }),
   },
   // Accessibility
   screenReaderMode: valueRule("screenReaderMode", false),
@@ -195,6 +227,7 @@ export const SETTING_DEFAULT_RULES = {
     isDefault: (settings, ctx) =>
       ctx.platform !== "macos" || followsDefault(settings.remoteDesktopCommandKey, "ctrl"),
     defaultValue: () => "ctrl",
+    reset: unsetKeys("remoteDesktopCommandKey"),
   },
   // Sessions
   restoreLastSessionOnStartup: {
@@ -206,6 +239,8 @@ export const SETTING_DEFAULT_RULES = {
         ? settings.restoreLastSessionOnStartup !== false
         : settings.restoreLastSessionMode === DEFAULT_RESTORE_LAST_SESSION_MODE,
     defaultValue: () => DEFAULT_RESTORE_LAST_SESSION_MODE,
+    // The legacy boolean too, or `false` would resolve to "never" again.
+    reset: unsetKeys("restoreLastSessionMode", "restoreLastSessionOnStartup"),
   },
   sessionHistoryEnabled: valueRule("sessionHistoryEnabled", true),
   sessionHistoryLimit: valueRule("sessionHistoryLimit", DEFAULT_SESSION_HISTORY_LIMIT),
@@ -222,7 +257,8 @@ export const SETTING_DEFAULT_RULES = {
   // Security
   credentialAutoLockMinutes: {
     // The timeout only shows while the master password stores the passwords,
-    // so in any other mode it never counts as changed.
+    // so in any other mode it never counts as changed. No document reset: the
+    // reset also sets the vault's timeout in the backend.
     isDefault: (settings) =>
       settings.credentialStorageMode !== "master_password" ||
       followsDefault(settings.credentialAutoLockMinutes, DEFAULT_CREDENTIAL_AUTO_LOCK_MINUTES),
@@ -233,6 +269,7 @@ export const SETTING_DEFAULT_RULES = {
   // Plugins
   pluginUpdateCheckEnabled: valueRule("pluginUpdateCheckEnabled", false),
   frontendPluginsEnabled: valueRule("frontendPluginsEnabled", false),
+  // Kept with the native-plugin trust, outside the document: no document reset.
   nativePluginsEnabled: {
     isDefault: (_settings, ctx) => ctx.nativePluginsEnabled !== true,
     defaultValue: () => false,
@@ -248,12 +285,14 @@ export const SETTING_DEFAULT_RULES = {
     isDefault: (settings, ctx) =>
       !providesXServer(settings, ctx) || followsDefault(settings.stopXServerWhenIdle, true),
     defaultValue: () => true,
+    reset: unsetKeys("stopXServerWhenIdle"),
   },
   // Monitoring
   powerMonitoring: valueRule("powerMonitoringEnabled", true),
   monitorLocalShells: valueRule("monitorLocalShells", false),
-  statusBarMetrics: { isDefault: statusBarMetricsAtDefault },
+  statusBarMetrics: { isDefault: statusBarMetricsAtDefault, reset: unsetKeys("statusBarMetrics") },
   // Updates
+  // No document reset: the backend keeps its own copy of the switch.
   updateAutoCheck: {
     isDefault: (settings) => followsDefault(settings.updates?.autoCheck, true),
     defaultValue: () => true,
@@ -389,6 +428,35 @@ export function registeredDefaultState(
     isDefault: rule.isDefault(settings, ctx),
     onReset,
     defaultText: text,
+    settingId: id,
     ...(testId ? { testId } : {}),
   };
+}
+
+/**
+ * Whether the registry entry `id` resets by a plain document edit, so "Reset
+ * this page" can reset it and its reset can be undone (#8912).
+ */
+export function hasDocumentReset(id: string): boolean {
+  return ruleFor(id)?.reset !== undefined;
+}
+
+/** `settings` with every entry of `ids` that has a document reset back at its default. */
+export function resetSettingsTo(ids: Iterable<string>, settings: AppSettings): AppSettings {
+  let next = settings;
+  for (const id of ids) next = ruleFor(id)?.reset?.(next) ?? next;
+  return next;
+}
+
+/**
+ * The patch that undoes resetting `ids` on `before` (#8912): every field the
+ * reset changes, with its value in `before` (`undefined` where it was unset).
+ * Only those fields, so an edit made after the reset is kept.
+ */
+export function resetUndoPatch(ids: Iterable<string>, before: AppSettings): SettingsPatch {
+  const changed = diffSettings(before, resetSettingsTo(ids, before));
+  const beforeRecord = before as unknown as Record<string, unknown>;
+  const undo: Record<string, unknown> = {};
+  for (const key of Object.keys(changed)) undo[key] = beforeRecord[key];
+  return undo as SettingsPatch;
 }
