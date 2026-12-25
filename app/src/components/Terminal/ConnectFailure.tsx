@@ -251,6 +251,12 @@ export interface ConnectFailureActionsProps {
    * focus (#7113).
    */
   afterRetry?: ReactNode;
+  /**
+   * Edit connection is the fix, so it comes first as the primary action and
+   * takes focus (a shell that exited at once, #8753); the strip's own
+   * actions (`lead`) follow it.
+   */
+  editPrimary?: boolean;
 }
 
 /**
@@ -268,9 +274,22 @@ export function ConnectFailureActions({
   retrySecondary = false,
   lead,
   afterRetry,
+  editPrimary = false,
 }: ConnectFailureActionsProps) {
+  const edit = onEdit && (
+    <Button
+      size="sm"
+      variant={editPrimary ? "primary" : "secondary"}
+      icon={<Pencil size={ICON_SIZE.sm} />}
+      onClick={onEdit}
+      data-testid={testIds.edit}
+    >
+      {editLabel ?? t("connection.action.edit")}
+    </Button>
+  );
   return (
     <>
+      {editPrimary && edit}
       {lead}
       {onRetry && (
         <Button
@@ -284,17 +303,7 @@ export function ConnectFailureActions({
         </Button>
       )}
       {afterRetry}
-      {onEdit && (
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={<Pencil size={ICON_SIZE.sm} />}
-          onClick={onEdit}
-          data-testid={testIds.edit}
-        >
-          {editLabel ?? t("connection.action.edit")}
-        </Button>
-      )}
+      {!editPrimary && edit}
       {onClose && (
         <Button
           size="sm"

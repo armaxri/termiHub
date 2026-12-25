@@ -181,6 +181,11 @@ export interface ConnectOverlayIdentity extends ConnectTarget {
    */
   shellProgram?: string;
   /**
+   * The program a Docker connection's Shell setting names, so a shell the
+   * image lacks is named when it exits at once (#8753). Absent: Auto.
+   */
+  containerShell?: string;
+  /**
    * The distribution a WSL connection starts, so a missing one is named in
    * its hint (#6991).
    */
@@ -240,6 +245,7 @@ export function connectOverlayIdentity(config: {
         : "auto"
       : undefined;
   const shellProgram = sessionType === "local" ? localShellProgram(inner) : undefined;
+  const containerShell = sessionType === "docker" ? textSetting(inner, "shell")?.trim() : undefined;
   const agentId =
     viaAgent && typeof inner.agentId === "string" && inner.agentId !== ""
       ? inner.agentId
@@ -268,6 +274,7 @@ export function connectOverlayIdentity(config: {
     ...(containerName ? { containerName } : {}),
     ...(containerRuntime ? { containerRuntime } : {}),
     ...(shellProgram ? { shellProgram } : {}),
+    ...(containerShell ? { containerShell } : {}),
     ...(distribution ? { distribution } : {}),
     ...(serialPort ? { serialPort } : {}),
     ...(serialAgentId ? { serialAgentId } : {}),
