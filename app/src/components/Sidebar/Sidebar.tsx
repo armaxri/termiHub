@@ -1,4 +1,7 @@
+import { useEffect, useRef } from "react";
 import { useAppStore } from "@/store/appStore";
+import { isFindKey } from "@/utils/findKey";
+import { isMac } from "@/utils/platform";
 import { ConnectionList } from "./ConnectionList";
 import { FileBrowser } from "./FileBrowser";
 import { WorkspaceSidebar } from "@/components/WorkspaceSidebar";
@@ -28,12 +31,34 @@ interface SidebarProps {
 export function Sidebar({ width }: SidebarProps) {
   const sidebarView = useAppStore((s) => s.sidebarView);
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
+  const asideRef = useRef<HTMLElement>(null);
+
+  // Cmd/Ctrl+F anywhere in the sidebar focuses the shown view's search and
+  // selects its text (#8576), as in Settings. Bound here, not globally, so a
+  // focused terminal keeps the key for its own find.
+  useEffect(() => {
+    const aside = asideRef.current;
+    if (!aside) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !isFindKey(e, isMac())) return;
+      const input = aside.querySelector<HTMLInputElement>(".sidebar-search input");
+      if (!input) return;
+      e.preventDefault();
+      // Keep the global shortcut handler (window) from also seeing the key.
+      e.stopPropagation();
+      input.focus();
+      input.select();
+    };
+    aside.addEventListener("keydown", onKeyDown);
+    return () => aside.removeEventListener("keydown", onKeyDown);
+  }, [sidebarCollapsed]);
 
   if (sidebarCollapsed) return null;
 
   return (
     // Complementary landmark named after the active view.
     <aside
+      ref={asideRef}
       className="sidebar"
       data-testid="sidebar"
       data-view={sidebarView}

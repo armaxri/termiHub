@@ -49,11 +49,16 @@ const store = {
   disconnectTerminal: vi.fn(),
   setTerminalSearchVisible: vi.fn(),
   setActivePanel: vi.fn(),
-  splitPanel: vi.fn(),
 };
 vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
 }));
+
+// The split runs through the keyboard-command path, which focuses the new panel (#8592).
+const { splitActivePanel } = vi.hoisted(() => ({
+  splitActivePanel: vi.fn((_direction: "horizontal" | "vertical") => true),
+}));
+vi.mock("@/services/panelFocus", () => ({ splitActivePanel }));
 
 const TAB: TerminalTab = {
   id: "t1",
@@ -297,14 +302,14 @@ describe("TerminalContextMenu", () => {
     select("terminal-context-split-right");
 
     expect(store.setActivePanel).toHaveBeenCalledWith("p1");
-    expect(store.splitPanel).toHaveBeenCalledWith("horizontal");
+    expect(splitActivePanel).toHaveBeenCalledWith("horizontal");
     expect(store.setActivePanel.mock.invocationCallOrder[0]).toBeLessThan(
-      store.splitPanel.mock.invocationCallOrder[0]
+      splitActivePanel.mock.invocationCallOrder[0]
     );
 
     rightClick(q("term")!);
     select("terminal-context-split-down");
-    expect(store.splitPanel).toHaveBeenLastCalledWith("vertical");
+    expect(splitActivePanel).toHaveBeenLastCalledWith("vertical");
   });
 
   it("offers no split without a panel (the zoom overlay)", () => {

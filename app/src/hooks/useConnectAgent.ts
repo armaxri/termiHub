@@ -5,6 +5,7 @@ import { useAppStore } from "@/store/appStore";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { classifyAgentError } from "@/utils/classifyAgentError";
 import { connectAgentWithCredentials } from "@/utils/connectAgent";
+import { connectFailureTitle } from "@/utils/failureTitles";
 
 /** Find a rendered element by its exact `data-testid`, without CSS escaping. */
 function findByTestId(testId: string): HTMLElement | undefined {
@@ -54,7 +55,7 @@ export function useConnectAgent(): (agentId: string) => Promise<boolean> {
         // The agent's own row is in another sidebar view: Show agent goes there.
         // toast-policy: no-in-place-surface
         toast.failure({
-          title: `Couldn't connect to ${agent.name}`,
+          title: connectFailureTitle(agent.name),
           reason: agentFailureReason(classifyAgentError(err), agent.config.host).text,
           action: { label: "Show agent", onClick: () => revealAgentRow(agent.id) },
         });

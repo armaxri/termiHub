@@ -36,6 +36,8 @@ export type PaletteEntry =
       aliases: string[];
       /** Its glyph; the generic command glyph when it has none (#6158). */
       icon?: LucideIcon;
+      /** What it does, on its row, when its name alone does not say (#8562). */
+      description?: string;
       /** A service's action, making one or stopping all: listed under "Services" (#6676, #8419). */
       service?: boolean;
       /** A remote agent's action, or making one: listed under "Remote agents" (#8516). */

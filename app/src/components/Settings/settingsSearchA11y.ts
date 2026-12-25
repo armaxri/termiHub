@@ -38,14 +38,6 @@ export function settingsSearchAnnouncement(
 
 /**
  * Whether `e` is the Settings find key, Cmd+F on macOS and Ctrl+F elsewhere
- * (#7174). The physical F key counts too, for layouts whose F types another
- * letter.
+ * (#7174): the one find key every search field shares (#8576).
  */
-export function isSettingsFindKey(
-  e: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
-  mac: boolean
-): boolean {
-  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  if (!mod || e.altKey || e.shiftKey) return false;
-  return e.key.toLowerCase() === "f" || e.code === "KeyF";
-}
+export { isFindKey as isSettingsFindKey } from "@/utils/findKey";

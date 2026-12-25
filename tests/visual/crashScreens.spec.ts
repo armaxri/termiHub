@@ -32,7 +32,7 @@ const KINDS = [
   {
     kind: "panel",
     testId: "panel-error-boundary",
-    title: "The panel with ‘prod-db’ crashed",
+    title: "The panel with “prod-db” crashed",
     action: "Retry",
     glyph: "lucide-refresh-cw",
   },

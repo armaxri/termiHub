@@ -134,7 +134,9 @@ describe("in-app update install (#5758)", () => {
   });
 
   it("installs and restarts only from the ready phase", async () => {
-    mockedInvoke.mockResolvedValue(undefined);
+    mockedInvoke.mockImplementation((cmd) =>
+      Promise.resolve(cmd === "request_restart_consent" ? true : undefined)
+    );
     await expect(useAppStore.getState().restartToInstallUpdate()).rejects.toThrow(
       /No downloaded update/
     );
@@ -142,12 +144,37 @@ describe("in-app update install (#5758)", () => {
       appUpdateInstall: { phase: "ready", version: "0.2.0", downloaded: 10, total: 10 },
     });
     await useAppStore.getState().restartToInstallUpdate();
+    // Every window is asked first, as a quit asks (#8569).
+    expect(mockedInvoke).toHaveBeenCalledWith("request_restart_consent", {
+      reason: "restartToUpdate",
+    });
     expect(mockedInvoke).toHaveBeenCalledWith("install_app_update_and_restart");
     expect(useAppStore.getState().appUpdateInstall.phase).toBe("restarting");
   });
 
+  it("installs nothing when the restart is cancelled in the close decision (#8569)", async () => {
+    mockedInvoke.mockImplementation((cmd) =>
+      Promise.resolve(cmd === "request_restart_consent" ? false : undefined)
+    );
+    useAppStore.setState({
+      appUpdateInstall: { phase: "ready", version: "0.2.0", downloaded: 10, total: 10 },
+    });
+    await useAppStore.getState().restartToInstallUpdate();
+    expect(mockedInvoke).toHaveBeenCalledWith("request_restart_consent", {
+      reason: "restartToUpdate",
+    });
+    expect(mockedInvoke).not.toHaveBeenCalledWith("install_app_update_and_restart");
+    // Cancel keeps the downloaded update ready for a later restart.
+    expect(useAppStore.getState().appUpdateInstall.phase).toBe("ready");
+    expect(useAppStore.getState().appUpdateFailure).toBeNull();
+  });
+
   it("starts over when the install fails", async () => {
-    mockedInvoke.mockRejectedValue("The update could not be installed: read-only volume");
+    mockedInvoke.mockImplementation((cmd) =>
+      cmd === "request_restart_consent"
+        ? Promise.resolve(true)
+        : Promise.reject("The update could not be installed: read-only volume")
+    );
     useAppStore.setState({
       appUpdateInstall: { phase: "ready", version: "0.2.0", downloaded: 10, total: 10 },
     });

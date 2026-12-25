@@ -11,6 +11,7 @@
  */
 import type { AutomationWait } from "@/store/slices/automationWaitSlice";
 import { currentStep, stepProgress, typedPercent, typedProgress } from "@/utils/runProgress";
+import { tf } from "@/i18n/catalog";
 import type { MacroPlaybackState, WorkflowRunState } from "@/store/appStore";
 
 /** How the badge's Stop reaches the run. */
@@ -70,4 +71,75 @@ export function runningAutomationOnTab(
 export function runningAutomationLabel(info: RunningAutomationInfo): string {
   if (info.waiting) return `Automation “${info.name}” waits for you`;
   return `Running automation “${info.name}” (${info.progressText})`;
+}
+
+/** The store actions that stop a run, for {@link stopRunningAutomation}. */
+export interface RunStopActions {
+  cancelWorkflowRun: (runId?: string, reason?: string) => void;
+  cancelMacroPlayback: () => void;
+  cancelMacroPlaybackOnTab: (tabId: string, reason?: string) => void;
+}
+
+/**
+ * Stop a running automation (#8581): the one path every Stop takes — the tab
+ * badge and its menu, the Automations sidebar row, the terminal toolbar chip,
+ * the palette's Run/Stop automation and the progress toast — whether the run
+ * types keys or runs steps. A step-by-step run stops by its id. A playback that
+ * types keys stops on `tabId` only, or on every terminal it types into when no
+ * terminal is named (the toolbar chip says in how many).
+ */
+export function stopRunningAutomation(
+  actions: RunStopActions,
+  stop: RunningAutomationStop,
+  tabId?: string
+): void {
+  if (stop.kind === "workflow") actions.cancelWorkflowRun(stop.runId);
+  else if (tabId !== undefined) actions.cancelMacroPlaybackOnTab(tabId);
+  else actions.cancelMacroPlayback();
+}
+
+/** The run the terminal toolbar's Stop chip and "…" row stop, in words. */
+export interface ActiveTerminalRun {
+  /** The chip: `Stop “Deploy” (50 % typed)`, `Stop “Health check” (step 2 of 3)`. */
+  chipLabel: string;
+  /** The "…" menu row: `Stop automation (50 % typed)`, `Stop automation (step 2 of 3)`. */
+  menuLabel: string;
+  /** How to stop it, for {@link stopRunningAutomation} (no terminal: every one). */
+  stop: RunningAutomationStop;
+}
+
+/**
+ * What the toolbar's Stop chip, its "…" row and the palette's Run/Stop
+ * automation stop (#8581): the playback that types keys (one per window, on as
+ * many terminals as it was started on), otherwise the step-by-step run in the
+ * active terminal. `null` when neither runs. A **pure** helper.
+ */
+export function activeTerminalRun(
+  playback: MacroPlaybackState | null,
+  workflowRuns: readonly WorkflowRunState[],
+  activeTabId: string | null | undefined
+): ActiveTerminalRun | null {
+  if (playback) {
+    const terminals = playback.targetTabIds?.length ?? 1;
+    const percent = typedPercent(playback.played, playback.total);
+    return {
+      chipLabel:
+        terminals > 1
+          ? tf("terminalToolbar.chip.playbackSeveral", {
+              name: playback.macroName,
+              count: terminals,
+            })
+          : tf("terminalToolbar.chip.playback", { name: playback.macroName, percent }),
+      menuLabel: tf("terminalToolbar.play.stop", { percent }),
+      stop: { kind: "macro" },
+    };
+  }
+  const run = activeTabId ? workflowRuns.find((r) => r.tabId === activeTabId) : undefined;
+  if (!run) return null;
+  const progress = stepProgress(run.completed, run.total).toLowerCase();
+  return {
+    chipLabel: tf("terminalToolbar.chip.run", { name: run.workflowName, progress }),
+    menuLabel: tf("terminalToolbar.play.stopRun", { progress }),
+    stop: { kind: "workflow", runId: run.runId },
+  };
 }

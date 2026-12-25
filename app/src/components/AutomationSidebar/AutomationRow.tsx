@@ -20,11 +20,12 @@ import {
 } from "@/components/Sidebar/wordMark";
 import {
   TreeItemRow,
-  TreeLabel,
   treeItemPaddingLeft,
   treeItemRowClassName,
   treeRowPaddingLeft,
 } from "@/components/Sidebar/TreeRow";
+import { TreeMatchLabel, searchHitLabelProps } from "@/components/Sidebar/TreeMatchLabel";
+import { NO_SEARCH_HIT, type SearchHit } from "@/utils/searchHighlight";
 import type { FlatRovingRowProps } from "@/hooks/useFlatRovingNav";
 import { useReorderRow } from "@/hooks/useListReorder";
 import { t, tf } from "@/i18n/catalog";
@@ -93,6 +94,8 @@ export interface AutomationRowProps {
   rename?: InlineRenameInputProps;
   /** Its depth in the folder tree (#7907); 0 at the top level. */
   depth?: number;
+  /** Why the row matched the search (#8570); nothing while none runs. */
+  searchHit?: SearchHit;
 }
 
 /**
@@ -148,6 +151,7 @@ export function AutomationRow({
   siblingNames,
   rename,
   depth = 0,
+  searchHit = NO_SEARCH_HIT,
 }: AutomationRowProps) {
   const { id, name } = automation;
   const folderId = depth > 0 ? (automation.folderId ?? null) : null;
@@ -413,6 +417,7 @@ export function AutomationRow({
             ariaSelected={selected}
             selected={selected}
             unavailable={blocked !== null && !running}
+            described={searchHit.line !== null}
             dragging={reorder.dragging}
             reorderOver={reorder.reorderOver}
             dragAttributes={reorder.attributes}
@@ -428,9 +433,13 @@ export function AutomationRow({
             onDoubleClick={() => actions.onEdit(id)}
           >
             {icon}
-            <TreeLabel siblings={siblingNames} testId={`automation-name-${id}`}>
-              {name}
-            </TreeLabel>
+            <TreeMatchLabel
+              name={name}
+              siblings={siblingNames}
+              testId={`automation-name-${id}`}
+              {...searchHitLabelProps(searchHit)}
+              lineTestId={`search-hit-automation-item-${id}`}
+            />
             {markNode}
           </TreeItemRow>
           {/* Beside the row button, not in it: a button holds no other. */}

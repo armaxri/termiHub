@@ -137,6 +137,11 @@ coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
   so `CloseWindowDecisionDialog` asks first. It appears only when something would end.
 - **Quit policy.** On Windows and Linux closing the last window quits and runs the app teardown;
   on macOS the app stays in the Dock and the teardown waits for a real quit.
+- **Restarts termiHub starts** (`app/src/utils/appRestartGuard.ts`): "Restart to update",
+  "Restore and restart" and "Undo and restart" call `request_restart_consent`, which runs the quit
+  handshake (`app/src-tauri/src/window/quit.rs`) with a restart reason. Every window answers with
+  the same close decision, worded for the restart (`quit_request_reason`); the app does not exit
+  when all agree, the consent resolves `true` and the caller restarts. A cancel resolves `false`.
 - **Persistence.** Workspaces and the last session record which window each tab group belongs to
   and each window's geometry (`app/src/utils/windowPersistence.ts`); see
   [Workspaces](workspaces.md#workspace-model). One window, elected by the backend, writes the last

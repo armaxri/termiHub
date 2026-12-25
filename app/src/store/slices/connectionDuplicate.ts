@@ -17,6 +17,7 @@ import { insertConnectionAfter } from "@/store/connectionsOverlay";
 import type { SavedConnection } from "@/types/connection";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
+import { quoteName } from "@/utils/joinWords";
 
 /** Where {@link duplicateConnections} puts the copies. */
 export interface DuplicateTarget {
@@ -87,7 +88,7 @@ async function duplicateOne(
     return result;
   } catch (err) {
     frontendLog("app_store", `Failed to persist duplicated connection: ${errorMessage(err)}`);
-    toast.failure({ title: `Couldn't duplicate ${original.name}`, reason: err });
+    toast.failure({ title: `Couldn't duplicate ${quoteName(original.name)}`, reason: err });
     return null;
   }
 }

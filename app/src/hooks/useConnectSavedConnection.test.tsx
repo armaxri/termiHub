@@ -832,7 +832,7 @@ describe("useConnectSavedConnection", () => {
         await connect(pluginConn);
       });
       expect(errorSpy).toHaveBeenCalledWith(
-        "Couldn't connect to Kube",
+        "Couldn't connect to “Kube”",
         expect.objectContaining({ description: "Plugin “Acme” is disabled" })
       );
       expect(addTabSpy).not.toHaveBeenCalled();

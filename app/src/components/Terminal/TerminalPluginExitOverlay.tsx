@@ -7,8 +7,7 @@ import { usePluginSandbox } from "@/store/usePluginSandbox";
 import { findLeafByTab } from "@/utils/panelTree";
 import { Button, PANE_NOTICE_ICON_SIZE } from "@/components/ui";
 import { TerminalPaneNotice } from "./TerminalPaneNotice";
-import { pluginExitHeading } from "./pluginExitCopy";
-import { nativePluginTrustAnchor } from "@/components/Settings/settingsAnchors";
+import { pluginExitHeading, pluginExitReason } from "./pluginExitCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import "./TerminalDisconnectOverlay.css";
@@ -27,10 +26,6 @@ export interface TerminalPluginExitOverlayProps {
   isActive?: boolean;
 }
 
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 /**
  * The crash overlay of a plugin tab:
  * shown when the session ended because its sandboxed plugin process crashed,
@@ -41,8 +36,10 @@ function capitalize(text: string): string {
  * **Restart session** or **Close tab**.
  *
  * A plugin that termiHub turned off after repeated crashes cannot restart, so
- * the strip offers **Switch on…** instead (#7160): it opens Settings ▸ Plugins
- * at that plugin's row, where its Switch on button is, and the text says why.
+ * the strip offers **Switch on…** instead (#7160): it opens the plugin's own
+ * page in Plugins (#8557), the one place its Switch on button is, and the text
+ * says why. That page's crash banner shows the same exit reason as this strip
+ * (`pluginExitReason`).
  *
  * A crash is a failure (#8286): the strip draws the failure octagon
  * (`MEANING_ICONS.failure`), as a failed connect does and as Settings ▸
@@ -62,7 +59,7 @@ export function TerminalPluginExitOverlay({
   const reconnectTerminal = useAppStore((s) => s.reconnectTerminal);
   const dismissTerminalDisconnect = useAppStore((s) => s.dismissTerminalDisconnect);
   const closeTab = useAppStore((s) => s.closeTab);
-  const openSettingsTab = useAppStore((s) => s.openSettingsTab);
+  const selectPlugin = useAppStore((s) => s.selectPlugin);
   const sandbox = usePluginSandbox();
   const process = sandbox.plugins[exit.pluginId]?.process;
 
@@ -71,8 +68,8 @@ export function TerminalPluginExitOverlay({
   }, [tabId, reconnectTerminal]);
 
   const handleReenable = useCallback(() => {
-    openSettingsTab({ category: "plugins", section: nativePluginTrustAnchor(exit.pluginId) });
-  }, [exit.pluginId, openSettingsTab]);
+    selectPlugin(exit.pluginId);
+  }, [exit.pluginId, selectPlugin]);
 
   const handleDismiss = useCallback(() => {
     dismissTerminalDisconnect(tabId);
@@ -86,12 +83,12 @@ export function TerminalPluginExitOverlay({
   const autoDisabled = process?.autoDisabled;
   let restartNote = "";
   if (autoDisabled) {
-    restartNote = ` ${autoDisabled}. Switch it on in Settings ▸ Plugins to use it again.`;
+    restartNote = ` ${autoDisabled}. Switch it on from its page in Plugins to use it again.`;
   } else if (process && process.crashes > 0) {
     restartNote = ` termiHub restarted the plugin (${process.crashes} of ${process.maxRestarts}).`;
   }
   const heading = pluginExitHeading(exit.kind);
-  const reason = capitalize(exit.message);
+  const reason = pluginExitReason(exit.message);
   const subheading = `${quoteName(exit.pluginName)} ran in its own sandboxed process, so termiHub and your other sessions are not affected.${restartNote}`;
 
   return (

@@ -21,6 +21,8 @@ import {
   type MatchRange,
 } from "@/utils/textHighlight";
 import "./ui.css";
+// The highlight a `highlight` prop paints (#6840, #8570).
+import "./MatchText.css";
 
 /** Props for {@link TruncatedText}. */
 export interface TruncatedTextProps {

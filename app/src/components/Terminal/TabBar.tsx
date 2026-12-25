@@ -24,7 +24,7 @@ import {
 } from "@/utils/tabStatus";
 import type { SessionEndKind } from "./dropCopy";
 import { connectionStateWord, graphicalConnectionState } from "@/utils/connectionStateCopy";
-import { runningAutomationOnTab } from "@/utils/automationTabBadge";
+import { runningAutomationOnTab, stopRunningAutomation } from "@/utils/automationTabBadge";
 import { useProjectedWorkflowRun } from "@/store/useProjectedWorkflowRun";
 import { tabHasLiveSession } from "@/utils/tabLiveSession";
 import { routeDirtyTabClose } from "@/utils/tabCloseGuard";
@@ -105,6 +105,7 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const macroPlayback = useAppStore((s) => s.macroPlayback);
   const automationWaits = useAppStore((s) => s.automationWaits);
   const cancelMacroPlaybackOnTab = useAppStore((s) => s.cancelMacroPlaybackOnTab);
+  const cancelMacroPlayback = useAppStore((s) => s.cancelMacroPlayback);
   const cancelWorkflowRun = useAppStore((s) => s.cancelWorkflowRun);
   const { workflowRuns } = useProjectedWorkflowRun();
   // "Controlled by another window" badge (#2872): a session has a single owning
@@ -371,8 +372,13 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
     stopRecording: () => stopRecording(),
     stopAutomation: (tabId) => {
       const running = runningAutomationOnTab(macroPlayback, workflowRuns, tabId);
-      if (running?.stop.kind === "macro") cancelMacroPlaybackOnTab(tabId);
-      else if (running?.stop.kind === "workflow") cancelWorkflowRun(running.stop.runId);
+      if (running) {
+        stopRunningAutomation(
+          { cancelWorkflowRun, cancelMacroPlayback, cancelMacroPlaybackOnTab },
+          running.stop,
+          tabId
+        );
+      }
     },
     // Aimed at this tab (#7159): it is made active, and the picker starts on it.
     runAutomation: (tabId) => runAutomationIntoTab(tabId, panelId),

@@ -257,6 +257,21 @@ describe("what a restore left switched off (#6056)", () => {
     expect(button.getAttribute("aria-describedby")).toBe(hint.id);
   });
 
+  it("ticks or clears every entry from the shared select-all header (#8547)", async () => {
+    await render();
+    expect(query("restored-off-count")!.textContent).toBe("0 of 4 entries selected");
+    await click("restored-off-select-all");
+    expect(query("restored-off-count")!.textContent).toBe("4 of 4 entries selected");
+    expect(query("restored-off-turn-on")!.textContent).toBe("Turn on 4 selected");
+    await click("restored-off-check-tunnels-x");
+    expect(query("restored-off-select-all")!.getAttribute("aria-checked")).toBe("mixed");
+    await click("restored-off-select-all");
+    expect(query("restored-off-count")!.textContent).toBe("4 of 4 entries selected");
+    await click("restored-off-select-all");
+    expect(query("restored-off-count")!.textContent).toBe("0 of 4 entries selected");
+    expect((query("restored-off-turn-on") as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("keeps all off", async () => {
     await render();
     await click("restored-off-keep");

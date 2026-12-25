@@ -125,6 +125,12 @@ for (const viewport of WINDOWS) {
         );
         // The unreachable serial port starts unchecked, so six are selected.
         await expect(page.locator(id("session-restore-confirm"))).toHaveText("Reopen 6 selected");
+        // The export picker's select-all header, and what "Don't ask again"
+        // stores after a partial pick (#8547).
+        await expect(page.locator(id("session-restore-count"))).toHaveText("6 of 7 tabs selected");
+        await expect(page.locator(id("session-restore-remember-hint"))).toContainText(
+          "not only the ticked ones"
+        );
 
         await page.mouse.move(viewport.width - 2, viewport.height / 2);
         await page.evaluate(

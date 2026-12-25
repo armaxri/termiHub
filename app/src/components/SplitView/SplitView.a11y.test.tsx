@@ -12,6 +12,7 @@ import { seedLayoutState } from "@/test/layoutState";
 import { checkA11y } from "@/test/axe";
 import { accessibleName, getByRole, queryAllByRole } from "@/test/accessibleRoles";
 import type { LeafPanel, PanelNode, SplitContainer, TerminalTab } from "@/types/terminal";
+import { expectPointerDraggable } from "@/test/dragDescription";
 import App from "@/App";
 
 vi.mock("@/services/api", async (importOriginal) => ({
@@ -124,6 +125,16 @@ describe("split panes are named (#6594)", () => {
     // The tab's content sits inside its panel.
     const panel = document.getElementById(tabs[0].getAttribute("aria-controls")!)!;
     expect(panel.querySelector('[data-testid="settings-panel-stub"]')).not.toBeNull();
+  });
+
+  it("describes a tab by its menu, not by a space-bar drag (#8589)", async () => {
+    // Tabs drag by pointer only and Space activates a tab, so the description
+    // names the tab menu and the tab keeps announcing itself as a tab.
+    await renderLayout(threePanes(), "pane-a");
+    const tabs = queryAllByRole("tab", undefined, groupsArea());
+    expect(tabs).toHaveLength(4);
+    for (const tab of tabs) expectPointerDraggable(tab);
+    expect(document.body.textContent).not.toMatch(/press the space bar/i);
   });
 
   it("names the resize handles", async () => {

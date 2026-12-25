@@ -24,7 +24,7 @@ import {
   DragOverEvent,
   DragStartEvent,
 } from "@dnd-kit/core";
-import { useReorderSensors } from "@/components/ui/ReorderList";
+import { useReorderDnd } from "@/components/ui/ReorderList";
 import { FolderPlus, Plus, Server, Route, Link, Puzzle, Palette, ArrowDownAZ } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
@@ -63,6 +63,7 @@ import { useGuardedConnect } from "@/hooks/useGuardedConnect";
 import { useSectionResize } from "@/hooks/useSectionResize";
 import { useTreeSelection } from "@/hooks/useTreeSelection";
 import { SelectionCountLine } from "./SelectionCountLine";
+import { TreeMatchLabel } from "./TreeMatchLabel";
 import { useConnectionClipboard } from "./useConnectionClipboard";
 import {
   bulkCountFor,
@@ -84,10 +85,9 @@ import { pluginConnectionIssue } from "@/utils/pluginConnectionTypes";
 import {
   connectionMatchField,
   filterConnectionTree,
-  findMatchRange,
-  matchCountLabel,
   type ConnectionTreeFilter,
 } from "@/utils/connectionSearch";
+import { findMatchRange, matchCountLabel } from "@/utils/searchHighlight";
 import { connectionConfigHost } from "@/utils/connectionConfigFields";
 import { connectionConfigFields } from "@/utils/connectionConfigFields";
 import {
@@ -136,7 +136,6 @@ import { useFolderRename, type FolderRenameActions } from "@/hooks/useFolderRena
 import {
   TreeFolderRow,
   TreeItemRow,
-  TreeLabel,
   treeItemPaddingLeft,
   treeItemRowClassName,
   treeRowPaddingLeft,
@@ -152,7 +151,6 @@ import { connectionsNewAction } from "./ConnectionsNewMenu";
 import { folderTreeMenuEntries } from "./FolderTreeMenu";
 import { useExperimentalFeatures } from "@/hooks/useExperimentalFeatures";
 import "./ConnectionList.css";
-import { isImeComposing } from "@/utils/imeComposition";
 import { resolveConnectionDrop } from "@/utils/connectionDropTarget";
 import { startSavedPersistentSession } from "@/utils/startSavedPersistentSession";
 import { ConfirmStopSessionDialog } from "./ConfirmStopSessionDialog";
@@ -895,40 +893,18 @@ const ConnectionItem = memo(function ConnectionItem({
                   size={ICON_SIZE.md}
                   testId={`connection-icon-${connection.id}`}
                 />
-                {filterHit.subline ? (
-                  <span className="connection-tree__text">
-                    <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
-                      {connection.name}
-                    </TreeLabel>
-                    <span
-                      className="connection-tree__description"
-                      data-testid={
-                        filterHit.onHost
-                          ? `connection-host-match-${connection.id}`
-                          : `connection-description-${connection.id}`
-                      }
-                    >
-                      {filterHit.sublineMatch ? (
-                        <>
-                          {filterHit.subline.slice(0, filterHit.sublineMatch.start)}
-                          <mark className="connection-tree__match">
-                            {filterHit.subline.slice(
-                              filterHit.sublineMatch.start,
-                              filterHit.sublineMatch.end
-                            )}
-                          </mark>
-                          {filterHit.subline.slice(filterHit.sublineMatch.end)}
-                        </>
-                      ) : (
-                        filterHit.subline
-                      )}
-                    </span>
-                  </span>
-                ) : (
-                  <TreeLabel siblings={siblingNames} highlight={filterHit.nameMatch}>
-                    {connection.name}
-                  </TreeLabel>
-                )}
+                <TreeMatchLabel
+                  name={connection.name}
+                  siblings={siblingNames}
+                  nameMatch={filterHit.nameMatch}
+                  line={filterHit.subline}
+                  lineMatch={filterHit.sublineMatch}
+                  lineTestId={
+                    filterHit.onHost
+                      ? `connection-host-match-${connection.id}`
+                      : `connection-description-${connection.id}`
+                  }
+                />
                 {pluginIssue && (
                   <Tooltip content={pluginIssue.message} side="top">
                     <span
@@ -1124,8 +1100,9 @@ function ConnectionListView() {
   const moveAgentDefToFolder = useAppStore((s) => s.moveAgentDefToFolder);
   const bulkMoveAgentDefsToFolder = useAppStore((s) => s.bulkMoveAgentDefsToFolder);
 
-  // The drag sensors every reorderable list shares (#7906).
-  const sensors = useReorderSensors();
+  // The drag setup every reorderable list shares (#7906, #8589). A remote
+  // agent's drag data has no name, so it is looked up by its id.
+  const dnd = useReorderDnd((item) => remoteAgents.find((a) => a.id === item.id)?.name);
 
   const rootFolders = useMemo(() => folders.filter((f) => f.parentId === null), [folders]);
   const rootConnections = useMemo(
@@ -1532,24 +1509,13 @@ function ConnectionListView() {
   // Sync the roving active index when a row gains DOM focus (Tab, click).
   const handleRowFocus = useCallback((index: number) => setActiveIndex(index), [setActiveIndex]);
 
-  const handleFilterKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (isImeComposing(event)) return;
-      if (event.key === "Enter") {
-        event.preventDefault();
-        // Top hit = first connection row in filter-aware visual order.
-        const topHitId = flatVisibleConnectionIds[0];
-        if (topHitId) {
-          const target = connections.find((c) => c.id === topHitId);
-          if (target) handleConnect(target);
-        }
-      } else if (event.key === "Escape") {
-        event.preventDefault();
-        setFilterQuery("");
-      }
-    },
-    [flatVisibleConnectionIds, connections, handleConnect]
-  );
+  // Enter in the search opens the top hit (#8576): the first connection row in
+  // filter-aware visual order. The search owns the other keys.
+  const handleOpenTopHit = useCallback(() => {
+    const topHitId = flatVisibleConnectionIds[0];
+    const target = topHitId ? connections.find((c) => c.id === topHitId) : undefined;
+    if (target) handleConnect(target);
+  }, [flatVisibleConnectionIds, connections, handleConnect]);
 
   const handleEdit = useCallback(
     (connectionId: string) => {
@@ -2135,7 +2101,7 @@ function ConnectionListView() {
         hasItems={hasItems}
         value={filterQuery}
         onValueChange={setFilterQuery}
-        onKeyDown={handleFilterKeyDown}
+        onActivateTopHit={handleOpenTopHit}
         matchCount={matchCount === null ? null : matchCountLabel(matchCount)}
         nothingMatches={nothingMatches}
         noResultsActions={<HostQueryNoResultsActions query={filterQuery} />}
@@ -2152,7 +2118,7 @@ function ConnectionListView() {
         folders={folders}
       />
       <DndContext
-        sensors={sensors}
+        {...dnd}
         collisionDetection={pointerWithin}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}

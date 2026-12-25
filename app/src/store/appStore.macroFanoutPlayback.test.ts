@@ -93,6 +93,8 @@ describe("appStore — multi-target macro playback", () => {
   const harness = installSessionLifecycleHarness();
 
   beforeEach(() => {
+    // The user is at the window: a finished run in its shown terminal stays quiet (#8582).
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     useAppStore.setState(useAppStore.getInitialState());
     injected = [];
     registerTerminalInputInjector(async (tabId, data) => {
@@ -481,8 +483,11 @@ describe("appStore — multi-target macro playback", () => {
     await useAppStore.getState().playMacro("m1", { targetTabIds: ["b"] });
 
     expect(injected).toEqual([["b", "x"]]);
-    // One visible terminal: the typed output is the feedback (#5859).
-    expect(toast.success).not.toHaveBeenCalled();
+    // A single-terminal run: "b" is not the tab in front, so it says where it
+    // ran, not "on 1 terminal" (#8582).
+    expect(vi.mocked(toast.success).mock.calls.map(([title]) => title)).toEqual([
+      "Ran “Macro m1” in title-b",
+    ]);
   });
 });
 

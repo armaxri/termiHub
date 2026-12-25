@@ -13,6 +13,7 @@ import { treeRowPaddingLeft } from "@/components/Sidebar/TreeRow";
 import { updateMark } from "@/components/Sidebar/wordMark";
 import { t, tf } from "@/i18n/catalog";
 import type { InstalledPlugin } from "@/types/plugin";
+import type { SearchHit } from "@/utils/searchHighlight";
 import {
   pluginCrashed,
   pluginDisplayState,
@@ -55,6 +56,8 @@ export interface PluginRowProps {
   onUninstall: (plugin: InstalledPlugin) => void;
   /** The list's roving props for the row (ref included). */
   rowProps?: TreeListRowRoving;
+  /** Why the row matched the search (#8570); nothing while none runs. */
+  searchHit?: SearchHit;
 }
 
 /**
@@ -82,6 +85,7 @@ export function PluginRow({
   onCheckUpdate,
   onUninstall,
   rowProps,
+  searchHit,
 }: PluginRowProps) {
   const { manifest } = plugin;
   const id = manifest.id;
@@ -173,6 +177,7 @@ export function PluginRow({
       menu={menu}
       name={manifest.name}
       siblingNames={siblings}
+      searchHit={searchHit}
       icon={
         // #5931: the type icon names itself to a screen reader.
         <span

@@ -141,7 +141,7 @@ describe("ConnectionList — missing-plugin marker", () => {
       await Promise.resolve();
     });
     expect(errorSpy).toHaveBeenCalledWith(
-      "Couldn't connect to kube",
+      "Couldn't connect to “kube”",
       expect.objectContaining({ description: "Plugin “acme” is not installed" })
     );
     expect(addTab).not.toHaveBeenCalled();

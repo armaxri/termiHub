@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { ConfirmDialog, PickList, PickRow } from "@/components/ui";
+import { ConfirmDialog, PickAllHeader, PickList, PickRow } from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import type { RestoreTabInfo } from "@/utils/restoreMode";
 import { KEEPS_IN_BACKGROUND } from "@/utils/windowClose";
@@ -36,11 +36,15 @@ function isTabChecked(tab: RestoreTabInfo, override: boolean | undefined): boole
  *
  * Self-contained: it reads the pending {@link RestorePrompt} from the store and
  * resolves it through `confirmRestorePrompt` / `dismissRestorePrompt`. The
- * "Remember my choice" opt-out persists the mode (`always` on Reopen, `never`
- * on the explicit Start fresh button) so the dialog is not shown again.
+ * "Don't ask again" opt-out persists the mode (`always` on Reopen, `never`
+ * on the explicit Start fresh button) so the dialog is not shown again. A
+ * line under it says what that means (#8547): `always` reopens every tab, so
+ * after a partial pick it says the next starts reopen all tabs, not the ticked
+ * ones.
  *
  * Per-tab selection (#1931): each tab has a checkbox so the user restores only a
- * subset; the chosen indices are passed to `confirmRestorePrompt`. Tabs whose
+ * subset, under the shared {@link PickAllHeader} (#8547) that ticks or clears
+ * them all; the chosen indices are passed to `confirmRestorePrompt`. Tabs whose
  * connection target is unavailable (device offline / host unreachable) show a
  * warning icon and start unchecked.
  *
@@ -56,8 +60,8 @@ function isTabChecked(tab: RestoreTabInfo, override: boolean | undefined): boole
  * from before the crash?" and "termiHub quit unexpectedly with 3 tabs open".
  *
  * Escape / backdrop click are a *defer*, not "Start fresh" (#5155): they route
- * to `deferRestorePrompt`, which keeps the stored session, ignores "Remember my
- * choice", and asks again on the next launch.
+ * to `deferRestorePrompt`, which keeps the stored session, ignores "Don't ask
+ * again", and asks again on the next launch.
  */
 export function SessionRestoreDialog(): React.ReactElement | null {
   const restorePrompt = useAppStore((s) => s.restorePrompt);
@@ -102,7 +106,11 @@ export function SessionRestoreDialog(): React.ReactElement | null {
       dontAskAgain={{
         checked: remember,
         onChange: setRemember,
-        label: "Remember my choice",
+        label: t("restore.prompt.remember"),
+        hint:
+          selectedCount === tabCount
+            ? t("restore.prompt.rememberHint.all")
+            : t("restore.prompt.rememberHint.partial"),
         "data-testid": "session-restore-remember",
       }}
       testIdBase="session-restore"
@@ -111,6 +119,18 @@ export function SessionRestoreDialog(): React.ReactElement | null {
       onDismiss={deferRestorePrompt}
       data-testid="session-restore-dialog"
     >
+      <PickAllHeader
+        total={tabs.length}
+        ticked={selectedCount}
+        onCheckedChange={(on) =>
+          setOverrides(Object.fromEntries(tabs.map((_, i) => [i, on] as const)))
+        }
+        noun={{
+          one: t("restore.prompt.selectAll.one"),
+          many: t("restore.prompt.selectAll.many"),
+        }}
+        testIdPrefix="session-restore"
+      />
       <PickList className="session-restore__tabs" data-testid="session-restore-tabs">
         {tabs.map((tab, index) => (
           <PickRow

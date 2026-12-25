@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
+import { searchCountLabel, searchHit, type SearchHit } from "@/utils/searchHighlight";
 
 /**
  * Lists the searchable text of a single item (e.g. its name, description and
- * tags). `null`/`undefined` entries are skipped, so optional fields can be
+ * tags), its shown name first: a row highlights its name's match, or shows the
+ * first other field that matched under it (#8570). `null`/`undefined` entries are skipped, so optional fields can be
  * passed as-is. {@link useListFilter} matches the query against these through
  * the shared {@link textFieldsMatchQuery}: substring semantics, case- and
  * diacritic-insensitive (`muller` finds `Müller`), the same as the sidebar tree
@@ -52,6 +54,10 @@ export interface ListFilter<T> {
   setQuery: (query: string) => void;
   /** Items with at least one field matching the current (trimmed) query. */
   filtered: T[];
+  /** "3 matches" beside the search while something is searched, else `null` (#8570). */
+  countLabel: string | null;
+  /** Why an item matched (#8570): pass it to its row's `searchHit`. */
+  hitOf: (item: T) => SearchHit;
 }
 
 /**
@@ -71,5 +77,6 @@ export function useListFilter<T>(items: T[], getFields: ListFilterFields<T>): Li
     if (!normalized) return items;
     return items.filter((item) => itemMatchesQuery(item, getFields, normalized));
   }, [items, query, getFields]);
-  return { query, setQuery, filtered };
+  const hitOf = useCallback((item: T) => searchHit(getFields(item), query), [getFields, query]);
+  return { query, setQuery, filtered, countLabel: searchCountLabel(query, filtered.length), hitOf };
 }

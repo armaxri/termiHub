@@ -6,7 +6,7 @@
  * region — there is no local reducer path any more.
  *
  * These tests prove:
- * - a partial restore fires exactly one partial (info) summary from the projection,
+ * - a partial restore fires exactly one partial (warning) summary from the projection,
  *   asynchronously (after the settle round-trips), with the bulk-retry action
  *   attached from the live-filtered projected retry set;
  * - a full success fires exactly one success summary;
@@ -18,11 +18,13 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 const toastSuccess = vi.fn((_m: unknown, _o?: unknown) => undefined);
 const toastError = vi.fn((_m: unknown, _o?: unknown) => undefined);
+const toastWarning = vi.fn((_m: unknown, _o?: unknown) => undefined);
 const toastInfo = vi.fn((_m: unknown, _o?: unknown) => undefined);
 vi.mock("@/components/ui", () => ({
   toast: {
     success: (m: unknown, o?: unknown) => (o === undefined ? toastSuccess(m) : toastSuccess(m, o)),
     error: (m: unknown, o?: unknown) => (o === undefined ? toastError(m) : toastError(m, o)),
+    warning: (m: unknown, o?: unknown) => (o === undefined ? toastWarning(m) : toastWarning(m, o)),
     info: (m: unknown, o?: unknown) => (o === undefined ? toastInfo(m) : toastInfo(m, o)),
     loading: vi.fn(() => "toast-id"),
     dismiss: vi.fn(),
@@ -130,19 +132,21 @@ describe("restore-cohort summary — fires from the authoritative region", () =>
     useAppStore.getState().setTerminalDisconnectWithError(ids[2], "connection refused");
 
     // Not fired synchronously — the toast waits for the projected settlement.
-    expect(toastInfo).not.toHaveBeenCalled();
+    expect(toastWarning).not.toHaveBeenCalled();
 
     await restore.flush();
 
     // Exactly one aggregate partial summary, sourced from the projected region.
-    expect(toastInfo).toHaveBeenCalledTimes(1);
+    expect(toastWarning).toHaveBeenCalledTimes(1);
     expect(toastSuccess).not.toHaveBeenCalled();
-    const msg = String(toastInfo.mock.calls[0][0]);
+    const msg = String(toastWarning.mock.calls[0][0]);
     expect(msg).toContain("2");
     expect(msg).toContain("3");
     expect(msg).toContain("1");
     // The bulk-retry action is attached from the projected retry set (live-filtered).
-    const opts = toastInfo.mock.calls[0][1] as { action?: { label: string; onClick: () => void } };
+    const opts = toastWarning.mock.calls[0][1] as {
+      action?: { label: string; onClick: () => void };
+    };
     expect(opts?.action?.label).toBe("Reconnect failed tabs");
     expect(restore.transport().onlyRegionView().failedTabIds).toEqual([ids[2]]);
   });
@@ -158,7 +162,7 @@ describe("restore-cohort summary — fires from the authoritative region", () =>
     await restore.flush();
 
     expect(toastSuccess).toHaveBeenCalledTimes(1);
-    expect(toastInfo).not.toHaveBeenCalled();
+    expect(toastWarning).not.toHaveBeenCalled();
     expect(String(toastSuccess.mock.calls[0][0])).toContain("3");
   });
 
@@ -176,7 +180,7 @@ describe("restore-cohort summary — fires from the authoritative region", () =>
 
     // The rejected mirror never advances the region — with no local fallback, no
     // summary fires (the failure is logged to the LogViewer instead).
-    expect(toastInfo).not.toHaveBeenCalled();
+    expect(toastWarning).not.toHaveBeenCalled();
     expect(toastSuccess).not.toHaveBeenCalled();
   });
 });
