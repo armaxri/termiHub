@@ -107,6 +107,12 @@ const STATES = {
     "A step-by-step run in this terminal: stop it from the toolbar or its toast (#8581).",
   "run--program": "A step wants to start a program on this computer: allow it or not.",
   "run--program-refused": "The program was not allowed: what became of the run?",
+  "run--program-output":
+    "A step runs a program: whose output is it, and can the list still be read? (#8584)",
+  "run--program-output-failed":
+    "The program failed: see that it ended, its exit code and what it printed last (#8584).",
+  "run--program-output-history":
+    "After the run: what did the program print? Read it in the History (#8584).",
   "run--stopped": "A run was stopped: how far did it get?",
   "run--replace": "Start one while another one runs: what happens to it?",
   "run--side-by-side": "Start one in another terminal while one runs: both go on (#6042).",
@@ -544,6 +550,73 @@ const running = {
   runs: [],
   schedules: { paused: false, schedules: [] },
 };
+
+/** A library with a program step that prints a build log (#8584). */
+const building = {
+  ...running,
+  automations: [
+    ...running.automations,
+    automation({
+      id: "prog",
+      name: "Build the release",
+      steps: [{ kind: "run-local-process", program: "make", args: ["release"] }],
+    }),
+  ],
+};
+
+/**
+ * Hold the program a "Run local process" step starts (#8584): the mock answers at
+ * once, so the page keeps the `run_local_process` call open until
+ * {@link endProgram}, and {@link printFromProgram} streams its lines.
+ */
+async function holdProgram(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const internals = (
+      window as unknown as {
+        __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
+      }
+    ).__TAURI_INTERNALS__;
+    const invoke = internals.invoke.bind(internals);
+    const held = window as unknown as {
+      __heldProgram?: { runId: string; end: (outcome: unknown) => void };
+    };
+    internals.invoke = (cmd, args) => {
+      if (cmd !== "run_local_process") return invoke(cmd, args);
+      const runId = String((args as { runId?: string } | undefined)?.runId ?? "");
+      return new Promise((resolve) => {
+        held.__heldProgram = { runId, end: resolve };
+      });
+    };
+  });
+}
+
+/** Print `lines` from the held program, as its output events would. */
+async function printFromProgram(page: Page, lines: [string, string][]): Promise<void> {
+  await page.waitForFunction(() => (window as { __heldProgram?: unknown }).__heldProgram);
+  await page.evaluate(async (all) => {
+    const { runId } = (window as unknown as { __heldProgram: { runId: string } }).__heldProgram;
+    for (const [stream, line] of all) {
+      await window.__visual.emit("workflow-local-process-output", { runId, stream, line });
+    }
+  }, lines);
+}
+
+/** End the held program with `exitCode`. */
+async function endProgram(page: Page, exitCode: number): Promise<void> {
+  await page.evaluate((code) => {
+    const held = window as unknown as { __heldProgram: { end: (outcome: unknown) => void } };
+    held.__heldProgram.end({ exitCode: code, timedOut: false, cancelled: false });
+  }, exitCode);
+}
+
+/** A build log of `count` lines, a warning on stderr every seventh line. */
+function buildLog(count: number): [string, string][] {
+  return Array.from({ length: count }, (_, i): [string, string] =>
+    (i + 1) % 7 === 0
+      ? ["stderr", `warning: unused variable in src/module_${i + 1}.rs`]
+      : ["stdout", `   Compiling crate-${i + 1} v0.${i + 1}.0`]
+  );
+}
 
 /** One whose tolerated step runs a deleted automation: it runs, and says so first (#6937). */
 const skipping = {
@@ -1472,6 +1545,29 @@ for (const viewport of WINDOWS) {
         // The arguments are behind Details, not in the title (#8082).
         await expect(region.locator(".th-toast__details")).toContainText("termihub-app-config");
         await shot(page, "run--program-refused", SIDEBAR);
+      });
+
+      test("a program's output (#8584)", async ({ page }) => {
+        await bootWithTerminals(page, theme, 1, {
+          automationData: building,
+          localProgramsOn: true,
+          localProcess: { status: "allowed" },
+        });
+        await holdProgram(page);
+        await rowAction(page, "automation-start-prog", "prog");
+        const panel = page.locator(id("workflow-run-output"));
+        const status = page.locator(id("workflow-run-output-status"));
+        await printFromProgram(page, buildLog(30));
+        await expect(status).toHaveAttribute("data-status", "running");
+        await endProgram(page, 2);
+        await expect(page.locator(id("toast-region"))).toContainText("failed at step 1");
+        // The panel ends with the run: Failed and its exit code, no spinner or Stop.
+        await expect(status).toHaveAttribute("data-status", "failed");
+        await expect(status).toContainText("Failed");
+        await expect(panel.locator(id("workflow-run-output-outcome"))).toHaveText("Exit code 2");
+        await expect(panel.locator(".motion-essential-spinner")).toHaveCount(0);
+        await expect(page.locator(id("workflow-run-output-stop"))).toHaveCount(0);
+        await shot(page, "run--program-output-failed", SIDEBAR);
       });
 
       test("editor", async ({ page }) => {
