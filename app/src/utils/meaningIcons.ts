@@ -2,6 +2,7 @@ import {
   Activity,
   Asterisk,
   BellRing,
+  Bug,
   ChartColumn,
   ChevronsRight,
   CircleArrowUp,
@@ -11,6 +12,7 @@ import {
   CopyPlus,
   CopySlash,
   CornerLeftUp,
+  FileArchive,
   FileClock,
   LayoutList,
   Link2Off,
@@ -161,6 +163,14 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   shell `>_` that "New shell session" draws beside it, nor the tree list
  *   that the status bar's "View processes" draws.
  *
+ * - `reportProblem`: Report a problem…, the hub that helps file a bug report
+ *   (#8573): the gear menu, Settings ▸ General and About, the palette, the
+ *   crash screens and the crash report viewer. The bug, so it is not the
+ *   warning's triangle.
+ * - `exportDiagnostics`: Export diagnostics…, saving the redacted logs and
+ *   crash reports as a zip (#8573): the gear menu, Settings ▸ General, the
+ *   palette, the crash screens, the crash report viewer and Report a problem.
+ *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
  * glyph, or when a file other than this map imports one of the action glyphs
@@ -197,6 +207,8 @@ export const MEANING_ICONS = {
   ctrlAltDel: ShieldEllipsis,
   update: CircleArrowUp,
   runningSessions: LayoutList,
+  reportProblem: Bug,
+  exportDiagnostics: FileArchive,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

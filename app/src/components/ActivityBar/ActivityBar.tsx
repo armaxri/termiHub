@@ -4,8 +4,6 @@ import { useAgentsAttention } from "@/components/Sidebar/agentAttention";
 import {
   AppWindow,
   BookOpen,
-  Bug,
-  FileArchive,
   FileText,
   Info,
   Keyboard,
@@ -265,11 +263,11 @@ export function ActivityBar({ horizontal }: ActivityBarProps) {
                   onSelect={() => openDiagnosticsExport()}
                   data-testid="settings-menu-export-diagnostics"
                 >
-                  <FileArchive size={ICON_SIZE.sm} />
+                  <MEANING_ICONS.exportDiagnostics size={ICON_SIZE.sm} />
                   Export diagnostics…
                 </MenuItem>
                 <MenuItem onSelect={openReportProblem} data-testid="settings-menu-report-problem">
-                  <Bug size={ICON_SIZE.sm} />
+                  <MEANING_ICONS.reportProblem size={ICON_SIZE.sm} />
                   Report a problem…
                 </MenuItem>
                 <MenuItem

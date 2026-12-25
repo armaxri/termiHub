@@ -16,9 +16,7 @@ import {
   ArrowDownUp,
   Bell,
   BookOpen,
-  Bug,
   Columns2,
-  FileArchive,
   FileText,
   Info,
   LayoutDashboard,
@@ -91,7 +89,7 @@ function gearCommands(): AppCommand[] {
     {
       id: "export-diagnostics",
       label: "Export diagnostics…",
-      icon: FileArchive,
+      icon: MEANING_ICONS.exportDiagnostics,
       run: () => openDiagnosticsExport(),
     },
     {
@@ -111,7 +109,7 @@ function gearCommands(): AppCommand[] {
     {
       id: "report-problem",
       label: "Report a problem…",
-      icon: Bug,
+      icon: MEANING_ICONS.reportProblem,
       aliases: ["Bug", "Feedback", "Issue"],
       run: () => openReportProblem(),
     },
