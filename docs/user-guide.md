@@ -777,7 +777,11 @@ What each tool adds:
   **Stop** and **Delete** above them, its response-time chart (a dashed line marks a check that
   got no response) and how many checks failed. A monitor whose last check failed says why on its
   row, with **Edit…** and **Start**.
-- **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**.
+- **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**. Wake-on-LAN gets
+  no reply, so a send only says the packet was sent: the device may take a minute to start. A
+  saved device can hold an optional **Host** (name or address). After a send to that device,
+  a **Ping** button named after the host (**Ping nas.local**) opens Ping on it, so you can check
+  that it woke.
 
 A result list exports as CSV; a tool's **History** exports as JSON.
 
