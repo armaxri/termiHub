@@ -25,7 +25,7 @@ from ..credential_store_names import credential_store_name
 #: platform ("the macOS Keychain", "Windows Credential Manager", #7183).
 PLACE = {
     "os_keychain": credential_store_name().place,
-    "master_password": "your master-password vault",
+    "master_password": "termiHub (Master password)",
 }
 
 #: Words the old result used that the user never saw on the cards.
@@ -60,8 +60,8 @@ def confirm_problems(
             problems.append(f"the confirmation does not say they are deleted from {place}")
         if "cannot be undone" not in text:
             problems.append("the confirmation does not say the delete cannot be undone")
-    elif source == "master_password" and "vault stays" not in text:
-        problems.append("the confirmation does not say the master-password vault is kept")
+    elif source == "master_password" and "master password stay" not in text:
+        problems.append("the confirmation does not say the copies under the master password stay")
     for word in INTERNAL_WORDS[:3]:
         if word in whole:
             problems.append(f"the confirmation uses {word!r}")
@@ -79,10 +79,10 @@ def expected_result(target: str, source: str, count: int) -> str:
     if target == "os_keychain":
         return (
             f"Moved {saved_passwords(count)} to {PLACE['os_keychain']}. "
-            "Your master-password vault is kept."
+            "The copies under your master password are kept."
         )
     return (
-        f"Moved {saved_passwords(count)} to your master-password vault. "
+        f"Moved {saved_passwords(count)} to {PLACE['master_password']}. "
         f"The copies in {PLACE['os_keychain']} are kept."
     )
 

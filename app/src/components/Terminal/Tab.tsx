@@ -64,6 +64,7 @@ import { serviceTabLabel, useServiceTabKind, useServiceTabState } from "./servic
 import { connectionStateHeading } from "@/utils/connectionStateCopy";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { takenOverTabLabel, takenOverTabTooltip } from "./takenOverCopy";
 
 /**
  * The icon of a non-terminal tab by content type (settings, editors, network
@@ -550,10 +551,7 @@ export function Tab({
         <TabAutomationBadge tabId={tab.id} info={runningAutomation} onStop={onStopAutomation} />
       )}
       {controlledByWindow && (
-        <Tooltip
-          content={`Taken over by ${controlledByWindow.name} — input and resize are disabled here. Click to focus that window.`}
-          side="bottom"
-        >
+        <Tooltip content={takenOverTabTooltip(controlledByWindow.name)} side="bottom">
           {/* Not a nested button: a labelled image inside the tab,
               clickable with the pointer; keyboard users reach "Focus <window>"
               through the tab's context menu. */}
@@ -565,7 +563,7 @@ export function Tab({
               e.stopPropagation();
               onFocusOwningWindow?.(controlledByWindow.label);
             }}
-            aria-label={`Taken over by ${controlledByWindow.name}; input and resize disabled here.`}
+            aria-label={takenOverTabLabel(controlledByWindow.name)}
             data-testid={`tab-controlled-badge-${tab.id}`}
           >
             <AppWindow size={ICON_SIZE.xs} aria-hidden />

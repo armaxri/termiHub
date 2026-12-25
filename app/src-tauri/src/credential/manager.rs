@@ -407,7 +407,7 @@ impl CredentialManager {
         self.with_master_password_store(|store| {
             if !store.is_unlocked() {
                 return Err(BiometricUnlockError::store_unavailable(
-                    "Unlock the credential store before turning on biometric unlock.",
+                    "Unlock saved passwords before turning on biometric unlock.",
                 ));
             }
             match store.verify_password(master_password) {
@@ -530,7 +530,7 @@ impl CredentialManager {
         self.with_master_password_store(|store| store.change_password(current, new))
             .unwrap_or_else(|| {
                 Err(anyhow::anyhow!(
-                    "Credential store is not in master password mode"
+                    "Passwords are not saved in termiHub (Master password)"
                 ))
             })?;
         // Restore safety copies are wrapped with the vault key (#7673).
@@ -583,7 +583,7 @@ impl CredentialManager {
             .with_master_password_store(MasterPasswordStore::reset)
             .unwrap_or_else(|| {
                 Err(anyhow::anyhow!(
-                    "Credential store is not in master password mode"
+                    "Passwords are not saved in termiHub (Master password)"
                 ))
             })?;
         if let Err(e) = self.biometric.disable() {
@@ -609,7 +609,7 @@ impl CredentialManager {
 
 fn not_master_password_mode() -> BiometricUnlockError {
     BiometricUnlockError::store_unavailable(
-        "Biometric unlock is only available for the master-password credential store.",
+        "Biometric unlock is only available when passwords are saved in termiHub (Master password).",
     )
 }
 

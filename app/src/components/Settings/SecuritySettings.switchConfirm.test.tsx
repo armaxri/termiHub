@@ -120,7 +120,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
     expect(dialog).not.toBeNull();
     expect(dialog.querySelector("h4")!.textContent).toBe("Stop saving passwords?");
     expect(dialog.textContent).toContain(
-      "This permanently deletes the 2 saved passwords in your master-password vault"
+      "This permanently deletes the 2 saved passwords in termiHub (Master password)"
     );
     expect(dialog.textContent).toContain("cannot be undone");
     expect(query("confirm-switch-confirm-btn")!.textContent).toBe("Delete saved passwords");
@@ -136,17 +136,19 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
     expect(dialog.querySelector("h4")!.textContent).toBe(
       "Move 1 saved password to the Secret Service keyring?"
     );
-    expect(dialog.textContent).toContain("Your vault stays on this computer");
+    expect(dialog.textContent).toContain(
+      "The copies under your master password stay on this computer"
+    );
     expect(switchCalls()).toHaveLength(0);
   });
 
-  it("names the count in the move into a master-password vault", async () => {
+  it("names the count in the move into Master password", async () => {
     fakeBackend("os_keychain", { count: 3 });
     await render();
     await click("storage-mode-master-password");
 
     expect(query("master-password-setup")!.querySelector("h4")!.textContent).toBe(
-      "Move 3 saved passwords to a master-password vault"
+      "Move 3 saved passwords to Master password"
     );
   });
 
@@ -169,9 +171,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
 
     const dialog = query("confirm-switch-dialog")!;
     expect(dialog).not.toBeNull();
-    expect(dialog.textContent).toContain(
-      "every password termiHub saved in the Secret Service keyring"
-    );
+    expect(dialog.textContent).toContain("every saved password in the Secret Service keyring");
     expect(switchCalls()).toHaveLength(0);
   });
 
@@ -228,7 +228,7 @@ describe("SecuritySettings — storage switch confirmation (#5837)", () => {
 
     const result = query("migration-result")!;
     expect(result.textContent).toBe(
-      "Moved 1 saved password to the Secret Service keyring. Your master-password vault is kept."
+      "Moved 1 saved password to the Secret Service keyring. The copies under your master password are kept."
     );
     expect(result.textContent).not.toMatch(/migrated|Switched to|None/);
     expect(mockedToast.success).not.toHaveBeenCalled();

@@ -94,7 +94,33 @@ describe("taken over is the shared session strip (#8644)", () => {
     expect(q("terminal-evicted-overlay")?.textContent).toContain(
       t("terminal.windowEvicted.detail").replace("{window}", "Window 2")
     );
+    expect(q("terminal-evicted-overlay")?.textContent).toContain(t("terminal.evicted.paused"));
   });
+
+  // #8696: the sentence says how to get the session back in the verb of the
+  // button that does it, so the reader never has to map "take it back" onto
+  // "Reclaim". Read through the accessible name and description, as a screen
+  // reader would.
+  it.each(["desktop", "window"])(
+    "the %s take-over's sentence uses the Reclaim button's verb",
+    async (variant) => {
+      transport.setSession(TAB, evicted());
+      if (variant === "desktop") await renderDesktop();
+      else renderWindow();
+
+      const button = q("terminal-evicted-reclaim-btn")!;
+      const verb = button.textContent!.trim();
+      expect(verb).toBe("Reclaim");
+      const strip = q("terminal-evicted-overlay")!;
+      const described = (strip.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ");
+      const sentence = described || strip.textContent!;
+      expect(sentence).toContain(`until you ${verb.toLowerCase()} it.`);
+      expect(sentence.toLowerCase()).not.toContain("take it back");
+    }
+  );
 
   it.each(["desktop", "window"])(
     "the %s take-over dismisses with the shared session-notice label",

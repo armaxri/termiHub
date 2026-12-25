@@ -184,7 +184,7 @@ describe("scheduled runs — connect if not connected (#3527)", () => {
   it("skips with the reasons when no target could be connected", async () => {
     const connector: UnattendedConnector = async () => ({
       status: "refused",
-      reason: "credential store locked",
+      reason: "saved passwords locked",
     });
 
     const report = await executeScheduledRun(fire(["conn-b"]), store, {
@@ -193,7 +193,7 @@ describe("scheduled runs — connect if not connected (#3527)", () => {
 
     expect(report).toEqual({
       outcome: "skipped",
-      message: "Host conn-b: credential store locked",
+      message: "Host conn-b: saved passwords locked",
       targetsRun: 0,
     });
     expect(injected).toEqual([]);

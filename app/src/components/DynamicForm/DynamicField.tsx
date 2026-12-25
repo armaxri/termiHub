@@ -40,7 +40,7 @@ import {
 import { chooseCredentialStorageForSave } from "@/utils/credentialStorageChoice";
 import { backendErrorMessage } from "@/utils/backendErrorCode";
 import { runtimeUnavailableHeading } from "@/utils/connectionErrorHints";
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import { itemMatchesQuery } from "@/hooks/useListFilter";
 import { textFieldsMatchQuery } from "@/utils/searchMatching";
 
@@ -731,7 +731,7 @@ function StoredSecretHint({ state, testIdBase }: { state: StoredSecretState; tes
             className="settings-form__hint settings-form__hint--success"
             data-testid={`${testIdBase}-secret-saved`}
           >
-            {state.savedText ?? "Saved in credential store"}
+            {state.savedText ?? t("savedPasswords.saved.secret")}
           </p>
           <Button
             type="button"

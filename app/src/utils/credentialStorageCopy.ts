@@ -7,6 +7,7 @@
  * password unless the mode actually is Master Password.
  */
 
+import { t } from "@/i18n/catalog";
 import type { CredentialStorageMode } from "@/types/generated/CredentialStorageMode";
 import type { SettingsField } from "@/types/schema";
 import { credentialStoreName, type Platform } from "@/utils/platform";
@@ -95,10 +96,7 @@ function modeParagraph(mode: CredentialStorageMode, platform?: Platform): string
         "The operating system manages access to them."
       );
     case "master_password":
-      return (
-        "The vault is protected by your master password using AES-256-GCM encryption. " +
-        "You will be asked for the master password once per session to unlock the vault."
-      );
+      return t("savedPasswords.masterPassword.status");
   }
 }
 
@@ -202,24 +200,21 @@ export function credentialStorageChosenText(
     case "os_keychain":
       return `Passwords will be stored in ${credentialStoreName(platform).place}.`;
     case "master_password":
-      return "Passwords will be stored in your master-password vault.";
+      return t("savedPasswords.masterPassword.chosen");
     default:
       return null;
   }
 }
 
 /** Where the choice can be changed later — the same setting the chooser writes. */
-export const CREDENTIAL_STORAGE_CHANGE_LATER_TEXT =
-  "You can change this any time under Settings ▸ Passwords ▸ Credential storage.";
+export const CREDENTIAL_STORAGE_CHANGE_LATER_TEXT = t("savedPasswords.changeLater");
 
 /** The options after the system store, the same on every platform. */
 const OTHER_CHOICES: CredentialStorageChoiceCopy[] = [
   {
     mode: "master_password",
     label: "Master password",
-    description:
-      "An encrypted termiHub vault, locked with a master password you set. " +
-      "Backup & restore moves it to another computer.",
+    description: t("savedPasswords.masterPassword.description"),
   },
   {
     mode: "none",

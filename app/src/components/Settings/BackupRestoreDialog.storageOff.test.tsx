@@ -37,8 +37,8 @@ import { previewBackupRestore, readBackupHeader } from "@/services/api";
 const PASSPHRASE = "correct horse battery staple";
 const BACKUP_JSON = '{"format":"termihub-backup"}';
 const OFF_REASON =
-  "Credential storage is turned off. Choose Secret Service keyring or Master password first, then " +
-  "import the vault.";
+  "Saving passwords is turned off. Choose Secret Service keyring or Master password first, then " +
+  "import the file.";
 
 function section(overrides: Partial<BackupSectionPreview>): BackupSectionPreview {
   return {
@@ -203,7 +203,7 @@ describe("BackupRestoreDialog with credential storage off (#5631)", () => {
       ...OFF_PREVIEW,
       credentials: {
         available: false,
-        unavailableReason: "Unlock the credential store before importing into it.",
+        unavailableReason: "Unlock saved passwords before importing into them.",
         preview: null,
       },
     });

@@ -1252,7 +1252,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (!ownSecrets.hasPendingClears) return true;
     if (!(await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true }))) {
       // toast-policy: explains-outcome — nothing is saved, and this says why
-      toast.info("Save canceled — unlock the credential store to remove the cleared password.");
+      toast.info(t("savedPasswords.editor.unlockToClearPassword"));
       return false;
     }
     try {
@@ -1344,7 +1344,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
         !(await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true }))
       ) {
         // toast-policy: explains-outcome — nothing is saved, and this says why
-        toast.info("Save canceled — unlock the credential store to remove the saved password.");
+        toast.info(t("savedPasswords.editor.unlockToRemovePassword"));
         return null;
       }
       if (existingAgent) {
@@ -1384,7 +1384,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
       !(await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true }))
     ) {
       // toast-policy: explains-outcome — nothing is saved, and this says why
-      toast.info("Save canceled — unlock the credential store to keep this connection's secrets.");
+      toast.info(t("savedPasswords.editor.unlockToKeepSecrets"));
       return null;
     }
 
@@ -1394,7 +1394,7 @@ export function ConnectionEditor({ tabId, meta, isVisible }: ConnectionEditorPro
     if (storedSecrets.hasPendingClears) {
       if (!(await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true }))) {
         // toast-policy: explains-outcome — nothing is saved, and this says why
-        toast.info("Save canceled — unlock the credential store to remove the cleared secrets.");
+        toast.info(t("savedPasswords.editor.unlockToClearSecrets"));
         return null;
       }
       try {

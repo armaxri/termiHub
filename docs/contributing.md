@@ -2880,8 +2880,8 @@ in quarantine.
   certificate has a new DR, so macOS asks once more for each saved item (or the user saves the
   password again, see below); from then on the new certificate is stable again.
 - **The fallback for users stays:** if macOS asks for keychain access, **Always Allow** trusts the
-  build that asked. People who never want OS keychain prompts can use the master-password
-  credential store instead (Settings ▸ Passwords), which no code signature affects.
+  build that asked. People who never want OS keychain prompts can save passwords with a
+  master password instead (Settings ▸ Passwords), which no code signature affects.
 
 #### Developer ID signing and notarization
 

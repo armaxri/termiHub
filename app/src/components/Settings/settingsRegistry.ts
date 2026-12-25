@@ -740,7 +740,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
   },
   {
     id: "credentialStorageMode",
-    label: "Credential storage mode",
+    label: "Saved passwords",
     description: "How connection passwords and keys are stored",
     category: "security",
     keywords: [
@@ -756,14 +756,16 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
       "security",
       "encryption",
       "password",
-      // The Master password card calls its store a vault (#5860).
+      // The store's old names (#8647): typing them still finds the section.
+      "credential storage",
+      "credential store",
       "vault",
     ],
   },
   {
     id: "credentialAutoLockMinutes",
     label: "Auto-lock timeout",
-    description: "Lock the master password credential store after inactivity",
+    description: "Lock saved passwords after inactivity",
     category: "security",
     keywords: [
       "auto-lock",
@@ -1471,7 +1473,7 @@ export const SETTINGS_REGISTRY: SettingDefinition[] = [
     // old vault export shows that row, not the whole backup block (#8451).
     id: "backupOlderPasswordExport",
     label: "Older password export",
-    description: "Restore the passwords in a file from Export vault in an older termiHub",
+    description: t("savedPasswords.olderExport.searchDescription"),
     category: "backup",
     keywords: [
       "older export",

@@ -41,9 +41,11 @@ describe("PasswordBackupLink (#5860)", () => {
     expect(text).not.toMatch(/Export|Import/);
   });
 
-  it("names the master-password vault when that is the store", () => {
+  it("names the master password when that is the store", () => {
     render("master_password");
-    expect(query("password-backup-description")?.textContent).toContain("master-password vault");
+    expect(query("password-backup-description")?.textContent).toContain(
+      "saved with your master password"
+    );
   });
 
   it("goes to Backup & restore", () => {

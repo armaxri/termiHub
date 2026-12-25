@@ -88,7 +88,7 @@ describe("TerminalEvictedOverlay announcement (#4514)", () => {
     const region = liveRegion();
     expect(region.getAttribute("role")).toBe("status");
     expect(region.textContent).toBe(
-      "Taken over by another termiHub. This session is still running, but another termiHub now controls it. Input is paused here until you take it back."
+      "Taken over by another termiHub. This session is still running, but another termiHub now controls it. Input and resize are paused here until you reclaim it."
     );
   });
 

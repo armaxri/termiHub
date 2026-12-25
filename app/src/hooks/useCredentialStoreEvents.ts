@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import { useAppStore } from "@/store/appStore";
 import { toast } from "@/components/ui";
 import { getRecoveryWarnings } from "@/services/storage";
@@ -54,7 +55,7 @@ export function useCredentialStoreEvents(): void {
       loadCredentialStoreStatus();
       if (auto) {
         // toast-policy: background — the store locked itself while the user was away
-        toast.success("Credential store auto-locked after inactivity");
+        toast.success(t("savedPasswords.autoLocked"));
       }
     },
     "credential_store"

@@ -100,8 +100,8 @@ pub(super) fn read_section(
             ))
         })?;
         warnings.push(format!(
-            "{}: {legacy} password(s) are still waiting to move into the credential store and \
-             were left out of the backup. Unlock the credential store, then back up again.",
+            "{}: {legacy} password(s) are still waiting to move into saved passwords and \
+             were left out of the backup. Unlock saved passwords, then back up again.",
             spec.label
         ));
     } else if read_version(&data).unwrap_or(1) < spec.current_version {
@@ -235,7 +235,7 @@ pub fn build(
         plugins: with_plugins,
     } = resolve_sections(options)?;
     if options.include_credentials != credentials.is_some() {
-        return Err(other("The credential vault section is missing."));
+        return Err(other("The saved passwords section is missing."));
     }
     if (options.encrypt || credentials.is_some()) && passphrase.is_none_or(str::is_empty) {
         return Err(VaultError::WeakPassphrase {

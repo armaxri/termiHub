@@ -224,9 +224,7 @@ describe("ConnectionEditor — the connection's own saved secrets (#6965)", () =
       connectionId: PASSWORD_CONN.id,
       sourceFile: null,
     });
-    expect(query("field-password-secret-saved")?.textContent).toBe(
-      "Password saved in credential store"
-    );
+    expect(query("field-password-secret-saved")?.textContent).toBe("Password saved");
     expect(query("field-password-secret-clear")).toBeTruthy();
     expect(commandCalls("resolve_credential")).toHaveLength(0);
   });
@@ -236,9 +234,7 @@ describe("ConnectionEditor — the connection's own saved secrets (#6965)", () =
     render(KEY_CONN.id);
     await flush();
 
-    expect(query("field-keyPath-secret-saved")?.textContent).toBe(
-      "Key passphrase saved in credential store"
-    );
+    expect(query("field-keyPath-secret-saved")?.textContent).toBe("Key passphrase saved");
     expect(commandCalls("resolve_credential")).toHaveLength(0);
   });
 
@@ -283,7 +279,7 @@ describe("ConnectionEditor — the connection's own saved secrets (#6965)", () =
   it("a refused removal stops the save and says why", async () => {
     mockBackend(
       { password: true, keyPassphrase: false },
-      { failClear: "unlock the credential store and save again" }
+      { failClear: "unlock saved passwords and save again" }
     );
     render(PASSWORD_CONN.id);
     await flush();
@@ -296,7 +292,7 @@ describe("ConnectionEditor — the connection's own saved secrets (#6965)", () =
     expect(toastFailure).toHaveBeenCalledTimes(1);
     const shown = toastFailure.mock.calls[0][0] as { title: string; reason: unknown };
     expect(shown.title).toBe("Couldn't remove the saved password");
-    expect(errorMessage(shown.reason)).toContain("unlock the credential store and save again");
+    expect(errorMessage(shown.reason)).toContain("unlock saved passwords and save again");
   });
 
   it("unticking Save credentials marks the saved password as removed on save (#6978)", async () => {

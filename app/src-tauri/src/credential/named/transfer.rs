@@ -409,7 +409,7 @@ fn check_writable(
 ) -> Result<Result<(), NamedCredentialError>> {
     match ensure_writable(store, mode) {
         Err(NamedCredentialError::StoreLocked { .. }) => anyhow::bail!(
-            "Unlock the credential store before importing connections that use shared \
+            "Unlock saved passwords before importing connections that use shared \
              credentials."
         ),
         other => Ok(other),

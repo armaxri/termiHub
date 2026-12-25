@@ -101,7 +101,7 @@ pub fn classify_envelope_version(version: u32) -> VersionSupport {
 /// auto-update-then-rollback case, fixed by updating termiHub — not data loss.
 pub fn newer_version_message(version: u32) -> String {
     format!(
-        "credential store was written by a newer version of termiHub \
+        "saved passwords were written by a newer version of termiHub \
          (format version {version}, this build reads up to {ENVELOPE_VERSION}) \
          — update termiHub to unlock"
     )
@@ -110,7 +110,7 @@ pub fn newer_version_message(version: u32) -> String {
 /// User-facing message for a store whose format is older than this build reads.
 pub fn too_old_version_message(version: u32) -> String {
     format!(
-        "credential store format version {version} is no longer supported \
+        "saved passwords use format version {version}, which is no longer supported \
          (this build reads version {MIN_SUPPORTED_ENVELOPE_VERSION} and newer)"
     )
 }

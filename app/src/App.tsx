@@ -97,6 +97,7 @@ import { flushDebouncedWrites } from "@/utils/debouncedWrites";
 import { flushPendingDeletes } from "@/utils/undoableDelete";
 import { clock } from "@/utils/clock";
 import { AppHeading } from "@/components/AppHeading";
+import { SHOW_TAB_EVENT, handleShowTabRequest, type ShowTabRequest } from "@/utils/showTabInWindow";
 
 function App() {
   useKeyboardShortcuts();
@@ -196,7 +197,10 @@ function App() {
       unsubscribe = useAppStore.subscribe((state, prevState) => {
         if (!layoutChanged(state, prevState)) return;
         if (saverRole.isSaver()) state.scheduleLastSessionSave();
-        else state.scheduleWindowLayoutReport();
+        // Every window reports its slice, the saver too, so another window's
+        // palette lists this window's tabs (#8683). The saver's report never
+        // nudges a save.
+        state.scheduleWindowLayoutReport();
       });
       // Multi-window (#1925): another window reporting a layout change (or a
       // window moving, resizing or closing) nudges the saver here so the
@@ -266,6 +270,8 @@ function App() {
       // Always observe layout changes; saveLastSession itself honors the current
       // setting, so toggling it at runtime takes effect without a restart.
       enableLayoutPersistence();
+      // Report the restored slice once, for the other windows' palettes (#8683).
+      void useAppStore.getState().reportOwnWindowLayout();
     })();
 
     return () => {
@@ -330,6 +336,10 @@ function App() {
     () => void useAppStore.getState().receivePendingHandoffs(),
     "app"
   );
+
+  // Multi-window (#8683): another window's palette or Open Connections chip
+  // asks the window holding a tab to show it. Only the named window acts.
+  useTauriListener<ShowTabRequest>(SHOW_TAB_EVENT, handleShowTabRequest, "app");
 
   // Multi-window (#1903): intercept this window's close so live sessions are not
   // silently killed. `prepareWindowClose` decides: an empty or all-persistent

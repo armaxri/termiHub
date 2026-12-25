@@ -212,12 +212,12 @@ describe("RestoreSafetyNoticeHost", () => {
     vi.mocked(getRestoreSafetyNotice).mockResolvedValue(RESTORED);
     vi.mocked(undoBackupRestore).mockRejectedValue({
       kind: "storeLocked",
-      message: "Unlock the credential store before importing into it.",
+      message: "Unlock saved passwords before importing into them.",
     });
     await render();
     await click("restore-safety-undo");
     await click("undo-restore-confirm");
-    expect(query("restore-safety-error")?.textContent).toMatch(/Unlock the credential store/);
+    expect(query("restore-safety-error")?.textContent).toMatch(/Unlock saved passwords/);
     // A failure line through InlineStatus, with the failure glyph (#8577).
     expect(query("restore-safety-error")?.getAttribute("data-kind")).toBe("error");
     expect(query("restore-safety-error")?.getAttribute("role")).toBe("alert");

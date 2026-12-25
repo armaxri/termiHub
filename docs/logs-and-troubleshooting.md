@@ -4,7 +4,7 @@ When something misbehaves, termiHub keeps two kinds of logs to help you diagnose
 
 ## Reporting a problem: Export Diagnostics
 
-To attach logs to a bug report, use the gear menu at the bottom of the Activity Bar → **Export diagnostics…**. It shows exactly which files it will include, then saves a zip wherever you choose: the recent application log files, local crash reports, and your app version, build and platform. Every file in it is **redacted** first: passwords, tokens, keys, host names, IP addresses, usernames and home directory paths are masked. Session transcripts, terminal content, connection settings and the credential store are never included. Nothing is uploaded; you decide whether to share the file.
+To attach logs to a bug report, use the gear menu at the bottom of the Activity Bar → **Export diagnostics…**. It shows exactly which files it will include, then saves a zip wherever you choose: the recent application log files, local crash reports, and your app version, build and platform. Every file in it is **redacted** first: passwords, tokens, keys, host names, IP addresses, usernames and home directory paths are masked. Session transcripts, terminal content, connection settings and saved passwords are never included. Nothing is uploaded; you decide whether to share the file.
 
 ## The in-app Log Viewer
 

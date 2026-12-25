@@ -439,11 +439,9 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
       {show("credentialStorageMode") && (
         <div className="settings-panel__section">
           <SettingsSectionHeading data-testid="security-credential-storage-title">
-            Credential storage
+            {t("savedPasswords.section.title")}
           </SettingsSectionHeading>
-          <p className="settings-panel__description">
-            Choose how connection passwords, SSH key passphrases, and other secrets are stored.
-          </p>
+          <p className="settings-panel__description">{t("savedPasswords.section.description")}</p>
 
           <RadioGroup
             variant="cards"
@@ -607,7 +605,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
 
               <SettingsField
                 label={AUTO_LOCK_LABEL}
-                hint="Lock the credential store after a period of inactivity."
+                hint={t("savedPasswords.autoLock.hint")}
                 defaultState={registeredDefaultState(
                   "credentialAutoLockMinutes",
                   settings,
@@ -638,7 +636,7 @@ export function SecuritySettings({ visibleFields }: SecuritySettingsProps) {
                     onClick={handleOpenChangePassword}
                     title={
                       credentialStoreStatus?.status === "locked"
-                        ? "The credential store is locked — you'll be asked to unlock it first."
+                        ? t("savedPasswords.locked.settings")
                         : undefined
                     }
                   >

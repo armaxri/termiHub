@@ -195,10 +195,7 @@ pub fn waiting_reason(on: &WaitFor, until: DateTime<Local>) -> Reason {
     let until = until.format("%H:%M");
     let (when, cause) = match on {
         WaitFor::Agent(_) => ("when its agent connects", ServiceCause::AgentOffline),
-        WaitFor::CredentialStore => (
-            "when you unlock the credential store",
-            ServiceCause::StoreLocked,
-        ),
+        WaitFor::CredentialStore => ("when you unlock saved passwords", ServiceCause::StoreLocked),
     };
     Reason::new(
         format!("Starts {when}. Waits until {until}; after that, start it yourself."),
@@ -215,7 +212,7 @@ pub fn waited_too_long(on: &WaitFor) -> Reason {
             Some(ServiceCause::AgentOffline),
         ),
         WaitFor::CredentialStore => Reason::new(
-            format!("Not started: the credential store stayed locked for {minutes} minutes. Unlock it, then start it again."),
+            format!("Not started: saved passwords stayed locked for {minutes} minutes. Unlock them, then start it again."),
             Some(ServiceCause::StoreLocked),
         ),
     }

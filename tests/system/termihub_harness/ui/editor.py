@@ -11,8 +11,8 @@ rather than scraping Monaco's canvas:
   close-confirm dialog.
 
 Monaco renders to a canvas with no test-addressable text input, so an "edit" is
-made through a real user gesture that mutates the model: toggling the EOL via the
-status bar (``status-bar-eol``). That is a genuine model change, so it dirties the
+made through a real user gesture that mutates the model: switching the EOL in the
+status bar's line-ending menu (``status-bar-eol``). That is a genuine model change, so it dirties the
 buffer exactly like typing — without needing to inject keystrokes into Monaco.
 
 Suites combine this with :class:`~termihub_harness.ui.FilesUi` (to open the file),
@@ -39,6 +39,9 @@ class EditorUi(HarnessMixin):
     ERROR = "file-editor-error"
     STATUS_TAB_SIZE = "status-bar-tab-size"
     STATUS_EOL = "status-bar-eol"
+    #: The line-ending menu's choices (#8667).
+    EOL_LF = "eol-lf"
+    EOL_CRLF = "eol-crlf"
     STATUS_LANGUAGE = "status-bar-language"
     LANG_SEARCH = "lang-menu-search"
     #: The Monaco hidden input, tagged in FileEditor so pressKey can target it.
@@ -62,7 +65,7 @@ class EditorUi(HarnessMixin):
     CONFLICT_SAVE_DIALOG = "file-editor-conflict-save-dialog"
     CONFLICT_SAVE_OVERWRITE = "file-editor-conflict-save-confirm"
     CONFLICT_SAVE_RELOAD = "file-editor-conflict-save-alternate"
-    DISK_CHANGED_COMPARE = "file-editor-disk-changed-compare"
+    CONFLICT_SAVE_COMPARE = "file-editor-conflict-save-compare"
     COMPARE_DIALOG = "file-editor-compare-dialog"
     COMPARE_KEEP = "file-editor-compare-keep"
     GONE_BANNER = "file-editor-gone-banner"
@@ -203,14 +206,9 @@ class EditorUi(HarnessMixin):
         """Answer the conflict question with **Reload from disk**."""
         self.driver.click(self.CONFLICT_SAVE_RELOAD)
 
-    def compare_from_banner(self) -> None:
-        """Click **Compare** in the changed-on-disk banner; wait for the diff.
-
-        The banner's button, not the Save question's: that one's id is built
-        from a ``testIdSuffix`` the static testid catalog cannot see, so the
-        harness could not bind it to the app.
-        """
-        self.driver.click(self.DISK_CHANGED_COMPARE)
+    def answer_compare(self) -> None:
+        """Answer the conflict question with **Compare**; wait for the diff."""
+        self.driver.click(self.CONFLICT_SAVE_COMPARE)
         self.wait(lambda: self.driver.exists(self.COMPARE_DIALOG), what="the compare dialog")
 
     def keep_changes_in_compare(self) -> None:
@@ -272,9 +270,12 @@ class EditorUi(HarnessMixin):
         self.driver.click(item)
 
     def toggle_eol(self) -> str:
-        """Click the EOL indicator to flip LF↔CRLF; return the resulting EOL."""
+        """Pick the other line ending in the EOL menu (#8667); return the resulting EOL."""
         before = (self.editor_status() or {}).get("eol")
         self.driver.click(self.STATUS_EOL)
+        item = self.EOL_LF if before == "CRLF" else self.EOL_CRLF
+        self.wait(lambda: self.driver.exists(item), what=f"the {item} line-ending option")
+        self.driver.click(item)
         return self.wait(
             lambda: (lambda eol: eol if eol and eol != before else None)(
                 (self.editor_status() or {}).get("eol")

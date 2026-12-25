@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import { useAppStore } from "@/store/appStore";
 import type { CredentialStorageMode } from "@/types/credential";
@@ -100,7 +101,7 @@ export function CredentialStorageChooser() {
         }
         const result = await switchCredentialStore(choice, masterPassword);
         if (result.rolledBack || result.status === "failed") {
-          throw new Error(result.warnings[0] ?? "The credential store could not be set up.");
+          throw new Error(result.warnings[0] ?? t("savedPasswords.setupFailed"));
         }
         await loadCredentialStoreStatus();
       }
@@ -181,7 +182,7 @@ export function CredentialStorageChooser() {
               pendingLabel="Setting up…"
               data-testid="credential-storage-chooser-continue"
             >
-              {settingUpVault ? "Create vault" : "Continue"}
+              {settingUpVault ? t("savedPasswords.masterPassword.create") : "Continue"}
             </Button>
           </div>
         </>
@@ -192,7 +193,7 @@ export function CredentialStorageChooser() {
           <>
             <p className="credential-storage-chooser__text">
               Choose a strong password to encrypt your saved passwords. termiHub asks for it once
-              per session to unlock the vault.
+              per session to unlock them.
             </p>
             <div
               className="credential-storage-chooser__setup"

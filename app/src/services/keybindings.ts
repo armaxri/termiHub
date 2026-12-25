@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import {
   KeyCombo,
   KeyBinding,
@@ -108,7 +109,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "lock-passwords",
-    label: "Lock passwords",
+    label: t("savedPasswords.lock.command"),
     category: "general",
     // Ships unbound (#7141); the palette shows it in master password mode only.
     macDefault: null,

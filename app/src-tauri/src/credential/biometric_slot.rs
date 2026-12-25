@@ -120,8 +120,9 @@ impl KeyringSlot {
         let entry = Arc::new(
             keyring::Entry::new(&self.service, &self.account).with_context(|| {
                 format!(
-                    "Failed to open the OS credential store entry {}",
-                    self.service
+                    "Failed to open the entry {} in {}",
+                    self.service,
+                    super::store_name::system_store_name().place
                 )
             })?,
         );

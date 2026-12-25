@@ -5,6 +5,7 @@
  * Save and connect and Test use it without asking again. It lives only in
  * this editor's memory and is never logged.
  */
+import { t } from "@/i18n/catalog";
 import { useCallback, useMemo, useRef } from "react";
 import { toast } from "@/components/ui";
 import {
@@ -60,7 +61,7 @@ export function useGeneratedKeyPassphrase(): GeneratedKeyPassphraseState {
     if (generatedPassphraseToStore(held.current, settings) === undefined) return true;
     if (await ensureCredentialStoreUnlocked({ authMethod: "", fieldSecrets: true })) return true;
     // toast-policy: explains-outcome — nothing is saved, and this says why
-    toast.info("Save canceled — unlock the credential store to save the key's passphrase.");
+    toast.info(t("savedPasswords.editor.unlockToSavePassphrase"));
     return false;
   }, []);
 

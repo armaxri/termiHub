@@ -87,7 +87,7 @@ pub(crate) fn migrate_plaintext_field_secrets(
         } else {
             store
                 .set_many(&writes)
-                .context("Failed to move plaintext connection secrets into the credential store")
+                .context("Failed to move plaintext connection secrets into saved passwords")
         }
     });
     for (_, value) in writes.iter_mut() {

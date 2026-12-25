@@ -107,12 +107,12 @@ FORM = _rect(48, 104, 752, 424)
 
 
 def test_grade_toast_above_status_bar_passes():
-    toast = _item("Credential store unlocked", _rect(444, 500, 340, 40))
+    toast = _item("Saved passwords unlocked", _rect(444, 500, 340, 40))
     assert placement_problems([toast], {"status bar": STATUS}) == []
 
 
 def test_grade_toast_over_lock_indicator_fails():
-    toast = _item("Credential store unlocked", _rect(444, 556, 340, 40))
+    toast = _item("Saved passwords unlocked", _rect(444, 556, 340, 40))
     problems = placement_problems([toast], {"status bar": STATUS})
     assert len(problems) == 1 and "status bar" in problems[0]
 

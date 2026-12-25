@@ -286,7 +286,7 @@ pub fn authorize_export(
 ) -> Result<(), VaultError> {
     match manager.get_mode() {
         StorageMode::None => Err(VaultError::StoreUnavailable {
-            message: "Credential storage is turned off — there are no saved credentials to export."
+            message: "Saving passwords is turned off — there are no saved passwords to export."
                 .to_string(),
         }),
         StorageMode::OsKeychain => authorize_keychain_export(manager),
@@ -296,7 +296,7 @@ pub fn authorize_export(
                     CredentialStoreStatus::Unlocked => {}
                     CredentialStoreStatus::Locked => {
                         return Err(VaultError::StoreLocked {
-                            message: "Unlock the credential store before exporting it.".to_string(),
+                            message: "Unlock saved passwords before exporting them.".to_string(),
                         })
                     }
                     CredentialStoreStatus::Unavailable => {
@@ -322,7 +322,11 @@ pub fn authorize_export(
                     ))),
                 }
             })
-            .unwrap_or_else(|| Err(VaultError::other("Credential store mode changed"))),
+            .unwrap_or_else(|| {
+                Err(VaultError::other(
+                    "The saved-passwords option changed while this ran",
+                ))
+            }),
     }
 }
 
@@ -356,8 +360,8 @@ pub fn authorize_import(manager: &CredentialManager) -> Result<(), VaultError> {
     match manager.get_mode() {
         StorageMode::None => Err(VaultError::StoreUnavailable {
             message: format!(
-                "Credential storage is turned off. Choose {} or Master password first, then \
-                 import the vault.",
+                "Saving passwords is turned off. Choose {} or Master password first, then \
+                 import the file.",
                 system_store_name().label
             ),
         }),
@@ -365,7 +369,7 @@ pub fn authorize_import(manager: &CredentialManager) -> Result<(), VaultError> {
         StorageMode::MasterPassword => match manager.status() {
             CredentialStoreStatus::Unlocked => Ok(()),
             CredentialStoreStatus::Locked => Err(VaultError::StoreLocked {
-                message: "Unlock the credential store before importing into it.".to_string(),
+                message: "Unlock saved passwords before importing into them.".to_string(),
             }),
             CredentialStoreStatus::Unavailable => Err(VaultError::StoreUnavailable {
                 message: "Set up a master password before importing credentials.".to_string(),

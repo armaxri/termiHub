@@ -8,6 +8,7 @@
  * once through the optimistic overlay, at the same place.
  */
 
+import { t } from "@/i18n/catalog";
 import { toast } from "@/components/ui";
 import { persistDuplicate } from "@/services/storage";
 import type { DuplicateSecrets } from "@/services/api";
@@ -59,8 +60,7 @@ function buildCopy(original: SavedConnection, folderId: string | null): SavedCon
 function noteSecretsNotCopied(name: string, copyId: string, onEdit: (id: string) => void): void {
   // toast-policy: explains-outcome — the copy looks complete but has no saved password; this says so
   toast.info(`Saved password not copied to “${name}”`, {
-    description:
-      "The credential store was locked or unavailable. Enter the password on first connect, or in Edit.",
+    description: t("savedPasswords.duplicate.unreadable"),
     testId: "connection-duplicate-secrets-toast",
     action: { label: "Edit", onClick: () => onEdit(copyId) },
   });
