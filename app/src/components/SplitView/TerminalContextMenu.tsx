@@ -13,6 +13,7 @@ import { useProjectedSettings } from "@/store/useProjectedSettings";
 import { useTerminalRegistry } from "@/components/Terminal/TerminalRegistry";
 import { useAppStore } from "@/store/appStore";
 import { getActionAccelerator } from "@/services/keybindings";
+import { splitActivePanel } from "@/services/panelFocus";
 import {
   toast,
   useModalPortalContainer,
@@ -160,7 +161,6 @@ export function TerminalContextMenu({
   } = useTerminalRegistry();
   const setTerminalSearchVisible = useAppStore((s) => s.setTerminalSearchVisible);
   const setActivePanel = useAppStore((s) => s.setActivePanel);
-  const splitPanel = useAppStore((s) => s.splitPanel);
   // Find… opens the search bar, which focuses its own field; the menu must not
   // pull focus back to the terminal as it closes.
   // The tab items' Rename opens the field once the menu has closed (#7929).
@@ -170,11 +170,13 @@ export function TerminalContextMenu({
   const handleSplit = useCallback(
     (direction: "horizontal" | "vertical") => {
       if (!panelId) return;
-      // splitPanel acts on the active panel; the right-clicked one may not be it.
+      // The split acts on the active panel; the right-clicked one may not be it.
       setActivePanel(panelId);
-      splitPanel(direction);
+      // Focus moves into the new panel (#8592): the menu must not pull it back
+      // to the terminal as it closes. A blocked split leaves the usual return.
+      keepFocusOnCloseRef.current = splitActivePanel(direction);
     },
-    [panelId, setActivePanel, splitPanel]
+    [panelId, setActivePanel]
   );
   const rightClickRouting = useTerminalRightClickRouting(isMouseReportingActive);
   // Inside the zoom overlay the menu must portal into the dialog, which disables

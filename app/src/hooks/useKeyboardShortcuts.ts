@@ -13,6 +13,7 @@ import {
 import { CONTEXT_COMMANDS } from "@/services/contextCommands";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { toggleSidebarFocused } from "@/services/sidebarFocus";
+import { splitActivePanel } from "@/services/panelFocus";
 import { matchHotkeyAutomation } from "@/services/workflowTriggers";
 import {
   activeContextFromTab,
@@ -148,12 +149,12 @@ export function useKeyboardShortcuts() {
 
         case "split-right":
           e.preventDefault();
-          useAppStore.getState().splitPanel("horizontal");
+          splitActivePanel("horizontal");
           break;
 
         case "split-down":
           e.preventDefault();
-          useAppStore.getState().splitPanel("vertical");
+          splitActivePanel("vertical");
           break;
 
         case "focus-next-region":
