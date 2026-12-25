@@ -939,8 +939,13 @@ describe("Connect has one glyph (#8266)", () => {
 describe("Retry now is Retry, Wake is power (#8267)", () => {
   it("the connect overlay's Retry and Retry now draw the refresh glyph", () => {
     const overlay = sourceOf(path.join("components", "Terminal", "TerminalConnectionOverlay.tsx"));
-    expect(overlay).toMatch(/retryNowBtn = [^]*?icon=\{<MEANING_ICONS\.retry\b[^]*?Retry now/);
-    expect(overlay).toMatch(/icon=\{<MEANING_ICONS\.retry\b[^>]*\/>\}\s*onClick=\{handleRetry\}/);
+    expect(overlay).toMatch(
+      /retryNowBtn = [^]*?icon=\{<MEANING_ICONS\.retry\b[^]*?t\("drop\.retryNow"\)/
+    );
+    // The resting Retry is the shared failure row's (#8642).
+    expect(overlay).toMatch(/<ConnectFailureActions[^]*?:\s*handleRetry\b/);
+    const failure = sourceOf(path.join("components", "Terminal", "ConnectFailure.tsx"));
+    expect(failure).toMatch(/icon=\{<MEANING_ICONS\.retry\b[^>]*\/>\}\s*onClick=\{onRetry\}/);
   });
 
   it("Wake draws the power glyph", () => {
