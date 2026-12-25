@@ -9,6 +9,8 @@ import type { StoredSecretsControl } from "@/components/DynamicForm/storedSecret
 import { JumpHostEntry } from "./JumpHostEntry";
 import { JumpHostPathDisplay } from "./JumpHostPathDisplay";
 import { SshConfigImportDialog } from "./SshConfigImportDialog";
+import { hopLabelPrefix } from "./jumpHostFields";
+import { useRevealedErrors } from "@/hooks/useRevealedErrors";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 interface JumpHostSectionProps {
@@ -25,13 +27,26 @@ interface JumpHostSectionProps {
    * the same schema-driven renderer as the primary connection form.
    */
   sshSchema?: SettingsSchema;
-  /** Blocking validation messages (save is prevented while present). */
+  /**
+   * Blocking problems of the chain as a whole (a cycle, a missing or non-SSH
+   * saved connection), said in the section's list.
+   */
   errors?: string[];
+  /**
+   * Blocking problems of single hop fields, by path (`"1.username"`, see
+   * `proxyJumpFieldPath`). Each is shown under its field once the user has
+   * edited and left it, or tried to save (#8885), like a target field's.
+   */
+  fieldErrors?: Readonly<Record<string, string>>;
+  /** Show every field error: the user tried to save. */
+  showAllErrors?: boolean;
   /** Non-blocking advisories. */
   warnings?: string[];
   /** Inline-hop passwords stored for the saved connection, by hop identity (#4431). */
   storedHopSecrets?: StoredSecretsControl;
 }
+
+const NO_FIELD_ERRORS: Readonly<Record<string, string>> = {};
 
 /** A fresh inline hop, used when adding a hop. */
 function defaultHop(): JumpHostConfig {
@@ -52,14 +67,6 @@ function hopTitle(index: number, total: number): string {
 }
 
 /**
- * Prefix for a hop's field labels, so a scrolled-to field still says which host
- * it belongs to (#6477): "Jump host password", or "Hop 2 password" in a chain.
- */
-function hopLabelPrefix(index: number, total: number): string {
-  return total === 1 ? "Jump host" : `Hop ${index + 1}`;
-}
-
-/**
  * "Jump host" section of the SSH connection editor.
  *
  * Supports one or more hops (OpenSSH `-J` style), ordered outermost →
@@ -75,10 +82,28 @@ export function JumpHostSection({
   savedConnections = [],
   sshSchema,
   errors = [],
+  fieldErrors = NO_FIELD_ERRORS,
+  showAllErrors = false,
   warnings = [],
   storedHopSecrets,
 }: JumpHostSectionProps) {
   const hops = useMemo(() => value ?? [], [value]);
+  // The same reveal rule as the target's fields (#5909, #8885): a blank hop is
+  // not yet a mistake when the box is ticked.
+  const { shown: shownFieldErrors, revealProps } = useRevealedErrors(
+    fieldErrors,
+    hops,
+    showAllErrors
+  );
+  /** The shown errors of hop `index`, by field key. */
+  const hopErrors = (index: number): Record<string, string> => {
+    const out: Record<string, string> = {};
+    const prefix = `${index}.`;
+    for (const [path, message] of Object.entries(shownFieldErrors)) {
+      if (path.startsWith(prefix)) out[path.slice(prefix.length)] = message;
+    }
+    return out;
+  };
   const enabled = hops.length > 0;
   const [importOpen, setImportOpen] = useState(false);
   // Inline-hop fields sourced from the SSH connection schema.
@@ -132,7 +157,7 @@ export function JumpHostSection({
   const titleIdBase = useId();
 
   return (
-    <div className="settings-panel__category" data-testid="jump-host-section">
+    <div className="settings-panel__category" data-testid="jump-host-section" {...revealProps}>
       <h3 className="settings-panel__category-title">Jump host</h3>
 
       <Field
@@ -207,6 +232,7 @@ export function JumpHostSection({
                   onChange={(patch) => updateHop(i, patch)}
                   savedConnections={savedConnections}
                   storedHopSecrets={storedHopSecrets}
+                  errors={hopErrors(i)}
                 />
               </div>
             );

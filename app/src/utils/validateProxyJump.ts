@@ -3,11 +3,53 @@ import { getJumpHosts } from "@/utils/jumpHost";
 import { validatePort } from "@/utils/fieldValidation";
 import { quoteName } from "@/utils/joinWords";
 
+/** An inline hop field the validator can mark (#8885). */
+export type ProxyJumpField = "host" | "username" | "port";
+
+/**
+ * One blocking problem in a chain (#8885). A problem with one inline hop field
+ * names its `hop` and `field`, so the editor marks that input; a chain-level
+ * problem (a cycle, a missing or non-SSH saved connection) names neither.
+ */
+export interface ProxyJumpIssue {
+  /** Zero-based index of the hop, for a problem with one hop field. */
+  hop?: number;
+  /** The hop field with the problem. */
+  field?: ProxyJumpField;
+  /** The whole sentence, naming the hop: "Hop 2: username is required." */
+  message: string;
+  /** What the marked field says under it: "Username is required". */
+  fieldError?: string;
+}
+
 export interface ProxyJumpValidation {
-  /** Blocking problems — save is prevented while any exist. */
+  /** Every blocking problem, in hop order; save is prevented while any exist. */
+  issues: ProxyJumpIssue[];
+  /** Blocking problems as sentences: the messages of {@link issues}. */
   errors: string[];
   /** Non-blocking advisories — shown but do not prevent save. */
   warnings: string[];
+}
+
+/** The key of a hop field's error: `"<hop>.<field>"`, its path in the chain. */
+export function proxyJumpFieldPath(hop: number, field: ProxyJumpField): string {
+  return `${hop}.${field}`;
+}
+
+/** The hop-field problems, by {@link proxyJumpFieldPath}: what each field shows. */
+export function proxyJumpFieldErrors(issues: readonly ProxyJumpIssue[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const issue of issues) {
+    if (issue.hop === undefined || !issue.field) continue;
+    const path = proxyJumpFieldPath(issue.hop, issue.field);
+    out[path] ??= issue.fieldError ?? issue.message;
+  }
+  return out;
+}
+
+/** The problems no single hop field shows: said in the section's own list. */
+export function proxyJumpChainErrors(issues: readonly ProxyJumpIssue[]): string[] {
+  return issues.filter((issue) => !issue.field).map((issue) => issue.message);
 }
 
 /**
@@ -27,7 +69,8 @@ const MAX_RECOMMENDED_HOPS = 5;
 /**
  * Validate an SSH `proxyJump` chain for the connection editor.
  *
- * Inline hops require host + username. When `ctx` is supplied, hops that
+ * Inline hops require host + username; each such problem names its hop and
+ * field (#8885). When `ctx` is supplied, hops that
  * reference a saved connection (`connectionId`) are additionally checked: the
  * connection must exist and be SSH, and the chain must not be circular (#940).
  */
@@ -35,8 +78,9 @@ export function validateProxyJump(
   hops: JumpHostConfig[],
   ctx?: ProxyJumpContext
 ): ProxyJumpValidation {
-  const errors: string[] = [];
+  const issues: ProxyJumpIssue[] = [];
   const warnings: string[] = [];
+  const chain = (message: string) => issues.push({ message });
 
   hops.forEach((hop, i) => {
     const label = hops.length > 1 ? `Hop ${i + 1}` : "Jump host";
@@ -45,29 +89,34 @@ export function validateProxyJump(
       if (ctx) {
         const ref = ctx.connections.find((c) => c.id === hop.connectionId);
         if (!ref) {
-          errors.push(
+          chain(
             `${label}: referenced connection not found (it may have been deleted). ` +
               `Pick an existing SSH connection or switch to inline configuration.`
           );
         } else if (ref.config.type !== "ssh") {
-          errors.push(
-            `${label}: referenced connection ${quoteName(ref.name)} is not an SSH connection.`
-          );
+          chain(`${label}: referenced connection ${quoteName(ref.name)} is not an SSH connection.`);
         }
       }
     } else {
       // Inline hop: require the fields needed to open the connection. The port
       // follows the shared `number | ""` blank-value convention (#1444) — a
       // cleared field is `""`, flagged required here rather than coerced.
-      if (!hop.host?.trim()) errors.push(`${label}: host is required.`);
-      if (!hop.username?.trim()) errors.push(`${label}: username is required.`);
+      const field = (name: ProxyJumpField, fieldError: string) =>
+        issues.push({
+          hop: i,
+          field: name,
+          message: `${label}: ${fieldError.charAt(0).toLowerCase()}${fieldError.slice(1)}.`,
+          fieldError,
+        });
+      if (!hop.host?.trim()) field("host", "Host is required");
+      if (!hop.username?.trim()) field("username", "Username is required");
       const portErr = validatePort(hop.port, { label: "Port" });
-      if (portErr) errors.push(`${label}: ${portErr.charAt(0).toLowerCase()}${portErr.slice(1)}.`);
+      if (portErr) field("port", portErr);
     }
   });
 
   if (ctx && hasCircularReference(hops, ctx)) {
-    errors.push(
+    chain(
       "Circular jump host chain detected: a referenced connection routes back through this one."
     );
   }
@@ -76,7 +125,7 @@ export function validateProxyJump(
     warnings.push(`Chain has ${hops.length} hops. Deep chains may add connection latency.`);
   }
 
-  return { errors, warnings };
+  return { issues, errors: issues.map((issue) => issue.message), warnings };
 }
 
 /**

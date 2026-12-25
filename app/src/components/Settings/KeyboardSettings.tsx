@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useId, useMemo } from "react";
 import { RotateCcw, Download } from "lucide-react";
 import { ExportIcon, ImportIcon } from "@/components/ui/transferIcons";
 import { useAppStore } from "@/store/appStore";
+import { useProjectedSettings } from "@/store/useProjectedSettings";
 import {
   KeyCombo,
   KeyBinding,
@@ -19,6 +20,9 @@ import {
   checkConflict,
   checkResetConflict,
   findKeybindingCollisions,
+  actionStaysWithShell,
+  staysWithShell,
+  withShiftForTerminal,
   getOverrides,
   unbindAction,
   isUnboundCombo,
@@ -32,6 +36,7 @@ import {
 } from "./modifierOnlyRecorder";
 import {
   deadKeyRejectionText,
+  shellKeepsShortcutText,
   takesKeyFromTerminalPrograms,
   terminalKeyRejectionText,
 } from "./keybindingRecorder";
@@ -161,6 +166,8 @@ export function KeyboardSettings({
   // still list every platform for sharing.
   const [cheatSheetAllPlatforms, setCheatSheetAllPlatforms] = useState(false);
   const updateSettingsWith = useAppStore((s) => s.updateSettingsWith);
+  // A focused terminal keeps the shell's keys while this is on (#8909).
+  const passthroughEnabled = useProjectedSettings().terminalKeyPassthrough !== false;
 
   // Force re-render when overrides change
   const [, forceRender] = useState(0);
@@ -363,9 +370,40 @@ export function KeyboardSettings({
 
       setOverride(action, combo);
       persistOverrides();
+
+      // The terminal keeps the shell's keys (#8909): the shortcut is set, but
+      // say that it never fires there and offer the Shift variant when free.
+      if (passthroughEnabled && staysWithShell(action, combo)) {
+        const shifted = withShiftForTerminal(combo);
+        const free = !staysWithShell(action, shifted) && checkConflict(shifted, action) === null;
+        showNotice(binding, {
+          text: shellKeepsShortcutText(combo),
+          shell: { alternative: free ? shifted : null },
+        });
+        return;
+      }
+
       setAnnouncement(`${binding.label} shortcut set to ${formatBindingForDisplay(combo)}.`);
     },
-    [persistOverrides, bindings, handleRecordRejected, clearWithUndo, showNotice]
+    [
+      persistOverrides,
+      bindings,
+      handleRecordRejected,
+      clearWithUndo,
+      showNotice,
+      passthroughEnabled,
+    ]
+  );
+
+  /** "Use Ctrl+Shift+R": take the Shift variant the shell leaves alone (#8909). */
+  const handleUseAlternative = useCallback(
+    (binding: KeyBinding, combo: KeyCombo | KeyCombo[]) => {
+      setOverride(binding.action, combo);
+      persistOverrides();
+      setNotice(null);
+      setAnnouncement(`${binding.label} shortcut set to ${formatBindingForDisplay(combo)}.`);
+    },
+    [persistOverrides]
   );
 
   // The row to bring into view and focus once it is rendered (#8406).
@@ -519,6 +557,8 @@ export function KeyboardSettings({
                   isRecording={recordingAction === binding.action}
                   notice={notice?.action === binding.action ? notice : null}
                   collision={rowCollisionOf(collisions, bindings, binding.action)}
+                  shellKeepsKey={passthroughEnabled && actionStaysWithShell(binding.action)}
+                  onUseAlternative={(combo) => handleUseAlternative(binding, combo)}
                   onShowCollision={handleShowConflict}
                   onStartRecording={() => handleStartRecording(binding)}
                   onRecordComplete={(combo) => handleRecordComplete(binding, combo)}

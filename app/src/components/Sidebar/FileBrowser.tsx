@@ -108,6 +108,7 @@ import { useFileListView, type FileListColumns } from "@/hooks/useFileListView";
 import { buildFileBrowserActions } from "./fileBrowserHeaderActions";
 import {
   FileListEmpty,
+  type FileListEmptyAction,
   FileListRow,
   FileRenameSlot,
   FileNewEntrySlot,
@@ -1217,8 +1218,9 @@ export function FileBrowser() {
   // The search hides every row the folder lists (#8572): the one sidebar
   // no-results block shows under the field. A paged folder only holds its first
   // pages, so a miss there may sit further on and keeps its own state (#7822).
-  const nothingMatches =
-    filterQuery !== "" && visibleEntries.length > 0 && displayEntries.length === 0 && !listingMore;
+  // A search over a folder whose every row is hidden (or that emptied while it
+  // was searched) is a search that matches nothing too, not "empty" (#8805).
+  const nothingMatches = filterQuery !== "" && displayEntries.length === 0 && !listingMore;
 
   // The one file list (#7911), shared with the Transfer panes: virtualized
   // rows, roving keyboard focus, the tree selection, type-ahead and inline
@@ -1914,6 +1916,33 @@ export function FileBrowser() {
   // A folder whose own or an ancestor's name is not valid UTF-8 (#7852): the
   // actions that hand its path on as text are disabled, and say why.
   const currentFolderNote = currentFolderTextPathUnavailable(currentPath);
+  // A truly empty folder's ways on (#8805), the header's create actions.
+  const emptyFolderActions: FileListEmptyAction[] = [
+    {
+      label: t("files.list.newFile"),
+      onClick: () => setNewEntry("file"),
+      testId: "file-browser-empty-new-file",
+    },
+    {
+      label: t("files.list.newFolder"),
+      onClick: () => {
+        if (!refuseAgentChangeWhileReconnecting(changesBlocked)) setNewEntry("folder");
+      },
+      testId: "file-browser-empty-new-folder",
+    },
+    ...(mode === "session"
+      ? [
+          {
+            label: t("files.list.upload"),
+            onClick: handleUploadClick,
+            testId: "file-browser-empty-upload",
+          },
+        ]
+      : []),
+    ...(fileClipboard
+      ? [{ label: t("files.list.paste"), onClick: handlePaste, testId: "file-browser-empty-paste" }]
+      : []),
+  ];
   const headerActions = buildFileBrowserActions({
     mode: mode === "session" ? "session" : "local",
     currentPath,
@@ -2226,7 +2255,15 @@ export function FileBrowser() {
                         />
                       ) : (
                         // A search that hides every row says so under its field (#8572).
-                        !nothingMatches && !newEntry && <FileListEmpty />
+                        !nothingMatches &&
+                        !newEntry && (
+                          <FileListEmpty
+                            testIdPrefix="file-browser"
+                            hiddenCount={fileEntries.length - visibleEntries.length}
+                            onShowHidden={() => updateLayoutConfig({ showHiddenFiles: true })}
+                            actions={emptyFolderActions}
+                          />
+                        )
                       )
                     ) : (
                       <div

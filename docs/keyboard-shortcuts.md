@@ -340,10 +340,12 @@ context menu, listing that agent's folders and its top level.
 
 ## Links in terminal output
 
-| Action                        | macOS                | Windows / Linux      |
-| ----------------------------- | -------------------- | -------------------- |
-| Open a link                   | `Cmd`+click          | `Ctrl`+click         |
-| Open link / Copy link address | Right-click the link | Right-click the link |
+| Action                         | macOS                | Windows / Linux      |
+| ------------------------------ | -------------------- | -------------------- |
+| Open a link                    | `Cmd`+click          | `Ctrl`+click         |
+| Open link / Copy link address  | Right-click the link | Right-click the link |
+| Open a file path in the editor | `Cmd`+click          | `Ctrl`+click         |
+| Open file / Copy path          | Right-click the path | Right-click the path |
 
 A plain click on a link does not open it. Hovering a link shows its address and
 the key that opens it.
@@ -953,6 +955,16 @@ or <kbd>Tab</kbd> to it and press <kbd>Enter</kbd> or <kbd>Space</kbd> — to
   [Function keys belong to the terminal program](#function-keys-belong-to-the-terminal-program)).
   Add <kbd>Ctrl</kbd>, <kbd>Alt</kbd> or <kbd>Cmd</kbd>. Actions that already
   yield to a focused terminal (their row says so) accept the plain key.
+- A shell-reserved key (see
+  [Terminal-focus pass-through](#terminal-focus-pass-through)) is set, but
+  while pass-through is on a line under the row says it stays with the shell
+  while a terminal has the focus, with the automation hotkey field's words.
+  **Use Ctrl+Shift+R** (the same keys with <kbd>Shift</kbd>) takes the variant
+  that also works in terminals, when no other action has it. Actions that
+  never fire in a terminal (file editor, file browser, remote desktop) are not
+  warned. Any row whose binding the shell keeps reads "Not in a focused
+  terminal: the program there keeps the key", and loses that note when
+  pass-through is switched off.
 - A combination another action already uses is explained in a line under the
   row, naming that action. **Reassign** moves it to this row (the other action
   loses it, with an Undo toast); **Cancel** keeps both unchanged.

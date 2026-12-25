@@ -37,6 +37,13 @@ export interface KeybindingRowProps {
   isRecording: boolean;
   /** What the last recording of this row ran into, if anything. */
   notice: RowNotice | null;
+  /**
+   * The row's key stays with the shell while a terminal has the focus
+   * (#8909): pass-through is on and the action fires in terminals.
+   */
+  shellKeepsKey?: boolean;
+  /** Use the shell-free Shift variant a notice offers (#8909). */
+  onUseAlternative?: (combo: KeyCombo | KeyCombo[]) => void;
   /** Other actions on this row's key, while there are any (#8910). */
   collision?: RowCollision | null;
   /** Go to an other action on this row's key. */
@@ -181,6 +188,8 @@ export function KeybindingRow({
   isRecording,
   notice,
   collision = null,
+  shellKeepsKey = false,
+  onUseAlternative,
   onShowCollision,
   onStartRecording,
   onRecordComplete,
@@ -327,7 +336,9 @@ export function KeybindingRow({
               {pairNote}
             </small>
           )}
-          {yieldsToTerminal && (
+          {/* A yielding action gives its key to the terminal on purpose; any
+              other row loses its key there to pass-through (#8909). */}
+          {(yieldsToTerminal || shellKeepsKey) && (
             <small
               className="keyboard-settings__scope-note"
               data-testid={`keybinding-scope-note-${binding.action}`}
@@ -452,6 +463,7 @@ export function KeybindingRow({
           onShowConflict={onShowConflict}
           onReassign={onReassign}
           onDismiss={onDismissNotice}
+          onUseAlternative={onUseAlternative}
         />
       )}
     </Fragment>
