@@ -106,24 +106,16 @@ class TestNativeDialogs(
             "shared-credential-dialog-title",
             "open-saved-file-cancel",
             "diagnostics-export-dialog",
-            "import-dialog-success",
         )
         self.reset_tabs()
 
     # ── Helpers ──────────────────────────────────────────────────────────────
     def _close_import_result(self) -> None:
-        """Close the import dialog's result view, as a user does after reading it.
-
-        The dialog stays open on its success message until closed. Left open, its
-        overlay covers the next test's clicks (#6256).
-        """
+        """Wait for the import to finish: the dialog closes on its own and the
+        result shows in a toast (#8700), so nothing is left over the next
+        test's clicks (#6256)."""
         self.wait(
-            lambda: self.driver.exists("import-dialog-success"),
-            what="the import success message",
-        )
-        self.driver.press_key("Escape", "import-dialog-success")
-        self.wait(
-            lambda: not self.driver.exists("import-dialog-success"),
+            lambda: not self.driver.exists("import-dialog"),
             what="the import dialog to close",
         )
 
@@ -395,9 +387,9 @@ class TestNativeDialogs(
         self.driver.type("import-password", _EXPORT_PASSWORD)
         self.driver.click("import-with-credentials")
         success = self.wait(
-            lambda: self.driver.exists("import-dialog-success")
-            and self.driver.get_text("import-dialog-success"),
-            what="the import success message",
+            lambda: self.driver.exists("connection-import-result-toast")
+            and self.driver.get_text("connection-import-result-toast"),
+            what="the import result toast",
         )
         assert "credential" in success.lower(), (
             f"import did not report credentials imported (message: {success!r})"

@@ -1,12 +1,30 @@
 import { useState, useCallback, useEffect } from "react";
-import { previewImport, importConnectionsWithCredentials, isImportError } from "@/services/api";
+import { FolderOpen } from "lucide-react";
+import {
+  classifyBackupFile,
+  importConnectionsWithCredentials,
+  isImportError,
+  previewImport,
+  readBackupHeader,
+} from "@/services/api";
 import type { ConnectionImportResult, ImportPreview } from "@/services/api";
 import { useAppStore } from "@/store/appStore";
-import { Modal, Button, InlineStatus, SecretField } from "@/components/ui";
+import { Modal, Button, InlineStatus, SecretField, toast } from "@/components/ui";
+import { ICON_SIZE } from "@/components/ui/iconSize";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { WrongFileAction } from "@/components/Settings/WrongFileAction";
+import { useOlderPasswordImport } from "@/components/Settings/OlderPasswordImport";
+import { BackupRestoreDialog } from "@/components/Settings/BackupRestoreDialog";
+import { useToastAfterClose } from "@/hooks/useToastAfterClose";
+import "@/components/Settings/CredentialVault.css";
 import "./ImportDialog.css";
 import { errorMessage } from "@/utils/errorMessage";
+import { failureListText } from "@/utils/failureList";
+import { frontendLog } from "@/utils/frontendLog";
 import { isImeComposing } from "@/utils/imeComposition";
+import { withLoggedFallback } from "@/utils/loggedFallback";
 import { t } from "@/i18n/catalog";
+import { chooseConnectionsFile } from "./chooseConnectionsFile";
 
 /** `count` followed by `noun`, pluralized with a trailing "s" when not 1. */
 function plural(count: number, noun: string): string {
@@ -19,9 +37,10 @@ function plural(count: number, noun: string): string {
  * Counts only the connections and agents actually added; ones the store
  * already held are skipped by the backend (#3689) and reported separately
  * (#4210, #4380). "Nothing imported" is only claimed when no agent was added
- * either (#4380).
+ * either (#4380). With a `destination` the connections are said to go "into"
+ * it, like the other importers' result (#8700).
  */
-export function importSummary(result: ConnectionImportResult): string {
+export function importSummary(result: ConnectionImportResult, destination?: string): string {
   const { connectionsImported, connectionsSkipped, credentialsImported } = result;
   const { agentsImported, agentsSkipped } = result;
   const shared = result.sharedCredentialsImported;
@@ -30,7 +49,8 @@ export function importSummary(result: ConnectionImportResult): string {
 
   const added: string[] = [];
   if (connectionsImported > 0) {
-    added.push(plural(connectionsImported, "connection") + credentials);
+    const into = destination ? ` into ${destination}` : "";
+    added.push(plural(connectionsImported, "connection") + credentials + into);
   }
   if (shared > 0) {
     added.push(plural(shared, "shared credential"));
@@ -81,56 +101,166 @@ export function importSummary(result: ConnectionImportResult): string {
   return "Nothing imported — the file contains no connections or agents";
 }
 
+/**
+ * What the preview says about the file's connections (and agents) the store
+ * already holds, which the import skips (#8700): "3 new connections · 2
+ * already here (skipped)". `null` when nothing in the file is here yet.
+ */
+export function presentSummary(preview: ImportPreview): string | null {
+  const { connectionCount, connectionsPresent, agentCount, agentsPresent } = preview;
+  const parts: string[] = [];
+  if (connectionsPresent > 0) {
+    parts.push(
+      `${plural(connectionCount - connectionsPresent, "new connection")} · ${connectionsPresent} already here (skipped)`
+    );
+  }
+  if (agentsPresent > 0) {
+    parts.push(
+      `${plural(agentCount - agentsPresent, "new agent")} · ${agentsPresent} already here (skipped)`
+    );
+  }
+  return parts.length > 0 ? parts.join("; ") : null;
+}
+
+/** What a file that is not a connections export is instead (#8700). */
+type WrongFile = "backup" | "vaultExport" | null;
+
+/** The plain-language error for a file the preview could not read (#8700). */
+export function wrongFileMessage(kind: WrongFile): string {
+  if (kind === "backup") {
+    return "This is a termiHub backup, not a connections export. Restore it instead.";
+  }
+  if (kind === "vaultExport") {
+    return "This is a password export from an older termiHub, not a connections export.";
+  }
+  return "This isn't a termiHub connections export.";
+}
+
+/**
+ * Tell a full backup or an older password export from any other unreadable
+ * file, so the dialog can offer the matching restore (#8700). Reading the
+ * backup header needs no passphrase; nothing is decrypted.
+ */
+async function classifyWrongFile(json: string): Promise<WrongFile> {
+  try {
+    await readBackupHeader(json);
+    return "backup";
+  } catch {
+    // Not a backup: maybe an older password export.
+  }
+  const kind = await withLoggedFallback(
+    classifyBackupFile(json),
+    null,
+    "import_dialog",
+    "could not tell what kind of file was picked"
+  );
+  return kind === "vaultExport" ? "vaultExport" : null;
+}
+
+/**
+ * Settings ▸ Import & migration ▸ Import connections: preview a connections
+ * export (what is new and what is already here), import it, and end like the
+ * other importers with the result toast, Show and Undo (#8700). A file that
+ * is not a connections export says so in plain words, keeps Cancel and
+ * "Choose another file…", and offers the restore a backup or an older
+ * password export belongs to.
+ */
 export function ImportDialog() {
   const open = useAppStore((s) => s.importDialogOpen);
   const fileContent = useAppStore((s) => s.importFileContent);
   const setImportDialog = useAppStore((s) => s.setImportDialog);
   const loadFromBackend = useAppStore((s) => s.loadFromBackend);
+  const announceSavedImport = useAppStore((s) => s.announceSavedImport);
+  const afterClose = useToastAfterClose(open);
+  const olderImport = useOlderPasswordImport();
 
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [wrongFile, setWrongFile] = useState<WrongFile>(null);
   const [importing, setImporting] = useState(false);
-  const [success, setSuccess] = useState("");
-  const [warnings, setWarnings] = useState<string[]>([]);
+  const [restoreOpen, setRestoreOpen] = useState(false);
 
   useEffect(() => {
     if (open && fileContent) {
       setPassword("");
       setError("");
-      setSuccess("");
-      setWarnings([]);
+      setPreviewFailed(false);
+      setWrongFile(null);
       setImporting(false);
-
-      previewImport(fileContent)
-        .then(setPreview)
-        .catch((err) => {
-          setError(errorMessage(err));
-          setPreview(null);
-        });
-    } else {
       setPreview(null);
+
+      let current = true;
+      previewImport(fileContent)
+        .then((result) => {
+          if (current) setPreview(result);
+        })
+        .catch(async (err) => {
+          frontendLog("import_dialog", `preview failed: ${errorMessage(err)}`);
+          const kind = await classifyWrongFile(fileContent);
+          if (!current) return;
+          setPreview(null);
+          setPreviewFailed(true);
+          setWrongFile(kind);
+          setError(wrongFileMessage(kind));
+        });
+      return () => {
+        current = false;
+      };
     }
+    setPreview(null);
+    return undefined;
   }, [open, fileContent]);
 
   const handleClose = useCallback(() => {
     setImportDialog(false, undefined);
   }, [setImportDialog]);
 
+  const handleChooseAnother = useCallback(
+    () => chooseConnectionsFile((json) => setImportDialog(true, json)),
+    [setImportDialog]
+  );
+
+  /** Raise the import's outcome once the dialog has closed (#8700). */
+  const announce = useCallback(
+    (result: ConnectionImportResult) => {
+      const notes = result.warnings;
+      if (result.importedConnectionIds.length > 0) {
+        void announceSavedImport({
+          connectionIds: result.importedConnectionIds,
+          createdFolderIds: result.createdFolderIds,
+          message: (destination) => importSummary(result, destination),
+          notes,
+        });
+        return;
+      }
+      const details = notes.length > 0 ? notes : undefined;
+      const added = result.agentsImported + result.sharedCredentialsImported;
+      if (added > 0) {
+        // toast-policy: off-screen — the import runs from Settings, off the agents list
+        toast.success(importSummary(result), { details, testId: "import-dialog-result" });
+      } else {
+        // toast-policy: explains-outcome — nothing was imported, and this says why
+        toast.info(importSummary(result), { details, testId: "import-dialog-result" });
+      }
+    },
+    [announceSavedImport]
+  );
+
   const handleImport = useCallback(
     async (withCredentials: boolean) => {
       if (!fileContent) return;
       setImporting(true);
       setError("");
-      setSuccess("");
 
       try {
         const importPassword = withCredentials && password ? password : null;
         const result = await importConnectionsWithCredentials(fileContent, importPassword);
-
-        setWarnings(result.warnings);
-        setSuccess(importSummary(result));
-        await loadFromBackend();
+        // The connections' own result reloads the tree to find where they went.
+        if (result.importedConnectionIds.length === 0) await loadFromBackend();
+        afterClose(() => announce(result));
+        handleClose();
       } catch (err) {
         // Classify by the backend's stable error `kind`, never by the English
         // message — so a localized or reworded backend string still yields the
@@ -144,7 +274,7 @@ export function ImportDialog() {
         setImporting(false);
       }
     },
-    [fileContent, password, loadFromBackend]
+    [fileContent, password, loadFromBackend, afterClose, announce, handleClose]
   );
 
   const handleKeyDown = useCallback(
@@ -157,19 +287,16 @@ export function ImportDialog() {
     [handleImport, preview, password]
   );
 
-  let footer: React.ReactNode = null;
-  if (success) {
-    footer = (
-      <Button variant="primary" onClick={handleClose}>
-        Close
-      </Button>
-    );
-  } else if (preview) {
+  const cancel = (
+    <Button variant="secondary" onClick={handleClose} disabled={importing}>
+      Cancel
+    </Button>
+  );
+  let footer: React.ReactNode;
+  if (preview) {
     footer = (
       <>
-        <Button variant="secondary" onClick={handleClose} disabled={importing}>
-          Cancel
-        </Button>
+        {cancel}
         {preview.hasEncryptedCredentials ? (
           <>
             <Button
@@ -201,64 +328,114 @@ export function ImportDialog() {
         )}
       </>
     );
+  } else if (previewFailed) {
+    footer = (
+      <>
+        {cancel}
+        <Button
+          variant="primary"
+          icon={<FolderOpen size={ICON_SIZE.sm} />}
+          onClick={() => void handleChooseAnother()}
+          data-testid="import-dialog-choose-another"
+        >
+          Choose another file…
+        </Button>
+      </>
+    );
+  } else {
+    footer = cancel;
   }
 
+  const present = preview ? presentSummary(preview) : null;
+  const presentNames =
+    preview && preview.presentConnectionNames.length > 0
+      ? failureListText(preview.presentConnectionNames.map((name) => ({ name, reason: "" }))).list
+      : null;
+
   return (
-    <Modal
-      open={open}
-      onOpenChange={(v) => !v && handleClose()}
-      title="Import connections"
-      footer={footer}
-      data-testid="import-dialog"
-    >
-      {error && !success && (
-        <InlineStatus kind="error" role="alert" message={error} testId="import-dialog-error" />
-      )}
+    <>
+      <Modal
+        open={open}
+        onOpenChange={(v) => !v && handleClose()}
+        title="Import connections"
+        footer={footer}
+        data-testid="import-dialog"
+      >
+        {preview ? (
+          <>
+            <p className="import-dialog__description" data-testid="import-dialog-preview">
+              Found {preview.connectionCount} connection
+              {preview.connectionCount !== 1 ? "s" : ""}
+              {preview.folderCount > 0 &&
+                `, ${preview.folderCount} folder${preview.folderCount !== 1 ? "s" : ""}`}
+              {preview.agentCount > 0 &&
+                `, ${preview.agentCount} agent${preview.agentCount !== 1 ? "s" : ""}`}
+            </p>
+            {present && (
+              <div className="import-dialog__present" data-testid="import-dialog-present">
+                <p className="import-dialog__description">{present}</p>
+                {presentNames && (
+                  <p className="import-dialog__hint" data-testid="import-dialog-present-names">
+                    Already here: {presentNames}
+                  </p>
+                )}
+              </div>
+            )}
 
-      {success ? (
-        <>
-          <p className="import-dialog__success" data-testid="import-dialog-success">
-            {success}
-          </p>
-          {warnings.length > 0 && (
-            <ul className="import-dialog__warnings" data-testid="import-dialog-warnings">
-              {warnings.map((warning) => (
-                <li key={warning}>{warning}</li>
-              ))}
-            </ul>
-          )}
-        </>
-      ) : preview ? (
-        <>
-          <p className="import-dialog__description" data-testid="import-dialog-preview">
-            Found {preview.connectionCount} connection
-            {preview.connectionCount !== 1 ? "s" : ""}
-            {preview.folderCount > 0 &&
-              `, ${preview.folderCount} folder${preview.folderCount !== 1 ? "s" : ""}`}
-            {preview.agentCount > 0 &&
-              `, ${preview.agentCount} agent${preview.agentCount !== 1 ? "s" : ""}`}
-          </p>
+            {preview.hasEncryptedCredentials && (
+              <div className="import-dialog__password-section">
+                <p className="import-dialog__hint">
+                  This file contains encrypted credentials. Enter the export passphrase to import
+                  them.
+                </p>
+                <SecretField
+                  label={t("exportPassphrase.label")}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  autoFocus
+                  data-testid="import-password"
+                />
+              </div>
+            )}
+          </>
+        ) : (
+          !previewFailed && <p className="import-dialog__description">Loading preview…</p>
+        )}
 
-          {preview.hasEncryptedCredentials && (
-            <div className="import-dialog__password-section">
-              <p className="import-dialog__hint">
-                This file contains encrypted credentials. Enter the export passphrase to import
-                them.
-              </p>
-              <SecretField
-                label={t("exportPassphrase.label")}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={handleKeyDown}
-                autoFocus
-                data-testid="import-password"
-              />
-            </div>
-          )}
-        </>
-      ) : (
-        !error && <p className="import-dialog__description">Loading preview…</p>
-      )}
-    </Modal>
+        {error && (
+          <InlineStatus kind="error" role="alert" message={error} testId="import-dialog-error" />
+        )}
+        {wrongFile === "backup" && (
+          <div className="credential-vault__actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<MEANING_ICONS.restoreBackup size={ICON_SIZE.sm} />}
+              onClick={() => {
+                handleClose();
+                setRestoreOpen(true);
+              }}
+              data-testid="import-dialog-restore-backup"
+            >
+              Restore backup…
+            </Button>
+          </div>
+        )}
+        {wrongFile === "vaultExport" && (
+          <WrongFileAction
+            kind="vaultExport"
+            passwordsUnavailable={olderImport.reason}
+            onImportConnections={() => {}}
+            onRestorePasswords={async () => {
+              handleClose();
+              await olderImport.openImport();
+            }}
+          />
+        )}
+      </Modal>
+      <BackupRestoreDialog open={restoreOpen} onOpenChange={setRestoreOpen} />
+      {olderImport.dialog}
+    </>
   );
 }

@@ -17,18 +17,7 @@
   line-height: 1.4;
 }
 
-.import-dialog__success {
-  font-size: var(--font-size-sm);
-  color: var(--color-success, var(--text-primary));
-  margin: 0;
-}
-
-.import-dialog__warnings {
-  font-size: var(--font-size-xs);
-  color: var(--text-secondary);
-  margin: 0;
-  padding-left: var(--spacing-lg);
-  line-height: 1.4;
+.import-dialog__present {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-xs);

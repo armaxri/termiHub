@@ -131,6 +131,8 @@ export const CHECKED_TITLES: Record<string, Record<string, string>> = {
   },
   "components/Settings/ImportMigrationSettings.tsx": {
     "readFailureTitle(selected)": "importFileMessages.test.ts checks readFailureTitle",
+  },
+  "components/ExportImport/chooseConnectionsFile.ts": {
     "readFailureTitle(filePath)": "importFileMessages.test.ts checks readFailureTitle",
   },
   "components/Sidebar/FileBrowser.tsx": {

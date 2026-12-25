@@ -611,6 +611,16 @@ pub struct ImportPreview {
     pub folder_count: usize,
     pub agent_count: usize,
     pub has_encrypted_credentials: bool,
+    /// Connections in the file the store already holds (#8700). The import
+    /// skips them (#3689), so the preview says so before the user confirms.
+    #[serde(default)]
+    pub connections_present: usize,
+    /// The names of those connections, in file order.
+    #[serde(default)]
+    pub present_connection_names: Vec<String>,
+    /// Remote agents in the file the store already holds (#8700).
+    #[serde(default)]
+    pub agents_present: usize,
 }
 
 /// Result of a completed import operation.
@@ -630,6 +640,14 @@ pub struct ImportResult {
     /// Remote agents in the file skipped because the store already holds them
     /// (#4380).
     pub agents_skipped: usize,
+    /// The ids of the connections this import added (#8700), for the result's
+    /// Show and Undo.
+    #[serde(default)]
+    pub imported_connection_ids: Vec<String>,
+    /// The ids of the folders this import created, parents first (#8700), which
+    /// Undo removes with the connections.
+    #[serde(default)]
+    pub created_folder_ids: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------
