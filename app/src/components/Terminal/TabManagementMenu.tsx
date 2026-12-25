@@ -20,7 +20,7 @@ import {
   RenameMenuItem,
 } from "@/components/ui";
 import { ICON_SIZE } from "@/components/ui/iconSize";
-import type { WindowInfo } from "@/types/window";
+import type { MoveWindowTarget, WindowInfo } from "@/types/window";
 import type { PanelMoveTarget } from "@/utils/panelTargets";
 import { buildWindowPickerEntries, hasOtherWindows, tabCountHint } from "@/utils/windowPicker";
 import { keepsPinnedHint } from "@/utils/pinnedTabs";
@@ -66,6 +66,11 @@ export interface TabManagementActions {
   onMoveToNewWindow?: () => void;
   /** Move into the existing window `label` (#1901). */
   onMoveToWindow?: (label: string) => void;
+  /**
+   * Move every tab of this tab's panel to a new or existing window (#8685);
+   * omitted when the tab is alone in its panel, where "Move to window" says it.
+   */
+  onMovePanelToWindow?: (target: MoveWindowTarget) => void;
   /** Open windows for the "Move to window ▸" picker (#1901). */
   windows?: WindowInfo[];
   /** The window this tab renders in. */
@@ -159,7 +164,8 @@ export function MoveLeftRightItems({
 
 /**
  * Moving the tab without dragging it (#4329, #6750, #1901): left/right, to a
- * new or existing panel, to a new or existing window.
+ * new or existing panel, to a new or existing window — and the whole panel to
+ * a window (#8685).
  */
 export function TabManagementMove({
   onMoveLeft,
@@ -169,6 +175,7 @@ export function TabManagementMove({
   onMoveToPanel,
   onMoveToNewWindow,
   onMoveToWindow,
+  onMovePanelToWindow,
   windows = [],
   currentWindowLabel = null,
 }: Omit<
@@ -183,7 +190,6 @@ export function TabManagementMove({
   | "onCloseAll"
   | "keepsPinned"
 >) {
-  const pickerEntries = buildWindowPickerEntries(windows, currentWindowLabel);
   const showMoveToExisting = !!onMoveToNewWindow && hasOtherWindows(windows, currentWindowLabel);
   return (
     <>
@@ -227,42 +233,103 @@ export function TabManagementMove({
         </MenuItem>
       )}
       {showMoveToExisting && (
-        <MenuSub>
-          <MenuSubTrigger data-testid="tab-context-move-window">
-            <AppWindow size={ICON_SIZE.sm} /> Move to window
-          </MenuSubTrigger>
-          <MenuSubContent data-testid="tab-context-move-window-submenu">
-            <MenuItem
-              onSelect={() => onMoveToNewWindow()}
-              shortcut={getActionAccelerator("move-tab-to-new-window")}
-              data-testid="tab-context-move-window-new"
-            >
-              <Plus size={ICON_SIZE.sm} /> New window
-            </MenuItem>
-            <MenuSeparator />
-            {pickerEntries.map((entry) => (
-              <MenuItem
-                key={entry.label}
-                disabled={entry.isCurrent}
-                onSelect={() => {
-                  if (!entry.isCurrent) onMoveToWindow?.(entry.label);
-                }}
-                data-testid={`tab-context-move-window-${entry.label}`}
-              >
-                <AppWindow size={ICON_SIZE.sm} /> {entry.name}
-                {entry.isCurrent ? (
-                  <span className="ui-menu__hint">current</span>
-                ) : (
-                  tabCountHint(entry.tabCount) && (
-                    <span className="ui-menu__hint">{tabCountHint(entry.tabCount)}</span>
-                  )
-                )}
-              </MenuItem>
-            ))}
-          </MenuSubContent>
-        </MenuSub>
+        <MoveToWindowSubmenu
+          label="Move to window"
+          testIdPrefix="tab-context-move-window"
+          windows={windows}
+          currentWindowLabel={currentWindowLabel}
+          onMoveToNewWindow={onMoveToNewWindow}
+          onMoveToWindow={(label) => onMoveToWindow?.(label)}
+          newWindowShortcut={getActionAccelerator("move-tab-to-new-window")}
+        />
+      )}
+      {onMovePanelToWindow && (
+        <MoveToWindowSubmenu
+          label="Move all to window"
+          testIdPrefix="tab-context-move-all-window"
+          windows={windows}
+          currentWindowLabel={currentWindowLabel}
+          onMoveToNewWindow={() => onMovePanelToWindow({ kind: "new" })}
+          onMoveToWindow={(label) => onMovePanelToWindow({ kind: "existing", label })}
+        />
       )}
     </>
+  );
+}
+
+/** What a "Move … to window ▸" submenu needs (#1901, #8685). */
+export interface MoveToWindowSubmenuProps {
+  /** The trigger's words: "Move to window", "Move all to window", "Move group to window". */
+  label: string;
+  /**
+   * The menu's test-id prefix: the trigger is `<prefix>`, the submenu
+   * `<prefix>-submenu`, "New window" `<prefix>-new` and each window
+   * `<prefix>-<label>`.
+   */
+  testIdPrefix: string;
+  /** Open windows, listed by {@link buildWindowPickerEntries}. */
+  windows: WindowInfo[];
+  /** The window the menu opened in: listed, disabled, as "current". */
+  currentWindowLabel: string | null;
+  /** Move into a brand-new window. */
+  onMoveToNewWindow: () => void;
+  /** Move into the existing window `label`. */
+  onMoveToWindow: (label: string) => void;
+  /** The key shown on "New window", when the move has one. */
+  newWindowShortcut?: string | null;
+}
+
+/**
+ * The one "Move … to window ▸" submenu (#8685): "New window", then every open
+ * window with its tab count, the current one disabled. The tab menu's move of
+ * one tab, its move of the whole panel and the tab-group chip's move of the
+ * whole group all render it, so they read and behave the same.
+ */
+export function MoveToWindowSubmenu({
+  label,
+  testIdPrefix,
+  windows,
+  currentWindowLabel,
+  onMoveToNewWindow,
+  onMoveToWindow,
+  newWindowShortcut = null,
+}: MoveToWindowSubmenuProps) {
+  const entries = buildWindowPickerEntries(windows, currentWindowLabel);
+  return (
+    <MenuSub>
+      <MenuSubTrigger data-testid={testIdPrefix}>
+        <AppWindow size={ICON_SIZE.sm} /> {label}
+      </MenuSubTrigger>
+      <MenuSubContent data-testid={`${testIdPrefix}-submenu`}>
+        <MenuItem
+          onSelect={() => onMoveToNewWindow()}
+          shortcut={newWindowShortcut}
+          data-testid={`${testIdPrefix}-new`}
+        >
+          <Plus size={ICON_SIZE.sm} /> New window
+        </MenuItem>
+        {entries.length > 0 && <MenuSeparator />}
+        {entries.map((entry) => (
+          <MenuItem
+            key={entry.label}
+            disabled={entry.isCurrent}
+            onSelect={() => {
+              if (!entry.isCurrent) onMoveToWindow(entry.label);
+            }}
+            data-testid={`${testIdPrefix}-${entry.label}`}
+          >
+            <AppWindow size={ICON_SIZE.sm} /> {entry.name}
+            {entry.isCurrent ? (
+              <span className="ui-menu__hint">current</span>
+            ) : (
+              tabCountHint(entry.tabCount) && (
+                <span className="ui-menu__hint">{tabCountHint(entry.tabCount)}</span>
+              )
+            )}
+          </MenuItem>
+        ))}
+      </MenuSubContent>
+    </MenuSub>
   );
 }
 
