@@ -118,7 +118,7 @@ dials the runner, **tagged with its window label** in the URL query:
 
 ```text
 ws://127.0.0.1:<port>/?window=main
-ws://127.0.0.1:<port>/?window=win-1
+ws://127.0.0.1:<port>/?window=win-2
 ```
 
 The runner reads the label at the handshake, before any frame, so there is no
@@ -137,29 +137,34 @@ unchanged (#3720). The rules are backward compatible:
 
 The Python `Driver` addresses windows by label:
 
-| Call                                         | Does                                                                                            |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `driver.window_label`                        | The label of the window this driver drives (`main` for the suite's driver)                      |
-| `driver.windows()`                           | Labels of every window with a live bridge connection, main first                                |
-| `driver.window(label)`                       | A `Driver` for that window, waiting for it to connect; `window("main")` is `self`               |
-| `driver.wait_for_window(predicate)`          | Wait for a window whose label matches (e.g. one not in an earlier `windows()` snapshot)         |
-| `driver.wait_until_closed()`                 | Block until this window's socket closes (the window was destroyed)                              |
-| `driver.close_window()`                      | The `closeWindow` verb — close this window through the OS close path                            |
-| `driver.list_windows()`                      | The `listWindows` verb — the backend window registry                                            |
-| `driver.window_geometry()`                   | The `windowGeometry` verb — this window's frame and every monitor's work area (physical px)     |
-| `driver.move_window(x, y)`                   | The `moveWindow` verb — move this window's frame to physical `(x, y)` (test-bridge-only)        |
-| `driver.read_coverage_chunk(offset)`         | The `readCoverage` verb — one chunk of this window's coverage (coverage builds)                 |
-| `driver.exit_app()`                          | The `exitApp` verb — quit the app normally so coverage profiles are written                     |
-| `driver.stub_native_dialog(kind, path=None)` | The `stubNativeDialog` verb — answer the next native open/save dialog with `path` (or a cancel) |
+| Call                                             | Does                                                                                            |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `driver.window_label`                            | The label of the window this driver drives (`main` for the suite's driver)                      |
+| `driver.windows()`                               | Labels of every window with a live bridge connection, main first                                |
+| `driver.window(label)`                           | A `Driver` for that window, waiting for it to connect; `window("main")` is `self`               |
+| `driver.window_connections()`                    | Each live window's label → its bridge connection number (a snapshot for `newer_than=`)          |
+| `driver.wait_for_window(predicate, newer_than=)` | Wait for a window whose label matches; with `newer_than=` only one connected after the snapshot |
+| `driver.wait_until_closed()`                     | Block until this window's socket closes (the window was destroyed)                              |
+| `driver.close_window()`                          | The `closeWindow` verb — close this window through the OS close path                            |
+| `driver.list_windows()`                          | The `listWindows` verb — the backend window registry                                            |
+| `driver.window_geometry()`                       | The `windowGeometry` verb — this window's frame and every monitor's work area (physical px)     |
+| `driver.move_window(x, y)`                       | The `moveWindow` verb — move this window's frame to physical `(x, y)` (test-bridge-only)        |
+| `driver.read_coverage_chunk(offset)`             | The `readCoverage` verb — one chunk of this window's coverage (coverage builds)                 |
+| `driver.exit_app()`                              | The `exitApp` verb — quit the app normally so coverage profiles are written                     |
+| `driver.stub_native_dialog(kind, path=None)`     | The `stubNativeDialog` verb — answer the next native open/save dialog with `path` (or a cancel) |
 
 ```python
-before = self.driver.windows()                      # ["main"]
+before = self.driver.window_connections()           # {"main": 1}
 self.driver.press_key("N", "activity-bar-settings", ctrl=True, shift=True)
-second = self.driver.wait_for_window(lambda label: label not in before)
-second.get_state("windowLabel")                     # "win-1"
+second = self.driver.wait_for_window(newer_than=before)
+second.get_state("windowLabel")                     # "win-2"
 second.close_window()                               # empty → closes at once
 second.wait_until_closed()
 ```
+
+A new window takes the lowest free `win-N`, so it can reuse the label of a
+window that just closed. Tell a new window apart by its new bridge connection
+(`window_connections()` + `newer_than=`), not by a label not seen before.
 
 The TS server mirrors this with `server.windows()` and
 `server.waitForWindow(label)`. The `WindowsUi` mixin

@@ -453,13 +453,26 @@ sessions in a hidden group keep running, so switching groups never disconnects a
 termiHub can show tabs in several windows. Moving a tab between windows keeps its session
 running: nothing reconnects, and the scrollback comes along.
 
-- **New window** (gear menu, `Cmd+Shift+N` / `Ctrl+Shift+N`) opens an empty window. An empty
-  window offers a new terminal and your most recently opened connections, and the sidebar works
+- **New window** (gear menu, `Cmd+Shift+N` / `Ctrl+Shift+N`, or **File ▸ New Window** on macOS)
+  opens an empty window. An empty window offers a new terminal and your most recently opened connections, and the sidebar works
   as usual, so a connection you open there lands in that window.
+- **Window names.** The first window is the "Main window"; the others are "Window 2",
+  "Window 3", and so on. A new window takes the lowest free number, so closing Window 2 and
+  opening another window gives you Window 2 again. With more than one window open, each window's
+  title shows its name after the active tab ("build-server — Window 2 — termiHub"), so the macOS
+  Window menu, Mission Control, Alt+Tab and the taskbar tell the windows apart. The status bar
+  shows the name too.
 - **Right-click a tab → Move to new window** moves it into a new window. With more than one window
-  open, **Move to window** lists the other windows (with their tab counts) as destinations.
+  open, **Move to window** lists the other windows as destinations, each with its active tab and
+  tab count.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
+- After a move, the window the tab went to comes to the front with the tab shown. Moving the
+  last tab out of an extra window, by menu or by dragging, closes that window; the main window
+  stays open. If a move fails, for example because the other window just closed, the tab stays
+  where it was and a message offers Retry.
+- In **Open Connections**, a session's window chip ("Window 2") brings that window to the front
+  and shows the session's tab.
 - **Closing a window** that holds sessions which would end, or an editor with unsaved changes,
   asks first. It lists each session and what happens to it: sessions that run in the background
   (such as sessions on a remote agent) keep running, the others end. **Move tabs** moves
@@ -586,7 +599,10 @@ from last time: **Never**, **Ask each time** (choose which tabs to reopen, or **
 **Always**. The layout is saved continuously, so a crash loses at most the last moment. Reopened
 shells and other connections start fresh; programs that were running are not restarted, and
 scrollback is not kept. Background sessions on a remote agent kept running and their tabs
-reattach. Tabs that can no longer connect show as disconnected.
+reattach. Tabs that can no longer connect show as disconnected. With several windows open, every
+window comes back where it was; **Ask each time** lists the tabs under one heading per window,
+whose box ticks or clears that window's tabs. A window whose tabs you all untick does not open,
+and the window you last worked in gets the focus again.
 
 After a crash, the next start says **termiHub quit unexpectedly last time** and what happened to
 the tabs: reopened (Always), waiting in **Reopen your tabs from before the crash?** (Ask), or not
@@ -654,7 +670,16 @@ Double-click a file in the file browser (or right-click > Edit) to open it in a 
 - These commands are in the command palette while an editor tab is active and in the editor's
   right-click menu, and **Settings → Keyboard → File editor** rebinds them (see
   [File editor keys](keyboard-shortcuts.md#file-editor-keys))
-- Status bar shows cursor position, language, EOL type, tab size, and encoding
+- Status bar shows cursor position, tab size, encoding, line endings and language. Each one but
+  the position opens a menu with the current value ticked:
+  - **Encoding** shows how the file was read. The encoding comes from the file's bytes, so the
+    menu offers no reopening in another one; a file that is not UTF-8 stays read-only.
+  - **Line endings** offers **LF (Unix/macOS)** and **CRLF (Windows)** and says which one a save
+    writes. A file that mixes both shows **Mixed** and offers to convert every line to one of them.
+    Choosing changes the file, so the tab shows unsaved changes.
+  - **Language** changes the highlighting of this tab. **Always open \*.ext as …** at the bottom
+    keeps the choice for every file with that extension (or that name, for a file without one) in
+    Settings ▸ Editor ▸ File type mappings.
 - **Save a copy…** in the toolbar writes your current text, unsaved changes included, to another
   file: on the remote host or on this computer. The opened file stays as it is, and an existing
   file is only replaced after you confirm.
@@ -814,10 +839,11 @@ and one that only has its letters scattered in order comes last. So "theme" puts
 setting on top, "help" or "docs" finds **Documentation**, and "ssh" finds **New connection…**.
 
 **Open tabs** lists every tab of the window, in any panel or tab group, with where it is (for
-example "Lab · Right panel") and its status. Choosing one shows its group, panel and tab and
-focuses it; it is found by its title or its connection's name. A saved connection that is already
-open goes to its tab instead of opening a second session, and its row says where; `Alt+Enter` (or
-`Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
+example "Lab · Right panel") and its status, then the tabs of your other windows, each named with
+its window ("Window 2 · Lab"). Choosing one shows its group, panel and tab and focuses it, bringing
+its window to the front; it is found by its title or its connection's name. A saved connection that
+is already open, in this window or another, goes to its tab instead of opening a second session,
+and its row says where; `Alt+Enter` (or `Alt`+click) opens another session. **Go to tab…** opens the palette on the open tabs alone; it is
 unbound by default, so bind it under **Settings → Keyboard** if you use it often.
 
 **Services** finds each SSH tunnel and file server by its name, with its kind's icon: start, retry

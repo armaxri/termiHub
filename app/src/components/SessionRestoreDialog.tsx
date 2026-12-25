@@ -1,10 +1,19 @@
 import { useState } from "react";
 
 import { MEANING_ICONS } from "@/utils/meaningIcons";
-import { ConfirmDialog, PickAllHeader, PickList, PickRow } from "@/components/ui";
+import {
+  ConfirmDialog,
+  countedNoun,
+  PickAllHeader,
+  PickGroup,
+  PickList,
+  PickRow,
+  type PickNoun,
+} from "@/components/ui";
 import { useAppStore } from "@/store/appStore";
 import type { RestoreTabInfo } from "@/utils/restoreMode";
 import { KEEPS_IN_BACKGROUND } from "@/utils/windowClose";
+import { MAIN_WINDOW_LABEL, windowDisplayName } from "@/types/window";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { t, tf } from "@/i18n/catalog";
 import { useStartupRestoreStore } from "@/utils/startupRestore";
@@ -21,6 +30,31 @@ import { CutName } from "@/components/ui/TruncatedText";
 function isTabChecked(tab: RestoreTabInfo, override: boolean | undefined): boolean {
   if (override !== undefined) return override;
   return tab.reachability !== "unreachable";
+}
+
+/** One saved window's tabs in the prompt, by their flat index (#8684). */
+interface WindowTabGroup {
+  windowId: string;
+  indices: number[];
+}
+
+/**
+ * The prompt's tabs grouped by the window they were in (#8684): the main
+ * window first, then the other windows in the order they were saved. A tab
+ * with no window id was in the main window.
+ */
+function groupTabsByWindow(tabs: RestoreTabInfo[]): WindowTabGroup[] {
+  const groups: WindowTabGroup[] = [{ windowId: MAIN_WINDOW_LABEL, indices: [] }];
+  tabs.forEach((tab, index) => {
+    const windowId = tab.windowId ?? MAIN_WINDOW_LABEL;
+    let group = groups.find((g) => g.windowId === windowId);
+    if (!group) {
+      group = { windowId, indices: [] };
+      groups.push(group);
+    }
+    group.indices.push(index);
+  });
+  return groups.filter((g) => g.indices.length > 0);
 }
 
 /**
@@ -53,6 +87,11 @@ function isTabChecked(tab: RestoreTabInfo, override: boolean | undefined): boole
  * its own line below the name. At zero ticked the primary reads "Reopen
  * selected", disabled with its reason in the footer.
  *
+ * When the tabs were in more than one window (#8684), the rows are grouped
+ * under one shared {@link PickGroup} per window ("Main window · 4 tabs"), whose
+ * box ticks or clears that window's tabs. A window whose tabs are all unticked
+ * does not open. With one window the list stays flat.
+ *
  * Composes the shared {@link ConfirmDialog}: "Reopen" is the primary confirm,
  * "Start fresh" is the cancel, and the opt-out rides the `dontAskAgain` slot.
  *
@@ -75,6 +114,11 @@ export function SessionRestoreDialog(): React.ReactElement | null {
   if (!restorePrompt) return null;
 
   const { tabCount, tabs } = restorePrompt;
+  const noun: PickNoun = {
+    one: t("restore.prompt.selectAll.one"),
+    many: t("restore.prompt.selectAll.many"),
+  };
+  const windowGroups = groupTabsByWindow(tabs);
   const selectedIndices = tabs.map((_, i) => i).filter((i) => isTabChecked(tabs[i], overrides[i]));
   const selectedCount = selectedIndices.length;
   const confirmLabel =
@@ -91,6 +135,44 @@ export function SessionRestoreDialog(): React.ReactElement | null {
     : tabCount === 1
       ? t("restore.prompt.message.one")
       : tf("restore.prompt.message.other", { count: tabCount });
+
+  const renderRow = (index: number): React.ReactElement => {
+    const tab = tabs[index];
+    return (
+      <PickRow
+        key={index}
+        id={`session-restore-tab-${index}-check`}
+        checked={isTabChecked(tab, overrides[index])}
+        onCheckedChange={(next) => setOverrides((prev) => ({ ...prev, [index]: next }))}
+        checkboxLabel={tf("restore.prompt.tabCheckbox", { title: tab.title })}
+        checkboxTestId={`session-restore-tab-checkbox-${index}`}
+        data-testid={`session-restore-tab-${index}`}
+        name={<CutName text={tab.title} tooltip />}
+        kind={tab.typeLabel}
+        badges={
+          tab.reattaches && (
+            <span
+              className="session-restore__tab-background"
+              title={t("restore.prompt.reattachesHint")}
+              data-testid={`session-restore-tab-background-${index}`}
+            >
+              <MEANING_ICONS.keepsRunning size={ICON_SIZE.sm} aria-hidden="true" />
+              {KEEPS_IN_BACKGROUND}
+            </span>
+          )
+        }
+        status={
+          tab.reachability === "unreachable"
+            ? {
+                kind: "warning",
+                message: tab.unreachableReason ?? "unavailable",
+                testId: `session-restore-tab-warning-${index}`,
+              }
+            : undefined
+        }
+      />
+    );
+  };
 
   return (
     <ConfirmDialog
@@ -125,47 +207,33 @@ export function SessionRestoreDialog(): React.ReactElement | null {
         onCheckedChange={(on) =>
           setOverrides(Object.fromEntries(tabs.map((_, i) => [i, on] as const)))
         }
-        noun={{
-          one: t("restore.prompt.selectAll.one"),
-          many: t("restore.prompt.selectAll.many"),
-        }}
+        noun={noun}
         testIdPrefix="session-restore"
       />
       <PickList className="session-restore__tabs" data-testid="session-restore-tabs">
-        {tabs.map((tab, index) => (
-          <PickRow
-            key={index}
-            id={`session-restore-tab-${index}-check`}
-            checked={isTabChecked(tab, overrides[index])}
-            onCheckedChange={(next) => setOverrides((prev) => ({ ...prev, [index]: next }))}
-            checkboxLabel={tf("restore.prompt.tabCheckbox", { title: tab.title })}
-            checkboxTestId={`session-restore-tab-checkbox-${index}`}
-            data-testid={`session-restore-tab-${index}`}
-            name={<CutName text={tab.title} tooltip />}
-            kind={tab.typeLabel}
-            badges={
-              tab.reattaches && (
-                <span
-                  className="session-restore__tab-background"
-                  title={t("restore.prompt.reattachesHint")}
-                  data-testid={`session-restore-tab-background-${index}`}
-                >
-                  <MEANING_ICONS.keepsRunning size={ICON_SIZE.sm} aria-hidden="true" />
-                  {KEEPS_IN_BACKGROUND}
-                </span>
-              )
-            }
-            status={
-              tab.reachability === "unreachable"
-                ? {
-                    kind: "warning",
-                    message: tab.unreachableReason ?? "unavailable",
-                    testId: `session-restore-tab-warning-${index}`,
+        {windowGroups.length > 1
+          ? windowGroups.map(({ windowId, indices }) => {
+              const name = windowDisplayName(windowId);
+              return (
+                <PickGroup
+                  key={windowId}
+                  label={`${name} · ${countedNoun(indices.length, noun)}`}
+                  total={indices.length}
+                  ticked={indices.filter((i) => isTabChecked(tabs[i], overrides[i])).length}
+                  onCheckedChange={(on) =>
+                    setOverrides((prev) => ({
+                      ...prev,
+                      ...Object.fromEntries(indices.map((i) => [i, on] as const)),
+                    }))
                   }
-                : undefined
-            }
-          />
-        ))}
+                  checkboxLabel={tf("restore.prompt.windowCheckbox", { window: name })}
+                  testIdPrefix={`session-restore-window-${windowId}`}
+                >
+                  {indices.map((i) => renderRow(i))}
+                </PickGroup>
+              );
+            })
+          : tabs.map((_, index) => renderRow(index))}
       </PickList>
       <p className="session-restore__note" data-testid="session-restore-note">
         {t("restore.prompt.note")}

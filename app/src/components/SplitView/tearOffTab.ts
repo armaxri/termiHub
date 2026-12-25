@@ -6,10 +6,12 @@
  *
  * - over another termiHub window: the tab moves into that window;
  * - over empty desktop: a new window opens under the pointer;
- * - the only tab of a secondary window: that window itself moves to the
- *   pointer, or closes once its tab joined another window.
+ * - the only tab of a secondary window over empty desktop: that window itself
+ *   moves to the pointer.
  *
- * The keyboard and menu paths ("Move to window ▸") are unchanged.
+ * A hand-off goes through `moveTabToWindow`, the same move as the menu's
+ * "Move to window ▸": it focuses the destination and closes a secondary window
+ * the move emptied (#8682), for both gestures alike.
  */
 import type { ClientPoint, MoveWindowTarget } from "@/types/window";
 import { errorMessage } from "@/utils/errorMessage";
@@ -17,7 +19,7 @@ import { frontendLog } from "@/utils/frontendLog";
 
 /** What a tear-off does. */
 export type TearOffPlan =
-  | { kind: "handOff"; label: string; closeSource: boolean }
+  | { kind: "handOff"; label: string }
   | { kind: "moveWindow" }
   | { kind: "newWindow" };
 
@@ -26,7 +28,7 @@ export type TearOffPlan =
  * desktop) and whether the tab is the only tab of a secondary window.
  */
 export function planTearOff(targetLabel: string | null, onlyTabOfSecondary: boolean): TearOffPlan {
-  if (targetLabel) return { kind: "handOff", label: targetLabel, closeSource: onlyTabOfSecondary };
+  if (targetLabel) return { kind: "handOff", label: targetLabel };
   return onlyTabOfSecondary ? { kind: "moveWindow" } : { kind: "newWindow" };
 }
 
@@ -41,8 +43,6 @@ export interface TearOffOps {
   isSecondaryWindow: () => boolean;
   /** How many tabs this window holds across all its groups. */
   windowTabCount: () => number;
-  /** Close this window through its normal close path. */
-  closeWindow: () => Promise<void>;
 }
 
 /** Tear `tabId` off at `dropPoint` (viewport coordinates). */
@@ -65,8 +65,6 @@ export async function tearOffTab(
   switch (plan.kind) {
     case "handOff":
       await ops.moveTabToWindow(tabId, fromPanelId, { kind: "existing", label: plan.label });
-      // Close only once the tab really left: a failed hand-off keeps it here.
-      if (plan.closeSource && ops.windowTabCount() === 0) await ops.closeWindow();
       break;
     case "moveWindow":
       try {

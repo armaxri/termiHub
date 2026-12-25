@@ -123,7 +123,7 @@ fn clear_connection_secrets_reports_a_refused_removal() {
         },
     )
     .unwrap_err();
-    assert!(format!("{err:#}").contains("unlock the credential store"));
+    assert!(format!("{err:#}").contains("unlock saved passwords"));
 }
 
 #[test]

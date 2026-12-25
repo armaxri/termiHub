@@ -408,7 +408,7 @@ fn current_credentials(
         }
         match store
             .get(&key)
-            .map_err(|e| not_saved(format!("the credential store could not be read: {e:#}")))?
+            .map_err(|e| not_saved(format!("saved passwords could not be read: {e:#}")))?
         {
             Some(value) => previous.push((key, Zeroizing::new(value))),
             None => absent.push(key.to_string()),

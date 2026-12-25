@@ -294,7 +294,7 @@ impl BiometricUnlock {
         new_key: NewKey,
     ) -> Result<(), BiometricUnlockError> {
         let (key, salt) = store.key_material().ok_or_else(|| {
-            BiometricUnlockError::store_unavailable("Unlock the credential store first.")
+            BiometricUnlockError::store_unavailable("Unlock saved passwords first.")
         })?;
         // The enrollment being replaced may still use the per-machine key.
         self.delete_legacy_app_key_if_ours();
@@ -494,7 +494,7 @@ impl BiometricUnlock {
                 Ok(())
             }
             Err(UnlockFailure::WrongPassword) => {
-                Err(self.invalidate("The stored key no longer opens the credential store."))
+                Err(self.invalidate("The stored key no longer unlocks saved passwords."))
             }
             Err(other) => Err(BiometricUnlockError::StoreCorrupted {
                 message: other.to_string(),

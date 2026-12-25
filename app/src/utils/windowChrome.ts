@@ -16,14 +16,23 @@ export function windowColorScheme(
 }
 
 /**
- * A window's title (#7187): "<active tab> — termiHub", or the active workspace
- * when the window has no tab, so Alt+Tab, the taskbar and the window list tell
- * windows apart. Plain "termiHub" when there is neither.
+ * A window's native title (#7187, #8681): "<active tab> — termiHub", or the
+ * active workspace when the window has no tab, so Alt+Tab, the taskbar, the
+ * macOS Window menu and Mission Control tell windows apart. Plain "termiHub"
+ * when there is neither.
+ *
+ * With more than one window open, pass `windowName` (the name the window
+ * pickers and the status bar use) and it goes before the app name:
+ * "build-server — Window 2 — termiHub". The active tab comes first because it
+ * is what changes and what the user scans for; the window name ties the title
+ * to the pickers. With one window there is nothing to tell apart, so leave it
+ * out.
  */
 export function windowTitle(
   activeTabTitle: string | null | undefined,
-  workspaceName: string | null | undefined
+  workspaceName: string | null | undefined,
+  windowName: string | null = null
 ): string {
-  const subject = activeTabTitle?.trim() || workspaceName?.trim();
-  return subject ? `${subject} — ${APP_TITLE}` : APP_TITLE;
+  const parts = [activeTabTitle?.trim() || workspaceName?.trim(), windowName?.trim(), APP_TITLE];
+  return parts.filter((part): part is string => !!part).join(" — ");
 }

@@ -313,6 +313,13 @@ pub struct WorkspaceWindowDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub geometry: Option<WorkspaceWindowGeometry>,
+    /// This window had focus when the layout was saved (#8684), so a restore
+    /// focuses it again once every window is open. Written only when true;
+    /// older saves carry no window with it set, and the restore then focuses
+    /// the main window.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub focused: bool,
 }
 
 /// A window's saved position and size (#7057), in **physical** screen pixels:
@@ -1298,10 +1305,12 @@ mod tests {
             WorkspaceWindowDef {
                 id: "main".to_string(),
                 geometry: None,
+                focused: false,
             },
             WorkspaceWindowDef {
                 id: "win-1".to_string(),
                 geometry: None,
+                focused: false,
             },
         ]);
         ws.tab_groups[1].window_id = Some("win-1".to_string());

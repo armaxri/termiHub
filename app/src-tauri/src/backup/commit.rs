@@ -211,7 +211,7 @@ impl CredentialSnapshot {
                 store
                     .get(key)
                     .map(|v| (key.clone(), v.map(Zeroizing::new)))
-                    .map_err(|e| other(format!("Could not read the current credential store: {e}")))
+                    .map_err(|e| other(format!("Could not read your saved passwords: {e}")))
             })
             .collect::<Result<Vec<_>, _>>()
             .map(CredentialSnapshot)
@@ -259,7 +259,7 @@ fn import_legacy_secrets(
         Some(store) if store.status() == CredentialStoreStatus::Locked => {
             return Err(VaultError::StoreLocked {
                 message: "This backup keeps embedded server passwords in the old plain-text \
-                          format. Unlock the credential store so they can be moved into it, then \
+                          format. Unlock saved passwords so they can be moved there, then \
                           restore again."
                     .to_string(),
             })
@@ -277,7 +277,7 @@ fn import_legacy_secrets(
         if !secret.overwrite {
             let existing = store
                 .get(&secret.key)
-                .map_err(|e| other(format!("Could not read the current credential store: {e}")))?
+                .map_err(|e| other(format!("Could not read your saved passwords: {e}")))?
                 .map(Zeroizing::new);
             if existing.is_some_and(|v| !v.is_empty()) {
                 continue;
@@ -297,7 +297,7 @@ fn import_legacy_secrets(
         snapshots.push(snapshot);
         store.set_many(&entries).map_err(|e| {
             other(format!(
-                "Could not move the backup's plaintext passwords into the credential store: {e}"
+                "Could not move the backup's plaintext passwords into saved passwords: {e}"
             ))
         })
     });
@@ -364,12 +364,12 @@ fn copy_vault(
     }
     let text = std::fs::read_to_string(&vault).map_err(|e| {
         other(format!(
-            "Could not back up the credential store before restoring: {e}"
+            "Could not back up saved passwords before restoring: {e}"
         ))
     })?;
     write_atomic(&staging.join(CREDENTIALS_COPY_FILE), &text).map_err(|e| {
         other(format!(
-            "Could not back up the credential store before restoring: {e:#}"
+            "Could not back up saved passwords before restoring: {e:#}"
         ))
     })?;
     Ok(Some(name))
@@ -386,7 +386,7 @@ fn record_import(
         Some(name) => Some(sha256_hex(&std::fs::read(config_dir.join(name)).map_err(
             |e| {
                 other(format!(
-                    "Could not read the credential store after the import: {e}"
+                    "Could not read saved passwords after the import: {e}"
                 ))
             },
         )?)),
@@ -428,7 +428,7 @@ fn remove_credentials(
         Some(store) if store.status() == CredentialStoreStatus::Unlocked => store,
         _ => {
             return Err(VaultError::StoreLocked {
-                message: "Unlock the credential store first, so the credentials the restore \
+                message: "Unlock saved passwords first, so the credentials the restore \
                           added can be removed again."
                     .to_string(),
             })
@@ -539,7 +539,7 @@ pub fn apply_with(
         let mut covered: Vec<&CredentialKey> = Vec::new();
         if let (Some(strategy), Some(vault)) = (request.credentials, opened.credentials.as_ref()) {
             let store = store.ok_or_else(|| VaultError::StoreUnavailable {
-                message: "There is no credential store to restore the credentials into."
+                message: "Saving passwords is turned off, so the credentials cannot be restored."
                     .to_string(),
             })?;
             if seal.is_some() {

@@ -649,10 +649,12 @@ mod tests {
             WorkspaceWindowDef {
                 id: "main".to_string(),
                 geometry: None,
+                focused: false,
             },
             WorkspaceWindowDef {
                 id: "win-1".to_string(),
                 geometry: None,
+                focused: false,
             },
         ]);
 
@@ -662,6 +664,47 @@ mod tests {
         assert_eq!(loaded, session);
         assert_eq!(loaded.windows.unwrap().len(), 2);
         assert_eq!(loaded.tab_groups[0].window_id.as_deref(), Some("win-1"));
+    }
+
+    #[test]
+    fn focused_window_is_recorded_and_round_trips() {
+        // #8684: the window that had focus is saved, so the restore can focus it.
+        let dir = TempDir::new().unwrap();
+        let storage = create_test_storage(&dir);
+        let mut session = sample_session();
+        session.tab_groups[0].window_id = Some("win-2".to_string());
+        session.windows = Some(vec![
+            WorkspaceWindowDef {
+                id: "main".to_string(),
+                geometry: None,
+                focused: false,
+            },
+            WorkspaceWindowDef {
+                id: "win-2".to_string(),
+                geometry: None,
+                focused: true,
+            },
+        ]);
+
+        let json = serde_json::to_string(&session).unwrap();
+        assert_eq!(json.matches("\"focused\":true").count(), 1);
+        assert!(!json.contains("\"focused\":false"));
+
+        storage.save(&session).unwrap();
+        let loaded = storage.load().unwrap().unwrap();
+        let windows = loaded.windows.unwrap();
+        assert!(!windows[0].focused);
+        assert!(windows[1].focused);
+    }
+
+    #[test]
+    fn session_saved_without_focused_field_still_loads() {
+        // A session saved before #8684 has windows but no `focused` field.
+        let json = r#"{"version":"1","tabGroups":[],"windows":[{"id":"main"},{"id":"win-1"}]}"#;
+        let session: LastSession = serde_json::from_str(json).unwrap();
+        let windows = session.windows.unwrap();
+        assert_eq!(windows.len(), 2);
+        assert!(windows.iter().all(|w| !w.focused));
     }
 
     #[test]

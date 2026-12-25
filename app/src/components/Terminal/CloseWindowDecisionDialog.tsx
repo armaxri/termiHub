@@ -20,7 +20,7 @@ import { cancelQuit, quitWindowReady } from "@/services/api";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendError } from "@/utils/frontendLog";
 import { destroyWindowSafely } from "@/utils/destroyWindow";
-import { windowDisplayName } from "@/types/window";
+import { windowDisplayName, windowPickerHint } from "@/utils/windowPicker";
 import type {
   WindowCloseDirtyEditor,
   WindowCloseRequest,
@@ -423,7 +423,11 @@ export function CloseWindowDecisionDialog() {
           <Select
             value={selected}
             onChange={setTargetLabel}
-            options={others.map((w) => ({ value: w.label, label: windowDisplayName(w.label) }))}
+            options={others.map((w) => ({
+              value: w.label,
+              label: windowDisplayName(w.label),
+              description: windowPickerHint(w) ?? undefined,
+            }))}
             aria-label="Destination window"
             data-testid="close-window-decision-target"
           />

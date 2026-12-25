@@ -16,7 +16,13 @@ use crate::window::events::WindowEventSink;
 use crate::window::quit::{
     decide_exit_request, BeginOutcome, ExitDecision, QuitCoordinator, QuitPhase,
 };
-use crate::window::{HandoffRecord, OwnershipSupersededPayload, WindowManager};
+use crate::window::{HandoffRecord, HandoffTarget, OwnershipSupersededPayload, WindowManager};
+
+const OPEN: HandoffTarget = HandoffTarget {
+    exists: true,
+    visible: true,
+    minimized: false,
+};
 
 /// Records each event with the owner of `s1` at the moment it fired.
 struct RecordingSink<'a> {
@@ -195,7 +201,7 @@ fn a_handoff_is_queued_before_the_nudge_and_drains_only_for_its_target() {
         tab: json!({"title": "moved"}),
     };
 
-    send_handoff_to_window_for(&wm, &sink, "win-2", record).unwrap();
+    send_handoff_to_window_for(&wm, &sink, "win-2", OPEN, record).unwrap();
 
     assert_eq!(sink.names(), vec!["window-handoff"]);
     assert!(wm.take_handoffs("main").is_empty());
@@ -211,9 +217,57 @@ fn a_failed_handoff_nudge_is_reported_but_the_record_stays_queued() {
     let sink = RecordingSink::failing(&wm);
     let record = HandoffRecord { tab: json!({}) };
 
-    assert!(send_handoff_to_window_for(&wm, &sink, "win-2", record).is_err());
+    assert!(send_handoff_to_window_for(&wm, &sink, "win-2", OPEN, record).is_err());
     // The target drains it on its next boot / nudge.
     assert_eq!(wm.take_handoffs("win-2").len(), 1);
+}
+
+#[test]
+fn a_handoff_to_a_closed_window_is_refused_and_nothing_is_queued() {
+    let wm = WindowManager::new();
+    let sink = RecordingSink::new(&wm);
+    let closed = HandoffTarget {
+        exists: false,
+        visible: false,
+        minimized: false,
+    };
+
+    let err = send_handoff_to_window_for(
+        &wm,
+        &sink,
+        "win-2",
+        closed,
+        HandoffRecord { tab: json!({}) },
+    )
+    .unwrap_err();
+
+    assert!(err.contains("win-2"), "the error names the window: {err}");
+    assert!(sink.names().is_empty(), "no nudge for a refused hand-off");
+    assert!(
+        wm.take_handoffs("win-2").is_empty(),
+        "nothing is queued (#8682)"
+    );
+}
+
+#[test]
+fn a_handoff_to_a_closing_window_is_refused() {
+    let wm = WindowManager::new();
+    let sink = RecordingSink::new(&wm);
+    // The close flow hides a window before destroying it.
+    let closing = HandoffTarget {
+        visible: false,
+        ..OPEN
+    };
+
+    assert!(send_handoff_to_window_for(
+        &wm,
+        &sink,
+        "win-2",
+        closing,
+        HandoffRecord { tab: json!({}) }
+    )
+    .is_err());
+    assert!(wm.take_handoffs("win-2").is_empty());
 }
 
 #[test]
@@ -221,12 +275,18 @@ fn a_tab_count_report_is_recorded_then_nudges() {
     let wm = WindowManager::new();
     let sink = RecordingSink::new(&wm);
 
-    report_window_tab_count_for(&wm, &sink, "win-1", 3).unwrap();
+    report_window_tab_count_for(&wm, &sink, "win-2", 3, Some("build-server")).unwrap();
 
-    assert_eq!(wm.tab_count_of("win-1"), Some(3));
+    assert_eq!(wm.tab_count_of("win-2"), Some(3));
+    assert_eq!(
+        wm.active_tab_title_of("win-2").as_deref(),
+        Some("build-server")
+    );
     assert_eq!(sink.names(), vec!["windows-changed"]);
-    assert!(report_window_tab_count_for(&wm, &RecordingSink::failing(&wm), "win-1", 4).is_err());
-    assert_eq!(wm.tab_count_of("win-1"), Some(4));
+    let failing = RecordingSink::failing(&wm);
+    assert!(report_window_tab_count_for(&wm, &failing, "win-2", 4, None).is_err());
+    assert_eq!(wm.tab_count_of("win-2"), Some(4));
+    assert_eq!(wm.active_tab_title_of("win-2"), None);
 }
 
 #[test]

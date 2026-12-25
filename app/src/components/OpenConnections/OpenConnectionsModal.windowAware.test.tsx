@@ -19,6 +19,13 @@ import type { WindowInfoState } from "@/hooks/useWindowInfo";
 const listLocalSessions = vi.fn<() => Promise<LocalSessionInfo[]>>();
 const listSessionOwners = vi.fn<() => Promise<Record<string, string>>>();
 const focusWindow = vi.fn((_label: string) => Promise.resolve());
+const emit = vi.fn((_event: string, _payload?: unknown) => Promise.resolve());
+
+// The chip's show-tab request to the owning window (#8683).
+vi.mock("@tauri-apps/api/event", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/event")>()),
+  emit: (event: string, payload?: unknown) => emit(event, payload),
+}));
 
 vi.mock("@/services/api", () => ({
   listLocalSessions: () => listLocalSessions(),
@@ -44,7 +51,7 @@ vi.mock("@/services/networkApi", () => ({
 
 // The window count drives whether the affordance is shown at all — mock the hook
 // directly (as the StatusBar window test does) so the count is deterministic.
-let windowInfo: WindowInfoState = { label: "main", name: "Main Window", count: 1 };
+let windowInfo: WindowInfoState = { label: "main", name: "Main window", count: 1 };
 vi.mock("@/hooks/useWindowInfo", () => ({
   useWindowInfo: () => windowInfo,
 }));
@@ -88,9 +95,10 @@ describe("OpenConnectionsModal — owning-window affordance (#1926)", () => {
     listLocalSessions.mockReset();
     listSessionOwners.mockReset();
     focusWindow.mockClear();
+    emit.mockClear();
     listLocalSessions.mockResolvedValue([OWNED_SESSION, UNCLAIMED_SESSION]);
     listSessionOwners.mockResolvedValue({ "sess-owned": "win-2" });
-    windowInfo = { label: "main", name: "Main Window", count: 1 };
+    windowInfo = { label: "main", name: "Main window", count: 1 };
   });
 
   afterEach(() => {
@@ -111,7 +119,7 @@ describe("OpenConnectionsModal — owning-window affordance (#1926)", () => {
   }
 
   it("shows the owning-window chip for a claimed session when >1 window is open", async () => {
-    windowInfo = { label: "main", name: "Main Window", count: 2 };
+    windowInfo = { label: "main", name: "Main window", count: 2 };
     await renderModal();
 
     const chip = windowChip("Owned Shell");
@@ -120,15 +128,33 @@ describe("OpenConnectionsModal — owning-window affordance (#1926)", () => {
   });
 
   it("focuses the owning window when the chip is clicked", async () => {
-    windowInfo = { label: "main", name: "Main Window", count: 2 };
+    windowInfo = { label: "main", name: "Main window", count: 2 };
     await renderModal();
 
     const chip = windowChip("Owned Shell");
     await act(async () => {
       chip?.click();
-      await Promise.resolve();
+      for (let i = 0; i < 5; i++) await Promise.resolve();
     });
     expect(focusWindow).toHaveBeenCalledWith("win-2");
+  });
+
+  it("asks the owning window to show the session's tab, then focuses it (#8683)", async () => {
+    windowInfo = { label: "main", name: "Main Window", count: 2 };
+    await renderModal();
+
+    const chip = windowChip("Owned Shell");
+    expect(chip?.getAttribute("aria-label")).toBe("Go to its tab in Window 2");
+    await act(async () => {
+      chip?.click();
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+    expect(emit).toHaveBeenCalledWith("window-show-tab", {
+      label: "win-2",
+      target: { sessionId: "sess-owned" },
+    });
+    expect(focusWindow).toHaveBeenCalledWith("win-2");
+    expect(emit.mock.invocationCallOrder[0]).toBeLessThan(focusWindow.mock.invocationCallOrder[0]);
   });
 
   it("shows the badge for a normally-opened (non-handoff) session (#1939)", async () => {
@@ -138,7 +164,7 @@ describe("OpenConnectionsModal — owning-window affordance (#1926)", () => {
     // badge exactly like a moved one. Here BOTH sessions are owned (each claimed
     // by the window that opened it), so both rows show their window badge.
     listSessionOwners.mockResolvedValue({ "sess-owned": "win-2", "sess-unclaimed": "main" });
-    windowInfo = { label: "main", name: "Main Window", count: 2 };
+    windowInfo = { label: "main", name: "Main window", count: 2 };
     await renderModal();
 
     expect(windowChip("Owned Shell")?.textContent).toContain("Window 2");
@@ -148,7 +174,7 @@ describe("OpenConnectionsModal — owning-window affordance (#1926)", () => {
   });
 
   it("shows no chip for an unclaimed session even with >1 window", async () => {
-    windowInfo = { label: "main", name: "Main Window", count: 2 };
+    windowInfo = { label: "main", name: "Main window", count: 2 };
     await renderModal();
 
     // The owned session gets a chip; the unclaimed one (no ownership entry) does not.

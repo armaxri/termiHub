@@ -7,6 +7,7 @@ import {
   planWindowRestore,
   assembleWindowedGroups,
   promoteSaverToMain,
+  restoreFocusWindowId,
 } from "./windowPersistence";
 import { MAIN_WINDOW_LABEL } from "@/types/window";
 import type { WorkspaceTabGroupDef } from "@/types/workspace";
@@ -290,5 +291,46 @@ describe("promoteSaverToMain (#7303)", () => {
   it("changes nothing when the saving window reported no slice", () => {
     const layouts = [{ windowId: "win-1", tabGroups: [group("a")] }];
     expect(promoteSaverToMain(layouts, "win-9")).toBe(layouts);
+  });
+});
+
+describe("focused window (#8684)", () => {
+  it("records the window that had focus", () => {
+    const { windows } = assembleWindowedGroups([
+      { windowId: MAIN_WINDOW_LABEL, tabGroups: [group("a")] },
+      { windowId: "win-2", tabGroups: [group("b")], focused: true },
+    ]);
+    expect(windows).toEqual([{ id: MAIN_WINDOW_LABEL }, { id: "win-2", focused: true }]);
+  });
+
+  it("keeps the mark when the saving window takes the main role", () => {
+    const { windows } = assembleWindowedGroups(
+      promoteSaverToMain(
+        [
+          { windowId: "win-1", tabGroups: [group("a")], focused: true },
+          { windowId: "win-2", tabGroups: [group("b")] },
+        ],
+        "win-1"
+      )
+    );
+    expect(windows).toEqual([{ id: MAIN_WINDOW_LABEL, focused: true }, { id: "win-2" }]);
+  });
+
+  it("carries the mark into the restore plan and picks it as the focus", () => {
+    const plan = planWindowRestore(
+      [group("a"), group("b", "win-2")],
+      [{ id: MAIN_WINDOW_LABEL }, { id: "win-2", focused: true }]
+    );
+    expect(plan.map((e) => e.focused ?? false)).toEqual([false, true]);
+    expect(restoreFocusWindowId(plan)).toBe("win-2");
+  });
+
+  it("focuses the main window for a session saved without a focused window", () => {
+    const plan = planWindowRestore(
+      [group("a"), group("b", "win-2")],
+      [{ id: MAIN_WINDOW_LABEL }, { id: "win-2" }]
+    );
+    expect(restoreFocusWindowId(plan)).toBe(MAIN_WINDOW_LABEL);
+    expect(restoreFocusWindowId(planWindowRestore([group("a")]))).toBe(MAIN_WINDOW_LABEL);
   });
 });

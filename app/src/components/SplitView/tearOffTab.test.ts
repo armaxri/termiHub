@@ -18,7 +18,6 @@ function ops(over: Partial<TearOffOps> & { tabsBefore?: number; tabsAfter?: numb
     moveWindowToDropPoint: vi.fn().mockResolvedValue(undefined),
     isSecondaryWindow: vi.fn(() => false),
     windowTabCount: vi.fn(() => (moved ? tabsAfter : tabsBefore)),
-    closeWindow: vi.fn().mockResolvedValue(undefined),
     ...rest,
   };
   return o;
@@ -26,17 +25,12 @@ function ops(over: Partial<TearOffOps> & { tabsBefore?: number; tabsAfter?: numb
 
 describe("planTearOff", () => {
   it.each([
-    [
-      "onto another window",
-      "win-2",
-      false,
-      { kind: "handOff", label: "win-2", closeSource: false },
-    ],
+    ["onto another window", "win-2", false, { kind: "handOff", label: "win-2" }],
     [
       "the only tab of a secondary window onto another window",
       "main",
       true,
-      { kind: "handOff", label: "main", closeSource: true },
+      { kind: "handOff", label: "main" },
     ],
     ["onto empty desktop", null, false, { kind: "newWindow" }],
     ["the only tab of a secondary window onto empty desktop", null, true, { kind: "moveWindow" }],
@@ -51,7 +45,6 @@ describe("tearOffTab", () => {
     await tearOffTab("t1", "p1", POINT, o);
     expect(o.windowAtDropPoint).toHaveBeenCalledWith(POINT);
     expect(o.moveTabToWindow).toHaveBeenCalledWith("t1", "p1", { kind: "new", at: POINT });
-    expect(o.closeWindow).not.toHaveBeenCalled();
   });
 
   it("moves the tab into the termiHub window under the release point", async () => {
@@ -61,10 +54,11 @@ describe("tearOffTab", () => {
       kind: "existing",
       label: "win-2",
     });
-    expect(o.closeWindow).not.toHaveBeenCalled();
   });
 
-  it("closes a secondary window once its only tab joined another window", async () => {
+  it("hands the only tab of a secondary window to the shared move, which owns the close", async () => {
+    // Closing the emptied window is `moveTabToWindow`'s job (#8682), the same
+    // rule as the menu's "Move to window ▸"; the tear-off only picks the target.
     const o = ops({
       windowAtDropPoint: vi.fn().mockResolvedValue("main"),
       isSecondaryWindow: () => true,
@@ -72,18 +66,7 @@ describe("tearOffTab", () => {
     });
     await tearOffTab("t1", "p1", POINT, o);
     expect(o.moveTabToWindow).toHaveBeenCalledWith("t1", "p1", { kind: "existing", label: "main" });
-    expect(o.closeWindow).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the window open when the hand-off failed and the tab stayed", async () => {
-    const o = ops({
-      windowAtDropPoint: vi.fn().mockResolvedValue("main"),
-      isSecondaryWindow: () => true,
-      tabsBefore: 1,
-      tabsAfter: 1,
-    });
-    await tearOffTab("t1", "p1", POINT, o);
-    expect(o.closeWindow).not.toHaveBeenCalled();
+    expect(o.moveWindowToDropPoint).not.toHaveBeenCalled();
   });
 
   it("moves a secondary window holding only this tab instead of opening another", async () => {
@@ -91,7 +74,6 @@ describe("tearOffTab", () => {
     await tearOffTab("t1", "p1", POINT, o);
     expect(o.moveWindowToDropPoint).toHaveBeenCalledWith(POINT);
     expect(o.moveTabToWindow).not.toHaveBeenCalled();
-    expect(o.closeWindow).not.toHaveBeenCalled();
   });
 
   it("the main window's only tab still opens a new window", async () => {

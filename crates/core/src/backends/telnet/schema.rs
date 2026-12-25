@@ -214,7 +214,7 @@ fn login_group() -> SettingsGroup {
             SettingsField {
                 description: Some("Sent at the password prompt".to_string()),
                 help_text: Some(format!(
-                    "Stored in the credential store when {SAVE_PASSWORD_LABEL} is on, never \
+                    "Kept in saved passwords when {SAVE_PASSWORD_LABEL} is on, never \
                      in the connection file. Leave empty to be asked when connecting.\n\n\
                      {CLEARTEXT_WARNING}",
                     SAVE_PASSWORD_LABEL = quote_name(&SAVE_PASSWORD_LABEL)
@@ -225,8 +225,8 @@ fn login_group() -> SettingsGroup {
             SettingsField {
                 description: Some(SAVE_PASSWORD_DESCRIPTION.to_string()),
                 help_text: Some(
-                    "When enabled, termiHub keeps the password in its credential store \
-                     (keychain or master-password vault) so you are not asked on every \
+                    "When enabled, termiHub adds the password to saved passwords \
+                     (Settings ▸ Passwords) so you are not asked on every \
                      connection. The password is never written to the connection file."
                         .to_string(),
                 ),

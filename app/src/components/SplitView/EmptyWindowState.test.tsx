@@ -105,7 +105,7 @@ vi.mock("@/store/useProjectedConnections", () => ({
 }));
 
 vi.mock("@/hooks/useWindowInfo", () => ({
-  useWindowInfo: () => ({ label: "main", name: "Main Window", count: mockWindowCount }),
+  useWindowInfo: () => ({ label: "main", name: "Main window", count: mockWindowCount }),
 }));
 
 const connectSpy = vi.fn((_c: SavedConnection) => Promise.resolve({ status: "connected" }));

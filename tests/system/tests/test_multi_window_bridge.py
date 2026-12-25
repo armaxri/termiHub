@@ -98,6 +98,24 @@ def test_wait_for_window_picks_up_a_newly_opened_window(bridge):
             assert new.window_label == "win-2"
 
 
+def test_wait_for_window_newer_than_accepts_a_reused_label(bridge):
+    # #8681: a new window takes the lowest free win-N, so it can reuse the label
+    # of a window whose socket has not closed yet. A new connection still counts.
+    with FakeApp(bridge.port, label_echo("main"), window="main"):
+        main = bridge.wait_for_app(timeout=5)
+        with FakeApp(bridge.port, label_echo("win-2"), window="win-2"):
+            old = main.window("win-2", timeout=5)
+            before = main.window_connections()
+            assert set(before) == {"main", "win-2"}
+            with pytest.raises(TimeoutError):
+                main.wait_for_window(newer_than=before, timeout=0.3)
+            with FakeApp(bridge.port, label_echo("win-2"), window="win-2"):
+                new = main.wait_for_window(newer_than=before, timeout=5)
+                assert new.window_label == "win-2"
+                assert main.window_connections()["win-2"] > before["win-2"]
+                assert new is not old
+
+
 def test_window_times_out_when_it_never_connects(bridge):
     with FakeApp(bridge.port, label_echo("main"), window="main"):
         main = bridge.wait_for_app(timeout=5)

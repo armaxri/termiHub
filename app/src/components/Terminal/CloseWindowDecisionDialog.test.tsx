@@ -802,6 +802,32 @@ describe("CloseWindowDecisionDialog (#1903)", () => {
 
       expect(q("close-window-decision-target")).not.toBeNull();
     });
+
+    it("hints each destination with its active tab and tab count (#8681)", () => {
+      render();
+      act(() =>
+        useAppStore.getState().setPendingWindowClose(
+          request({
+            otherWindows: [
+              { label: "main", tabCount: 2, activeTabTitle: "build-server" },
+              { label: "win-3", tabCount: 0, activeTabTitle: null },
+            ],
+          })
+        )
+      );
+
+      const trigger = q("close-window-decision-target") as HTMLButtonElement;
+      expect(trigger.textContent).toContain("Main window");
+      act(() => {
+        trigger.focus();
+        trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      const options = Array.from(document.querySelectorAll('[role="option"]'));
+      expect(options.map((o) => o.querySelector(".ui-select__item-desc")?.textContent)).toEqual([
+        "build-server · 2 tabs",
+        "empty",
+      ]);
+    });
   });
 
   describe("unsaved form editors (#4500)", () => {

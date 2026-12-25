@@ -76,6 +76,14 @@ class ShellFsUi(HarnessMixin):
         """Create directory ``name`` (and parents) under home."""
         self._home_path(name).mkdir(parents=True, exist_ok=True)
 
+    # -- read --------------------------------------------------------------------
+    def read_home_bytes(self, name: str) -> Optional[bytes]:
+        """The bytes of ``name`` in the home directory, or ``None`` when absent."""
+        try:
+            return self._home_path(name).read_bytes()
+        except FileNotFoundError:
+            return None
+
     # -- clean up ----------------------------------------------------------------
     def remove_home(self, name: str) -> None:
         """Delete file ``name`` under home (no error if absent)."""

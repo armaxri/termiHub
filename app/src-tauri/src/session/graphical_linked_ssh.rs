@@ -85,7 +85,7 @@ pub(crate) fn lookup_linked(
             } else {
                 let message = match unresolved {
                     Unresolved::StoreLocked => {
-                        "the credential store is locked; unlock it to use the linked SSH connection"
+                        "saved passwords are locked; unlock them to use the linked SSH connection"
                             .to_string()
                     }
                     Unresolved::NotStored => format!(

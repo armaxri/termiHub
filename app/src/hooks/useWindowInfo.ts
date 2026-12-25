@@ -10,9 +10,9 @@ import { subscribeGuarded } from "@/hooks/useTauriListener";
 
 /** The current window's identity and the live count of open windows (#1902). */
 export interface WindowInfoState {
-  /** This window's runtime label (`main`, `win-1`, …). */
+  /** This window's runtime label (`main`, `win-2`, …). */
   label: string;
-  /** Human-readable name, e.g. "Main Window" / "Window 2". */
+  /** Human-readable name, e.g. "Main window" / "Window 2". */
   name: string;
   /** Number of native windows currently open (>= 1). */
   count: number;

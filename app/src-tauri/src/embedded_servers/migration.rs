@@ -42,8 +42,8 @@ pub(crate) fn load_and_migrate(
             file_name: "embedded_servers.json".to_string(),
             message: format!(
                 "{} embedded server password(s) were removed from embedded_servers.json. \
-                 Credential storage is off, so they are kept only until termiHub restarts; \
-                 enable a credential store in Settings, or re-enter them after a restart.",
+                 Saving passwords is off, so they are kept only until termiHub restarts; \
+                 turn on saving passwords in Settings ▸ Passwords, or re-enter them after a restart.",
                 outcome.moved_to_session
             ),
             details: None,
@@ -189,7 +189,7 @@ mod tests {
         assert_eq!(result.warnings.len(), 1);
         assert!(result.warnings[0]
             .message
-            .contains("Credential storage is off"));
+            .contains("Saving passwords is off"));
         let file = raw(&dir);
         assert!(
             !file.contains("hunter2") && !file.contains("s3cret"),

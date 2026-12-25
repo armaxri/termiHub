@@ -114,7 +114,7 @@ fn cause_of(said: &str) -> Option<ServiceCause> {
         Some(ServiceCause::AgentOffline)
     } else if said.contains("keeps asking") {
         Some(ServiceCause::AgentSilent)
-    } else if said.contains("credential store") {
+    } else if said.contains("saved passwords") {
         Some(ServiceCause::StoreLocked)
     } else {
         None
@@ -484,7 +484,7 @@ fn an_auto_start_waits_for_the_credential_store_then_starts() {
         &h,
         "here",
         ServerStatus::Waiting,
-        "Starts when you unlock the credential store. Waits until ",
+        "Starts when you unlock saved passwords. Waits until ",
     );
     // Both are missing: first one, then the other.
     assert_row(
@@ -499,7 +499,7 @@ fn an_auto_start_waits_for_the_credential_store_then_starts() {
         &h,
         "there",
         ServerStatus::Waiting,
-        "Starts when you unlock the credential store. Waits until ",
+        "Starts when you unlock saved passwords. Waits until ",
     );
     assert_eq!(sent(&agent, SERVICE_START), 0);
     store.set_status(UNLOCKED);
@@ -531,7 +531,7 @@ fn a_wait_for_the_credential_store_ends_with_the_reason() {
         &h,
         "here",
         ServerStatus::Error,
-        "credential store stayed locked",
+        "saved passwords stayed locked",
     );
     store.set_status(UNLOCKED);
     tick(&h);

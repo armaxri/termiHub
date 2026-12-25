@@ -8,9 +8,10 @@
 //!
 //! [`WindowManager`] coordinates three things:
 //!
-//! * **window labelling** — hands out `win-1`, `win-2`, … labels for new
-//!   [`tauri::WebviewWindow`]s. The primary window keeps its declared `"main"`
-//!   label.
+//! * **window labelling** — hands out `win-2`, `win-3`, … labels for new
+//!   [`tauri::WebviewWindow`]s, reusing the lowest free number (#8681). The
+//!   primary window keeps its declared `"main"` label, so the second window is
+//!   "Window 2".
 //! * the **`session_id → owning_window` ownership map** — the single source of
 //!   truth for which window renders a session, so a tab is shown in exactly one
 //!   window at a time (the claim/release handshake). Ownership is a single
@@ -46,7 +47,7 @@ pub mod quit;
 /// Notice, log and recover a window whose web content process died (#4861, #6373).
 pub mod web_content;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 
@@ -72,11 +73,68 @@ pub struct HandoffRecord {
     pub tab: serde_json::Value,
 }
 
+/// What the backend knows about a hand-off's destination window (#8682).
+///
+/// Read from the live window right before a record is queued, so a move to a
+/// window that closed after the "Move to window ▸" menu opened is refused
+/// rather than queued for a window that will never drain it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HandoffTarget {
+    /// A window with the target label still exists.
+    pub exists: bool,
+    /// The window is shown. The close flow hides a window before it destroys
+    /// it, so a hidden window is closing.
+    pub visible: bool,
+    /// The window is minimized. Some platforms report a minimized window as
+    /// not visible, but it is open and takes the tab.
+    pub minimized: bool,
+}
+
+impl HandoffTarget {
+    /// Whether the window can take a moved tab: it exists and is not closing.
+    pub fn accepts_handoff(self) -> bool {
+        self.exists && (self.visible || self.minimized)
+    }
+}
+
+/// The error a refused hand-off returns (#8682). The source window keeps the
+/// tab and shows this as the failure reason.
+pub fn handoff_refused_message(target_label: &str) -> String {
+    format!(
+        "the window {} is closed or closing",
+        termihub_core::util::quote_name::quote_name(&target_label)
+    )
+}
+
+/// Label prefix of every window after the primary one (`win-2`, `win-3`, …).
+pub const SECONDARY_WINDOW_LABEL_PREFIX: &str = "win-";
+
+/// The number the first secondary window gets (#8681): the primary window is
+/// window 1, so the second window is "Window 2".
+pub const FIRST_SECONDARY_WINDOW_NUMBER: u32 = 2;
+
+/// The `N` of a `win-N` label, or `None` for any other label.
+pub fn secondary_window_number(label: &str) -> Option<u32> {
+    label
+        .strip_prefix(SECONDARY_WINDOW_LABEL_PREFIX)
+        .and_then(|n| n.parse().ok())
+}
+
+/// The lowest window number from [`FIRST_SECONDARY_WINDOW_NUMBER`] up that is
+/// not in `in_use` (#8681).
+fn lowest_free_window_number(in_use: &BTreeSet<u32>) -> u32 {
+    (FIRST_SECONDARY_WINDOW_NUMBER..)
+        .find(|n| !in_use.contains(n))
+        .unwrap_or(FIRST_SECONDARY_WINDOW_NUMBER)
+}
+
 /// Backend coordinator for windows, session ownership, and tab hand-offs.
 #[derive(Default)]
 pub struct WindowManager {
-    /// Monotonic counter feeding unique `win-N` labels.
-    seq: AtomicU32,
+    /// The `N` of every `win-N` label handed out and not yet released (#8681).
+    /// [`Self::next_label`] takes the lowest free number from 2 up, so the
+    /// second window is "Window 2" and a closed window's number is reused.
+    labels_in_use: Mutex<BTreeSet<u32>>,
     /// `session_id → owning_window_label`. At most one entry per session.
     ownership: Mutex<HashMap<String, String>>,
     /// `window_label → queued hand-off records` awaiting the window's boot/claim.
@@ -88,6 +146,12 @@ pub struct WindowManager {
     /// hint sourced from real state rather than a placeholder. Absent until a
     /// window first reports (a freshly-booted window that has not yet reported).
     tab_counts: Mutex<HashMap<String, usize>>,
+    /// `window_label → the title of the window's active tab`, last reported by
+    /// that window next to its tab count (#8681). The "Move to window" picker
+    /// and the close dialog show it as the hint that tells windows apart, the
+    /// way the panel picker shows each panel's active tab. Absent while the
+    /// window has no tab or has not reported yet.
+    active_tab_titles: Mutex<HashMap<String, String>>,
     /// `window_label → the window's last-reported captured layout slice` — the
     /// aggregation authority for multi-window persistence (#1925). Each window's
     /// tab groups live in its own JS context, so the main window cannot see
@@ -102,6 +166,10 @@ pub struct WindowManager {
     /// multi-window restore (#1925). Mirrors [`Self::pending`] (hand-offs) but
     /// carries whole tab groups seeded by the restore rather than one moved tab.
     pending_restores: Mutex<HashMap<String, serde_json::Value>>,
+    /// The label of the window that last had focus (#8684), so a saved session
+    /// records it even while no termiHub window is focused (the app is in the
+    /// background). Cleared when that window is destroyed.
+    last_focused: Mutex<Option<String>>,
 }
 
 /// One window's reported layout slice, held by [`WindowManager`] for the main
@@ -123,7 +191,7 @@ struct StoredLayout {
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct WindowLayoutReport {
-    /// The reporting window's runtime label (`main`, `win-1`, …).
+    /// The reporting window's runtime label (`main`, `win-2`, …).
     pub label: String,
     /// That window's captured `WorkspaceTabGroupDef[]` (opaque frontend JSON).
     #[cfg_attr(test, ts(as = "Vec<crate::workspace::config::WorkspaceTabGroupDef>"))]
@@ -136,6 +204,11 @@ pub struct WindowLayoutReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub geometry: Option<crate::workspace::config::WorkspaceWindowGeometry>,
+    /// This window had focus last (#8684), so the saved session can focus it
+    /// again on restore. Only present when true.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(as = "Option<bool>", optional))]
+    pub focused: bool,
 }
 
 /// Recover a lock guard even if a previous holder panicked. Multi-window
@@ -302,10 +375,26 @@ impl WindowManager {
         output_emit_target(self.owner_of(session_id))
     }
 
-    /// Allocate the next unique window label (`win-1`, `win-2`, …).
+    /// Allocate a window label: `win-N` with the lowest free `N` from
+    /// [`FIRST_SECONDARY_WINDOW_NUMBER`] up (#8681).
+    ///
+    /// The number stays taken until [`Self::release_label`] frees it, which
+    /// the app does when the window is destroyed or fails to build. Two labels
+    /// handed out at the same time are therefore always different.
     pub fn next_label(&self) -> String {
-        let n = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
-        format!("win-{n}")
+        let mut in_use = recover(self.labels_in_use.lock());
+        let n = lowest_free_window_number(&in_use);
+        in_use.insert(n);
+        format!("{SECONDARY_WINDOW_LABEL_PREFIX}{n}")
+    }
+
+    /// Free the number of a `win-N` label so a later window can reuse it
+    /// (#8681). Any other label (`main`, or one this manager never handed
+    /// out) is ignored.
+    pub fn release_label(&self, label: &str) {
+        if let Some(n) = secondary_window_number(label) {
+            recover(self.labels_in_use.lock()).remove(&n);
+        }
     }
 
     // ── Ownership map ────────────────────────────────────────────────────
@@ -433,10 +522,34 @@ impl WindowManager {
         recover(self.tab_counts.lock()).get(window_label).copied()
     }
 
-    /// Forget a window's reported tab count (the window was destroyed), so the
-    /// map never grows a stale entry for a window that no longer exists.
+    /// Record the title of `window_label`'s active tab (#8681); `None` (or a
+    /// blank title) clears it.
+    pub fn set_active_tab_title(&self, window_label: &str, title: Option<&str>) {
+        let mut titles = recover(self.active_tab_titles.lock());
+        match title.map(str::trim).filter(|t| !t.is_empty()) {
+            Some(t) => {
+                titles.insert(window_label.to_string(), t.to_string());
+            }
+            None => {
+                titles.remove(window_label);
+            }
+        }
+    }
+
+    /// The active tab title last reported by `window_label`, or `None` when it
+    /// has no tab or has not reported yet (#8681).
+    pub fn active_tab_title_of(&self, window_label: &str) -> Option<String> {
+        recover(self.active_tab_titles.lock())
+            .get(window_label)
+            .cloned()
+    }
+
+    /// Forget a window's reported tab count and active tab title (the window
+    /// was destroyed), so neither map keeps a stale entry for a window that no
+    /// longer exists — nor hands it to a later window that reuses the label.
     pub fn forget_tab_count(&self, window_label: &str) {
         recover(self.tab_counts.lock()).remove(window_label);
+        recover(self.active_tab_titles.lock()).remove(window_label);
     }
 
     // ── Per-window layout aggregation for persistence (#1925) ─────────────
@@ -483,11 +596,26 @@ impl WindowManager {
     /// assembled document never carries a window that no longer exists.
     pub fn forget_layout(&self, window_label: &str) {
         recover(self.layouts.lock()).remove(window_label);
+        let mut last_focused = recover(self.last_focused.lock());
+        if last_focused.as_deref() == Some(window_label) {
+            *last_focused = None;
+        }
+    }
+
+    /// Remember `focused_now` as the window that last had focus (#8684). `None`
+    /// (no termiHub window is focused right now) keeps the window remembered
+    /// before, so a save made while the app is in the background still records
+    /// the window the user worked in.
+    pub fn note_focused(&self, focused_now: Option<&str>) {
+        if let Some(label) = focused_now {
+            *recover(self.last_focused.lock()) = Some(label.to_string());
+        }
     }
 
     /// Every window's reported layout slice, ordered main-window-first then by
     /// first-report order, for the main window to assemble the full document.
     pub fn collect_layouts(&self) -> Vec<WindowLayoutReport> {
+        let focused = recover(self.last_focused.lock()).clone();
         let map = recover(self.layouts.lock());
         let mut entries: Vec<(&String, &StoredLayout)> = map.iter().collect();
         entries.sort_by(|(la, a), (lb, b)| {
@@ -503,6 +631,7 @@ impl WindowManager {
                 tab_groups: l.tab_groups.clone(),
                 active_group_index: l.active_group_index,
                 geometry: None,
+                focused: focused.as_deref() == Some(label.as_str()),
             })
             .collect()
     }
@@ -593,6 +722,42 @@ mod tests {
         );
     }
 
+    #[test]
+    fn only_an_open_window_accepts_a_handoff() {
+        let open = HandoffTarget {
+            exists: true,
+            visible: true,
+            minimized: false,
+        };
+        assert!(open.accepts_handoff());
+        assert!(
+            HandoffTarget {
+                visible: false,
+                minimized: true,
+                ..open
+            }
+            .accepts_handoff(),
+            "a minimized window is open"
+        );
+        assert!(
+            !HandoffTarget {
+                visible: false,
+                ..open
+            }
+            .accepts_handoff(),
+            "a hidden window is closing (#8682)"
+        );
+        assert!(
+            !HandoffTarget {
+                exists: false,
+                ..open
+            }
+            .accepts_handoff(),
+            "a closed window takes no tab (#8682)"
+        );
+        assert!(handoff_refused_message("win-2").contains("win-2"));
+    }
+
     fn record(session_id: &str) -> HandoffRecord {
         HandoffRecord {
             tab: serde_json::json!({ "sessionId": session_id }),
@@ -624,14 +789,53 @@ mod tests {
     }
 
     #[test]
-    fn next_label_is_monotonic_and_unique() {
+    fn next_label_starts_at_two_and_is_unique() {
+        // #8681: the primary window is window 1, so the second is "Window 2".
+        let wm = WindowManager::new();
+        assert_eq!(wm.next_label(), "win-2");
+        assert_eq!(wm.next_label(), "win-3");
+        assert_eq!(wm.next_label(), "win-4");
+    }
+
+    #[test]
+    fn next_label_reuses_the_lowest_released_number() {
+        let wm = WindowManager::new();
+        let labels: Vec<String> = (0..4).map(|_| wm.next_label()).collect();
+        assert_eq!(labels, ["win-2", "win-3", "win-4", "win-5"]);
+        wm.release_label("win-4");
+        wm.release_label("win-3");
+        assert_eq!(wm.next_label(), "win-3", "the lowest free number first");
+        assert_eq!(wm.next_label(), "win-4");
+        assert_eq!(wm.next_label(), "win-6", "no gap left, so the next new one");
+    }
+
+    #[test]
+    fn closing_every_secondary_window_starts_over_at_two() {
         let wm = WindowManager::new();
         let a = wm.next_label();
         let b = wm.next_label();
-        let c = wm.next_label();
-        assert_eq!(a, "win-1");
-        assert_eq!(b, "win-2");
-        assert_eq!(c, "win-3");
+        wm.release_label(&a);
+        wm.release_label(&b);
+        assert_eq!(wm.next_label(), "win-2");
+    }
+
+    #[test]
+    fn releasing_a_foreign_label_changes_nothing() {
+        let wm = WindowManager::new();
+        assert_eq!(wm.next_label(), "win-2");
+        wm.release_label("main");
+        wm.release_label("win-x");
+        wm.release_label("win-9");
+        assert_eq!(wm.next_label(), "win-3");
+    }
+
+    #[test]
+    fn secondary_window_number_parses_only_win_labels() {
+        assert_eq!(secondary_window_number("win-2"), Some(2));
+        assert_eq!(secondary_window_number("win-12"), Some(12));
+        assert_eq!(secondary_window_number("main"), None);
+        assert_eq!(secondary_window_number("win-"), None);
+        assert_eq!(secondary_window_number("popout"), None);
     }
 
     #[test]
@@ -993,6 +1197,34 @@ mod tests {
     }
 
     #[test]
+    fn active_tab_title_is_reported_cleared_and_forgotten() {
+        // #8681: the hint the window pickers show next to each window.
+        let wm = WindowManager::new();
+        assert_eq!(wm.active_tab_title_of("win-2"), None);
+        wm.set_active_tab_title("win-2", Some("  build-server  "));
+        assert_eq!(
+            wm.active_tab_title_of("win-2").as_deref(),
+            Some("build-server")
+        );
+        wm.set_active_tab_title("win-2", Some("   "));
+        assert_eq!(
+            wm.active_tab_title_of("win-2"),
+            None,
+            "a blank title clears"
+        );
+        wm.set_active_tab_title("win-2", Some("logs"));
+        wm.set_active_tab_title("win-2", None);
+        assert_eq!(wm.active_tab_title_of("win-2"), None);
+        wm.set_active_tab_title("win-2", Some("logs"));
+        wm.forget_tab_count("win-2");
+        assert_eq!(
+            wm.active_tab_title_of("win-2"),
+            None,
+            "a reused label must not inherit the closed window's title"
+        );
+    }
+
+    #[test]
     fn report_layout_reports_signals_change_and_forgets() {
         let wm = WindowManager::new();
         let groups = |n: &str| serde_json::json!([{ "name": n }]);
@@ -1028,6 +1260,36 @@ mod tests {
         wm.report_layout("win-2", groups("b2"), 0);
         let collected: Vec<String> = wm.collect_layouts().into_iter().map(|r| r.label).collect();
         assert_eq!(collected, vec!["main", "win-2", "win-1"]);
+    }
+
+    #[test]
+    fn collect_layouts_marks_the_window_that_last_had_focus() {
+        let wm = WindowManager::new();
+        let groups = |n: &str| serde_json::json!([{ "name": n }]);
+        wm.report_layout("main", groups("a"), 0);
+        wm.report_layout("win-1", groups("b"), 0);
+        let focused = |wm: &WindowManager| -> Vec<String> {
+            wm.collect_layouts()
+                .into_iter()
+                .filter(|r| r.focused)
+                .map(|r| r.label)
+                .collect()
+        };
+
+        // Nothing focused yet: no window is marked.
+        assert!(focused(&wm).is_empty());
+
+        wm.note_focused(Some("win-1"));
+        assert_eq!(focused(&wm), vec!["win-1"]);
+
+        // The app went to the background: the last focused window stays marked.
+        wm.note_focused(None);
+        assert_eq!(focused(&wm), vec!["win-1"]);
+
+        // The focused window closed: nothing is marked, the restore falls back
+        // to the main window.
+        wm.forget_layout("win-1");
+        assert!(focused(&wm).is_empty());
     }
 
     #[test]

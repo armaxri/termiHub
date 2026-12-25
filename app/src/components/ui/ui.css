@@ -3538,6 +3538,27 @@ label[data-disabled] {
   list-style: none;
 }
 
+/* A titled group of rows (#8684): one window's tabs in the reopen prompt. */
+.ui-pick-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.ui-pick-group__head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xxs) var(--spacing-sm);
+}
+
+.ui-pick-group__label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
 .ui-pick-row {
   display: flex;
   align-items: flex-start;

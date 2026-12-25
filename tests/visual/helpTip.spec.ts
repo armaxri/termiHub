@@ -168,7 +168,7 @@ for (const viewport of WINDOWS) {
         const button = editor.locator(id(testId));
         await expect(button).toHaveAccessibleName(/^More about /);
         const help = await openByClick(page, button, testId);
-        await expect(help).toContainText("credential store");
+        await expect(help).toContainText("saved passwords");
         // The same help tip as in Settings: no modal covers the form.
         await expect(page.locator(".ui-modal")).toHaveCount(0);
         await shoot(page, "editor--open", EDITOR);
