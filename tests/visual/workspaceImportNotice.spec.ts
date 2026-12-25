@@ -98,6 +98,10 @@ test("an import with held tabs is one short warning with Review", async ({ page 
   // The tabs are listed where they are confirmed, not in the toast.
   await expect(notice).not.toContainText("make deploy");
   await expect(page.getByText("A tab in “test” opens “old db”")).toBeVisible();
+  // An 800x600 window is short (#8766): the stack shows the newest toast and
+  // "+1 more", which expands it in place to show the notice with Review.
+  await page.locator(id("toast-more-button")).click();
+  await expect(review).toBeVisible();
   await captureThemes(page, testInfo, "notice");
 
   // Review opens the workspace's editor at its imported commands.
