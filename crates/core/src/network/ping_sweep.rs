@@ -11,6 +11,7 @@
 
 use std::net::IpAddr;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -46,6 +47,8 @@ pub async fn ping_sweep(
     let concurrency = concurrency.max(1);
     let sem = Arc::new(Semaphore::new(concurrency));
     let on_result = Arc::new(on_result);
+    // Set once any probe had to use the TCP-connect fallback (#8814).
+    let tcp_fallback = Arc::new(AtomicBool::new(false));
 
     let started = Instant::now();
     let mut handles = Vec::with_capacity(targets.len());
@@ -63,6 +66,7 @@ pub async fn ping_sweep(
         let host = target.clone();
         let cb = Arc::clone(&on_result);
         let cancel = cancel.clone();
+        let fell_back = Arc::clone(&tcp_fallback);
 
         let handle = tokio::spawn(async move {
             let _permit = permit;
@@ -77,6 +81,9 @@ pub async fn ping_sweep(
                 Ok(r) => r,
                 Err(_) => return false,
             };
+            if result.tcp_fallback {
+                fell_back.store(true, Ordering::Relaxed);
+            }
             if result.timed_out {
                 return false;
             }
@@ -115,6 +122,7 @@ pub async fn ping_sweep(
         up,
         down: total - up,
         elapsed_ms: started.elapsed().as_millis() as u64,
+        tcp_fallback: tcp_fallback.load(Ordering::Relaxed),
     })
 }
 
@@ -175,5 +183,16 @@ mod tests {
         assert_eq!(summary.total, 0);
         assert_eq!(summary.up, 0);
         assert_eq!(summary.down, 0);
+        assert!(!summary.tcp_fallback);
+    }
+
+    #[test]
+    fn summary_without_tcp_fallback_field_reads_as_false() {
+        // An older agent's summary has no `tcpFallback`; it must still decode.
+        let summary: PingSweepSummary = serde_json::from_value(serde_json::json!({
+            "total": 2, "up": 1, "down": 1, "elapsedMs": 5
+        }))
+        .unwrap();
+        assert!(!summary.tcp_fallback);
     }
 }

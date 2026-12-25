@@ -173,6 +173,11 @@ pub struct PingSweepSummary {
     pub down: u32,
     #[cfg_attr(test, ts(type = "number"))]
     pub elapsed_ms: u64,
+    /// True when at least one probe used the TCP-connect fallback to port 80
+    /// because ICMP was not available, so "up" means "port 80 answered or
+    /// refused". Older agents omit it, which reads as `false`.
+    #[serde(default)]
+    pub tcp_fallback: bool,
 }
 
 // ── DNS Lookup ───────────────────────────────────────────────────────────────

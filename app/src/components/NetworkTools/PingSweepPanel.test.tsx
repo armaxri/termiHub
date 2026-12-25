@@ -17,6 +17,7 @@ import {
   onSweepError,
 } from "@/services/networkApi";
 import { PingSweepPanel } from "./PingSweepPanel";
+import { TCP_FALLBACK_NOTICE } from "./TcpFallbackNotice";
 
 vi.mock("@/services/networkApi", () => ({
   networkPingSweep: vi.fn(() => Promise.resolve("task-1")),
@@ -59,12 +60,12 @@ async function emitResult(host: string, latencyMs?: number, hostname?: string) {
   await flush();
 }
 
-async function emitComplete(up: number, down: number) {
+async function emitComplete(up: number, down: number, tcpFallback = false) {
   const cb = vi.mocked(onSweepComplete).mock.calls[0][0];
   await act(async () => {
     cb({
       taskId: "task-1",
-      summary: { total: up + down, up, down, elapsedMs: 1500 },
+      summary: { total: up + down, up, down, elapsedMs: 1500, tcpFallback },
       canceled: false,
     });
   });
@@ -126,6 +127,26 @@ describe("PingSweepPanel", () => {
     const text = footerText();
     expect(text).toContain("1 up");
     expect(text).toContain("253 down");
+  });
+
+  it("says nothing about TCP when every probe used ICMP", async () => {
+    await renderPanel("192.168.1.0/30");
+    await clickRun();
+
+    await emitComplete(1, 3);
+
+    expect(container.querySelector('[data-testid="ping-sweep-tcp-fallback"]')).toBeNull();
+  });
+
+  it("notes the port 80 TCP fallback, in Ping's words, when probes fell back (#8814)", async () => {
+    await renderPanel("192.168.1.0/30");
+    await clickRun();
+
+    await emitComplete(1, 3, true);
+
+    const notice = container.querySelector('[data-testid="ping-sweep-tcp-fallback"]');
+    expect(notice?.textContent).toBe(TCP_FALLBACK_NOTICE);
+    expect(notice?.textContent).toContain("port 80");
   });
 
   it("cancels the sweep when Stop is pressed", async () => {

@@ -766,8 +766,11 @@ Below each tool's heading, **Run on** picks where it runs: this computer or a co
 What each tool adds:
 
 - **Ping** draws a live latency chart; a dashed line marks a reply that was lost, and the legend
-  names it. Without the privileges ICMP needs, it pings over TCP instead and says so (TTL is then
-  not available).
+  names it. Without the privileges ICMP needs, it times a TCP connection to port 80 instead and
+  says so (TTL is then not available).
+- **Ping sweep** does the same and says so when it fell back to TCP. On the TCP fallback a host
+  counts as up when it accepts or refuses the connection; a host that blocks port 80 looks down.
+  To ping it properly, run the tool from a remote agent that may send ICMP.
 - **Port check** sorts ports into open, closed and filtered (no answer, usually a firewall).
   **Ping sweep** and **Port check** ask first when a run would take a while.
 - **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records.
