@@ -614,6 +614,73 @@ test("a missing WSL distribution names itself", async ({ page }, testInfo) => {
   await shoot(page, "wsl-distribution-not-found", testInfo);
 });
 
+// #8754: a serial port the OS will not open, an image the runtime could not
+// get, and WSL and Podman timeouts each name what failed and give advice that
+// fits, with the raw text behind Details.
+test("serial permission, image pull and timeouts name what failed", async ({ page }, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  const heading = page.locator(`${OVERLAY} .ui-content-overlay__heading`);
+  const details = page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`);
+  const errorBox = page.locator(`${OVERLAY} .ui-connect-progress__error`);
+  const edit = page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`);
+
+  await openTab(
+    page,
+    "Denied port",
+    { type: "serial", config: { port: "/dev/ttyS-denied", baudRate: 115200 } },
+    "saved-denied-port"
+  );
+  await expect(heading).toHaveText("No permission to open /dev/ttyS-denied");
+  await expect(page.locator(OVERLAY)).not.toContainText(/another application/i);
+  await expect(errorBox).toHaveCount(0);
+  await expect(details).toContainText("Permission denied");
+  await shoot(page, "serial-permission-denied", testInfo);
+
+  await openTab(
+    page,
+    "ubuntuu",
+    { type: "docker", config: { runtime: "docker", containerMode: "new", image: "ubuntuu:22.04" } },
+    "saved-bad-image"
+  );
+  await expect(heading).toHaveText("Couldn't get image “ubuntuu:22.04”");
+  await expect(page.locator(OVERLAY)).toContainText(
+    "Check the image name and tag. For a private registry, sign in first with docker login"
+  );
+  await expect(errorBox).toHaveCount(0);
+  await expect(details).toContainText("pull access denied for ubuntuu");
+  await expect(edit).toBeVisible();
+  await shoot(page, "docker-image-unavailable", testInfo);
+
+  await openTab(
+    page,
+    "Debian on WSL",
+    { type: "wsl", config: { distribution: "Debian-slow" } },
+    "saved-slow-distro"
+  );
+  await expect(heading).toHaveText("Timed out");
+  await expect(page.locator(OVERLAY)).toContainText("The distribution did not start in time.");
+  await expect(page.locator(OVERLAY)).toContainText("wsl -d Debian-slow");
+  await expect(page.locator(OVERLAY)).not.toContainText("local shell");
+  await shoot(page, "wsl-timeout", testInfo);
+
+  await openTab(
+    page,
+    "podman-slow",
+    {
+      type: "docker",
+      config: { runtime: "podman", containerMode: "existing", existingContainer: "podman-slow" },
+    },
+    "saved-podman-slow"
+  );
+  await expect(heading).toHaveText("Timed out");
+  await expect(page.locator(OVERLAY)).toContainText("Check that Podman is running");
+  await expect(page.locator(OVERLAY)).not.toContainText("Check that Docker");
+  await shoot(page, "podman-timeout", testInfo);
+});
+
 // #6757: a local shell whose starting directory is missing started in home;
 // the strip above the live terminal says so and offers Edit connection.
 test("a local shell that started outside its directory shows the fallback strip", async ({
