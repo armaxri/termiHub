@@ -7,7 +7,8 @@
  * shared `InlineRenameInput` (#8803), the editors keep their Enter-commits /
  * Escape-cancels behavior, and rename, New file and New folder check a name
  * with the shared rules: `/`, `..` and a listed name are refused in the field,
- * and a failed create keeps the field on the typed name.
+ * and a failed create keeps the field on the typed name. A local folder on
+ * Windows also refuses the names Windows can't hold (#8836).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act } from "react";
@@ -256,6 +257,31 @@ describe("FileBrowser — inline editors use the shared Input primitive (#1390)"
       await enter(field("folder"), "locked");
       expect(field("folder").value).toBe("locked");
       expect(errorText()).toContain("locked");
+    });
+
+    it("refuses names Windows can't hold in a local folder on Windows (#8836)", async () => {
+      const agent = vi.spyOn(window.navigator, "userAgent", "get");
+      agent.mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+      try {
+        await renderLocal();
+        await click("file-browser-new-folder");
+        await enter(field("folder"), "nul.txt");
+        expect(errorText()).toBe("“nul.txt” is reserved by Windows. Choose another name.");
+        await enter(field("folder"), "a?b");
+        expect(errorText()).toBe('A name on Windows cannot contain < > : " | ? or *.');
+        await enter(field("folder"), "notes.");
+        expect(errorText()).toBe("A name on Windows cannot end with a dot or a space.");
+        expect(mockedInvoke).not.toHaveBeenCalledWith("local_mkdir", expect.anything());
+      } finally {
+        agent.mockRestore();
+      }
+    });
+
+    it("keeps the POSIX rules for a local folder off Windows (#8836)", async () => {
+      await renderLocal();
+      await click("file-browser-new-folder");
+      await enter(field("folder"), "CON");
+      expect(mockedInvoke).toHaveBeenCalledWith("local_mkdir", { path: "/home/CON" });
     });
 
     it("refuses / and a clash on rename in the field", async () => {

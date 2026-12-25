@@ -6,7 +6,7 @@ import { useFileDelete } from "@/hooks/useFileDelete";
 import type { PaneSide } from "@/services/paneTransfer";
 import type { FileEntry } from "@/types/connection";
 import { describeEntries } from "@/utils/fileDragMove";
-import { entryNameError } from "@/utils/fileNameRules";
+import { entryNameError, nameTargetFor } from "@/utils/fileNameRules";
 import { describeFileOpFailure, hasSeparateDetail } from "@/utils/fileOpError";
 import { frontendLog } from "@/utils/frontendLog";
 import { joinPath } from "@/utils/paths";
@@ -41,7 +41,8 @@ export interface PaneFileActions {
  * list's inline field (#7911); a new folder is named in an inline row at the
  * top of the list, the sidebar's field (#8803), which stays open on the typed
  * name with the reason when the folder cannot be made. Both check the name
- * with the shared rules (`entryNameError`). Each runs on the pane's own side
+ * with the shared rules (`entryNameError`), the local pane with this computer's
+ * (#8836). Each runs on the pane's own side
  * (`listing.ops`) and re-lists the folder after; the changed listing is the
  * feedback, a failed rename is a toast. Delete is the sidebar's flow
  * ({@link useFileDelete}, #8802): every item settles on its own and a partial
@@ -71,6 +72,8 @@ export function usePaneFileActions(
   );
 
   const names = entries.map((e) => e.name);
+  // The local pane follows this computer's naming rules (#8836).
+  const nameTarget = nameTargetFor(side === "local");
 
   // `null` once the folder exists, else why not (shown under the field).
   const createFolder = async (name: string): Promise<string | null> => {
@@ -99,7 +102,7 @@ export function usePaneFileActions(
     <FileNewEntrySlot
       kind="folder"
       icon={<FileEntryIcon entry={{ isDirectory: true }} />}
-      validate={(name) => entryNameError(name, names)}
+      validate={(name) => entryNameError(name, names, { target: nameTarget })}
       onCreate={createFolder}
       onClose={() => setNewFolderOpen(false)}
       testId={`transfer-pane-${side}-new-folder-input`}
@@ -119,9 +122,9 @@ export function usePaneFileActions(
         entryNameError(
           name,
           entries.map((e) => e.name),
-          entry.name
+          { current: entry.name, target: nameTarget }
         ),
-      [entries]
+      [entries, nameTarget]
     ),
     remove: useCallback(
       (targets: FileEntry[], options?: { permanent?: boolean }) => {
