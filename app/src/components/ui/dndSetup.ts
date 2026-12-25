@@ -10,7 +10,6 @@ import {
   type SensorDescriptor,
   type SensorOptions,
   type UniqueIdentifier,
-  type useDraggable,
 } from "@dnd-kit/core";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 
@@ -143,8 +142,13 @@ export interface DndSetup {
  */
 export function useDndSetup(options: DndSetupOptions): DndSetup {
   const pointer = useSensor(ReleaseScopedPointerSensor, options.pointer ?? DEFAULT_POINTER_OPTIONS);
-  const keyboardSensor = useSensor(KeyboardSensor, options.keyboard);
   const hasKeyboard = options.keyboard !== undefined;
+  // `KeyboardSensor` is only read when it is wanted; the unused slot holds the
+  // pointer sensor and is dropped below.
+  const keyboardSensor = useSensor(
+    hasKeyboard ? KeyboardSensor : ReleaseScopedPointerSensor,
+    options.keyboard
+  );
   const sensors = useSensors(pointer, hasKeyboard ? keyboardSensor : null);
   // The latest name lookup, so an inline `nameOf` does not rebuild the announcements.
   const nameOfRef = useRef(options.nameOf);
@@ -162,28 +166,4 @@ export function useDndSetup(options: DndSetupOptions): DndSetup {
     [custom, hasKeyboard, instructions]
   );
   return { sensors, accessibility };
-}
-
-type DragAttributes = ReturnType<typeof useDraggable>["attributes"];
-
-/** {@link pointerDragAttributes}' results, by dnd-kit's attributes object. */
-const STRIPPED = new WeakMap<DragAttributes, DragAttributes>();
-
-/**
- * A draggable's attributes in a pointer-only context: without dnd-kit's
- * `aria-roledescription` ("draggable" / "sortable"), so the row, tab or chip
- * keeps announcing its own role. The description (`aria-describedby`) stays:
- * it names the real keyboard route. Every `useDraggable` / `useSortable` of a
- * pointer-only list passes its attributes through here.
- */
-export function pointerDragAttributes(attributes: DragAttributes): DragAttributes {
-  // dnd-kit memoises the attributes object; so does this, so a memoised row
-  // that takes them as a prop does not re-render on every parent render.
-  const cached = STRIPPED.get(attributes);
-  if (cached) return cached;
-  const rest = { ...attributes } as Partial<DragAttributes>;
-  delete rest["aria-roledescription"];
-  const stripped = rest as DragAttributes;
-  STRIPPED.set(attributes, stripped);
-  return stripped;
 }

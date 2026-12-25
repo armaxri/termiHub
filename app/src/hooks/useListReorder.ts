@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { announce } from "@/services/announcer";
 import { isMac } from "@/utils/platform";
-import { pointerDragAttributes } from "@/components/ui/dndSetup";
+import { pointerDragAttributes } from "@/components/ui/dragAttributes";
 
 /**
  * The one reorder implementation of the sidebar (#7906, design-system Rule 7):

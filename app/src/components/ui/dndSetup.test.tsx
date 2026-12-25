@@ -12,12 +12,12 @@ import {
   DND_KEYBOARD_ROUTE,
   dndAnnouncements,
   dndItemName,
-  pointerDragAttributes,
   useDndSetup,
   type DndItem,
   type DndSetup,
   type DndSetupOptions,
 } from "./dndSetup";
+import { pointerDragAttributes } from "./dragAttributes";
 import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
 import { accessibleDescription } from "@/test/dragDescription";
 

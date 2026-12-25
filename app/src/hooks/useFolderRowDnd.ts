@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { pointerDragAttributes } from "@/components/ui/dndSetup";
+import { pointerDragAttributes } from "@/components/ui/dragAttributes";
 
 /** Options of {@link useFolderRowDnd}. */
 export interface FolderRowDndOptions {

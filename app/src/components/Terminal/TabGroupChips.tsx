@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Layers, X } from "lucide-react";
 import { DndContext, DragEndEvent } from "@dnd-kit/core";
-import { DND_KEYBOARD_ROUTE, pointerDragAttributes, useDndSetup } from "@/components/ui/dndSetup";
+import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
+import { pointerDragAttributes } from "@/components/ui/dragAttributes";
 import { SortableContext, horizontalListSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useAppStore } from "@/store/appStore";

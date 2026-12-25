@@ -7,7 +7,7 @@
  * which ties the instructions to the sensors; sensors, instructions and
  * announcements are configured nowhere else; and every pointer-only
  * `useDraggable` / `useSortable` passes its attributes through
- * `pointerDragAttributes`, so a row keeps its own role.
+ * `pointerDragAttributes` (`ui/dragAttributes.ts`), so a row keeps its own role.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";

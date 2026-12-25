@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useRef } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { pointerDragAttributes } from "@/components/ui/dndSetup";
+import { pointerDragAttributes } from "@/components/ui/dragAttributes";
 import { Link, Star } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { connectionNetworkTarget } from "@/utils/networkToolActions";
