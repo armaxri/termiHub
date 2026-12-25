@@ -485,11 +485,6 @@ export interface TreeItemRowProps extends Omit<
   dragAttributes?: DragAttributes;
   /** dnd-kit draggable listeners to spread onto the button. */
   dragListeners?: DragListeners;
-  /**
-   * `button` for a row that heads a section of its own outside a tree (a
-   * remote agent, #8251): a disclosure button, with no tree level or selection.
-   */
-  itemRole?: "treeitem" | "button";
 }
 
 /**
@@ -518,13 +513,11 @@ export const TreeItemRow = React.forwardRef<HTMLButtonElement, TreeItemRowProps>
       testId,
       dragAttributes,
       dragListeners,
-      itemRole = "treeitem",
       ...rest
     },
     ref
   ) {
     const composedRef = useComposedButtonRef(ref, buttonRef);
-    const inTree = itemRole === "treeitem";
     const className = treeItemClassName({
       dragging,
       selected,
@@ -544,15 +537,16 @@ export const TreeItemRow = React.forwardRef<HTMLButtonElement, TreeItemRowProps>
       rest as unknown as Record<string, unknown>
     );
     return (
+      // eslint-disable-next-line jsx-a11y/role-supports-aria-props -- aria-description is an ARIA 1.3 global attribute the lint does not know yet
       <button
         ref={composedRef}
         {...mergedProps}
         className={className}
         style={{ paddingLeft: indentPx }}
         data-testid={testId}
-        role={itemRole}
-        aria-level={inTree ? ariaLevel : undefined}
-        aria-selected={inTree ? ariaSelected : undefined}
+        role="treeitem"
+        aria-level={ariaLevel}
+        aria-selected={ariaSelected}
         // What the tooltip says, for the keyboard: it shows on hover only (#8147).
         aria-description={rest["aria-description"] ?? title}
         tabIndex={tabIndex}
