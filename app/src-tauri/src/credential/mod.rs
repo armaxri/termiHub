@@ -19,6 +19,9 @@ pub mod os_keychain;
 pub mod read_error;
 mod reset_backup;
 pub mod saved_secrets;
+// Static guard: user-facing backend text says "saved passwords" (#8679).
+#[cfg(test)]
+mod saved_passwords_copy_tests;
 pub mod store_name;
 pub mod types;
 pub mod vault;
