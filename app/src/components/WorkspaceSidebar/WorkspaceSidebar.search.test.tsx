@@ -127,4 +127,18 @@ describe("WorkspaceSidebar — the one sidebar search (#8161)", () => {
     });
     expect(document.activeElement).toBe(el("workspace-item-ws-3"));
   });
+
+  it("ArrowDown in the search moves to the first shown row (#8576)", () => {
+    render(workspaces);
+    type("lab");
+    const search = el("workspace-search") as HTMLInputElement;
+    search.focus();
+    act(() => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })
+      );
+    });
+    expect(document.activeElement).toBe(el("workspace-item-ws-3"));
+    expect(el("workspace-item-ws-3")!.getAttribute("tabindex")).toBe("0");
+  });
 });
