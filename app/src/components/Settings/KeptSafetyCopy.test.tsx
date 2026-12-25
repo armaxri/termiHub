@@ -90,7 +90,7 @@ afterEach(() => {
 describe("keptSafetyCopyText", () => {
   it("names the restored backup, when the copy was saved and until when it is kept", () => {
     expect(keptSafetyCopyText(KEPT)).toBe(
-      `Safety copy from before restoring old-laptop.json on ${formatCalendarDate(
+      `From before restoring old-laptop.json on ${formatCalendarDate(
         KEPT.record.createdAt
       )} · kept until ${formatCalendarDate(KEPT.expiresAt)}`
     );
@@ -102,7 +102,7 @@ describe("keptSafetyCopyText", () => {
       expiresAt: "",
       record: { ...KEPT.record, createdAt: "garbage" },
     });
-    expect(text).toBe("Safety copy from before restoring old-laptop.json");
+    expect(text).toBe("From before restoring old-laptop.json");
   });
 });
 
@@ -125,6 +125,21 @@ describe("KeptSafetyCopy", () => {
     expect(query("backup-kept-safety-copy-text")?.textContent).toBe(keptSafetyCopyText(KEPT));
     expect(query("backup-kept-safety-copy-undo")?.textContent).toBe("Undo that restore…");
     expect(await checkA11y(container)).toHaveNoViolations();
+  });
+
+  it("is the shared settings row, with Delete as a link (#8704)", async () => {
+    vi.mocked(getKeptRestoreSafetyCopy).mockResolvedValue(KEPT);
+    await render();
+    const row = query("backup-kept-safety-copy")!;
+    expect(row.querySelector(".settings-form__field--actions")).not.toBeNull();
+    expect(row.querySelector(".settings-form__label")?.textContent).toContain("Safety copy");
+    const actions = row.querySelector(".settings-form__field-actions")!;
+    expect(actions.contains(query("backup-kept-safety-copy-undo"))).toBe(true);
+    expect(actions.contains(query("backup-kept-safety-copy-show"))).toBe(true);
+    const del = query("backup-kept-safety-copy-delete")!;
+    expect(actions.contains(del)).toBe(true);
+    expect(del.className).toContain("ui-btn--link");
+    expect(del.className).not.toContain("danger");
   });
 
   it("undoes the restore after the same confirmation as the notice, then restarts", async () => {

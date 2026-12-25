@@ -194,6 +194,16 @@ for (const viewport of WINDOWS) {
         await row.waitFor();
         await expect(row).toContainText("termihub-backup-old-laptop-2026-11-30.json");
         await expect(row).toContainText("kept until Jan 6, 2027");
+        // The shared settings row (#8704): a label, the hint, then the actions, Delete as a link.
+        await expect(row.locator(".settings-form__label")).toHaveText("Safety copy");
+        await expect(row.locator(".settings-form__field-actions .ui-btn")).toHaveText([
+          "Undo that restore…",
+          "Show",
+          "Delete…",
+        ]);
+        await expect(page.locator(id("backup-kept-safety-copy-delete"))).toHaveClass(
+          /ui-btn--link/
+        );
         await shot(page, "kept", id("backup-kept-safety-copy"));
         await page.locator(id("backup-kept-safety-copy-undo")).click();
         const dialog = page.locator(id(UNDO_DIALOG));

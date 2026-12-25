@@ -987,10 +987,10 @@ passphrase-locked file and restores it on any computer.
   to merge it with what you have or replace it. Replace removes what is not in the backup.
   Unless you turn it off, a restore first saves a safety copy of what it changes. After the
   restart a notice says what was restored and until when you can undo it, with **Keep** and
-  **Undo restore**. Once that notice is closed, the same page lists the safety copy with its date
-  until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts your
-  previous setup back and restarts termiHub, **Show safety copy** opens its folder, and **Delete
-  safety copy…** removes it. Both undo buttons first ask the same "Undo restore?" question, with
+  **Undo restore**. Once that notice is closed, the same page shows a **Safety copy** row with its
+  date until it is deleted (at the next restore or after 30 days): **Undo that restore…** puts
+  your previous setup back and restarts termiHub, **Show** opens its folder, and **Delete…**
+  removes it after asking. Both undo buttons first ask the same "Undo restore?" question, with
   **Cancel** and **Undo and restart**. **Restore and restart** and **Undo and restart** ask, as
   quitting does, before they end a session that cannot keep running or discard an unsaved editor;
   **Cancel** there changes nothing.
