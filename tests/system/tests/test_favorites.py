@@ -259,8 +259,7 @@ class TestFavorites(FavoritesUi, ConnectionsUi, SidebarUi, SettingsUi, SystemTes
         self.driver.click("import-migration-json-import-btn")
         self.wait(lambda: self.driver.exists("import-dialog-preview"), what="the import preview")
         self.driver.click("import-submit")
-        self.wait(lambda: self.driver.exists("import-dialog-success"), what="the import summary")
-        self.driver.press_key("Escape")
+        # The dialog closes and the result shows in a toast (#8700).
         self.wait(lambda: not self.driver.exists("import-dialog"), what="the import dialog to close")
 
         self.switch_to_connections_sidebar()

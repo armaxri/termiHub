@@ -160,6 +160,10 @@ def test_grade_the_json_export_and_its_wording():
     assert expected_json_summary(2, 0) == "Imported 2 connections"
     assert expected_json_summary(1, 2) == "Imported 1 connection, skipped 2 that already exist"
     assert expected_json_summary(1, 1) == "Imported 1 connection, skipped 1 that already exists"
+    assert (
+        expected_json_summary(1, 2, "Work")
+        == "Imported 1 connection into Work, skipped 2 that already exist"
+    )
     assert expected_json_summary(0, 3) == "Nothing imported — all 3 connections already exist"
     assert expected_json_summary(0, 1) == "Nothing imported — the connection already exists"
 
@@ -244,8 +248,9 @@ class TestProductRunImports(
             lambda: self.driver.exists("bulk-ssh-import-list"), what="the ~/.ssh/config hosts"
         )
 
-    def _import_json(self, path: Path) -> tuple[str, str]:
-        """Pick ``path`` on the page, read the preview, import; return both lines."""
+    def _import_json(self, path: Path, summary: str) -> tuple[str, str]:
+        """Pick ``path`` on the page, read the preview, import; return the preview
+        line and the toasts once the result toast says ``summary`` (#8700)."""
         self.open_settings_category("import")
         self.driver.stub_native_dialog("open", path)
         self.driver.click("import-migration-json-import-btn")
@@ -255,13 +260,13 @@ class TestProductRunImports(
             what=f"the preview of {path.name}",
         )
         self.driver.click("import-submit")
-        summary = self.wait(
-            lambda: self.driver.exists("import-dialog-success")
-            and self.driver.get_text("import-dialog-success"),
-            what="the import summary",
+        self._gone("import-dialog")
+        toasts = self.wait(
+            lambda: (lambda t: t if summary in t else None)(self._toasts()),
+            what="the import result toast",
         )
-        self.evidence(f"{path.name}: {preview!r} -> {summary!r}")
-        return preview, summary
+        self.evidence(f"{path.name}: {preview!r} -> {toasts!r}")
+        return preview, toasts
 
     # ── steps ────────────────────────────────────────────────────────────────
     def test_00_page(self):
@@ -446,31 +451,30 @@ class TestProductRunImports(
         with self.step(
             "import.json-import.preview",
             "A connections export is previewed with its counts and imported",
-            expect="the Import connections dialog saying 'Imported 2 connections'",
-            expect_testid="import-dialog-success",
+            expect="the import result toast saying 'Imported 2 connections into …' with Show "
+            "and Undo",
+            expect_testid="connection-import-result-toast",
         ):
-            preview, summary = self._import_json(first)
+            summary = expected_json_summary(len(JSON_FIRST), 0, JSON_FOLDER)
+            preview, _ = self._import_json(first, summary)
             self.shot()
-            self._close_dialog("import-dialog")
             assert preview == expected_preview(len(JSON_FIRST), 1), preview
-            assert summary == expected_json_summary(len(JSON_FIRST), 0), summary
             for name in JSON_FIRST:
                 self.wait(lambda n=name: self._in_folder(n, [JSON_FOLDER]), what=f"{name} saved")
             self._remember(*JSON_FIRST)
         with self.step(
             "import.json-import.skipped",
             "Importing an export that repeats two connections adds the new one and names the skips",
-            expect="the Import connections dialog saying 'Imported 1 connection, skipped 2 that "
-            "already exist'",
-            expect_testid="import-dialog-success",
+            expect="the import result toast saying 'Imported 1 connection into …, skipped 2 "
+            "that already exist'",
+            expect_testid="connection-import-result-toast",
         ):
             self.require("import.json-import.preview")
-            preview, summary = self._import_json(second)
-            self.shot()
-            self._close_dialog("import-dialog")
             new = len(set(JSON_SECOND) - set(JSON_FIRST))
+            summary = expected_json_summary(new, len(JSON_FIRST), JSON_FOLDER)
+            preview, _ = self._import_json(second, summary)
+            self.shot()
             assert preview == expected_preview(len(JSON_SECOND), 1), preview
-            assert summary == expected_json_summary(new, len(JSON_FIRST)), summary
             self.wait(lambda: self._in_folder(JSON_SECOND[-1], [JSON_FOLDER]), what="the new one")
             names = [c.get("name") for c in connections(self.driver)]
             twice = [n for n in JSON_FIRST if names.count(n) > 1]

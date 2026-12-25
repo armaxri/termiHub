@@ -191,10 +191,16 @@ def expected_preview(connections: int, folders: int) -> str:
     return text + (f", {_plural(folders, 'folder')}" if folders else "")
 
 
-def expected_json_summary(imported: int, skipped: int) -> str:
-    """``importSummary`` for a file that holds only connections, no credentials."""
+def expected_json_summary(imported: int, skipped: int, destination: str = "") -> str:
+    """``importSummary`` for a file that holds only connections, no credentials.
+
+    The result toast names the folder the connections went into (#8700); pass
+    it as ``destination``.
+    """
     if imported:
         text = f"Imported {_plural(imported, 'connection')}"
+        if destination:
+            text += f" into {destination}"
         if skipped:
             verb = "exists" if skipped == 1 else "exist"
             text += f", skipped {skipped} that already {verb}"
