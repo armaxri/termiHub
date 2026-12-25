@@ -1276,8 +1276,9 @@ export function FileBrowser() {
     trash:
       mode === "local"
         ? async (entry) => {
-            await localMoveToTrash(entryAddress(entry));
+            const receipt = await localMoveToTrash(entryAddress(entry));
             refresh();
+            return receipt;
           }
         : undefined,
     host: remoteHostLabel(host),
