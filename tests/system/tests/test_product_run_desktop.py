@@ -428,7 +428,7 @@ class TestProductRunMonitoring(
             stats = self.wait_for_monitoring_stats(timeout=60.0)
             self.wait(lambda: "—" not in self.driver.get_text("monitoring-cpu"),
                       timeout=30.0, what="CPU past priming")
-            self.evidence(f"stats: {self.monitoring_stats()}; host chip {self.driver.get_text('monitoring-host')!r}")
+            self.evidence(f"stats: {self.monitoring_stats()}; host chip {self.monitoring_host_name()!r}")
             assert stats["mem"] and stats["disk"], stats
         with self.step(
             "monitoring.updates",

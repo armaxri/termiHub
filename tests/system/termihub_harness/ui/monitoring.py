@@ -48,6 +48,19 @@ class MonitoringUi(HarnessMixin):
             )
         )
 
+    def monitoring_host_name(self) -> str:
+        """The host the stats describe, as the host chip names it; ``""`` while absent.
+
+        Read from the chip's accessible name ("Host stats: <host>"): beside an
+        SSH or telnet tab for the same machine the chip is its icon alone
+        (#8717), so its visible text is empty.
+        """
+        if not self.driver.exists("monitoring-host"):
+            return ""
+        label = (self.driver.get_attribute("monitoring-host", "aria-label") or "").strip()
+        prefix = "Host stats: "
+        return label[len(prefix):] if label.startswith(prefix) else ""
+
     def monitoring_stats(self) -> Optional[dict[str, str]]:
         """The connected monitoring stats (cpu/mem/disk text), or None."""
         if not self.driver.exists("monitoring-cpu"):

@@ -243,10 +243,8 @@ class TestSshMonitoring(
     MONITOR_LOCAL_SHELLS = "toggle-monitor-local-shells"
 
     def monitored_host(self) -> str:
-        """The monitoring host chip's label, or ``""`` while it is absent."""
-        if not self.driver.exists("monitoring-host"):
-            return ""
-        return self.driver.get_text("monitoring-host").strip()
+        """The host the monitoring chip names, or ``""`` while it is absent."""
+        return self.monitoring_host_name()
 
     def set_monitor_local_shells(self, on: bool) -> None:
         """Set "Monitor local shells" through Settings, waiting until it is saved."""

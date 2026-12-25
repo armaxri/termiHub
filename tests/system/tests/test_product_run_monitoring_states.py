@@ -190,7 +190,7 @@ class TestProductRunMonitoringStates(
             self.evidence(f"pause {pause!r}; stop {stop!r}; stop icon {icon!r} fill {fill!r}")
             problems = lifecycle_menu_problems(pause, stop, icon, fill)
 
-            chip = self.driver.get_text("monitoring-host")
+            chip = self.monitoring_host_name()
             heading = (self.driver.get_text("monitoring-menu-host")
                        if self.driver.exists("monitoring-menu-host") else None)
             hostname = (self.driver.get_text("monitoring-info-host")
