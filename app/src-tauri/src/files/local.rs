@@ -9,12 +9,23 @@ fn fs_path(path: &str) -> Result<std::path::PathBuf, TerminalError> {
     termihub_core::files::raw_path::fs_path(path).map_err(TerminalError::Io)
 }
 
+/// The backend label a failed local listing names in the log.
+const LIST_BACKEND: &str = "File browser";
+
 /// List directory contents, filtering out `.` and `..`.
 ///
 /// Delegates to `termihub_core::files::local::list_dir_sync()` which also
 /// sorts results (directories first, then by name case-insensitively).
+///
+/// A failure is typed by its cause (#8804) — `permission_denied`,
+/// `not_found`, … — with the OS words as the message, so the file browser
+/// words it the same way as a remote listing.
 pub fn list_dir(path: &str) -> Result<Vec<FileEntry>, TerminalError> {
-    Ok(termihub_core::files::local::list_dir_sync(path)?)
+    termihub_core::files::local::list_dir_sync(path).map_err(|err| TerminalError::FileOperation {
+        backend: LIST_BACKEND,
+        kind: FileErrorKind::from_io(err.kind()),
+        message: err.to_string(),
+    })
 }
 
 /// Create a directory.
@@ -407,6 +418,35 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let entries = list_dir(dir.path().to_str().unwrap()).unwrap();
         assert!(entries.is_empty());
+    }
+
+    #[test]
+    fn list_dir_of_a_missing_folder_is_a_typed_not_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("gone");
+        let err = list_dir(missing.to_str().unwrap()).expect_err("missing");
+        assert_eq!(err.code(), crate::utils::errors::IpcErrorCode::NotFound);
+        // The OS words stay as the message, for the detail line.
+        assert!(!err.display_message().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_dir_of_an_unreadable_folder_is_a_typed_permission_denied() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let locked = dir.path().join("secret");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let result = list_dir(locked.to_str().unwrap());
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // Root reads any folder; the refusal can only be checked as a user.
+        if let Err(err) = result {
+            assert_eq!(
+                err.code(),
+                crate::utils::errors::IpcErrorCode::PermissionDenied
+            );
+        }
     }
 
     #[test]

@@ -417,6 +417,7 @@ export function TransferPane({
           onRetry={listing.retry}
           onDismiss={listing.dismissError}
           testIdPrefix={`transfer-pane-${side}-error`}
+          currentFolder={path}
           data-testid={`transfer-pane-${side}-error`}
         />
       )}
