@@ -127,7 +127,7 @@ export function PluginManagerView() {
 
   const handleCheckUpdates = useCallback(() => checkAllPluginUpdates(), []);
 
-  const { query, setQuery, filtered } = useListFilter(plugins, pluginNameFields);
+  const { query, setQuery, filtered, countLabel, hitOf } = useListFilter(plugins, pluginNameFields);
   const empty = plugins.length === 0;
 
   const names = useMemo(() => filtered.map((p) => p.manifest.name), [filtered]);
@@ -208,6 +208,8 @@ export function PluginManagerView() {
         hasItems={!empty}
         value={query}
         onValueChange={setQuery}
+        matchCount={countLabel}
+        countTestId="plugin-search-count"
         nothingMatches={!empty && filtered.length === 0}
         noResultsTestId="plugin-list-no-results"
         noResultsClearTestId="plugin-clear-search"
@@ -267,6 +269,7 @@ export function PluginManagerView() {
                       onCheckUpdate={handleCheckUpdate}
                       onUninstall={pluginActions.requestUninstall}
                       rowProps={rovingProps}
+                      searchHit={hitOf(plugin)}
                     />
                   );
                 })}

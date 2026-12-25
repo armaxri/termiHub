@@ -40,11 +40,13 @@ import { AutomationTreeRoot } from "./AutomationTreeRoot";
 import {
   AUTOMATION_FOLDER_DRAG_TYPE,
   AUTOMATION_REORDER_TYPE,
+  automationSearchFields,
   useAutomationTree,
   type AutomationTreeNode,
 } from "./useAutomationTree";
 import type { AutomationRowActions } from "./AutomationRowMenu";
 import { HistorySection } from "./HistorySection";
+import { matchCountLabel, searchHit } from "@/utils/searchHighlight";
 import { nextScheduledRun, summarizeRuns, triggerState } from "./automationRowInfo";
 import {
   automationSectionOpen,
@@ -434,6 +436,7 @@ export function AutomationSidebar() {
         rowProps={{ ...nav.getRowProps(index), "aria-level": level }}
         rename={renaming.fieldFor(automation.id, automation.name)}
         siblingNames={automationNames}
+        searchHit={searchHit(automationSearchFields(automation), query)}
       />
     );
   };
@@ -528,6 +531,8 @@ export function AutomationSidebar() {
         hasItems={hasRows}
         value={query}
         onValueChange={search}
+        matchCount={tree.filter ? matchCountLabel(tree.filter.matchCount) : null}
+        countTestId="automation-search-count"
         nothingMatches={nothingMatches}
         noResultsTestId="automation-no-results"
         noResultsClearTestId="automation-clear-search-btn"

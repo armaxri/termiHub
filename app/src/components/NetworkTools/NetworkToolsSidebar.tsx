@@ -6,6 +6,7 @@ import { useAppStore } from "@/store/appStore";
 import type { HttpMonitorState } from "@/types/network";
 import { SidebarSearch } from "@/components/ui";
 import { itemMatchesQuery, useListFilter, type ListFilterFields } from "@/hooks/useListFilter";
+import { searchCountLabel, searchHit } from "@/utils/searchHighlight";
 import { useMonitorDelete, useShownMonitors } from "./monitorDelete";
 import { rescueMonitorFocus } from "./monitorDeleteFocus";
 import { openNewMonitor } from "./monitorShowRequest";
@@ -60,6 +61,7 @@ export function NetworkToolsSidebar() {
     query,
     setQuery: setFilterQuery,
     filtered: shownMonitors,
+    hitOf: monitorHitOf,
   } = useListFilter(httpMonitors, monitorSearchFields);
   // The same query filters the launchers (#8342).
   const searching = query.trim() !== "";
@@ -75,6 +77,8 @@ export function NetworkToolsSidebar() {
   const monitorsHidden = searching && shownMonitors.length === 0;
   const launchersHidden = shownLaunchers.length === 0;
   const nothingMatches = monitorsHidden && launchersHidden;
+  // One count over both sections (#8570), as the one search filters both.
+  const countLabel = searchCountLabel(query, shownMonitors.length + shownLaunchers.length);
   // The sections fold like every view's and keep their state in the one
   // sections store (#8162).
   const quickSection = useSidebarSection(NETWORK_SECTIONS.quick);
@@ -134,6 +138,8 @@ export function NetworkToolsSidebar() {
         hasItems
         value={query}
         onValueChange={setQuery}
+        matchCount={countLabel}
+        countTestId="network-tools-search-count"
         nothingMatches={nothingMatches}
         noResultsTestId="network-tools-no-results"
         noResultsClearTestId="network-tools-clear-search"
@@ -158,8 +164,13 @@ export function NetworkToolsSidebar() {
         {quickSection.open && (
           <div id={QUICK_CONTENT_ID}>
             {/* The palette offers the same list (#7089). */}
-            {shownLaunchers.map(({ tool, label }) => (
-              <QuickAction key={tool} label={label} tool={tool} />
+            {shownLaunchers.map((action) => (
+              <QuickAction
+                key={action.tool}
+                label={action.label}
+                tool={action.tool}
+                searchHit={searchHit(launcherSearchFields(action), query)}
+              />
             ))}
           </div>
         )}
@@ -172,6 +183,7 @@ export function NetworkToolsSidebar() {
         section={monitorsSection}
         sectionRef={monitorsRef}
         requestDelete={monitorDelete.request}
+        hitOf={monitorHitOf}
       />
 
       {monitorDelete.dialog}

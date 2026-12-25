@@ -1170,6 +1170,22 @@ describe("sections", () => {
     expect(rowIds()).toHaveLength(3);
   });
 
+  it("says why and how many matched, as every sidebar search (#8570)", async () => {
+    await render([
+      { ...typed, id: "tagged", name: "Nightly", tags: ["backup"] },
+      { ...typed, id: "named", name: "Backup now", tags: [] },
+    ]);
+    expect(query("automation-search-count")?.textContent).toBe("");
+    setSearch("backup");
+    expect(query("automation-search-count")?.textContent).toBe("2 matches");
+    // The name matched: no second line.
+    expect(query("search-hit-automation-item-named")).toBeNull();
+    // A tag matched: it shows under the name, its match marked.
+    const line = query("search-hit-automation-item-tagged");
+    expect(line?.textContent).toBe("backup");
+    expect(line?.querySelector("mark.search-match")?.textContent).toBe("backup");
+  });
+
   it("searches a closed list from the search above its header (#6431, #7904)", async () => {
     await render();
     const search = query("automation-search")!;
