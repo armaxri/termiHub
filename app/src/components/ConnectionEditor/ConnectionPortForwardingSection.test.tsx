@@ -107,15 +107,49 @@ afterEach(() => {
 });
 
 describe("the tunnels of a connection (#6028, slice 13)", () => {
-  it("asks to save first for an unsaved connection and explains each type", async () => {
+  it("offers Save and add tunnel for an unsaved connection (#8888)", async () => {
     seed([tunnel("t1", "conn-1")]);
-    await render(undefined);
+    const onSaveAndAddTunnel = vi.fn(() => Promise.resolve());
+    await act(async () => {
+      root.render(
+        withTooltip(
+          <ConnectionPortForwardingSection
+            connectionId={undefined}
+            canSave={true}
+            onSaveAndAddTunnel={onSaveAndAddTunnel}
+          />
+        )
+      );
+    });
     const unsaved = byTestId("connection-port-forwarding-unsaved")!;
-    expect(unsaved.textContent).toContain("Save this connection first");
-    expect(unsaved.textContent).toContain("ssh -L");
-    expect(unsaved.textContent).toContain("ssh -D");
+    expect(unsaved.textContent).toContain("saved on their own");
+    // The types are explained on the tunnel editor's cards, not here.
+    expect(unsaved.textContent).not.toContain("ssh -L");
     expect(byTestId("connection-port-forwarding-add")).toBeNull();
     expect(byTestId("tunnel-item-t1")).toBeNull();
+    const button = byTestId("connection-port-forwarding-save-and-add")!;
+    expect(button.textContent).toBe("Save and add tunnel");
+    expect(button.getAttribute("aria-disabled")).not.toBe("true");
+    await click(button);
+    expect(onSaveAndAddTunnel).toHaveBeenCalledTimes(1);
+    expect(actions.openTunnelEditorTab).not.toHaveBeenCalled();
+  });
+
+  it("marks Save and add tunnel like Save while the editor cannot save", async () => {
+    await act(async () => {
+      root.render(
+        withTooltip(
+          <ConnectionPortForwardingSection
+            connectionId={undefined}
+            canSave={false}
+            onSaveAndAddTunnel={() => undefined}
+          />
+        )
+      );
+    });
+    const button = byTestId("connection-port-forwarding-save-and-add")!;
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.getAttribute("data-invalid")).toBe("true");
   });
 
   it("lists only this connection's tunnels, on the rows of Services", async () => {
