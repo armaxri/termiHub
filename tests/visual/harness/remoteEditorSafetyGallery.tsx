@@ -6,7 +6,11 @@
  * `load-permission` (a file the user may not read), the external-change
  * banners (#8663): `conflict` (the file changed on the server), `gone` (it was
  * deleted or moved) and `reload-error` (a reload that could not read it), and
- * `binary-remote` / `binary-local` (the pane in place of a binary file, #8661).
+ * `binary-remote` / `binary-local` (the pane in place of a binary file, #8661),
+ * and the rest of the editor's states on the shared components (#8665):
+ * `loading`, `large-file`, `large-reload`, `read-only` (the sudo route),
+ * `read-only-copy`, `encoding`, `ftp`, `line-endings` and `stacked` (a lost
+ * link, a deleted file, a failed save and an advisory at once, in their order).
  * `?theme=` is `dark`
  * (default) or `light`. Audited by tests/visual/remoteEditorSafety.spec.ts.
  */
@@ -28,6 +32,10 @@ import { EditorFilePath } from "../../../app/src/components/FileEditor/EditorFil
 import { SaveErrorBanner } from "../../../app/src/components/FileEditor/SaveErrorBanner";
 import { FileConflictBanner } from "../../../app/src/components/FileEditor/FileConflictBanner";
 import { FileGoneBanner } from "../../../app/src/components/FileEditor/FileGoneBanner";
+import { EditorAdvisoryNotice } from "../../../app/src/components/FileEditor/EditorAdvisoryNotice";
+import { EditorLargeFileGuard } from "../../../app/src/components/FileEditor/EditorLargeFileGuard";
+import { EditorLoadingPane } from "../../../app/src/components/FileEditor/EditorLoadingPane";
+import { LargeReloadNotice } from "../../../app/src/components/FileEditor/LargeReloadNotice";
 import { fileLocation } from "../../../app/src/components/FileEditor/externalChange";
 import {
   describeEditorFailure,
@@ -92,7 +100,97 @@ function Frame({ link, children }: { link: RemoteLink; children?: React.ReactNod
   );
 }
 
+/** A full-pane state in the editor's frame. */
+function Pane({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="file-editor" data-testid="remote-editor-frame">
+      {children}
+    </div>
+  );
+}
+
+const ADVISORIES = {
+  "read-only": { kind: "read-only", route: "sudo", remote: true, host: HOST },
+  "read-only-copy": { kind: "read-only", route: "copy", remote: true, host: HOST },
+  encoding: { kind: "encoding", encoding: "ISO-8859-1" },
+  ftp: { kind: "ftp" },
+  "line-endings": { kind: "line-endings", writesAs: "CRLF" },
+} as const;
+
+/** The editor's other states (#8665), or `null` for a state drawn below. */
+function SharedState(): React.ReactElement | null {
+  if (state === "loading") {
+    return (
+      <Pane>
+        <EditorLoadingPane fileName={FILE} onCancel={noop} onClose={noop} />
+      </Pane>
+    );
+  }
+  if (state === "large-file") {
+    return (
+      <Pane>
+        <EditorLargeFileGuard
+          fileName="access.log"
+          size={268_435_456}
+          onOpen={noop}
+          onDownload={noop}
+          onClose={noop}
+        />
+      </Pane>
+    );
+  }
+  if (state === "large-reload") {
+    return (
+      <Frame link="up">
+        <LargeReloadNotice
+          size={52_428_800}
+          location={fileLocation(true, HOST)}
+          onReload={noop}
+          onDismiss={noop}
+        />
+      </Frame>
+    );
+  }
+  if (state in ADVISORIES) {
+    return (
+      <Frame link="up">
+        <EditorAdvisoryNotice
+          advisory={ADVISORIES[state as keyof typeof ADVISORIES]}
+          onDismiss={noop}
+        />
+      </Frame>
+    );
+  }
+  if (state === "stacked") {
+    return (
+      <Frame link="ended">
+        <FileGoneBanner
+          fileName={FILE}
+          host={HOST}
+          onRecreate={noop}
+          onSaveCopy={noop}
+          onClose={noop}
+        />
+        <SaveErrorBanner
+          failure={describeEditorFailure("save", FILE, new Error("channel closed"), {
+            remote: true,
+            link: "ended",
+            host: HOST,
+          })}
+          onReconnect={noop}
+          onSaveLocalCopy={noop}
+          onDismiss={noop}
+        />
+        <EditorAdvisoryNotice advisory={ADVISORIES["read-only"]} onDismiss={noop} />
+      </Frame>
+    );
+  }
+  return null;
+}
+
 function Gallery(): React.ReactElement {
+  const shared = SharedState();
+  if (shared) return shared;
   if (state === "binary-remote" || state === "binary-local") {
     return (
       <div className="file-editor" data-testid="remote-editor-frame">

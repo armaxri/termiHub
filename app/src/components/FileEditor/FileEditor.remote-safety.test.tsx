@@ -10,6 +10,7 @@ import { fakeBackend, type FakeBackend } from "@/test/fakeBackend";
 import { __emitSessionViewForTest, type ProjectedSessionLifecycle } from "@/store/sessionBridge";
 import { save } from "@/services/nativeDialog";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
+import { withTooltip } from "@/test/tooltip";
 
 vi.mock("@/services/nativeDialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("@/store/layoutSelectors", async () => {
@@ -191,7 +192,7 @@ let root: Root;
 
 function render(meta: EditorTabMeta = META) {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={meta} isVisible />));
   });
 }
 

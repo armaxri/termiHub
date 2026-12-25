@@ -64,3 +64,17 @@ export function readOnlyBannerText(route: ReadOnlyRoute, place: ReadOnlyPlace): 
 export function saveWithSudoTitle(host: string | null): string {
   return `Saves with root privileges on ${host ?? "the server"}`;
 }
+
+/**
+ * The read-only notice as the shared pane notice shows it (#8665): the
+ * heading says what is true ("This file is read-only for you."), the detail
+ * how to keep the changes. Together they read as {@link readOnlyBannerText}.
+ */
+export function readOnlyNotice(
+  route: ReadOnlyRoute,
+  place: ReadOnlyPlace
+): { heading: string; detail: string } {
+  const text = readOnlyBannerText(route, place);
+  const cut = text.indexOf(". ") + 1;
+  return { heading: text.slice(0, cut), detail: text.slice(cut + 1) };
+}

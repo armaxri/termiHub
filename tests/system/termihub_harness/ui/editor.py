@@ -106,8 +106,8 @@ class EditorUi(HarnessMixin):
 
         An undecodable file (binary / non-UTF-8) fails to load, so the editor
         never mounts a Monaco model and ``editorStatus`` stays empty — instead
-        ``FileEditor`` renders its ``file-editor__error`` panel (tagged
-        ``file-editor-error``). Same open gesture as :meth:`open_file_in_editor`,
+        ``FileEditor`` renders its failed-open pane (the shared empty-state card,
+        tagged ``file-editor-error``). Same open gesture as :meth:`open_file_in_editor`,
         but waits for that error panel rather than the status bar — asserting the
         app surfaces the failure gracefully instead of crashing.
         """

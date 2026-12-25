@@ -8,6 +8,7 @@ import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { utf8Base64 } from "@/test/fileBytes";
+import { withTooltip } from "@/test/tooltip";
 
 // Capture the external-change event callback the editor registers so the test
 // can fire a simulated `local-file-changed` event at it.
@@ -144,7 +145,7 @@ let root: Root;
 
 function render(meta: EditorTabMeta = LOCAL_META) {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />));
   });
 }
 

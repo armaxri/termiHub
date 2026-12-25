@@ -8,6 +8,7 @@ import type { EditorTabMeta } from "@/types/terminal";
 import type { FileEntry } from "@/types/generated/FileEntry";
 import { fakeBackend, type FakeBackend } from "@/test/fakeBackend";
 import type { CommandName } from "@/types/commands.generated";
+import { withTooltip } from "@/test/tooltip";
 
 // Remote tabs don't OS-watch, but FileEditor still imports onLocalFileChanged;
 // stub it so the module resolves (it is never invoked for remote tabs). Keep the
@@ -171,7 +172,7 @@ let root: Root;
 
 function render(meta: EditorTabMeta, isVisible = true) {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible={isVisible} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={meta} isVisible={isVisible} />));
   });
 }
 

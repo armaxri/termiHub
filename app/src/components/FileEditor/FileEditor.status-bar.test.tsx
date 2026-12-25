@@ -15,6 +15,7 @@ import { FileEditor } from "./FileEditor";
 import type { EditorTabMeta } from "@/types/terminal";
 import type { FileEntry } from "@/types/generated/FileEntry";
 import { fakeBackend, type CommandHandlers } from "@/test/fakeBackend";
+import { withTooltip } from "@/test/tooltip";
 
 // A Monaco mock that mounts a model shaped like the real one: it normalises a
 // mixed text to its dominant line ending at once, and `setEOL` rewrites them.
@@ -119,7 +120,7 @@ let root: Root;
 async function open(path: string, bytes: number[]) {
   const backend = fakeBackend({ ...MOUNT, local_read_file_bytes: () => b64(bytes) });
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={localMeta(path)} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={localMeta(path)} isVisible={true} />));
   });
   await flush();
   return backend;

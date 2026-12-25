@@ -14,6 +14,7 @@ import type { EditorTabMeta } from "@/types/terminal";
 import type { FileEntry } from "@/types/generated/FileEntry";
 import { fakeBackend, type CommandHandlers } from "@/test/fakeBackend";
 import { getLayoutTabGroups } from "@/store/layoutSelectors";
+import { withTooltip } from "@/test/tooltip";
 
 vi.mock("@/store/layoutSelectors", async () => {
   const actual =
@@ -109,7 +110,7 @@ let root: Root;
 
 function render(meta: EditorTabMeta) {
   act(() => {
-    root.render(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />);
+    root.render(withTooltip(<FileEditor tabId={TAB_ID} meta={meta} isVisible={true} />));
   });
 }
 
