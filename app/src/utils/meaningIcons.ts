@@ -16,6 +16,8 @@ import {
   FileArchive,
   FileClock,
   LayoutList,
+  Maximize2,
+  Minimize2,
   Link2Off,
   MonitorCloud,
   OctagonX,
@@ -187,6 +189,12 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   and a past network-tool run's Re-run. The counter-clockwise arrow, so it
  *   is not Connect's play triangle nor Retry's circling arrows. The arrow also
  *   means Restart, Reset to default and Reload, which import it directly.
+ * - `maximizePanel`: Maximize panel, one tab over the whole window (#8864):
+ *   the terminal toolbar's "…" menu, the tab and terminal menus and the
+ *   palette. The outward arrows, so it is not a split or a window glyph.
+ * - `restorePanel`: Restore panel, leaving the maximized view (#8864): the
+ *   maximized view's Restore button and the menus' "Restore panel". The
+ *   inward arrows, never the close X: restoring keeps the tab and its session.
  *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
@@ -229,6 +237,8 @@ export const MEANING_ICONS = {
   reportProblem: Bug,
   exportDiagnostics: FileArchive,
   runAgain: RotateCcw,
+  maximizePanel: Maximize2,
+  restorePanel: Minimize2,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */

@@ -29,6 +29,7 @@ export function useCommandToggleState(): CommandToggleState {
     const tab = getActiveTab(s);
     return tab?.contentType === "terminal" ? (tab.sessionId ?? null) : null;
   });
+  const maximized = useAppStore((s) => s.zoomedTabId !== null);
   const logging = useSessionLoggingStore(
     (s) => activeSessionId !== null && s.sessions.has(activeSessionId)
   );
@@ -46,8 +47,9 @@ export function useCommandToggleState(): CommandToggleState {
       logging,
       runningAutomation,
       pinned,
+      maximized,
     }),
-    [recording, runTarget, broadcasting, lastScope, logging, runningAutomation, pinned]
+    [recording, runTarget, broadcasting, lastScope, logging, runningAutomation, pinned, maximized]
   );
 }
 

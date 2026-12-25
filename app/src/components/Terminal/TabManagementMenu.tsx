@@ -19,6 +19,7 @@ import { keepsPinnedHint } from "@/utils/pinnedTabs";
 import { getActionAccelerator } from "@/services/keybindings";
 import { actionLabel } from "@/services/actionLabel";
 import { localKeyShortcut } from "@/services/localKeys";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 /**
  * The tab-management actions every tab kind's context menu offers (#7061):
@@ -247,6 +248,32 @@ export function TabManagementMove({
         />
       )}
     </>
+  );
+}
+
+/**
+ * "Maximize panel", or "Restore panel" while this tab is the maximized one
+ * (#8864): the tab over the whole window, the way Cmd/Ctrl+Shift+Enter does,
+ * named and keyed like the palette's command. The tab menu and the in-terminal
+ * menu both show it, so a mouse user finds the feature.
+ */
+export function TabManagementMaximize({
+  onToggleMaximize,
+  maximized = false,
+}: {
+  onToggleMaximize?: () => void;
+  maximized?: boolean;
+}) {
+  if (!onToggleMaximize) return null;
+  const Icon = maximized ? MEANING_ICONS.restorePanel : MEANING_ICONS.maximizePanel;
+  return (
+    <MenuItem
+      onSelect={() => onToggleMaximize()}
+      shortcut={getActionAccelerator("zoom-panel")}
+      data-testid="tab-context-maximize"
+    >
+      <Icon size={ICON_SIZE.sm} /> {actionLabel("zoom-panel", { maximized })}
+    </MenuItem>
   );
 }
 

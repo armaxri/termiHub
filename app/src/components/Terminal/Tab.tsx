@@ -135,6 +135,8 @@ interface TabProps {
   keepsPinned?: { others?: number; right?: number; all?: number };
   /** Pin or unpin the tab (#7060); the menu item follows `tab.pinned`. */
   onPin?: () => void;
+  /** Maximize the tab over the window, or restore it (#8864). */
+  onToggleMaximize?: () => void;
   onSetColor?: () => void;
   /**
    * Disconnect the tab's live backend session while keeping the tab open in a
@@ -293,6 +295,7 @@ export function Tab({
   onCloseAll,
   keepsPinned,
   onPin,
+  onToggleMaximize,
   onSetColor,
   onDisconnect,
   sessionAction,
@@ -675,6 +678,7 @@ export function Tab({
     onStopAutomation: runningAutomation ? onStopAutomation : undefined,
     onRunAutomation: isTerminalTab && !runningAutomation ? onRunAutomation : undefined,
     onEndSession: isTerminalTab ? onDisconnect : undefined,
+    onToggleMaximize,
     moveSection: (
       <TabManagementMove
         onMoveLeft={onMoveLeft}

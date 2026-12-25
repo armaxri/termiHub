@@ -19,6 +19,7 @@ import { actionLabel, actionTitle } from "@/services/actionLabel";
 import { useAppStore } from "@/store/appStore";
 import { selectRunTarget } from "@/hooks/useCommandStateLabels";
 import { SerialLineMenuItems } from "./SerialLineMenuItems";
+import { MEANING_ICONS } from "@/utils/meaningIcons";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 /** Keeps the open menu this far from every window edge (same as the file browser menu, #5624). */
@@ -67,6 +68,13 @@ export interface TerminalToolbarMoreProps {
    * panel, which hides the row.
    */
   onEvenOutPanels?: () => void;
+  /**
+   * Maximize the active tab over the window, or restore it (#8864). Absent
+   * without an active tab, which hides the row.
+   */
+  onToggleMaximize?: () => void;
+  /** A tab is maximized, so the row reads "Restore panel" (#8864). */
+  maximized?: boolean;
   /** The active tab when it is a connected, direct serial terminal (#6753). */
   serialTab?: { id: string; sessionId: string } | null;
 }
@@ -201,13 +209,29 @@ function MoreMenuItems({
   onStopRun,
   onMergePanel,
   onEvenOutPanels,
+  onToggleMaximize,
+  maximized = false,
   serialTab,
 }: TerminalToolbarMoreProps) {
   // Every row is named by its action (#8735), as the palette and Keyboard
   // settings name it; a toggle by what a click does now.
   const runTarget = useAppStore(selectRunTarget);
+  const MaximizeIcon = maximized ? MEANING_ICONS.restorePanel : MEANING_ICONS.maximizePanel;
   return (
     <>
+      {onToggleMaximize && (
+        <>
+          <MenuItem
+            icon={<MaximizeIcon size={ICON_SIZE.sm} />}
+            shortcut={getActionAccelerator("zoom-panel")}
+            onSelect={onToggleMaximize}
+            data-testid="terminal-view-maximize-panel"
+          >
+            {actionLabel("zoom-panel", { maximized })}
+          </MenuItem>
+          {!onMergePanel && <MenuSeparator />}
+        </>
+      )}
       {onMergePanel && (
         <>
           <MenuItem
