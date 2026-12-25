@@ -14,16 +14,26 @@ from __future__ import annotations
 
 import sys
 import time
+from dataclasses import dataclass
+from typing import Optional
 
 import pytest
 
 from termihub_harness import (
+    NATIVE_SSH_TARGET,
+    REMOTE_AGENT_PORT,
+    SSH_HOST,
+    SSH_PASSWORD,
+    SSH_USERNAME,
+    AgentUi,
     ConnectionsUi,
     PasswordPromptUi,
+    SidebarUi,
     SystemTest,
     TabsUi,
     TELNET_HOST,
     TELNET_PORT,
+    TELNET_SERVICE,
     TerminalUi,
     unique_name,
 )
@@ -289,3 +299,145 @@ class TestTelnetAutoLoginRejected(
         session = srv.sessions[before]
         assert session.logins == [(DROP_USER, False)], session.logins
         assert self.terminal_session_status(tab_id) == "connected"
+
+
+#: The Docker telnet container's port inside the compose network (not published).
+TELNET_CONTAINER_PORT = 23
+#: The Docker telnet container's account (``tests/docker/telnet-server``).
+TELNET_CONTAINER_USER = "testuser"
+#: Why the agent-hosted case skips on Windows: its agent host is this computer,
+#: and the host-side telnet server needs a POSIX pseudo-terminal.
+AGENT_TELNET_WINDOWS_REASON = (
+    "the agent-hosted telnet test's host-side telnet server needs a POSIX pty"
+)
+
+
+@dataclass(frozen=True)
+class AgentTelnetTarget:
+    """A telnet server as the deployed agent's host reaches it."""
+
+    host: str
+    port: int
+    username: str
+    #: The in-test server, when the target is one (its logins are readable).
+    server: Optional[TelnetServer]
+
+
+@pytest.fixture(scope="class")
+def agent_telnet_target(request):
+    """A telnet server the ``remote_agent_fixtures`` agent host can reach (#8768).
+
+    On the Linux lanes the agent runs in the ``remote-agent`` container, whose
+    loopback is not this computer's: the target is the Docker ``telnet-server``
+    by its compose service name on the shared ``test-net``. On the macOS native
+    sshd lane the agent host is this computer, so the target is the same
+    loopback :func:`telnet_drop_server` TELNET-04 and TELNET-05 use.
+    """
+    if NATIVE_SSH_TARGET is not None:
+        srv = request.getfixturevalue("telnet_drop_server")
+        target = AgentTelnetTarget("127.0.0.1", srv.port, DROP_USER, srv)
+    else:
+        request.getfixturevalue("telnet_fixtures")
+        target = AgentTelnetTarget(
+            TELNET_SERVICE, TELNET_CONTAINER_PORT, TELNET_CONTAINER_USER, None
+        )
+    request.cls.target = target
+    return target
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason=AGENT_TELNET_WINDOWS_REASON)
+@pytest.mark.usefixtures("remote_agent_fixtures", "agent_telnet_target")
+@pytest.mark.native_sshd
+class TestAgentTelnetAutoLoginRejected(
+    AgentUi, PasswordPromptUi, SidebarUi, TerminalUi, TabsUi, SystemTest
+):
+    """TELNET-06: a rejected auto-login on an agent-hosted telnet session (#8768).
+
+    The agent hosts the telnet session and its backend sees the device answer
+    the wrong password with the login prompt again. The agent forwards that
+    as ``connection.autoLoginFailure`` and the desktop tab shows the same
+    "Auto-login was rejected" strip as a direct session (#8761), never the
+    password. Edit connection opens the agent's saved definition on its
+    password.
+    """
+
+    target: AgentTelnetTarget
+
+    @pytest.fixture(autouse=True)
+    def _cleanup(self):
+        yield
+        self.dismiss_connection_error_if_present()
+        self.switch_to_connections_sidebar()
+        for agent in self.remote_agents():
+            if agent.get("connectionState") not in (None, "disconnected"):
+                self.disconnect_agent(agent["name"])
+        self.close_all_tabs()
+
+    def _connected_agent(self) -> dict:
+        """Create and connect an agent on the deployed-agent host."""
+        name = unique_name("agent-telnet")
+        agent = self.create_deployed_agent(
+            name,
+            host=SSH_HOST,
+            port=REMOTE_AGENT_PORT,
+            username=SSH_USERNAME,
+            password=SSH_PASSWORD,
+        )
+        self.connect_agent(name)
+        self.handle_password_prompt(SSH_PASSWORD)
+        self.wait_agent_connected(name)
+        return agent
+
+    def _editor_tab_for(self, def_id: str) -> Optional[dict]:
+        """The active tab when it is the agent-definition editor of ``def_id``."""
+        tab = self.active_tab() or {}
+        meta = tab.get("connectionEditorMeta") or {}
+        return tab if meta.get("agentDefinitionId") == def_id else None
+
+    def test_agent_hosted_wrong_password_shows_the_rejected_strip(self):
+        target = self.target
+        self.close_all_tabs()
+        agent = self._connected_agent()
+        definition = self.create_agent_definition(
+            agent["name"],
+            unique_name("agent-telnet-auto-rejected"),
+            session_type="telnet",
+            selects={"authMethod": "password"},
+            fields={
+                "host": target.host,
+                "port": str(target.port),
+                "username": target.username,
+                "password": WRONG_PASSWORD,
+            },
+        )
+        before_sessions = len(target.server.sessions) if target.server else 0
+        before_tabs = self.tab_count()
+        self.open_persistent_definition(definition["id"])
+        self.wait(lambda: self.tab_count() > before_tabs, what="the agent telnet tab")
+        tab_id = self.wait(lambda: self.active_tab(), what="the active agent telnet tab")["id"]
+
+        self.wait(
+            lambda: self.driver.exists(AUTO_LOGIN_STRIP),
+            timeout=45.0,
+            what="the auto-login rejected strip on the agent-hosted telnet tab",
+        )
+        text = self.driver.get_text(AUTO_LOGIN_STRIP)
+        assert "Auto-login was rejected" in text, text
+        assert WRONG_PASSWORD not in text, "the strip showed the password"  # unbound: typed secret
+        assert WRONG_PASSWORD not in self.driver.read_terminal(tab_id), "the password was shown"
+        assert self.terminal_session_status(tab_id) == "connected"
+        if target.server is not None:
+            # One attempt, never a retry (the container's login is not readable).
+            session = target.server.sessions[before_sessions]
+            assert session.logins == [(target.username, False)], session.logins
+
+        # Edit connection opens the agent's saved definition on its password.
+        self.driver.click("auto-login-failure-edit-btn")
+        tab = self.wait(
+            lambda: self._editor_tab_for(definition["id"]),
+            what="the agent-definition editor of the telnet definition",
+        )
+        meta = tab["connectionEditorMeta"]
+        assert meta.get("connectionId") == agent["id"], meta
+        assert (meta.get("focusRequest") or {}).get("field") == "password", meta
+        self.wait(lambda: self.driver.exists("field-password"), what="the Password field")
