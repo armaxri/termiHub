@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DndContext, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
+import { DndContext, type DragEndEvent } from "@dnd-kit/core";
+import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { Plus } from "lucide-react";
 import { Button, Select, TOAST_AVOID_PROPS } from "@/components/ui";
 import { TransferEntryRow, useTransferSiblingNames } from "@/components/TransferQueue";
@@ -240,7 +240,15 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
     return listing.entries.filter((e) => selected.has(e.path));
   };
 
-  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
+  // A file is copied across from the keyboard with F5 (#8589).
+  const dnd = useDndSetup({
+    pointer: POINTER_SENSOR_OPTIONS,
+    keyboardRoute: DND_KEYBOARD_ROUTE.transferCopy,
+    nameOf: (item) => {
+      const drag = asFileDragData(item.data.current);
+      return drag ? describeEntries(drag.entries) : undefined;
+    },
+  });
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       const drag = asFileDragData(event.active.data.current);
@@ -286,7 +294,7 @@ export function TransferView({ tabId, meta, isVisible }: TransferViewProps) {
       data-testid="transfer-view"
     >
       <DndContext
-        sensors={sensors}
+        {...dnd}
         collisionDetection={fileListCollisionDetection}
         onDragEnd={handleDragEnd}
       >

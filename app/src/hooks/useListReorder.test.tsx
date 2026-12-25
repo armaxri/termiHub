@@ -179,7 +179,9 @@ describe("useReorderRow", () => {
       )
     );
     const row = container.querySelector('[data-testid="a"]') as HTMLElement;
-    expect(row.getAttribute("aria-roledescription")).toBe("draggable");
+    // Draggable, yet it keeps its own role: no "draggable" role description (#8589).
+    expect(row.getAttribute("aria-describedby")).toMatch(/^DndDescribedBy-/);
+    expect(row.getAttribute("aria-roledescription")).toBeNull();
     expect(row.className).toBe("");
   });
 });

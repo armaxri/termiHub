@@ -10,6 +10,8 @@ vi.mock("@/services/api", async (importOriginal) => {
     deleteRestoreSafetyCopy: vi.fn(),
     undoBackupRestore: vi.fn(),
     restartAfterBackupRestore: vi.fn(),
+    // Every window agrees to the restart unless a test says otherwise (#8569).
+    requestRestartConsent: vi.fn(() => Promise.resolve(true)),
     localOpenFolder: vi.fn(),
   };
 });

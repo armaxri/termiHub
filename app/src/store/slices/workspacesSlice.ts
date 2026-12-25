@@ -8,7 +8,9 @@ import {
   duplicateWorkspace as apiDuplicateWorkspace,
   reorderWorkspaces as apiReorderWorkspaces,
 } from "@/services/workspaceApi";
+import { getActiveWorkspace, setActiveWorkspaceOrThrow } from "@/services/workspaceSettings";
 import { reorderAndPersist } from "@/store/listReorder";
+import { tf } from "@/i18n/catalog";
 import type { WorkspaceSummary, WorkspaceDefinition } from "@/types/workspace";
 import { frontendLog } from "@/utils/frontendLog";
 
@@ -52,6 +54,13 @@ export interface WorkspacesSlice {
   duplicateWorkspaceInBackend: (workspaceId: string) => Promise<void>;
   /** Move a workspace in the user's order and store it (#7906). */
   reorderWorkspaces: (oldIndex: number, newIndex: number) => Promise<void>;
+  /**
+   * Leave the active workspace (#8543): no workspace is active afterwards, so
+   * its theme, font, default directory and environment stop applying and the
+   * global settings return. The open tabs stay as they are: nothing is closed,
+   * so nothing can be lost and no confirm is needed.
+   */
+  leaveWorkspace: () => Promise<void>;
 }
 
 export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSlice> = (
@@ -101,6 +110,25 @@ export const createWorkspacesSlice: StateCreator<AppState, [], [], WorkspacesSli
       },
       { oldIndex, newIndex }
     ),
+
+  leaveWorkspace: async () => {
+    const name = getActiveWorkspace()?.name ?? get().activeWorkspaceName;
+    if (name === null) return;
+    try {
+      await setActiveWorkspaceOrThrow(null);
+    } catch (err) {
+      frontendLog("app_store", `Failed to leave workspace: ${errorMessage(err)}`);
+      toast.failure({
+        title: tf("workspace.leave.failed", { name }),
+        reason: err,
+        retry: () => void get().leaveWorkspace(),
+      });
+      return;
+    }
+    // The feedback is in place: the "Active" mark and the status-bar item go,
+    // and the global theme and font return.
+    set({ activeWorkspaceName: null });
+  },
 
   duplicateWorkspaceInBackend: async (workspaceId) => {
     try {

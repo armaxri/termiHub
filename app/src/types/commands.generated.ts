@@ -192,7 +192,13 @@ import type { Writability } from "@/types/generated/Writability";
 import type { XServerStatusReport } from "@/types/generated/XServerStatusReport";
 import type { JsonValue } from "@/types/plugin";
 import type { RemoteDesktopInput } from "@/types/remoteDesktop";
-import type { ClientPoint, TabHandoffRecord, WindowRestorePayload } from "@/types/window";
+import type {
+  AppRestartReason,
+  ClientPoint,
+  QuitReason,
+  TabHandoffRecord,
+  WindowRestorePayload,
+} from "@/types/window";
 import type { XServerConsentDecision } from "@/types/xserver";
 import type { RestoreLastSessionMode } from "@/utils/restoreMode";
 
@@ -782,6 +788,7 @@ export interface Commands {
   };
   projection_unsubscribe: { args: { region: string; subscriptionId: string }; result: unknown };
   prune_dead_agents: { args: undefined; result: Array<string> };
+  quit_request_reason: { args: undefined; result: QuitReason };
   quit_window_listening: { args: undefined; result: boolean };
   quit_window_prompting: { args: undefined; result: unknown };
   quit_window_ready: { args: undefined; result: unknown };
@@ -921,6 +928,7 @@ export interface Commands {
     result: AgentCoordinatedUpdateResult;
   };
   request_app_quit: { args: undefined; result: unknown };
+  request_restart_consent: { args: { reason: AppRestartReason }; result: boolean };
   rescan_connection_type: { args: { typeId: string }; result: Array<ConnectionTypeInfo> };
   reset_credential_store: { args: undefined; result: ResetCredentialStoreResult };
   resize_terminal: { args: { sessionId: string; cols: number; rows: number }; result: unknown };

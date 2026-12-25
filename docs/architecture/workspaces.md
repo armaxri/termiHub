@@ -65,7 +65,10 @@ the same name, or a per-connection terminal font always wins.
   `WorkspaceDefinition`, `app/src-tauri/src/workspace/settings.rs`) inside `workspaces.json`,
   so export/import, duplicate and the unified backup carry them. Unknown override keys round-trip verbatim.
 - **Active workspace.** Launching a workspace (or saving the current layout as one)
-  marks it active on the backend (`set_active_workspace`). The backend broadcasts
+  marks it active on the backend (`set_active_workspace`). **Leave workspace** (the store's
+  `leaveWorkspace`) clears it with `set_active_workspace(null)` and keeps the open tabs, so it
+  needs no confirm. The active workspace is not tied to its tabs: closing them does not
+  clear it. The backend broadcasts
   `active-workspace-changed` to every window, including when the active workspace is
   edited or deleted; a newly opened window reads `get_active_workspace`.
 - **Active workspace across restarts.** The active workspace id is persisted in

@@ -58,6 +58,7 @@ import {
 } from "lucide-react";
 import { StopIcon } from "@/components/ui/StopIcon";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
+import { FIRST_STEP_ACTIONS } from "@/utils/firstStepActions";
 
 /** The glyph of a command that has none of its own. */
 export const DEFAULT_COMMAND_ICON: LucideIcon = MEANING_ICONS.command;
@@ -71,7 +72,7 @@ const ACTION_ICONS: Record<string, LucideIcon> = {
   "stop-all-services": StopIcon,
   "lock-passwords": Lock,
   "show-shortcuts": Keyboard,
-  "new-terminal": MEANING_ICONS.terminal,
+  "new-terminal": FIRST_STEP_ACTIONS.newTerminal.icon,
   "close-tab": X,
   "next-tab": ChevronRight,
   "go-to-tab": ListTree,

@@ -12,6 +12,7 @@ import {
 import { onAppUpdateDownloadProgress } from "@/services/events";
 import { currentSettingsView } from "../settingsBridge";
 import { frontendLog } from "@/utils/frontendLog";
+import { confirmAppRestart } from "@/utils/appRestartGuard";
 import { errorMessage } from "@/utils/errorMessage";
 import type { AppUpdateErrorKind } from "@/types/generated/AppUpdateErrorKind";
 import { toAppUpdateError } from "@/components/UpdateNotification/appUpdateError";
@@ -89,7 +90,11 @@ export interface UpdateCheckerSlice {
    * `appUpdateFailure`). Installs nothing.
    */
   downloadAppUpdate: () => Promise<void>;
-  /** Install the downloaded update and restart termiHub (#5758). */
+  /**
+   * Install the downloaded update and restart termiHub (#5758). Every window
+   * is asked first, as a quit asks (#8569): when the user cancels in the close
+   * decision, nothing is installed and the update stays ready.
+   */
   restartToInstallUpdate: () => Promise<void>;
 }
 
@@ -208,6 +213,13 @@ export const createUpdateCheckerSlice: StateCreator<AppState, [], [], UpdateChec
     if (get().appUpdateInstall.phase !== "ready") {
       throw new Error("No downloaded update to install.");
     }
+    // The restart ends the app: ask first, as a quit does (#8569). Cancel
+    // keeps everything open and the update ready for a later restart.
+    if (!(await confirmAppRestart("restartToUpdate"))) {
+      frontendLog("update", "Restart to update cancelled in the close decision");
+      return;
+    }
+    if (get().appUpdateInstall.phase !== "ready") return;
     set({ appUpdateInstall: { ...get().appUpdateInstall, phase: "restarting" } });
     try {
       // On success the app exits and restarts on the new version.

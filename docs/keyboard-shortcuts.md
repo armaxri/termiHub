@@ -654,6 +654,19 @@ In the terminal's search bar:
 | <kbd>Shift</kbd>+<kbd>Enter</kbd> | Go to the previous match |
 | <kbd>Esc</kbd>                    | Close the search bar     |
 
+## Log Viewer search keys
+
+The Log Viewer's search answers to:
+
+| Key                                         | Action                                                           |
+| ------------------------------------------- | ---------------------------------------------------------------- |
+| <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> | Anywhere in the Log Viewer: focus its search and select its text |
+| <kbd>Esc</kbd>                              | In the search field: clear the search                            |
+
+The key belongs to the Log Viewer, so a focused terminal keeps
+<kbd>Cmd</kbd>+<kbd>F</kbd> for its own find. The part of each entry the
+search matched is highlighted, the same as in every other search.
+
 ## Settings search keys
 
 Opening Settings with its shortcut (<kbd>Cmd</kbd>+<kbd>,</kbd> /

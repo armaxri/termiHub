@@ -137,6 +137,8 @@ describe("PluginDenialToasts (#4188)", () => {
     expect(opts.duration).toBeUndefined();
     expect(opts.history).toBeUndefined();
     expect(opts.id).toBe(denialToastId("sniffer"));
+    // The Blocked "no" sign, not the warning triangle (#8561).
+    expect(opts.glyph).toBe("blocked");
     expect(opts.description).not.toContain("Log Viewer");
     expect(opts.action.label).toBe("Show plugin");
     expect(opts.action.testId).toBe("plugin-denial-toast-show-sniffer");

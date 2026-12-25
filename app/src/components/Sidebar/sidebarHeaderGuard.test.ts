@@ -166,8 +166,14 @@ describe("every sidebar view has the one header layout (#7904)", () => {
       .map((file) => relative(SRC_DIR, file))
       .filter((file) => code(file).includes("<SidebarNoResults"))
       // Windows paths use backslashes; compare in POSIX form.
-      .map((file) => file.split("\\").join("/"));
-    expect(users).toEqual(["components/ui/SidebarSearch.tsx"]);
+      .map((file) => file.split("\\").join("/"))
+      .sort();
+    // The Log Viewer's search is not a sidebar list, but its no-match state is
+    // the same block, so it reads the same (#8574).
+    expect(users).toEqual([
+      "components/LogViewer/LogViewer.tsx",
+      "components/ui/SidebarSearch.tsx",
+    ]);
   });
 
   it("no view adds a hint line under its no-results block (#8175)", () => {

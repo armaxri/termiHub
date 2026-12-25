@@ -59,7 +59,7 @@ use termihub_core::util::quote_name::quote_name;
 use serde_json::Value;
 use tracing::{error, warn};
 
-use crate::connection::recovery::RecoveryWarning;
+use crate::connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use crate::utils::fs::write_atomic;
 use crate::utils::migrate::{
     backup_corrupt_file, is_unbacked_corrupt, protect_unbacked_corrupt, release_unbacked_corrupt,
@@ -172,6 +172,7 @@ pub fn load(path: &Path, file_name: &str) -> LoadedTrustFile {
                  was left unchanged and is not used by this version, so hosts you trusted will \
                  ask for confirmation again, and new decisions are kept only until termiHub \
                  closes. Update termiHub to use them.",
+                RecoveryWarningKind::NewerVersion,
             );
         }
     };
@@ -188,6 +189,7 @@ pub fn load(path: &Path, file_name: &str) -> LoadedTrustFile {
                 "Your remembered host keys could not be read. The file was left unchanged; \
                  hosts you trusted will ask for confirmation again, and new decisions are kept \
                  only until termiHub closes.",
+                RecoveryWarningKind::Recovered,
             );
         }
     };
@@ -225,7 +227,12 @@ impl LoadedTrustFile {
 
 /// A load that must not interpret or overwrite the file: no entries, writes
 /// refused for `reason`, and one warning carrying `message`.
-fn refused(file_name: &str, reason: String, message: &str) -> LoadedTrustFile {
+fn refused(
+    file_name: &str,
+    reason: String,
+    message: &str,
+    kind: RecoveryWarningKind,
+) -> LoadedTrustFile {
     error!("{reason}");
     LoadedTrustFile {
         entries: TrustEntries::new(),
@@ -233,6 +240,7 @@ fn refused(file_name: &str, reason: String, message: &str) -> LoadedTrustFile {
             file_name: file_name.to_string(),
             message: message.to_string(),
             details: Some(reason.clone()),
+            kind,
         }],
         write_refused: Some(reason),
     }
@@ -298,6 +306,7 @@ fn recover_corrupt(path: &Path, file_name: &str, parsed: Result<Value, String>) 
         }
     };
     out.warnings.push(RecoveryWarning {
+        kind: RecoveryWarningKind::Recovered,
         file_name: file_name.to_string(),
         message,
         details: Some(details),

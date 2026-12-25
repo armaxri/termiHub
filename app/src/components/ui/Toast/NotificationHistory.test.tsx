@@ -100,6 +100,35 @@ describe("Recent notifications panel (#6904)", () => {
     expect(rows[0].querySelector("time")?.getAttribute("dateTime")).toBeTruthy();
   });
 
+  it('draws a blocked warning\'s "no" sign in the toast and its row, else the triangle (#8561)', async () => {
+    render(
+      <>
+        <ToastProvider />
+        <NotificationHistory />
+      </>
+    );
+    act(() => {
+      toast.warning("Blocked a plugin request", { glyph: "blocked", testId: "blocked" });
+      toast.warning("Couldn't reopen “Untitled”", { testId: "lost" });
+    });
+    await waitFor(
+      () => document.querySelectorAll('[data-sonner-toast][data-type="warning"]').length === 2
+    );
+    const toastIcons = Array.from(
+      document.querySelectorAll('[data-sonner-toast][data-type="warning"] [data-icon]')
+    ).map((icon) => icon.querySelector("svg")?.getAttribute("class") ?? "");
+    expect(toastIcons.filter((c) => c.includes("lucide-ban"))).toHaveLength(1);
+    expect(toastIcons.filter((c) => c.includes("lucide-triangle-alert"))).toHaveLength(1);
+
+    act(() => openNotificationHistory());
+    await waitFor(() => q("notification-history") !== null);
+    const rows = all("notification-history-entry");
+    expect(rows.map((r) => r.dataset.glyph)).toEqual([undefined, "blocked"]);
+    expect(rows[1].querySelector("svg.lucide-ban")).not.toBeNull();
+    expect(rows[1].querySelector("svg.lucide-triangle-alert")).toBeNull();
+    expect(rows[0].querySelector("svg.lucide-triangle-alert")).not.toBeNull();
+  });
+
   it("runs a still-valid action from the panel and takes its toast down", async () => {
     const retry = vi.fn();
     render(

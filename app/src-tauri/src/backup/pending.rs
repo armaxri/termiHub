@@ -39,7 +39,7 @@ use super::commit::{
 };
 use super::restore::{PendingManifest, MANIFEST_FILE, PENDING_DIR, STAGING_DIR};
 use super::{deferred, key_details, plugins, restored_off, safety_copy, sections};
-use crate::connection::recovery::RecoveryWarning;
+use crate::connection::recovery::{RecoveryWarning, RecoveryWarningKind};
 use crate::utils::fs::write_atomic;
 
 /// Snapshot of the originals, taken before the swap.
@@ -164,6 +164,7 @@ fn failure_warning(config_dir: &Path, pending: &Path, mut details: String) -> Re
         }
     };
     RecoveryWarning {
+        kind: RecoveryWarningKind::Recovered,
         file_name: "backup restore".to_string(),
         message,
         details: Some(details),

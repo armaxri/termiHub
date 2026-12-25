@@ -233,7 +233,10 @@ fn a_connections_file_from_a_newer_version_is_left_intact_with_a_warning() {
         .iter()
         .find(|w| w.file_name == "connections.json")
         .expect("a newer-schema warning");
-    assert!(w.message.contains("newer version"), "{}", w.message);
+    assert_eq!(
+        w.kind,
+        crate::connection::recovery::RecoveryWarningKind::NewerVersion
+    );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
     assert_booted(&app, &calls);
 }
