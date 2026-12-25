@@ -239,6 +239,10 @@ pub enum IpcErrorCode {
     /// The server offers no security type termiHub supports, from a core
     /// `ConnectFailureKind::SecurityUnsupported` (#6590).
     SecurityUnsupported,
+    /// A new-container connect could not get its image — no such image or
+    /// tag, or a registry that refused access — from a core
+    /// `ConnectFailureKind::ImageUnavailable` (#8754).
+    ImageUnavailable,
     /// An agent update was refused because the binary's signature did not
     /// verify (the agent's `UPDATE_SIGNATURE_REJECTED`, or the desktop's own
     /// check before upload). The security failure: nothing was changed, and
@@ -322,6 +326,7 @@ impl IpcErrorCode {
             K::TlsFailed => Self::TlsFailed,
             K::HelperUnavailable => Self::HelperUnavailable,
             K::SecurityUnsupported => Self::SecurityUnsupported,
+            K::ImageUnavailable => Self::ImageUnavailable,
         }
     }
 
@@ -928,6 +933,12 @@ mod tests {
                 K::SecurityUnsupported,
                 IpcErrorCode::SecurityUnsupported,
                 "security_unsupported",
+            ),
+            // A container image the runtime could not get (#8754).
+            (
+                K::ImageUnavailable,
+                IpcErrorCode::ImageUnavailable,
+                "image_unavailable",
             ),
         ];
         // Every core kind but `AuthFailed` (its own variant) has a case.

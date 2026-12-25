@@ -21,10 +21,18 @@ const en = {
     "The connection timed out. Check that the host is reachable, the address and port are correct, and that no firewall is blocking the connection.",
   "connection.hint.timeout.serial":
     "The serial port did not respond in time. Check that the device is connected and that the baud rate matches the device.",
+  // A container connect names the runtime it uses (#8754).
   "connection.hint.timeout.docker":
     "The connection timed out. Check that Docker is running and that the container is reachable.",
+  "connection.hint.timeout.podman":
+    "The connection timed out. Check that Podman is running and that the container is reachable.",
+  "connection.hint.timeout.dockerOrPodman":
+    "The connection timed out. Check that Docker or Podman is running and that the container is reachable.",
   "connection.hint.timeout.local":
     "Starting the local shell timed out. Check that the configured shell exists and is executable.",
+  // WSL has no shell setting; a first distribution start is slow (#8754).
+  "connection.hint.timeout.wsl":
+    "The distribution did not start in time. A first start can take a minute, so select “Retry”. To see why it stalls, run:",
   // A remote desktop that never finished: it hung while connecting (address,
   // port, firewall) or while signing in (the server's security settings, #6481).
   "connection.hint.timeout.rdp":
@@ -71,7 +79,10 @@ const en = {
     "This WSL distribution is not installed on this computer. Choose an installed one in the connection's Distribution setting, or install it.",
   "connection.hint.notFound.wslNamed":
     "“{name}” is not installed on this computer. Choose an installed distribution in the connection's Distribution setting, or install it with:",
-  "connection.hint.permission.title": "Permission denied",
+  // A serial port the OS will not open names itself, like a busy one; the
+  // hint leads and the OS text stays behind Details (#8754).
+  "connection.heading.permission.serial": "No permission to open the serial port",
+  "connection.heading.permission.serialNamed": "No permission to open {port}",
   "connection.hint.permission.serial.linux":
     "On Linux, add your user to the dialout group and re-login:",
   // Only Linux gates serial ports behind a group (#1831). On Windows a port
@@ -79,8 +90,9 @@ const en = {
   // permission error there is a genuine access-rights problem.
   "connection.hint.permission.serial.windows":
     "You do not have permission to access this port. Check the port's access rights or ask an administrator.",
+  // A port another program holds is "busy", its own case (#7109, #8754).
   "connection.hint.permission.serial.macos":
-    "You may not have permission to access this port, or another application may be using it. Close any program using the port and try again.",
+    "You do not have permission to access this port. Check the port's access rights, then select “Retry”.",
   // A serial port another program or tab holds (#7109). The error detail
   // below the hint names the program where the platform can tell.
   "connection.heading.busy.serial": "Serial port in use",
@@ -175,6 +187,11 @@ const en = {
     "The container exists but is stopped. termiHub can start it and connect.",
   "connection.hint.notRunning.dockerNamed":
     "The container {name} exists but is stopped. termiHub can start it and connect.",
+  // A new-container connect that could not get its image (#8754).
+  "connection.heading.imageUnavailable": "Couldn't get the image",
+  "connection.heading.imageUnavailableNamed": "Couldn't get image “{image}”",
+  "connection.hint.imageUnavailable":
+    "Check the image name and tag. For a private registry, sign in first with {login}, then select “Retry”.",
   "connection.heading.runtimeUnavailable": "Docker is not running",
   "connection.hint.runtimeUnavailable": "Docker (or Podman) is not running. Start it and retry.",
   // The failure screen names the runtime the connection uses (#6993).

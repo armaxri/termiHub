@@ -77,6 +77,7 @@ export type ConnectionErrorKind =
   | "tls-failed"
   | "helper-unavailable"
   | "security-unsupported"
+  | "image-unavailable"
   | "other";
 
 /**
@@ -117,6 +118,8 @@ const CODE_TO_KIND: Partial<Record<IpcErrorCode, Exclude<ConnectionErrorKind, "o
   tls_failed: "tls-failed",
   helper_unavailable: "helper-unavailable",
   security_unsupported: "security-unsupported",
+  // A container image the runtime could not get (#8754).
+  image_unavailable: "image-unavailable",
 };
 
 /**
@@ -214,18 +217,34 @@ const HINT_LED_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
   // "Timed out" and its hint say it already; "Connection timed out after
   // 30s" goes behind Details (#7900).
   "timeout",
+  // The heading names the image and the hint says what to check; the
+  // engine's pull error goes behind Details (#8754).
+  "image-unavailable",
 ]);
+
+/**
+ * Kinds that lead with their hint on one backend family only (#8754): a
+ * serial port the OS will not open, whose hint is the dialout command on
+ * Linux. A local shell's permission failure keeps its own layout.
+ */
+const FAMILY_HINT_LED_KINDS: Partial<Record<BackendFamily, ReadonlySet<ConnectionErrorKind>>> = {
+  serial: new Set(["permission"]),
+};
 
 /**
  * Whether the failure screen shows the raw error only behind "Details" for
  * `kind`, given the `hint` it resolved: network kinds always; a missing or
- * stopped target or an unavailable runtime when a hint exists (#6588, #6631).
+ * stopped target or an unavailable runtime when a hint exists (#6588, #6631);
+ * a serial permission failure on the `serial` family (#8754).
  */
 export function isHintLedErrorKind(
   kind: ConnectionErrorKind,
-  hint: ConnectionErrorHint | null
+  hint: ConnectionErrorHint | null,
+  family: BackendFamily = "unknown"
 ): boolean {
-  return isNetworkErrorKind(kind) || (HINT_LED_KINDS.has(kind) && hint !== null);
+  if (isNetworkErrorKind(kind)) return true;
+  const led = HINT_LED_KINDS.has(kind) || FAMILY_HINT_LED_KINDS[family]?.has(kind) === true;
+  return led && hint !== null;
 }
 
 /**
@@ -253,9 +272,11 @@ const LOCAL_START_KINDS: ReadonlySet<ConnectionErrorKind> = new Set([
  * itself only where the backend says what is missing: a container or a serial
  * port (#6631). A session that starts a shell (`startsShell`, see
  * {@link startsAShell}) says it could not start the shell (#6749, #6757).
- * A busy serial port names itself when `serialPort` is known (#7109).
+ * A busy serial port, and one the OS will not open, names itself when
+ * `serialPort` is known (#7109, #8754).
  * A rejected sign-in names itself too (#8465): a key the SSH server refused
  * (`authMethod` `"key"`) apart from a rejected password or login.
+ * An image the runtime could not get names the `image` when known (#8754).
  */
 export function connectionErrorHeading(
   kind: ConnectionErrorKind,
@@ -263,7 +284,8 @@ export function connectionErrorHeading(
   startsShell: boolean = family === "local",
   containerRuntime?: string,
   serialPort?: string,
-  authMethod?: string
+  authMethod?: string,
+  image?: string
 ): string | null {
   // A shell is started, not connected to (#6749). A missing container still
   // names itself (#6631), as does a missing WSL distribution (#6991).
@@ -281,6 +303,17 @@ export function connectionErrorHeading(
       return serialPort?.trim()
         ? tf("connection.heading.busy.serialNamed", { port: serialPort.trim() })
         : t("connection.heading.busy.serial");
+    case "permission":
+      // A serial port the OS will not open (#8754); a local shell's is
+      // headed above as a shell that could not start.
+      if (family !== "serial") return null;
+      return serialPort?.trim()
+        ? tf("connection.heading.permission.serialNamed", { port: serialPort.trim() })
+        : t("connection.heading.permission.serial");
+    case "image-unavailable":
+      return image?.trim()
+        ? tf("connection.heading.imageUnavailableNamed", { image: image.trim() })
+        : t("connection.heading.imageUnavailable");
     case "auth":
       // Only SSH signs in with a key; the hint says which key (#7075).
       return family === "ssh" && authMethod === "key"
@@ -406,6 +439,43 @@ function runtimeUnavailableHint(
   }
 }
 
+/** The command that signs in to a registry with the connection's runtime (#8754). */
+function registryLoginCommand(runtime: string | undefined): string {
+  switch (containerRuntimeChoice(runtime)) {
+    case "docker":
+      return "docker login";
+    case "podman":
+      return "podman login";
+    case "auto":
+      return "docker login or podman login";
+  }
+}
+
+/**
+ * The timeout hint for a container connection, naming the runtime it uses
+ * (#8754), as {@link runtimeUnavailableHint} does.
+ */
+function containerTimeoutHint(runtime: string | undefined): MessageId {
+  switch (containerRuntimeChoice(runtime)) {
+    case "docker":
+      return "connection.hint.timeout.docker";
+    case "podman":
+      return "connection.hint.timeout.podman";
+    case "auto":
+      return "connection.hint.timeout.dockerOrPodman";
+  }
+}
+
+/**
+ * The timeout hint for a WSL distribution that did not start in time
+ * (#8754): a first start can be slow, and starting it by hand shows why it
+ * stalls. WSL has no shell setting, so the local shell's advice never fits.
+ */
+function wslTimeoutHint(context: ConnectionErrorHintContext): ConnectionErrorHint {
+  const name = context.distribution?.trim();
+  return { text: t("connection.hint.timeout.wsl"), command: name ? `wsl -d ${name}` : "wsl" };
+}
+
 /**
  * Map a backend error code (as returned by `parseBackendError(err).code`) to
  * its {@link ConnectionErrorKind}. An absent or unrecognised code is `other`.
@@ -462,8 +532,9 @@ const TIMEOUT_HINTS: Record<BackendFamily, MessageId> = {
   vnc: "connection.hint.timeout.vnc",
   // An FTP timeout has the generic reachability causes.
   ftp: "connection.hint.timeout.unknown",
-  // A WSL shell that never started: the same causes as a local shell's.
-  wsl: "connection.hint.timeout.local",
+  // A WSL distribution has its own hint with a command (#8754); this entry
+  // is the copy without it.
+  wsl: "connection.hint.timeout.wsl",
   unknown: "connection.hint.timeout.unknown",
 };
 
@@ -582,6 +653,8 @@ export function connectionErrorHint(
 ): ConnectionErrorHint | null {
   switch (kind) {
     case "timeout":
+      if (family === "wsl") return wslTimeoutHint(context);
+      if (family === "docker") return { text: t(containerTimeoutHint(context.containerRuntime)) };
       return { text: t(TIMEOUT_HINTS[family]) };
     case "auth":
       // Remote desktops sign in with a password, never a key (#6481).
@@ -626,15 +699,11 @@ export function connectionErrorHint(
       if (family === "local") return localShellHint(kind, context);
       if (family !== "serial") return null;
       // Only Linux has the dialout group, so only Linux gets the usermod fix
-      // (#1831).
+      // (#1831). The heading says it is a permission problem (#8754), so the
+      // hint carries no "Permission denied" title of its own.
       return platform === "linux"
-        ? {
-            title: t("connection.hint.permission.title"),
-            text: t("connection.hint.permission.serial.linux"),
-            command: SERIAL_DIALOUT_COMMAND,
-          }
+        ? { text: t("connection.hint.permission.serial.linux"), command: SERIAL_DIALOUT_COMMAND }
         : {
-            title: t("connection.hint.permission.title"),
             text: t(
               platform === "windows"
                 ? "connection.hint.permission.serial.windows"
@@ -720,6 +789,13 @@ export function connectionErrorHint(
             : "connection.hint.securityUnsupported"
         ),
       };
+    case "image-unavailable":
+      // Only a new-container connect pulls an image (#8754).
+      return {
+        text: tf("connection.hint.imageUnavailable", {
+          login: registryLoginCommand(context.containerRuntime),
+        }),
+      };
     case "other":
       return null;
   }
@@ -769,6 +845,9 @@ export function editFieldsForFailure(
       return ["username", "sshUsername"];
     case "runtime-unavailable":
       return family === "docker" ? ["runtime"] : defaultEditFields(family);
+    // An image the runtime could not get is fixed in the Image setting (#8754).
+    case "image-unavailable":
+      return family === "docker" ? ["image"] : defaultEditFields(family);
     // The CA bundle a VNC connection verifies with (shown only for a custom
     // CA), else its verification mode; an RDP connection's security layer
     // (#6590).
