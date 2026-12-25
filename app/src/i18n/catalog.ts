@@ -613,6 +613,16 @@ const en = {
   // A telnet password travels in clear text (#5749).
   "passwordPrompt.unencrypted": "Telnet sends this password unencrypted.",
 
+  // ── SSH keyboard-interactive prompt (#3371, #8843) ──────────────────────
+  // The title is termiHub's own; the server's name and instructions are quoted
+  // under the "says" label so they never read as termiHub asking.
+  "kbdInteractive.title": "SSH authentication",
+  "kbdInteractive.serverSays": "The server says:",
+  // The server asked the same questions again: the last answer was rejected.
+  "kbdInteractive.retry": "That answer was not accepted. Try again.",
+  // The server asked new questions after an accepted round.
+  "kbdInteractive.step": "Step {n}",
+
   // ── SSH host-key prompt: a host known under another key type (#7768) ─────
   // OpenSSH's "keys of a different type are already known for this host":
   // the changed-key dialog names the recorded type(s) and the presented one.
