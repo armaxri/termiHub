@@ -244,3 +244,21 @@ test("import & migration headings use the shared 14px section heading (#6702)", 
   expect(imports.filter((style) => style !== general[0])).toEqual([]);
   await page.screenshot({ path: join(SCREENS, "settings-polish", "import-headings.png") });
 });
+
+test("a recorded shortcut the shell keeps in a terminal warns on its row (#8909)", async ({
+  page,
+}) => {
+  await boot(page);
+  await openSettings(page, "keyboard");
+  await page.locator("[data-testid=keybinding-change-open-settings]").click();
+  await page.keyboard.press("Control+r");
+  const warning = page.locator(`${SETTINGS_PANEL} [data-testid=keyboard-settings-conflict]`);
+  await expect(warning).toContainText("Ctrl+R stays with the shell while a terminal has the focus");
+  await expect(page.locator("[data-testid=keybinding-shell-use-alternative]")).toHaveText(
+    "Use Ctrl+Shift+R"
+  );
+  await expect(page.locator("[data-testid=keybinding-scope-note-open-settings]")).toBeVisible();
+  await warning.scrollIntoViewIfNeeded();
+  await settle(page);
+  await page.screenshot({ path: join(SCREENS, "settings-polish", "keyboard-shell-key.png") });
+});

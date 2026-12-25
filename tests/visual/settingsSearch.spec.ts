@@ -6,7 +6,9 @@
  * - a shortcut action's name lists it as a result, and choosing it opens
  *   Settings ▸ Keyboard filtered to it;
  * - a search that finds nothing offers next steps instead of a dead end;
- * - results come best match first, with only the matching rows (#8404).
+ * - results come best match first, with only the matching rows (#8404);
+ * - the Changed chip runs the "changed" filter, and a page with a changed
+ *   setting offers "Reset this page" (#8912).
  *
  * Screenshots land in screens/settings-search/ for human review.
  */
@@ -170,4 +172,34 @@ test("broad words open on the page they name, with only their rows (#8451)", asy
   await expect(page.locator("[data-testid^='keybinding-row-']")).toHaveCount(0);
   await settle(page);
   await page.screenshot({ path: join(OUT, "ranked-reset-shortcuts.png") });
+});
+
+test("the Changed chip and Reset this page (#8912)", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__VISUAL_SCENARIO__ = { settingsOverrides: { combineEmoji: true } };
+  });
+  await openSettings(page);
+  const chip = page.locator("[data-testid=settings-changed-chip]");
+  const pageReset = page.locator("[data-testid=settings-page-reset]");
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  await expect(chip).toHaveText(/^Changed · [1-9]\d*$/);
+
+  await page.locator("[data-testid=settings-nav-terminal]").click();
+  await expect(pageReset).toHaveText("Reset this page (1 changed)");
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "changed-chip-off.png") });
+
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(SEARCH)).toHaveValue("changed");
+  await expect(page.locator("[data-testid=settings-terminal-combine-emoji]")).toBeVisible();
+  await settle(page);
+  await page.screenshot({ path: join(OUT, "changed-chip-on.png") });
+
+  // The harness backend serves a fixed settings document, so the reset itself
+  // is checked by the unit tests (SettingsPanel.changedReset.test.tsx).
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator(SEARCH)).toHaveValue("");
+  await expect(pageReset).toBeVisible();
 });

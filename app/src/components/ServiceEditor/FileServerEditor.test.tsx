@@ -1026,3 +1026,85 @@ describe("its start options (#8790)", () => {
     expect(field("start")?.textContent).toContain("Remove when termiHub closes");
   });
 });
+
+/**
+ * Dirty and unsaveable (#8893): the prompt used to hide Save and close with no
+ * reason. It now says what is still needed, as the connection editor's does
+ * (#8886), and Save and close leaves the prompt for the first blocking field.
+ */
+describe("the unsaved-changes prompt when it cannot save", () => {
+  /** Frame callbacks, run by {@link settle} once the prompt has closed. */
+  let frames: FrameRequestCallback[] = [];
+
+  /** Let the prompt unmount, then run the next frame, where focus moves. */
+  async function settle() {
+    await flushAsync();
+    act(() => {
+      const queued = frames;
+      frames = [];
+      queued.forEach((cb) => cb(0));
+    });
+    await flushAsync();
+  }
+
+  beforeEach(() => {
+    frames = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      frames.push(cb);
+      return frames.length;
+    });
+  });
+
+  afterEach(() => {
+    vi.mocked(window.requestAnimationFrame).mockRestore();
+  });
+
+  /** Clear the port (dirty and unsaveable), then ask to close. */
+  async function askWithoutPort() {
+    await render({ serverType: "http" });
+    type("root", "/srv/docs");
+    type("port", "");
+    await press("cancel");
+    expect(unsavedPromptOpen()).toBe(true);
+  }
+
+  it("names what is still needed and marks Save and close unavailable", async () => {
+    await askWithoutPort();
+    const blocked = byTestId("unsaved-changes-save-blocked");
+    expect(blocked?.textContent).toBe("Still needed: the port");
+    expect(byTestId("unsaved-changes-still-needed-port")).not.toBeNull();
+    const saveAndClose = byTestId("unsaved-changes-save-and-close")!;
+    expect(saveAndClose.getAttribute("aria-disabled")).toBe("true");
+    expect(saveAndClose.getAttribute("aria-describedby")).toBe(blocked?.id);
+  });
+
+  it("Save and close leaves the prompt, focuses the field and keeps the tab", async () => {
+    await askWithoutPort();
+    await act(async () => byTestId("unsaved-changes-save-and-close")!.click());
+    await settle();
+    expect(unsavedPromptOpen()).toBe(false);
+    expect(useAppStore.getState().pendingCloseRequest).toBeNull();
+    expect(actions.closeTab).not.toHaveBeenCalled();
+    expect(actions.saveEmbeddedServer).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field("port"));
+    expect(note()).toBe("Not saved. Still needed: the port");
+  });
+
+  it("a Still needed link in the prompt leaves it and goes to that field", async () => {
+    await askWithoutPort();
+    await act(async () => byTestId("unsaved-changes-still-needed-port")!.click());
+    await settle();
+    expect(unsavedPromptOpen()).toBe(false);
+    expect(actions.closeTab).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field("port"));
+  });
+
+  it("a saveable dirty form shows no blocker", async () => {
+    await render();
+    type("root", "/srv/docs");
+    type("name", "Docs");
+    await press("cancel");
+    expect(byTestId("unsaved-changes-save-blocked")).toBeNull();
+    expect(byTestId("unsaved-changes-save-and-close")!.hasAttribute("aria-disabled")).toBe(false);
+  });
+});

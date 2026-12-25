@@ -60,6 +60,18 @@
   flex-shrink: 0;
 }
 
+/* The Changed chip at the end of the search bar (#8912). */
+.settings-search .ui-chip {
+  flex-shrink: 0;
+}
+
+/* "Reset this page (N changed)" at the top of a page (#8912). */
+.settings-page-reset {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--spacing-sm);
+}
+
 /* === No search results === */
 .settings-panel__no-results {
   margin: var(--spacing-xl) 0;

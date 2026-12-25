@@ -127,3 +127,28 @@ export function deadKeyRejectionText(label: string): string {
     `Pick another key. ${label} shortcut unchanged.`
   );
 }
+
+/** "Ctrl+R stays with the shell while a terminal has the focus", without the full stop. */
+function shellKeepsKeyPhrase(binding: KeyCombo | KeyCombo[]): string {
+  return `${formatBindingForDisplay(binding)} stays with the shell while a terminal has the focus`;
+}
+
+/**
+ * What happens to `binding` while a terminal has the focus and pass-through is
+ * on (#8909): the shell keeps its keys. The one wording of the automation
+ * hotkey field and the shortcut recorder.
+ */
+export function shellKeepsKeyText(binding: KeyCombo | KeyCombo[]): string {
+  return `${shellKeepsKeyPhrase(binding)}.`;
+}
+
+/**
+ * The recorder's warning for a shortcut the shell keeps (#8909): the shortcut
+ * is set and works everywhere else; Shift makes it work in terminals too.
+ */
+export function shellKeepsShortcutText(binding: KeyCombo | KeyCombo[]): string {
+  return (
+    `${shellKeepsKeyPhrase(binding)}, so this shortcut works everywhere else. ` +
+    "Add Shift to make it work in terminals too."
+  );
+}

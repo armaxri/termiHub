@@ -21,7 +21,13 @@ function render(query: string, onQueryChange = vi.fn()) {
   act(() => {
     root.render(
       <TooltipProvider delayDuration={0}>
-        <SettingsSearch query={query} onQueryChange={onQueryChange} />
+        <SettingsSearch
+          query={query}
+          onQueryChange={onQueryChange}
+          changedCount={0}
+          changedActive={false}
+          onChangedToggle={vi.fn()}
+        />
       </TooltipProvider>
     );
   });

@@ -127,6 +127,8 @@ function render(
   opts: {
     targetHost?: string;
     errors?: string[];
+    fieldErrors?: Record<string, string>;
+    showAllErrors?: boolean;
     warnings?: string[];
     savedConnections?: { id: string; label: string }[];
     sshSchema?: SettingsSchema;
@@ -142,6 +144,8 @@ function render(
           savedConnections={opts.savedConnections}
           sshSchema={opts.sshSchema ?? SSH_SCHEMA}
           errors={opts.errors}
+          fieldErrors={opts.fieldErrors}
+          showAllErrors={opts.showAllErrors}
           warnings={opts.warnings}
         />
       )
@@ -486,11 +490,35 @@ describe("JumpHostSection", () => {
 
   // ── Validation display ─────────────────────────────────────────────
 
-  it("renders blocking errors when provided", () => {
-    render([{ ...HOP, host: "" }], vi.fn(), { errors: ["Jump host: host is required."] });
+  it("renders chain-level errors when provided", () => {
+    render([{ ...HOP, connectionId: "gone" }], vi.fn(), {
+      errors: ["Jump host: referenced connection not found."],
+    });
     const errors = query("jump-host-errors");
     expect(errors).toBeTruthy();
-    expect(errors?.textContent).toContain("host is required");
+    expect(errors?.textContent).toContain("referenced connection not found");
+  });
+
+  it("holds a hop field's error back until the user tries to save (#8885)", () => {
+    const fieldErrors = { "0.host": "Host is required" };
+    render([{ ...HOP, host: "" }], vi.fn(), { fieldErrors });
+    expect(query("jump-host-host-0-error")).toBeNull();
+    expect(query("jump-host-host-0")?.getAttribute("aria-invalid")).not.toBe("true");
+
+    render([{ ...HOP, host: "" }], vi.fn(), { fieldErrors, showAllErrors: true });
+    expect(query("jump-host-host-0-error")?.textContent).toContain("Host is required");
+    expect(query("jump-host-host-0")?.getAttribute("aria-invalid")).toBe("true");
+    // A field's problem is said under the field, not in the section's list.
+    expect(query("jump-host-errors")).toBeNull();
+  });
+
+  it("marks only the hop the error belongs to (#8885)", () => {
+    render([HOP, { ...HOP, username: "" }], vi.fn(), {
+      fieldErrors: { "1.username": "Username is required" },
+      showAllErrors: true,
+    });
+    expect(query("jump-host-username-0")?.getAttribute("aria-invalid")).not.toBe("true");
+    expect(query("jump-host-username-1")?.getAttribute("aria-invalid")).toBe("true");
   });
 
   it("renders advisory warnings when provided", () => {
