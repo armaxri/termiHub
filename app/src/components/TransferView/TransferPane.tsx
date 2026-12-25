@@ -173,7 +173,16 @@ export function TransferPane({
   const pathBarRef = useRef<FileBrowserPathBarHandle>(null);
   const reducedMotion = usePrefersReducedMotion();
   const [bookmarksManageOpen, setBookmarksManageOpen] = useState(false);
-  const actions = usePaneFileActions(side, listing, side === "remote" ? title : null);
+  // A new folder becomes the selected row once the list has it (#8931); the
+  // list is built below, on these actions' rename.
+  const revealRef = useRef<(name: string) => void>(() => {});
+  const revealCreated = useCallback((name: string) => revealRef.current(name), []);
+  const actions = usePaneFileActions(
+    side,
+    listing,
+    side === "remote" ? title : null,
+    revealCreated
+  );
   // The empty space's menu opens the new-folder field once it has closed (#8803).
   const emptyMenu = useMenuAfterClose();
   const { setNodeRef: setDropRef, highlight: dropHighlight } = useFileDropTarget(
@@ -220,6 +229,7 @@ export function TransferPane({
   });
   const { selectedIds, selectMany, clearSelection } = list.selection;
   const { reset } = list;
+  revealRef.current = list.reveal;
 
   // A new directory starts with the cursor on its first row, no selection and
   // no filter. Only a real path change resets: StrictMode runs effects twice

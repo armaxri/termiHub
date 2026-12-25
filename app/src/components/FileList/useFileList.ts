@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { useInlineRename, type InlineRename } from "@/hooks/useInlineRename";
 import { useRovingListNav } from "@/hooks/useRovingListNav";
@@ -73,12 +73,30 @@ export interface FileList {
   onEmptyClick: (e: React.MouseEvent) => void;
   /** Start a new folder's listing: no selection, the cursor at the top. */
   reset: () => void;
+  /**
+   * Reveal the entry named `name` once the listing has it (#8931): it becomes
+   * the selected row under the cursor, scrolled into view, with keyboard focus
+   * unless the user has put focus outside the list. Call it after a create;
+   * a rename the inline field confirmed reveals the renamed entry by itself.
+   */
+  reveal: (name: string) => void;
   rename: InlineRename;
   /** Where the rename field goes: over the renamed row's slot while it is in the window. */
   renamingSlot: { entry: FileEntry; top: number } | null;
 }
 
 const byPath = (entry: FileEntry) => entry.path;
+
+/** An entry to reveal once the listing has it (see {@link FileList.reveal}). */
+interface PendingReveal {
+  name: string;
+  /**
+   * The key of the row a rename renames: the entry is the renamed one only
+   * once that row is gone. A failed rename leaves it, so an unrelated entry
+   * that already had the name is never taken for it.
+   */
+  replaces?: string;
+}
 
 /**
  * The one file list (#7911) of the File browser and the Transfer panes: a
@@ -120,6 +138,14 @@ export function useFileList({
     onScrollToIndex: (index) => virtualizer.scrollToIndex(index),
   });
   const { activeIndex, setActiveIndex, focusRow, makeKeyDownHandler, reset: resetCursor } = nav;
+  // The entry a create or rename named, until the listing shows it (#8931).
+  const pendingReveal = useRef<PendingReveal | null>(null);
+  const [revealRequest, setRevealRequest] = useState(0);
+  const requestReveal = useCallback((pending: PendingReveal | null) => {
+    pendingReveal.current = pending;
+    if (pending) setRevealRequest((n) => n + 1);
+  }, []);
+  const reveal = useCallback((name: string) => requestReveal({ name }), [requestReveal]);
   // Mirrors the type-ahead buffer, so Space joins a name being typed.
   const typeAhead = useRef<TypeAheadState>({ buffer: "", ts: 0 });
 
@@ -148,7 +174,11 @@ export function useFileList({
   const rename = useInlineRename({
     rename: (id, name) => {
       const entry = byId(id);
-      if (entry) return onRename(entry, name);
+      if (!entry) return;
+      // The renamed entry moves to its sorted place under a new key: follow it
+      // there once the listing has it, rather than the row now in its old slot.
+      requestReveal({ name, replaces: id });
+      return onRename(entry, name);
     },
     validate: (id, name) => {
       const entry = byId(id);
@@ -161,9 +191,31 @@ export function useFileList({
   });
 
   const reset = useCallback(() => {
+    requestReveal(null);
     clearSelection();
     resetCursor();
-  }, [clearSelection, resetCursor]);
+  }, [clearSelection, resetCursor, requestReveal]);
+
+  // Reveal the named entry once a listing has it: select it, put the cursor on
+  // it and scroll it into view. Focus follows unless it went somewhere else.
+  useEffect(() => {
+    const pending = pendingReveal.current;
+    if (!pending) return;
+    if (pending.replaces !== undefined && ids.includes(pending.replaces)) return;
+    const index = entries.findIndex((e) => e.name === pending.name);
+    if (index < 0) return;
+    pendingReveal.current = null;
+    selectSingle(ids[index]);
+    const active = document.activeElement;
+    const focusInList =
+      active === null || active === document.body || !!listRef.current?.contains(active);
+    if (focusInList) {
+      focusRow(index);
+    } else {
+      setActiveIndex(index);
+      virtualizer.scrollToIndex(index);
+    }
+  }, [entries, ids, revealRequest, selectSingle, focusRow, setActiveIndex, virtualizer]);
 
   const moveCursor = (next: number, e: React.KeyboardEvent) => {
     const from = ids[activeIndex];
@@ -186,6 +238,8 @@ export function useFileList({
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (isTextFieldTarget(e.target) || isImeComposing(e) || e.defaultPrevented) return;
+    // The user moved on: a reveal still waiting must not pull the cursor back.
+    pendingReveal.current = null;
     const cursor = entries[activeIndex];
     if (onKey?.(e, { cursor, targets: actionTargets() })) return;
     // Select all by the physical A key, on any layout (#4374).
@@ -219,6 +273,7 @@ export function useFileList({
   const onRowClick = (index: number, e: React.MouseEvent) => {
     const id = ids[index];
     if (id === undefined) return;
+    pendingReveal.current = null;
     // Focus follows the click, also where a click does not focus a button (WebKit).
     focusRow(index);
     selection.handleItemClick(id, e);
@@ -227,6 +282,7 @@ export function useFileList({
   const onRowContextMenu = (index: number) => {
     const id = ids[index];
     if (id === undefined) return;
+    pendingReveal.current = null;
     setActiveIndex(index);
     if (!selectedIds.has(id)) selectSingle(id);
   };
@@ -266,6 +322,7 @@ export function useFileList({
     onKeyDown,
     onEmptyClick,
     reset,
+    reveal,
     rename,
     renamingSlot,
   };
