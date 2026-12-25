@@ -11,12 +11,11 @@ import type { PickItem } from "@/utils/exportPick";
 import { ExportPicker } from "./ExportPicker";
 import { NewSecretFields } from "@/components/CredentialStorage/NewSecretFields";
 import { validateNewSecret } from "@/utils/newSecretRules";
+import { MIN_EXPORT_PASSPHRASE_LENGTH } from "@/utils/passphraseStrength";
+import { t } from "@/i18n/catalog";
 import { useExportPick } from "./useExportPick";
 
 const CONNECTION_NOUN = { one: "connection", many: "connections" };
-
-/** Minimum length of the export's encryption password. */
-const MIN_EXPORT_PASSWORD_LENGTH = 8;
 
 type ExportMode = "plain" | "encrypted";
 
@@ -81,12 +80,17 @@ export function ExportDialog() {
   // by the OS in the backend instead.
   const needsMasterPassword = mode === "encrypted" && storeMode === "master_password";
 
+  // The backup's rules (#8646), mirrored from the backend: at least
+  // MIN_EXPORT_PASSPHRASE_LENGTH characters and not the master password. The
+  // length shows live under the first field; so does the master-password clash.
+  const sameAsMaster = needsMasterPassword && password.length > 0 && password === masterPassword;
   const passwordValid =
     mode === "plain" ||
     (validateNewSecret(password, confirmPassword, {
-      kind: "password",
-      min: MIN_EXPORT_PASSWORD_LENGTH,
+      kind: "passphrase",
+      min: MIN_EXPORT_PASSPHRASE_LENGTH,
     }) === null &&
+      !sameAsMaster &&
       (!needsMasterPassword || masterPassword.length > 0));
 
   const handleExport = useCallback(async () => {
@@ -138,6 +142,8 @@ export function ExportDialog() {
             variant="primary"
             onClick={handleExport}
             disabled={!passwordValid || exporting || nothingPicked}
+            pendingLabel="Exporting…"
+            errorToast={false}
             data-testid="export-submit"
           >
             Export
@@ -182,8 +188,8 @@ export function ExportDialog() {
             label: "With credentials (encrypted)",
             description: (
               <span data-testid="export-encrypted-hint">
-                Passwords and shared credentials go into the file, locked with a password you
-                choose.
+                Passwords and shared credentials go into the file, locked with an export passphrase
+                you choose.
               </span>
             ),
             "data-testid": "export-mode-encrypted",
@@ -194,8 +200,8 @@ export function ExportDialog() {
       {mode === "encrypted" && (
         <div className="export-dialog__password-section">
           <p className="export-dialog__warning" data-testid="export-warning">
-            The credentials are encrypted with AES-256-GCM. You need this password to import them on
-            another machine.
+            The credentials are encrypted with AES-256-GCM. You need this export passphrase to
+            import them on another machine.
           </p>
           {needsMasterPassword && (
             <SecretField
@@ -211,9 +217,12 @@ export function ExportDialog() {
             confirm={confirmPassword}
             onSecretChange={setPassword}
             onConfirmChange={setConfirmPassword}
-            kind="password"
-            noun="encryption password"
-            min={MIN_EXPORT_PASSWORD_LENGTH}
+            kind="passphrase"
+            noun={t("exportPassphrase.noun")}
+            min={MIN_EXPORT_PASSPHRASE_LENGTH}
+            strength
+            secretError={sameAsMaster ? t("exportPassphrase.sameAsMaster") : undefined}
+            secretErrorTestId="export-password-same-as-master"
             autoFocus={!needsMasterPassword}
             testIdPrefix="export-password"
             inputTestId="export-password"

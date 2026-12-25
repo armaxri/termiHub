@@ -671,6 +671,15 @@ const en = {
   "newSecret.strength.fair": "Fair — a longer passphrase (4+ words) is stronger.",
   "newSecret.strength.weak": "Weak — add more words or mix in digits and symbols.",
 
+  // ── The secret that locks an export file (#8646) ─────────────────────
+  // One name on the export, the import and the vault import side, so the
+  // file's secret can be matched months later.
+  "exportPassphrase.label": "Export passphrase",
+  "exportPassphrase.noun": "export passphrase",
+  "exportPassphrase.sameAsMaster":
+    "The export passphrase must be different from your master password.",
+  "exportPassphrase.wrong": "Wrong export passphrase. Please try again.",
+
   // ── Change master password (#8645) ──────────────────────────────────────
   "changeMasterPassword.current": "Current master password",
   "changeMasterPassword.currentRequired": "Enter your current master password.",

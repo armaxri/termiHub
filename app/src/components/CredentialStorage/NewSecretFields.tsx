@@ -46,6 +46,11 @@ export interface NewSecretFieldsProps {
    * host whose submit stays disabled until both are met.
    */
   checklist?: boolean;
+  /**
+   * An error about the secret itself (e.g. it equals the master password,
+   * #8646), shown on the first field — the field it is about.
+   */
+  secretError?: string;
   /** Submit or setup error, shown under the fields (a repeat of the live mismatch is dropped). */
   error?: string;
   autoFocus?: boolean;
@@ -64,6 +69,7 @@ export interface NewSecretFieldsProps {
   hintTestId?: string;
   strengthTestId?: string;
   mismatchTestId?: string;
+  secretErrorTestId?: string;
   errorTestId?: string;
 }
 
@@ -94,6 +100,7 @@ export function NewSecretFields({
   emptyHint,
   warning,
   checklist = false,
+  secretError,
   error,
   autoFocus = false,
   disabled,
@@ -108,6 +115,7 @@ export function NewSecretFields({
   hintTestId = `${testIdPrefix}-hint`,
   strengthTestId = `${testIdPrefix}-strength`,
   mismatchTestId = `${testIdPrefix}-mismatch`,
+  secretErrorTestId = `${testIdPrefix}-secret-error`,
   errorTestId = `${testIdPrefix}-error`,
 }: NewSecretFieldsProps) {
   const baseId = useId();
@@ -147,6 +155,8 @@ export function NewSecretFields({
       <SecretField
         label={firstLabel}
         hint={hint}
+        error={secretError || undefined}
+        errorTestId={secretErrorTestId}
         fieldTestId={fieldTestId}
         labelTestId={labelTestId}
         id={secretId}
