@@ -108,7 +108,8 @@ export interface PaneNoticeProps {
  *
  * - one icon size ({@link PANE_NOTICE_ICON_SIZE}) and one icon column;
  * - the heading in semibold with its status on the same line, the body under it;
- * - the actions in one row on the right, primary first;
+ * - the actions in one row on the right, primary first; in a pane too narrow
+ *   for the text's readable width beside them, on a row under the text (#8763);
  * - the dismiss "x" last, with a tooltip, when the notice can be dismissed;
  * - a `region` named by its heading, a polite or assertive live region, and a
  *   toast keep-clear zone so a toast never covers its actions.
@@ -183,31 +184,35 @@ export function PaneNotice({
         >
           {icon}
         </span>
-        <div className="ui-pane-notice__body">
-          <p className="ui-pane-notice__line" data-testid={lineTestId}>
-            <span id={headingId} className="ui-pane-notice__heading">
-              {heading}
-            </span>
-            {/* A space between, so the line's text reads as one sentence. */}
-            {status != null && " "}
-            {status != null && (
-              <span {...statusProps} className="ui-pane-notice__status">
-                {status}
+        {/* The text and the actions (#8763): the text claims a readable width
+            first, so in a narrow pane the actions wrap onto a row under it. */}
+        <div className="ui-pane-notice__main">
+          <div className="ui-pane-notice__body">
+            <p className="ui-pane-notice__line" data-testid={lineTestId}>
+              <span id={headingId} className="ui-pane-notice__heading">
+                {heading}
               </span>
-            )}
-          </p>
-          {subheading != null && (
-            <p id={subheadingId} className="ui-pane-notice__subheading">
-              {subheading}
+              {/* A space between, so the line's text reads as one sentence. */}
+              {status != null && " "}
+              {status != null && (
+                <span {...statusProps} className="ui-pane-notice__status">
+                  {status}
+                </span>
+              )}
             </p>
-          )}
-          {children}
-        </div>
-        {actions != null && (
-          <div ref={actionsRef} className="ui-pane-notice__actions">
-            {actions}
+            {subheading != null && (
+              <p id={subheadingId} className="ui-pane-notice__subheading">
+                {subheading}
+              </p>
+            )}
+            {children}
           </div>
-        )}
+          {actions != null && (
+            <div ref={actionsRef} className="ui-pane-notice__actions">
+              {actions}
+            </div>
+          )}
+        </div>
       </div>
       {onDismiss && (
         <Tooltip content="Dismiss" side="bottom">

@@ -39,14 +39,28 @@
   color: var(--text-primary);
 }
 
-/* Icon, text and actions; the dismiss "x" sits beside it. */
+/* The icon, then the text and actions; the dismiss "x" sits beside it. */
 .ui-pane-notice__content {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   column-gap: var(--spacing-sm);
+}
+
+/* The text and the actions (#8763), as the settings rows do (#8056): the text
+   claims a readable width first, so when the actions do not fit beside it they
+   wrap onto a row of their own under the text, starting at its left edge, and
+   the text takes the full width. Each strip breaks where its own actions stop
+   fitting; no per-strip breakpoint. In a wide pane nothing changes. */
+.ui-pane-notice__main {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-xs) var(--spacing-sm);
 }
 
 /* One icon size for every notice: the slot sizes whatever glyph it holds. The
@@ -85,6 +99,7 @@
 }
 
 .ui-pane-notice__body {
+  flex: 1 1 var(--pane-notice-text-min-width);
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -120,14 +135,17 @@
   overflow-wrap: break-word;
 }
 
-/* The actions keep their full size beside the text; the text wraps instead. */
+/* The actions keep their full size beside the text while the text keeps its
+   readable width; past that they wrap under it (#8763), and wrap among
+   themselves when even that row is too narrow. */
 .ui-pane-notice__actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
   gap: var(--spacing-xs);
   align-self: center;
+  max-width: 100%;
 }
 
 .ui-pane-notice__actions .ui-btn {
