@@ -13,6 +13,7 @@
 //! and agent (`crates/agent/`) crates, which register their backends with a
 //! [`ConnectionTypeRegistry`] at startup.
 
+pub mod auto_login_failure;
 pub mod auto_reconnect;
 pub mod clipboard_dib;
 pub mod clipboard_image;
@@ -44,12 +45,14 @@ pub mod schema_defaults;
 pub mod secrets;
 pub mod serial_advisory;
 pub mod serial_line;
+pub mod shared_fields;
 pub mod shell_hook;
 pub mod ssh_agent_forwarding;
 pub mod ssh_algorithms;
 pub mod validation;
 pub mod x11_forwarding;
 
+pub use auto_login_failure::{AutoLoginFailure, AutoLoginFailureReason};
 pub use auto_reconnect::{
     auto_reconnect_default_for, auto_reconnect_enabled, auto_reconnect_enabled_for,
     normalize_auto_reconnect, AUTO_RECONNECT_DEFAULT, AUTO_RECONNECT_KEY,
@@ -495,6 +498,19 @@ pub trait ConnectionType: Send + Sync {
     /// port, while disconnected, and for every non-serial backend (the
     /// default).
     fn serial_advisory(&self) -> Option<SerialPortAdvisory> {
+        None
+    }
+
+    /// Watch whether a prompt-driven auto-login gave up without signing in
+    /// (#8752): the device rejected the credentials, or a prompt did not
+    /// appear in time. The value starts `None` and is set at most once per
+    /// connect; the session stays open either way.
+    ///
+    /// `None` (the default) for a backend without auto-login. The sender lives
+    /// in the backend's session, so a receiver's `changed()` errors once the
+    /// session ends: a watcher never outlives it. The report never carries the
+    /// password.
+    fn auto_login_watch(&self) -> Option<tokio::sync::watch::Receiver<Option<AutoLoginFailure>>> {
         None
     }
 

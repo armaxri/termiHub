@@ -19,6 +19,9 @@
  *   keep both failures in view, the info toasts held back and counted by a
  *   "+N more" row; and when an undo offer keeps a failure out of view, the
  *   row says how many failed, the bell counts it and the row opens the history.
+ * - A short window (#8766): at 800x600 the same three toasts show as one toast
+ *   and a "+2 more" row, the stack covering at most 35 % of the terminal
+ *   area's height; pressing the row expands the stack to three in place.
  * - The status bar bell with the count of notifications that came while the
  *   window was in the background, and the "Recent notifications" panel it
  *   opens (#6904): each notification with its time and the button still on
@@ -51,7 +54,17 @@ const WINDOWS = [
 const THEMES = ["dark", "light"];
 const id = (testId: string) => `[data-testid="${testId}"]`;
 
+/** Below this window height the stack shows one toast and "+N more" (#8766). */
+const SHORT_WINDOW = 640;
+
+/** The most of the terminal area's height a short window's stack may cover (#8766). */
+const SHORT_COVER_CAP = 0.35;
+
 const STATES = {
+  "stack-short":
+    "A short window: a connect failed, three tabs were closed and a file was saved. One toast " +
+    "shows, with a '+2 more, 1 failed' row under it, so the terminal's prompt stays clear. " +
+    "Is it clear that more are waiting, and that one failed?",
   stack:
     "Three things happened at once: a connect failed (Retry), three tabs were closed (Reopen " +
     "all) and a file was saved. Can each be read and its button reached?",
@@ -97,9 +110,9 @@ test.beforeAll(() => {
       Object.entries(STATES).map(([name, situation]) => ({
         name,
         situation,
-        screenshots: WINDOWS.flatMap((w) =>
-          THEMES.map((theme) => `${name}--${w.width}x${w.height}--${theme}.png`)
-        ),
+        screenshots: WINDOWS.filter(
+          (w) => name !== "stack-short" || w.height < SHORT_WINDOW
+        ).flatMap((w) => THEMES.map((theme) => `${name}--${w.width}x${w.height}--${theme}.png`)),
       })),
       null,
       2
@@ -233,6 +246,18 @@ function contains(outer: Box, inner: Box): boolean {
   );
 }
 
+/**
+ * In a short window the stack shows one toast and a "+N more" row that expands
+ * it (#8766): press the row so the stack shows three again. No-op elsewhere.
+ */
+async function expandShortStack(page: Page): Promise<void> {
+  await expect(page.locator(id("toast-more-button"))).toBeVisible();
+  const row = page.locator(`${id("toast-more-button")}[data-expands="true"]`);
+  if ((await row.count()) === 0) return;
+  await expect(row).toHaveAttribute("aria-expanded", "false");
+  await row.click();
+}
+
 for (const viewport of WINDOWS) {
   for (const theme of THEMES) {
     test.describe(`toast stack ${viewport.width}x${viewport.height} ${theme}`, () => {
@@ -313,7 +338,35 @@ for (const viewport of WINDOWS) {
         await raiseConnectFailed(page);
         await raiseClosedTabs(page);
         await raiseSaved(page);
-        await expect(page.locator("[data-sonner-toast]")).toHaveCount(3);
+        const more = page.locator(id("toast-more-button"));
+        if (viewport.height < SHORT_WINDOW) {
+          // A short window (#8766): one toast and "+2 more", not three over the
+          // terminal. The failure behind the undo offer is counted.
+          await expect(more).toHaveText("+2 more, 1 failed");
+          await expect(more).toHaveAttribute("aria-expanded", "false");
+          // The plain confirmation is held back; sonner frees its slot once its
+          // exit ends, and the undo offer takes it.
+          await expect
+            .poll(async () => (await visibleToasts(page)).map((t) => t.text.slice(0, 13)))
+            .toEqual(["Closed 3 tabs"]);
+          await settle(page);
+          await expectNoOverlap(page, 1, "stack-short");
+          const terminal = (await page.locator("main.terminal-view").boundingBox())!;
+          const row = (await more.boundingBox())!;
+          const [only] = await visibleToasts(page);
+          const covered = Math.max(row.y + row.height, only.box.y + only.box.height) - only.box.y;
+          expect(
+            covered,
+            `stack-short: the stack covers ${Math.round(covered)} of the terminal's ` +
+              `${Math.round(terminal.height)} px`
+          ).toBeLessThanOrEqual(terminal.height * SHORT_COVER_CAP);
+          await shot(page, "stack-short");
+          await more.click();
+        } else {
+          await expect(more).toHaveCount(0);
+        }
+        await expect.poll(async () => (await visibleToasts(page)).length).toBe(3);
+        await expect(more).toHaveCount(0);
         await settle(page);
         // Oldest on top, newest nearest the bottom edge.
         const order = (await visibleToasts(page)).sort((a, b) => a.box.y - b.box.y);
@@ -365,6 +418,7 @@ for (const viewport of WINDOWS) {
             toast.info(message, { duration: Infinity });
           }
         });
+        await expandShortStack(page);
         const more = page.locator(id("toast-more-button"));
         await expect(more).toHaveText("+2 more");
         // sonner frees the slots of the held-back toasts once their exit ends.
@@ -405,6 +459,7 @@ for (const viewport of WINDOWS) {
           // toast-policy: explains-outcome — a visual fixture
           toast.info("Blocked a plugin request", { duration: Infinity });
         });
+        await expandShortStack(page);
         await expect(more).toHaveText("+2 more, 1 failed");
         await expect(more.locator("svg.lucide-octagon-x")).toHaveCount(1);
         await expect(page.locator(id("notification-bell-count"))).toHaveText("1");

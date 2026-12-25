@@ -220,6 +220,15 @@ pub const MSG_SSH_ALGORITHMS: u8 = 0x90;
 /// carrying the request's id. Only the connection that sent the request
 /// receives it.
 pub const MSG_SERIAL_LINE_RESPONSE: u8 = 0x91;
+/// Daemon → Agent: the session's prompt-driven auto-login **gave up**
+/// (#8761) — a telnet device rejected the credentials, or a prompt did not
+/// appear in time. Payload: JSON
+/// [`AutoLoginFailure`](termihub_core::connection::AutoLoginFailure), never
+/// the password. Sent to the attached worker when the backend reports it, and
+/// again right after [`MSG_READY`] to every worker that attaches later.
+/// Append-only: a pre-#8761 worker logs the unknown frame and carries on; a
+/// pre-#8761 daemon never sends it, and the desktop shows no strip.
+pub const MSG_AUTO_LOGIN_FAILURE: u8 = 0x92;
 
 /// [`MSG_CAPABILITIES`] flag: the daemon serves [`MSG_PROCESS_REQUEST`] through
 /// its session backend's process manager.

@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use tracing::{debug, info, warn};
 
 use crate::config::{home_directory, ShellConfig};
+use crate::connection::shared_fields;
 use crate::connection::{
     Capabilities, Condition, ConnectionType, DirectoryFallback, FieldType, FilePathKind,
     GatedSetup, OutputReceiver, OutputSender, PromptProbe, SelectOption, SettingsField,
@@ -681,23 +682,7 @@ pub fn local_shell_settings_schema(
                             ..Default::default()
                         }),
                     },
-                    SettingsField {
-                        key: "startingDirectory".to_string(),
-                        label: "Starting directory".to_string(),
-                        description: Some(
-                            "Directory to start the shell in (defaults to home)".to_string(),
-                        ),
-                        help_text: None,
-                        field_type: FieldType::FilePath {
-                            kind: FilePathKind::Directory,
-                        },
-                        required: false,
-                        default: None,
-                        placeholder: Some("~ (home directory)".to_string()),
-                        supports_env_expansion: true,
-                        supports_tilde_expansion: true,
-                        visible_when: None,
-                    },
+                    shared_fields::starting_directory("startingDirectory"),
                     SettingsField {
                         key: "initialCommand".to_string(),
                         label: "Initial command".to_string(),
@@ -757,23 +742,7 @@ pub fn local_shell_settings_schema(
                 collapsed: false,
                 key: "environment".to_string(),
                 label: "Environment".to_string(),
-                fields: vec![SettingsField {
-                    key: "envVars".to_string(),
-                    label: "Environment variables".to_string(),
-                    description: Some(
-                        "Extra environment variables for the spawned shell. \
-                         These override any inherited value of the same name."
-                            .to_string(),
-                    ),
-                    help_text: None,
-                    field_type: FieldType::KeyValueList,
-                    required: false,
-                    default: None,
-                    placeholder: None,
-                    supports_env_expansion: true,
-                    supports_tilde_expansion: false,
-                    visible_when: None,
-                }],
+                fields: vec![shared_fields::environment_variables("envVars")],
             },
         ],
     }

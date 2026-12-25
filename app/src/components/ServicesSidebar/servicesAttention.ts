@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { servicesBadge, type CountAttention } from "@/utils/attention";
 import type { ServiceModel } from "@/utils/serviceModel";
 import { needsLook } from "@/utils/serviceRows";
@@ -56,7 +57,7 @@ const same = (a: readonly string[], b: readonly string[]) =>
  */
 export function useServicesAttention(): CountAttention | null {
   const { entries } = useServiceEntries(false);
-  const viewing = useAppStore((s) => s.sidebarView === "services" && !s.sidebarCollapsed);
+  const viewing = useAppStore((s) => s.sidebarView === "services" && sidebarShown(s));
   const seen = useServicesSeen((s) => s.seen);
   const setSeen = useServicesSeen((s) => s.setSeen);
   const troubles = useMemo(

@@ -82,6 +82,7 @@ use tracing::{debug, info};
 
 use crate::config::{JumpHostConfig, SshConfig};
 use crate::connection::save_password;
+use crate::connection::shared_fields;
 use crate::connection::{
     Capabilities, Condition, ConnectionType, FieldType, FilePathKind, OutputReceiver, OutputSender,
     SelectOption, SessionEndCause, SettingsField, SettingsGroup, SettingsSchema,
@@ -751,11 +752,6 @@ impl ConnectionType for Ssh {
                             visible_when: None,
                         },
                         SettingsField {
-                            key: "env".to_string(),
-                            label: "Environment variables".to_string(),
-                            description: Some(
-                                "Additional environment variables for the remote shell".to_string(),
-                            ),
                             help_text: Some(concat!(
                                 "These are requested over the SSH channel and, for reliability, ",
                                 "also applied by exporting them in the remote shell once it starts.\n\n",
@@ -764,13 +760,7 @@ impl ConnectionType for Ssh {
                                 "`LANG`/`LC_*`). The export fallback makes the variables take effect ",
                                 "regardless, so it is briefly visible in the terminal at connect time.",
                             ).to_string()),
-                            field_type: FieldType::KeyValueList,
-                            required: false,
-                            default: None,
-                            placeholder: None,
-                            supports_env_expansion: true,
-                            supports_tilde_expansion: false,
-                            visible_when: None,
+                            ..shared_fields::environment_variables("env")
                         },
                         SettingsField {
                             key: "initialCommand".to_string(),

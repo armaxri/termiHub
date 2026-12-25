@@ -1,0 +1,25 @@
+/* The sidebar as a drawer over the terminal in a narrow window (#8770). The
+   anchor stands where the sidebar stands in the row, with no width, so the
+   terminal keeps the whole row; the drawer hangs from it over the terminal. */
+.sidebar-drawer-anchor {
+  position: relative;
+  width: 0;
+  flex-shrink: 0;
+  z-index: var(--z-sticky);
+}
+
+.sidebar-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  box-shadow: var(--shadow-dropdown);
+}
+
+.sidebar-drawer-anchor--left .sidebar-drawer {
+  left: 0;
+}
+
+.sidebar-drawer-anchor--right .sidebar-drawer {
+  right: 0;
+}

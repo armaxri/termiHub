@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 
 /**
  * What the Services sidebar (#6028) remembers while the app runs (termiHub keeps
@@ -29,8 +30,9 @@ export const useServicesView = create<ServicesView>((set) => ({
  * sidebar, so that case leaves it alone.
  */
 export function showServicesView(): void {
-  const { sidebarView, sidebarCollapsed, setSidebarView } = useAppStore.getState();
-  if (sidebarView !== "services" || sidebarCollapsed) setSidebarView("services");
+  const { sidebarView, setSidebarView } = useAppStore.getState();
+  const sidebarHidden = !sidebarShown(useAppStore.getState());
+  if (sidebarView !== "services" || sidebarHidden) setSidebarView("services");
 }
 
 /** Show the Services and ask its Stop all, which asks first when something is open. */

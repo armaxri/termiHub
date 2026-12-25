@@ -559,6 +559,7 @@ class AgentUi(HarnessMixin):
         persistent: bool = False,
         session_type: Optional[str] = None,
         fields: Optional[dict[str, str]] = None,
+        selects: Optional[dict[str, str]] = None,
         description: Optional[str] = None,
     ) -> dict[str, Any]:
         """Create a saved connection definition under a connected agent.
@@ -569,7 +570,10 @@ class AgentUi(HarnessMixin):
         it selects that type, waiting for the option to load from the agent's
         capabilities. ``fields`` are typed into the type's ``field-<key>``
         inputs (e.g. ``{"port": "/dev/ttyUSB0"}``; the serial port field is an
-        editable combobox, so any device path can be typed). It optionally
+        editable combobox, so any device path can be typed). ``selects`` picks
+        options in the type's ``field-<key>`` selects before any field is
+        typed, since a select can reveal fields (e.g. ``{"authMethod":
+        "password"}`` shows telnet's Username and Password). It optionally
         toggles the persistent switch, saves, and returns the saved definition
         once it lands in ``agentDefinitions``. ``description`` fills the
         optional one-line description, shown only for an agent that stores it
@@ -591,6 +595,13 @@ class AgentUi(HarnessMixin):
                 return True
 
             self.wait(selected, what=f"the agent's {session_type!r} session type option")
+        for key, value in (selects or {}).items():
+            field = f"field-{key}"
+            self.wait(
+                lambda field=field: self.driver.exists(field),
+                what=f"the agent-definition {key!r} select",
+            )
+            self.driver.select(field, value)
         for key, value in (fields or {}).items():
             field = f"field-{key}"
             self.wait(

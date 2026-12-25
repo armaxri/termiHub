@@ -1,0 +1,105 @@
+/**
+ * A shell that exits right after it starts never started (#8753): an early
+ * "not found / not executable" exit reads "Couldn't start the shell"; a late
+ * one, or an early clean exit, keeps "Process exited (code N)".
+ */
+import { describe, it, expect } from "vitest";
+import { sessionEndNoticeFor } from "./dropCopy";
+import {
+  isShellStartFailure,
+  isStartedShell,
+  SHELL_START_WINDOW_MS,
+  shellStartEditFields,
+  shellStartFailureHint,
+} from "./shellStartFailure";
+
+describe("isShellStartFailure (#8753)", () => {
+  it("counts an early 127 or 126 as a start failure", () => {
+    expect(isShellStartFailure({ code: 127, uptimeMs: 150 })).toBe(true);
+    expect(isShellStartFailure({ code: 126, uptimeMs: 0 })).toBe(true);
+    expect(isShellStartFailure({ code: 127, uptimeMs: SHELL_START_WINDOW_MS })).toBe(true);
+  });
+
+  it("counts Windows' not-recognised and missing-DLL codes", () => {
+    expect(isShellStartFailure({ code: 9009, uptimeMs: 100 })).toBe(true);
+    expect(isShellStartFailure({ code: 0xc0000135, uptimeMs: 100 })).toBe(true);
+    expect(isShellStartFailure({ code: -1073741515, uptimeMs: 100 })).toBe(true);
+  });
+
+  it("keeps a late 127 a normal exit", () => {
+    expect(isShellStartFailure({ code: 127, uptimeMs: SHELL_START_WINDOW_MS + 1 })).toBe(false);
+    expect(isShellStartFailure({ code: 127, uptimeMs: 60_000 })).toBe(false);
+  });
+
+  it("keeps an early clean or ordinary exit a normal exit", () => {
+    expect(isShellStartFailure({ code: 0, uptimeMs: 100 })).toBe(false);
+    expect(isShellStartFailure({ code: 1, uptimeMs: 100 })).toBe(false);
+  });
+
+  it("keeps an unknown uptime or code a normal exit", () => {
+    expect(isShellStartFailure({ code: 127, uptimeMs: undefined })).toBe(false);
+    expect(isShellStartFailure({ code: null, uptimeMs: 100 })).toBe(false);
+  });
+});
+
+describe("sessionEndNoticeFor a shell that exits at once (#8753)", () => {
+  const shell = { transport: "other" as const, startsShell: true };
+
+  it("reads Couldn't start the shell for an early 127", () => {
+    const notice = sessionEndNoticeFor("exited", { ...shell, code: 127, uptimeMs: 300 });
+    expect(notice.startFailed).toBe(true);
+    expect(notice.heading).toBe("Couldn't start the shell");
+    expect(notice.causeLine).toBe("The process exited with code 127.");
+    expect(notice.action).toBe("restart");
+  });
+
+  it("keeps Process exited for a late 127", () => {
+    const notice = sessionEndNoticeFor("exited", { ...shell, code: 127, uptimeMs: 5_000 });
+    expect(notice.startFailed).toBeUndefined();
+    expect(notice.heading).toBe("Process exited (code 127)");
+  });
+
+  it("keeps Process exited for an early 0", () => {
+    const notice = sessionEndNoticeFor("ended", { ...shell, code: 0, uptimeMs: 100 });
+    expect(notice.startFailed).toBeUndefined();
+    expect(notice.heading).toBe("Process exited (code 0)");
+  });
+
+  it("leaves a remote transport and a session that is no started shell unaffected", () => {
+    expect(
+      sessionEndNoticeFor("exited", { transport: "ssh", code: 127, uptimeMs: 100 }).startFailed
+    ).toBeUndefined();
+    expect(
+      sessionEndNoticeFor("exited", { transport: "other", code: 127, uptimeMs: 100 }).startFailed
+    ).toBeUndefined();
+  });
+});
+
+describe("shell start-failure wording and fields (#8753)", () => {
+  it("knows which sessions are shells termiHub starts", () => {
+    expect(isStartedShell({ sessionType: "local", viaAgent: false })).toBe(true);
+    expect(isStartedShell({ sessionType: "wsl", viaAgent: false })).toBe(true);
+    expect(isStartedShell({ sessionType: "docker", viaAgent: false })).toBe(true);
+    expect(isStartedShell({ sessionType: "local", viaAgent: true })).toBe(false);
+    expect(isStartedShell({ sessionType: "ssh", viaAgent: false })).toBe(false);
+  });
+
+  it("names the program or distribution in the hint", () => {
+    expect(shellStartFailureHint({ sessionType: "docker", containerShell: "zsh" }, true)).toBe(
+      "“zsh” is not in this container, or cannot run there. Leave Shell empty for Auto (bash, else sh), or choose another."
+    );
+    expect(shellStartFailureHint({ sessionType: "wsl", distribution: "Ubuntu" }, true)).toContain(
+      "“Ubuntu”"
+    );
+    expect(shellStartFailureHint({ sessionType: "local", shellProgram: "/opt/x.sh" }, true)).toBe(
+      "“/opt/x.sh” stopped as soon as it started: it is missing, cannot run or is not a shell. Check the Shell setting of this connection."
+    );
+    expect(shellStartFailureHint({ sessionType: "local" }, false)).toContain("Settings ▸ General");
+  });
+
+  it("focuses the Shell setting the connection has", () => {
+    expect(shellStartEditFields("docker")).toEqual(["shell"]);
+    expect(shellStartEditFields("wsl")).toEqual(["distribution"]);
+    expect(shellStartEditFields("local")).toEqual(["customShellPath", "shell"]);
+  });
+});

@@ -1,0 +1,7 @@
+{
+  "reason": "^the agent-hosted telnet test's host-side telnet server needs a POSIX pty$",
+  "nodeid": "test_telnet\\.py",
+  "lanes": ["bulk-windows"],
+  "why": "TELNET-06 (#8768): on the Windows native sshd lane the agent host is this computer, and the loopback telnet server it reaches runs its shell on a POSIX pseudo-terminal; it is graded on the Linux (Docker telnet container) and macOS lanes",
+  "max_skips": { "bulk-windows": 1 }
+}

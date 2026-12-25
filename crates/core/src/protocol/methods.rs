@@ -14,7 +14,7 @@
 use crate::config::{DockerConfig, EnvVar, SerialConfig, SshConfig, VolumeMount};
 pub use crate::connection::ConnectionTypeInfo;
 use crate::connection::{
-    SerialLineAction, SerialLineState, SessionEndCause, SshNegotiatedAlgorithms,
+    AutoLoginFailure, SerialLineAction, SerialLineState, SessionEndCause, SshNegotiatedAlgorithms,
 };
 use crate::monitoring::{KillSignal, MonitorStatus, MonitorStatusReason, ProcessInfo, SystemStats};
 use crate::service::ServiceStatus;
@@ -253,6 +253,14 @@ pub const CONNECTION_EVICTED: &str = "connection.evicted";
 /// every later attach of a session that is still files-only. Additive (0.25.0):
 /// an older agent never sends it, an older desktop ignores it.
 pub const CONNECTION_FILES_ONLY: &str = "connection.filesOnly";
+/// A hosted session's prompt-driven auto-login **gave up** (#8761): a telnet
+/// device rejected the credentials, or a login or password prompt did not
+/// appear in time. The session stays open for a manual sign-in. Params:
+/// [`ConnectionAutoLoginFailureNotification`]; never the password. Sent at
+/// most once per attach — again on every later attach of the session.
+/// Additive (0.64.0): an older agent never sends it, an older desktop ignores
+/// it.
+pub const CONNECTION_AUTO_LOGIN_FAILURE: &str = "connection.autoLoginFailure";
 /// A hosted session is reopening its backend in place after it dropped (#5396):
 /// today an agent-hosted serial port whose USB adapter was unplugged. Params:
 /// [`ConnectionReconnectNotification`]. The session stays the same session
@@ -1037,6 +1045,16 @@ pub struct ConnectionEvictedNotification {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ConnectionFilesOnlyNotification {
     pub session_id: String,
+}
+
+/// Payload of a [`CONNECTION_AUTO_LOGIN_FAILURE`] notification (agent →
+/// desktop, #8761). The report carries the reason, the prompt timeout and the
+/// last line the device printed, never the password.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ConnectionAutoLoginFailureNotification {
+    pub session_id: String,
+    /// Why auto-login stopped (camelCase inside, like the desktop event).
+    pub failure: AutoLoginFailure,
 }
 
 /// One step of a hosted session's in-place reconnect (#5396), the payload of a
@@ -5196,6 +5214,7 @@ mod tests {
         assert_eq!(CONNECTION_EXIT, "connection.exit");
         assert_eq!(CONNECTION_EVICTED, "connection.evicted");
         assert_eq!(CONNECTION_FILES_ONLY, "connection.filesOnly");
+        assert_eq!(CONNECTION_AUTO_LOGIN_FAILURE, "connection.autoLoginFailure");
         assert_eq!(CONNECTION_SSH_ALGORITHMS, "connection.sshAlgorithms");
         assert_eq!(CONNECTION_SERIAL_LINE_STATE, "connection.serialLineState");
         assert_eq!(CONNECTION_SERIAL_LINE, "connection.serialLine");
@@ -5932,6 +5951,18 @@ mod tests {
             serde_json::from_value(files_only.clone()).unwrap();
         assert_eq!(n.session_id, "s-1");
         assert_eq!(serde_json::to_value(&n).unwrap(), files_only);
+
+        // #8761: the auto-login report rides in camelCase, as the desktop
+        // event carries it, and never carries a password.
+        let auto_login = json!({
+            "session_id": "s-1",
+            "failure": { "reason": "noPasswordPrompt", "timeoutSecs": 10, "lastOutput": "Passcode:" },
+        });
+        let n: ConnectionAutoLoginFailureNotification =
+            serde_json::from_value(auto_login.clone()).unwrap();
+        assert_eq!(n.session_id, "s-1");
+        assert_eq!(n.failure.timeout_secs, 10);
+        assert_eq!(serde_json::to_value(&n).unwrap(), auto_login);
 
         let reconnect = json!({
             "session_id": "s-1",

@@ -230,6 +230,20 @@ function pinnedTopFor(
   return Math.max(PIN_MIN_TOP, Math.floor(formTop - height - PIN_GAP));
 }
 
+/**
+ * Room for the bottom-right stack (#8766): layout px from the window's top to
+ * the stack's bottom edge, above the banners and the keep-clear boxes under
+ * the stack's column (the status bar, the Transfers panel, a footer).
+ *
+ * Measured as for a stack of no height, so the room does not depend on how
+ * tall the stack is: a stack that shrank to one toast because the room was
+ * short must not find more room and grow again.
+ */
+export function stackRoom(boxes: readonly Box[], zone: ToastZone): number {
+  const inset = computeToastAvoidInset(boxes, { ...zone, height: 0 });
+  return Math.max(0, Math.round(zone.viewportHeight - inset - zone.edge));
+}
+
 /** Smallest stack height assumed while no toast is showing (one short toast). */
 const MIN_STACK_HEIGHT = 64;
 
@@ -269,6 +283,12 @@ export interface ToastPlacement {
    * (#6797); `null` when its top-centre spot hides nothing.
    */
   dockedSpan: DockedSpan | null;
+  /**
+   * Room for the bottom-right stack (#8766): layout px from the window's top
+   * to the stack's bottom edge, above the status bar, banners and keep-clear
+   * boxes. `Infinity` until measured. It follows resize and interface zoom.
+   */
+  room: number;
 }
 
 /** Read a `px` custom property off `<html>`, 0 when unset. */
@@ -295,6 +315,7 @@ export function useToastAvoidInset(width: number, edge: number, dockedTop = 0): 
     docked: false,
     pinnedTop: null,
     dockedSpan: null,
+    room: Infinity,
   });
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -339,6 +360,14 @@ export function useToastAvoidInset(width: number, edge: number, dockedTop = 0): 
       );
       isDocked = layout.docked;
       isPinned = layout.pinnedTop !== null;
+      const room = stackRoom(boxes, {
+        viewportWidth,
+        viewportHeight,
+        width: layout.width,
+        height: 0,
+        edge,
+        baseInset: readPxVar("--app-bottom-banner-inset"),
+      });
       const dockedSpan = layout.docked
         ? computeDockedSpan(
             measureDockChrome().map((box) => toLayoutPx(box, scale)),
@@ -352,14 +381,14 @@ export function useToastAvoidInset(width: number, edge: number, dockedTop = 0): 
           )
         : null;
       const span = dockedSpan ? `${dockedSpan.left},${dockedSpan.top},${dockedSpan.width}` : "none";
-      const value = `${layout.inset}px|${layout.width}|${layout.docked}|${layout.pinnedTop}|${span}`;
+      const value = `${layout.inset}px|${layout.width}|${layout.docked}|${layout.pinnedTop}|${span}|${room}`;
       if (value === last) return;
       last = value;
       root.style.setProperty(TOAST_AVOID_INSET_VAR, `${layout.inset}px`);
       root.classList.toggle(TOAST_DOCKED_CLASS, layout.docked);
       root.classList.toggle(TOAST_PINNED_CLASS, isPinned);
       setTransientDeferred(layout.docked);
-      setPlacement({ docked: layout.docked, pinnedTop: layout.pinnedTop, dockedSpan });
+      setPlacement({ docked: layout.docked, pinnedTop: layout.pinnedTop, dockedSpan, room });
       if (dockedSpan) root.style.setProperty(TOAST_DOCKED_WIDTH_VAR, `${dockedSpan.width}px`);
       else root.style.removeProperty(TOAST_DOCKED_WIDTH_VAR);
       root.classList.toggle(TOAST_DOCKED_GAP_CLASS, dockedSpan !== null);

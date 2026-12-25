@@ -816,6 +816,19 @@ impl AgentRpcClient for FakeAgent {
             .register(remote_session_id.to_string(), files_only_tx);
         Ok(())
     }
+    fn register_auto_login(
+        &self,
+        _agent_id: &str,
+        remote_session_id: &str,
+        auto_login_tx: crate::terminal::agent_manager::auto_login::AutoLoginSender,
+    ) -> Result<(), TerminalError> {
+        self.files_only_routes
+            .lock()
+            .unwrap()
+            .auto_login
+            .register(remote_session_id.to_string(), auto_login_tx);
+        Ok(())
+    }
     fn register_monitoring_output(
         &self,
         agent_id: &str,

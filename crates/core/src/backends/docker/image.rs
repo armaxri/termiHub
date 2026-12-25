@@ -22,7 +22,7 @@ use futures_util::StreamExt;
 use tracing::{debug, info};
 
 use crate::connection::connect_progress::{self, ConnectStage};
-use crate::errors::SessionError;
+use crate::errors::{ConnectFailureKind, SessionError};
 
 /// Minimum gap between two byte-count progress reports, so a fast pull does
 /// not flood the frontend with events. A change in the layer counts is always
@@ -145,12 +145,51 @@ async fn ensure_image_throttled(
     Ok(true)
 }
 
-/// A failed pull, worded as before so existing hints and logs still match.
+/// A failed pull, worded as before so existing hints and logs still match,
+/// and classified (#8754): a registry the engine could not reach is
+/// [`ConnectFailureKind::Unreachable`]; anything else — no such image or tag,
+/// access refused by a private registry — is
+/// [`ConnectFailureKind::ImageUnavailable`], whose remedy is the image name or
+/// a `docker login`.
 fn pull_failed(image: &str, error: &str) -> SessionError {
-    SessionError::SpawnFailed(format!(
-        "Failed to pull image {image}: {error}",
-        image = quote_name(&image)
-    ))
+    let kind = if is_network_error(error) {
+        ConnectFailureKind::Unreachable
+    } else {
+        ConnectFailureKind::ImageUnavailable
+    };
+    SessionError::classified(
+        kind,
+        format!(
+            "Failed to pull image {image}: {error}",
+            image = quote_name(&image)
+        ),
+    )
+}
+
+/// Fragments of the engine's (Go `net` / `net/http`) wording for a registry it
+/// could not reach. The engine reports a pull failure only as text, so this is
+/// the one place that reads it; everything not listed counts as an image
+/// problem.
+const NETWORK_ERROR_MARKERS: [&str; 11] = [
+    "dial tcp",
+    "no such host",
+    "i/o timeout",
+    "tls handshake timeout",
+    "network is unreachable",
+    "no route to host",
+    "connection refused",
+    "connection reset",
+    "client.timeout exceeded",
+    "request canceled while waiting for connection",
+    "temporary failure in name resolution",
+];
+
+/// Whether a pull's error text says the registry could not be reached.
+fn is_network_error(error: &str) -> bool {
+    let error = error.to_ascii_lowercase();
+    NETWORK_ERROR_MARKERS
+        .iter()
+        .any(|marker| error.contains(marker))
 }
 
 /// Running totals of a pull, folded from the engine's per-layer messages.
@@ -435,6 +474,62 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("Failed to pull image “ubuntu:22.04”: manifest unknown"));
+    }
+
+    /// A pull the registry refused, or of an image or tag it does not have,
+    /// is the typed `image_unavailable` (#8754), with the engine's words kept.
+    #[tokio::test]
+    async fn a_missing_or_refused_image_is_image_unavailable() {
+        for error in [
+            "manifest unknown",
+            "pull access denied for ubuntuu, repository does not exist or may require \
+             'docker login': denied: requested access to the resource is denied",
+            "manifest for ubuntu:99.99 not found: manifest unknown: manifest unknown",
+            "unauthorized: authentication required",
+        ] {
+            let in_stream = FakeEngine::new(
+                false,
+                vec![Ok(CreateImageInfo {
+                    error: Some(error.into()),
+                    ..Default::default()
+                })],
+            );
+            let as_error = FakeEngine::new(false, vec![Err(error.into())]);
+            for engine in [in_stream, as_error] {
+                let err = run(&engine).await.0.unwrap_err();
+                assert_eq!(
+                    err.connect_failure_kind(),
+                    Some(ConnectFailureKind::ImageUnavailable),
+                    "{error}"
+                );
+                assert_eq!(
+                    err.user_message(),
+                    format!("Failed to pull image “ubuntu:22.04”: {error}")
+                );
+            }
+        }
+    }
+
+    /// A registry the engine could not reach is `unreachable` (#8754): the
+    /// image name is not the problem.
+    #[tokio::test]
+    async fn a_registry_that_cannot_be_reached_is_unreachable() {
+        for error in [
+            "Get \"https://registry-1.docker.io/v2/\": dial tcp: lookup registry-1.docker.io: \
+             no such host",
+            "Get \"https://registry-1.docker.io/v2/\": net/http: request canceled while waiting \
+             for connection (Client.Timeout exceeded while awaiting headers)",
+            "Get \"https://ghcr.io/v2/\": net/http: TLS handshake timeout",
+            "connection refused",
+        ] {
+            let engine = FakeEngine::new(false, vec![Err(error.into())]);
+            let err = run(&engine).await.0.unwrap_err();
+            assert_eq!(
+                err.connect_failure_kind(),
+                Some(ConnectFailureKind::Unreachable),
+                "{error}"
+            );
+        }
     }
 
     #[test]

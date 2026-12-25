@@ -228,11 +228,16 @@ pub enum ConnectFailureKind {
     /// does not support (#6590) — e.g. a VNC server without VNC password
     /// authentication or a usable VeNCrypt sub-type.
     SecurityUnsupported,
+    /// A new-container connect could not get its image (#8754): the registry
+    /// has no such image or tag, it refused access (a private registry
+    /// without `docker login`), or the pull failed for another reason that
+    /// is not the network. The fix is usually the connection's image name.
+    ImageUnavailable,
 }
 
 impl ConnectFailureKind {
     /// Every kind, for consumers that map a wire slug back to its kind.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Timeout,
         Self::AgentAuthFailed,
         Self::NotFound,
@@ -255,6 +260,7 @@ impl ConnectFailureKind {
         Self::TlsFailed,
         Self::HelperUnavailable,
         Self::SecurityUnsupported,
+        Self::ImageUnavailable,
     ];
 
     /// The stable machine slug for this kind, as carried in the
@@ -284,6 +290,7 @@ impl ConnectFailureKind {
             Self::TlsFailed => "tls_failed",
             Self::HelperUnavailable => "helper_unavailable",
             Self::SecurityUnsupported => "security_unsupported",
+            Self::ImageUnavailable => "image_unavailable",
         }
     }
 
@@ -869,6 +876,11 @@ mod tests {
         assert_eq!(
             ConnectFailureKind::SecurityUnsupported.code(),
             "security_unsupported"
+        );
+        // A container image the runtime could not get (#8754).
+        assert_eq!(
+            ConnectFailureKind::ImageUnavailable.code(),
+            "image_unavailable"
         );
         assert_eq!(with_code("busy", "held"), "[thub-code:busy] held");
     }

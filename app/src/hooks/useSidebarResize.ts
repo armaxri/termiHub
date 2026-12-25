@@ -7,24 +7,83 @@
 
 import { useCallback, useRef, useState, useEffect } from "react";
 import { useAppStore } from "@/store/appStore";
-import { toLayoutPx } from "@/utils/interfaceZoom";
+import { layoutRectOf, toLayoutPx } from "@/utils/interfaceZoom";
+import {
+  SIDEBAR_MIN_WIDTH,
+  clampStoredSidebarWidth,
+  displayedSidebarWidth,
+  isNarrowWindow,
+  maxSidebarWidthFor,
+} from "./sidebarWidthCap";
 
-/**
- * Narrowest the sidebar may be dragged to (px). Raised from 170 in #4709: at
- * 200 every sidebar still fits its toolbar (icon-only / overflow) and its
- * section-header controls, and list names keep a readable share of the row.
- * Mirrored by `--sidebar-min-width` in `variables.css`.
- */
-export const SIDEBAR_MIN_WIDTH = 200;
+export { SIDEBAR_MIN_WIDTH };
 const MIN_WIDTH = SIDEBAR_MIN_WIDTH;
-const MAX_WIDTH = 600;
 /** Pixels one arrow-key press moves the sidebar edge (#4329). */
 export const SIDEBAR_KEYBOARD_STEP = 16;
+/** Fallbacks of `--activity-bar-width` and `--resize-handle-width` (no layout). */
+const ACTIVITY_BAR_FALLBACK = 48;
+const RESIZE_HANDLE_FALLBACK = 4;
 
-const clampWidth = (width: number) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width));
+const clampWidth = clampStoredSidebarWidth;
+
+/** A length CSS variable of `<html>` in px, or `fallback` when unset. */
+function cssLengthVar(name: string, fallback: number): number {
+  const value = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue(name)
+  );
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/** The window and the fixed parts beside the sidebar, in layout px. */
+interface WindowLayout {
+  /** The window's width; `null` where there is no layout (jsdom). */
+  width: number | null;
+  /** The activity bar's width when it stands beside the sidebar. */
+  activityBar: number;
+  /** The resize handle's width. */
+  handle: number;
+}
+
+/** `<html>`'s rect is viewport px, which the interface zoom scales (#8762). */
+function readWindowLayout(): WindowLayout {
+  const width = layoutRectOf(document.documentElement).width;
+  return {
+    width: width > 0 ? width : null,
+    activityBar: cssLengthVar("--activity-bar-width", ACTIVITY_BAR_FALLBACK),
+    handle: cssLengthVar("--resize-handle-width", RESIZE_HANDLE_FALLBACK),
+  };
+}
+
+/**
+ * The window's layout width, re-read on window resize and when the interface
+ * size changes (the zoom is applied by `useWebviewZoom`, whose effect runs
+ * before this one in `App`).
+ */
+function useWindowLayout(): WindowLayout {
+  const zoomLevel = useAppStore((s) => s.zoomLevel);
+  const [layout, setLayout] = useState<WindowLayout>(readWindowLayout);
+  useEffect(() => {
+    const read = () =>
+      setLayout((prev) => {
+        const next = readWindowLayout();
+        return prev.width === next.width &&
+          prev.activityBar === next.activityBar &&
+          prev.handle === next.handle
+          ? prev
+          : next;
+      });
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
+  }, [zoomLevel]);
+  return layout;
+}
 
 interface UseSidebarResizeResult {
-  /** Current sidebar width in pixels. */
+  /**
+   * The width the sidebar is drawn at, in layout px: the stored width, capped
+   * so the terminal keeps its minimum (#8762). The stored width is unchanged.
+   */
   sidebarWidth: number;
   /**
    * Props to spread on the resize handle element: pointer drag plus a focusable
@@ -43,6 +102,12 @@ interface UseSidebarResizeResult {
   };
   /** Whether a resize drag is currently active. */
   isResizing: boolean;
+  /**
+   * The window is too narrow for the sidebar beside the terminal (#8770): the
+   * sidebar opens as a drawer over it. Also published to the store as
+   * `sidebarNarrow`, for the activity bar and the toolbar.
+   */
+  narrow: boolean;
 }
 
 /**
@@ -51,7 +116,17 @@ interface UseSidebarResizeResult {
  * @param sidebarPosition Whether the sidebar is on the "left" or "right".
  */
 export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarResizeResult {
-  const sidebarWidth = useAppStore((s) => s.sidebarWidth);
+  const storedWidth = useAppStore((s) => s.sidebarWidth);
+  const activityBarPosition = useAppStore((s) => s.layoutConfig.activityBarPosition);
+  const windowLayout = useWindowLayout();
+  // The activity bar beside the sidebar and the handle take width too.
+  const besideBar = activityBarPosition === "left" || activityBarPosition === "right";
+  const chromeWidth = (besideBar ? windowLayout.activityBar : 0) + windowLayout.handle;
+  const maxWidth = maxSidebarWidthFor(windowLayout.width, chromeWidth);
+  const sidebarWidth = displayedSidebarWidth(storedWidth, windowLayout.width, chromeWidth);
+  const narrow = isNarrowWindow(windowLayout.width, chromeWidth);
+  const setSidebarNarrow = useAppStore((s) => s.setSidebarNarrow);
+  useEffect(() => setSidebarNarrow(narrow), [narrow, setSidebarNarrow]);
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth);
   const [isResizing, setIsResizing] = useState(false);
 
@@ -70,9 +145,10 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
       const deltaX = toLayoutPx(e.clientX - state.startX);
       // When sidebar is on the right, dragging left (negative delta) should widen it.
       const direction = sidebarPosition === "left" ? 1 : -1;
-      setSidebarWidth(clampWidth(state.startWidth + deltaX * direction));
+      // Dragged, the edge stops where the terminal keeps its minimum (#8762).
+      setSidebarWidth(Math.min(maxWidth, clampWidth(state.startWidth + deltaX * direction)));
     },
-    [sidebarPosition, setSidebarWidth]
+    [sidebarPosition, setSidebarWidth, maxWidth]
   );
 
   const handleMouseUp = useCallback(() => {
@@ -109,12 +185,12 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
       if (e.key === "ArrowRight") next = sidebarWidth + SIDEBAR_KEYBOARD_STEP * direction;
       else if (e.key === "ArrowLeft") next = sidebarWidth - SIDEBAR_KEYBOARD_STEP * direction;
       else if (e.key === "Home") next = MIN_WIDTH;
-      else if (e.key === "End") next = MAX_WIDTH;
+      else if (e.key === "End") next = maxWidth;
       else return;
       e.preventDefault();
-      setSidebarWidth(clampWidth(next));
+      setSidebarWidth(Math.min(maxWidth, clampWidth(next)));
     },
-    [sidebarPosition, sidebarWidth, setSidebarWidth]
+    [sidebarPosition, sidebarWidth, setSidebarWidth, maxWidth]
   );
 
   // Cleanup listeners on unmount.
@@ -134,10 +210,11 @@ export function useSidebarResize(sidebarPosition: "left" | "right"): UseSidebarR
       tabIndex: 0,
       "aria-orientation": "vertical",
       "aria-label": "Resize sidebar",
-      "aria-valuenow": clampWidth(sidebarWidth),
+      "aria-valuenow": sidebarWidth,
       "aria-valuemin": MIN_WIDTH,
-      "aria-valuemax": MAX_WIDTH,
+      "aria-valuemax": maxWidth,
     },
     isResizing,
+    narrow,
   };
 }

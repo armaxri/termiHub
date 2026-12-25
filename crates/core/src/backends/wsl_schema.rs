@@ -6,9 +6,9 @@
 //! (`app/src-tauri/src/ipc_wire_fixtures.rs`) can serialise the real WSL form with
 //! fixed distributions on the macOS/Linux machines that generate it.
 
+use crate::connection::shared_fields;
 use crate::connection::{
-    Capabilities, FieldType, FilePathKind, SelectOption, SettingsField, SettingsGroup,
-    SettingsSchema,
+    Capabilities, FieldType, SelectOption, SettingsField, SettingsGroup, SettingsSchema,
 };
 
 /// The WSL connection type's machine-readable identifier.
@@ -51,18 +51,6 @@ pub fn settings_schema(distros: &[String]) -> SettingsSchema {
                     visible_when: None,
                 },
                 SettingsField {
-                    key: "startingDirectory".to_string(),
-                    label: "Starting directory".to_string(),
-                    description: Some(
-                        "Directory to start the shell in (defaults to home)".to_string(),
-                    ),
-                    help_text: None,
-                    field_type: FieldType::FilePath {
-                        kind: FilePathKind::Directory,
-                    },
-                    required: false,
-                    default: None,
-                    placeholder: Some("~ (home directory)".to_string()),
                     // WSL paths are literal: values are handed to `wsl --cd`
                     // and resolved by the Linux guest, so host-side `~` /
                     // `${VAR}` expansion (which resolves against the Windows
@@ -70,7 +58,7 @@ pub fn settings_schema(distros: &[String]) -> SettingsSchema {
                     // `docs/architecture/core.md#wsl-settings-are-literal`.
                     supports_env_expansion: false,
                     supports_tilde_expansion: false,
-                    visible_when: None,
+                    ..shared_fields::starting_directory("startingDirectory")
                 },
                 SettingsField {
                     key: "initialCommand".to_string(),
@@ -117,25 +105,15 @@ pub fn settings_schema(distros: &[String]) -> SettingsSchema {
                     visible_when: None,
                 },
                 SettingsField {
-                    key: "env".to_string(),
-                    label: "Environment variables".to_string(),
-                    description: Some(
-                        "Additional environment variables for the WSL shell".to_string(),
-                    ),
                     help_text: Some(concat!(
                         "These are set in the Win32 environment of `wsl.exe` and shared into ",
                         "the Linux side by adding their names to `WSLENV`, so they are present ",
                         "in the distribution's shell. Values cross verbatim (no path ",
                         "translation).",
                     ).to_string()),
-                    field_type: FieldType::KeyValueList,
-                    required: false,
-                    default: None,
-                    placeholder: None,
                     // Literal: values cross into the guest verbatim via WSLENV.
                     supports_env_expansion: false,
-                    supports_tilde_expansion: false,
-                    visible_when: None,
+                    ..shared_fields::environment_variables("env")
                 },
             ],
         }],

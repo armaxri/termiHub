@@ -83,7 +83,11 @@ describe("DynamicField dockerContainer picker", () => {
     const onChange = await render("", vi.fn(), { runtime: "podman", listingEnabled: true });
     expect(mockedList).toHaveBeenCalledWith("podman");
     expect(q("field-existingContainer-option-web")?.textContent).toContain("Up 2 hours");
-    expect(q("field-existingContainer-option-old-db")?.textContent).toContain("not running");
+    expect(q("field-existingContainer-option-old-db")?.textContent).toContain(
+      "Exited (0) 1 day ago"
+    );
+    expect(q("field-existingContainer-stopped-old-db")?.textContent).toBe("Stopped");
+    expect(q("field-existingContainer-stopped-web")).toBeNull();
     act(() => q("field-existingContainer-option-web")?.click());
     expect(onChange).toHaveBeenCalledWith("web");
   });
@@ -176,7 +180,7 @@ describe("DynamicField dockerContainer picker on an agent-hosted connection (#34
     expect(mockedAgentList).toHaveBeenCalledWith("a1", "docker");
     expect(mockedList).not.toHaveBeenCalled();
     expect(q("field-existingContainer-option-remote-web")?.textContent).toContain("Up 2 hours");
-    expect(q("field-existingContainer-option-remote-old")?.textContent).toContain("not running");
+    expect(q("field-existingContainer-stopped-remote-old")?.textContent).toBe("Stopped");
     act(() => q("field-existingContainer-option-remote-web")?.click());
     expect(onChange).toHaveBeenCalledWith("remote-web");
   });
@@ -224,6 +228,48 @@ describe("DynamicField dockerContainer picker on an agent-hosted connection (#34
     });
     expect(mockedAgentList).toHaveBeenCalledTimes(2);
     expect(q("field-existingContainer-option-fresh")).not.toBeNull();
+  });
+});
+
+describe("DynamicField dockerContainer picker stopped containers (#8757)", () => {
+  function optionOrder(): string[] {
+    return [...container.querySelectorAll("[data-testid^='field-existingContainer-option-']")].map(
+      (el) => el.getAttribute("data-testid")!.replace("field-existingContainer-option-", "")
+    );
+  }
+
+  it("lists running containers before stopped ones", async () => {
+    mockedList.mockResolvedValue([info("a-old", false), info("b-web", true), info("c-db", true)]);
+    await render("");
+    expect(optionOrder()).toEqual(["b-web", "c-db", "a-old"]);
+  });
+
+  it("puts a group with a running container before an all-stopped group", async () => {
+    mockedList.mockResolvedValue([
+      info("blog-db-1", false, { composeProject: "blog", composeService: "db" }),
+      info("standalone", true),
+    ]);
+    await render("");
+    const labels = [...container.querySelectorAll(".settings-form__container-group-label")].map(
+      (el) => el.textContent
+    );
+    expect(labels).toEqual(["Other containers", "Compose project: blog"]);
+  });
+
+  it("says a picked stopped container is started on connect", async () => {
+    mockedList.mockResolvedValue([info("web", true), info("old-db", false)]);
+    await render("old-db");
+    expect(q("field-existingContainer-stopped-hint")?.textContent).toBe(
+      "Stopped. termiHub offers to start it when you connect."
+    );
+  });
+
+  it("shows no stopped hint for a running or unlisted pick", async () => {
+    mockedList.mockResolvedValue([info("web", true), info("old-db", false)]);
+    await render("web");
+    expect(q("field-existingContainer-stopped-hint")).toBeNull();
+    await render("typed-name");
+    expect(q("field-existingContainer-stopped-hint")).toBeNull();
   });
 });
 

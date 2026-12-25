@@ -1576,13 +1576,19 @@ label[data-disabled] {
   /* The vertical shift from `top`: -50% centres; a top-anchored dialog uses 0.
      The enter/exit motion reads it too, so both placements share one keyframe. */
   --ui-modal-shift-y: -50%;
+  /* The window in layout px (#8762). The interface size is CSS zoom on <html>:
+     100vw/100vh are the window's viewport px, which the zoom scales again, so
+     at 150 % a dialog capped at 100vh ran 1.5 times past the window.
+     --floating-unzoom (1 at 100 %) takes the zoom back. */
+  --ui-modal-vw: calc(100vw * var(--floating-unzoom));
+  --ui-modal-vh: calc(100vh * var(--floating-unzoom));
   position: fixed;
   top: 50%;
   left: 50%;
   transform: translate(-50%, var(--ui-modal-shift-y));
   width: 420px;
-  max-width: calc(100vw - var(--spacing-xl) * 2);
-  max-height: calc(100vh - var(--spacing-xl) * 2);
+  max-width: calc(var(--ui-modal-vw) - var(--spacing-xl) * 2);
+  max-height: calc(var(--ui-modal-vh) - var(--spacing-xl) * 2);
   display: flex;
   flex-direction: column;
   background: var(--bg-secondary);
@@ -1609,17 +1615,17 @@ label[data-disabled] {
    changes, so a search field at the top of a narrowing list never moves under
    the user's typing. It grows and shrinks downwards only. */
 .ui-modal--top {
-  --ui-modal-top: clamp(var(--spacing-xl), 10vh, 96px);
+  --ui-modal-top: clamp(var(--spacing-xl), calc(var(--ui-modal-vh) * 0.1), 96px);
   --ui-modal-shift-y: 0px;
   top: var(--ui-modal-top);
-  max-height: calc(100vh - var(--ui-modal-top) - var(--spacing-xl));
+  max-height: calc(var(--ui-modal-vh) - var(--ui-modal-top) - var(--spacing-xl));
 }
 
 /* Fills the window (minus a gutter) to host a whole surface, e.g. a zoomed tab
    (#4329). The body is unpadded and lays its single child out to fill. */
 .ui-modal--full {
-  width: calc(100vw - var(--spacing-lg) * 2);
-  height: calc(100vh - var(--spacing-lg) * 2);
+  width: calc(var(--ui-modal-vw) - var(--spacing-lg) * 2);
+  height: calc(var(--ui-modal-vh) - var(--spacing-lg) * 2);
   max-width: none;
   max-height: none;
   background: var(--bg-primary);

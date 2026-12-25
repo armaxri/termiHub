@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { FolderOpen } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { useProjectedSessionLifecycle } from "@/store/useSessionLifecycle";
 import { getComposedLayout } from "@/store/layoutHelpers";
 import { findLeafByTab } from "@/utils/panelTree";
@@ -43,7 +44,7 @@ export function TerminalFilesOnlyPanel({ tabId, isActive = false }: TerminalFile
     }
     // `setSidebarView` toggles an already-open view closed; only call it when
     // the Files view is not already showing.
-    if (state.sidebarView !== "files" || state.sidebarCollapsed) {
+    if (state.sidebarView !== "files" || !sidebarShown(state)) {
       setSidebarView("files");
     }
   }, [tabId, setActiveTab, setSidebarView]);

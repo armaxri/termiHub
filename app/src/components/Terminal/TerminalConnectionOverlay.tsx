@@ -51,7 +51,11 @@ import { MAX_AGENT_SPAWN_ATTEMPTS } from "./terminalConnectionPlan";
 import { reconnectAttemptLabel } from "@/utils/reconnectStatus";
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import "./TerminalConnectionOverlay.css";
-import { connectionStateHeading, connectionVerb } from "@/utils/connectionStateCopy";
+import {
+  busyConnectHeading,
+  connectionStateHeading,
+  connectionVerb,
+} from "@/utils/connectionStateCopy";
 import { clock } from "@/utils/clock";
 import { terminalConnectPhase } from "@/utils/tabStatus";
 import { focusRequestForFailure, terminalFailureSteps } from "@/utils/connectFailureActions";
@@ -88,6 +92,8 @@ interface TerminalConnectionOverlayProps {
   containerName?: string;
   /** A Docker connection's runtime setting, named when it is unreachable (#6993). */
   containerRuntime?: string;
+  /** The image a new-container Docker connection pulls, named when it fails (#8754). */
+  containerImage?: string;
   /** The shell a local connection starts, named in its start-failure hint (#6749). */
   shellProgram?: string;
   /** The WSL distribution, named in a missing distribution's hint (#6991). */
@@ -96,6 +102,11 @@ interface TerminalConnectionOverlayProps {
   serialPort?: string;
   /** The agent hosting a serial session: its host's ports are the picks (#6956). */
   serialAgentId?: string;
+}
+
+/** `text` ending in one ellipsis: "Connecting to db…", "Starting Zsh…". */
+function withEllipsis(text: string): string {
+  return text.endsWith("…") ? text : `${text}…`;
 }
 
 /**
@@ -139,6 +150,7 @@ export function TerminalConnectionOverlay({
   keyPath,
   containerName,
   containerRuntime,
+  containerImage,
   shellProgram,
   distribution,
   serialPort,
@@ -375,9 +387,14 @@ export function TerminalConnectionOverlay({
       {slowText}
     </p>
   ) : null;
+  // A local shell, WSL or a shell in a running container starts rather than
+  // connects: "Starting Zsh…" (#8755), "Couldn't start the shell" (#6749).
+  const startsShell = startsAShell(sessionType, containerName !== undefined);
   const common = {
     target: target || tabTitle,
-    typeLabel: connectTypeLabel(sessionType),
+    // A Podman connection's chip says Podman, as its heading does (#8755).
+    typeLabel: connectTypeLabel(sessionType, containerRuntime),
+    startsShell,
     typeIcon: <ConnectTypeIcon type={sessionType} />,
     details: viaAgent ? [...details, "via agent"] : details,
     startedAt,
@@ -439,7 +456,7 @@ export function TerminalConnectionOverlay({
           stages={buildStages(["agent", "start"], "agent")}
           status="Waiting for the agent to connect before starting the session."
           announcement={busyAnnouncement(
-            `Connecting to ${common.target}`,
+            busyConnectHeading(common.target, false, startsShell),
             "Waiting for the agent to connect before starting the session."
           )}
           timeTestId="terminal-connection-timeout"
@@ -476,7 +493,10 @@ export function TerminalConnectionOverlay({
           }}
           // Why the previous attempt failed, so the wait is never unexplained.
           status={lastAttemptError ? `Last attempt: ${lastAttemptError}` : undefined}
-          announcement={busyAnnouncement(`Reconnecting to ${common.target}`, attemptLabel)}
+          announcement={busyAnnouncement(
+            busyConnectHeading(common.target, true, startsShell),
+            attemptLabel
+          )}
           deadlineAt={undefined}
           timeTestId="terminal-connection-elapsed"
           actions={
@@ -497,7 +517,7 @@ export function TerminalConnectionOverlay({
         <ConnectProgress
           {...common}
           phase="connecting"
-          announcement={`Connecting to ${common.target}…`}
+          announcement={withEllipsis(busyConnectHeading(common.target, false, startsShell))}
           stages={stages}
           status={progress?.status ?? undefined}
           timeTestId="terminal-connection-elapsed"
@@ -529,7 +549,7 @@ export function TerminalConnectionOverlay({
     (phase === "failed" || phase === "timeout") &&
     !startFailed &&
     error !== "" &&
-    (isHintLedErrorKind(errorKind, hint) || (authFailure && hint !== null));
+    (isHintLedErrorKind(errorKind, hint, backendFamily) || (authFailure && hint !== null));
   // A missing key file is fixed in the connection, never by retrying the same
   // path: Edit connection (which focuses Key path, #6589) is the primary,
   // focused action and Retry is secondary (#7900).
@@ -560,10 +580,11 @@ export function TerminalConnectionOverlay({
         connectionErrorHeading(
           errorKind,
           backendFamily,
-          startsAShell(sessionType, containerName !== undefined),
+          startsShell,
           containerRuntime,
           serialPort,
-          reentryTarget?.authMethod
+          reentryTarget?.authMethod,
+          containerImage
         ) ??
         connectionStateHeading("failed")),
     timeout: restingConnectHeading("timeout", errorKind),

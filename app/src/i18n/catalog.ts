@@ -21,10 +21,18 @@ const en = {
     "The connection timed out. Check that the host is reachable, the address and port are correct, and that no firewall is blocking the connection.",
   "connection.hint.timeout.serial":
     "The serial port did not respond in time. Check that the device is connected and that the baud rate matches the device.",
+  // A container connect names the runtime it uses (#8754).
   "connection.hint.timeout.docker":
     "The connection timed out. Check that Docker is running and that the container is reachable.",
+  "connection.hint.timeout.podman":
+    "The connection timed out. Check that Podman is running and that the container is reachable.",
+  "connection.hint.timeout.dockerOrPodman":
+    "The connection timed out. Check that Docker or Podman is running and that the container is reachable.",
   "connection.hint.timeout.local":
     "Starting the local shell timed out. Check that the configured shell exists and is executable.",
+  // WSL has no shell setting; a first distribution start is slow (#8754).
+  "connection.hint.timeout.wsl":
+    "The distribution did not start in time. A first start can take a minute, so select “Retry”. To see why it stalls, run:",
   // A remote desktop that never finished: it hung while connecting (address,
   // port, firewall) or while signing in (the server's security settings, #6481).
   "connection.hint.timeout.rdp":
@@ -71,7 +79,10 @@ const en = {
     "This WSL distribution is not installed on this computer. Choose an installed one in the connection's Distribution setting, or install it.",
   "connection.hint.notFound.wslNamed":
     "“{name}” is not installed on this computer. Choose an installed distribution in the connection's Distribution setting, or install it with:",
-  "connection.hint.permission.title": "Permission denied",
+  // A serial port the OS will not open names itself, like a busy one; the
+  // hint leads and the OS text stays behind Details (#8754).
+  "connection.heading.permission.serial": "No permission to open the serial port",
+  "connection.heading.permission.serialNamed": "No permission to open {port}",
   "connection.hint.permission.serial.linux":
     "On Linux, add your user to the dialout group and re-login:",
   // Only Linux gates serial ports behind a group (#1831). On Windows a port
@@ -79,8 +90,9 @@ const en = {
   // permission error there is a genuine access-rights problem.
   "connection.hint.permission.serial.windows":
     "You do not have permission to access this port. Check the port's access rights or ask an administrator.",
+  // A port another program holds is "busy", its own case (#7109, #8754).
   "connection.hint.permission.serial.macos":
-    "You may not have permission to access this port, or another application may be using it. Close any program using the port and try again.",
+    "You do not have permission to access this port. Check the port's access rights, then select “Retry”.",
   // A serial port another program or tab holds (#7109). The error detail
   // below the hint names the program where the platform can tell.
   "connection.heading.busy.serial": "Serial port in use",
@@ -175,6 +187,11 @@ const en = {
     "The container exists but is stopped. termiHub can start it and connect.",
   "connection.hint.notRunning.dockerNamed":
     "The container {name} exists but is stopped. termiHub can start it and connect.",
+  // A new-container connect that could not get its image (#8754).
+  "connection.heading.imageUnavailable": "Couldn't get the image",
+  "connection.heading.imageUnavailableNamed": "Couldn't get image “{image}”",
+  "connection.hint.imageUnavailable":
+    "Check the image name and tag. For a private registry, sign in first with {login}, then select “Retry”.",
   "connection.heading.runtimeUnavailable": "Docker is not running",
   "connection.hint.runtimeUnavailable": "Docker (or Podman) is not running. Start it and retry.",
   // The failure screen names the runtime the connection uses (#6993).
@@ -197,6 +214,10 @@ const en = {
     "The container engine refused to start the container. Its reply is below.",
   // The container picker when the engine can't be reached (#6993).
   "connection.containerList.unavailable": "{heading}. You can still type {fallback}.",
+  "connection.containerList.stopped": "Stopped",
+  "connection.containerList.stoppedPicked":
+    "Stopped. termiHub offers to start it when you connect.",
+  "combobox.showSuggestions": "Show suggestions for {label}",
   // An unusable SSH key, no shared SSH algorithm, a refusing proxy and a
   // refused shell (#6589).
   "connection.heading.keyUnusable": "The SSH key file can't be read",
@@ -295,6 +316,20 @@ const en = {
   "terminal.serialAdvisory.hostAgent": "the agent's host",
   "terminal.serialAdvisory.showFix": "Show how to fix",
   "terminal.serialAdvisory.dismiss": "Dismiss ModemManager notice",
+  // A telnet auto-login that was rejected or timed out (#8752): the strip
+  // above the terminal. The session stays open for a manual sign-in.
+  "terminal.autoLogin.rejected.heading": "Auto-login was rejected",
+  "terminal.autoLogin.rejected.detail":
+    "The device asked for the login again after termiHub sent the password. Nothing was sent again, so you can sign in by hand.",
+  "terminal.autoLogin.noLoginPrompt.heading":
+    "Auto-login stopped: no login prompt within {seconds} s",
+  "terminal.autoLogin.noPasswordPrompt.heading":
+    "Auto-login stopped: no password prompt within {seconds} s",
+  "terminal.autoLogin.timedOut.detail":
+    "The session is open, so you can sign in by hand. If the device asks with other words, add them to the prompt patterns.",
+  "terminal.autoLogin.lastOutput": "Last line from the device: {line}",
+  "terminal.autoLogin.editConnection": "Edit connection",
+  "terminal.autoLogin.dismiss": "Dismiss auto-login notice",
   "connection.details.show": "Details",
   "connection.details.copy": "Copy error",
   "connection.details.copied": "Error copied to clipboard",
@@ -1034,6 +1069,10 @@ const en = {
   "connection.heading.reconnecting": "Reconnecting…",
   // A reconnect whose cause is known names it first (#7125).
   "connection.heading.reconnectingCause": "{cause} — reconnecting…",
+  // A session that starts a shell (a local shell, WSL, a shell in a running
+  // container) starts it rather than connecting to it (#8755).
+  "connection.heading.startingTarget": "Starting {target}…",
+  "connection.heading.restartingTarget": "Restarting {target}…",
   "connection.heading.failed": "Connection failed",
   "connection.heading.ended": "Session ended",
   // The verbs, one per state: Abort a connect, Retry a failed one, Stop
@@ -1168,6 +1207,22 @@ const en = {
   // are the connection-state words (connection.heading.ended, #6159).
   "drop.end.exited": "Process exited (code {code})",
   "drop.end.exitedNoCode": "Process exited",
+  // A shell that exited right after it started never started (#8753): the
+  // hint names the program and where to fix it.
+  "drop.shellStart.dockerNamed":
+    "“{program}” is not in this container, or cannot run there. Leave Shell empty for Auto (bash, else sh), or choose another.",
+  "drop.shellStart.docker":
+    "The container's shell stopped as soon as it started. Check the image, or set a Shell for this connection.",
+  "drop.shellStart.wslNamed":
+    "The default shell of “{distribution}” stopped as soon as it started. Fix it inside the distribution, or choose another distribution.",
+  "drop.shellStart.wsl":
+    "The distribution's default shell stopped as soon as it started. Fix it inside the distribution, or choose another distribution.",
+  "drop.shellStart.localNamed":
+    "“{program}” stopped as soon as it started: it is missing, cannot run or is not a shell. Check the Shell setting of this connection.",
+  "drop.shellStart.localUnsaved":
+    "“{program}” stopped as soon as it started: it is missing, cannot run or is not a shell. Check the path, or choose another shell.",
+  "drop.shellStart.localDefault":
+    "The default shell stopped as soon as it started. Check the default shell in Settings ▸ General.",
   "drop.end.device": "Device disconnected",
   "drop.end.restart": "Restart",
   // One Enter hint for the strip and the view-mode banner (#5955).
@@ -2616,6 +2671,9 @@ const en = {
   "toast.more.failed": "+{count} more, {failed} failed",
   "toast.more.label.one": "1 more notification — click to open Recent notifications",
   "toast.more.label.other": "{count} more notifications — click to open Recent notifications",
+  // In a short window's one-toast stack (#8766) the row shows the rest in place.
+  "toast.more.expand.one": "1 more notification — click to show it here",
+  "toast.more.expand.other": "{count} more notifications — click to show them here",
   // The names shown in the description before the rest go behind Details.
   "failureList.more": "{names} and {count} more",
   // A connection import where some connections were saved and some were not:

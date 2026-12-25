@@ -2,7 +2,7 @@
 
 Protocol specification for communication between the termiHub desktop app and remote agents.
 
-**Protocol version**: 0.63.0 (see [Protocol Versioning](#protocol-versioning))
+**Protocol version**: 0.64.0 (see [Protocol Versioning](#protocol-versioning))
 
 ---
 
@@ -249,7 +249,10 @@ desktop protocol version. It negotiates its own optional features:
   with a large transfer.
 - **Announcements.** A daemon whose SSH backend kept the session up files-only sends a files-only
   frame, and repeats it after the ready frame to every worker that attaches; the worker relays it
-  as [`connection.filesOnly`](#connectionfilesonly). A daemon whose backend is an SSH session sends
+  as [`connection.filesOnly`](#connectionfilesonly). A daemon whose telnet auto-login gave up sends
+  an auto-login frame (JSON, the same report as the notification) and repeats it after the ready
+  frame to every worker that attaches; the worker relays it as
+  [`connection.autoLoginFailure`](#connectionautologinfailure). A daemon whose backend is an SSH session sends
   an SSH-algorithms frame (JSON: cipher, MAC, key exchange, host-key algorithm) after the ready
   frame; the worker keeps it for [`connection.sshAlgorithms`](#connectionsshalgorithms).
 - **Heartbeat.** When both sides advertise it, a side that has received nothing for 15 s sends a
@@ -352,7 +355,7 @@ Notifications have **no `id` field** and do not expect a response.
 
 ## Protocol Versioning
 
-The current protocol version is **0.63.0**: `AGENT_PROTOCOL_VERSION` in
+The current protocol version is **0.64.0**: `AGENT_PROTOCOL_VERSION` in
 `crates/agent/src/handler/dispatch.rs`. Versions follow [Semantic Versioning](https://semver.org/)
 (`MAJOR.MINOR.PATCH`).
 
@@ -4848,6 +4851,38 @@ every later attach of a session that is still files-only.
 **Session-daemon frame:** the daemon signals it to the attached worker with `MSG_FILES_ONLY`
 (`0x8E`, daemon → agent, empty payload), and repeats it right after `MSG_READY` to every worker
 that attaches later.
+
+### `connection.autoLoginFailure`
+
+The session's **auto-login gave up**: a telnet device asked for the login (or the password) again
+after the credentials went out, or a login or password prompt did not appear within the prompt
+timeout. The session stays open for a manual sign-in. The desktop shows the tab's auto-login strip,
+as for a direct telnet session. The report never carries the password.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "connection.autoLoginFailure",
+  "params": {
+    "session_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+    "failure": { "reason": "noPasswordPrompt", "timeoutSecs": 10, "lastOutput": "Passcode:" }
+  }
+}
+```
+
+| Param                 | Type      | Description                                                                          |
+| --------------------- | --------- | ------------------------------------------------------------------------------------ |
+| `session_id`          | `string`  | Affected session UUID                                                                |
+| `failure.reason`      | `string`  | `rejected`, `noLoginPrompt` or `noPasswordPrompt`                                    |
+| `failure.timeoutSecs` | `integer` | The configured wait for each prompt, in seconds                                      |
+| `failure.lastOutput`  | `string?` | The last line the device printed before a timeout; absent for a rejection or silence |
+
+Sent at most once per attach, and again on every later attach of the session. An older desktop
+ignores it; an older agent never sends it, and the tab shows no strip.
+
+**Session-daemon frame:** the daemon signals it to the attached worker with
+`MSG_AUTO_LOGIN_FAILURE` (`0x92`, daemon → agent, JSON payload: the `failure` object), and repeats it
+right after `MSG_READY` to every worker that attaches later.
 
 ### `connection.error`
 

@@ -212,7 +212,7 @@ describe("StatusBar — connected-agent update summary (#1347)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
 
-    expect(indicator()!.textContent).toBe("1 connected · 1 reconnecting · 1 failed");
+    expect(indicator()!.textContent).toBe("1 agent connected · 1 reconnecting · 1 failed");
     const dot = container.querySelector('[data-testid="agent-updates-dot"]')!;
     expect(dot.classList.contains("status-dot--error")).toBe(true);
   });

@@ -95,6 +95,7 @@ function fieldToZod(field: SettingsField): z.ZodTypeAny {
     }
 
     case "text":
+    case "combobox":
     case "password":
     case "filePath":
     case "serialPort":

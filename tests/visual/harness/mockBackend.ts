@@ -242,7 +242,11 @@ export interface VisualScenario {
    * (`not_running`; asked to start it, the engine refuses, #6993),
    * `docker-down` (`runtime_unavailable`, #6588) and `podman-down` (the
    * same, for a Podman connection, #6993), the
-   * serial port `/dev/tty.missing` (`not_found`, #6631), and
+   * serial port `/dev/tty.missing` (`not_found`, #6631), the serial port
+   * `/dev/ttyS-denied` (`permission_denied`), the new-container image
+   * `ubuntuu:22.04` (`image_unavailable`), the Podman container
+   * `podman-slow` and the WSL distribution `Debian-slow` (`timeout`, #8754),
+   * and
    * the SSH hosts `badkey.example` (`key_missing`, #7900), `nokey.example`
    * (`key_missing` for a blank key path), `oldkey.example` (`key_unusable`)
    * and `oldswitch.example`
@@ -2241,6 +2245,20 @@ export function handleCommand(cmd: string, args: Args): unknown {
             message: "Container “stopped-web” is not running",
           });
         }
+        // A Podman container connect that timed out (#8754).
+        if (container === "podman-slow") {
+          return Promise.reject({ code: "timeout", message: "Connection timed out after 30s" });
+        }
+        // A new-container image the registry does not have (#8754), in the
+        // backend's words.
+        const image = (args?.settings as { image?: unknown } | undefined)?.image;
+        if (image === "ubuntuu:22.04") {
+          return Promise.reject({
+            code: "image_unavailable",
+            message:
+              "Failed to pull image “ubuntuu:22.04”: pull access denied for ubuntuu, repository does not exist or may require 'docker login': denied: requested access to the resource is denied",
+          });
+        }
         if (container === "docker-down") {
           return Promise.reject({
             code: "runtime_unavailable",
@@ -2252,6 +2270,10 @@ export function handleCommand(cmd: string, args: Args): unknown {
         // the backend's words.
         const distribution = (args?.settings as { distribution?: unknown } | undefined)
           ?.distribution;
+        // A WSL distribution that did not start in time (#8754).
+        if (distribution === "Debian-slow") {
+          return Promise.reject({ code: "timeout", message: "Connection timed out after 30s" });
+        }
         if (distribution === "Ubuntu-22.04") {
           return Promise.reject({
             code: "not_found",
@@ -2270,6 +2292,13 @@ export function handleCommand(cmd: string, args: Args): unknown {
         }
         // A missing serial port (#6631), in the backend's words.
         const serialPort = (args?.settings as { port?: unknown } | undefined)?.port;
+        // A serial port the OS will not open (#8754).
+        if (serialPort === "/dev/ttyS-denied") {
+          return Promise.reject({
+            code: "permission_denied",
+            message: "Failed to open serial port “/dev/ttyS-denied”: Permission denied",
+          });
+        }
         if (serialPort === "/dev/tty.missing" || serialPort === "/dev/ttyUSB9") {
           return Promise.reject({
             code: "not_found",

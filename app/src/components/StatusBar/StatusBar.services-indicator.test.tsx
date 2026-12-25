@@ -111,7 +111,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
     const item = indicator();
-    expect(item?.textContent).toBe("1 reconnecting");
+    expect(item?.textContent).toBe("1 service reconnecting");
     expect(item?.getAttribute("aria-label")).toMatch(/^Shop database.* — click to open Services$/);
     // Down for now: the amber dot, as its row carries (#7091).
     const dot = container.querySelector('[data-testid="services-indicator-dot"]');
@@ -133,13 +133,13 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
     // What is not reachable needs a look (#6028, slice 6), by the row's word (#6217).
-    expect(indicator()!.textContent).toBe("3 running · 1 offline");
+    expect(indicator()!.textContent).toBe("3 services running · 1 offline");
     expect(indicator()!.getAttribute("aria-label")).toBe(
       "2 tunnels and 1 file server running, 1 offline — click to open Services"
     );
 
     act(() => useAppStore.setState({ embeddedServerStates: {} }));
-    expect(indicator()!.textContent).toBe("2 running · 1 offline");
+    expect(indicator()!.textContent).toBe("2 tunnels running · 1 offline");
     act(() => indicator()!.click());
     expect(setSidebarView).toHaveBeenCalledWith("services");
 
@@ -153,15 +153,18 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     useAppStore.setState({ tunnels: ["a", "b", "c"].map(tunnel), tunnelStates: states });
     act(() => renderStatusBar(root));
     await flushAsync();
-    expect(indicator()!.textContent).toBe("2 running · 2 errors");
+    expect(indicator()!.textContent).toBe("2 services running · 2 errors");
     expect(indicator()!.getAttribute("aria-label")).toBe(
       "1 tunnel and 1 file server running, 2 errors — click to open Services"
     );
     act(() =>
       useAppStore.setState({ embeddedServerStates: {}, tunnelStates: { b: at("error") } as never })
     );
-    expect(indicator()!.textContent).toBe("1 error");
-    expect(indicator()!.getAttribute("aria-label")).toBe("1 error — click to open Services");
+    // Every count names what it counts (#8756).
+    expect(indicator()!.textContent).toBe("1 service error");
+    expect(indicator()!.getAttribute("aria-label")).toBe(
+      "1 service error — click to open Services"
+    );
   });
 
   it("counts one that runs but fails as failing, not as running (#8499)", async () => {
@@ -174,9 +177,9 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     });
     act(() => renderStatusBar(root));
     await flushAsync();
-    expect(indicator()!.textContent).toBe("1 error · 1 failing");
+    expect(indicator()!.textContent).toBe("1 service error · 1 failing");
     expect(indicator()!.getAttribute("aria-label")).toBe(
-      "1 error, 1 failing — click to open Services"
+      "1 service error, 1 failing — click to open Services"
     );
   });
 
@@ -191,7 +194,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
     // Each by the word its rows and the list's counts use (#6217).
-    expect(indicator()!.textContent).toBe("1 error · 1 offline");
+    expect(indicator()!.textContent).toBe("1 service error · 1 offline");
   });
 
   it("marks what needs a look with the shared attention dot (#6901)", async () => {
@@ -221,7 +224,7 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     );
     expect(dot()!.classList.contains("status-dot--error")).toBe(true);
     expect(indicator()!.getAttribute("aria-label")).toBe(
-      "1 error, 1 offline — click to open Services"
+      "1 service error, 1 offline — click to open Services"
     );
   });
 
@@ -232,6 +235,6 @@ describe("StatusBar — services indicator (#4498, #5858)", () => {
     act(() => renderStatusBar(root));
     await flushAsync();
     // Not counted as running; it may run there.
-    expect(indicator()?.textContent).toBe("1 offline");
+    expect(indicator()?.textContent).toBe("1 service offline");
   });
 });

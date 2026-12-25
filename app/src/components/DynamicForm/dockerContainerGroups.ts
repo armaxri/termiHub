@@ -51,6 +51,22 @@ export function groupContainersByComposeProject(
   return groups;
 }
 
+/**
+ * Put running containers first (#8757): within each group running containers
+ * precede stopped ones, and groups holding a running container precede groups
+ * that hold only stopped ones. Both orders are stable, so the name order of
+ * {@link groupContainersByComposeProject} is kept otherwise.
+ */
+export function runningFirst(groups: DockerContainerGroup[]): DockerContainerGroup[] {
+  const hasRunning = (g: DockerContainerGroup) => g.containers.some((c) => c.running);
+  return groups
+    .map((g) => ({
+      ...g,
+      containers: [...g.containers].sort((a, b) => Number(b.running) - Number(a.running)),
+    }))
+    .sort((a, b) => Number(hasRunning(b)) - Number(hasRunning(a)));
+}
+
 /** One Docker Compose service offered by the picker's service mode (#3784). */
 export interface DockerComposeService {
   /** Compose project name. */

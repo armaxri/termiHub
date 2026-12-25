@@ -1,4 +1,5 @@
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { SIDEBAR_VIEW_TITLES } from "@/components/Sidebar/sidebarViewTitles";
 
 /** The app's name, the first part of the window's heading. */
@@ -21,7 +22,7 @@ export function appHeadingText(view: string | undefined): string {
  */
 export function AppHeading() {
   const view = useAppStore((s) =>
-    s.sidebarCollapsed || !s.layoutConfig.sidebarVisible ? undefined : s.sidebarView
+    !sidebarShown(s) || !s.layoutConfig.sidebarVisible ? undefined : s.sidebarView
   );
   return (
     <h1 className="sr-only" data-testid="app-heading">

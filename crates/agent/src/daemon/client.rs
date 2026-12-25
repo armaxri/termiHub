@@ -27,14 +27,15 @@ use crate::daemon::transport::{self, BoxedReader, BoxedWriter};
 use crate::io::transport::NotificationSender;
 use crate::protocol::messages::JsonRpcNotification;
 use crate::protocol::methods::{
-    ConnectionErrorNotification, ConnectionEvictedNotification, ConnectionExitNotification,
-    ConnectionFilesOnlyNotification, ConnectionOutputNotification, ConnectionReconnectNotification,
+    ConnectionAutoLoginFailureNotification, ConnectionErrorNotification,
+    ConnectionEvictedNotification, ConnectionExitNotification, ConnectionFilesOnlyNotification,
+    ConnectionOutputNotification, ConnectionReconnectNotification, CONNECTION_AUTO_LOGIN_FAILURE,
     CONNECTION_ERROR, CONNECTION_EVICTED, CONNECTION_EXIT, CONNECTION_FILES_ONLY,
     CONNECTION_OUTPUT, CONNECTION_RECONNECT,
 };
 use crate::session::output_budget::OutputBudget;
 use crate::transport::{charged, to_params};
-use termihub_core::connection::{SessionEndCause, SshNegotiatedAlgorithms};
+use termihub_core::connection::{AutoLoginFailure, SessionEndCause, SshNegotiatedAlgorithms};
 use termihub_core::session::serial_trace::{self, TracePoint};
 
 /// How long to wait for the Ready frame after connecting.
@@ -185,6 +186,23 @@ pub(crate) fn files_only_notification(session_id: &str) -> JsonRpcNotification {
             session_id: session_id.to_owned(),
         }),
     )
+}
+
+/// Build the `connection.autoLoginFailure` notification (#8761) from a
+/// daemon's [`MSG_AUTO_LOGIN_FAILURE`] payload. `None` for a malformed one.
+/// The report carries no credentials.
+pub(crate) fn auto_login_failure_notification(
+    session_id: &str,
+    payload: &[u8],
+) -> Option<JsonRpcNotification> {
+    let failure: AutoLoginFailure = serde_json::from_slice(payload).ok()?;
+    Some(JsonRpcNotification::new(
+        CONNECTION_AUTO_LOGIN_FAILURE,
+        to_params(&ConnectionAutoLoginFailureNotification {
+            session_id: session_id.to_owned(),
+            failure,
+        }),
+    ))
 }
 
 /// Build the `connection.reconnect` notification (#5396) from a daemon's
@@ -1743,6 +1761,18 @@ async fn read_frames(
                     info!("Session {session_id} is files-only (shell refused, SFTP works)");
                     let _ = notification_tx.send(files_only_notification(session_id));
                 }
+                MSG_AUTO_LOGIN_FAILURE => {
+                    // #8761: the session's telnet auto-login gave up (rejected
+                    // or a prompt timed out). Relay it so the desktop's tab
+                    // shows the same strip as for a direct session.
+                    match auto_login_failure_notification(session_id, &frame.payload) {
+                        Some(notification) => {
+                            info!("Session {session_id}: auto-login gave up");
+                            let _ = notification_tx.send(notification);
+                        }
+                        None => warn!("Malformed auto-login report for session {session_id}"),
+                    }
+                }
                 MSG_SSH_ALGORITHMS => {
                     // #5896: what the session's SSH transport negotiated, for
                     // the desktop's security popover (`connection.sshAlgorithms`).
@@ -1992,6 +2022,28 @@ mod tests {
     mod daemon_lost_tests;
     /// The worker's half of the session heartbeat (#3140).
     mod heartbeat_tests;
+
+    /// #8761: a daemon's auto-login report becomes the desktop notification
+    /// with the session id; a malformed payload (or one from a future daemon
+    /// this worker cannot read) is dropped instead of reaching the desktop.
+    #[test]
+    fn auto_login_failure_notification_relays_the_report() {
+        let n = auto_login_failure_notification(
+            "s-1",
+            br#"{"reason":"noLoginPrompt","timeoutSecs":10,"lastOutput":"Welcome"}"#,
+        )
+        .expect("a well-formed report");
+        assert_eq!(n.method, CONNECTION_AUTO_LOGIN_FAILURE);
+        assert_eq!(
+            n.params,
+            serde_json::json!({
+                "session_id": "s-1",
+                "failure": { "reason": "noLoginPrompt", "timeoutSecs": 10, "lastOutput": "Welcome" },
+            })
+        );
+        assert!(auto_login_failure_notification("s-1", b"not json").is_none());
+        assert!(auto_login_failure_notification("s-1", br#"{"reason":"later"}"#).is_none());
+    }
 
     fn make_notification_tx() -> NotificationSender {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();

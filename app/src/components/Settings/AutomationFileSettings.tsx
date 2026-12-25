@@ -13,6 +13,7 @@ import {
 import { ExportPickerDialog } from "@/components/ExportImport/ExportPickerDialog";
 import type { PickItem } from "@/utils/exportPick";
 import { useAppStore } from "@/store/appStore";
+import { sidebarShown } from "@/store/slices/uiChromeSlice";
 import { SettingsField } from "./SettingsField";
 import { IMPORT_AUTOMATIONS_ANCHOR, settingAnchorProps } from "./settingsAnchors";
 
@@ -76,8 +77,9 @@ export function AutomationFileSettings() {
   const showInSidebar = () => {
     setImported(null);
     // Selecting the view that already shows would close the sidebar.
-    const { sidebarView, sidebarCollapsed, setSidebarView } = useAppStore.getState();
-    if (sidebarView !== "automations" || sidebarCollapsed) setSidebarView("automations");
+    const { sidebarView, setSidebarView } = useAppStore.getState();
+    const sidebarHidden = !sidebarShown(useAppStore.getState());
+    if (sidebarView !== "automations" || sidebarHidden) setSidebarView("automations");
   };
 
   return (

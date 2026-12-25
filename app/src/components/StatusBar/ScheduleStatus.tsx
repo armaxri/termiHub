@@ -1,6 +1,5 @@
 import { CalendarClock } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
-import { Tooltip } from "@/components/ui";
 import { useScheduleTrouble } from "@/components/Schedules/useScheduleTrouble";
 import { showSchedulesInSidebar } from "@/components/AutomationSidebar/automationSections";
 
@@ -12,6 +11,7 @@ import { schedulesBlockedCount } from "@/utils/attention";
 import { countOf } from "@/utils/joinWords";
 import { MEANING_TONE_CLASS } from "@/utils/meaningIcons";
 import { StatusBarCount } from "./StatusBarLabel";
+import { StatusBarTip } from "./StatusBarTip";
 /**
  * Status-bar indicator for scheduled runs: "N schedules on"
  * while any schedule is enabled ("1 of 3 schedules blocked" when some cannot
@@ -59,7 +59,7 @@ export function ScheduleStatus() {
   const said = [`${label}.`, ...details, tooltip].join(" ");
 
   return (
-    <Tooltip content={said} side="top">
+    <StatusBarTip content={said}>
       <button
         className={`status-bar__item status-bar__item--interactive status-bar__item--with-icon${
           warning ? " status-bar__item--warning" : ""
@@ -70,11 +70,12 @@ export function ScheduleStatus() {
         data-status-warning={warning || failed || notRun ? "true" : undefined}
         onClick={showSchedulesInSidebar}
       >
-        <CalendarClock size={ICON_SIZE.xs} />
-        <StatusBarCount text={label} />
+        {/* Its short form is the calendar and the count, in the warning colour
+            when one is blocked: the number never shows without its icon. */}
+        <StatusBarCount icon={<CalendarClock size={ICON_SIZE.xs} />} text={label} />
         {failed && failureGlyph(`status-bar__attention-dot ${MEANING_TONE_CLASS.failure}`)}
         {notRun && warningGlyph(`status-bar__attention-dot ${MEANING_TONE_CLASS.warning}`)}
       </button>
-    </Tooltip>
+    </StatusBarTip>
   );
 }

@@ -1073,6 +1073,8 @@ const ROTATE_CCW_ALLOWED: string[] = [
   path.join("components", "NetworkTools", "HttpMonitorEditor.tsx"),
   path.join("components", "UpdateNotification", "AppUpdateInstallActions.tsx"),
   path.join("components", "Terminal", "TerminalDisconnectOverlay.tsx"),
+  // A shell that exited at once offers Restart beside Edit connection (#8753).
+  path.join("components", "Terminal", "ShellStartFailedNotice.tsx"),
   path.join("components", "Terminal", "TerminalPluginExitOverlay.tsx"),
   path.join("components", "Terminal", "TerminalViewModeBanner.tsx"),
   path.join("components", "Terminal", "terminalTabMenuItems.tsx"),

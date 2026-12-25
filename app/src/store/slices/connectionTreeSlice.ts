@@ -258,6 +258,13 @@ export const createConnectionTreeSlice: StateCreator<AppState, [], [], Connectio
   /** What an import result's "Show" drives (#6812). */
   const revealDeps = (): RevealDeps => ({
     showConnectionsView: () => {
+      if (get().sidebarNarrow) {
+        // A narrow window shows the view in its drawer; the user's collapsed
+        // state is left as it is (#8770).
+        set({ sidebarView: "connections", sidebarDrawerOpen: true });
+        get().updateLayoutConfig({ sidebarView: "connections" });
+        return;
+      }
       const layout = { sidebarView: "connections" as const, sidebarCollapsed: false };
       set(layout);
       get().updateLayoutConfig(layout);

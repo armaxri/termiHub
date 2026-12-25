@@ -136,6 +136,12 @@ async function shoot(page: Page, name: string, testInfo: TestInfo) {
   }
 }
 
+/** The chips under the heading: the type first, then the target and details (#8755). */
+const chips = (page: Page) =>
+  page
+    .locator(`${OVERLAY} .ui-connect-progress__meta .ui-chip`)
+    .evaluateAll((els) => els.map((e) => e.textContent?.trim() ?? ""));
+
 const stepStates = (page: Page) =>
   page
     .locator(`${OVERLAY} .ui-connect-progress__step`)
@@ -335,6 +341,8 @@ test("docker attach failures name the container or the runtime", async ({ page }
   await expect(page.locator(OVERLAY)).toContainText(
     "termiHub can't reach Docker. Start Docker, then retry."
   );
+  // #8755: the chips name the runtime and the container, like every type's.
+  await expect.poll(() => chips(page)).toEqual(["Docker", "docker-down"]);
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await shoot(page, "docker-not-running", testInfo);
 
@@ -342,6 +350,8 @@ test("docker attach failures name the container or the runtime", async ({ page }
   await openTab(page, "podman-down", docker("podman-down", "podman"), "saved-podman-down");
   await expect(heading).toHaveText("Podman is not running");
   await expect(page.locator(OVERLAY)).toContainText("termiHub can't reach Podman.");
+  // #8755: a Podman connection's chip says Podman, not Docker.
+  await expect.poll(() => chips(page)).toEqual(["Podman", "podman-down"]);
   await shoot(page, "podman-not-running", testInfo);
 });
 
@@ -390,6 +400,8 @@ test("a missing serial port names itself", async ({ page }, testInfo) => {
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "Serial port not found"
   );
+  // #8755: the type reads as the editor's type picker names it.
+  await expect.poll(() => chips(page)).toEqual(["Serial port", "/dev/tty.missing", "115200 baud"]);
   await expect(page.locator(OVERLAY)).toContainText("Check that the device is plugged in");
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
   await expect(
@@ -578,6 +590,8 @@ test("a local shell that cannot start says so in shell wording", async ({ page }
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "Couldn't start the shell"
   );
+  // #8755: the shell is the target chip, named after its program.
+  await expect.poll(() => chips(page)).toEqual(["Local shell", "mysh"]);
   await expect(page.locator(OVERLAY)).toContainText(
     "termiHub could not find /opt/missing/mysh. Check the Shell setting of this connection."
   );
@@ -585,6 +599,15 @@ test("a local shell that cannot start says so in shell wording", async ({ page }
     page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`)
   ).toContainText("The shell program /opt/missing/mysh was not found");
   await shoot(page, "local-shell-not-found", testInfo);
+});
+
+// #8755: a local shell starts rather than connects: "Starting Zsh…", not
+// "Connecting to Zsh".
+test("a starting local shell says Starting, not Connecting to", async ({ page }) => {
+  await boot(page);
+  await openTab(page, "My zsh", { type: "local", config: { shellType: "zsh" } });
+  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText("Starting Zsh…");
+  await expect.poll(() => chips(page)).toEqual(["Local shell"]);
 });
 
 // #6991: a saved WSL connection whose distribution is gone names it, says how
@@ -604,6 +627,8 @@ test("a missing WSL distribution names itself", async ({ page }, testInfo) => {
   await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
     "WSL distribution not found"
   );
+  // #8755: the distribution is the target chip.
+  await expect.poll(() => chips(page)).toEqual(["WSL", "Ubuntu-22.04"]);
   await expect(page.locator(OVERLAY)).toContainText("“Ubuntu-22.04” is not installed");
   await expect(page.locator(OVERLAY)).toContainText("wsl --install -d Ubuntu-22.04");
   await expect(page.locator(`${OVERLAY} .ui-connect-progress__error`)).toHaveCount(0);
@@ -612,6 +637,73 @@ test("a missing WSL distribution names itself", async ({ page }, testInfo) => {
   ).toContainText("The WSL distribution “Ubuntu-22.04” is not installed.");
   await expect(page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`)).toBeVisible();
   await shoot(page, "wsl-distribution-not-found", testInfo);
+});
+
+// #8754: a serial port the OS will not open, an image the runtime could not
+// get, and WSL and Podman timeouts each name what failed and give advice that
+// fits, with the raw text behind Details.
+test("serial permission, image pull and timeouts name what failed", async ({ page }, testInfo) => {
+  await boot(page);
+  await page.evaluate(() => {
+    window.__VISUAL_HOLD_CONNECT__ = false;
+  });
+  const heading = page.locator(`${OVERLAY} .ui-content-overlay__heading`);
+  const details = page.locator(`${OVERLAY} [data-testid=terminal-connection-error-details]`);
+  const errorBox = page.locator(`${OVERLAY} .ui-connect-progress__error`);
+  const edit = page.locator(`${OVERLAY} [data-testid=terminal-connection-edit-btn]`);
+
+  await openTab(
+    page,
+    "Denied port",
+    { type: "serial", config: { port: "/dev/ttyS-denied", baudRate: 115200 } },
+    "saved-denied-port"
+  );
+  await expect(heading).toHaveText("No permission to open /dev/ttyS-denied");
+  await expect(page.locator(OVERLAY)).not.toContainText(/another application/i);
+  await expect(errorBox).toHaveCount(0);
+  await expect(details).toContainText("Permission denied");
+  await shoot(page, "serial-permission-denied", testInfo);
+
+  await openTab(
+    page,
+    "ubuntuu",
+    { type: "docker", config: { runtime: "docker", containerMode: "new", image: "ubuntuu:22.04" } },
+    "saved-bad-image"
+  );
+  await expect(heading).toHaveText("Couldn't get image “ubuntuu:22.04”");
+  await expect(page.locator(OVERLAY)).toContainText(
+    "Check the image name and tag. For a private registry, sign in first with docker login"
+  );
+  await expect(errorBox).toHaveCount(0);
+  await expect(details).toContainText("pull access denied for ubuntuu");
+  await expect(edit).toBeVisible();
+  await shoot(page, "docker-image-unavailable", testInfo);
+
+  await openTab(
+    page,
+    "Debian on WSL",
+    { type: "wsl", config: { distribution: "Debian-slow" } },
+    "saved-slow-distro"
+  );
+  await expect(heading).toHaveText("Timed out");
+  await expect(page.locator(OVERLAY)).toContainText("The distribution did not start in time.");
+  await expect(page.locator(OVERLAY)).toContainText("wsl -d Debian-slow");
+  await expect(page.locator(OVERLAY)).not.toContainText("local shell");
+  await shoot(page, "wsl-timeout", testInfo);
+
+  await openTab(
+    page,
+    "podman-slow",
+    {
+      type: "docker",
+      config: { runtime: "podman", containerMode: "existing", existingContainer: "podman-slow" },
+    },
+    "saved-podman-slow"
+  );
+  await expect(heading).toHaveText("Timed out");
+  await expect(page.locator(OVERLAY)).toContainText("Check that Podman is running");
+  await expect(page.locator(OVERLAY)).not.toContainText("Check that Docker");
+  await shoot(page, "podman-timeout", testInfo);
 });
 
 // #6757: a local shell whose starting directory is missing started in home;
@@ -665,6 +757,94 @@ test("a local shell that started outside its directory shows the fallback strip"
   await expect(strip).toHaveCount(0);
 });
 
+// #8752: a telnet auto-login that was rejected, or that saw no password
+// prompt in time, leaves the session open; the strip above the live terminal
+// says which and offers the fix.
+test("a failed telnet auto-login shows its strip above the terminal", async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(
+    (s) => {
+      window.__VISUAL_SCENARIO__ = s;
+    },
+    { terminal: true } satisfies VisualScenario
+  );
+  await page.goto("/tests/visual/harness/index.html");
+  await page.waitForFunction(() => window.__visual !== undefined);
+  await page.locator("[data-testid=sidebar]").waitFor();
+  const tabId = await page.evaluate(() =>
+    window.__visual.store.getState().addTab(
+      "router",
+      "telnet",
+      {
+        type: "telnet",
+        config: { host: "router.lab", port: 23, authMethod: "password", username: "admin" },
+      },
+      { contentType: "terminal", connectionId: "saved-router" }
+    )
+  );
+  // The session the tab opened, which the backend's event names.
+  await expect
+    .poll(() =>
+      page.evaluate((id) => {
+        const state = window.__visual.store.getState() as unknown as {
+          tabContent: Record<string, { sessionId?: string | null }>;
+        };
+        return state.tabContent[id as string]?.sessionId ?? null;
+      }, tabId)
+    )
+    .not.toBeNull();
+  const strip = page.locator("[data-testid=auto-login-failure-strip]");
+  const pane = page.locator(".terminal-container:has([data-testid=auto-login-failure-strip])");
+
+  const cases = [
+    {
+      name: "telnet-auto-login-rejected",
+      failure: { reason: "rejected", timeoutSecs: 10 },
+      heading: "Auto-login was rejected",
+      reentry: 1,
+    },
+    {
+      name: "telnet-auto-login-no-password-prompt",
+      failure: { reason: "noPasswordPrompt", timeoutSecs: 10, lastOutput: "Passcode:" },
+      heading: "Auto-login stopped: no password prompt within 10 s",
+      reentry: 0,
+    },
+  ] as const;
+  for (const c of cases) {
+    await page.evaluate(
+      async ([id, failure]) => {
+        const state = window.__visual.store.getState() as unknown as {
+          tabContent: Record<string, { sessionId?: string | null }>;
+        };
+        const sessionId = state.tabContent[id as string]?.sessionId;
+        await window.__visual.emit("auto-login-failure", { sessionId, failure });
+      },
+      [tabId, c.failure] as const
+    );
+    await strip.waitFor();
+    await expect(strip).toContainText(c.heading);
+    await expect(strip.locator("[data-testid=auto-login-failure-edit-btn]")).toHaveText(
+      "Edit connection"
+    );
+    await expect(strip.locator("[data-testid=terminal-credential-reentry-open-btn]")).toHaveCount(
+      c.reentry
+    );
+    for (const theme of THEMES) {
+      await page.evaluate((t) => window.__visual.applyTheme(t), theme);
+      await settle(page);
+      const file = join(SCREENS, "connect-overlay", `${c.name}-${theme}.png`);
+      await pane.screenshot({ path: file });
+      await testInfo.attach(`connect overlay ${c.name} (${theme})`, {
+        path: file,
+        contentType: "image/png",
+      });
+    }
+  }
+  await strip.locator("[data-testid=auto-login-failure-dismiss-btn]").click();
+  await expect(strip).toHaveCount(0);
+});
+
 test("the connect ring's animations run without any JS timer (full motion)", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await boot(page);
@@ -703,13 +883,12 @@ test("the connect ring's animations run without any JS timer (full motion)", asy
   expect(second.fillTime).toBeGreaterThan(first.fillTime);
 });
 
-// #6485: a rejected sign-in on SSH, Telnet and FTP says its reason once, never
-// asks Telnet or FTP for a key, and makes "Update credentials" the focused
-// primary action with Retry secondary. #8465: it names itself ("Sign-in
-// rejected") and "Update credentials" leads the one action row.
-test("a rejected sign-in leads to new credentials on SSH, Telnet and FTP", async ({
-  page,
-}, testInfo) => {
+// #6485: a rejected sign-in on SSH and FTP says its reason once, never asks
+// FTP for a key, and makes "Update credentials" the focused primary action
+// with Retry secondary. #8465: it names itself ("Sign-in rejected") and
+// "Update credentials" leads the one action row. Telnet has no sign-in of its
+// own; a rejected auto-login shows the strip shot below (#8752).
+test("a rejected sign-in leads to new credentials on SSH and FTP", async ({ page }, testInfo) => {
   await boot(page);
   await page.evaluate(() => {
     window.__VISUAL_HOLD_CONNECT__ = false;
@@ -741,19 +920,6 @@ test("a rejected sign-in leads to new credentials on SSH, Telnet and FTP", async
     /ui-btn--secondary/
   );
   await shoot(page, "ssh-sign-in-rejected", testInfo);
-
-  await openTab(page, "rejected.example", {
-    type: "telnet",
-    config: { host: "rejected.example", port: 23 },
-  });
-  await expect(page.locator(`${OVERLAY} .ui-content-overlay__heading`)).toHaveText(
-    "Sign-in rejected"
-  );
-  await expect(page.locator(OVERLAY)).toContainText(
-    "The server rejected the sign-in. Check the user name and password."
-  );
-  await expect(page.locator(OVERLAY)).not.toContainText(/\bkey\b/i);
-  await shoot(page, "telnet-sign-in-rejected", testInfo);
 
   await page.evaluate(() =>
     window.__visual.store

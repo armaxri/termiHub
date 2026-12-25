@@ -76,6 +76,21 @@ describe("ConnectProgress", () => {
     expect(container.textContent).toContain("port 23");
   });
 
+  it("starts a shell rather than connecting to it (#8755)", () => {
+    render(base({ target: "Zsh", typeLabel: "Local shell", details: [], startsShell: true }));
+    expect(q(".ui-content-overlay__heading")?.textContent).toBe("Starting Zsh…");
+    render(
+      base({
+        target: "Zsh",
+        typeLabel: "Local shell",
+        startsShell: true,
+        phase: "retrying",
+        attempt: { current: 2, max: 5 },
+      })
+    );
+    expect(q(".ui-content-overlay__heading")?.textContent).toBe("Restarting Zsh…");
+  });
+
   it("renders one step per stage with its state", () => {
     render(base());
     const steps = container.querySelectorAll<HTMLElement>(".ui-connect-progress__step");

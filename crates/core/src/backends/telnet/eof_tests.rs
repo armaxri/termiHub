@@ -223,6 +223,7 @@ fn reader_context(
         alive: Arc::new(AtomicBool::new(alive)),
         output_tx,
         auto_login: None,
+        auto_login_report: tokio::sync::watch::channel(None).0,
     };
     (ctx, peer)
 }

@@ -23,6 +23,45 @@ import { useSyncExternalStore } from "react";
 export const VISIBLE_TOASTS = 3;
 
 /**
+ * Below this much room for the stack (#8766), in layout px from the window's
+ * top to the stack's bottom edge, the bottom-right stack shows
+ * {@link SHORT_VISIBLE_TOASTS} toast and a "+N more" row instead of three.
+ * Three ordinary toasts stand about 330 px tall: in an 800x600 window (about
+ * 560 px of room, a terminal area of about 520 px) they covered most of the
+ * terminal, right where the prompt is. A 1280x720 window (about 680 px) keeps
+ * three. Layout px, so 125 % or 150 % interface zoom shortens the room too
+ * (an 800 px tall window at 125 % has about 600).
+ */
+export const SHORT_STACK_ROOM = 640;
+
+/** How many toasts a short window's stack shows until "+N more" expands it (#8766). */
+export const SHORT_VISIBLE_TOASTS = 1;
+
+/** What decides the stack's capacity (#8766). */
+export interface StackCapacityInput {
+  /** Room for the stack, layout px from the window's top to the stack's bottom. */
+  room: number;
+  /** Docked over a dialog or pinned above a form: one compact toast. */
+  compact: boolean;
+  /** The user pressed "+N more" in a short window to see the stack in full. */
+  expanded: boolean;
+}
+
+/**
+ * How many toasts the stack shows at once (#8766): one while docked or pinned,
+ * {@link SHORT_VISIBLE_TOASTS} while the room is under {@link SHORT_STACK_ROOM}
+ * and the user has not expanded it, else {@link VISIBLE_TOASTS}. The ranking
+ * ({@link holdBackCandidate}) works the same at every capacity, so a failure
+ * is still never pushed out of view by a plain toast, and the "+N more" row
+ * counts every toast out of view, and how many of them failed.
+ */
+export function stackCapacityFor({ room, compact, expanded }: StackCapacityInput): number {
+  if (compact) return 1;
+  if (expanded) return VISIBLE_TOASTS;
+  return Number.isFinite(room) && room < SHORT_STACK_ROOM ? SHORT_VISIBLE_TOASTS : VISIBLE_TOASTS;
+}
+
+/**
  * How a toast on the stack ranks: a failure (an error or a warning) first, then
  * a loading toast or an offer (a success/info toast with a button), then a
  * plain success/info confirmation, the only kind that is held back.
@@ -44,6 +83,11 @@ export interface StackOverflow {
   hidden: number;
   /** How many of those are failures or warnings. */
   hiddenFailures: number;
+  /**
+   * The user expanded a short window's stack with "+N more" (#8766). It stays
+   * expanded until the stack is empty again.
+   */
+  expanded: boolean;
 }
 
 /** The toasts in view and out of view of `entries` (newest first) at `capacity`. */
@@ -76,20 +120,30 @@ export function holdBackCandidate(
 let entries: StackEntry[] = [];
 let capacity = VISIBLE_TOASTS;
 let heldCount = 0;
-let overflow: StackOverflow = { hidden: 0, hiddenFailures: 0 };
+let expanded = false;
+let overflow: StackOverflow = { hidden: 0, hiddenFailures: 0, expanded: false };
 const listeners = new Set<() => void>();
 /** Told the ids of the failures out of view after every change. */
 let visibilityListener: ((hiddenFailures: readonly (string | number)[]) => void) | null = null;
 
 function publish(): void {
+  // An expanded stack collapses again once nothing is on it (#8766).
+  if (expanded && entries.length === 0 && heldCount === 0) expanded = false;
   const { hidden } = splitStack(entries, capacity);
   const hiddenFailures = hidden.filter((e) => e.kind === "failure");
   const next: StackOverflow = {
     hidden: hidden.length + heldCount,
     hiddenFailures: hiddenFailures.length,
+    expanded,
   };
   visibilityListener?.(hiddenFailures.map((e) => e.id));
-  if (next.hidden === overflow.hidden && next.hiddenFailures === overflow.hiddenFailures) return;
+  if (
+    next.hidden === overflow.hidden &&
+    next.hiddenFailures === overflow.hiddenFailures &&
+    next.expanded === overflow.expanded
+  ) {
+    return;
+  }
   overflow = next;
   for (const listener of Array.from(listeners)) listener();
 }
@@ -123,6 +177,7 @@ export function stackRemove(sonnerId: string | number): void {
 export function stackClear(): void {
   entries = [];
   heldCount = 0;
+  expanded = false;
   publish();
 }
 
@@ -134,8 +189,19 @@ export function setStackHeldCount(count: number): void {
 }
 
 /**
- * How many toasts the stack shows at once: {@link VISIBLE_TOASTS}, or one while
- * it is docked over a dialog or pinned above a form (set by the toast hub).
+ * Expand a short window's stack to {@link VISIBLE_TOASTS} (#8766), as its
+ * "+N more" row does; it collapses again by itself once the stack is empty.
+ */
+export function setStackExpanded(next: boolean): void {
+  if (next === expanded) return;
+  expanded = next;
+  publish();
+}
+
+/**
+ * How many toasts the stack shows at once ({@link stackCapacityFor}, set by the
+ * toast hub): {@link VISIBLE_TOASTS}, one in a short window until expanded, or
+ * one while it is docked over a dialog or pinned above a form.
  */
 export function setStackCapacity(next: number): void {
   if (next === capacity) return;
