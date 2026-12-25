@@ -650,6 +650,14 @@ const en = {
     "Your known_hosts trusts a certificate authority for this host, so its administrator uses SSH host certificates.",
   "sshHostKey.certAuthority.detail":
     "termiHub does not check host certificates yet. Compare the fingerprint with the one your administrator reports.",
+  // ── SSH host-key prompt: "How do I check?" (#8844) ─────────────────────
+  // A disclosure under the fingerprint with the ssh-keygen -lf command for the
+  // presented key type, to run on the server and compare.
+  "sshHostKey.check.summary": "How do I check?",
+  "sshHostKey.check.run": "On the server, run:",
+  "sshHostKey.check.compare":
+    "It prints the key's SHA256: fingerprint. It must match the fingerprint above exactly.",
+  "sshHostKey.check.copyNoun": "fingerprint command",
   // ── Unencrypted session marker (#5749) ───────────────────────────────────
   // A state badge on telnet tabs and in the status-bar telnet chip.
   "session.unencrypted.badge": "Unencrypted",
