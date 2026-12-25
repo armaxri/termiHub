@@ -108,14 +108,14 @@ for (const viewport of WINDOWS) {
           // Under interface zoom every menu opens off its trigger (#8722); the
           // interface-size menu only exists while zoomed, so it skips this check.
           const box = chip === "interface-size-status" ? null : (await surface.boundingBox())!;
-          const window = page.viewportSize()!;
+          const vp = page.viewportSize()!;
           expect
             .soft(
               !box ||
                 (box.x >= 0 &&
                   box.y >= 0 &&
-                  box.x + box.width <= window.width + 0.5 &&
-                  box.y + box.height <= window.height + 0.5),
+                  box.x + box.width <= vp.width + 0.5 &&
+                  box.y + box.height <= vp.height + 0.5),
               `${theme}: ${chip} menu inside the window`
             )
             .toBe(true);
