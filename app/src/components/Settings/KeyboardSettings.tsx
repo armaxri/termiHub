@@ -81,6 +81,7 @@ const CATEGORY_ORDER: ShortcutCategory[] = [
   "terminal",
   "navigation",
   "tab-groups",
+  "editor",
   "remote-desktop",
 ];
 

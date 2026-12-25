@@ -39,6 +39,7 @@ const SCOPE_HINTS: Record<ShortcutScope, string | null> = {
   "yields-to-terminal": "Not inside a terminal",
   "remote-desktop": "Focused remote desktop",
   "file-browser": "Focused file browser",
+  editor: "Focused file editor",
 };
 
 const CATEGORY_LABELS: Record<ShortcutCategory, string> = {
@@ -47,6 +48,7 @@ const CATEGORY_LABELS: Record<ShortcutCategory, string> = {
   terminal: "Terminal",
   navigation: "Navigation / Split",
   "tab-groups": "Tab groups",
+  editor: "File editor",
   "remote-desktop": "Remote desktop",
 };
 
@@ -56,6 +58,7 @@ const CATEGORY_ORDER: ShortcutCategory[] = [
   "terminal",
   "navigation",
   "tab-groups",
+  "editor",
   "remote-desktop",
 ];
 

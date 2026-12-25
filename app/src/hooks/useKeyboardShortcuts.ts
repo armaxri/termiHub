@@ -8,9 +8,11 @@ import {
   eventMatchesSingleBinding,
   isShellReservedKey,
   isEventFromTerminal,
+  firesOnlyInItsOwnView,
   getActionScope,
 } from "@/services/keybindings";
 import { CONTEXT_COMMANDS } from "@/services/contextCommands";
+import { handleEditorShortcut } from "@/services/editorCommands";
 import { cycleLandmarkFocus } from "@/services/landmarkFocus";
 import { toggleSidebarFocused } from "@/services/sidebarFocus";
 import { splitActivePanel } from "@/services/panelFocus";
@@ -47,6 +49,18 @@ export function useKeyboardShortcuts() {
     };
     window.addEventListener("keydown", handleZoomCapture, { capture: true });
     return () => window.removeEventListener("keydown", handleZoomCapture, { capture: true });
+  }, []);
+
+  // Capture-phase interception for the file editor's actions (Save, Find,
+  // Replace, Go to line, #8666): the focused editor's bindings fire before
+  // Monaco sees the key, so a rebound key works there and a terminal never
+  // gets these keys taken from it (they match inside an editor only).
+  useEffect(() => {
+    const handleEditorCapture = (e: KeyboardEvent) => {
+      if (handleEditorShortcut(e)) cancelChord();
+    };
+    window.addEventListener("keydown", handleEditorCapture, { capture: true });
+    return () => window.removeEventListener("keydown", handleEditorCapture, { capture: true });
   }, []);
 
   useEffect(() => {
@@ -90,9 +104,10 @@ export function useKeyboardShortcuts() {
       if (scope === "yields-to-terminal" && isEventFromTerminal(e)) {
         return;
       }
-      // The focused file browser / transfer pane matches its own shortcuts
-      // (edit path, #5540); elsewhere the key stays with its target.
-      if (scope === "file-browser") return;
+      // The focused file browser / transfer pane (edit path, #5540) and file
+      // editor (Save, Find, #8666) match their own shortcuts; elsewhere the key
+      // stays with its target.
+      if (firesOnlyInItsOwnView(scope)) return;
 
       // Context-aware routing: when an editor or input surface owns this combo,
       // step aside (no preventDefault) so the focused widget handles it. The

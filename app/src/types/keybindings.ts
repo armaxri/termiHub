@@ -18,6 +18,7 @@ export type ShortcutCategory =
   | "terminal"
   | "navigation"
   | "tab-groups"
+  | "editor"
   | "remote-desktop";
 
 /**
@@ -37,6 +38,8 @@ export type ShortcutCategory =
  *   release chord, #4524), because the canvas swallows every key first.
  * - `file-browser` — never fires through the global shortcut engine; a focused
  *   file browser or transfer pane matches it itself (edit path, #5540).
+ * - `editor` — never fires through the global shortcut engine; a focused file
+ *   editor matches it itself, before Monaco sees the key (Save, Find, #8666).
  */
 export type ShortcutScope =
   | "global"
@@ -44,7 +47,8 @@ export type ShortcutScope =
   | "editor-delegated"
   | "yields-to-terminal"
   | "remote-desktop"
-  | "file-browser";
+  | "file-browser"
+  | "editor";
 
 /** A default keybinding definition with platform-specific defaults. */
 export interface KeyBinding {
