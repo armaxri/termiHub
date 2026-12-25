@@ -378,7 +378,7 @@ describe("UnlockDialog", () => {
     expect(query("unlock-dialog-input")).toBeNull();
     expect(calls).toEqual([
       {
-        message: "Credential store reset. Set a new master password to start over.",
+        message: "Saved passwords removed. Set a new master password to start over.",
         inline: false,
       },
     ]);
@@ -388,7 +388,7 @@ describe("UnlockDialog", () => {
 
   it("offers a retry, not a reset, when the store file cannot be read", async () => {
     mockedUnlock.mockRejectedValueOnce({
-      message: "Could not read the credential store: Permission denied (os error 13)",
+      message: "Could not read saved passwords: Permission denied (os error 13)",
       corrupted: false,
       unreadable: true,
     });
@@ -401,7 +401,7 @@ describe("UnlockDialog", () => {
     // No destructive affordance for a file that is merely unreadable.
     expect(query("unlock-dialog-reset")).toBeNull();
     const error = query("unlock-dialog-error")?.textContent ?? "";
-    expect(error).toContain("Could not read the credential store");
+    expect(error).toContain("Could not read saved passwords");
     expect(error).toContain("Permission denied");
     expect(error).toContain("Try again");
     expect(error).not.toContain("Incorrect master password");

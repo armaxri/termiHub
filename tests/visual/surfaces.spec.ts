@@ -565,7 +565,7 @@ for (const win of WINDOWS) {
         `${VISIBLE_EDITOR} [data-testid=field-password-secret-saved]`
       );
       await savedPassword.waitFor();
-      await expect(savedPassword).toHaveText("Password saved in credential store");
+      await expect(savedPassword).toHaveText("Password saved");
       await report.check("editor/saved-password", VISIBLE_EDITOR);
       await page.locator(`${VISIBLE_EDITOR} [data-testid=field-password-secret-clear]`).click();
       await expect(
@@ -580,7 +580,7 @@ for (const win of WINDOWS) {
       );
       await savedPassphrase.waitFor();
       await savedPassphrase.scrollIntoViewIfNeeded();
-      await expect(savedPassphrase).toHaveText("Key passphrase saved in credential store");
+      await expect(savedPassphrase).toHaveText("Key passphrase saved");
       await report.check("editor/saved-passphrase", VISIBLE_EDITOR);
       await report.finish();
     });

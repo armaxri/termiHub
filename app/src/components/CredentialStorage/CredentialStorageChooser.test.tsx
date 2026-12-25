@@ -137,7 +137,7 @@ describe("CredentialStorageChooser (#5187)", () => {
       "It may ask for its own password"
     );
     expect(query("credential-storage-chooser-options")?.textContent).toContain(
-      "Backup & restore moves it to another computer."
+      "Backup & restore moves them to another computer."
     );
     expect(query("credential-storage-chooser-change-later")?.textContent).toContain(
       "Settings ▸ Passwords"
@@ -307,7 +307,7 @@ describe("CredentialStorageChooser (#5187)", () => {
       true
     );
     expect(backBtn.parentElement).not.toBe(cancelBtn.parentElement);
-    expect(createBtn.textContent).toBe("Create vault");
+    expect(createBtn.textContent).toBe("Set master password");
 
     await click("credential-storage-chooser-cancel");
     expect(outcome()).toBe("canceled");
@@ -460,7 +460,7 @@ describe("CredentialStorageChooser (#5187)", () => {
 
       await click("credential-storage-chooser-option-master_password");
       await click("credential-storage-chooser-continue");
-      expect(primary().textContent).toBe("Create vault");
+      expect(primary().textContent).toBe("Set master password");
       expect(primary().className).toContain("ui-btn--primary");
       expect(primary().className).not.toContain("ui-btn--success");
 
@@ -645,7 +645,7 @@ describe("CredentialStorageChooser (#5187)", () => {
 
     it("keeps Create vault disabled until both fields are valid and match", async () => {
       await openVaultStep();
-      expect(createVault().textContent).toBe("Create vault");
+      expect(createVault().textContent).toBe("Set master password");
       expect(createVault().disabled).toBe(true);
 
       await act(async () => setInputValue(input("input"), "correct horse"));

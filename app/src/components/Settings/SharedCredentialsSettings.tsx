@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import { useCallback, useState } from "react";
 import { KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
@@ -167,7 +168,7 @@ export function SharedCredentialsSettings() {
         open={pendingDelete !== null}
         variant="danger"
         title={`Delete ${quoteName(pendingDelete?.name ?? "")}?`}
-        message="The secret is removed from the credential store. This cannot be undone."
+        message={t("savedPasswords.shared.removeMessage")}
         confirmLabel="Delete"
         confirmErrorToast={false}
         onConfirm={confirmDelete}

@@ -8,7 +8,7 @@ only by hovering the SSH chip, no positive "encrypted" cue,
 and an empty status bar on a local shell.
 
 Now the lock is an outlined button named with its state and action
-("Unlocked, lock the credential store now"); the SSH chip is a button with a
+("Unlocked, lock saved passwords now"); the SSH chip is a button with a
 trust shield whose name says "encrypted" and the host key's trust, opening a
 popover with the host, encryption, sign-in method, host key and a link to
 manage trusted keys; and a local shell shows a chip with the shell's name.
@@ -84,7 +84,7 @@ def lock_button_problems(lock: Reading) -> list[str]:
     if not _label_in_name(lock.get("text", ""), name):
         problems.append(f"the lock's name {name!r} does not contain its text")
     action = "unlock" if state == "locked" else "lock"
-    if f"{action} the credential store" not in name.lower():
+    if f"{action} saved passwords" not in name.lower():
         problems.append(f"the lock's name {name!r} does not say a click will {action} it")
     if "credential-indicator--button" not in (lock.get("class") or ""):
         problems.append("the lock is not the outlined normal-contrast button")
@@ -183,7 +183,7 @@ def local_chip_problems(chip: Reading) -> list[str]:
 GOOD_LOCK = {
     "type": "button",
     "text": "Unlocked",
-    "aria_label": "Unlocked, lock the credential store now",
+    "aria_label": "Unlocked, lock saved passwords now",
     "state": "unlocked",
     "class": "status-bar__item credential-indicator credential-indicator--button",
 }
@@ -207,7 +207,7 @@ GOOD_ROWS = {
 def test_grade_lock_button_passes():
     assert lock_button_problems(GOOD_LOCK) == []
     locked = {**GOOD_LOCK, "text": "Locked", "state": "locked",
-              "aria_label": "Locked, unlock the credential store"}
+              "aria_label": "Locked, unlock saved passwords"}
     assert lock_button_problems(locked) == []
 
 

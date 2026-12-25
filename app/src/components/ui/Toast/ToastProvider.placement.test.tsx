@@ -100,9 +100,9 @@ describe("toast stack keep-clear at 800x600 (#5830)", () => {
     placeStatusBar();
     render(<ToastProvider />);
     act(() => {
-      toast.success("Credential store unlocked");
+      toast.success("Saved passwords unlocked");
     });
-    await waitFor(() => inToasts("Credential store unlocked"));
+    await waitFor(() => inToasts("Saved passwords unlocked"));
     expect(document.documentElement.style.getPropertyValue(TOAST_AVOID_INSET_VAR)).toBe("24px");
     expect(toaster()?.getAttribute("data-y-position")).toBe("bottom");
     expect(document.documentElement.classList.contains(TOAST_PINNED_CLASS)).toBe(false);

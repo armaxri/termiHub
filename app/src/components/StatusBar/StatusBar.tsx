@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { AppWindow, Highlighter, LineChart, ListTree, Pause, Play, Puzzle, X } from "lucide-react";
 import { MEANING_ICONS, MEANING_TONE_CLASS } from "@/utils/meaningIcons";
@@ -265,7 +266,12 @@ export function StatusBar() {
         </div>
         <div className="status-bar__section status-bar__section--right">
           {/* Pinned first in the right group so the lock never moves (#5628). */}
-          <StatusBarSlot id="credential-store" priority={95} side="right" label="Credential store">
+          <StatusBarSlot
+            id="credential-store"
+            priority={95}
+            side="right"
+            label={t("savedPasswords.statusBar.label")}
+          >
             <CredentialStoreIndicator />
           </StatusBarSlot>
           <StatusBarSlot

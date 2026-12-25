@@ -36,10 +36,10 @@ describe("credentialStorageCopy (#5186)", () => {
     expect(help).not.toMatch(/master password/i);
   });
 
-  it("keeps the master-password vault explanation in Master Password mode", () => {
+  it("keeps the master-password explanation in Master Password mode", () => {
     const help = modeAwareSaveHelpText(BASE, "master_password")!;
     expect(help.startsWith(BASE)).toBe(true);
-    expect(help).toContain("protected by your master password using AES-256-GCM");
+    expect(help).toContain("encrypted with your master password (AES-256-GCM)");
     expect(help).toContain("once per session");
   });
 

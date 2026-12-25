@@ -79,6 +79,8 @@ describe("useSessionOwnershipSuperseded", () => {
     expect(vi.mocked(toast.info)).toHaveBeenCalledTimes(1);
     // The notice must explain that resize is disabled for this window.
     expect(String(vi.mocked(toast.info).mock.calls[0][0]).toLowerCase()).toMatch(/resize/);
+    // #8696: in the verb of the tab notice's Reclaim button.
+    expect(String(vi.mocked(toast.info).mock.calls[0][0])).toContain("until you reclaim it.");
     expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
     expect(vi.mocked(toast.success)).not.toHaveBeenCalled();
   });

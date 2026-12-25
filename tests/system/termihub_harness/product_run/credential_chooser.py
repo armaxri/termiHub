@@ -13,8 +13,8 @@ that file's product-run phase.
   fields (toast policy #5859); the toggle and that line sit clear of the
   editor footer.
 - :func:`vault_footer_problems` — the vault step's footer: Back alone at the
-  left edge as a ghost button, the dismiss action and Create vault together
-  on the right, Create vault right-most.
+  left edge as a ghost button, the dismiss action and Set master password together
+  on the right, Set master password right-most.
 - :func:`vault_checklist_problems` — the vault step's live checklist marks
   "enough characters" and "passwords match" exactly when they hold.
 """
@@ -33,7 +33,7 @@ DISMISS_SAVE_LABEL = "Not for this connection"
 CHOSEN_TEXT = {
     # This platform's store by name (#7183).
     "os_keychain": f"Passwords will be stored in {credential_store_name().place}.",
-    "master_password": "Passwords will be stored in your master-password vault.",
+    "master_password": "Passwords will be stored in termiHub (Master password).",
 }
 
 #: Toast words that would repeat the choice the chooser just settled.
@@ -130,10 +130,10 @@ def vault_footer_problems(buttons: dict[str, Optional[dict[str, Any]]]) -> list[
     if variant != "ghost":
         problems.append(f"Back is {variant or 'unstyled'}, want ghost")
     if button_variant(create.get("class")) != "primary":
-        problems.append("Create vault is not the primary button")
+        problems.append("Set master password is not the primary button")
     bx, dx, cx = back["rect"]["x"], dismiss["rect"]["x"], create["rect"]["x"]
     if not bx < dx < cx:
-        problems.append("the footer does not read Back … dismiss · Create vault, left to right")
+        problems.append("the footer does not read Back … dismiss · Set master password, left to right")
     else:
         gap = dx - (bx + back["rect"]["width"])
         if gap < MIN_BACK_GAP:

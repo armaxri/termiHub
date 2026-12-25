@@ -39,8 +39,7 @@ const STATES = {
     "My local shell's process exited with code 1: is it clear it exited, how do I restart it?",
   "serial-unplugged":
     "I unplugged the serial device: is the tab waiting for it, and does it say my typing is paused?",
-  evicted:
-    "Another desktop took this session over: is it still running, and how do I take it back?",
+  evicted: "Another desktop took this session over: is it still running, and how do I reclaim it?",
   "background-tabs":
     "Several background tabs ended in different ways: can I tell from the tab strip which dropped, exited, failed or is still connecting?",
 } as const;
@@ -553,6 +552,9 @@ for (const win of CAPTURE_WINDOWS) {
           "aria-label",
           "Dismiss and view scrollback"
         );
+        // #8696: the sentence names the way back in the button's own verb.
+        await expect(overlay).toContainText("until you reclaim it.");
+        await expect(overlay).not.toContainText("take it back");
         await restPointer(page);
         await CAPTURES.shoot(page, "evicted", win, theme, id("terminal-evicted-overlay"));
       });
@@ -584,6 +586,10 @@ for (const win of CAPTURE_WINDOWS) {
           session
         );
         await expect(page.locator(id("terminal-evicted-overlay"))).toBeVisible();
+        // #8696: same verb as the Reclaim button and the desktop variant.
+        await expect(page.locator(id("terminal-evicted-overlay"))).toContainText(
+          "until you reclaim it."
+        );
         const dot = page.locator(id(`tab-state-dot-${tab}`));
         await expect(dot).toHaveClass(/tab__state-dot--evicted/);
         await expect(dot).toHaveAttribute("aria-label", /^Taken over by /);

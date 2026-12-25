@@ -45,7 +45,7 @@ def _run(tmp_path: Path) -> Path:
     rec.start(run_id=run.name, inputs={}, profile={})
     for step, status, expect in (
         ("checklist.chooser.recommended", "pass", "the chooser with OS Keychain preselected"),
-        ("checklist.chooser.master-password", "fail", "Cancel, Back, Create vault"),
+        ("checklist.chooser.master-password", "fail", "Cancel, Back, Set master password"),
         ("checklist.settings.keyboard", "pass", "Settings > Keyboard"),
     ):
         rec.begin(step, step.split(".")[-1], phase="checklist", expect=expect)

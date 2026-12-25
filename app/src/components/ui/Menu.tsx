@@ -392,7 +392,7 @@ export type MenuRadioItemProps = React.ComponentPropsWithoutRef<
 /** One choice inside a {@link MenuRadioGroup}; pair with {@link MenuItemIndicator} for its tick. */
 export const MenuRadioItem = React.forwardRef<HTMLDivElement, MenuRadioItemProps>(
   function MenuRadioItem(
-    { className, danger, icon, shortcut, hint, children, onPointerUp, ...rest },
+    { className, danger, icon, shortcut, hint, description, children, onPointerUp, ...rest },
     ref
   ) {
     const kind = useMenuKind("MenuRadioItem");
@@ -405,7 +405,7 @@ export const MenuRadioItem = React.forwardRef<HTMLDivElement, MenuRadioItemProps
         onPointerUp={guardedPointerUp}
         {...rest}
       >
-        <RowBody icon={icon} hint={hint} shortcut={shortcut}>
+        <RowBody icon={icon} hint={hint} shortcut={shortcut} description={description}>
           {children}
         </RowBody>
       </Item>

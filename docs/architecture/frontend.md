@@ -150,6 +150,13 @@ coordinates them (`WindowManager`, `app/src-tauri/src/window/mod.rs`):
   refusal; the tabs already sent leave this window through the same departure as a one-tab move,
   the rest stay with one failure toast and a Retry for them, and the move ends like a one-tab
   move. All three menus render the one `MoveToWindowSubmenu`.
+- **Tabs of other windows.** Every window, the session saver included, reports its layout slice
+  (`report_window_layout`). The command palette reads all slices (`collect_window_layouts`) when it
+  opens and lists the other windows' tabs after its own (`app/src/store/otherWindowTabs.ts`), built
+  the way a restore builds them. Choosing one, or the Open Connections window chip, goes through
+  `showTabInWindow` (`app/src/utils/showTabInWindow.ts`): a window-to-window `window-show-tab`
+  event names the window and the tab (by session, or by its reported place, title and connection),
+  the named window shows it, and `focusWindowWithToast` brings that window to the front.
 - **Closing a window** with live tabs (`app/src/utils/windowClose.ts`): background and agent sessions
   detach and keep running; every other live session, including one still connecting, would end,
   so `CloseWindowDecisionDialog` asks first. It appears only when something would end.

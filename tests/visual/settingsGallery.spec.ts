@@ -161,21 +161,44 @@ const MANY_TRUSTED_HOSTS = [
   ),
 ];
 
-/** Remembered RDP certificates, one host with a renewed certificate (#8648). */
+/** A remembered RDP certificate with its subject and trust date (#8656). */
+const CERT = (fingerprint: string, subject: string | null, addedAt: string | null) => ({
+  fingerprint,
+  subject,
+  added_at: addedAt,
+});
+/** A remembered RDP host whose certificates carry details. */
+const RDP_HOST = (host: string, ...keys: ReturnType<typeof CERT>[]) => ({
+  host,
+  fingerprints: keys.map((k) => k.fingerprint),
+  keys,
+});
+/**
+ * Remembered RDP certificates (#8648): one host with a renewed certificate,
+ * the old one trusted before termiHub recorded details (#8656).
+ */
 const RDP_TRUSTED_HOSTS = [
-  {
-    host: "desktop.example.com:3389",
-    fingerprints: [
+  RDP_HOST(
+    "desktop.example.com:3389",
+    CERT(
       "sha256:3F:A9:11:0C:5B:E2:7D:48:90:AA:16:CF:02:6E:B3:58:D1:44:7A:9E:0B:62:F5:C8:13:27:8D:EE:41:96:BC:05",
+      "CN=desktop.example.com",
+      "2026-11-28T14:20:00Z"
+    ),
+    CERT(
       "sha256:C4:07:6D:E1:92:3B:A8:5F:21:7C:E0:4A:B9:16:D3:68:0F:85:2E:C1:7A:94:3D:B6:58:E2:01:9F:4C:A3:77:D0",
-    ],
-  },
-  {
-    host: "terminal-server.internal:3389",
-    fingerprints: [
+      null,
+      null
+    )
+  ),
+  RDP_HOST(
+    "terminal-server.internal:3389",
+    CERT(
       "sha256:81:5E:F2:39:0A:C6:D7:14:6B:9E:A2:53:E8:0D:47:BC:2F:91:68:D5:0E:A4:7B:C3:16:F9:82:5D:E0:3A:B4:6C",
-    ],
-  },
+      null,
+      "2026-09-15T08:30:00Z"
+    )
+  ),
 ];
 
 /** Every state, and what the user wants to do there. */
@@ -485,6 +508,8 @@ for (const viewport of WINDOWS) {
         await expect(page.locator(id("rdp-trust-host"))).toHaveCount(RDP_TRUSTED_HOSTS.length);
         // The same list as SSH (#8648): a glyph beside every certificate.
         await expect(page.locator(id("rdp-trust-fingerprint-glyph"))).toHaveCount(3);
+        // A detail line under each certificate with recorded details (#8656).
+        await expect(page.locator(id("rdp-trust-key-detail"))).toHaveCount(2);
         await section.scrollIntoViewIfNeeded();
         await shot(page, "security--trusted-hosts-rdp");
       });

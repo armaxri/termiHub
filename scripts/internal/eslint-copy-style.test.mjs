@@ -238,6 +238,9 @@ describe("glossaryTerm (#6159)", () => {
     expect(glossaryTerm("Taken over by another desktop")?.term).toBe('"another termiHub"');
     expect(glossaryTerm("Re-deploy agent")?.term).toBe('"Update agent"');
     expect(glossaryTerm("Redeploy")?.term).toBe('"Update agent"');
+    expect(glossaryTerm("Unlock credential store")?.term).toBe('"saved passwords"');
+    expect(glossaryTerm("Credential storage")?.term).toBe('"saved passwords"');
+    expect(glossaryTerm("your master-password vault")?.term).toBe('"saved passwords"');
   });
 
   it("leaves the glossary's own words and other uses alone", () => {
@@ -248,6 +251,8 @@ describe("glossaryTerm (#6159)", () => {
     expect(glossaryTerm("Stop background session?")).toBeNull();
     expect(glossaryTerm("Taken over by another termiHub")).toBeNull();
     expect(glossaryTerm("Deploy agent")).toBeNull();
+    expect(glossaryTerm("Unlock saved passwords")).toBeNull();
+    expect(glossaryTerm("Windows Credential Manager")).toBeNull();
   });
 });
 

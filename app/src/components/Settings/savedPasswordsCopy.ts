@@ -3,7 +3,7 @@
  * confirmation (#6814, #6820).
  */
 
-import { credentialStorageChoices } from "@/utils/credentialStorageCopy";
+import { t } from "@/i18n/catalog";
 import { credentialStoreName } from "@/utils/platform";
 import type { CredentialStoreStatusInfo } from "@/types/generated/CredentialStoreStatusInfo";
 import { countOf } from "./storedData";
@@ -11,12 +11,11 @@ import { countOf } from "./storedData";
 /**
  * Where the passwords are kept, naming the storage option as its card does
  * (#5685): this platform's store ("the macOS Keychain", "Windows Credential
- * Manager", #7183) or "termiHub's vault (Master password)".
+ * Manager", #7183) or "termiHub (Master password)" (#8647).
  */
 function storeLabel(mode: CredentialStoreStatusInfo["mode"]): string {
   if (mode !== "master_password") return credentialStoreName().place;
-  const option = credentialStorageChoices().find((c) => c.mode === mode)?.label ?? mode;
-  return `termiHub's vault (${option})`;
+  return t("savedPasswords.masterPassword.place");
 }
 
 /** What the row says is stored, given the store's state and the count. */
@@ -25,7 +24,7 @@ export function savedPasswordsHint(
   count: number | null
 ): string {
   if (!status || status.mode === "none") return "termiHub doesn't save passwords right now.";
-  if (status.status === "locked") return "Unlock the credential store to see or delete them.";
+  if (status.status === "locked") return t("savedPasswords.list.locked");
   // The OS keychain count comes from termiHub's key index, which can miss
   // items saved before it existed; the complete count is taken when the user
   // asks to delete (#6820), so no number is shown here.

@@ -114,7 +114,7 @@ pub fn clear_connection_secrets(
         store
             .remove(&CredentialKey::new(owner, credential_type))
             .context(
-                "Could not remove the saved password — unlock the credential store and save again",
+                "Could not remove the saved password — unlock saved passwords and save again",
             )?;
     }
     Ok(())

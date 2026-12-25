@@ -78,7 +78,7 @@ describe("ConfirmDialog", () => {
         title="T"
         message="M"
         cancelLabel="Cancel upload"
-        secondaryActions={[{ label: "Skip", onClick: onSkip, testIdSuffix: "skip" }]}
+        secondaryActions={[{ label: "Skip", onClick: onSkip, testId: "confirm-dialog-skip" }]}
         onConfirm={onConfirm}
         onCancel={vi.fn()}
       />
@@ -107,7 +107,7 @@ describe("ConfirmDialog", () => {
           {
             label: "Skip",
             onClick: onSkip,
-            testIdSuffix: "skip",
+            testId: "confirm-dialog-skip",
             disabledReason: "Nothing to skip.",
           },
         ]}
@@ -123,6 +123,30 @@ describe("ConfirmDialog", () => {
     expect(reason.textContent).toBe("Nothing to skip.");
     expect(reason.classList.contains("ui-confirm__disabled-reason")).toBe(true);
     expect(skip.getAttribute("aria-describedby")).toBe(reason.id);
+  });
+
+  it("renders a secondary action's full literal test id as given (#8693)", () => {
+    render(
+      <ConfirmDialog
+        open
+        title="T"
+        message="M"
+        testIdBase="file-editor-conflict-save"
+        secondaryActions={[
+          { label: "Compare", onClick: vi.fn(), testId: "file-editor-conflict-save-compare" },
+          { label: "Other", onClick: vi.fn() },
+        ]}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(
+      document.querySelector('[data-testid="file-editor-conflict-save-compare"]')?.textContent
+    ).toBe("Compare");
+    // Without a test id, the button falls back to `${testIdBase}-secondary-<index>`.
+    expect(
+      document.querySelector('[data-testid="file-editor-conflict-save-secondary-1"]')?.textContent
+    ).toBe("Other");
   });
 
   it("keeps a name in the title on one line (#8365)", () => {
@@ -203,7 +227,7 @@ describe("ConfirmDialog", () => {
         size="lg"
         title="Replace?"
         message="It exists."
-        secondaryActions={[{ label: "Skip", onClick: vi.fn(), testIdSuffix: "skip" }]}
+        secondaryActions={[{ label: "Skip", onClick: vi.fn(), testId: "confirm-dialog-skip" }]}
         alternateAction={{ label: "Keep both", onClick: vi.fn() }}
         onConfirm={vi.fn()}
         onCancel={vi.fn()}

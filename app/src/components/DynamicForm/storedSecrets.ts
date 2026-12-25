@@ -8,6 +8,7 @@
  * passes them down with the user's pending clears; an empty field still means
  * "keep", and a stored secret is removed only by an explicit Clear, on save.
  */
+import { t } from "@/i18n/catalog";
 import type { StoredSecretState } from "./DynamicField";
 
 /** The stored secret names of one kind and the user's pending clears. */
@@ -51,13 +52,13 @@ const CONNECTION_SECRET_ROWS: Record<
 > = {
   password: {
     name: "password",
-    savedText: "Password saved in credential store",
+    savedText: t("savedPasswords.saved.password"),
     clearedText: "Saved password will be removed on save",
     usesValue: true,
   },
   keyPath: {
     name: "keyPassphrase",
-    savedText: "Key passphrase saved in credential store",
+    savedText: t("savedPasswords.saved.passphrase"),
     clearedText: "Saved key passphrase will be removed on save",
     usesValue: false,
   },

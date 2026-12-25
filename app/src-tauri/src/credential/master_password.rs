@@ -53,7 +53,7 @@ impl std::fmt::Display for UnlockFailure {
                 write!(f, "Decryption failed — wrong password")
             }
             UnlockFailure::Unreadable(detail) => {
-                write!(f, "Could not read the credential store: {detail}")
+                write!(f, "Could not read saved passwords: {detail}")
             }
             UnlockFailure::Corrupted(detail) => {
                 write!(f, "Credentials file is corrupted: {detail}")

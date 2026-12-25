@@ -105,7 +105,7 @@ Contents:\n\
 Every file was redacted before it was written: passwords, tokens, keys and\n\
 other credential-shaped values, host names, IP addresses, usernames and home\n\
 directory paths are masked. Terminal session content, session transcripts,\n\
-connection settings and the credential store are never included.\n";
+connection settings and saved passwords are never included.\n";
 
 /// Compute the bundle's contents from the app log directory.
 pub fn plan_bundle(log_dir: Option<&Path>, build: &BuildInfo, now: SystemTime) -> Vec<BundleEntry> {

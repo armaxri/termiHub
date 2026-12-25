@@ -31,7 +31,7 @@ describe('"Lock passwords" palette command (#7141)', () => {
 
   it("is listed and runs while a master-password store is unlocked", () => {
     const command = lockCommand({ mode: "master_password", status: "unlocked" });
-    expect(command?.label).toBe("Lock passwords");
+    expect(command?.label).toBe("Lock saved passwords");
     expect(command?.available).toBe(true);
     command!.run();
     expect(lockPasswordsNow).toHaveBeenCalledTimes(1);
@@ -40,7 +40,7 @@ describe('"Lock passwords" palette command (#7141)', () => {
   it("is listed but unavailable while the store is locked", () => {
     const command = lockCommand({ mode: "master_password", status: "locked" });
     expect(command?.available).toBe(false);
-    expect(command?.unavailableReason).toBe("Passwords are locked");
+    expect(command?.unavailableReason).toBe("Saved passwords are locked");
     CONTEXT_COMMANDS["lock-passwords"].run();
     expect(lockPasswordsNow).not.toHaveBeenCalled();
   });

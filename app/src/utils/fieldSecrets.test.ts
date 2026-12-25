@@ -488,7 +488,7 @@ describe("resolveFieldSecrets", () => {
     requestUnlock.mockResolvedValue(false);
     const r = await resolveFieldSecrets(opts());
     expect(r.status).toBe("canceled");
-    expect(r.status === "canceled" && r.reason).toMatch(/credential store/i);
+    expect(r.status === "canceled" && r.reason).toMatch(/saved passwords stayed locked/i);
     expect(mockedResolve).not.toHaveBeenCalled();
   });
 

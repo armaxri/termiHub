@@ -101,7 +101,7 @@ pub(crate) fn forget_unticked_secret(
         store
             .remove(&CredentialKey::new(&owner, credential_type))
             .context(
-                "Could not remove the saved password — unlock the credential store and save again",
+                "Could not remove the saved password — unlock saved passwords and save again",
             )?;
     }
     tracing::info!(

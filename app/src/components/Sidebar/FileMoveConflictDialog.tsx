@@ -198,7 +198,9 @@ function BatchItemConflictDialog({
       confirmLabel={`${pending.verb} and replace`}
       confirmVariant="danger"
       cancelLabel={`Cancel ${pending.verb.toLowerCase()}`}
-      secondaryActions={[{ label: "Skip", onClick: () => answer("skip"), testIdSuffix: "skip" }]}
+      secondaryActions={[
+        { label: "Skip", onClick: () => answer("skip"), testId: "file-move-conflict-skip" },
+      ]}
       alternateAction={
         pending.keepBothName ? { label: "Keep both", onClick: () => answer("keepBoth") } : undefined
       }

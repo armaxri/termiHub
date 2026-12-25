@@ -9,6 +9,7 @@ import { getAllLeaves } from "@/utils/panelTree";
 import { panelPlace } from "@/utils/panelTargets";
 import { getTabDisplayTitle } from "@/utils/editorTabTitle";
 import type { ComposedLayoutState } from "./layoutBridge";
+import type { WindowTabTarget } from "./otherWindowTabs";
 import { getComposedLayout, type LayoutViewState } from "./layoutHelpers";
 
 /** An open tab and where it is. */
@@ -26,6 +27,11 @@ export interface OpenTabPlace {
   where: string;
   /** The tab the user is on: the active tab of the focused panel. */
   current: boolean;
+  /**
+   * The other window that holds the tab (#8683), and where in it; absent for
+   * a tab of this window. `where` then starts with the window's name.
+   */
+  window?: { label: string; name: string; target: WindowTabTarget };
 }
 
 /** "Right panel", or "Pane 3" when the place alone is ambiguous. */

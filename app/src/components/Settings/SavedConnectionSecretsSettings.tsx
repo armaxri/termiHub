@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import { useCallback, useEffect, useState } from "react";
 import { KeyRound, Trash2 } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
@@ -99,9 +100,7 @@ export function SavedConnectionSecretsSettings() {
       <SettingsSectionHeading>Saved connection passwords</SettingsSectionHeading>
       {list.kind === "locked" && (
         <div data-testid="saved-connection-secrets-locked">
-          <p className="settings-panel__description">
-            Unlock the credential store to see which connections have a saved password.
-          </p>
+          <p className="settings-panel__description">{t("savedPasswords.connections.locked")}</p>
           <Button variant="secondary" size="sm" onClick={() => void requestUnlock()}>
             Unlock…
           </Button>
@@ -133,7 +132,7 @@ export function SavedConnectionSecretsSettings() {
         open={pendingForget !== null}
         variant="danger"
         title={`Forget the saved secrets of ${quoteName(pendingForget ? ownerName(pendingForget) : "")}?`}
-        message="They are removed from the credential store. The connection itself stays; its next connect asks for them again."
+        message={t("savedPasswords.connections.removeMessage")}
         confirmLabel="Forget"
         confirmErrorToast={false}
         onConfirm={confirmForget}

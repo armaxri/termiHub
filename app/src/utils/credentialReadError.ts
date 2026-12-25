@@ -10,7 +10,7 @@
  * Nothing here ever carries a secret: only the kind, the store and the OS
  * reason.
  */
-import { tf } from "@/i18n/catalog";
+import { t, tf } from "@/i18n/catalog";
 import type { CredentialReadError } from "@/types/generated/CredentialReadError";
 import type { CredentialReadErrorKind } from "@/types/generated/CredentialReadErrorKind";
 import { errorMessage } from "@/utils/errorMessage";
@@ -49,13 +49,13 @@ export function toCredentialReadError(err: unknown): CredentialReadError {
 }
 
 /**
- * The store's name in copy: the master-password store, or this platform's
+ * The store's name in copy: termiHub (Master password) (#8647), or this platform's
  * system store ("the macOS Keychain", "Windows Credential Manager", "the
  * Secret Service keyring", #7183).
  */
 function storeName(error: CredentialReadError): string {
   return error.store === "master_password"
-    ? "the master-password store"
+    ? t("savedPasswords.masterPassword.place")
     : credentialStoreName().place;
 }
 

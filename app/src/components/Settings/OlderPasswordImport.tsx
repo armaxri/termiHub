@@ -1,3 +1,4 @@
+import { t } from "@/i18n/catalog";
 import { useState, useCallback } from "react";
 import { KeyRound } from "lucide-react";
 import { useAppStore } from "@/store/appStore";
@@ -72,7 +73,7 @@ export function OlderPasswordImport() {
           label={OLDER_EXPORT_LABEL}
           hint={
             <>
-              Have a file from Export vault in an older termiHub?{" "}
+              {t("savedPasswords.olderExport.lead")}{" "}
               <span data-testid="older-password-import-unavailable">{reason}</span>
             </>
           }
@@ -90,7 +91,7 @@ export function OlderPasswordImport() {
       ) : (
         <SettingsField
           label={OLDER_EXPORT_LABEL}
-          hint="Have a file from Export vault in an older termiHub? Restore the passwords in it here."
+          hint={t("savedPasswords.olderExport.hint")}
           actions={
             <Button
               variant="secondary"
