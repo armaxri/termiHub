@@ -569,10 +569,13 @@ Connections, Recent, Workspaces, Automations, Services, Network tools and Plugin
   connection", "Review key", "Use 8081", `serviceRunControl()`, #8415); Retry is the hover action
   only when nothing else helps, and otherwise waits in the menu. Remedies in the menu carry an icon
   and name what they change ("Change the port", "Edit what to reach"), never a bare "Edit".
-- **A failed row says why under it, at rest** (#6160, #8333): one line with the reason and its
-  next steps ("Connection refused: … · Edit… · Start"), drawn by `RowReasonLine`
-  (`app/src/components/Sidebar/RowReasonLine.tsx`). A failed agent connect and a monitor that is
-  down, stopped after a failed check or not started use it; nothing else under a list row.
+- **A failed row says why under it, at rest** (#6160, #8333, #8787): one line with the reason and
+  its next steps ("Connection refused: … · Edit… · Start"), drawn by `RowReasonLine`
+  (`app/src/components/Sidebar/RowReasonLine.tsx`). A failed agent connect, a monitor that is
+  down, stopped after a failed check or not started, and a failed or unlinked tunnel or file
+  server (also in the connection editor's SSH tunnels section) use it; nothing else under a list
+  row. A service line leads with the step that fixes it, then its other next steps, and offers
+  Retry only when no step fixes it. A running service that fails keeps its warning mark.
 - **Launcher rows** that open a tool and hold no menu (Network tools' quick actions, "View open
   ports" the last of them) take the same tree row: its row class, `tree` density and `treeRowPaddingLeft(0)`, so
   they share one icon edge with the monitor rows below them (#8145). "New…" is never a list row;

@@ -65,7 +65,9 @@ import {
   type ServiceNextStep,
   type ServiceNextStepId,
 } from "@/utils/serviceModel";
-import { serviceRowTestIds } from "./serviceRowTestIds";
+import { RowReasonLine } from "@/components/Sidebar/RowReasonLine";
+import { serviceRowTestIds, type ServiceReasonStepId } from "./serviceRowTestIds";
+import { serviceRowReason } from "./serviceRowReason";
 import { serviceRowTooltip, type ServiceKindTooltip } from "./serviceRowTooltip";
 import "./ServiceListItem.css";
 
@@ -549,7 +551,16 @@ export function ServiceListItem({
   // Its kind's glyph, the one its New ▾ entry draws; a hop the link (#8198).
   const icon = <ServiceKindGlyph type={model.type} hop={hop} size={ICON_SIZE.md} />;
 
-  return (
+  // Why it failed or is unlinked, under it at rest (#8787), with the steps its
+  // menu lists first: the sidebar's one failed-row line (#6160, #8333).
+  const reason = serviceRowReason(model, steps);
+  const takeReasonStep = (id: ServiceReasonStepId) => {
+    if (id === "retry") return performQuietly("retry");
+    const step = steps.find((s) => s.id === id);
+    if (step) take(step);
+  };
+
+  const row = (
     <TreeListRow
       menu={menuItems}
       name={model.name}
@@ -575,6 +586,22 @@ export function ServiceListItem({
       moreTestId={ids.moreTestId}
       dataAttributes={{ "data-state": model.state, "data-kind": model.kind }}
     />
+  );
+  // Not while its name is edited: the field stands alone, as on a monitor's row.
+  if (!reason || rename) return row;
+  return (
+    <>
+      {row}
+      <RowReasonLine
+        reason={reason}
+        onStep={takeReasonStep}
+        // In the roving tree the steps are reached from their row only (#8593).
+        tabbable={rowProps.tabIndex === 0}
+        testId={ids.reasonLineTestId}
+        stepsTestId={ids.reasonStepsTestId}
+        stepTestId={ids.reasonStepTestId}
+      />
+    </>
   );
 }
 

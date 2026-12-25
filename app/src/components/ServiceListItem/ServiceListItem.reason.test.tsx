@@ -106,6 +106,12 @@ describe("a service row's reason line (#8787)", () => {
     expect(onNextStep).toHaveBeenCalledWith(fix);
   });
 
+  it("without a fix, Retry follows the other steps", () => {
+    const check = { id: "openTerminal" as const, label: "Open terminal" };
+    render({ ...serverIn("error"), nextSteps: [check] }, { onNextStep: vi.fn() });
+    expect(stepLabels("server-reason-steps-s")).toEqual(["Open terminal", "Retry"]);
+  });
+
   it("Retry is the line's step only when nothing else helps", () => {
     const model = { ...serverIn("error"), nextSteps: [] };
     render(model, { onNextStep: vi.fn() });
