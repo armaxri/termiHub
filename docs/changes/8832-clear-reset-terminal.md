@@ -6,7 +6,7 @@
   menu, the terminal's right-click menu and the command palette, and ships without a shortcut
   (bind one under Settings → Keyboard) (#8832).
 
-<!-- system-test-gap: #8839 Clear and Reset are covered by vitest on the real xterm buffer; the live-shell run is still to write -->
+<!-- system-test: tests/system/tests/test_terminal_clear_reset.py -->
 
 ### Fixed
 

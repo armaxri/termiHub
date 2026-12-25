@@ -171,8 +171,13 @@ fn encrypted_keys_with_a_wrong_passphrase_are_auth_failed() {
     for case in CASES.iter().filter(|c| c.encrypted) {
         for wrong in WRONG {
             let err = load(case, Some(wrong)).expect_err(case.file);
+            // Told apart from a key the server refused (#8841).
             assert!(
-                matches!(err, SessionError::AuthFailed),
+                matches!(
+                    &err,
+                    SessionError::SshAuthFailed(f)
+                        if f.reason == crate::errors::SshAuthFailureReason::PassphraseWrong
+                ),
                 "{} ({wrong:?}): {err:?}",
                 case.file
             );

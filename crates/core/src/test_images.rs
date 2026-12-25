@@ -36,7 +36,7 @@
 //! `fixture-test-support` feature, for other crates' tests. `crates/core/tests/support`
 //! and `crates/core/tests/common` include this file directly, like
 //! [`test_fixtures`](crate::test_fixtures). The Python system harness mirrors it
-//! in `tests/system/termihub_harness/test_images.py`; CI pre-pulls the same
+//! in `tests/system/termihub_harness/container_images.py`; CI pre-pulls the same
 //! references through `.github/actions/docker-hub-mirror`.
 
 use std::future::Future;

@@ -77,7 +77,7 @@ The import lives under **Settings → Import & migration**. It always shows a pr
   - **Existing container** — open a shell in a container you already started. Pick it from the list of the runtime's containers (grouped by Compose project, running ones first) or type its name or ID. Stopped containers are marked **Stopped**; when you pick one, the editor notes that termiHub offers to start it when you connect (**Start container and connect**). It is never stopped or removed.
   - **Compose service** — name a Docker Compose service as `project/service` (pick it from the list or type it). At connect time termiHub finds the service's running container by its Compose labels, so `docker compose up --force-recreate` or a scale change that renames the container does not break the connection. If the service runs several replicas, the running one with the lowest replica number (`com.docker.compose.container-number`) is used. If none is running, the connection fails with a "not found" error. This works for local and agent-hosted connections.
   - **Shell** suggests Auto (bash when the container has it, else sh), bash, sh, zsh and ash; you can also type any other shell or path.
-- **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only).
+- **WSL** — Open a session in a Windows Subsystem for Linux distribution (Windows only). Distribution lists the installed distributions. With none installed, the form shows the `wsl --install` command and a Refresh button. If termiHub cannot read the list (the WSL service fails to start, a policy blocks `wsl.exe --list`, or it does not answer within 5 seconds), the form names the reason and you can type the distribution's name instead.
 - **FTP / FTPS** — File-transfer connection with a managed transfer queue.
 - **Remote Desktop (RDP / VNC)** — Graphical remote-desktop session. Experimental; enable **Settings → General → Allow experimental features** to use it. VNC carries no audio (RFB has no standard audio channel); use RDP if you need the remote session's sound. Both can reach a server behind a bastion through their **SSH Tunnel** group (SSH host, port, username, and password, key file or ssh-agent authentication): termiHub opens an SSH local forward for the session, checks the SSH host key like any SSH connection's, keeps the SSH password with the saved passwords, and closes the tunnel with the session. The SSH connection can itself go through a SOCKS4, SOCKS5 or HTTP proxy (the group's Proxy rows); the proxy password is saved too. Without the tunnel, a VNC or RDP connection can reach its server directly through a SOCKS4, SOCKS5 or HTTP proxy (its collapsed **Proxy** group, shown only with the tunnel off); the proxy password is saved and asked for at connect time when a Proxy User is set. A proxy cannot be combined with connecting through an agent. For RDP, termiHub dials the tunnel or proxy itself and hands the RDP sidecar a local port: NLA and TLS still name the real server, and neither the SSH nor the proxy credentials ever reach the sidecar. An RDP server behind a connection broker or load balancer (a Windows RDS farm) works too: when the server redirects the connection, termiHub follows it to the server it names, up to three hops. The new server's certificate is checked before anything is sent to it, and you are asked about an unknown or changed one just as on a first connect. A redirect loop, a fourth redirect, or a redirect on a connection that runs through an SSH tunnel, proxy or agent ends the session with a message naming the server.
 - **Remote agent** — Attach to a `termihub-agent` for background sessions on a headless server. Experimental; enable **Settings → General → Allow experimental features** to use it. An agent is not a connection type: you add it in its own **Remote agents** section (see [Set up a remote agent](#set-up-a-remote-agent)), then create connections on it. The agent hosts a subset of the connection types; see [Connection Types on a Remote Agent](#connection-types-on-a-remote-agent).
@@ -368,6 +368,12 @@ Open terminals appear as tabs with type-specific icons and optional colored bord
 - When a session has ended, dropped or failed, both menus offer **Reconnect** (or **Restart** for a
   local shell) at the top of the tab's items, the same action as the button in the terminal.
 - Each item shows its keyboard shortcut, including any you rebound.
+- **Selecting while a program uses the mouse.** When the program in a terminal turns on mouse
+  reporting (tmux with `mouse on`, vim with `mouse=a`, htop, mc), a plain click, drag or
+  right-click goes to that program. To select text anyway, hold `Alt` (the Option key, labelled
+  "alt" on a German keyboard) on macOS, or `Shift` on Windows and Linux, while you drag.
+  **Shift+right-click** opens the terminal menu. The first time a program in a tab turns mouse
+  reporting on, a small note in the terminal's corner says so; it does not come back in that tab.
 
 Each connection also has terminal options: **horizontal scrolling** and **tab color**, configurable in the editor or via the tab context menu.
 
@@ -566,11 +572,23 @@ the tab closes. The file holds whatever the session showed, including passwords,
 that a command printed, so treat it like the session itself.
 
 - **Log one session** — choose **Log session output** from the toolbar's **More terminal actions**
-  menu (or bind a shortcut to **Log session output**). While it runs, the toolbar shows a
-  **Logging** chip; click it to stop. The toolbar-started log prefixes each line with a timestamp.
+  menu (or bind a shortcut to **Log session output**). A notice names the transcript and offers
+  **Show in folder** (worded **Reveal in Finder** or **Show in File Explorer** on those systems).
+  While it runs, the toolbar shows a **Stop logging** chip, whose tooltip names the file; click it
+  to stop. The toolbar-started log prefixes each line with a timestamp.
+- **See which terminals log** — every logging terminal carries a scroll mark on its tab, also
+  while another tab is shown. Click the mark, or choose **Stop logging output** in the tab's
+  context menu, to stop.
+- **Stop and find the file** — when logging stops, a notice names the saved transcript with
+  **Open** (in termiHub's editor) and **Show in folder**. **Open transcripts folder** under
+  **Settings → Terminal → Session transcripts** opens the `sessions` folder at any time.
+- **When writing fails** — if the transcript can no longer be written (the disk is full, the file
+  was deleted), termiHub says so within a couple of seconds, on whichever tab you are. The chip
+  reads **Stop logging (writes failing)** and the tab's mark turns red until writes succeed again;
+  output printed meanwhile is missing from the file.
 - **Log a connection every time** — turn on **Log session output** in the connection's terminal
-  settings. Each connect then starts a new transcript; **Timestamp each line** adds the time to
-  each line.
+  settings. Each connect then starts a new transcript, and the tab is marked as for a manual log;
+  **Timestamp each line** adds the time to each line.
 - **Where it goes** — new transcripts are named `<connection>-<YYYYMMDD-HHMMSS>.log` and saved in
   the `sessions` folder of the log folder (see
   [Logs and troubleshooting](logs-and-troubleshooting.md#the-persistent-log-file)). A transcript
@@ -667,10 +685,12 @@ termiHub works with files on this computer and on your servers (SSH/SFTP, FTP/FT
 - **From a saved connection:** right-click it and choose **Browse files**, which connects if it is not open yet and shows the File browser on it. In the command palette, **Browse files on…** lets you pick the connection.
 - **The transfer view** puts this computer and a server side by side to copy files both ways. Open it from a connection's **Open transfer view**, the File browser's ⋯ menu, or **Open transfer view…** in the command palette. Each side looks and works like the File browser: the same rows, the same Back, Forward, Up and Refresh buttons, and the same ⋯ menu with **Bookmarks** and **Show hidden files**.
 - **Names that already exist:** copying, moving, pasting or uploading onto a name the folder already holds asks first, the same way everywhere: **Skip**, **Keep both** (the copy gets a free name like `report (1).txt`) or replace it. For several files one question covers them all, or **Choose for each item**.
+- **Naming files and folders:** **New file**, **New folder** and **Rename** open a name field in the list, in the File browser and in the transfer view alike. <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Escape</kbd> cancels. A name with `/` or `\`, `.` or `..`, or a name the folder already holds is refused under the field. On Windows, a folder on this computer also refuses the names Windows can't hold: `< > : " | ? *`, a name ending with a dot or a space, and the device names CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 (with or without an extension). When the folder can't take the new file or folder (for example, you don't have permission), the field stays open on what you typed and says why.
 - **Transfers** — uploads and downloads run in the background and are listed in the docked **Transfers** panel, where you can pause, resume, cancel or retry them. Each row names the server it goes to or comes from (for example `deploy@build (SFTP) · /srv/data`), the way the File browser names it; when every row is on one server, the panel header names it once instead. Copies made in the transfer view are listed here too. **Retry failed** retries every failed transfer at once, and **Clear finished** removes every transfer that is no longer running (done, failed or cancelled). Open the panel with **Show transfers** in the palette or the count in the status bar. Failed transfers are counted with the failure mark in the panel header, the status bar and the file browser's transfer line.
 - **Bookmarks** keep the folders you visit often, per server (⋯ ▸ **Bookmarks**).
+- **A folder that won't open** stays closed and the folder you were in stays on screen. The message names the folder that failed and says why ("Couldn't open “secret”: you don't have permission."). When Retry can't help (no permission, the folder is gone), the first button is **Stay in** the folder you were in; **Retry** is still offered next to it.
 - **Editing:** double-click a file to edit it in the [built-in editor](#built-in-editor), remote files included; saving writes it back to the server. Right-click a remote file or folder to rename, delete, change its permissions or owner, or open it in VS Code.
-- **Deleting:** on this computer, **Move to Trash** (**Move to Recycle Bin** on Windows), the **Delete** key or Ctrl/Cmd+Backspace moves the selected files to the Trash without asking, so you can get them back from there. **Delete permanently…**, **Shift+Delete** or Ctrl/Cmd+Alt+Backspace skips the Trash and asks first. When the Trash can't take a file (a network drive, a disk without a Trash), termiHub says why and offers to delete it permanently instead. A remote host has no Trash: deleting there always asks first and says the files are gone for good. Deleting several files deletes every one it can and then names the ones that failed. The File browser and both sides of the transfer view work the same way.
+- **Deleting:** on this computer, **Move to Trash** (**Move to Recycle Bin** on Windows), the **Delete** key or Ctrl/Cmd+Backspace moves the selected files to the Trash without asking. A notification then offers **Undo**, which puts them back where they were; it never replaces a file that took the same name in the meantime, and says so. Where the system can't put files back, it offers **Show in Trash** instead. **Delete permanently…**, **Shift+Delete** or Ctrl/Cmd+Alt+Backspace skips the Trash and asks first. When the Trash can't take a file (a network drive, a disk without a Trash), termiHub says why and offers to delete it permanently instead. A remote host has no Trash: deleting there always asks first and says the files are gone for good. Deleting several files deletes every one it can and then names the ones that failed. The File browser and both sides of the transfer view work the same way.
 - **Open in VS Code** (a remote file): termiHub downloads a private copy, opens it in VS Code and uploads it when you close its tab. Nothing is uploaded when you made no changes. When the file changed on the server since you opened it, termiHub writes nothing and asks: **Overwrite** the server's version or keep your copy. When the upload fails, your copy is kept; the message names where it is, with **Retry** and a button that opens its folder. A copy left open when termiHub quit is cleaned up at the next start, unless it holds changes the server does not have.
 
 The sidebar file browser operates in different modes based on the active tab:
@@ -688,13 +708,20 @@ The sidebar file browser operates in different modes based on the active tab:
 | Settings             | None      | File browser unavailable                                         |
 
 **Header:** Back and Forward, **Go up one folder**, **Refresh file list**, **New** (**File** or
-**Folder**), **Upload file** and **Paste**. As the sidebar narrows, these move into the ⋯ menu,
+**Folder**), **Upload files…**, **Upload folder…** (each picks several at once) and **Paste**.
+As the sidebar narrows, these move into the ⋯ menu,
 which also holds **Copy path**, **Bookmarks**, the **Terminal** pair (**Go to the terminal's
 folder** shows the shell's folder here, **cd the terminal here** moves the shell to this folder),
 **Show hidden files**, **Open dual-pane transfer view**, **Sort by**, showing the folder in your
 system's file manager and **Open folder in VS Code**.
 
 **Right-click** a file or folder for its actions (see **Editing** above).
+
+**Download…** saves one file under a name you choose (**Save as**). On a folder, or on several
+selected items (**Download… (N items)**), it asks once for a folder on this computer and copies
+everything into it, a folder with all its contents. Names the folder already holds are asked about
+in one question for all of them: skip, keep both, replace, or choose for each. Each item then runs
+in the Transfers queue where the connection supports it.
 
 A name that is not valid text (UTF-8) on its system is shown dimmed, in italics and with a warning
 sign. termiHub can only show such a name approximately. On this computer and through an agent it
@@ -707,8 +734,9 @@ folder to rename. Renaming such an item starts on a suggested valid name, with e
 server skips it and says so; to get it onto a Mac or Windows PC, use **Download**, which saves it
 under a name you choose, or rename it first.
 
-**Drag and drop:** drop files from your system's file manager onto the browser to upload them into
-the folder shown; drag rows out of the window onto your file manager to copy them there.
+**Drag and drop:** drop files or folders from your system's file manager onto the browser to upload
+them into the folder shown, not the row under the pointer; the overlay names that folder and, for a
+remote connection, the host. Drag rows out of the window onto your file manager to copy them there.
 
 ## Built-in Editor
 
@@ -798,8 +826,11 @@ Below each tool's heading, **Run on** picks where it runs: this computer or a co
 What each tool adds:
 
 - **Ping** draws a live latency chart; a dashed line marks a reply that was lost, and the legend
-  names it. Without the privileges ICMP needs, it pings over TCP instead and says so (TTL is then
-  not available).
+  names it. Without the privileges ICMP needs, it times a TCP connection to port 80 instead and
+  says so (TTL is then not available).
+- **Ping sweep** does the same and says so when it fell back to TCP. On the TCP fallback a host
+  counts as up when it accepts or refuses the connection; a host that blocks port 80 looks down.
+  To ping it properly, run the tool from a remote agent that may send ICMP.
 - **Port check** sorts ports into open, closed and filtered (no answer, usually a firewall).
   **Ping sweep** and **Port check** ask first when a run would take a while.
 - **DNS lookup** queries A, AAAA, MX, CNAME, NS, TXT, SRV, SOA, PTR or ANY records.
@@ -809,7 +840,11 @@ What each tool adds:
   **Stop** and **Delete** above them, its response-time chart (a dashed line marks a check that
   got no response) and how many checks failed. A monitor whose last check failed says why on its
   row, with **Edit…** and **Start**.
-- **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**.
+- **Wake-on-LAN** sends a magic packet and keeps a list of **Saved devices**. Wake-on-LAN gets
+  no reply, so a send only says the packet was sent: the device may take a minute to start. A
+  saved device can hold an optional **Host** (name or address). After a send to that device,
+  a **Ping** button named after the host (**Ping nas.local**) opens Ping on it, so you can check
+  that it woke.
 
 A result list exports as CSV; a tool's **History** exports as JSON.
 

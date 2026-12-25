@@ -73,6 +73,22 @@ describe("networkErrorCopy", () => {
     expect(copy.text).toContain("another DNS server");
   });
 
+  it("keeps Name not found for a lookup's NXDOMAIN only (#8815)", () => {
+    expect(networkErrorCopy("dns", "dns-lookup").heading).toBe("Name not found");
+    expect(networkErrorCopy("dns", "dns-lookup").text).toContain("does not exist");
+  });
+
+  it("blames the DNS server, not the name, when a lookup gets no answer (#8815)", () => {
+    const timeout = networkErrorCopy("timeout", "dns-lookup");
+    expect(timeout.heading).toBe("The DNS server did not answer");
+    expect(timeout.step).toBeUndefined();
+    expect(timeout.text).toContain("another DNS server");
+    const unreachable = networkErrorCopy("unreachable", "dns-lookup");
+    expect(unreachable.heading).toBe("No DNS server could be reached");
+    expect(unreachable.step).toBeUndefined();
+    expect(unreachable.text).not.toMatch(/spelling/i);
+  });
+
   it("offers a traceroute for a timeout or an unreachable host", () => {
     expect(networkErrorCopy("timeout", "ping").step).toBe("traceroute");
     expect(networkErrorCopy("unreachable", "port-scanner").step).toBe("traceroute");

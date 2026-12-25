@@ -40,6 +40,38 @@ import { useEditedFieldError } from "./useEditedFieldError";
 import { useRunLocationReady } from "./useRunLocationReady";
 import { useReportNetworkRunState } from "./networkToolRunState";
 import { quoteName } from "@/utils/joinWords";
+import { useAppStore } from "@/store/appStore";
+import { NETWORK_TOOL_ICON } from "./networkToolIcon";
+
+/**
+ * Wake-on-LAN gets no answer, so a send only means the packet left (#8818):
+ * the result says so, in a neutral tone, and never that the device woke.
+ */
+export const WOL_NO_REPLY_NOTE =
+  "Wake-on-LAN gets no reply, so the device may take a minute to start.";
+
+/** The line shown after a send to `target` (a MAC or a saved device's name). */
+export function wolSentMessage(target: string): string {
+  return `Packet sent to ${target}. ${WOL_NO_REPLY_NOTE}`;
+}
+
+/** A MAC in one canonical form, so `aa-bb-…` matches a saved `AA:BB:…`. */
+function canonicalMac(mac: string): string {
+  return mac.trim().toUpperCase().replace(/-/g, ":");
+}
+
+/** The saved host of the device with `mac`, when one has a host (#8818). */
+function savedHostFor(devices: WolDevice[], mac: string): string | undefined {
+  const key = canonicalMac(mac);
+  return devices.find((d) => canonicalMac(d.mac) === key && d.host?.trim())?.host?.trim();
+}
+
+/** The "Ping <host>" next step after a send (#8818). */
+function pingLabel(host: string): string {
+  return `Ping ${host}`;
+}
+const PingIcon = NETWORK_TOOL_ICON.ping;
+
 /** Wake-on-LAN diagnostic tab content. */
 export function WolPanel() {
   const [mac, setMac] = useState("");
@@ -58,13 +90,16 @@ export function WolPanel() {
   const runPlace = useRunLocationReady("wol");
   const canSend = fieldsValid && runPlace.ready;
   const [savedDevices, setSavedDevices] = useState<WolDevice[]>([]);
-  const [sentMessage, setSentMessage] = useState<string | null>(null);
+  // The last send's line, and the host to ping next when the device has one (#8818).
+  const [sent, setSent] = useState<{ message: string; host?: string } | null>(null);
+  const openTool = useAppStore((s) => s.openNetworkDiagnosticTab);
   const [error, setError] = useState<string | null>(null);
   // A send's run state, shown on the tab like every network tool's (#8438).
   const [status, setStatus] = useState<DiagnosticStatus>("idle");
   useReportNetworkRunState(status);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
+  const [saveHost, setSaveHost] = useState("");
 
   const canSaveDevice = saveName.trim().length > 0 && !macError;
 
@@ -85,11 +120,11 @@ export function WolPanel() {
     const startedAt = new Date().toISOString();
     if (!canSend) return;
     setError(null);
-    setSentMessage(null);
+    setSent(null);
     setStatus("running");
     try {
       await networkWolSend(mac, broadcast, Number(port));
-      setSentMessage(`Magic packet sent to ${mac}`);
+      setSent({ message: wolSentMessage(mac), host: savedHostFor(savedDevices, mac) });
       setStatus("completed");
       recordWol(startedAt, mac, broadcast, Number(port), "completed");
     } catch (err) {
@@ -99,7 +134,7 @@ export function WolPanel() {
       frontendLog("wol_panel", `WoL send failed: ${errorMessage(err)}`);
       throw err; // keep the async Button in its error path (no false success flash)
     }
-  }, [mac, broadcast, port, canSend]);
+  }, [mac, broadcast, port, canSend, savedDevices]);
 
   const placeReady = runPlace.ready;
   const handleWakeDevice = useCallback(
@@ -111,8 +146,19 @@ export function WolPanel() {
         await networkWolSend(device.mac, device.broadcast, device.port);
         setStatus("completed");
         recordWol(startedAt, device.mac, device.broadcast, device.port, "completed");
-        // toast-policy: no-in-place-surface — the packet went to another machine
-        toast.success(`Magic packet sent to ${device.name}`);
+        const host = device.host?.trim();
+        // toast-policy: no-in-place-surface — the packet went to another machine.
+        // Neutral, not success: Wake-on-LAN gets no reply (#8818).
+        toast.info(`Packet sent to ${device.name}`, {
+          description: WOL_NO_REPLY_NOTE,
+          action: host
+            ? {
+                label: pingLabel(host),
+                onClick: () => openTool("ping", host),
+                testId: "wol-wake-ping",
+              }
+            : undefined,
+        });
       } catch (err) {
         setError(errorMessage(err));
         setStatus("error");
@@ -125,7 +171,7 @@ export function WolPanel() {
         });
       }
     },
-    [placeReady]
+    [placeReady, openTool]
   );
 
   const requestRerun = useRerunAfterUpdate(handleSend);
@@ -143,12 +189,14 @@ export function WolPanel() {
   const openSaveModal = useCallback(() => {
     if (!fieldsValid) return;
     setSaveName("");
+    setSaveHost(savedHostFor(savedDevices, mac) ?? "");
     setSaveModalOpen(true);
-  }, [fieldsValid]);
+  }, [fieldsValid, savedDevices, mac]);
 
   const handleConfirmSave = useCallback(async () => {
     const name = saveName.trim();
     if (!name || macError) return;
+    const host = saveHost.trim();
     try {
       await networkWolDeviceSave({
         id: newId("wol"),
@@ -156,6 +204,7 @@ export function WolPanel() {
         mac,
         broadcast,
         port: Number(port),
+        ...(host ? { host } : {}),
       });
       await loadDevices();
       setSaveModalOpen(false);
@@ -165,7 +214,7 @@ export function WolPanel() {
       toast.failure({ title: "Couldn't save device", reason: err });
       throw err; // keep the async Button in its error path (no success flash)
     }
-  }, [saveName, macError, mac, broadcast, port, loadDevices]);
+  }, [saveName, saveHost, macError, mac, broadcast, port, loadDevices]);
 
   /** Delete a saved device with Undo (#6831): Undo saves it back as it was. */
   const handleDeleteDevice = useCallback(
@@ -264,7 +313,22 @@ export function WolPanel() {
         </div>
       </div>
 
-      {sentMessage && <InlineStatus kind="success" message={sentMessage} testId="wol-sent" />}
+      {sent && (
+        <div className="wol-sent">
+          <InlineStatus kind="info" message={sent.message} testId="wol-sent" />
+          {sent.host && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<PingIcon size={ICON_SIZE.sm} aria-hidden="true" />}
+              onClick={() => openTool("ping", sent.host)}
+              data-testid="wol-sent-ping"
+            >
+              {pingLabel(sent.host)}
+            </Button>
+          )}
+        </div>
+      )}
       {error && <NetworkToolError error={error} tool="wol" />}
 
       {/* Saved Devices */}
@@ -276,6 +340,7 @@ export function WolPanel() {
         <div key={device.id} className="wol-device-row">
           <span className="wol-device-row__name">{device.name}</span>
           <span className="wol-device-row__mac">{device.mac}</span>
+          {device.host && <span className="wol-device-row__host">{device.host}</span>}
           <Tooltip content={wakeTip} side="top">
             <Button
               variant="ghost"
@@ -334,6 +399,19 @@ export function WolPanel() {
         </Field>
         <Field label="MAC address" htmlFor="wol-save-mac" error={macError ?? undefined}>
           <Input id="wol-save-mac" value={mac} readOnly data-testid="wol-save-mac" />
+        </Field>
+        <Field
+          label="Host (optional)"
+          htmlFor="wol-save-host"
+          hint="Name or address to ping after a wake, to check that the device started."
+        >
+          <Input
+            id="wol-save-host"
+            value={saveHost}
+            onChange={(e) => setSaveHost(e.target.value)}
+            placeholder="e.g. nas.local"
+            data-testid="wol-save-host"
+          />
         </Field>
       </ConfirmDialog>
 

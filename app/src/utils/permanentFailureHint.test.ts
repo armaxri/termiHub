@@ -23,4 +23,14 @@ describe("permanentFailureHint (#6522)", () => {
     expect(permanentFailureHint("boom", { permission: true })).toMatch(/permissions/);
     expect(permanentFailureHint("boom")).toBeNull();
   });
+
+  it("reads the file browser's own plain reasons as permanent (#8804)", () => {
+    expect(permanentFailureHint("Couldn't open “secret”: you don't have permission.")).toMatch(
+      /permissions/
+    );
+    expect(permanentFailureHint("Couldn't open “gone”: it no longer exists.")).toMatch(
+      /path exists/
+    );
+    expect(permanentFailureHint("Couldn't open “srv”: the connection was lost.")).toBeNull();
+  });
 });

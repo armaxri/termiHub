@@ -410,7 +410,7 @@ def _requires_containers() -> str:
     runtime = container_runtime()
     if runtime is None:
         pytest.skip("no working Docker/Podman runtime")
-    # Retried with backoff; the reason names the registry and any rate limit.
+    # Ordered mirror fallback (#8819); the reason names every registry and its error.
     failure = pull_image(runtime, CONTAINER_IMAGE)
     if failure is not None:
         pytest.skip(failure)

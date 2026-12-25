@@ -52,6 +52,8 @@ import { TabRecordingBadge } from "@/components/Recording/TabRecordingBadge";
 import { TabTextSizeBadge } from "./TabTextSizeBadge";
 import { useAppStore } from "@/store/appStore";
 import { terminalTextSizeMenuActions } from "@/services/terminalTextSize";
+import type { SessionLogInfo } from "@/store/sessionLoggingState";
+import { TabLoggingBadge } from "./TabLoggingBadge";
 import { isContextMenuShortcut, openContextMenuFromKeyboard } from "@/utils/contextMenuKey";
 import { isUnencryptedSession } from "@/utils/unencryptedSession";
 import { UnencryptedBadge } from "@/components/UnencryptedBadge";
@@ -186,6 +188,13 @@ interface TabProps {
   isRecording?: boolean;
   /** Stop the recording (the badge and the context menu). */
   onStopRecording?: () => void;
+  /**
+   * The session's output is logged to a file (#8817): its transcript, or
+   * `null` while the file is not known yet. `undefined` while not logging.
+   */
+  logging?: SessionLogInfo | null;
+  /** Stop logging the session's output (the badge and the context menu). */
+  onStopLogging?: () => void;
   /** Stop the running automation on this tab (the badge and the context menu). */
   onStopAutomation?: () => void;
   /** Open the run picker aimed at this terminal (#7159); terminal tabs only. */
@@ -298,6 +307,8 @@ export function Tab({
   isBroadcast,
   isRecording,
   onStopRecording,
+  logging,
+  onStopLogging,
   runningAutomation,
   onStopAutomation,
   onRunAutomation,
@@ -555,6 +566,9 @@ export function Tab({
       )}
       {isTerminalTab && <TabTextSizeBadge tabId={tab.id} />}
       {isRecording && <TabRecordingBadge tabId={tab.id} onStop={onStopRecording} />}
+      {logging !== undefined && (
+        <TabLoggingBadge tabId={tab.id} transcript={logging} onStop={onStopLogging} />
+      )}
       {runningAutomation && (
         <TabAutomationBadge tabId={tab.id} info={runningAutomation} onStop={onStopAutomation} />
       )}
@@ -663,6 +677,7 @@ export function Tab({
     onPin,
     pinned,
     onStopRecording: isRecording ? onStopRecording : undefined,
+    onStopLogging: logging !== undefined ? onStopLogging : undefined,
     onStopAutomation: runningAutomation ? onStopAutomation : undefined,
     onRunAutomation: isTerminalTab && !runningAutomation ? onRunAutomation : undefined,
     onEndSession: isTerminalTab ? onDisconnect : undefined,

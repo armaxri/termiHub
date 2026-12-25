@@ -609,13 +609,102 @@ pub fn parse_wsl_output(raw: &[u8]) -> Vec<String> {
 #[cfg(any(windows, test))]
 const NO_DISTROS_CODE: &str = "WSL_E_DEFAULT_DISTRO_NOT_FOUND";
 
-/// Read the result of `wsl.exe --list --quiet` (#6991): the installed
-/// distributions, an empty list when `wsl.exe` says none is installed (it
-/// then exits non-zero), and `None` when the list could not be read at all.
+/// How long `wsl.exe --list --quiet` may take before the list counts as
+/// unreadable (#8848). A slow first start of the WSL service must never stall
+/// loading the connection types.
 #[cfg(any(windows, test))]
-pub fn classify_wsl_list(success: bool, stdout: &[u8], stderr: &[u8]) -> Option<Vec<String>> {
+pub const WSL_LIST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The longest reason [`classify_wsl_list`] keeps from `wsl.exe`'s output.
+#[cfg(any(windows, test))]
+const MAX_REASON_CHARS: usize = 200;
+
+/// What reading the installed WSL distributions found (#6991, #8848).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WslDistroList {
+    /// The installed distributions, in `wsl.exe`'s order (never empty).
+    Listed(Vec<String>),
+    /// WSL answered and no distribution is installed.
+    NoneInstalled,
+    /// The list could not be read (WSL missing or broken, the call blocked or
+    /// timed out). Holds a short reason for the user.
+    Unreadable(String),
+}
+
+impl WslDistroList {
+    /// The installed distributions to check a name against: `None` when the
+    /// list could not be read, so a broken listing never blocks a working
+    /// distribution.
+    pub fn installed(&self) -> Option<&[String]> {
+        match self {
+            Self::Listed(list) => Some(list),
+            Self::NoneInstalled => Some(&[]),
+            Self::Unreadable(_) => None,
+        }
+    }
+
+    /// The installed distributions, empty when none is installed or the list
+    /// could not be read.
+    pub fn into_distros(self) -> Vec<String> {
+        match self {
+            Self::Listed(list) => list,
+            Self::NoneInstalled | Self::Unreadable(_) => Vec::new(),
+        }
+    }
+
+    /// A known list of distributions: [`Self::NoneInstalled`] when empty.
+    pub fn from_distros(distros: Vec<String>) -> Self {
+        if distros.is_empty() {
+            Self::NoneInstalled
+        } else {
+            Self::Listed(distros)
+        }
+    }
+}
+
+/// The lines of `wsl.exe` output, decoded as UTF-16LE when it looks like it
+/// (it has NUL bytes) and as UTF-8 otherwise.
+#[cfg(any(windows, test))]
+fn wsl_output_lines(raw: &[u8]) -> Vec<String> {
+    if raw.contains(&0) {
+        parse_wsl_output(raw)
+    } else {
+        String::from_utf8_lossy(raw)
+            .lines()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect()
+    }
+}
+
+/// A short reason from a failed `wsl.exe --list`: its message lines joined,
+/// cut to [`MAX_REASON_CHARS`].
+#[cfg(any(windows, test))]
+fn wsl_failure_reason(stdout: &[u8], stderr: &[u8]) -> String {
+    let lines: Vec<String> = [stdout, stderr]
+        .iter()
+        .flat_map(|raw| wsl_output_lines(raw))
+        .collect();
+    if lines.is_empty() {
+        return "wsl.exe --list failed without a message".to_string();
+    }
+    let joined = lines.join(" ");
+    if joined.chars().count() <= MAX_REASON_CHARS {
+        joined
+    } else {
+        let cut: String = joined.chars().take(MAX_REASON_CHARS).collect();
+        format!("{}…", cut.trim_end())
+    }
+}
+
+/// Read the result of `wsl.exe --list --quiet` (#6991, #8848): the installed
+/// distributions; none installed when the list is empty or `wsl.exe` says so
+/// (it then exits non-zero); unreadable, with `wsl.exe`'s message, for any
+/// other failure.
+#[cfg(any(windows, test))]
+pub fn classify_wsl_list(success: bool, stdout: &[u8], stderr: &[u8]) -> WslDistroList {
     if success {
-        return Some(parse_wsl_output(stdout));
+        return WslDistroList::from_distros(parse_wsl_output(stdout));
     }
     let says_none = [stdout, stderr].iter().any(|raw| {
         parse_wsl_output(raw)
@@ -623,20 +712,99 @@ pub fn classify_wsl_list(success: bool, stdout: &[u8], stderr: &[u8]) -> Option<
             .any(|l| l.contains(NO_DISTROS_CODE))
             || String::from_utf8_lossy(raw).contains(NO_DISTROS_CODE)
     });
-    says_none.then(Vec::new)
+    if says_none {
+        WslDistroList::NoneInstalled
+    } else {
+        WslDistroList::Unreadable(wsl_failure_reason(stdout, stderr))
+    }
+}
+
+/// Run `command` to completion with its output captured, giving up after
+/// `timeout` (#8848). `Ok(None)` when it timed out; the child is then killed.
+#[cfg(any(windows, test))]
+pub fn output_with_timeout(
+    mut command: std::process::Command,
+    timeout: std::time::Duration,
+) -> std::io::Result<Option<std::process::Output>> {
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    // Drain both pipes on their own threads so a chatty child never blocks
+    // on a full pipe while we wait for it.
+    let drain = |pipe: Option<Box<dyn Read + Send>>| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut buf);
+            }
+            buf
+        })
+    };
+    let stdout = drain(
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+    let stderr = drain(
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+    );
+
+    let deadline = std::time::Instant::now() + timeout;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(None);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    };
+    Ok(Some(std::process::Output {
+        status,
+        stdout: stdout.join().unwrap_or_default(),
+        stderr: stderr.join().unwrap_or_default(),
+    }))
+}
+
+/// Classify the outcome of running `wsl.exe --list --quiet` (#8848): a run
+/// that could not start or timed out is unreadable.
+#[cfg(any(windows, test))]
+pub fn classify_wsl_list_run(
+    run: std::io::Result<Option<std::process::Output>>,
+    timeout: std::time::Duration,
+) -> WslDistroList {
+    match run {
+        Ok(Some(out)) => classify_wsl_list(out.status.success(), &out.stdout, &out.stderr),
+        Ok(None) => WslDistroList::Unreadable(format!(
+            "wsl.exe did not answer within {} seconds",
+            timeout.as_secs()
+        )),
+        Err(e) => WslDistroList::Unreadable(format!("wsl.exe could not be started: {e}")),
+    }
 }
 
 /// List the installed WSL distributions by running `wsl.exe --list --quiet`
-/// (#6991). `None` when the list could not be read (WSL missing or broken);
-/// an empty list when WSL works but no distribution is installed.
+/// with a [`WSL_LIST_TIMEOUT`] (#6991, #8848).
 #[cfg(windows)]
-pub fn list_wsl_distros() -> Option<Vec<String>> {
+pub fn list_wsl_distros() -> WslDistroList {
     // No console window from the GUI-subsystem app (#3814).
-    let out = crate::util::no_window::no_window_command("wsl.exe")
-        .args(["--list", "--quiet"])
-        .output()
-        .ok()?;
-    classify_wsl_list(out.status.success(), &out.stdout, &out.stderr)
+    let mut command = crate::util::no_window::no_window_command("wsl.exe");
+    command.args(["--list", "--quiet"]);
+    classify_wsl_list_run(
+        output_with_timeout(command, WSL_LIST_TIMEOUT),
+        WSL_LIST_TIMEOUT,
+    )
 }
 
 /// Detect installed WSL distributions by running `wsl.exe --list --quiet`.
@@ -644,7 +812,7 @@ pub fn list_wsl_distros() -> Option<Vec<String>> {
 /// Returns an empty list if the command fails or WSL is not installed.
 #[cfg(windows)]
 pub fn detect_wsl_distros() -> Vec<String> {
-    list_wsl_distros().unwrap_or_default()
+    list_wsl_distros().into_distros()
 }
 
 /// Detect available shells on the current platform.
@@ -2913,26 +3081,125 @@ mod tests {
         let out = utf16("Ubuntu\r\nDebian\r\n");
         assert_eq!(
             classify_wsl_list(true, &out, &[]),
-            Some(vec!["Ubuntu".to_string(), "Debian".to_string()])
+            WslDistroList::Listed(vec!["Ubuntu".to_string(), "Debian".to_string()])
         );
     }
 
     #[test]
-    fn classify_wsl_list_reads_no_distributions_as_empty() {
+    fn classify_wsl_list_reads_an_empty_successful_listing_as_none_installed() {
+        assert_eq!(
+            classify_wsl_list(true, &utf16("\r\n"), &[]),
+            WslDistroList::NoneInstalled
+        );
+    }
+
+    #[test]
+    fn classify_wsl_list_reads_no_distributions_as_none_installed() {
         let out = utf16(
             "Windows Subsystem for Linux has no installed distributions.\r\n\
              Error code: Wsl/WSL_E_DEFAULT_DISTRO_NOT_FOUND\r\n",
         );
-        assert_eq!(classify_wsl_list(false, &out, &[]), Some(Vec::new()));
+        assert_eq!(
+            classify_wsl_list(false, &out, &[]),
+            WslDistroList::NoneInstalled
+        );
         // The same code in plain bytes, e.g. on stderr.
         let err = b"Error code: Wsl/WSL_E_DEFAULT_DISTRO_NOT_FOUND\r\n";
-        assert_eq!(classify_wsl_list(false, &[], err), Some(Vec::new()));
+        assert_eq!(
+            classify_wsl_list(false, &[], err),
+            WslDistroList::NoneInstalled
+        );
     }
 
     #[test]
-    fn classify_wsl_list_reads_another_failure_as_unknown() {
-        let out = utf16("Something else went wrong.\r\n");
-        assert_eq!(classify_wsl_list(false, &out, b"boom"), None);
+    fn classify_wsl_list_reads_another_failure_as_unreadable_with_the_message() {
+        let out = utf16("The service cannot be started.\r\nError code: Wsl/E_FAIL\r\n");
+        assert_eq!(
+            classify_wsl_list(false, &out, b"boom\n"),
+            WslDistroList::Unreadable(
+                "The service cannot be started. Error code: Wsl/E_FAIL boom".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn classify_wsl_list_names_a_silent_failure() {
+        assert_eq!(
+            classify_wsl_list(false, &[], &[]),
+            WslDistroList::Unreadable("wsl.exe --list failed without a message".to_string())
+        );
+    }
+
+    #[test]
+    fn classify_wsl_list_cuts_a_long_reason() {
+        let long = "x".repeat(500);
+        let WslDistroList::Unreadable(reason) = classify_wsl_list(false, long.as_bytes(), &[])
+        else {
+            panic!("a failure is unreadable");
+        };
+        assert_eq!(reason.chars().count(), MAX_REASON_CHARS + 1);
+        assert!(reason.ends_with('…'));
+    }
+
+    #[test]
+    fn classify_wsl_list_run_reads_a_timeout_as_unreadable() {
+        let list = classify_wsl_list_run(Ok(None), WSL_LIST_TIMEOUT);
+        assert_eq!(
+            list,
+            WslDistroList::Unreadable("wsl.exe did not answer within 5 seconds".to_string())
+        );
+        assert_eq!(list.installed(), None);
+    }
+
+    #[test]
+    fn classify_wsl_list_run_reads_a_failed_start_as_unreadable() {
+        let err = std::io::Error::new(std::io::ErrorKind::NotFound, "program not found");
+        assert_eq!(
+            classify_wsl_list_run(Err(err), WSL_LIST_TIMEOUT),
+            WslDistroList::Unreadable(
+                "wsl.exe could not be started: program not found".to_string()
+            )
+        );
+    }
+
+    #[test]
+    fn wsl_distro_list_installed_keeps_the_three_states_apart() {
+        let listed = WslDistroList::Listed(vec!["Ubuntu".to_string()]);
+        assert_eq!(listed.installed(), Some(&["Ubuntu".to_string()][..]));
+        assert_eq!(WslDistroList::NoneInstalled.installed(), Some(&[][..]));
+        assert_eq!(WslDistroList::Unreadable("x".into()).installed(), None);
+        assert_eq!(
+            WslDistroList::Unreadable("x".into()).into_distros(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            WslDistroList::from_distros(Vec::new()),
+            WslDistroList::NoneInstalled
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_with_timeout_gives_up_on_a_slow_command() {
+        let mut command = std::process::Command::new("sleep");
+        command.arg("10");
+        let started = std::time::Instant::now();
+        let out = output_with_timeout(command, std::time::Duration::from_millis(200)).unwrap();
+        assert!(out.is_none(), "a command past the timeout yields None");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_with_timeout_returns_a_quick_command_s_output() {
+        let mut command = std::process::Command::new("sh");
+        command.args(["-c", "printf out; printf err >&2; exit 3"]);
+        let out = output_with_timeout(command, std::time::Duration::from_secs(10))
+            .unwrap()
+            .expect("finished in time");
+        assert_eq!(out.stdout, b"out");
+        assert_eq!(out.stderr, b"err");
+        assert_eq!(out.status.code(), Some(3));
     }
 
     // parse_wsl_output

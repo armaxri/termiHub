@@ -142,11 +142,15 @@ export function connectFailureCauseOf(
   options: { kind?: ConnectionErrorKind; context?: ConnectionErrorHintContext } = {}
 ): ConnectFailureCauseInfo {
   const parsed = parseBackendError(error);
-  const kind = options.kind ?? connectionErrorKindFromCode(parsed.code);
+  const kind = options.kind ?? connectionErrorKindFromCode(parsed.code, parsed.authFailure);
+  // The methods a server accepts name themselves in the hint (#8842).
+  const context = parsed.authFailure
+    ? { ...options.context, acceptedAuthMethods: parsed.authFailure.acceptedMethods }
+    : options.context;
   return {
     kind,
     message: parsed.message,
-    hint: connectionErrorHint(family, kind, getPlatform(), options.context),
+    hint: connectionErrorHint(family, kind, getPlatform(), context),
   };
 }
 

@@ -19,6 +19,8 @@ import {
   containerRuntimeChoice,
   runtimeUnavailableHeading,
   PODMAN_MACHINE_START_COMMAND,
+  authMethodNames,
+  isSecretRejectionKind,
 } from "./connectionErrorHints";
 import { parseBackendError } from "./backendErrorCode";
 
@@ -200,6 +202,9 @@ describe("connectionErrorHint — every kind for every family", () => {
   const EXPECTED: Record<ConnectionErrorKind, BackendFamily[]> = {
     timeout: FAMILIES,
     auth: ["ssh", "telnet", "rdp", "vnc", "ftp", "unknown"],
+    // Only SSH reports a wrong key passphrase or an unoffered method (#8841, #8842).
+    "auth-passphrase": ["ssh", "unknown"],
+    "auth-method": ["ssh", "unknown"],
     "agent-auth": ["ssh"],
     "not-found": ["serial", "docker", "local", "wsl"],
     permission: ["serial", "local"],
@@ -954,5 +959,72 @@ describe("failure copy for serial permission, image pull and timeouts (#8754)", 
     expect(text("podman")).not.toMatch(/Docker/);
     expect(text("auto")).toMatch(/Docker or Podman is running/);
     expect(text(undefined)).toMatch(/Docker or Podman is running/);
+  });
+});
+
+// #8841, #8842: an SSH auth failure's cause refines the `auth` kind.
+describe("connectionErrorHints — SSH sign-in failure causes", () => {
+  it("refines auth by the cause, and leaves a refused key as auth", () => {
+    expect(
+      connectionErrorKindFromCode("auth_failed", {
+        reason: "passphraseWrong",
+        acceptedMethods: [],
+      })
+    ).toBe("auth-passphrase");
+    expect(
+      connectionErrorKindFromCode("auth_failed", {
+        reason: "methodNotOffered",
+        acceptedMethods: ["publickey"],
+      })
+    ).toBe("auth-method");
+    expect(
+      connectionErrorKindFromCode("auth_failed", {
+        reason: "keyRefused",
+        acceptedMethods: ["publickey"],
+      })
+    ).toBe("auth");
+    expect(connectionErrorKindFromCode("auth_failed")).toBe("auth");
+  });
+
+  it("lets a new secret fix only a rejected secret, never an unoffered method", () => {
+    expect(isSecretRejectionKind("auth")).toBe(true);
+    expect(isSecretRejectionKind("auth-passphrase")).toBe(true);
+    expect(isSecretRejectionKind("auth-method")).toBe(false);
+  });
+
+  it("heads an unoffered method after the connection's method", () => {
+    const heading = (method: string) =>
+      connectionErrorHeading("auth-method", "ssh", false, undefined, undefined, method);
+    expect(heading("password")).toBe("This server doesn't accept password sign-in");
+    expect(heading("key")).toBe("This server doesn't accept key sign-in");
+    expect(heading("agent")).toBe("This server doesn't accept key sign-in");
+    expect(connectionErrorHeading("auth-passphrase", "ssh")).toBe("Wrong passphrase");
+  });
+
+  it("names the accepted methods in plain words", () => {
+    expect(authMethodNames(["publickey", "password", "keyboard-interactive"])).toBe(
+      "public key, password, keyboard-interactive / one-time code"
+    );
+    expect(authMethodNames(["future-method"])).toBe("future-method");
+    expect(
+      connectionErrorHint("ssh", "auth-method", "linux", { acceptedAuthMethods: ["publickey"] })
+        ?.text
+    ).toBe("It accepts: public key. Change how the connection signs in.");
+    expect(connectionErrorHint("ssh", "auth-method")?.text).toContain("administrator");
+  });
+
+  it("names the key a passphrase did not unlock, never the server", () => {
+    const hint = connectionErrorHint("ssh", "auth-passphrase", "linux", {
+      keyPath: "~/.ssh/id_ed25519",
+    });
+    expect(hint?.text).toBe(
+      "The passphrase doesn't unlock the key id_ed25519. Enter the key's passphrase again."
+    );
+    expect(hint?.text).not.toContain("authorized_keys");
+  });
+
+  it("opens the editor at the auth method for an unoffered method", () => {
+    expect(editFieldsForFailure("auth-method", "ssh")[0]).toBe("authMethod");
+    expect(isHintLedErrorKind("auth-method", { text: "x" })).toBe(true);
   });
 });

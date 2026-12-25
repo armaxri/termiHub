@@ -174,6 +174,7 @@ export function useFileBrowser() {
     refresh: async () => {},
     dismissError: () => {},
     downloadFile: async () => {},
+    downloadEntryTo: async () => {},
     uploadFile: async () => {},
     uploadFileFromPath: async () => {},
     createDirectory: async () => {},

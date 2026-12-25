@@ -1,7 +1,8 @@
 /**
  * A shell that exits right after it starts never started (#8753): an early
  * "not found / not executable" exit reads "Couldn't start the shell"; a late
- * one, or an early clean exit, keeps "Process exited (code N)".
+ * one keeps "Process exited (code N)". An early clean exit never started either
+ * (#8846).
  */
 import { describe, it, expect } from "vitest";
 import { sessionEndNoticeFor } from "./dropCopy";
@@ -11,6 +12,7 @@ import {
   SHELL_START_WINDOW_MS,
   shellStartEditFields,
   shellStartFailureHint,
+  shellStartFixInSettings,
 } from "./shellStartFailure";
 
 describe("isShellStartFailure (#8753)", () => {
@@ -31,8 +33,12 @@ describe("isShellStartFailure (#8753)", () => {
     expect(isShellStartFailure({ code: 127, uptimeMs: 60_000 })).toBe(false);
   });
 
-  it("keeps an early clean or ordinary exit a normal exit", () => {
-    expect(isShellStartFailure({ code: 0, uptimeMs: 100 })).toBe(false);
+  it("counts an early clean exit as a start failure (#8846)", () => {
+    expect(isShellStartFailure({ code: 0, uptimeMs: 300 })).toBe(true);
+    expect(isShellStartFailure({ code: 0, uptimeMs: SHELL_START_WINDOW_MS + 1 })).toBe(false);
+  });
+
+  it("keeps an early ordinary exit a normal exit", () => {
     expect(isShellStartFailure({ code: 1, uptimeMs: 100 })).toBe(false);
   });
 
@@ -59,8 +65,16 @@ describe("sessionEndNoticeFor a shell that exits at once (#8753)", () => {
     expect(notice.heading).toBe("Process exited (code 127)");
   });
 
-  it("keeps Process exited for an early 0", () => {
-    const notice = sessionEndNoticeFor("ended", { ...shell, code: 0, uptimeMs: 100 });
+  it("reads Couldn't start the shell for an early 0 (#8846)", () => {
+    const notice = sessionEndNoticeFor("ended", { ...shell, code: 0, uptimeMs: 300 });
+    expect(notice.startFailed).toBe(true);
+    expect(notice.startEndedClean).toBe(true);
+    expect(notice.heading).toBe("Couldn't start the shell");
+    expect(notice.causeLine).toBe("The process exited with code 0.");
+  });
+
+  it("keeps Process exited for a late 0", () => {
+    const notice = sessionEndNoticeFor("ended", { ...shell, code: 0, uptimeMs: 5_000 });
     expect(notice.startFailed).toBeUndefined();
     expect(notice.heading).toBe("Process exited (code 0)");
   });
@@ -95,6 +109,29 @@ describe("shell start-failure wording and fields (#8753)", () => {
       "“/opt/x.sh” stopped as soon as it started: it is missing, cannot run or is not a shell. Check the Shell setting of this connection."
     );
     expect(shellStartFailureHint({ sessionType: "local" }, false)).toContain("Settings ▸ General");
+  });
+
+  it("says a shell that ended with code 0 may not be interactive (#8846)", () => {
+    expect(
+      shellStartFailureHint({ sessionType: "local", shellProgram: "/bin/true" }, false, true)
+    ).toBe("“/bin/true” ended as soon as it started (code 0). It may not be an interactive shell.");
+    expect(shellStartFailureHint({ sessionType: "local" }, false, true)).toContain(
+      "The default shell ended as soon as it started (code 0)"
+    );
+    expect(shellStartFailureHint({ sessionType: "wsl", distribution: "Ubuntu" }, true, true)).toBe(
+      "The shell ended as soon as it started (code 0). It may not be an interactive shell."
+    );
+  });
+
+  it("fixes an unsaved or default local shell in Settings (#8846)", () => {
+    const local = { sessionType: "local", viaAgent: false };
+    expect(shellStartFixInSettings(local, false)).toBe(true);
+    expect(shellStartFixInSettings({ ...local, shellProgram: "/opt/x.sh" }, false)).toBe(true);
+    expect(shellStartFixInSettings(local, true)).toBe(true);
+    expect(shellStartFixInSettings({ ...local, shellProgram: "/opt/x.sh" }, true)).toBe(false);
+    expect(shellStartFixInSettings({ ...local, viaAgent: true }, false)).toBe(false);
+    expect(shellStartFixInSettings({ sessionType: "docker", viaAgent: false }, false)).toBe(false);
+    expect(shellStartFixInSettings({ sessionType: "wsl", viaAgent: false }, false)).toBe(false);
   });
 
   it("focuses the Shell setting the connection has", () => {

@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FilePlus,
   FolderPlus,
+  FolderUp,
   Plus,
   RefreshCw,
   Upload,
@@ -65,7 +66,10 @@ export interface FileBrowserActionsInput {
   onToggleHidden: () => void;
   onOpenInFileManager: () => void;
   onOpenInVscode: () => void;
+  /** Upload files picked in the OS dialog (several at once, #6165). */
   onUpload: () => void;
+  /** Upload folders picked in the OS dialog, each with its tree (#8801). */
+  onUploadFolder: () => void;
   onPaste: () => void;
   onNewFile: () => void;
   onNewFolder: () => void;
@@ -320,16 +324,30 @@ export function buildFileBrowserActions(input: FileBrowserActionsInput): FileBro
     },
   ];
   if (input.mode === "session") {
-    actions.push({
-      id: "upload",
-      label: "Upload file",
-      icon: <Upload size={ICON_SIZE.sm} />,
-      iconName: "upload",
-      onClick: input.onUpload,
-      testId: "file-browser-upload",
-      group: "create",
-      inline: 3,
-    });
+    // Files and folders each have their own picker (#8801): the OS dialog
+    // picks one kind or the other, never both.
+    actions.push(
+      {
+        id: "upload",
+        label: "Upload files…",
+        icon: <Upload size={ICON_SIZE.sm} />,
+        iconName: "upload",
+        onClick: input.onUpload,
+        testId: "file-browser-upload",
+        group: "create",
+        inline: 3,
+      },
+      {
+        id: "upload-folder",
+        label: "Upload folder…",
+        icon: <FolderUp size={ICON_SIZE.sm} />,
+        iconName: "folder-up",
+        onClick: input.onUploadFolder,
+        testId: "file-browser-upload-folder",
+        group: "create",
+        inline: 5,
+      }
+    );
   }
   actions.push(
     {

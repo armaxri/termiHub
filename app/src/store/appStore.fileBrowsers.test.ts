@@ -157,7 +157,7 @@ describe("file-browser actions drive the authoritative region", () => {
       "fileBrowser.loadStarted",
       "fileBrowser.loadFailed",
     ]);
-    expect(currentFileBrowsersView().local.error).toBe("nope");
+    expect(currentFileBrowsersView().local.error).toBe("Couldn't open “root”: nope");
     expect(currentFileBrowsersView().local.loading).toBe(false);
     expectParity();
   });
@@ -196,7 +196,7 @@ describe("file-browser actions drive the authoritative region", () => {
     await useAppStore.getState().navigateSession("sess-1", "/srv");
     await flush();
 
-    expect(currentFileBrowsersView().session.error).toBe("Couldn't open this folder: denied");
+    expect(currentFileBrowsersView().session.error).toBe("Couldn't open “srv”: denied");
     expectParity();
   });
 
@@ -442,7 +442,7 @@ describe("stale directory-list responses are dropped by request order", () => {
     await useAppStore.getState().navigateLocal("/x");
     await flush();
 
-    expect(currentFileBrowsersView().local.error).toBe("disk gone");
+    expect(currentFileBrowsersView().local.error).toBe("Couldn't open “x”: disk gone");
     expect(currentFileBrowsersView().local.loading).toBe(false);
     expectParity();
   });
@@ -457,7 +457,7 @@ describe("stale directory-list responses are dropped by request order", () => {
     await useAppStore.getState().refreshLocal();
     await flush();
 
-    expect(currentFileBrowsersView().local.error).toBe("refresh failed");
+    expect(currentFileBrowsersView().local.error).toBe("Couldn't open “tmp”: refresh failed");
     expect(currentFileBrowsersView().local.loading).toBe(false);
     expectParity();
   });
@@ -469,9 +469,7 @@ describe("stale directory-list responses are dropped by request order", () => {
     await useAppStore.getState().navigateSession("sess-1", "/srv");
     await flush();
 
-    expect(currentFileBrowsersView().session.error).toBe(
-      "Couldn't open this folder: session dropped"
-    );
+    expect(currentFileBrowsersView().session.error).toBe("Couldn't open “srv”: session dropped");
     expect(currentFileBrowsersView().session.loading).toBe(false);
     expectParity();
   });
@@ -485,9 +483,72 @@ describe("stale directory-list responses are dropped by request order", () => {
     await useAppStore.getState().refreshSession();
     await flush();
 
-    expect(currentFileBrowsersView().session.error).toBe("Couldn't open this folder: no route");
+    expect(currentFileBrowsersView().session.error).toBe("Couldn't open “srv”: no route");
     expect(currentFileBrowsersView().session.loading).toBe(false);
     expectParity();
+  });
+
+  describe("a folder that won't open names it and words the cause (#8804)", () => {
+    const envelope = (code: string, message: string) => ({ code, message, details: null });
+
+    it("words a local permission refusal plainly, keeping the OS words as detail", async () => {
+      vi.mocked(localListDir).mockReset();
+      vi.mocked(localListDir).mockResolvedValueOnce([entry("secret")]);
+      await useAppStore.getState().navigateLocal("/home/u");
+      vi.mocked(localListDir).mockRejectedValueOnce(
+        envelope("permission_denied", "Permission denied (os error 13)")
+      );
+      await useAppStore.getState().navigateLocal("/home/u/secret");
+      await flush();
+
+      expect(currentFileBrowsersView().local.error).toBe(
+        "Couldn't open “secret”: you don't have permission. Permission denied (os error 13)"
+      );
+      // The folder that did open stays on screen.
+      expect(currentFileBrowsersView().local.path).toBe("/home/u");
+      expectParity();
+    });
+
+    it("words a local folder that is gone plainly", async () => {
+      vi.mocked(localListDir).mockReset();
+      vi.mocked(localListDir).mockRejectedValueOnce(
+        envelope("not_found", "No such file or directory (os error 2)")
+      );
+      await useAppStore.getState().navigateLocal("/home/u/gone");
+      await flush();
+
+      expect(currentFileBrowsersView().local.error).toBe(
+        "Couldn't open “gone”: it no longer exists. No such file or directory (os error 2)"
+      );
+      expectParity();
+    });
+
+    it("names the folder a refreshed local listing could not open", async () => {
+      vi.mocked(localListDir).mockReset();
+      vi.mocked(localListDir).mockResolvedValueOnce([]);
+      await useAppStore.getState().navigateLocal("/home/u");
+      vi.mocked(localListDir).mockRejectedValueOnce(envelope("permission_denied", "denied"));
+      await useAppStore.getState().refreshLocal();
+      await flush();
+
+      expect(currentFileBrowsersView().local.error).toBe(
+        "Couldn't open “u”: you don't have permission. denied"
+      );
+    });
+
+    it("names the session folder a permission refusal kept closed", async () => {
+      vi.mocked(sessionListFiles).mockReset();
+      vi.mocked(sessionListFiles).mockRejectedValueOnce(
+        envelope("permission_denied", "Permission denied")
+      );
+      await useAppStore.getState().navigateSession("sess-1", "/srv/secret");
+      await flush();
+
+      expect(currentFileBrowsersView().session.error).toBe(
+        "Couldn't open “secret”: you don't have permission. Permission denied"
+      );
+      expectParity();
+    });
   });
 
   it("setSessionFileBrowserId sets then clears the active session id", () => {
@@ -503,7 +564,7 @@ describe("stale directory-list responses are dropped by request order", () => {
     vi.mocked(localListDir).mockRejectedValueOnce(new Error("boom"));
     await useAppStore.getState().navigateLocal("/root");
     await flush();
-    expect(currentFileBrowsersView().local.error).toBe("boom");
+    expect(currentFileBrowsersView().local.error).toBe("Couldn't open “root”: boom");
 
     useAppStore.getState().clearFileBrowserError("local");
     expect(currentFileBrowsersView().local.error).toBeNull();
@@ -517,7 +578,7 @@ describe("stale directory-list responses are dropped by request order", () => {
     vi.mocked(sessionListFiles).mockRejectedValueOnce(new Error("denied"));
     await useAppStore.getState().navigateSession("sess-1", "/srv");
     await flush();
-    expect(currentFileBrowsersView().session.error).toBe("Couldn't open this folder: denied");
+    expect(currentFileBrowsersView().session.error).toBe("Couldn't open “srv”: denied");
 
     useAppStore.getState().clearFileBrowserError("session");
     expect(currentFileBrowsersView().session.error).toBeNull();
@@ -659,16 +720,14 @@ describe("stale directory-list responses are dropped by request order", () => {
     vi.mocked(localListDir).mockRejectedValueOnce("local string err");
     await useAppStore.getState().refreshLocal();
     await settle();
-    expect(currentFileBrowsersView().local.error).toBe("local string err");
+    expect(currentFileBrowsersView().local.error).toBe("Couldn't open “/”: local string err");
 
     useAppStore.setState({ sessionFileBrowserId: "sess-1" });
     seedFileBrowsers({ session: { path: "/srv", entries: [], loading: false, error: null } });
     vi.mocked(sessionListFiles).mockRejectedValueOnce("session string err");
     await useAppStore.getState().refreshSession();
     await settle();
-    expect(currentFileBrowsersView().session.error).toBe(
-      "Couldn't open this folder: session string err"
-    );
+    expect(currentFileBrowsersView().session.error).toBe("Couldn't open “srv”: session string err");
   });
 });
 

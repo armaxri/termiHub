@@ -6,6 +6,8 @@ use std::time::Instant;
 
 use hickory_resolver::config::{NameServerConfig, ResolverConfig, ResolverOpts};
 use hickory_resolver::net::runtime::TokioRuntimeProvider;
+use hickory_resolver::net::{DnsError, NetError};
+use hickory_resolver::proto::op::ResponseCode;
 use hickory_resolver::proto::rr::RecordType;
 use hickory_resolver::TokioResolver;
 
@@ -28,14 +30,20 @@ pub async fn dns_lookup(
     let rtype = to_hickory_type(&record_type);
 
     let started = Instant::now();
-    let lookup =
-        resolver
-            .lookup(hostname, rtype)
-            .await
-            .map_err(|e| NetworkError::DnsResolution {
-                host: hostname.to_string(),
-                reason: e.to_string(),
-            })?;
+    let lookup = match resolver.lookup(hostname, rtype).await {
+        Ok(lookup) => lookup,
+        Err(e) => {
+            return match lookup_failure(&e) {
+                // The name exists but has no record of this type (#8815):
+                // an empty answer, not a failure.
+                LookupFailure::NoData => Ok(DnsResult {
+                    records: Vec::new(),
+                    query_ms: started.elapsed().as_millis() as u64,
+                }),
+                failure => Err(failure.into_error(hostname, &e)),
+            };
+        }
+    };
 
     let query_ms = started.elapsed().as_millis() as u64;
     let mut records = Vec::new();
@@ -75,6 +83,71 @@ pub async fn reverse_lookup(ip: std::net::IpAddr) -> Option<String> {
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+/// What a failed hickory lookup means (#8815). hickory 0.26 reports both
+/// "the name does not exist" and "the name has no record of this type" as a
+/// `NoRecordsFound` error; only the response code tells them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LookupFailure {
+    /// NXDOMAIN: the name does not exist.
+    NxDomain,
+    /// NOERROR with no answer (NODATA): the name exists, but has no record
+    /// of the queried type.
+    NoData,
+    /// The DNS server did not answer in time.
+    Timeout,
+    /// No DNS server could be reached (none configured, or the connection was
+    /// refused or reset).
+    NoServer,
+    /// Anything else: a server error code (SERVFAIL, REFUSED, …), a malformed
+    /// response, a protocol error.
+    Other,
+}
+
+impl LookupFailure {
+    /// The [`NetworkError`] a failure (other than NODATA) reports.
+    fn into_error(self, host: &str, e: &NetError) -> NetworkError {
+        let host = host.to_string();
+        let reason = e.to_string();
+        match self {
+            Self::NxDomain => NetworkError::DnsResolution { host, reason },
+            Self::Timeout => NetworkError::Timeout(format!(
+                "DNS server did not answer for {}",
+                quote_name(&host)
+            )),
+            Self::NoServer => {
+                NetworkError::HostUnreachable(format!("no DNS server could be reached: {reason}"))
+            }
+            Self::NoData | Self::Other => NetworkError::DnsQuery { host, reason },
+        }
+    }
+}
+
+/// Classify a hickory lookup error into a [`LookupFailure`].
+fn lookup_failure(e: &NetError) -> LookupFailure {
+    use std::io::ErrorKind;
+    match e {
+        NetError::Dns(DnsError::NoRecordsFound(no_records)) => match no_records.response_code {
+            ResponseCode::NXDomain => LookupFailure::NxDomain,
+            ResponseCode::NoError => LookupFailure::NoData,
+            _ => LookupFailure::Other,
+        },
+        NetError::Timeout => LookupFailure::Timeout,
+        NetError::NoConnections => LookupFailure::NoServer,
+        NetError::Io(io) => match io.kind() {
+            ErrorKind::TimedOut => LookupFailure::Timeout,
+            ErrorKind::ConnectionRefused
+            | ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::NotConnected
+            | ErrorKind::NetworkUnreachable
+            | ErrorKind::HostUnreachable
+            | ErrorKind::AddrNotAvailable => LookupFailure::NoServer,
+            _ => LookupFailure::Other,
+        },
+        _ => LookupFailure::Other,
+    }
+}
 
 fn build_resolver(server: Option<&str>) -> Result<TokioResolver, NetworkError> {
     if let Some(server_str) = server {
@@ -247,13 +320,15 @@ mod tests {
 
         pub const ZONE: &str = "stub.termihub.test.";
         pub const TTL: u32 = 300;
+        /// Names under this label do not exist: the stub answers NXDOMAIN.
+        pub const MISSING: &str = "missing.stub.termihub.test.";
 
         fn name(s: &str) -> Name {
             Name::from_ascii(s).expect("valid stub name")
         }
 
-        /// The fixed answers for `(qname, qtype)`; empty → NXDOMAIN-free empty
-        /// answer (NOERROR/NODATA).
+        /// The fixed answers for `(qname, qtype)`; empty → an empty NOERROR
+        /// answer (NODATA). Names under [`MISSING`] get NXDOMAIN instead.
         fn answers(qname: &Name, qtype: RecordType) -> Vec<Record> {
             let zone = name(ZONE);
             let alias = name(&format!("www.{ZONE}"));
@@ -310,7 +385,11 @@ mod tests {
                     reply.metadata.response_code = ResponseCode::NoError;
                     for q in &query.queries {
                         reply.add_query(q.clone());
-                        reply.add_answers(answers(&q.name, q.query_type));
+                        if name(MISSING).zone_of(&q.name) {
+                            reply.metadata.response_code = ResponseCode::NXDomain;
+                        } else {
+                            reply.add_answers(answers(&q.name, q.query_type));
+                        }
                     }
                     if let Ok(bytes) = reply.to_vec() {
                         let _ = socket.send_to(&bytes, peer).await;
@@ -385,5 +464,90 @@ mod tests {
             values(&result, DnsRecordType::Txt),
             vec!["v=spf1 -all".to_string()]
         );
+    }
+
+    // ── NXDOMAIN / NODATA / timeout classification (#8815) ──────────────────
+
+    fn no_records(code: ResponseCode) -> NetError {
+        use hickory_resolver::net::NoRecords;
+        use hickory_resolver::proto::op::Query;
+        use hickory_resolver::proto::rr::Name;
+        let query = Query::query(Name::from_ascii("example.com.").unwrap(), RecordType::AAAA);
+        NoRecords::new(query, code).into()
+    }
+
+    #[test]
+    fn nxdomain_is_name_not_found() {
+        let e = no_records(ResponseCode::NXDomain);
+        assert_eq!(lookup_failure(&e), LookupFailure::NxDomain);
+        let err = lookup_failure(&e).into_error("example.com", &e);
+        assert!(matches!(err, NetworkError::DnsResolution { .. }), "{err:?}");
+        assert_eq!(err.code(), Some("dns"));
+    }
+
+    #[test]
+    fn noerror_without_answer_is_nodata() {
+        assert_eq!(
+            lookup_failure(&no_records(ResponseCode::NoError)),
+            LookupFailure::NoData
+        );
+    }
+
+    #[test]
+    fn other_negative_response_codes_are_not_name_not_found() {
+        for code in [ResponseCode::ServFail, ResponseCode::Refused] {
+            let e = no_records(code);
+            assert_eq!(lookup_failure(&e), LookupFailure::Other, "{code:?}");
+            let err = lookup_failure(&e).into_error("example.com", &e);
+            assert!(matches!(err, NetworkError::DnsQuery { .. }), "{err:?}");
+            assert_eq!(err.code(), None);
+        }
+        let e = NetError::from(DnsError::ResponseCode(ResponseCode::ServFail));
+        assert_eq!(lookup_failure(&e), LookupFailure::Other);
+    }
+
+    #[test]
+    fn timeouts_are_timeouts() {
+        let io = NetError::from(std::io::Error::from(std::io::ErrorKind::TimedOut));
+        for e in [NetError::Timeout, io] {
+            assert_eq!(lookup_failure(&e), LookupFailure::Timeout, "{e:?}");
+            let err = lookup_failure(&e).into_error("example.com", &e);
+            assert_eq!(err.code(), Some("timeout"), "{err:?}");
+        }
+    }
+
+    #[test]
+    fn unreachable_servers_are_no_server() {
+        let refused = NetError::from(std::io::Error::from(std::io::ErrorKind::ConnectionRefused));
+        for e in [NetError::NoConnections, refused] {
+            assert_eq!(lookup_failure(&e), LookupFailure::NoServer, "{e:?}");
+            let err = lookup_failure(&e).into_error("example.com", &e);
+            assert_eq!(err.code(), Some("unreachable"), "{err:?}");
+        }
+    }
+
+    #[test]
+    fn anything_else_is_other() {
+        assert_eq!(
+            lookup_failure(&NetError::Msg("boom".into())),
+            LookupFailure::Other
+        );
+    }
+
+    #[tokio::test]
+    async fn stub_server_nodata_is_an_empty_answer() {
+        // The zone exists but has no AAAA record: NOERROR with no answer.
+        let result = stub_lookup(stub::ZONE, DnsRecordType::Aaaa).await;
+        assert!(result.records.is_empty(), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn stub_server_nxdomain_is_name_not_found() {
+        let addr = stub::spawn().await;
+        let host = format!("nope.{}", stub::MISSING);
+        let err = dns_lookup(&host, DnsRecordType::A, Some(&addr.to_string()))
+            .await
+            .expect_err("NXDOMAIN must fail");
+        assert!(matches!(err, NetworkError::DnsResolution { .. }), "{err:?}");
     }
 }

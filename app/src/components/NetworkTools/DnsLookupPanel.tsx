@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef } from "react";
 import { Play } from "lucide-react";
 import { ExportIcon } from "@/components/ui/transferIcons";
-import { Button, Field, Input, Select, StopIcon } from "@/components/ui";
+import { Button, EmptyState, Field, Input, Select, StopIcon } from "@/components/ui";
 import { NetworkToolError } from "./NetworkToolError";
 import { dnsRecordsTable, dnsRecordsToCsv, exportNetworkResults } from "./exportResults";
 import { NetworkToolHistory } from "./NetworkToolHistory";
@@ -26,6 +26,7 @@ import { errorMessage } from "@/utils/errorMessage";
 import { parseBackendError } from "@/utils/backendErrorCode";
 import { frontendLog } from "@/utils/frontendLog";
 import { clock } from "@/utils/clock";
+import { countOf } from "@/utils/joinWords";
 
 import { ICON_SIZE } from "@/components/ui/iconSize";
 import { NetworkPanelHeader } from "./NetworkPanelHeader";
@@ -46,6 +47,20 @@ const RECORD_TYPES: DnsRecordType[] = [
 /** Record-type dropdown options (value === label), derived once. */
 const RECORD_TYPE_OPTIONS = RECORD_TYPES.map((t) => ({ value: t, label: t }));
 
+/**
+ * The record types an empty answer offers to try next (#8815): A, AAAA and
+ * ANY, without the one just asked for — at most two.
+ */
+function alternativeRecordTypes(current: DnsRecordType): DnsRecordType[] {
+  const candidates: DnsRecordType[] = ["A", "AAAA", "ANY"];
+  return candidates.filter((t) => t !== current).slice(0, 2);
+}
+
+/** "3 AAAA records", "1 MX record" (#8815). */
+function recordCount(count: number, recordType?: DnsRecordType): string {
+  return countOf(count, recordType ? `${recordType} record` : "record");
+}
+
 /** Bound a hung resolver so the lookup can never hang the panel indefinitely. */
 const DNS_TIMEOUT_MS = 10_000;
 
@@ -65,6 +80,12 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   const [queryMs, setQueryMs] = useState<number | null>(null);
   // What the shown records answer, for the copied summary (#7087).
   const [answered, setAnswered] = useState<string | null>(null);
+  // The question an empty answer (NODATA, #8815) was for: the name exists but
+  // has no record of that type. Null unless the last lookup came back empty.
+  const [emptyFor, setEmptyFor] = useState<{
+    hostname: string;
+    recordType: DnsRecordType;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The failure's machine slug (#6846), read with `error`.
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -91,6 +112,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
     setRecords([]);
     setQueryMs(null);
     setError(null);
+    setEmptyFor(null);
     setStatus("running");
     const startedAt = new Date().toISOString();
     const params = { hostname, recordType, server: server.trim() };
@@ -123,6 +145,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
           });
       });
       setRecords(result.records);
+      setEmptyFor(result.records.length === 0 ? { hostname, recordType } : null);
       setStatus("completed");
       setQueryMs(result.queryMs);
       setAnswered(
@@ -134,7 +157,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
         startedAt,
         params,
         runLocation,
-        summary: `${result.records.length} ${recordType} record(s) in ${result.queryMs}ms`,
+        summary: `${recordCount(result.records.length, recordType)} in ${result.queryMs}ms`,
         table: dnsRecordsTable(result.records),
       });
     } catch (err) {
@@ -168,6 +191,15 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
     [requestRerun]
   );
 
+  // An empty answer's "Try A" (#8815): ask the same name for another type.
+  const handleTryType = useCallback(
+    (type: DnsRecordType) => {
+      setRecordType(type);
+      requestRerun();
+    },
+    [requestRerun]
+  );
+
   const handleCancel = useCallback(() => {
     cancelRef.current?.();
   }, []);
@@ -184,7 +216,7 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
   ];
 
   const footer =
-    queryMs != null ? `Query time: ${queryMs}ms · ${records.length} record(s) found` : null;
+    queryMs != null ? `Query time: ${queryMs}ms · ${recordCount(records.length)} found` : null;
   const recordsTable = dnsRecordsTable(records);
   const copyText = () => resultsToText([answered, footer], recordsTable);
 
@@ -292,6 +324,32 @@ export function DnsLookupPanel({ prefillHost }: DnsLookupPanelProps) {
       </div>
 
       {error && <NetworkToolError error={error} code={errorCode} tool="dns-lookup" />}
+
+      {emptyFor && (
+        <EmptyState
+          variant="panel"
+          announce
+          title={`No ${emptyFor.recordType} records for ${emptyFor.hostname}.`}
+          description={`The name exists, but has no ${emptyFor.recordType} record. Try another record type.`}
+          action={
+            <div className="network-panel__actions">
+              {alternativeRecordTypes(emptyFor.recordType).map((type) => (
+                <Button
+                  key={type}
+                  variant="secondary"
+                  size="sm"
+                  disabled={running}
+                  onClick={() => handleTryType(type)}
+                  data-testid={`dns-try-${type.toLowerCase()}`}
+                >
+                  {`Try ${type}`}
+                </Button>
+              ))}
+            </div>
+          }
+          data-testid="dns-no-records"
+        />
+      )}
 
       <DiagnosticResultsTable
         columns={columns}
