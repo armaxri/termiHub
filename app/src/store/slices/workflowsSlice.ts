@@ -10,6 +10,7 @@ import type { Workflow, WorkflowParameter } from "@/types/workflow";
 import { clearWorkflowOutputContent, dispatchWorkflowDismissOutput } from "../workflowRunBridge";
 import { localProcessRefusal, localProcessRefusalToastId } from "../localProcessRefusal";
 import { frontendLog } from "@/utils/frontendLog";
+import { runProgressToast } from "./runProgressToast";
 import type { AppState } from "../appStore";
 import { getActiveTab } from "../layoutHelpers";
 import { automationForRun } from "./automationStoreState";
@@ -377,9 +378,11 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
     const statuses: FanoutTargetStatus[] = targets.map(() => "queued");
     const authDecisions = new Map<string, Promise<LocalProcessDecision>>();
     const title = `Running automation “${workflow.name}” on ${targets.length} terminals…`;
+    // Its Stop stops every terminal of this fan-out, as Stop all on its row does (#8581).
+    const showProgress = runProgressToast({ id: toastId, title, onStop: () => fan.cancelAll() });
     const renderProgress = (note?: string) => {
       const line = describeFanoutProgress(statuses);
-      toast.loading(title, { id: toastId, description: note ? `${line} — ${note}` : line });
+      showProgress(note ? `${line} — ${note}` : line);
     };
     // One clean output panel for the whole fan-out; targets then preserve it. A run
     // beside it in another terminal keeps its panel (#6042).

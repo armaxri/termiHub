@@ -3,6 +3,8 @@ import { showSidebarView } from "@/services/sidebarFocus";
 import { hasClosedTab } from "@/utils/closedTabStack";
 import { reopenLastClosedTab } from "@/utils/reopenTab";
 import { useAppStore, getActiveTab } from "@/store/appStore";
+import { currentWorkflowRunView } from "@/store/workflowRunBridge";
+import { activeTerminalRun, stopRunningAutomation } from "@/utils/automationTabBadge";
 import { collectWindowTabs } from "@/store/layoutHelpers";
 import {
   getActivePanelId,
@@ -320,13 +322,19 @@ export const TOGGLE_SESSION_LOGGING_EVENT = "termihub:toggle-session-logging";
 export const OPEN_RUN_AUTOMATION_EVENT = "termihub:open-run-automation";
 
 /**
- * Run automation…, as the "…" menu row does it: stop a running playback, otherwise
- * open the run picker.
+ * Run automation…, as the "…" menu row does it: stop the running automation the
+ * toolbar chip names — a playback that types keys, or the step-by-step run in the
+ * active terminal (#8581) — otherwise open the run picker.
  */
 function runOrStopAutomation(): void {
   const state = useAppStore.getState();
-  if (state.macroPlayback) {
-    state.cancelMacroPlayback();
+  const run = activeTerminalRun(
+    state.macroPlayback,
+    currentWorkflowRunView().runs,
+    getActiveTab(state)?.id
+  );
+  if (run) {
+    stopRunningAutomation(state, run.stop);
     return;
   }
   openRunPicker();

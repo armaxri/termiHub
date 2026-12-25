@@ -14,6 +14,8 @@ import { frontendLog } from "@/utils/frontendLog";
 
 import { currentSessionView, regionExited } from "../sessionBridge";
 
+import { runProgressToast } from "./runProgressToast";
+import { stopRunningAutomation } from "@/utils/automationTabBadge";
 import type { AppState } from "../appStore";
 import { failedRunActions } from "./automationRunActions";
 import { collectLiveTabs, getActiveTab } from "../layoutHelpers";
@@ -226,7 +228,13 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
     const total = macro.steps.length;
     const title = `Running automation “${macro.name}” on ${targets.length} terminals…`;
     const progress: Record<string, number> = Object.fromEntries(targets.map((id) => [id, 0]));
-    toast.loading(title, { id: toastId, description: typedProgress(0, total) });
+    // Its Stop stops every terminal it types into, as the toolbar chip does (#8581).
+    const showProgress = runProgressToast({
+      id: toastId,
+      title,
+      onStop: () => stopRunningAutomation(get(), { kind: "macro" }),
+    });
+    showProgress(typedProgress(0, total));
     set({
       macroPlayback: {
         macroId: macro.id,
@@ -268,10 +276,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
                 }
               : {}
           );
-          toast.loading(title, {
-            id: toastId,
-            description: typedProgress(furthest, total),
-          });
+          showProgress(typedProgress(furthest, total));
         },
         // A target whose run ended (finished, stopped or dropped) loses its
         // tab-strip "running automation" badge at once (#3446).
@@ -401,10 +406,12 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
       const total = macro.steps.length;
       const targetLabel = tab.title || "Terminal";
       const startedAt = new Date();
-      toast.loading(`Running automation “${macro.name}”…`, {
+      const showProgress = runProgressToast({
         id: toastId,
-        description: `${typedProgress(0, total)} in ${targetLabel}`,
+        title: `Running automation “${macro.name}”…`,
+        onStop: () => stopRunningAutomation(get(), { kind: "macro" }, targetTabId),
       });
+      showProgress(`${typedProgress(0, total)} in ${targetLabel}`);
       set({
         macroPlayback: {
           macroId,
@@ -424,10 +431,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
               ? { macroPlayback: { ...s.macroPlayback, played } }
               : {}
           );
-          toast.loading(`Running automation “${macro.name}”…`, {
-            id: toastId,
-            description: `${typedProgress(played, stepTotal)} in ${targetLabel}`,
-          });
+          showProgress(`${typedProgress(played, stepTotal)} in ${targetLabel}`);
         },
       });
       activePlayback = { kind: "single", tabId: targetTabId, handle };

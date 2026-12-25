@@ -94,6 +94,8 @@ import type { LocalProcessAuthDecision, WorkflowRunOutputLine } from "./workflow
 import { notRunBecause, stepProgress } from "@/utils/runProgress";
 import { activeWorkflowRunCount, forgetWorkflowRun, holdWorkflowRun } from "./workflowRunRegistry";
 import { clock } from "@/utils/clock";
+import { stopRunningAutomation } from "@/utils/automationTabBadge";
+import { runProgressToast } from "./runProgressToast";
 import { quoteName } from "@/utils/joinWords";
 
 /**
@@ -531,7 +533,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     });
     set({ localProcessPrompt: null });
     if (!fanout && decision !== "cancel") {
-      toast.loading(`Running automation “${workflow.name}”…`, { id: toastId });
+      showProgress();
     }
 
     if (decision === "cancel") {
@@ -770,6 +772,12 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     targetLabel || collectLiveTabs(get()).find((x) => x.id === targetTabId)?.title || "Terminal";
   const stepNote = (completed: number): string =>
     `${stepProgress(completed, total)} in ${tabTitle}`;
+  // The progress toast (#8581): Stop takes the one path every Stop takes.
+  const showProgress = runProgressToast({
+    id: toastId,
+    title: `Running automation “${workflow.name}”…`,
+    onStop: () => stopRunningAutomation(get(), { kind: "workflow", runId }),
+  });
   // Captured at the start so the persisted history record carries the
   // real run duration; `triggeredBy` defaults to a manual launch.
   let startedAt = "";
@@ -802,10 +810,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
     const beside = activeWorkflowRunCount() > 0;
     if (!fanout) {
       claimWorkflowRunToast(toastId);
-      toast.loading(`Running automation “${workflow.name}”…`, {
-        id: toastId,
-        description: stepNote(0),
-      });
+      showProgress(stepNote(0));
       // Clear any prior run's frontend-owned streamed content when a fresh run
       // starts; a new panel is created lazily only if this run spawns a local
       // process (#1865). The projected panel is reset by `runStarted` below. A
@@ -861,10 +866,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         fanout.onProgress?.(completed);
         return;
       }
-      toast.loading(`Running automation “${workflow.name}”…`, {
-        id: toastId,
-        description: stepNote(completed),
-      });
+      showProgress(stepNote(completed));
     },
     // Per-step error handling: surface each retry in the progress
     // toast and the LogViewer, and log every tolerated failure.
@@ -882,10 +884,7 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         fanout.onProgress?.(event.stepIndex, retryNote);
         return;
       }
-      toast.loading(`Running automation “${workflow.name}”…`, {
-        id: toastId,
-        description: retryNote,
-      });
+      showProgress(retryNote);
     },
     // A `run-automation` step's callee gets its own history record, labeled
     // "Run by another automation", on the same terminal (#5818, slice 9).
