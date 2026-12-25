@@ -3,8 +3,9 @@ import { commandStateLabel, type CommandToggleState } from "@/services/commandSt
 
 /**
  * One name per action (#8735). The command palette, Settings ▸ Keyboard, the
- * shortcuts overlay, the terminal toolbar and its "…" menu, and the terminal and
- * tab menus all name an action from here, so the key a menu row shows matches
+ * shortcuts overlay, the terminal toolbar and its "…" menu, the terminal and
+ * tab menus, the gear menu, the file editor's context menu and the serial rows
+ * (#8743) all name an action from here, so the key a menu row shows matches
  * the name the user finds in Keyboard settings and types into the palette.
  *
  * The name is the action's keybinding label (`services/keybindings.ts`). A

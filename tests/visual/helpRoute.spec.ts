@@ -2,7 +2,7 @@
  * #6900: the help route, in the rendered app at the minimum window and the
  * usual one, in dark and light:
  *
- * - the gear menu ends with a Help group (Keyboard shortcuts, Documentation,
+ * - the gear menu ends with a Help group (Show keyboard shortcuts, Documentation,
  *   Release notes for the installed version, Log viewer, Export diagnostics,
  *   Report a problem, About: #7020);
  * - About shows the first-run product sentence, the build-info block with its
@@ -116,6 +116,13 @@ for (const viewport of [
         // The harness runs a development build: its notes are the release list.
         await expect(page.locator(id("settings-menu-release-notes"))).toHaveText(/Release notes/);
         await expect(page.locator(id("settings-menu-report-problem"))).toBeVisible();
+        // The rows carry the names the palette and Settings ▸ Keyboard use (#8743).
+        await expect(page.locator(id("settings-menu-command-palette"))).toContainText(
+          "Open command palette…"
+        );
+        await expect(page.locator(id("settings-menu-shortcuts"))).toContainText(
+          "Show keyboard shortcuts"
+        );
         // The reporting tools sit together under Help (#7020); the window items
         // (#7187) follow the Help group after a separator and close the menu.
         const ids = await menu

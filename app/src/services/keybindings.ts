@@ -49,6 +49,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   {
     action: "open-settings",
     label: "Open settings",
+    formerLabels: ["Settings"],
     category: "general",
     macDefault: { key: ",", meta: true },
     winLinuxDefault: { key: ",", ctrl: true },
@@ -56,7 +57,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "command-palette",
-    label: "Command palette",
+    label: "Open command palette…",
+    formerLabels: ["Command palette"],
     category: "general",
     macDefault: { key: "p", meta: true },
     // Cmd+Shift+P is the VS Code habit (#5084). Cmd combos never collide with
@@ -120,6 +122,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     action: "show-shortcuts",
     label: "Show keyboard shortcuts (also from terminal)",
     displayLabel: "Show keyboard shortcuts",
+    formerLabels: ["Keyboard shortcuts"],
     category: "general",
     macDefault: [
       { key: "k", meta: true },
@@ -449,7 +452,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   // a serial console might send must reach the device.
   {
     action: "serial-send-break",
-    label: "Serial: send break",
+    label: "Send serial break",
+    formerLabels: ["Serial: send break", "Send break"],
     category: "terminal",
     macDefault: null,
     winLinuxDefault: null,
@@ -458,7 +462,9 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "serial-toggle-dtr",
-    label: "Serial: toggle DTR",
+    // A check-box base name (#8743): "✓ Assert DTR" while DTR is on.
+    label: "Assert DTR",
+    formerLabels: ["Serial: toggle DTR", "DTR"],
     category: "terminal",
     macDefault: null,
     winLinuxDefault: null,
@@ -467,7 +473,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "serial-toggle-rts",
-    label: "Serial: toggle RTS",
+    label: "Assert RTS",
+    formerLabels: ["Serial: toggle RTS", "RTS"],
     category: "terminal",
     macDefault: null,
     winLinuxDefault: null,
@@ -476,7 +483,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "serial-pulse-dtr",
-    label: "Serial: pulse DTR (reset board)",
+    label: "Pulse DTR (reset board)",
+    formerLabels: ["Serial: pulse DTR (reset board)"],
     category: "terminal",
     macDefault: null,
     winLinuxDefault: null,
@@ -486,7 +494,8 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   // Local echo and line ending (#7110), unbound like the line actions.
   {
     action: "serial-toggle-local-echo",
-    label: "Serial: toggle local echo",
+    label: "Echo input locally",
+    formerLabels: ["Serial: toggle local echo", "Local echo"],
     category: "terminal",
     macDefault: null,
     winLinuxDefault: null,
@@ -856,6 +865,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   {
     action: "editor-save",
     label: "Save file",
+    formerLabels: ["Save"],
     category: "editor",
     macDefault: { key: "s", meta: true },
     winLinuxDefault: { key: "s", ctrl: true },
@@ -865,6 +875,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   {
     action: "editor-find",
     label: "Find in file",
+    formerLabels: ["Find…"],
     category: "editor",
     macDefault: { key: "f", meta: true },
     winLinuxDefault: { key: "f", ctrl: true },
@@ -874,6 +885,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   {
     action: "editor-replace",
     label: "Replace in file",
+    formerLabels: ["Replace…"],
     category: "editor",
     macDefault: { key: "f", meta: true, alt: true },
     winLinuxDefault: { key: "h", ctrl: true },
@@ -882,7 +894,7 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
   },
   {
     action: "editor-go-to-line",
-    label: "Go to line",
+    label: "Go to line…",
     category: "editor",
     macDefault: { key: "g", ctrl: true },
     winLinuxDefault: { key: "g", ctrl: true },

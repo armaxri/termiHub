@@ -200,12 +200,3 @@ export function parseBaudRate(text: string): number | null {
   const rate = Number(trimmed);
   return rate <= 0xffff_ffff ? rate : null;
 }
-
-/** Labels of the serial rows, shared by the menus. */
-export const SERIAL_LINE_LABELS = {
-  sendBreak: () => t("serialLine.sendBreak"),
-  dtr: () => t("serialLine.dtr"),
-  rts: () => t("serialLine.rts"),
-  pulseDtr: () => t("serialLine.pulseDtr"),
-  rtsFlowControlled: () => t("serialLine.rtsFlowControlled"),
-};
