@@ -76,7 +76,7 @@ test("an out-of-range font size shows an inline error and is not applied (#7136)
   await atDefault(page, "settings-font-size");
 
   await expect(page.locator("[data-testid=settings-line-height-hint]")).toHaveText(
-    "Terminal line height (1.0–2.0)."
+    "Terminal and editor line height (1.0–2.0)."
   );
   await expect(page.locator("[data-testid=settings-line-height-input]")).toHaveAttribute(
     "aria-valuemin",
@@ -141,7 +141,7 @@ test.describe("in a comma locale (#8408)", () => {
     const input = page.locator("[data-testid=settings-line-height-input]");
     await expect(input).toHaveValue("1,0");
     await expect(page.locator("[data-testid=settings-line-height-hint]")).toHaveText(
-      "Terminal line height (1,0–2,0)."
+      "Terminal and editor line height (1,0–2,0)."
     );
     // The visual harness does not persist settings, so applying is covered by
     // DefaultNumberInput.test.tsx; here both spellings must pass validation.
