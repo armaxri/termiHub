@@ -31,6 +31,8 @@ export interface ServiceRowTestIds {
   riskTestId: string;
   /** After the state of a stopped one that starts by itself (#6776). */
   startsByTestId: string;
+  /** The "Temporary" mark of a folder shared for now (#8791). */
+  temporaryTestId: string;
   /** The hover button of the step that clears its reason, its run control (#8415). */
   fixTestId: string;
   /** The reason line under a failed or unlinked row (#8787). */
@@ -71,6 +73,7 @@ function tunnelTestIds(id: string): ServiceRowTestIds {
     machineTestId: `tunnel-machine-${id}`,
     riskTestId: `tunnel-risk-${id}`,
     startsByTestId: `tunnel-starts-by-${id}`,
+    temporaryTestId: `tunnel-temporary-${id}`,
     fixTestId: `tunnel-fix-${id}`,
     reasonLineTestId: `tunnel-reason-line-${id}`,
     reasonStepsTestId: `tunnel-reason-steps-${id}`,
@@ -154,6 +157,7 @@ function serverTestIds(id: string): ServiceRowTestIds {
     machineTestId: `server-machine-${id}`,
     riskTestId: `server-risk-${id}`,
     startsByTestId: `server-starts-by-${id}`,
+    temporaryTestId: `server-temporary-${id}`,
     fixTestId: `server-fix-${id}`,
     reasonLineTestId: `server-reason-line-${id}`,
     reasonStepsTestId: `server-reason-steps-${id}`,

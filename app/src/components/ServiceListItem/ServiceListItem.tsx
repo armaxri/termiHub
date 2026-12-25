@@ -179,7 +179,8 @@ function stateMark(
   ids: ReturnType<typeof serviceRowTestIds>,
   extra: ServiceRowExtra | undefined
 ): React.ReactNode {
-  const says = [model.stateLabel, model.startsBy, model.reason];
+  // A folder shared for now says so in every state (#8791), in its mark's tooltip.
+  const says = [model.stateLabel, model.startsBy, model.reason, model.temporary];
   const said = says.filter(Boolean).join(" · ");
   // Under its agent's line the agent says why once (#6888): the mark says the state.
   const reasonId = model.reason ? ids.reasonTestId : ids.statusTestId;
@@ -243,6 +244,15 @@ function stateMark(
           />
         );
       }
+      // Shared for now (#8791): its dot and the word, so it never reads as a
+      // permanent server at rest.
+      if (model.temporary) {
+        return (
+          <TreeRowMark {...wordMark(TEMPORARY_WORD, ...says)} testId={ids.temporaryTestId}>
+            <StatusDot {...model.dot} size="sm" ariaHidden />
+          </TreeRowMark>
+        );
+      }
       return (
         <TreeRowMark text={said} testId={ids.statusTestId}>
           <StatusDot {...model.dot} size="sm" ariaHidden />
@@ -250,6 +260,10 @@ function stateMark(
       );
     case "stopped":
       if (extra) return <TreeRowMark {...warningMark(extra.text)} testId={extra.testId} />;
+      // Shared for now (#8791): stopped, it is still removed when termiHub closes.
+      if (model.temporary) {
+        return <TreeRowMark {...wordMark(TEMPORARY_WORD, ...says)} testId={ids.temporaryTestId} />;
+      }
       // It comes back by itself (#8414): "Auto", the sentence its tooltip.
       return model.startsBy ? (
         <TreeRowMark
@@ -265,6 +279,9 @@ const PENDING_WORD = "service.mark.pending" satisfies TreeRowMarkWord;
 
 /** The word of a stopped service that starts by itself (#8414). */
 const AUTO_WORD = "service.mark.auto" satisfies TreeRowMarkWord;
+
+/** The word of a folder shared for now, removed when termiHub closes (#8791). */
+const TEMPORARY_WORD = "service.mark.temporary" satisfies TreeRowMarkWord;
 
 /** The word each state on its way shows beside the spinner (#8414). */
 const ON_ITS_WAY_WORDS = {

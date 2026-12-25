@@ -52,9 +52,10 @@ export function serviceRowTooltip(
   // What its mark says (stateMark): nothing under an offline agent's line,
   // which says it once (#6888), nor while it is stopped, unless it starts by
   // itself ("Stopped · starts with termiHub", #6776).
+  // A folder shared for now is marked in every state (#8791).
   const marked =
     model.state === "stopped"
-      ? model.startsBy !== undefined
+      ? model.startsBy !== undefined || model.temporary !== undefined
       : !(model.state === "notReachable" && model.underOfflineAgent);
   return rowTooltip({
     state: [
@@ -62,6 +63,8 @@ export function serviceRowTooltip(
       marked ? model.startsBy : null,
       marked ? model.reason : null,
       model.state === "running" ? model.risk : null,
+      // Said once (#8791): it is removed when termiHub closes.
+      model.temporary,
       extra?.text,
     ]
       .filter(Boolean)

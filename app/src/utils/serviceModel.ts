@@ -171,6 +171,11 @@ export interface ServiceModel {
   startMode: string;
   /** A stopped one that starts by itself: when, after its state (#6776). */
   startsBy?: string;
+  /**
+   * A folder shared for now (#8791): it is removed when termiHub closes. What
+   * its row's "Temporary" mark says after its word, in every state.
+   */
+  temporary?: string;
   /** A waiting one: until when, in epoch milliseconds, as the backend sent it (#6892). */
   waitsUntil?: number;
   /**
@@ -1004,8 +1009,9 @@ export function fileServerModel(
         : undefined,
     address,
     ...startParts(parts.state, fileServerStartMode(config)),
-    // Shared for this session only (slice 12), unless the user wrote one.
-    ...(config.temporary && !config.description ? { description: t("server.temporary") } : {}),
+    // Shared for now (slice 12): removed when termiHub closes (#8791), said by
+    // its row's mark in every state, never only as a description fallback.
+    ...(config.temporary ? { temporary: t("server.temporary") } : {}),
     addressStep:
       address && !address.open && config.serverType === "tftp"
         ? { id: "letReach", label: t("service.next.letReach") }
