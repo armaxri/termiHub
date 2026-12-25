@@ -1,3 +1,4 @@
+import { focusWindowWithToast } from "@/utils/focusWindowWithToast";
 import { Fragment, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { ServiceRemedies } from "@/components/ServiceActivity/ServiceRemedies";
 import { serviceFails, serviceLeadStep, type ServiceModel } from "@/utils/serviceModel";
@@ -90,7 +91,6 @@ import {
   xServerStatus,
   xServerStop,
   listSessionOwners,
-  focusWindow,
   LocalSessionInfo,
   AgentSessionInfo,
 } from "@/services/api";
@@ -564,17 +564,9 @@ export function OpenConnectionsModal({ open, onOpenChange }: OpenConnectionsModa
 
   // Bring an owning window to the foreground (#1926). Focusing the current window
   // is a harmless no-op.
+  // The shared focus helper reports a failure with a Retry toast (#8682).
   const handleFocusWindow = async (label: string) => {
-    try {
-      await focusWindow(label);
-    } catch (err) {
-      frontendLog("open_connections", `Failed to focus window ${label}: ${errorMessage(err)}`);
-      toast.failure({
-        title: "Couldn't focus window",
-        reason: err,
-        retry: () => void handleFocusWindow(label),
-      });
-    }
+    await focusWindowWithToast(label);
   };
 
   const handleKillLocal = async (id: string) => {

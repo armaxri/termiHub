@@ -860,12 +860,16 @@ export async function listWindows(): Promise<WindowInfo[]> {
 }
 
 /**
- * Report the *calling* window's current tab count so other windows'
- * "Move to window ▸" pickers can show a live "N tabs" hint (#1910). Nudges every
- * window with `windows-changed` so an open picker refreshes.
+ * Report the *calling* window's current tab count and active tab title so
+ * other windows' "Move to window ▸" pickers can show a live "N tabs" hint
+ * (#1910) and the active tab that tells the windows apart (#8681). Nudges
+ * every window with `windows-changed` so an open picker refreshes.
  */
-export async function reportWindowTabCount(count: number): Promise<void> {
-  await invoke("report_window_tab_count", { count });
+export async function reportWindowTabCount(
+  count: number,
+  activeTabTitle: string | null = null
+): Promise<void> {
+  await invoke("report_window_tab_count", { count, activeTabTitle });
 }
 
 /**

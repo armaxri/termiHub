@@ -453,13 +453,24 @@ sessions in a hidden group keep running, so switching groups never disconnects a
 termiHub can show tabs in several windows. Moving a tab between windows keeps its session
 running: nothing reconnects, and the scrollback comes along.
 
-- **New window** (gear menu, `Cmd+Shift+N` / `Ctrl+Shift+N`) opens an empty window. An empty
-  window offers a new terminal and your most recently opened connections, and the sidebar works
+- **New window** (gear menu, `Cmd+Shift+N` / `Ctrl+Shift+N`, or **File ▸ New Window** on macOS)
+  opens an empty window. An empty window offers a new terminal and your most recently opened connections, and the sidebar works
   as usual, so a connection you open there lands in that window.
+- **Window names.** The first window is the "Main window"; the others are "Window 2",
+  "Window 3", and so on. A new window takes the lowest free number, so closing Window 2 and
+  opening another window gives you Window 2 again. With more than one window open, each window's
+  title shows its name after the active tab ("build-server — Window 2 — termiHub"), so the macOS
+  Window menu, Mission Control, Alt+Tab and the taskbar tell the windows apart. The status bar
+  shows the name too.
 - **Right-click a tab → Move to new window** moves it into a new window. With more than one window
-  open, **Move to window** lists the other windows (with their tab counts) as destinations.
+  open, **Move to window** lists the other windows as destinations, each with its active tab and
+  tab count.
 - **Drag a tab out of the window**: released over another termiHub window, it moves into that
   window; released over the desktop, it opens in a new window at the pointer.
+- After a move, the window the tab went to comes to the front with the tab shown. Moving the
+  last tab out of an extra window, by menu or by dragging, closes that window; the main window
+  stays open. If a move fails, for example because the other window just closed, the tab stays
+  where it was and a message offers Retry.
 - **Closing a window** that holds sessions which would end, or an editor with unsaved changes,
   asks first. It lists each session and what happens to it: sessions that run in the background
   (such as sessions on a remote agent) keep running, the others end. **Move tabs** moves

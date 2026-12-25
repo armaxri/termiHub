@@ -2,9 +2,9 @@ import { windowDisplayName } from "@/utils/windowPicker";
 
 /** A window (other than this one) that currently controls a rendered session (#2872). */
 export interface ControllingWindow {
-  /** Runtime label of the controlling window (`main`, `win-1`, …). */
+  /** Runtime label of the controlling window (`main`, `win-2`, …). */
   label: string;
-  /** Human-readable name, e.g. "Main Window" / "Window 2". */
+  /** Human-readable name, e.g. "Main window" / "Window 2". */
   name: string;
 }
 

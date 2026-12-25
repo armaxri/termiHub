@@ -33,6 +33,13 @@ describe("windowTitle (#7187)", () => {
     expect(windowTitle(null, null)).toBe("termiHub");
     expect(windowTitle(undefined, "")).toBe("termiHub");
   });
+
+  it("puts the window name before the app name when given (#8681)", () => {
+    expect(windowTitle("build-box", "Prod", "Window 2")).toBe("build-box — Window 2 — termiHub");
+    expect(windowTitle(null, "Prod", "Main window")).toBe("Prod — Main window — termiHub");
+    expect(windowTitle(null, null, "Window 3")).toBe("Window 3 — termiHub");
+    expect(windowTitle("build-box", null, null)).toBe("build-box — termiHub");
+  });
 });
 
 /**

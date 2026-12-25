@@ -19,7 +19,7 @@ vi.mock("./PortableBadge", () => ({ PortableBadge: () => null }));
 vi.mock("./UpdateIndicator", () => ({ UpdateIndicator: () => null }));
 
 // The window registry is backend-sourced; drive it directly in the test.
-let windowInfo: WindowInfoState = { label: "main", name: "Main Window", count: 1 };
+let windowInfo: WindowInfoState = { label: "main", name: "Main window", count: 1 };
 vi.mock("@/hooks/useWindowInfo", () => ({
   useWindowInfo: () => windowInfo,
 }));
@@ -33,7 +33,7 @@ describe("StatusBar — window affordance", () => {
     document.body.appendChild(container);
     root = createRoot(container);
     useAppStore.setState(useAppStore.getInitialState());
-    windowInfo = { label: "main", name: "Main Window", count: 1 };
+    windowInfo = { label: "main", name: "Main window", count: 1 };
   });
 
   afterEach(() => {
@@ -42,7 +42,7 @@ describe("StatusBar — window affordance", () => {
   });
 
   it("shows nothing when only one window is open", async () => {
-    windowInfo = { label: "main", name: "Main Window", count: 1 };
+    windowInfo = { label: "main", name: "Main window", count: 1 };
     act(() => root.render(React.createElement(StatusBar)));
     await flushAsync();
     expect(container.querySelector('[data-testid="status-bar-window"]')).toBeNull();

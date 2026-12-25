@@ -22,8 +22,8 @@ use crate::window::quit::{
     finish_if_ready, start_restart_flow, QuitCoordinator, QuitReason, QUIT_CANCELLED_EVENT,
 };
 use crate::window::{
-    elect_session_saver, superseded_notification, HandoffRecord, WindowLayoutReport, WindowManager,
-    MAIN_WINDOW_LABEL,
+    elect_session_saver, handoff_refused_message, superseded_notification, HandoffRecord,
+    HandoffTarget, WindowLayoutReport, WindowManager, MAIN_WINDOW_LABEL,
 };
 use crate::workspace::config::WorkspaceWindowGeometry;
 
@@ -38,12 +38,16 @@ use crate::workspace::config::WorkspaceWindowGeometry;
 #[cfg_attr(test, ts(export, export_to = "../../src/types/generated/"))]
 #[serde(rename_all = "camelCase")]
 pub struct WindowInfo {
-    /// The window's runtime label (`main`, `win-1`, …).
+    /// The window's runtime label (`main`, `win-2`, …).
     pub label: String,
     /// The window's live tab count, or `None` if it has not reported one yet
     /// (a window that just booted and has not drawn its tabs).
     #[cfg_attr(test, ts(optional = nullable))]
     pub tab_count: Option<usize>,
+    /// The title of the window's active tab (#8681), or `None` when it has no
+    /// tab or has not reported yet. The window pickers show it as a hint.
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub active_tab_title: Option<String>,
 }
 
 /// Open a new native window loading the same frontend bundle.
@@ -104,6 +108,7 @@ pub async fn open_window(
             // Nothing will ever drain the queues of a window that does not exist.
             let _ = window_manager.take_handoffs(&label);
             let _ = window_manager.take_restore(&label);
+            window_manager.release_label(&label);
             return Err(format!("Failed to create window {label}: {e}"));
         }
     };
@@ -141,6 +146,28 @@ pub async fn open_window(
 pub(crate) fn deny_new_window<R: tauri::Runtime>(url: &tauri::Url) -> NewWindowResponse<R> {
     tracing::warn!(url = %url, "Denied a webview request to open a new window");
     NewWindowResponse::Deny
+}
+
+/// Open an empty window from the native side (macOS only): File ▸ New Window
+/// (#8681) and a Dock reopen with no window left (#1903).
+///
+/// The same steps as an [`open_window`] call without a hand-off: take the next
+/// label, build the window, free the label again if the build fails, and tell
+/// every window the window set changed. macOS runs these handlers on the main
+/// thread, where building a window is safe; the Windows WebView2 deadlock
+/// (#4024) cannot apply.
+#[cfg(target_os = "macos")]
+pub(crate) fn open_blank_window(app: &AppHandle) -> Result<String, String> {
+    let window_manager = app.state::<WindowManager>();
+    let label = window_manager.next_label();
+    if let Err(e) = build_app_window(app, &label, None) {
+        window_manager.release_label(&label);
+        return Err(format!("Failed to create window {label}: {e}"));
+    }
+    if let Err(e) = app.windows_changed() {
+        tracing::warn!("Failed to emit windows-changed for {label}: {e}");
+    }
+    Ok(label)
 }
 
 /// Build a standard termiHub window (same bundle, title and sizes everywhere).
@@ -330,13 +357,19 @@ pub fn list_windows(app: AppHandle, window_manager: State<'_, WindowManager>) ->
         .into_keys()
         .map(|label| {
             let tab_count = window_manager.tab_count_of(&label);
-            WindowInfo { label, tab_count }
+            let active_tab_title = window_manager.active_tab_title_of(&label);
+            WindowInfo {
+                label,
+                tab_count,
+                active_tab_title,
+            }
         })
         .collect()
 }
 
-/// Record the **calling** window's current tab count so other windows'
-/// "Move to Window ▸" pickers can show a live "N tabs" hint (#1910).
+/// Record the **calling** window's current tab count and active tab title so
+/// other windows' "Move to Window ▸" pickers can show a live "N tabs" hint
+/// (#1910) and the active tab that tells the windows apart (#8681).
 ///
 /// The window calls this whenever its tab set changes. Every open window is then
 /// nudged with `windows-changed` so an open picker / the status-bar affordance
@@ -347,9 +380,16 @@ pub fn report_window_tab_count(
     app: AppHandle,
     window: WebviewWindow,
     count: usize,
+    active_tab_title: Option<String>,
     window_manager: State<'_, WindowManager>,
 ) -> Result<(), String> {
-    report_window_tab_count_for(&window_manager, &app, window.label(), count)
+    report_window_tab_count_for(
+        &window_manager,
+        &app,
+        window.label(),
+        count,
+        active_tab_title.as_deref(),
+    )
 }
 
 /// The tab-count report behind [`report_window_tab_count`]: record, then nudge.
@@ -358,8 +398,10 @@ pub(crate) fn report_window_tab_count_for(
     sink: &dyn WindowEventSink,
     label: &str,
     count: usize,
+    active_tab_title: Option<&str>,
 ) -> Result<(), String> {
     window_manager.set_tab_count(label, count);
+    window_manager.set_active_tab_title(label, active_tab_title);
     sink.windows_changed()
 }
 
@@ -500,6 +542,11 @@ pub fn take_pending_window_restore(
 /// The nudge is a global `window-handoff` event; only the target window has a
 /// queued record, so every other window's drain is a cheap no-op. This avoids
 /// coupling to per-window event targeting for the foundation.
+///
+/// A target with no live window, or one that is closing (hidden by the close
+/// flow), is refused with an error and nothing is queued (#8682): the source
+/// window then keeps the tab instead of handing it to a window that will never
+/// drain it.
 #[tauri::command]
 pub fn send_handoff_to_window(
     app: AppHandle,
@@ -507,17 +554,35 @@ pub fn send_handoff_to_window(
     handoff: HandoffRecord,
     window_manager: State<'_, WindowManager>,
 ) -> Result<(), String> {
-    send_handoff_to_window_for(&window_manager, &app, &target_label, handoff)
+    let target = match app.get_webview_window(&target_label) {
+        Some(window) => HandoffTarget {
+            exists: true,
+            visible: window.is_visible().unwrap_or(true),
+            minimized: window.is_minimized().unwrap_or(false),
+        },
+        None => HandoffTarget {
+            exists: false,
+            visible: false,
+            minimized: false,
+        },
+    };
+    send_handoff_to_window_for(&window_manager, &app, &target_label, target, handoff)
 }
 
-/// The hand-off behind [`send_handoff_to_window`]: the record is queued
-/// **before** the nudge, so the target's drain on `window-handoff` finds it.
+/// The hand-off behind [`send_handoff_to_window`]: a target that cannot take
+/// the tab is refused first (#8682); otherwise the record is queued **before**
+/// the nudge, so the target's drain on `window-handoff` finds it.
 pub(crate) fn send_handoff_to_window_for(
     window_manager: &WindowManager,
     sink: &dyn WindowEventSink,
     target_label: &str,
+    target: HandoffTarget,
     handoff: HandoffRecord,
 ) -> Result<(), String> {
+    if !target.accepts_handoff() {
+        tracing::info!(window = %target_label, "Refused a hand-off to a closed window (#8682)");
+        return Err(handoff_refused_message(target_label));
+    }
     window_manager.queue_handoff(target_label, handoff);
     sink.window_handoff()
 }

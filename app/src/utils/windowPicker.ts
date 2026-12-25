@@ -2,15 +2,18 @@
  * Window-picker helpers for the "Move to window" tab command surface (#1901).
  *
  * The backend window registry (`list_windows`, #1900) reports each open window
- * by its runtime label only (`main`, `win-1`, …). These helpers turn that flat
+ * by its runtime label (`main`, `win-2`, …). These helpers turn that flat
  * label list into the human-readable picker the tab context menu renders: a
- * display name per window, its live tab count (#1910), and a flag marking the
- * window the menu is opened in (shown disabled, "current"). Tabs live in each
- * window's own JS context, so the count is sourced from the backend window
- * registry — every window reports its own count, which the picker reads back.
+ * display name per window, its active tab (#8681) and live tab count (#1910),
+ * and a flag marking the window the menu is opened in (shown disabled,
+ * "current"). Tabs live in each window's own JS context, so both are sourced
+ * from the backend window registry — every window reports its own, which the
+ * picker reads back.
  */
 
-import { MAIN_WINDOW_LABEL, type WindowInfo } from "@/types/window";
+import { MAIN_WINDOW_LABEL, windowDisplayName, type WindowInfo } from "@/types/window";
+
+export { windowDisplayName };
 
 /** A window as presented in the "Move to window ▸" picker. */
 export interface WindowPickerEntry {
@@ -25,18 +28,11 @@ export interface WindowPickerEntry {
    * yet. Rendered as a "N tabs" / "empty" hint next to the name.
    */
   tabCount: number | null;
-}
-
-/**
- * A human-readable name for a window label. The primary window is "Main Window";
- * spawned windows (`win-N`) become "Window N"; anything else falls back to its
- * raw label so an unexpected label is still addressable.
- */
-export function windowDisplayName(label: string): string {
-  if (label === MAIN_WINDOW_LABEL) return "Main Window";
-  const match = /^win-(\d+)$/.exec(label);
-  if (match) return `Window ${match[1]}`;
-  return label;
+  /**
+   * The title of the window's active tab (#8681), or `null` when it has none
+   * or has not reported yet. Shown as the hint, like the panel picker's.
+   */
+  activeTabTitle: string | null;
 }
 
 /**
@@ -48,6 +44,22 @@ export function tabCountHint(tabCount: number | null): string | null {
   if (tabCount == null) return null;
   if (tabCount <= 0) return "empty";
   return tabCount === 1 ? "1 tab" : `${tabCount} tabs`;
+}
+
+/**
+ * The hint shown after a window's name wherever the user picks a window
+ * (#8681): its active tab title, the way "Move to panel ▸" shows each panel's,
+ * then its tab count — "build-server · 3 tabs". `null` when neither is known.
+ * The "Move to window ▸" submenu and the close dialog's "Move to" select both
+ * use it, so the two pickers read the same.
+ */
+export function windowPickerHint(
+  window: Pick<WindowInfo, "tabCount" | "activeTabTitle">
+): string | null {
+  const parts = [window.activeTabTitle?.trim(), tabCountHint(window.tabCount ?? null)].filter(
+    (part): part is string => !!part
+  );
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 /** Numeric sort key for a window label: main first, then `win-N` ascending. */
@@ -74,6 +86,7 @@ export function buildWindowPickerEntries(
       name: windowDisplayName(w.label),
       isCurrent: w.label === currentWindowLabel,
       tabCount: w.tabCount ?? null,
+      activeTabTitle: w.activeTabTitle?.trim() || null,
     }));
 }
 

@@ -42,7 +42,7 @@ describe("resolveControllingWindow (#2872)", () => {
         sessionOwners: { "sess-1": "main" },
         windowLabel: "win-3",
       })
-    ).toEqual({ label: "main", name: "Main Window" });
+    ).toEqual({ label: "main", name: "Main window" });
   });
 });
 

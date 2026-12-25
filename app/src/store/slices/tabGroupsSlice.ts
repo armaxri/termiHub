@@ -58,6 +58,8 @@ import { prunedTabState, prunedTabsState, releaseTabFromSharedRegions } from "..
 import { notifyWorkflowTabClosing, notifyWorkflowTabDeparted } from "../workflowSessionTriggers";
 import { errorMessage } from "@/utils/errorMessage";
 import { clampToPinGroup, isPinned } from "@/utils/pinnedTabs";
+import { quoteName } from "@/utils/joinWords";
+import { finishTabMove, describeMoveTarget } from "../tabMoveFeedback";
 import {
   deliverCarriedFormDraft,
   stashCarriedBuffer,
@@ -567,9 +569,15 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
         }
       } catch (err) {
         // Hand-off failed: clear the moving flag so a later close still tears the
-        // session down rather than leaking it.
+        // session down rather than leaking it. The tab stays here, and the
+        // shared failure toast says why, with a Retry (#8682).
         if (sessionId) get().clearMovingSession(sessionId);
         frontendLog("multi_window", `move tab to window failed: ${errorMessage(err)}`);
+        toast.failure({
+          title: `Couldn't move ${quoteName(tab.title)} to ${describeMoveTarget(target)}`,
+          reason: err,
+          retry: () => void get().moveTabToWindow(tabId, fromPanelId, target),
+        });
         return;
       }
 
@@ -621,6 +629,7 @@ export const createTabGroupsSlice: StateCreator<AppState, [], [], TabGroupsSlice
           ...transferMoved,
         };
       });
+      await finishTabMove(get, target);
     },
 
     hydrateHandoffTab: (record) => {

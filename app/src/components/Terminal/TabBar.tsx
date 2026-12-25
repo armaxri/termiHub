@@ -8,7 +8,8 @@ import { useProjectedBroadcast } from "@/store/useProjectedBroadcast";
 import { useProjectedAgents } from "@/store/useProjectedAgents";
 import { TerminalTab } from "@/types/terminal";
 import type { WindowInfo } from "@/types/window";
-import { listWindows, focusWindow } from "@/services/api";
+import { listWindows } from "@/services/api";
+import { focusWindowWithToast } from "@/utils/focusWindowWithToast";
 import { useWindowInfo } from "@/hooks/useWindowInfo";
 import { resolveControllingWindow } from "@/utils/tabOwnership";
 import { frontendLog } from "@/utils/frontendLog";
@@ -116,10 +117,9 @@ export function TabBar({ panelId, tabs, renaming: renamingProp }: TabBarProps) {
   const sessionOwners = useAppStore((s) => s.sessionOwners);
   const { label: windowLabel, count: windowCount } = useWindowInfo();
   const multiWindow = windowCount > 1;
+  // The shared focus helper reports a failure with a Retry toast (#8682).
   const handleFocusOwningWindow = (label: string) => {
-    focusWindow(label).catch((err) =>
-      frontendLog("multi_window", `Failed to focus owning window ${label}: ${errorMessage(err)}`)
-    );
+    void focusWindowWithToast(label);
   };
   const {
     clearTerminal,
