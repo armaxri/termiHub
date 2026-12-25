@@ -661,7 +661,13 @@ your edits. **Compare** shows the other version next to your text, **Reload** lo
 Cmd+Z brings your edits back) and **Keep my changes** dismisses the banner. A Save while the banner
 is up asks first: **Overwrite**, **Reload** or **Compare**. When the file is deleted or moved, a
 banner says so and offers **Save to recreate it**, **Save a copy…** and **Close tab**; a Save asks
-before it re-creates the file. A reload that cannot read the file says why, with **Retry**.
+before it re-creates the file. A reload that cannot read the file says why, with **Retry**. When
+the reason says Retry won't help (no permission, no free space, a missing path), **Retry** is not
+offered.
+
+A file you cannot write opens with a **Read-only** badge and a banner that names the way to save
+your changes. For a file on this computer Save is disabled and the banner points to
+**Save a copy…**.
 
 Over FTP / FTPS the editor shows an **FTP** badge: saves re-upload the whole file and are not
 atomic, so an interrupted save can leave a truncated file on the server, there is no sudo save, and
