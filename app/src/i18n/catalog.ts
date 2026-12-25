@@ -1153,6 +1153,7 @@ const en = {
   "automation.running.typed": "in {tab}, {percent} % typed",
   "automation.running.waiting": "in {tab}, step {step} of {total} waits for you",
   "automation.running.show": "Show {tab}",
+  "automation.finished.ranIn": "Ran “{name}” in {tab}",
   "automation.running.onTerminals": "On {count} terminals",
   "automation.marker.running": "Running",
   "automation.marker.runningCount": "Running {count}",

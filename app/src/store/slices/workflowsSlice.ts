@@ -36,6 +36,7 @@ import {
   stopWorkflowRunsOn,
 } from "./workflowRunRegistry";
 import { runAutomationOnTargets } from "@/services/automationRunner";
+import { watchingRun } from "./runFinishedNotice";
 import { tf } from "@/i18n/catalog";
 
 /** UI-facing metadata describing an in-flight workflow run (#1852). */
@@ -454,7 +455,18 @@ export const createWorkflowsSlice: StateCreator<AppState, [], [], WorkflowsSlice
     results.forEach((result, index) => {
       if (result) outcomes.push({ title: targets[index].title, result });
     });
-    toastFanoutSummary(workflow.name, outcomes, targets.length, skipped, toastId, workflow.id);
+    toastFanoutSummary(
+      workflow.name,
+      outcomes,
+      targets.length,
+      skipped,
+      toastId,
+      workflow.id,
+      watchingRun(
+        get(),
+        targets.map((x) => x.id)
+      )
+    );
   },
 
   cancelWorkflowRun: (runId, reason) => {

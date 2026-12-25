@@ -15,6 +15,13 @@ import { frontendLog } from "@/utils/frontendLog";
 import { currentSessionView, regionExited } from "../sessionBridge";
 
 import { runProgressToast } from "./runProgressToast";
+import {
+  noticeRunFailed,
+  noticeRunFinished,
+  ranInTerminal,
+  terminalShower,
+  watchingRun,
+} from "./runFinishedNotice";
 import { stopRunningAutomation } from "@/utils/automationTabBadge";
 import type { AppState } from "../appStore";
 import { failedRunActions } from "./automationRunActions";
@@ -313,13 +320,18 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
       totalSteps: total,
     });
     if (summary.kind === "success") {
-      // toast-policy: background — the run spans several terminals, most of them off-screen
-      toast.success(summary.message, { id: toastId, description: summary.description });
+      // The one rule every run follows (#8582): quiet when watched, else a toast.
+      noticeRunFinished({
+        id: toastId,
+        watched: watchingRun(get(), requested),
+        title: summary.message,
+      });
     } else if (summary.kind === "info") {
       // toast-policy: explains-outcome — says how far the canceled playback got
       toast.info(summary.message, { id: toastId, description: summary.description });
     } else {
       toast.error(summary.message, { id: toastId, description: summary.description });
+      noticeRunFailed();
     }
     // One history record per terminal (#5818): each target was its own run, with
     // its own outcome. One stopped before its turn says it never started, and why
@@ -446,7 +458,14 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
       }
 
       if (result.status === "completed") {
-        toast.dismiss(toastId);
+        // The one rule every run follows (#8582): quiet when watched, else a toast.
+        const show = terminalShower(get, targetTabId);
+        noticeRunFinished({
+          id: toastId,
+          watched: watchingRun(get(), [targetTabId]),
+          title: ranInTerminal(macro.name, targetLabel),
+          ...(show ? { show: { where: targetLabel, onClick: show } } : {}),
+        });
       } else if (result.status === "cancelled") {
         // toast-policy: explains-outcome — says how far the canceled playback got
         toast.info(`“${macro.name}” stopped`, {
@@ -459,6 +478,7 @@ export const createMacrosSlice: StateCreator<AppState, [], [], MacrosSlice> = (s
           description: `${typedProgress(result.stepsPlayed, total)} in ${targetLabel}`,
           ...failedRunActions(macroId),
         });
+        noticeRunFailed();
       }
       const record = buildMacroRun({
         macro,

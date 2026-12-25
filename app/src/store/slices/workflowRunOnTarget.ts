@@ -67,8 +67,7 @@ import {
 import { t, tf } from "@/i18n/catalog";
 import { LOCAL_PROCESS_REASON } from "@/utils/localProcessGate";
 import type { AppState } from "../appStore";
-import { collectLiveTabs, getComposedLayout } from "../layoutHelpers";
-import { findLeafByTab } from "@/utils/panelTree";
+import { collectLiveTabs } from "../layoutHelpers";
 import { currentSettingsView } from "../settingsBridge";
 import {
   appendWorkflowOutputLine,
@@ -96,6 +95,13 @@ import { activeWorkflowRunCount, forgetWorkflowRun, holdWorkflowRun } from "./wo
 import { clock } from "@/utils/clock";
 import { stopRunningAutomation } from "@/utils/automationTabBadge";
 import { runProgressToast } from "./runProgressToast";
+import {
+  noticeRunFailed,
+  noticeRunFinished,
+  ranInTerminal,
+  terminalShower,
+  watchingRun,
+} from "./runFinishedNotice";
 import { quoteName } from "@/utils/joinWords";
 
 /**
@@ -217,7 +223,9 @@ function ranBefore(failedIndex: number, result: WorkflowRunResult): string {
 
 /**
  * Show the terminal toast for a single-target run's outcome. A clean outcome
- * replaces the previous run's clean outcome; a failure stays (#5675).
+ * replaces the previous run's clean outcome; a failure stays (#5675). A clean
+ * finish the user watched says nothing, and a failure in a background window
+ * asks for attention: the rule every run follows ({@link noticeRunFinished}, #8582).
  */
 export function toastRunOutcome(
   workflowName: string,
@@ -228,12 +236,19 @@ export function toastRunOutcome(
   /** The terminal it ran in. */
   where?: string,
   /** Brings that terminal to the front; absent when it is gone. */
-  showTerminal?: () => void
+  showTerminal?: () => void,
+  /** The user watched it: its terminal is on screen in a focused window ({@link watchingRun}). */
+  watched = false
 ): void {
   const tolerated = result.continuedFailures ?? [];
   if (result.status === "completed" && tolerated.length === 0) {
-    // The terminal output and the run history show it (#5859).
-    toast.dismiss(toastId);
+    // Watched, the terminal output shows it (#5859); else a toast says so (#8582).
+    noticeRunFinished({
+      id: toastId,
+      watched,
+      title: ranInTerminal(workflowName, where ?? "the terminal"),
+      ...(where && showTerminal ? { show: { where, onClick: showTerminal } } : {}),
+    });
   } else if (result.status === "completed") {
     // Completed, but some steps failed and were tolerated via continue-on-error
     // — say so rather than reporting a clean success.
@@ -315,24 +330,8 @@ export function toastRunOutcome(
       ...actions,
     });
     keepWorkflowRunFailure(toastId);
+    noticeRunFailed();
   }
-}
-
-/** Brings `tabId` to the front of its panel; `undefined` when it is not in the layout. */
-function terminalShower(get: () => AppState, tabId: string): (() => void) | undefined {
-  const leafOf = () => {
-    try {
-      return findLeafByTab(getComposedLayout(get()).rootPanel, tabId);
-    } catch {
-      // No layout to look in (headless tests): nothing to show.
-      return null;
-    }
-  };
-  if (!leafOf()) return undefined;
-  return () => {
-    const leaf = leafOf();
-    if (leaf) get().setActiveTab(tabId, leaf.id);
-  };
 }
 
 /**
@@ -964,7 +963,8 @@ export function workflowTarget(run: WorkflowTargetRun, cancel: () => void): Work
         toastId,
         automation,
         tabTitle,
-        result.lineLeftAt === undefined ? undefined : terminalShower(get, targetTabId)
+        terminalShower(get, targetTabId),
+        watchingRun(get(), [targetTabId])
       );
     }
     return { ...result, historyRunId: runRecord.id };
