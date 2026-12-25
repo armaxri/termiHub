@@ -711,6 +711,43 @@ export const DEFAULT_BINDINGS: KeyBinding[] = [
     winLinuxDefault: null,
     configurable: true,
   },
+  // Resize the active panel from the keyboard (#8865): one step is 24 px,
+  // clamped to the panel floor. macOS uses Cmd+Ctrl+Arrow, which no terminal
+  // program receives and macOS leaves free. Windows/Linux ship unbound:
+  // Alt+Shift+Arrow is Focus panel, Ctrl+Shift+Arrow is Jump to prompt and word
+  // selection, and Ctrl+Alt(+Shift)+Arrow switches or moves GNOME/KDE workspaces.
+  {
+    action: "grow-panel-width",
+    label: "Grow panel width",
+    category: "navigation",
+    macDefault: { key: "ArrowRight", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "shrink-panel-width",
+    label: "Shrink panel width",
+    category: "navigation",
+    macDefault: { key: "ArrowLeft", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "grow-panel-height",
+    label: "Grow panel height",
+    category: "navigation",
+    macDefault: { key: "ArrowDown", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
+  {
+    action: "shrink-panel-height",
+    label: "Shrink panel height",
+    category: "navigation",
+    macDefault: { key: "ArrowUp", meta: true, ctrl: true },
+    winLinuxDefault: null,
+    configurable: true,
+  },
   {
     action: "focus-next-region",
     label: "Focus next region",
