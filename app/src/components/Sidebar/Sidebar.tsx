@@ -8,18 +8,10 @@ import { NetworkToolsSidebar } from "@/components/NetworkTools/NetworkToolsSideb
 import { ServicesSidebar } from "@/components/ServicesSidebar";
 import { PluginManagerView } from "@/components/Plugins";
 import { RegionErrorBoundary } from "@/components/CrashScreens/RegionErrorBoundary";
+import { SIDEBAR_VIEW_TITLES } from "./sidebarViewTitles";
 import "./Sidebar.css";
 
-const VIEW_TITLES: Record<string, string> = {
-  connections: "Connections",
-  files: "File browser",
-  services: "Services",
-  workspaces: "Workspaces",
-  automations: "Automations",
-  "network-tools": "Network tools",
-  "recent-sessions": "Recent sessions",
-  plugins: "Plugins",
-};
+const VIEW_TITLES = SIDEBAR_VIEW_TITLES;
 
 interface SidebarProps {
   width?: number;
