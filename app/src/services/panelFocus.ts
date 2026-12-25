@@ -18,10 +18,10 @@ import { useAppStore } from "@/store/appStore";
 import { getActivePanelId } from "@/store/layoutSelectors";
 
 /** A split's direction, as `splitPanel` takes it. */
-export type SplitDirection = "horizontal" | "vertical";
+type SplitDirection = "horizontal" | "vertical";
 
 /** What a split that made a new, empty panel active announces. */
-export function splitAnnouncement(direction: SplitDirection): string {
+function splitAnnouncement(direction: SplitDirection): string {
   return `${direction === "vertical" ? "Split down" : "Split right"}. The new panel is empty.`;
 }
 
