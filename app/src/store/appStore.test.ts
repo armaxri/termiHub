@@ -345,6 +345,32 @@ describe("appStore", () => {
     });
   });
 
+  describe("toggleZoomTab (#8864)", () => {
+    it("maximizes the given tab of another panel, making it active first", () => {
+      useAppStore.getState().addTab("Shell", "local");
+      const state0 = layoutState();
+      const panel1Id = state0.activePanelId!;
+      const tab1Id = getAllLeaves(state0.rootPanel)[0].activeTabId!;
+      useAppStore.getState().splitPanel("horizontal");
+      useAppStore.getState().addTab("Shell 2", "local");
+      expect(layoutState().activePanelId).not.toBe(panel1Id);
+
+      useAppStore.getState().toggleZoomTab(tab1Id, panel1Id);
+
+      expect(useAppStore.getState().zoomedTabId).toBe(tab1Id);
+      expect(layoutState().activePanelId).toBe(panel1Id);
+    });
+
+    it("restores when the tab is the maximized one", () => {
+      useAppStore.getState().addTab("Shell", "local");
+      const state = layoutState();
+      const tabId = getAllLeaves(state.rootPanel)[0].activeTabId!;
+      useAppStore.getState().toggleZoomTab(tabId, state.activePanelId!);
+      useAppStore.getState().toggleZoomTab(tabId, state.activePanelId!);
+      expect(useAppStore.getState().zoomedTabId).toBeNull();
+    });
+  });
+
   describe("setActivePanel zoom follow", () => {
     it("follows zoom to the new panel's active tab when switching panels", () => {
       useAppStore.getState().addTab("Shell", "local");

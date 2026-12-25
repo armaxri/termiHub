@@ -667,13 +667,11 @@ describe("SplitView zoomed tab menu and dialogs (#5171)", () => {
     expect((q("rename-dialog-input") as HTMLInputElement).value).toBe("Title t1");
   });
 
-  it("closing the overlay clears the zoom", async () => {
+  it("Restore panel clears the zoom (#8864)", async () => {
     await zoom("t1");
-    const close = document.querySelector<HTMLElement>(
-      '[data-testid="zoom-overlay"] button[aria-label="Close"]'
-    );
-    expect(close).not.toBeNull();
-    act(() => close!.click());
+    const restore = q("zoom-overlay-restore");
+    expect(restore).not.toBeNull();
+    act(() => restore!.click());
     await settle();
     expect(useAppStore.getState().zoomedTabId).toBeNull();
   });

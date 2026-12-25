@@ -211,6 +211,10 @@ const ACTION_MEANINGS: IconMeaning[] = [
   // Update drew the Retry glyph in the workspace toolbar (#8546): saving over
   // the active workspace now takes its own glyph, which only the map imports.
   "updateSaved",
+  // Maximize panel and its Restore (#8864): the maximized view drew the
+  // modal's close X, which read as closing the tab.
+  "maximizePanel",
+  "restorePanel",
 ];
 
 describe("one action glyph, one meaning (#8177)", () => {

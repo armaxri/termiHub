@@ -87,6 +87,7 @@ function makeActions(): StripTabActions {
     closeToRight: fn(),
     closeAll: fn(),
     togglePinned: fn(),
+    toggleMaximize: fn(),
     setColor: fn(),
     disconnect: fn(),
     sessionAction: fn(),
@@ -205,5 +206,17 @@ describe("the tab menu per session state (#7928)", () => {
     expect(q("tab-context-clear")!.nextElementSibling).toBe(reset);
     act(() => reset.click());
     expect(actions.reset).toHaveBeenCalledWith("t1");
+  });
+});
+
+describe("Maximize panel in the tab menu (#8864)", () => {
+  it("offers Maximize panel with its key and maximizes this tab", () => {
+    const actions = makeActions();
+    renderStripTab(makeTab(SSH), actions, { liveSession: true, sessionAction: null });
+    const item = q("tab-context-maximize")!;
+    expect(item.textContent).toContain("Maximize panel");
+    expect(item.querySelector(".ui-menu__shortcut")).not.toBeNull();
+    act(() => item.click());
+    expect(actions.toggleMaximize).toHaveBeenCalledWith("t1");
   });
 });

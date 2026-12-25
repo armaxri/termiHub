@@ -50,6 +50,8 @@ const store = {
   disconnectTerminal: vi.fn(),
   setTerminalSearchVisible: vi.fn(),
   setActivePanel: vi.fn(),
+  toggleZoomTab: vi.fn(),
+  zoomedTabId: null as string | null,
 };
 vi.mock("@/store/appStore", () => ({
   useAppStore: <T,>(selector: (s: typeof store) => T) => selector(store),
@@ -236,6 +238,8 @@ describe("TerminalContextMenu", () => {
       "|",
       "End session",
       "|",
+      "Maximize panel",
+      "|",
       "Save to file…",
       "Open in editor",
       "Copy all",
@@ -312,6 +316,30 @@ describe("TerminalContextMenu", () => {
     rightClick(q("term")!);
     select("terminal-context-split-down");
     expect(splitActivePanel).toHaveBeenLastCalledWith("vertical");
+  });
+
+  it("offers Maximize panel, with its key, maximizing this tab (#8864)", () => {
+    act(() => root.render(<Harness panelId="p1" />));
+    rightClick(q("term")!);
+    expect(q("tab-context-maximize")!.textContent).toContain("Maximize panel");
+    expect(shortcut("tab-context-maximize")).toBe(getActionAccelerator("zoom-panel"));
+    select("tab-context-maximize");
+    expect(store.toggleZoomTab).toHaveBeenCalledWith("t1", "p1");
+  });
+
+  it("offers Restore panel inside the maximized view, never Close (#8864)", () => {
+    store.zoomedTabId = "t1";
+    try {
+      act(() => root.render(<Harness />));
+      rightClick(q("term")!);
+      const item = q("tab-context-maximize")!;
+      expect(item.textContent).toContain("Restore panel");
+      expect(item.textContent).not.toMatch(/close/i);
+      select("tab-context-maximize");
+      expect(store.toggleZoomTab).toHaveBeenCalledWith("t1", "p1");
+    } finally {
+      store.zoomedTabId = null;
+    }
   });
 
   it("offers no split without a panel (the zoom overlay)", () => {
