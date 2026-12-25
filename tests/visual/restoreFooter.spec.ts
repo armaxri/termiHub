@@ -4,8 +4,9 @@
  * with `index.json` beside them: what the user has to see or decide in each.
  *
  * - The restore preview's footer stays one row with a note at its left ("Credentials
- *   will not be restored."): Cancel and "Restore and restart" side by side, the note
- *   wrapping in the room they leave (the shared `ui-modal__foot-note`).
+ *   will not be restored."): Back and "Restore and restart" side by side, the note
+ *   wrapping in the room they leave (the shared `ui-modal__foot-note`). Back takes
+ *   Cancel's place past the file step, as in Back up (#8701).
  * - A toast raised while the dialog is open never covers the dialog's buttons (the
  *   shared toast layer keeps clear of an open dialog and its footer).
  * - A saved backup shows in place under "Back up…", with Reveal, and no toast lands
@@ -44,10 +45,10 @@ const FOOT = `${DIALOG} .ui-modal__foot`;
 const STATES = {
   "storage-off":
     "Restoring while credential storage is off: the footer says 'Credentials will not be " +
-    "restored.' at its left, and Cancel and 'Restore and restart' sit side by side on one row.",
+    "restored.' at its left, and Back and 'Restore and restart' sit side by side on one row.",
   "toast-over-dialog":
     "A connect failed while the restore preview is open: the error toast keeps clear of the " +
-    "dialog's Cancel and 'Restore and restart'.",
+    "dialog's Back and 'Restore and restart'.",
   saved:
     "A backup was just saved: the result, 'Backup saved to …', shows under Back up… with a " +
     "button to reveal the file, and no toast covers the page.",
@@ -59,17 +60,19 @@ const SECTION = {
   message: null,
   schemaVersion: 1,
   supportedVersion: 1,
+  conflictNames: [],
   conflictsKeepExisting: false,
   notes: [],
 };
+/** One new connection, so the section starts ticked and the restore restarts (#8701). */
 const CONNECTIONS = {
   ...SECTION,
   id: "connections",
   label: "Connections",
   supportsMerge: true,
-  itemCount: 1,
+  itemCount: 2,
   currentCount: 1,
-  newCount: 0,
+  newCount: 1,
   conflictCount: 0,
   unchangedCount: 1,
 };
@@ -217,16 +220,16 @@ for (const viewport of WINDOWS) {
         await shot(page, "storage-off");
 
         const buttons = await footerButtons(page);
-        expect(buttons.map((b) => b.text)).toEqual(["Cancel", "Restore and restart"]);
-        const [cancel, restore] = buttons;
-        // One row: both buttons share a line, Restore to the right of Cancel.
-        expect(Math.abs(cancel.box.y - restore.box.y)).toBeLessThanOrEqual(1);
-        expect(restore.box.x).toBeGreaterThan(cancel.box.x + cancel.box.width);
+        expect(buttons.map((b) => b.text)).toEqual(["Back", "Restore and restart"]);
+        const [back, restore] = buttons;
+        // One row: both buttons share a line, Restore to the right of Back.
+        expect(Math.abs(back.box.y - restore.box.y)).toBeLessThanOrEqual(1);
+        expect(restore.box.x).toBeGreaterThan(back.box.x + back.box.width);
         // The note sits at the left of that row, never above or below it.
         const note = (await page.locator(`${FOOT} .ui-modal__foot-note`).boundingBox())!;
-        expect(note.x + note.width).toBeLessThanOrEqual(cancel.box.x);
-        expect(note.y).toBeLessThan(cancel.box.y + cancel.box.height);
-        expect(note.y + note.height).toBeGreaterThan(cancel.box.y);
+        expect(note.x + note.width).toBeLessThanOrEqual(back.box.x);
+        expect(note.y).toBeLessThan(back.box.y + back.box.height);
+        expect(note.y + note.height).toBeGreaterThan(back.box.y);
         // Everything inside the dialog.
         const dialog = (await page.locator(DIALOG).boundingBox())!;
         expect(restore.box.x + restore.box.width).toBeLessThanOrEqual(dialog.x + dialog.width);

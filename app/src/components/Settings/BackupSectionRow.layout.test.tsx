@@ -29,6 +29,7 @@ const SETTINGS: BackupSectionPreview = {
   currentCount: 1,
   newCount: 0,
   conflictCount: 0,
+  conflictNames: [],
   unchangedCount: 0,
   conflictsKeepExisting: false,
   notes: ["What may run on this computer stays as it is here.", "Not restored from this backup."],

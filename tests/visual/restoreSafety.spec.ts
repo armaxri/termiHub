@@ -79,6 +79,7 @@ const SETTINGS_SECTION = {
   currentCount: 0,
   newCount: 0,
   conflictCount: 0,
+  conflictNames: [],
   unchangedCount: 0,
   conflictsKeepExisting: false,
   notes: [],

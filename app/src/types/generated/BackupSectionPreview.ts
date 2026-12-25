@@ -38,6 +38,11 @@ newCount: number,
  */
 conflictCount: number, 
 /**
+ * Names of the differing items, at most `sections::CONFLICT_NAMES_CAP`;
+ * `conflict_count` says how many there are in all.
+ */
+conflictNames: Array<string>, 
+/**
  * Backup items identical to the current store.
  */
 unchangedCount: number, 

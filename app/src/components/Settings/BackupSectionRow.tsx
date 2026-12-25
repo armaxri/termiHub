@@ -3,6 +3,8 @@ import type { VaultConflictStrategy } from "@/types/credential";
 import { Checkbox, Select } from "@/components/ui";
 import { t } from "@/i18n/catalog";
 import { countOf } from "./storedData";
+import { midSentence } from "./backupExportForm";
+import { ConflictChoice, ConflictNames } from "./ConflictChoice";
 
 /** How the user chose to restore one section. */
 export interface SectionChoice {
@@ -17,6 +19,23 @@ interface BackupSectionRowProps {
   /** Whether the section can be restored (not newer / invalid / unknown). */
   restorable: boolean;
   onChange: (patch: Partial<SectionChoice>) => void;
+  /** Whether a safety copy is saved first, so a replaced item can be restored. */
+  undoable?: boolean;
+}
+
+/**
+ * Whether the backup holds nothing a merge would add or change (#8701): no
+ * new items, none that differ and no note about what a restore would bring
+ * (moved passwords, publisher keys). Settings has no items to count, so it
+ * never counts as unchanged.
+ */
+export function isNothingNew(section: BackupSectionPreview): boolean {
+  return (
+    section.id !== "settings" &&
+    section.newCount === 0 &&
+    section.conflictCount === 0 &&
+    section.notes.length === 0
+  );
 }
 
 /**
@@ -26,6 +45,10 @@ interface BackupSectionRowProps {
  */
 export function sectionSummary(section: BackupSectionPreview): string {
   if (section.id === "settings") return t("backupRestore.settings.inBackup");
+  // Nothing a merge would add or change (#8701): say so, not "0 new".
+  if (isNothingNew(section)) {
+    return `${section.itemCount} in backup · nothing new`;
+  }
   const parts = [`${section.itemCount} in backup`, `${section.newCount} new`];
   if (section.conflictCount > 0) parts.push(countOf(section.conflictCount, "differs", "differ"));
   if (section.unchangedCount > 0) parts.push(`${section.unchangedCount} unchanged`);
@@ -43,7 +66,13 @@ export function keepCurrentText(section: BackupSectionPreview): string {
 }
 
 /** One section in the restore preview: include, merge/replace, conflicts. */
-export function BackupSectionRow({ section, choice, restorable, onChange }: BackupSectionRowProps) {
+export function BackupSectionRow({
+  section,
+  choice,
+  restorable,
+  onChange,
+  undoable = false,
+}: BackupSectionRowProps) {
   const id = `backup-restore-${section.id}`;
   const included = restorable && (choice?.include ?? false);
   // Trust stores always keep the current keys on a conflict: no choice to offer.
@@ -88,21 +117,29 @@ export function BackupSectionRow({ section, choice, restorable, onChange }: Back
                   { value: "replace", label: "Replace" },
                 ]}
               />
-              {showConflicts && (
-                <Select
-                  value={choice?.conflicts}
-                  onChange={(c) => onChange({ conflicts: c as VaultConflictStrategy })}
-                  aria-label={`When ${section.label} already exist`}
-                  data-testid={`backup-restore-conflicts-${section.id}`}
-                  options={[
-                    { value: "skip", label: "Keep mine" },
-                    { value: "overwrite", label: "Use backup" },
-                  ]}
-                />
-              )}
             </div>
           )}
         </div>
+        {restorable && section.conflictCount > 0 && (
+          // Which items differ, so the choice is no blind pick (#8701). Listed
+          // even while the section is not ticked; the choice follows below.
+          <ConflictNames
+            names={section.conflictNames}
+            count={section.conflictCount}
+            data-testid={`backup-restore-differ-${section.id}`}
+          />
+        )}
+        {showConflicts && (
+          // The one conflict choice (#8702), as in the older-export import.
+          <ConflictChoice
+            count={section.conflictCount}
+            value={choice.conflicts}
+            onChange={(conflicts) => onChange({ conflicts })}
+            subject={midSentence(section.label)}
+            undoable={undoable}
+            testIdBase={`backup-restore-conflicts-${section.id}`}
+          />
+        )}
         {restorable && !section.supportsMerge && !included && (
           <p className="backup-restore__detail" data-testid={`backup-restore-keep-${section.id}`}>
             {keepCurrentText(section)}
