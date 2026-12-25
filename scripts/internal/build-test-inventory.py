@@ -248,6 +248,7 @@ MACHINERY_CATEGORIES = frozenset(
         "external_shims",
         "glyph_geometry",
         "hang_guard",
+        "harness_attribute_reads",
         "harness_binding",
         "harness_mixin_calls",
         "https_probe",

@@ -40,6 +40,11 @@ The same run also binds two more kinds of harness literal to the app (#7310):
 the UI copy the harness compares with rendered text, and the store keys it
 reads with ``get_state``. See ``scripts/internal/harness_binding.py``.
 
+It also checks every ``get_attribute(<testid>, "<attr>")`` read against the
+element that carries the testid: a read of an attribute that element never
+sets (``title`` on a ``StatusBarTip`` item, which keeps its text on
+``data-tooltip``) fails (#8794). See ``scripts/internal/harness_attribute_reads.py``.
+
 Usage::
 
     python scripts/internal/check-testid-drift.py          # exit 1 on drift, print a report
@@ -101,6 +106,7 @@ _SKIP_FILES = {
     "tests/test_ui_helpers.py",
     "tests/test_testid_drift.py",
     "tests/test_harness_binding.py",
+    "tests/test_harness_attribute_reads.py",
     "tests/fake_app.py",
 }
 _SKIP_DIR_PARTS = {".venv", "__pycache__", "artifacts", ".pytest_cache"}
@@ -137,6 +143,9 @@ builder_calls = _load_module(
 )
 harness_binding = _load_module(
     "harness_binding", REPO_ROOT / "scripts" / "internal" / "harness_binding.py"
+)
+attribute_reads = _load_module(
+    "harness_attribute_reads", REPO_ROOT / "scripts" / "internal" / "harness_attribute_reads.py"
 )
 
 
@@ -520,6 +529,15 @@ def analyze_binding() -> "harness_binding.Report":
     )
 
 
+def analyze_attribute_reads() -> "attribute_reads.Report":
+    """Check the harness's literal ``get_attribute`` reads (#8794) over the real trees."""
+    files = {
+        path.relative_to(REPO_ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for path in iter_harness_files()
+    }
+    return attribute_reads.evaluate(files, attribute_reads.load_elements(REPO_ROOT))
+
+
 def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(
         description="Static data-testid drift guard for the system-test harness."
@@ -570,6 +588,21 @@ def main(argv: "list[str] | None" = None) -> int:
     else:
         print("HARNESS BINDING DRIFT — the harness names app text or state that is gone:")
         for line in harness_binding.format_report(binding):
+            print(line)
+        failed = True
+
+    # Attribute reads (#8794): the element with the testid must set the attribute.
+    reads = analyze_attribute_reads()
+    for line in attribute_reads.format_notes(reads):
+        print(line)
+    if reads.ok:
+        print(
+            f"OK — {reads.reads} literal get_attribute() reads name an attribute the "
+            f"element can set ({reads.exempt} exempted)."
+        )
+    else:
+        print("HARNESS ATTRIBUTE DRIFT — the harness reads an attribute the element never sets:")
+        for line in attribute_reads.format_report(reads):
             print(line)
         failed = True
     return 1 if failed else 0
