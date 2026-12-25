@@ -17,6 +17,10 @@ export interface SettingsNoResultsProps {
   onBrowseShortcuts: () => void;
   /** Open the command palette, which also finds commands and connections. */
   onOpenPalette: () => void;
+  /** How many settings and shortcuts are changed; the "changed" filter is offered when any (#8912). */
+  changedCount?: number;
+  /** Show the changed settings and shortcuts. */
+  onShowChanged?: () => void;
 }
 
 /**
@@ -29,6 +33,8 @@ export function SettingsNoResults({
   onClear,
   onBrowseShortcuts,
   onOpenPalette,
+  changedCount = 0,
+  onShowChanged,
 }: SettingsNoResultsProps) {
   if (changedOnly) {
     return (
@@ -90,6 +96,16 @@ export function SettingsNoResults({
           >
             Open the command palette
           </Button>
+          {onShowChanged && changedCount > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onShowChanged}
+              data-testid="settings-no-results-changed"
+            >
+              Show what you changed ({changedCount})
+            </Button>
+          )}
         </div>
       }
     />

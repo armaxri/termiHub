@@ -67,10 +67,12 @@ import { AppSettings } from "@/types/connection";
 import { SettingsCategory, CATEGORIES, CATEGORY_GROUPS } from "./settingsRegistry";
 import { isChangedFilterQuery, rankMatchingCategories, searchSettings } from "./settingsRegistry";
 import { namesSetting, SETTINGS_REGISTRY } from "./settingsRegistry";
-import { changedSettingIds, currentSettingDefaultContext } from "./settingDefaultRules";
+import { useSettingsChanges, withChangedFilter } from "./useSettingsChanges";
+import { SettingsPageReset } from "./SettingsPageReset";
+import { SettingsResetContext, type SettingsResetApi } from "./settingsResetUndo";
 import { loadNativePluginsEnabled, useKnownNativePluginsEnabled } from "./nativePluginGateState";
 import { ANCHOR_CONTROLS, flashSettingsAnchor } from "./settingsAnchors";
-import { searchShortcutActions } from "./shortcutSearch";
+import { changedShortcutActions, searchShortcutActions } from "./shortcutSearch";
 import { ShortcutSearchResults } from "./ShortcutSearchResults";
 import { SettingsNoResults } from "./SettingsNoResults";
 import { AboutSettingsLink } from "./AboutSettingsLink";
@@ -723,18 +725,16 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   const changedOnly = isChangedFilterQuery(searchQuery);
   // The native-plugin switch lives outside the settings document (#8402): load
   // it for the filter, and recompute the filter when it changes.
+  // The Changed chip counts it too (#8912), so load it once Settings shows.
   const nativePluginsEnabled = useKnownNativePluginsEnabled();
   useEffect(() => {
-    if (changedOnly) void loadNativePluginsEnabled();
-  }, [changedOnly]);
+    if (isVisible || changedOnly) void loadNativePluginsEnabled();
+  }, [isVisible, changedOnly]);
+  const changes = useSettingsChanges(settings, experimental, activeCategory, nativePluginsEnabled);
+  const changedIds = changes.changedIds;
   const searchOptions = useMemo(
-    () => ({
-      experimental,
-      changedIds: changedOnly
-        ? changedSettingIds(settings, { ...currentSettingDefaultContext(), nativePluginsEnabled })
-        : undefined,
-    }),
-    [experimental, changedOnly, settings, nativePluginsEnabled]
+    () => ({ experimental, changedIds: changedOnly ? changedIds : undefined }),
+    [experimental, changedOnly, changedIds]
   );
   // Best match first (#8404), so the result the query names is on top.
   const rankedCategories = useMemo(
@@ -746,17 +746,19 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     [rankedCategories]
   );
   // Shortcut actions the search names, listed as results of their own (#7139).
-  // The changed filter is about settings, so it lists none.
-  const shortcutResults = useMemo(
-    () =>
-      isSearchActive && !changedOnly ? searchShortcutActions(searchQuery, { experimental }) : [],
-    [isSearchActive, changedOnly, searchQuery, experimental]
-  );
+  // The changed filter lists the changed shortcuts (#8912). Not memoized: the
+  // overrides live in the keybindings service, and editing one saves the
+  // settings, which renders the panel again.
+  const shortcutResults = !isSearchActive
+    ? []
+    : changedOnly
+      ? changedShortcutActions(searchQuery, { experimental })
+      : searchShortcutActions(searchQuery, { experimental });
   // The nav marks Keyboard when only its shortcuts match.
-  const highlightedCategories = useMemo(() => {
-    if (!settingCategories || shortcutResults.length === 0) return settingCategories;
-    return new Set<SettingsCategory>([...settingCategories, "keyboard"]);
-  }, [settingCategories, shortcutResults]);
+  const highlightedCategories =
+    !settingCategories || shortcutResults.length === 0
+      ? settingCategories
+      : new Set<SettingsCategory>([...settingCategories, "keyboard"]);
 
   // Open Settings ▸ Keyboard with its shortcut search set to `text` (#7139).
   const openShortcuts = useCallback((text: string) => {
@@ -765,6 +767,24 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
     setShortcutQueryRequest({ text });
   }, []);
   const clearSearch = useCallback(() => setSearchQuery(""), []);
+  const toggleChanged = useCallback(
+    (on: boolean) => setSearchQuery((query) => withChangedFilter(query, on)),
+    []
+  );
+  const showChanged = useCallback(() => setSearchQuery(withChangedFilter("", true)), []);
+  // Undo of a reset (#8912): read the document with the pending edits, and put
+  // fields back through the same save as any edit.
+  const resetApi = useMemo<SettingsResetApi>(
+    () => ({
+      snapshot: () => applySettingsPatch(currentSettingsView(), pendingPatchRef.current ?? {}),
+      restore: (patch) => handleSettingsChange((prev) => applySettingsPatch(prev, patch)),
+    }),
+    [handleSettingsChange]
+  );
+  // "Reset this page" goes away once used: focus returns to the page's nav tab.
+  const focusActiveTab = useCallback(() => {
+    document.getElementById(settingsTabId(panelId, activeCategory))?.focus();
+  }, [panelId, activeCategory]);
   const openPalette = useCallback(() => setCommandPaletteOpen(true), [setCommandPaletteOpen]);
   const visibleFields = useMemo(() => {
     if (!isSearchActive) return undefined;
@@ -929,7 +949,19 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
   };
 
   const renderContent = () => {
-    if (!isSearchActive) return sections[activeCategory]();
+    if (!isSearchActive) {
+      return (
+        <>
+          <SettingsPageReset
+            label={CATEGORIES.find((c) => c.id === activeCategory)?.label ?? "Settings"}
+            ids={changes.pageResetIds}
+            onChange={handleSettingsChange}
+            onDone={focusActiveTab}
+          />
+          {sections[activeCategory]()}
+        </>
+      );
+    }
 
     // Every category with a matching setting, best match first (#8404).
     const matched = (rankedCategories ?? []).flatMap(
@@ -943,6 +975,8 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
           onClear={clearSearch}
           onBrowseShortcuts={() => openShortcuts("")}
           onOpenPalette={openPalette}
+          changedCount={changes.count}
+          onShowChanged={showChanged}
         />
       );
     }
@@ -987,7 +1021,14 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
       className={`settings-panel ${isVisible ? "" : "settings-panel--hidden"}`}
       data-testid="settings-panel"
     >
-      <SettingsSearch ref={searchInputRef} query={searchQuery} onQueryChange={setSearchQuery} />
+      <SettingsSearch
+        ref={searchInputRef}
+        query={searchQuery}
+        onQueryChange={setSearchQuery}
+        changedCount={changes.count}
+        changedActive={changedOnly}
+        onChangedToggle={toggleChanged}
+      />
       <div
         className={`settings-panel__body ${isCompact ? "settings-panel__body--compact" : ""}`}
         data-testid="settings-panel-body"
@@ -1023,9 +1064,11 @@ export function SettingsPanel({ tabId, isVisible }: SettingsPanelProps) {
               ? "Search results"
               : (CATEGORIES.find((c) => c.id === activeCategory)?.label ?? "Settings")}
           </h2>
-          <SettingsSavedFieldContext.Provider value={saveAckValue}>
-            {renderContent()}
-          </SettingsSavedFieldContext.Provider>
+          <SettingsResetContext.Provider value={resetApi}>
+            <SettingsSavedFieldContext.Provider value={saveAckValue}>
+              {renderContent()}
+            </SettingsSavedFieldContext.Provider>
+          </SettingsResetContext.Provider>
           {/* Persistent live region announcing each save. Visible only when no
               field shows the tick itself; otherwise it is read out but hidden. */}
           <span
