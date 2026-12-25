@@ -3,6 +3,9 @@ import type { KeybindingCollision } from "@/services/keybindings";
 import { Button } from "@/components/ui";
 import { InlineStatus } from "@/components/ui/InlineStatus";
 import { joinWords, quoteName } from "@/utils/joinWords";
+// The note's look lives with Settings ▸ Keyboard; the shortcuts overlay shows
+// the same note (#8917), also before Settings was ever opened.
+import "./KeyboardSettings.css";
 
 /** The actions a row shares its key with, and which of them runs (#8910). */
 export interface RowCollision {
@@ -36,6 +39,8 @@ export interface KeybindingCollisionNoteProps {
   onShow: () => void;
   /** Record a new shortcut for this row. */
   onChange: () => void;
+  /** Columns the note spans: Settings' table has 3, the shortcuts overlay's 2 (#8917). */
+  colSpan?: number;
 }
 
 /**
@@ -49,13 +54,14 @@ export function KeybindingCollisionNote({
   collision,
   onShow,
   onChange,
+  colSpan = 3,
 }: KeybindingCollisionNoteProps) {
   const { action } = binding;
   const others = joinWords(collision.others.map((b) => quoteName(b.label)));
   const text = `Also used by ${others}. Only ${quoteName(collision.winner.label)} runs.`;
   return (
     <tr className="keyboard-settings__notice-row">
-      <td colSpan={3}>
+      <td colSpan={colSpan}>
         <div className="keyboard-settings__conflict" data-testid={`keybinding-collision-${action}`}>
           {/* The notice's look and its inline "Show" link (#8406). */}
           <InlineStatus
