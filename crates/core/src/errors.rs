@@ -243,6 +243,76 @@ impl SshAuthFailure {
     }
 }
 
+/// The jump host of a `ProxyJump` chain a connect failed at (#8889), so the
+/// editor names that hop and points at its fields instead of the target's.
+///
+/// Like [`SshAuthFailure`] it travels inside the failure's message — the
+/// `Jump host hop N (host:port)` label [`label`](Self::label) writes, read back
+/// by [`from_message`](Self::from_message) — so it crosses every text-only
+/// boundary the message already crosses (the agent relay, the desktop's
+/// `TerminalError`). The desktop lifts it into the IPC envelope's `details` as
+/// `{ jumpHost: … }`. The failure's kind stays the envelope `code`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(export, export_to = "../../../app/src/types/generated/"))]
+#[serde(rename_all = "camelCase")]
+pub struct JumpHostFailure {
+    /// The hop's zero-based position in the chain, outermost first.
+    pub hop: u32,
+    /// The hop's host.
+    pub host: String,
+    /// The hop's port.
+    pub port: u16,
+    /// The hop rejected the sign-in. Its failure is never an `auth_failed`
+    /// code — that would discard the target's saved credential — so this says
+    /// it instead.
+    pub auth_rejected: bool,
+}
+
+impl JumpHostFailure {
+    /// The fixed opening of every hop label in a chain error.
+    const LEAD: &'static str = "Jump host hop ";
+    /// How a rejected sign-in renders ([`SessionError::AuthFailed`] and
+    /// [`SessionError::SshAuthFailed`] both start with it).
+    const AUTH_REJECTED: &'static str = "Authentication failed";
+
+    /// The short hop label, `hop N (host:port)` with `N` one-based, used in
+    /// chain errors after `Jump host ` so the user sees which hop failed.
+    pub fn hop_label(hop: usize, host: &str, port: u16) -> String {
+        format!("hop {} ({host}:{port})", hop + 1)
+    }
+
+    /// The opening of a hop failure's message, `Jump host hop N (host:port)`:
+    /// the single format [`from_message`](Self::from_message) reads.
+    pub fn label(hop: usize, host: &str, port: u16) -> String {
+        format!("Jump host {}", Self::hop_label(hop, host, port))
+    }
+
+    /// The hop a failure's `message` names, as [`label`](Self::label) writes
+    /// it; `None` for any other text, such as a failure at the target.
+    pub fn from_message(message: &str) -> Option<Self> {
+        let rest = &message[message.find(Self::LEAD)? + Self::LEAD.len()..];
+        let (num, rest) = rest.split_once(" (")?;
+        let num: u32 = num.parse().ok()?;
+        let hop = num.checked_sub(1)?;
+        let (address, rest) = rest.split_once(')')?;
+        let (host, port) = address.rsplit_once(':')?;
+        let port: u16 = port.parse().ok()?;
+        if host.is_empty() {
+            return None;
+        }
+        let auth_rejected = rest
+            .strip_prefix(": ")
+            .is_some_and(|cause| cause.starts_with(Self::AUTH_REJECTED));
+        Some(Self {
+            hop,
+            host: host.to_string(),
+            port,
+            auth_rejected,
+        })
+    }
+}
+
 /// Typed, locale-independent category of a connect/spawn failure.
 ///
 /// Chosen where the failure is detected — from `io::ErrorKind`, a raw OS error
@@ -930,6 +1000,47 @@ impl FileError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The hop label reads back as its zero-based hop (#8889), behind the
+    /// machine marker too, with a rejected sign-in flagged.
+    #[test]
+    fn jump_host_failure_reads_the_hop_label_back() {
+        let message = format!(
+            "{}: Authentication failed",
+            JumpHostFailure::label(1, "bastion", 2200)
+        );
+        assert_eq!(
+            message,
+            "Jump host hop 2 (bastion:2200): Authentication failed"
+        );
+        let tagged = with_code("refused", &message);
+        assert_eq!(
+            JumpHostFailure::from_message(&tagged),
+            Some(JumpHostFailure {
+                hop: 1,
+                host: "bastion".to_string(),
+                port: 2200,
+                auth_rejected: true,
+            })
+        );
+        let timeout = JumpHostFailure::from_message("Jump host hop 1 (::1:22) timed out after 2s")
+            .expect("an IPv6 hop");
+        assert_eq!((timeout.hop, timeout.host.as_str()), (0, "::1"));
+        assert!(!timeout.auth_rejected);
+    }
+
+    /// A failure at the target, or any other text, names no hop.
+    #[test]
+    fn jump_host_failure_ignores_other_text() {
+        for text in [
+            "Jump host target db:22 channel failed: x",
+            "Connection refused",
+            "Jump host hop 0 (b:22): x",
+            "Jump host hop 1 (b:port): x",
+        ] {
+            assert_eq!(JumpHostFailure::from_message(text), None, "{text}");
+        }
+    }
 
     fn ssh_failure(reason: SshAuthFailureReason, methods: &[&str]) -> SshAuthFailure {
         SshAuthFailure {

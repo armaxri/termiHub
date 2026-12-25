@@ -17,7 +17,7 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 use crate::config::{JumpHostConfig, SshConfig, SshProxyConfig};
-use crate::errors::{ConnectFailureKind, SessionError};
+use crate::errors::{ConnectFailureKind, JumpHostFailure, SessionError};
 
 use super::auth::{
     connect_and_authenticate_cancellable, connect_and_authenticate_cancellable_with_liveness,
@@ -136,7 +136,7 @@ pub async fn probe_connection_path(
             message: String::new(),
         });
 
-        let label = hop_label(idx + 1, &cfg.host, cfg.port);
+        let label = JumpHostFailure::hop_label(idx, &cfg.host, cfg.port);
         let result = match current.take() {
             // First hop: direct TCP connect + auth, bounded by its timeout/cancel.
             None => run_hop_step(&label, cfg.connect_timeout(), cancel, async {
@@ -334,19 +334,24 @@ async fn connect_hop_over_channel_with_liveness(
     .await
 }
 
-/// Label a first-hop connect failure with its hop, keeping the typed
-/// interactive-auth outcomes intact: a dismissed keyboard-interactive prompt
-/// stays [`SessionError::AuthCancelled`] (a cancel, not a failure — #3371) and a
-/// rejected one-time code stays [`SessionError::SecondFactorFailed`] (so the UI
-/// says "verification code rejected" — #3376). Every other failure becomes a
-/// hop-labelled `SpawnFailed`, as before.
-fn label_first_hop_error(e: SessionError, first_cfg: &SshConfig) -> SessionError {
+/// Label a hop's connect failure with its hop (#8889: every hop, not only the
+/// first), keeping the typed interactive-auth outcomes intact: a dismissed
+/// keyboard-interactive prompt stays [`SessionError::AuthCancelled`] (a cancel,
+/// not a failure — #3371) and a rejected one-time code stays
+/// [`SessionError::SecondFactorFailed`] (so the UI says "verification code
+/// rejected" — #3376). Every other failure becomes a hop-labelled
+/// `SpawnFailed` — never the hop's `AuthFailed`, which would discard the
+/// target's saved credential — and the label is what
+/// [`JumpHostFailure::from_message`] reads. A failure already naming its hop (a
+/// hop timeout or channel failure) is returned unchanged.
+fn label_hop_error(e: SessionError, idx: usize, cfg: &SshConfig) -> SessionError {
     match e {
         SessionError::AuthCancelled | SessionError::SecondFactorFailed => e,
+        other if JumpHostFailure::from_message(&other.to_string()).is_some() => other,
         other => {
             let message = format!(
-                "Jump host {}: {other}",
-                hop_label(1, &first_cfg.host, first_cfg.port)
+                "{}: {other}",
+                JumpHostFailure::label(idx, &cfg.host, cfg.port)
             );
             // Keep a typed connect-failure kind (a hop timeout, an SSH-agent
             // failure) so the UI can still pick its hint structurally.
@@ -442,7 +447,7 @@ pub async fn connect_gateway_chain(
         connect_and_authenticate_cancellable(&first_cfg, cancel.cloned()),
     )
     .await
-    .map_err(|e| label_first_hop_error(e, &first_cfg))?;
+    .map_err(|e| label_hop_error(e, 0, &first_cfg))?;
     let mut intermediate_sessions: Vec<SshSession> = Vec::new();
 
     // Each subsequent hop: open a direct-tcpip channel on the current session to
@@ -450,12 +455,13 @@ pub async fn connect_gateway_chain(
     // whole step bounded by the hop's timeout and `cancel`.
     for (idx, hop) in hops.iter().enumerate().skip(1) {
         let cfg = hop.to_ssh_config();
-        let label = hop_label(idx + 1, &cfg.host, cfg.port);
+        let label = JumpHostFailure::hop_label(idx, &cfg.host, cfg.port);
         let (next, next_registry) = with_prompt_host_role(
             hop_role(idx, hops.len()),
             connect_hop_over_channel(&current, &cfg, &label, cancel),
         )
-        .await?;
+        .await
+        .map_err(|e| label_hop_error(e, idx, &cfg))?;
         intermediate_sessions.push(current);
         current = next;
         registry = next_registry;
@@ -662,12 +668,6 @@ fn target_role(hops: usize) -> Option<HostKeyRole> {
     (hops > 0).then_some(HostKeyRole::Target { hops })
 }
 
-/// Human-readable hop label (`hop 2 (bastion:22)`) used in chain errors so the
-/// user sees which hop failed or timed out.
-fn hop_label(num: usize, host: &str, port: u16) -> String {
-    format!("hop {num} ({host}:{port})")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -690,14 +690,14 @@ mod tests {
     fn first_hop_error_keeps_typed_interactive_auth_outcomes() {
         let cfg = hop("bastion", 2200, "u").to_ssh_config();
         assert!(matches!(
-            label_first_hop_error(SessionError::SecondFactorFailed, &cfg),
+            label_hop_error(SessionError::SecondFactorFailed, 0, &cfg),
             SessionError::SecondFactorFailed
         ));
         assert!(matches!(
-            label_first_hop_error(SessionError::AuthCancelled, &cfg),
+            label_hop_error(SessionError::AuthCancelled, 0, &cfg),
             SessionError::AuthCancelled
         ));
-        let labelled = label_first_hop_error(SessionError::AuthFailed, &cfg);
+        let labelled = label_hop_error(SessionError::AuthFailed, 0, &cfg);
         assert!(
             matches!(&labelled, SessionError::SpawnFailed(m)
                 if m == "Jump host hop 1 (bastion:2200): Authentication failed"),
@@ -710,8 +710,9 @@ mod tests {
     #[test]
     fn first_hop_error_keeps_connect_failure_kind() {
         let cfg = hop("bastion", 2200, "u").to_ssh_config();
-        let labelled = label_first_hop_error(
+        let labelled = label_hop_error(
             SessionError::classified(ConnectFailureKind::AgentAuthFailed, "Agent auth failed: x"),
+            0,
             &cfg,
         );
         assert_eq!(
@@ -719,6 +720,56 @@ mod tests {
             Some(ConnectFailureKind::AgentAuthFailed)
         );
         assert!(labelled.to_string().contains("hop 1 (bastion:2200)"));
+    }
+
+    /// A failure at any hop names that hop structurally (#8889): a refused
+    /// second hop keeps its `refused` kind and reads back as hop index 1, so
+    /// the editor points at that hop's port, not the target's.
+    #[test]
+    fn later_hop_error_names_its_hop_index() {
+        let cfg = hop("inner", 2222, "u").to_ssh_config();
+        let labelled = label_hop_error(
+            SessionError::classified(ConnectFailureKind::Refused, "Connection refused"),
+            1,
+            &cfg,
+        );
+        assert_eq!(
+            labelled.connect_failure_kind(),
+            Some(ConnectFailureKind::Refused)
+        );
+        let failure = JumpHostFailure::from_message(&labelled.user_message())
+            .expect("a hop failure names its hop");
+        assert_eq!(failure.hop, 1);
+        assert_eq!(failure.host, "inner");
+        assert_eq!(failure.port, 2222);
+        assert!(!failure.auth_rejected);
+    }
+
+    /// A hop's rejected sign-in is never the target's `AuthFailed` (that
+    /// would discard the target's saved credential), but it says it was one.
+    #[test]
+    fn hop_auth_failure_is_named_without_becoming_the_targets() {
+        let cfg = hop("bastion", 22, "u").to_ssh_config();
+        let labelled = label_hop_error(SessionError::AuthFailed, 0, &cfg);
+        assert!(!labelled.is_auth_failed());
+        let failure = JumpHostFailure::from_message(&labelled.to_string()).expect("hop named");
+        assert_eq!(failure.hop, 0);
+        assert!(failure.auth_rejected);
+    }
+
+    /// A failure already naming its hop (a hop timeout) is not labelled twice.
+    #[test]
+    fn hop_error_already_labelled_is_kept() {
+        let cfg = hop("inner", 22, "u").to_ssh_config();
+        let timed_out = SessionError::classified(
+            ConnectFailureKind::Timeout,
+            "Jump host hop 2 (inner:22) timed out after 2s",
+        );
+        let labelled = label_hop_error(timed_out, 1, &cfg);
+        assert_eq!(
+            labelled.user_message(),
+            "Jump host hop 2 (inner:22) timed out after 2s"
+        );
     }
 
     /// Build an SSH target config with the given inline jump-host chain. A short
