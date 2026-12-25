@@ -64,7 +64,7 @@
               }
             },
             {
-              "description": "Directory to start the shell in (defaults to home)",
+              "description": "Directory the shell opens in. Empty: the shell's usual directory",
               "fieldType": {
                 "kind": "directory",
                 "type": "filePath"
@@ -107,7 +107,7 @@
         {
           "fields": [
             {
-              "description": "Extra environment variables for the spawned shell. These override any inherited value of the same name.",
+              "description": "Extra variables set for the shell. They replace an inherited value of the same name",
               "fieldType": {
                 "type": "keyValueList"
               },
@@ -641,7 +641,7 @@
               "supportsTildeExpansion": false
             },
             {
-              "description": "Additional environment variables for the remote shell",
+              "description": "Extra variables set for the shell. They replace an inherited value of the same name",
               "fieldType": {
                 "type": "keyValueList"
               },
@@ -1090,7 +1090,7 @@
           "fields": [
             {
               "default": "new",
-              "description": "Start a new container from an image, or connect to a container that is already running",
+              "description": "Start a new container from an image, or connect to an existing container or Compose service",
               "fieldType": {
                 "options": [
                   {
@@ -1098,7 +1098,7 @@
                     "value": "new"
                   },
                   {
-                    "label": "Existing (running) container",
+                    "label": "Existing container",
                     "value": "existing"
                   },
                   {
@@ -1109,13 +1109,39 @@
                 "type": "select"
               },
               "key": "containerMode",
-              "label": "Container",
+              "label": "Start from",
               "required": false,
               "supportsEnvExpansion": false,
               "supportsTildeExpansion": false
             },
             {
-              "description": "Name or ID of the already-running container to open a shell in — pick one of the listed containers or type it",
+              "default": "auto",
+              "description": "Container runtime to use (Auto detects Docker or Podman)",
+              "fieldType": {
+                "options": [
+                  {
+                    "label": "Auto (detect)",
+                    "value": "auto"
+                  },
+                  {
+                    "label": "Docker",
+                    "value": "docker"
+                  },
+                  {
+                    "label": "Podman",
+                    "value": "podman"
+                  }
+                ],
+                "type": "select"
+              },
+              "key": "runtime",
+              "label": "Runtime",
+              "required": false,
+              "supportsEnvExpansion": false,
+              "supportsTildeExpansion": false
+            },
+            {
+              "description": "Name or ID of the container to open a shell in — pick one of the listed containers or type it",
               "fieldType": {
                 "type": "dockerContainer"
               },
@@ -1171,9 +1197,32 @@
               }
             },
             {
-              "description": "Shell to use inside the container. Empty: bash when the container has it, else sh",
+              "description": "Shell to run inside the container. Pick one or type a path. Empty: bash when the container has it, else sh",
               "fieldType": {
-                "type": "text"
+                "options": [
+                  {
+                    "description": "bash when the container has it, else sh",
+                    "label": "Auto",
+                    "value": ""
+                  },
+                  {
+                    "label": "bash",
+                    "value": "bash"
+                  },
+                  {
+                    "label": "sh",
+                    "value": "sh"
+                  },
+                  {
+                    "label": "zsh",
+                    "value": "zsh"
+                  },
+                  {
+                    "label": "ash",
+                    "value": "ash"
+                  }
+                ],
+                "type": "combobox"
               },
               "key": "shell",
               "label": "Shell",
@@ -1183,12 +1232,12 @@
               "supportsTildeExpansion": false
             },
             {
-              "description": "Initial working directory inside the container",
+              "description": "Directory the shell opens in. Empty: the shell's usual directory",
               "fieldType": {
                 "type": "text"
               },
               "key": "workingDirectory",
-              "label": "Working directory",
+              "label": "Starting directory",
               "placeholder": "/workspace",
               "required": false,
               "supportsEnvExpansion": false,
@@ -1217,32 +1266,6 @@
                 "field": "containerMode",
                 "negate": true
               }
-            },
-            {
-              "default": "auto",
-              "description": "Container runtime to use (Auto detects Docker or Podman)",
-              "fieldType": {
-                "options": [
-                  {
-                    "label": "Auto (detect)",
-                    "value": "auto"
-                  },
-                  {
-                    "label": "Docker",
-                    "value": "docker"
-                  },
-                  {
-                    "label": "Podman",
-                    "value": "podman"
-                  }
-                ],
-                "type": "select"
-              },
-              "key": "runtime",
-              "label": "Runtime",
-              "required": false,
-              "supportsEnvExpansion": false,
-              "supportsTildeExpansion": false
             }
           ],
           "key": "container",
@@ -1251,12 +1274,12 @@
         {
           "fields": [
             {
-              "description": "Environment variables to set inside the container",
+              "description": "Extra variables set for the shell. They replace an inherited value of the same name",
               "fieldType": {
                 "type": "keyValueList"
               },
               "key": "envVars",
-              "label": "Variables",
+              "label": "Environment variables",
               "required": false,
               "supportsEnvExpansion": true,
               "supportsTildeExpansion": false
@@ -1356,7 +1379,7 @@
               "supportsTildeExpansion": false
             },
             {
-              "description": "Directory to start the shell in (defaults to home)",
+              "description": "Directory the shell opens in. Empty: the shell's usual directory",
               "fieldType": {
                 "kind": "directory",
                 "type": "filePath"
@@ -1393,7 +1416,7 @@
               "supportsTildeExpansion": false
             },
             {
-              "description": "Additional environment variables for the WSL shell",
+              "description": "Extra variables set for the shell. They replace an inherited value of the same name",
               "fieldType": {
                 "type": "keyValueList"
               },
