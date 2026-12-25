@@ -7,7 +7,6 @@ import {
   ConfirmDialog,
   EmptyState,
   Select,
-  StatusDot,
   Tooltip,
   TruncatedText,
   toast,
@@ -16,6 +15,7 @@ import { SidebarSectionHeader } from "@/components/Sidebar/SidebarSectionHeader"
 import { t, tf } from "@/i18n/catalog";
 import { HistoryGapRow } from "./HistoryGapRow";
 import { HistoryRunRow } from "./HistoryRunRow";
+import { RunOutcomeIcon } from "./RunOutcomeIcon";
 import {
   lastHistorySummary,
   mergeHistory,
@@ -321,7 +321,7 @@ export function HistorySection({ automationId, onFilterChange, collapse }: Histo
           aria-label={lastFailed ? `${last.text} · ${lastFailed}` : last.text}
           data-testid="automation-history-last"
         >
-          <StatusDot tone={last.tone} size="sm" ariaHidden />
+          <RunOutcomeIcon tone={last.tone} />
           {/* Each part wraps whole with the "·" before it; the line clips the one
               that would lead a line, as on the run rows (#6448). */}
           <span className="automation-history__last-line">

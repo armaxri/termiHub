@@ -116,6 +116,17 @@ describe("the closed History's summary (#6431)", () => {
     expect(lastHistorySummary([], [], now)).toBeNull();
   });
 
+  it("says and marks a run that completed with failed steps as its row does (#8585)", () => {
+    const tolerated = {
+      ...run("r3", 4),
+      status: "completed",
+      continuedFailures: 1,
+    } as AutomationRun;
+    const last = lastHistorySummary([tolerated], [], now);
+    expect(last?.tone).toBe("warning");
+    expect(last?.text).toMatch(/^Last: Completed, 1 step failed · \S+/);
+  });
+
   describe("an older failure the newest entry hides (#6448)", () => {
     const completed = { ...run("r2", 12), status: "completed" } as AutomationRun;
     const failedToStart = scheduleGaps(

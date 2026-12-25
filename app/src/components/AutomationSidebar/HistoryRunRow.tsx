@@ -1,11 +1,5 @@
 import { useRef, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
-import {
-  CalendarClock,
-  CheckCircle2,
-  ChevronRight,
-  CornerDownRight,
-  type LucideIcon,
-} from "lucide-react";
+import { CalendarClock, ChevronRight, CornerDownRight, type LucideIcon } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import {
   DeleteMenuItem,
@@ -16,6 +10,7 @@ import {
 } from "@/components/ui";
 import { tf } from "@/i18n/catalog";
 import { HistoryRunMenuItems } from "./HistoryRunMenuItems";
+import { RunOutcomeIcon } from "./RunOutcomeIcon";
 import type { RunSchedule } from "./historyEntries";
 import type { AutomationRun } from "@/types/generated/AutomationRun";
 import { formatAbsoluteTime } from "@/utils/formatters";
@@ -89,13 +84,6 @@ const GIVE_WAY = ["tag", "target", "time", "outcome"];
  */
 const TWIN_GIVE_WAY = ["tag", "time", "outcome", "target"];
 
-/** The icon beside a run's outcome word: its shape, not only its colour, differs (#6214). */
-const OUTCOME_ICON: Record<AutomationRun["status"], LucideIcon> = {
-  completed: CheckCircle2,
-  failed: MEANING_ICONS.failure,
-  cancelled: MEANING_ICONS.stop,
-};
-
 /** The mark of who started a run, beside its dot; `null` for you (#6183, macro-3). */
 function originMark(origin: AutomationRun["origin"]): {
   kind: "schedule" | "trigger" | "automation";
@@ -163,12 +151,9 @@ export function HistoryRunRow({
   const triggerParts = automationRunTriggerParts(run, schedule?.name);
   // A caller's name keeps its end, the part that tells callers apart.
   const tagKeepEnd = run.origin === "run-by-automation" ? MIDDLE_TRUNCATION_TAIL_CHARS : 0;
-  // Completed with failed steps is a warning, in words and by its icon (#6492).
+  // Completed with failed steps is a warning, in words and by its icon (#6492):
+  // the tone picks the outcome's glyph, as on every History line (#8585).
   const tone = automationRunRowTone(run);
-  const OutcomeIcon =
-    tone === "warning" && run.status === "completed"
-      ? MEANING_ICONS.warning
-      : OUTCOME_ICON[run.status];
   const outcome = automationRunRowOutcome(run);
   // The terminal it typed into (#7246); an older record without one has no part.
   const target = automationRunTargetParts(run);
@@ -328,14 +313,10 @@ export function HistoryRunRow({
                   : "automation-history__chevron"
               }
             />
-            <OutcomeIcon
-              size={ICON_SIZE.xs}
+            <RunOutcomeIcon
+              tone={tone}
               // The word gave way on a twin run (#8118): the icon says it instead.
-              {...(fit?.outcome === "hidden"
-                ? { role: "img", "aria-label": outcome }
-                : { "aria-hidden": true })}
-              className="automation-history__outcome-icon"
-              data-tone={tone}
+              {...(fit?.outcome === "hidden" ? { role: "img", "aria-label": outcome } : {})}
               data-testid={`automation-run-outcome-icon-${run.id}`}
             />
             <span className="automation-history__main">

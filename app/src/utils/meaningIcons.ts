@@ -22,6 +22,7 @@ import {
   Plug,
   RadioTower,
   RefreshCw,
+  RotateCcw,
   ShieldEllipsis,
   Signal,
   Stethoscope,
@@ -167,6 +168,12 @@ import { StopIcon } from "@/components/ui/StopIcon";
  *   shell `>_` that "New shell session" draws beside it, nor the tree list
  *   that the status bar's "View processes" draws.
  *
+ * - `runAgain`: Run again, running a past run once more (#8585): a past
+ *   automation run's "Run again…" in its History details and its row menu,
+ *   and a past network-tool run's Re-run. The counter-clockwise arrow, so it
+ *   is not Connect's play triangle nor Retry's circling arrows. The arrow also
+ *   means Restart, Reset to default and Reload, which import it directly.
+ *
  * `meaningIcons.guard.test.ts` fails when a production file imports a
  * connection-type glyph for anything but its type, when two meanings share a
  * glyph, or when a file other than this map imports one of the action glyphs
@@ -204,6 +211,7 @@ export const MEANING_ICONS = {
   restoreBackup: ArchiveRestore,
   update: CircleArrowUp,
   runningSessions: LayoutList,
+  runAgain: RotateCcw,
 } as const satisfies Record<string, LucideIcon>;
 
 /** A key of {@link MEANING_ICONS}. */
