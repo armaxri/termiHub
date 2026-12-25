@@ -13,6 +13,7 @@ import {
 } from "@/utils/tunnelHost";
 import type { PairStatus } from "@/utils/tunnelChain";
 import { tunnelRowTooltip } from "./tunnelRowTooltip";
+import { t } from "@/i18n/catalog";
 
 interface TunnelListItemProps {
   tunnel: TunnelConfig;
@@ -151,10 +152,10 @@ export function TunnelListItem({
   const extra =
     companionRedundant && onRemoveCompanion
       ? {
-          text: "Linked hop is now redundant.",
+          text: t("tunnel.hop.redundant"),
           testId: `tunnel-redundant-${tunnel.id}`,
           action: {
-            label: "Remove hop",
+            label: t("tunnel.hop.remove"),
             testId: `tunnel-remove-redundant-${tunnel.id}`,
             onSelect: onRemoveCompanion,
           },

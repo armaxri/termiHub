@@ -852,6 +852,8 @@ const en = {
   "tunnel.editor.target.missing": "Enter what to reach, for example db.internal.",
   "tunnel.sentence.local.open": "It reaches what you enter above, through {server}.",
   "tunnel.name.remote": "Port {port} for {server}",
+  "tunnel.hop.redundant": "Linked hop is now redundant.",
+  "tunnel.hop.remove": "Remove hop",
   "tunnel.name.dynamic": "Browse through {server}",
   "tunnel.editor.name.placeholder.remote": "e.g. My web app",
   "tunnel.editor.name.placeholder.dynamic": "e.g. Office network",
