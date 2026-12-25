@@ -7,8 +7,31 @@
 //! of the interactive exec itself, so it costs no extra round trip and works
 //! the same for new, existing and Compose containers.
 
+use crate::connection::SelectOption;
+
 /// Placeholder and hint text for the Shell field.
 pub(super) const AUTO_SHELL_LABEL: &str = "Auto (bash, else sh)";
+
+/// The shells the Shell field suggests (#8757): Auto (an empty value), then
+/// the common container shells. Any other shell can still be typed.
+pub(super) fn shell_suggestions() -> Vec<SelectOption> {
+    let auto = SelectOption {
+        value: String::new(),
+        label: "Auto".to_string(),
+        description: Some("bash when the container has it, else sh".to_string()),
+    };
+    std::iter::once(auto)
+        .chain(
+            ["bash", "sh", "zsh", "ash"]
+                .into_iter()
+                .map(|name| SelectOption {
+                    value: name.to_string(),
+                    label: name.to_string(),
+                    description: None,
+                }),
+        )
+        .collect()
+}
 
 /// The probe an empty Shell field runs: `exec` bash when it is on the
 /// container's `PATH`, else `exec` sh. `exec` replaces the probing shell, so
@@ -31,6 +54,16 @@ pub(super) fn shell_command(shell: Option<&str>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suggestions_start_with_auto_then_the_common_shells() {
+        let options = shell_suggestions();
+        let values: Vec<&str> = options.iter().map(|o| o.value.as_str()).collect();
+        assert_eq!(values, vec!["", "bash", "sh", "zsh", "ash"]);
+        assert_eq!(options[0].label, "Auto");
+        // Picking Auto stores the empty value, which runs the probe.
+        assert_eq!(shell_command(Some(&options[0].value)), shell_command(None));
+    }
 
     #[test]
     fn a_configured_shell_runs_as_is() {

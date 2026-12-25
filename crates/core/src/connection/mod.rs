@@ -45,6 +45,7 @@ pub mod schema_defaults;
 pub mod secrets;
 pub mod serial_advisory;
 pub mod serial_line;
+pub mod shared_fields;
 pub mod shell_hook;
 pub mod ssh_agent_forwarding;
 pub mod ssh_algorithms;

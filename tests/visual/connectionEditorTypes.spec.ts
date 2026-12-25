@@ -89,7 +89,7 @@ const ROWS = {
   "docker-existing": row("Running web container", "docker", {
     containerMode: "existing",
     existingContainer: "shop-web-1",
-    shell: "/bin/sh",
+    shell: "sh",
   }),
   "docker-compose": row("Compose web service", "docker", {
     containerMode: "compose",
@@ -127,16 +127,35 @@ const SCROLL_TO: Record<TypeState, string> = {
   vnc: "host",
   rdp: "host",
 };
+/**
+ * The field a state fills in first, where it is not the first required one.
+ * Docker's container lists come from the runtime, so in Existing and Compose
+ * mode Runtime is picked before the container (#8757) and is the field the
+ * first view must show (#7912).
+ */
+const FIRST_FIELD: Partial<Record<TypeState, string>> = {
+  "docker-existing": "runtime",
+  "docker-compose": "runtime",
+};
 type TestState = "test-reached" | "test-refused" | "test-canceled";
 type WslState = "wsl-no-distributions" | "wsl-distribution-missing";
 type SshState = "ssh-new" | "ssh-auth-open";
+type DockerState = "docker-stopped-picked";
 
-const STATES: Record<TypeState | TestState | WslState | SshState, string> = {
+/** A Docker connection to the listed container that is stopped (#8757). */
+const STOPPED_DOCKER_ROW = row("Old database", "docker", {
+  containerMode: "existing",
+  existingContainer: "postgres",
+});
+
+const STATES: Record<TypeState | TestState | WslState | SshState | DockerState, string> = {
   serial: "Edit a serial connection: port, speed and framing.",
   telnet: "Edit a Telnet connection that signs in with a password.",
   "docker-new": "Edit a Docker connection that starts a new container from an image.",
   "docker-existing": "Edit a Docker connection to a container that is already running.",
   "docker-compose": "Edit a Docker connection to a Compose service.",
+  "docker-stopped-picked":
+    "Edit a Docker connection to a stopped container: what happens when I connect?",
   wsl: "Edit a WSL connection: distribution and starting directory.",
   ftp: "Edit an anonymous FTP connection.",
   vnc: "Edit a VNC connection.",
@@ -250,9 +269,9 @@ function requiredKeys(type: string): string[] {
  * first required one when the type has any) inside the editor's scroll area,
  * not below the fold under the optional Description and Favorite.
  */
-async function expectFirstFieldInView(page: Page, type: string): Promise<void> {
+async function expectFirstFieldInView(page: Page, type: string, firstKey?: string): Promise<void> {
   const editor = page.locator(EDITOR);
-  const keys = requiredKeys(type);
+  const keys = firstKey ? [firstKey] : requiredKeys(type);
   const field = keys.length
     ? editor.locator(keys.map((k) => id(`dynamic-field-${k}`)).join(", ")).first()
     : editor.locator('[data-testid^="dynamic-field-"]').first();
@@ -330,6 +349,29 @@ async function expectReadsInFull(page: Page, testId: string): Promise<void> {
   expect(fit.inside, `${testId} inside the footer (${JSON.stringify(fit)})`).toBe(true);
 }
 
+/**
+ * #8757: the Docker editor picks the runtime before the container list it
+ * fetches, marks stopped containers, and suggests shells.
+ */
+async function expectDockerExistingLayout(page: Page): Promise<void> {
+  const editor = page.locator(EDITOR);
+  const order = await editor
+    .locator('[data-testid^="dynamic-field-"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+  const at = (key: string) => order.indexOf(`dynamic-field-${key}`);
+  expect(at("containerMode")).toBeGreaterThanOrEqual(0);
+  expect(at("runtime"), "Runtime right under the mode").toBe(at("containerMode") + 1);
+  expect(at("runtime")).toBeLessThan(at("existingContainer"));
+  await expect(editor.locator(id("field-existingContainer-stopped-postgres"))).toHaveText(
+    "Stopped"
+  );
+  await expect(editor.locator(id("field-existingContainer-stopped-shop-web-1"))).toHaveCount(0);
+  await expect(editor.locator(id("field-shell-toggle"))).toBeVisible();
+  await expect(editor.locator(id("dynamic-field-workingDirectory"))).toContainText(
+    "Starting directory"
+  );
+}
+
 /** Point the open Telnet editor at `host` and run its Test. */
 async function runTest(page: Page, host: string): Promise<void> {
   await openEditor(page, TEST_ROW.id);
@@ -346,7 +388,7 @@ for (const win of CAPTURE_WINDOWS) {
         await boot(page, SCENARIO, theme);
         for (const state of Object.keys(ROWS) as TypeState[]) {
           await openEditor(page, ROWS[state].id);
-          await expectFirstFieldInView(page, ROWS[state].config.type);
+          await expectFirstFieldInView(page, ROWS[state].config.type, FIRST_FIELD[state]);
           await expectChoiceHelpClosed(page);
           if (state === "vnc" || state === "rdp") await expectStorageOffSwitch(page);
           await page
@@ -355,6 +397,7 @@ for (const win of CAPTURE_WINDOWS) {
               (document.activeElement as HTMLElement | null)?.blur();
               el.scrollIntoView({ block: "start" });
             });
+          if (state === "docker-existing") await expectDockerExistingLayout(page);
           if (state === "serial") {
             // The Port field counts the detected ports and names the device (#6932).
             await expect(page.locator(`${EDITOR} ${id("field-port-count")}`)).toHaveText(
@@ -367,6 +410,24 @@ for (const win of CAPTURE_WINDOWS) {
           await restPointer(page);
           await CAPTURES.shoot(page, state, win, theme, EDITOR);
         }
+      });
+
+      test("Docker: a stopped container picked", async ({ page }) => {
+        await boot(
+          page,
+          { ...SCENARIO, extraConnections: [...SCENARIO.extraConnections!, STOPPED_DOCKER_ROW] },
+          theme
+        );
+        await openEditor(page, STOPPED_DOCKER_ROW.id);
+        await expect(
+          page.locator(`${EDITOR} ${id("field-existingContainer-stopped-hint")}`)
+        ).toHaveText("Stopped. termiHub offers to start it when you connect.");
+        await page.locator(`${EDITOR} ${id("dynamic-field-containerMode")}`).evaluate((el) => {
+          (document.activeElement as HTMLElement | null)?.blur();
+          el.scrollIntoView({ block: "start" });
+        });
+        await restPointer(page);
+        await CAPTURES.shoot(page, "docker-stopped-picked", win, theme, EDITOR);
       });
 
       // #6991: no distribution installed shows how to install one, not an

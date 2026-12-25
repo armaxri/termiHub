@@ -214,6 +214,10 @@ const en = {
     "The container engine refused to start the container. Its reply is below.",
   // The container picker when the engine can't be reached (#6993).
   "connection.containerList.unavailable": "{heading}. You can still type {fallback}.",
+  "connection.containerList.stopped": "Stopped",
+  "connection.containerList.stoppedPicked":
+    "Stopped. termiHub offers to start it when you connect.",
+  "combobox.showSuggestions": "Show suggestions for {label}",
   // An unusable SSH key, no shared SSH algorithm, a refusing proxy and a
   // refused shell (#6589).
   "connection.heading.keyUnusable": "The SSH key file can't be read",
