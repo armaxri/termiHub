@@ -16,6 +16,7 @@ import { setupSettingsRegion, seedSettings } from "@/test/settingsRegionTestHarn
 import { checkA11y } from "@/test/axe";
 import { TooltipProvider } from "@/components/ui";
 import type { ConnectionFolder, RemoteAgentDefinition } from "@/types/connection";
+import { expectPointerDraggable } from "@/test/dragDescription";
 
 vi.mock("@/services/api", () => ({
   listAvailableShells: vi.fn(() => Promise.resolve([])),
@@ -130,7 +131,7 @@ describe("ConnectionList — move folders (#6839)", () => {
 
   it("the folder row is draggable", async () => {
     await render();
-    expect(row("Prod").getAttribute("aria-roledescription")).toBe("draggable");
+    expectPointerDraggable(row("Prod"));
     // Still a tree item, not a button.
     expect(row("Prod").getAttribute("role")).toBe("treeitem");
   });

@@ -1,5 +1,6 @@
 import { memo, useCallback, useMemo, useRef } from "react";
 import { useDraggable } from "@dnd-kit/core";
+import { pointerDragAttributes } from "@/components/ui/dndSetup";
 import { Link, Star } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { connectionNetworkTarget } from "@/utils/networkToolActions";
@@ -347,7 +348,7 @@ export const AgentConnectionItem = memo(function AgentConnectionItem({
               described={!!definition.description}
               testId={`agent-definition-${definition.id}`}
               title={`${definition.name} (${definition.sessionType}${definition.persistent ? ", background session" : ""})`}
-              dragAttributes={attributes}
+              dragAttributes={pointerDragAttributes(attributes)}
               dragListeners={listeners}
               onClick={(e) => onConnectionClick(definition.id, e)}
               onDoubleClick={() => {

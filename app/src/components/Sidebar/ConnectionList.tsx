@@ -24,7 +24,7 @@ import {
   DragOverEvent,
   DragStartEvent,
 } from "@dnd-kit/core";
-import { useReorderSensors } from "@/components/ui/ReorderList";
+import { useReorderDnd } from "@/components/ui/ReorderList";
 import { FolderPlus, Plus, Server, Route, Link, Puzzle, Palette, ArrowDownAZ } from "lucide-react";
 import { MEANING_ICONS } from "@/utils/meaningIcons";
 import { connectionCountsByFolder } from "@/utils/connectionTreeTools";
@@ -1124,8 +1124,9 @@ function ConnectionListView() {
   const moveAgentDefToFolder = useAppStore((s) => s.moveAgentDefToFolder);
   const bulkMoveAgentDefsToFolder = useAppStore((s) => s.bulkMoveAgentDefsToFolder);
 
-  // The drag sensors every reorderable list shares (#7906).
-  const sensors = useReorderSensors();
+  // The drag setup every reorderable list shares (#7906, #8589). A remote
+  // agent's drag data has no name, so it is looked up by its id.
+  const dnd = useReorderDnd((item) => remoteAgents.find((a) => a.id === item.id)?.name);
 
   const rootFolders = useMemo(() => folders.filter((f) => f.parentId === null), [folders]);
   const rootConnections = useMemo(
@@ -2152,7 +2153,7 @@ function ConnectionListView() {
         folders={folders}
       />
       <DndContext
-        sensors={sensors}
+        {...dnd}
         collisionDetection={pointerWithin}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}

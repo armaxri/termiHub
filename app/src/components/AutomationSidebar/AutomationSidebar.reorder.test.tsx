@@ -23,6 +23,7 @@ import { automationLibraryState } from "@/store/slices/automationStoreState";
 import { setupConnectionsRegion, seedConnectionsRegion } from "@/test/connectionsHarness";
 import { AutomationSidebar } from "./AutomationSidebar";
 import { useAutomationSections } from "./automationSections";
+import { expectPointerDraggable } from "@/test/dragDescription";
 
 setupConnectionsRegion();
 
@@ -87,7 +88,7 @@ describe("reordering automations (#7906)", () => {
   it("makes every row draggable, like a connection row", async () => {
     await render();
     for (const id of ["a", "b", "c"]) {
-      expect(row(id).getAttribute("aria-roledescription")).toBe("draggable");
+      expectPointerDraggable(row(id));
     }
   });
 

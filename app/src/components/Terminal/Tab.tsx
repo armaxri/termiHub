@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { pointerDragAttributes } from "@/components/ui/dndSetup";
 import { sessionTabId } from "@/components/SplitView/paneA11y";
 import {
   X,
@@ -380,9 +381,10 @@ export function Tab({
   // Keyboard handling on the focused tab itself (`e.target === e.currentTarget`,
   // no modifiers), so keys typed inside a descendant are never swallowed:
   // - Enter/Space activate it (#5182) — the WAI-ARIA tabs pattern with manual
-  //   activation: arrows (TabBar) only move focus. No dnd-kit KeyboardSensor is
-  //   registered, so these keys are not a drag gesture; they stop here so they
-  //   never reach the terminal or a global shortcut handler.
+  //   activation: arrows (TabBar) only move focus. The tab strip's drag setup
+  //   has no keyboard sensor (`ui/dndSetup`, #8589), so these keys are not a
+  //   drag gesture; they stop here so they never reach the terminal or a
+  //   global shortcut handler.
   // - Delete/Backspace close it: the close glyph is a pointer-only
   //   affordance (a nested button inside `role="tab"` is invalid), so this goes
   //   through the same guarded path as the X.
@@ -458,7 +460,7 @@ export function Tab({
       data-testid={`tab-${tab.id}`}
       data-title-floor={titleFloor > 0 ? titleFloor : undefined}
       data-title-reserve={titleReserve > 0 ? titleReserve : undefined}
-      {...attributes}
+      {...pointerDragAttributes(attributes)}
       {...listeners}
       // Tablist semantics (#2071): override dnd-kit's default `role="button"` /
       // `tabIndex={0}` so each tab is announced as a selectable tab and the tab

@@ -2,6 +2,7 @@ import type React from "react";
 import { flushSync } from "react-dom";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { pointerDragAttributes } from "@/components/ui/dndSetup";
 import { ChevronRight, GripVertical } from "lucide-react";
 import { BLOCKED_GLYPH, BLOCKED_WORD } from "@/components/Sidebar/wordMark";
 import { t } from "@/i18n/catalog";
@@ -128,7 +129,7 @@ export function StepRow({
           type="button"
           className="automation-step__grip"
           data-testid={`automation-editor-step-grip-${path}`}
-          {...attributes}
+          {...pointerDragAttributes(attributes)}
           {...listeners}
           onKeyDown={handleGripKey}
           aria-label={`Reorder step ${index + 1}`}

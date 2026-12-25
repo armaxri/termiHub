@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
-  useSensor,
-  useSensors,
   type Announcements,
   type DragAbortEvent,
   type DragEndEvent,
@@ -11,7 +9,7 @@ import {
   type DragPendingEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { ReleaseScopedPointerSensor } from "@/utils/releaseScopedPointerSensor";
+import { DND_KEYBOARD_ROUTE, useDndSetup } from "@/components/ui/dndSetup";
 import { Copy, MoveRight } from "lucide-react";
 import type { FileEntry } from "@/types/connection";
 import { describeEntries, type FileTransferOperation } from "@/utils/fileDragMove";
@@ -148,14 +146,21 @@ export function FileBrowserDndProvider({
   onDragOut,
   children,
 }: FileBrowserDndProviderProps) {
-  // An 8px activation distance keeps plain clicks, double-clicks and the
-  // right-click context menu working on rows.
-  const sensors = useSensors(useSensor(ReleaseScopedPointerSensor, POINTER_SENSOR_OPTIONS));
   const [dragging, setDragging] = useState<FileEntry[] | null>(null);
   const [copyMode, setCopyMode] = useState(false);
   // The drop target under the pointer, so the chip can say why it is refused (#8317).
   const [overDrop, setOverDrop] = useState<FileDropData | null>(null);
   const copyRef = useRef(false);
+  // An 8px activation distance keeps plain clicks, double-clicks and the
+  // right-click context menu working on rows. "Move to…" in a row's menu is
+  // the keyboard way (#8589). The announcements
+  // say move or copy, from the held modifier.
+  const fileAnnouncements = useMemo(() => announcements(() => copyRef.current), []);
+  const dnd = useDndSetup({
+    pointer: POINTER_SENSOR_OPTIONS,
+    keyboardRoute: DND_KEYBOARD_ROUTE.menu,
+    announcements: fileAnnouncements,
+  });
   const draggingRef = useRef<FileEntry[] | null>(null);
   const draggedOutRef = useRef(false);
   const onDragOutRef = useRef(onDragOut);
@@ -336,7 +341,7 @@ export function FileBrowserDndProvider({
 
   return (
     <DndContext
-      sensors={sensors}
+      {...dnd}
       collisionDetection={fileListCollisionDetection}
       onDragPending={handleDragPending}
       onDragAbort={handleDragAbort}
@@ -351,7 +356,6 @@ export function FileBrowserDndProvider({
         );
         setActiveDrag(null);
       }}
-      accessibility={{ announcements: announcements(() => copyRef.current) }}
     >
       <FileDragSourceProvider judge={moveJudge}>{children}</FileDragSourceProvider>
       <DragOverlay dropAnimation={null}>
