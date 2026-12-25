@@ -14,7 +14,7 @@ import type { StateCreator } from "zustand";
 import { toast } from "@/components/ui";
 import { canMoveTabToWindow } from "@/components/Terminal/tabMenuCapabilities";
 import type { PanelNode, TerminalTab } from "@/types/terminal";
-import type { MoveWindowTarget } from "@/types/window";
+import type { HandoffGroup, MoveWindowTarget } from "@/types/window";
 import { errorMessage } from "@/utils/errorMessage";
 import { frontendLog } from "@/utils/frontendLog";
 import { quoteName } from "@/utils/joinWords";
@@ -22,6 +22,7 @@ import { findLeaf, getAllLeaves, removeLeaf, simplifyTree, updateLeaf } from "@/
 import type { AppState } from "./appStore";
 import { buildHandoffBatch, sendHandoffBatch } from "./handoffBatch";
 import { removeTabFromLeaf } from "./layoutHelpers";
+import { describeMovedGroup, newGroupMoveKey } from "./movedGroupHandoff";
 import type { LayoutCommit } from "./slices/layoutCommit";
 import { describeMoveTarget, finishTabMove } from "./tabMoveFeedback";
 import { prunedTabsState, releaseTabFromSharedRegions } from "./tabTeardown";
@@ -162,12 +163,14 @@ export function createTabWindowMoves(
 
   /**
    * Hand `located` to `target`. `beforeFinish` runs once some tab moved, just
-   * before the shared ending focuses the destination.
+   * before the shared ending focuses the destination. A whole-group move
+   * passes its `group`; its Retry keeps it, so the rest joins that group.
    */
   const handOff = async (
     located: readonly LocatedTab[],
     target: MoveWindowTarget,
-    beforeFinish?: () => void
+    beforeFinish?: () => void,
+    group?: HandoffGroup
   ): Promise<void> => {
     const dirty = get().editorDirtyTabs;
     const stuck = located
@@ -184,7 +187,8 @@ export function createTabWindowMoves(
     ];
     const batch = buildHandoffBatch(
       ordered.map((l) => l.tab),
-      get().tabTerminalOptions
+      get().tabTerminalOptions,
+      group
     );
     const sessionIds = ordered.flatMap((l) => (l.tab.sessionId ? [l.tab.sessionId] : []));
     // Moving sessions survive their source view unmounting (#1900 seam).
@@ -223,7 +227,7 @@ export function createTabWindowMoves(
           ? `Couldn't move ${stayed.length} of ${tabCount(located.length)} to ${describeMoveTarget(target)}`
           : `Couldn't move ${tabCount(stayed.length)} to ${describeMoveTarget(target)}`,
         reason: result.error ?? stayReason(stuck),
-        retry: () => void moveTabsToWindow(stayed, retryTarget),
+        retry: () => void retryTabs(stayed, retryTarget, group),
       });
     }
     if (result.sent === 0) return;
@@ -231,10 +235,18 @@ export function createTabWindowMoves(
     await finishTabMove(get, target);
   };
 
-  const moveTabsToWindow: TabWindowMoves["moveTabsToWindow"] = async (tabIds, target) => {
+  /** Move the tabs `tabIds` again, into the moved `group` when they belong to one. */
+  const retryTabs = async (
+    tabIds: readonly string[],
+    target: MoveWindowTarget,
+    group?: HandoffGroup
+  ): Promise<void> => {
     const located = locate(tabIds);
-    if (located.length > 0) await handOff(located, target);
+    if (located.length > 0) await handOff(located, target, undefined, group);
   };
+
+  const moveTabsToWindow: TabWindowMoves["moveTabsToWindow"] = (tabIds, target) =>
+    retryTabs(tabIds, target);
 
   const movePanelToWindow: TabWindowMoves["movePanelToWindow"] = async (panelId, target) => {
     const leaf = findLeaf(curLayout().rootPanel, panelId);
@@ -252,16 +264,25 @@ export function createTabWindowMoves(
     const root = groupId === layout.activeTabGroupId ? layout.rootPanel : group.rootPanel;
     const located = locate(getAllLeaves(root).flatMap((leaf) => leaf.tabs.map((t) => t.id)));
     if (located.length === 0) return;
-    await handOff(located, target, () => {
-      // The whole group left: its now-empty chip goes too (not the only group).
-      const now = curLayout();
-      const left = now.tabGroups.find((g) => g.id === groupId);
-      if (!left || now.tabGroups.length <= 1) return;
-      const leftRoot = groupId === now.activeTabGroupId ? now.rootPanel : left.rootPanel;
-      if (getAllLeaves(leftRoot).every((leaf) => leaf.tabs.length === 0)) {
-        get().closeTabGroup(groupId);
-      }
-    });
+    // The destination rebuilds the group with its name, color and layout (#8697).
+    const activePanelId =
+      groupId === layout.activeTabGroupId ? layout.activePanelId : group.activePanelId;
+    const moved = describeMovedGroup(group, root, activePanelId, newGroupMoveKey());
+    await handOff(
+      located,
+      target,
+      () => {
+        // The whole group left: its now-empty chip goes too (not the only group).
+        const now = curLayout();
+        const left = now.tabGroups.find((g) => g.id === groupId);
+        if (!left || now.tabGroups.length <= 1) return;
+        const leftRoot = groupId === now.activeTabGroupId ? now.rootPanel : left.rootPanel;
+        if (getAllLeaves(leftRoot).every((leaf) => leaf.tabs.length === 0)) {
+          get().closeTabGroup(groupId);
+        }
+      },
+      moved
+    );
   };
 
   return { departTabs, moveTabsToWindow, movePanelToWindow, moveTabGroupToWindow };
