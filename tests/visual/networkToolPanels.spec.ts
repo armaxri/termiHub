@@ -652,9 +652,10 @@ for (const viewport of WINDOWS) {
         await boot(page, theme, "wol", { answers: { network_wol_devices_list: WOL_DEVICES } });
         await fillWol(page);
         await page.locator(id("wol-send")).click();
-        // The sent confirmation is the shared success line with its glyph (#8438).
-        const sent = page.locator(`${id("wol-sent")}[data-kind="success"]`);
-        await expect(sent).toContainText("Magic packet sent");
+        // The sent note is the shared status line with its glyph (#8438), neutral
+        // because Wake-on-LAN gets no reply (#8818).
+        const sent = page.locator(`${id("wol-sent")}[data-kind="info"]`);
+        await expect(sent).toContainText("Packet sent");
         await expect(sent.locator("svg.ui-inline-status__icon")).toHaveCount(1);
         // A finished send in the shown tab leaves no mark; never a failed one.
         await expectToolTabMark(page, null);
