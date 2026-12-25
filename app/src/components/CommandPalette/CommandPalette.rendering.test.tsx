@@ -39,8 +39,8 @@ describe("CommandPalette", () => {
     expect(row).not.toBeNull();
     expect(row?.querySelector(".command-palette__label")?.textContent).toBe("Production Server");
     // Sentence case, no all-caps badge (#6183, files-4): the type's own name,
-    // or its id while the registry has none.
-    expect(row?.querySelector(".command-palette__type")?.textContent).toBe("ssh");
+    // also while the registry has none, never its raw id (#8737).
+    expect(row?.querySelector(".command-palette__type")?.textContent).toBe("SSH");
     act(() =>
       useAppStore.setState({
         connectionTypes: [{ typeId: "ssh", displayName: "SSH" } as never],
@@ -77,6 +77,8 @@ describe("CommandPalette", () => {
       typeInto("close tab");
       const reason = closeTab()?.querySelector(".command-palette__reason");
       expect(reason?.textContent).toBe("No tab open");
+      // Cut at its end and named in full on hover, by the shared primitive (#8737).
+      expect(reason?.querySelector(".ui-truncate")?.textContent).toBe("No tab open");
       expect(closeTab()?.getAttribute("title")).toBeNull();
     });
 

@@ -50,6 +50,53 @@ function tab(id: string, title: string, current = false): PaletteEntry {
 
 const keysOf = (entries: PaletteEntry[]) => entries.map((e) => e.key);
 
+/** A service's action row, named after it, as `serviceEntries` makes it (#8737). */
+function serviceAction(id: string, verb: string, available = true): PaletteEntry {
+  return {
+    kind: "command",
+    key: `command:${verb}-service-${id}`,
+    label: id,
+    does: verb,
+    subject: `service:${id}`,
+    searchText: `${verb} service: ${id}`,
+    accelerator: null,
+    available,
+    aliases: [],
+    service: true,
+    run: () => {},
+  };
+}
+
+describe("emptyQuerySections: one row per service (#8737)", () => {
+  it("lists each service once, by its first action that can run", () => {
+    const entries = [
+      serviceAction("shop", "start"),
+      serviceAction("shop", "activity"),
+      serviceAction("shop", "edit"),
+      serviceAction("docs", "stop", false),
+      serviceAction("docs", "edit"),
+      command("command:x", "Stop all services"),
+    ];
+    const services = emptyQuerySections(entries, []).flatMap((s) => s.entries);
+    expect(keysOf(services)).toEqual([
+      "command:x",
+      "command:start-service-shop",
+      "command:edit-service-docs",
+    ]);
+  });
+
+  it("still lets a search find every action, and by its verb", () => {
+    const entries = [serviceAction("shop", "start"), serviceAction("shop", "edit")];
+    expect(keysOf(searchSections(entries, "shop")[0].entries)).toEqual([
+      "command:start-service-shop",
+      "command:edit-service-shop",
+    ]);
+    expect(keysOf(searchSections(entries, "edit shop")[0].entries)).toEqual([
+      "command:edit-service-shop",
+    ]);
+  });
+});
+
 describe("emptyQuerySections (#6478, #6676)", () => {
   it("lists recent picks first, once, then the labelled parts in order", () => {
     const entries = [command("command:a", "Alpha"), workspace("w", "Lab"), tab("t", "bash")];

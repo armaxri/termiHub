@@ -35,7 +35,7 @@ describe("tabPlaceText / openTabHint (#7930)", () => {
   it("says what Enter does on a connection with an open tab", () => {
     expect(openTabHint(place("Lab", false))).toBe("Go to open tab · Lab");
     expect(openTabHint(place("", false))).toBe("Go to open tab");
-    expect(openTabHint(place("Lab", true))).toBe("Open in the current tab");
+    expect(openTabHint(place("Lab", true))).toBe("Current tab");
   });
 });
 
@@ -44,7 +44,7 @@ describe("automationTargetText (#6700)", () => {
     expect(automationTargetText(automation(), "bash", true)).toBe("Run in bash");
     expect(automationTargetText(automation({}, true), "bash", true)).toBe("Run on this computer");
     expect(automationTargetText(automation(), null, true)).toBe("Run: asks where");
-    expect(automationTargetText(automation(), null, false)).toBe("open a terminal first");
+    expect(automationTargetText(automation(), null, false)).toBe("Open a terminal first");
   });
 
   it("says why it cannot run, a notice and triggers off", () => {
@@ -54,7 +54,7 @@ describe("automationTargetText (#6700)", () => {
         "bash",
         true
       )
-    ).toBe("Blocked · short · triggers off");
+    ).toBe("Blocked · short · Triggers off");
     expect(automationTargetText(automation({ notice: "stops at x" }), "bash", true)).toBe(
       "Run in bash · stops at x"
     );

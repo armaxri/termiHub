@@ -60,27 +60,54 @@ type ServiceVerb =
 /** Take a next step of a service, as its row does (`useServiceStepRunner`). */
 export type PaletteServiceStep = (model: ServiceModel, step: ServiceNextStep) => unknown;
 
-/** One run entry: its verb, its label and what it does. */
-type RunEntry = [ServiceVerb, string, () => void];
+/**
+ * One entry: its verb, what its row's end says it does ("Start"), the phrase a
+ * search finds it by ("Start service: Shop", #8737) and what it does.
+ */
+type RunEntry = [ServiceVerb, string, string, () => void];
 
 /** A run action's entry (Start, Retry, Stop or Restart), or none for another. */
 function actionEntry(model: ServiceModel, id: ServiceActionId): RunEntry | null {
   const name = model.name;
   switch (id) {
     case "start":
-      return ["start", tf("service.palette.start", { name }), () => void startService(model)];
+      return [
+        "start",
+        t("service.palette.does.start"),
+        tf("service.palette.start", { name }),
+        () => void startService(model),
+      ];
     case "retry":
-      return ["retry", tf("service.palette.retry", { name }), () => void startService(model)];
+      return [
+        "retry",
+        t("service.palette.does.retry"),
+        tf("service.palette.retry", { name }),
+        () => void startService(model),
+      ];
     case "restart":
-      return ["restart", tf("service.palette.restart", { name }), () => void restartService(model)];
+      return [
+        "restart",
+        t("service.palette.does.restart"),
+        tf("service.palette.restart", { name }),
+        () => void restartService(model),
+      ];
     case "stop":
     case "stopWaiting": {
       const open = model.counters?.active ?? 0;
-      const label =
-        open > 0
-          ? tf("service.palette.stop.open", { name, count: String(open) })
-          : tf("service.palette.stop", { name });
-      return ["stop", label, () => void stopService(model)];
+      const count = String(open);
+      return open > 0
+        ? [
+            "stop",
+            tf("service.palette.does.stop.open", { count }),
+            tf("service.palette.stop.open", { name, count }),
+            () => void stopService(model),
+          ]
+        : [
+            "stop",
+            t("service.palette.does.stop"),
+            tf("service.palette.stop", { name }),
+            () => void stopService(model),
+          ];
     }
     default:
       return null;
@@ -97,6 +124,7 @@ function actionEntry(model: ServiceModel, id: ServiceActionId): RunEntry | null 
 function runEntries(model: ServiceModel, takeStep: PaletteServiceStep): RunEntry[] {
   const stepEntry = (step: ServiceNextStep): RunEntry => [
     "fix",
+    step.label,
     tf("service.palette.step", { step: step.label, name: model.name }),
     // As its row takes it: a failure was already told (`told`).
     () => fireAndForget(Promise.resolve(takeStep(model, step)), `${step.id} service ${model.id}`),
@@ -130,7 +158,9 @@ function paletteName(model: ServiceModel, parent: ServiceModel | undefined): str
  * A service's entries, each with the glyph its row draws (#8419, #8500): its
  * run control, Copy address while it runs, Activity and Edit, the actions its
  * row's menu offers. Typing its name, or what kind it is ("tunnel", "file
- * server"), finds them, as the sidebar's search does.
+ * server"), finds them, as the sidebar's search does. Each leads with the
+ * service's name and says its action at the end; the empty list shows only
+ * the first, its run control (#8737).
  */
 function serviceModelEntries(
   { model: own, texts }: ServiceEntry,
@@ -141,37 +171,47 @@ function serviceModelEntries(
   const can = (id: string) => model.actions.some((action) => action.id === id);
   const icon = serviceGlyph({ type: model.type, hop: parent !== undefined });
   const words = texts.filter((text): text is string => !!text);
-  const entry = (verb: ServiceVerb, label: string, run: () => void): PaletteEntry => ({
+  const entry = (
+    verb: ServiceVerb,
+    does: string,
+    phrase: string,
+    run: () => void
+  ): PaletteEntry => ({
     kind: "command",
     key: `command:${verb}-service-${model.id}`,
-    label,
+    label: model.name,
+    does,
+    subject: `service:${model.id}`,
+    searchText: phrase,
     accelerator: null,
     available: true,
-    aliases: [label, model.technical, model.what, ...words],
+    aliases: [model.technical, model.what, ...words],
     icon,
     service: true,
     run,
   });
-  const named = (id: MessageId) => tf(id, { name: model.name });
+  /** A menu action's entry: its short verb, and its phrase with the name. */
+  const menu = (verb: ServiceVerb, does: MessageId, phrase: MessageId, run: () => void) =>
+    entry(verb, t(does), tf(phrase, { name: model.name }), run);
   const entries: PaletteEntry[] = runEntries(model, takeStep).map((run) => entry(...run));
   if (model.state === "running" && can("copyAddress") && model.address?.copy) {
     const address = model.address;
     entries.push(
-      entry("copy-address", named("service.palette.copyAddress"), () =>
+      menu("copy-address", "service.palette.does.copyAddress", "service.palette.copyAddress", () =>
         fireAndForget(copyServiceAddress(address), `copy address of ${model.id}`)
       )
     );
   }
   if (can("activity")) {
     entries.push(
-      entry("activity", named("service.palette.activity"), () =>
+      menu("activity", "service.palette.does.activity", "service.palette.activity", () =>
         openServiceEditor(model.kind, model.id, "activity")
       )
     );
   }
   if (can("edit")) {
     entries.push(
-      entry("edit", named("service.palette.edit"), () =>
+      menu("edit", "service.palette.does.edit", "service.palette.edit", () =>
         openServiceEditor(model.kind, model.id, "settings")
       )
     );

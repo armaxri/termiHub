@@ -44,6 +44,24 @@ export type PaletteEntry =
       agent?: boolean;
       /** Opens this sub-picker instead of running (#7099). */
       picker?: PaletteMode;
+      /**
+       * What Enter does, at the row's end, on a row named after what it acts
+       * on: an agent's or a service's action leads with its name, as an
+       * automation does, and says its verb here ("Shop · Start", #8737).
+       */
+      does?: string;
+      /**
+       * The agent or service it acts on (`agent:<id>`, `service:<id>`): the
+       * empty list shows one row of each, the first that can run; a search
+       * finds the others (#8737).
+       */
+      subject?: string;
+      /**
+       * Its verb phrase ("Stop service: Shop"), a secondary match key like a
+       * workspace's, so typing the verb still finds a row that leads with the
+       * name (#5530, #8737).
+       */
+      searchText?: string;
       /** Activate the entry. */
       run: () => void;
     }
